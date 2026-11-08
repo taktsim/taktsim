@@ -723,6 +723,35 @@ fn draws_random_answers_for_every_parameter() {
     ));
 }
 
+/// M6's parameters and a `split` on an edge answer for themselves too.
+#[test]
+fn routing_parameters_and_splits_answer_draws_random() {
+    let exp = "{dist: exponential, mean: 1min}";
+    let cycle = ", cycle_time: 1min";
+    let mix = "[{priority: 1, share: 20%}, {priority: 0, share: 80%}]";
+    // A time per variant, a priority mix and a due date draw when they vary.
+    assert!(!chain_draws(
+        ", variants: {a: 100%}",
+        ", cycle_time: 1min, cycle_time_by_variant: {a: 2min}"
+    ));
+    assert!(chain_draws(
+        ", variants: {a: 100%}",
+        &format!(", cycle_time: 1min, cycle_time_by_variant: {{a: {exp}}}")
+    ));
+    assert!(chain_draws(&format!(", interarrival: 1min, priority_mix: {mix}"), cycle));
+    assert!(!chain_draws(", interarrival: 1min, due_in: 8h", cycle));
+    assert!(chain_draws(&format!(", interarrival: 1min, due_in: {exp}"), cycle));
+    // A split draws for every part it sends, whatever else is constant.
+    let components = "  - {id: source, type: Source, interarrival: 1min}\n  \
+                      - {id: cut, type: Machine, cycle_time: 1min}\n  \
+                      - {id: a, type: Sink}\n  - {id: b, type: Sink}";
+    assert!(!drawn(components, "  - [source, cut]\n  - {from: cut, to: [a, b]}"));
+    assert!(drawn(
+        components,
+        "  - [source, cut]\n  - {from: cut, split: {a: 20%, b: 80%}}"
+    ));
+}
+
 #[test]
 fn a_constant_setup_draws_nothing() {
     let setup = ", cycle_time: 1min, setup: {per_variant: 2min, matrix: [{from: default, to: other, time: 3min}]}";

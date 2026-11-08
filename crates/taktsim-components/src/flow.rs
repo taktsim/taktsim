@@ -1330,10 +1330,14 @@ impl Domain for Flow {
         })
     }
 
-    /// Nothing outside the components' parameters draws until M6's `split` on
-    /// an edge.
-    fn draws_random(_: &Document) -> bool {
-        false
+    /// A `split` on an edge draws for every part it sends (ADR-0023 §1); a split
+    /// has at least two targets. Nothing else outside the components'
+    /// parameters draws.
+    fn draws_random(document: &Document) -> bool {
+        document
+            .flow()
+            .iter()
+            .any(|edge| edge.split().is_some_and(|shares| shares.len() >= 2))
     }
 }
 
@@ -1472,7 +1476,6 @@ fn route_tables(
         let targets = names
             .iter()
             .map(|name| TargetPlan {
-                name: (*name).to_owned(),
                 taker: takers.get(*name).cloned(),
                 places: facts
                     .get(name)
