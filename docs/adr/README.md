@@ -38,6 +38,7 @@ measurements.
 | [0020](0020-model-loader.md) | Model loader: parsing, decoding, component entries, canonical hashing and schema | accepted | M4 |
 | [0021](0021-trace-format-and-replay.md) | Trace format, message encoding and replay | accepted | M3 |
 | [0022](0022-components-source-machine-buffer-sink.md) | Components: Source, Machine, Buffer, Sink | proposed | M5 |
+| [0024](0024-cli-validate-run-and-result-format.md) | CLI `validate` and `run`, the result document and the run store | proposed | M7 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (v0.2), viewer rendering
