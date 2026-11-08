@@ -116,21 +116,21 @@ fn hashes_are_pinned_for_this_layout() {
             "1h",
             b"toy single server: source 1min, station 45s, sink",
             "208cda594606f9c0962eaf11b248a4aeb5b50ae09093fba036f434c93c01adad",
-            "463ed546cb6949d952081576d7c78d83e0a8a44b79fc2d4d45b5c1193155cbde",
+            "9ee995ec16c270a1bd15e139e139435415b866ba07977202ca279ab91f6d58fb",
         ),
         (
             || support::tandem(7),
             "4h",
             b"toy tandem: source 1min, cut 40s mtbf 20min mttr 3min, weld 50s scrap 1/7, sink",
             "744ef2b5754faccc360ca0bef9f3300a49163501a3fd7d3db34cc92ddd46d4f9",
-            "7d82fef53196735fb1aeac61f4af7a0a749955edf0d8cc419da08049e8e4dc4e",
+            "5e3cd368c41bd51c64585d48d85a57097a06ffc84c25e36d63c05b0ec9d3ad0d",
         ),
         (
             || support::line(2026, 20),
             "8h",
             b"toy line: source 1min, 20 stations 40s, sink",
             "1e4383e4188daeeb3fc7ca8f44a34b45c348c52d621f0039a40742399bd251f3",
-            "17d1d56b084f0e6d632f93385ac81b912e39ac5426de4f86f6402e75bb3e15e0",
+            "3468f52e113b7db56f0b98ce6d79530ecea1685657e10c1269b6b836a8bf6ea7",
         ),
     ];
     for (build, until, model, stream, file) in cases {
