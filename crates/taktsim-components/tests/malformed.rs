@@ -246,7 +246,7 @@ fn a_loop_error_names_the_loop_itself() {
     let errors = registry_loader_errors("flow-loop.yaml");
     assert_eq!(
         errors.first().kind().found().as_deref(),
-        Some("a loop: m -> back -> m")
+        Some("a loop without an exit: m -> back -> m")
     );
     let errors = try_load(&document(
         "1h",
@@ -258,7 +258,7 @@ fn a_loop_error_names_the_loop_itself() {
     .unwrap_err();
     assert_eq!(
         errors.first().kind().found().as_deref(),
-        Some("a loop: a -> b -> a")
+        Some("a loop without an exit: a -> b -> a")
     );
 }
 
