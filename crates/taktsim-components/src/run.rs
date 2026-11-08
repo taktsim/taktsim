@@ -16,7 +16,7 @@ use taktsim_core::{
     Component as Behaviour, ComponentId, Engine, EngineConfig, EngineError, ItemCounts, RunError,
     RunLimits, RunOutcome, RunSummary, TraceRecord, TraceSink,
 };
-use taktsim_model::expr::Signature;
+use taktsim_model::expr::{EnvError, ExprError, Signature};
 use taktsim_model::{
     Catalog, CatalogError, Component as Entry, ComponentParams, Document, FieldPath, Findings,
     LoadErrors, Model, RoutingWords, Segment,
@@ -1500,6 +1500,26 @@ pub enum BuildError {
         /// The variants the model declares, sorted.
         declared: Vec<String>,
     },
+    /// A condition that does not type-check. A check at load time finds every
+    /// such condition first.
+    #[error("{path}: in `{text}`: {source}")]
+    Condition {
+        /// Where it is written.
+        path: FieldPath,
+        /// As written.
+        text: String,
+        /// Why.
+        #[source]
+        source: Box<ExprError>,
+    },
+    /// The model's variant names cannot be compared in a condition. A check at load
+    /// time finds that first.
+    #[error("the model's variant names: {source}")]
+    Conditions {
+        /// Why.
+        #[source]
+        source: Box<EnvError>,
+    },
     /// The engine refuses the component.
     #[error("{path}: {source}")]
     Engine {
@@ -1534,7 +1554,9 @@ impl BuildError {
             | Self::WrongParameters { path, .. }
             | Self::Distribution { path, .. }
             | Self::UnknownVariant { path, .. }
+            | Self::Condition { path, .. }
             | Self::Engine { path, .. } => path,
+            Self::Conditions { .. } => return None,
         })
     }
 
@@ -1560,7 +1582,9 @@ impl BuildError {
                 "parameters of `{type_name}` read by another catalog"
             )),
             Self::UnknownVariant { name, .. } => Some(name.clone()),
+            Self::Condition { text, source, .. } => Some(format!("`{text}`: {source}")),
             Self::Distribution { source, .. } => Some(source.to_string()),
+            Self::Conditions { source } => Some(source.to_string()),
             Self::Engine { source, .. } => Some(source.to_string()),
         }
     }
@@ -1598,6 +1622,12 @@ impl BuildError {
                 declared.join(", ")
             )),
             Self::Distribution { .. } => Some("a distribution that can be sampled".to_owned()),
+            Self::Condition { .. } => Some(
+                "a boolean condition over the unit's `variant` and `priority`, with no \
+                 functions or component ids (ADR-0023 §2)"
+                    .to_owned(),
+            ),
+            Self::Conditions { .. } => Some("variant names a condition can compare".to_owned()),
             Self::Engine { .. } => {
                 Some("a component the engine accepts: an id used once in the model".to_owned())
             }
@@ -1635,6 +1665,8 @@ impl BuildError {
             Self::Distribution { .. } => {
                 Some("{dist: lognormal, mean: 42s, sigma: 0.08}".to_owned())
             }
+            Self::Condition { .. } => Some("variant == 'premium'".to_owned()),
+            Self::Conditions { .. } => Some("{basic: 80%, premium: 20%}".to_owned()),
             Self::Engine { .. } => Some("weld-1".to_owned()),
         }
     }
