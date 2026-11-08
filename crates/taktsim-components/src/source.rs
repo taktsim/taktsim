@@ -11,7 +11,7 @@ use taktsim_model::{
 use taktsim_units::{Count, Ratio};
 
 use crate::clock;
-use crate::flow::{Flow, FlowShared, variant_id};
+use crate::flow::{Flow, FlowShared, StationFacts, variant_id};
 use crate::message::{FlowMessage, ItemAttrs, SourceStateNote, VariantId};
 use crate::params::{Interarrival, MAX_NAME, Units, VARIANT_NAME_RULE, draws, is_variant_name};
 use crate::port::Outlet;
@@ -307,6 +307,13 @@ impl ComponentType<Flow> for Source {
             || variants.as_ref().is_some_and(|mix| mix.shares.len() >= 2)
     }
 
+    fn facts(&self) -> StationFacts {
+        StationFacts {
+            routes: true,
+            ..StationFacts::default()
+        }
+    }
+
     fn build(
         &self,
         wiring: &Wiring<'_, FlowShared>,
@@ -494,7 +501,13 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Withdraw
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)
-            | FlowMessage::VariantName { .. }) => {
+            | FlowMessage::VariantName { .. }
+            | FlowMessage::Status(_)
+            | FlowMessage::OfferOf(_)
+            | FlowMessage::Return(_)
+            | FlowMessage::RouteDecision(_)
+            | FlowMessage::DispatchDecision(_)
+            | FlowMessage::EdgeCondition { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),
