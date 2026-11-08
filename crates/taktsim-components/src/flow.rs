@@ -17,7 +17,7 @@ use crate::machine::Machine;
 use crate::message::{FlowMessage, VariantId};
 use crate::params::MAX_UNITS;
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
-use crate::run::{BuildError, Domain, Ports, Registry};
+use crate::run::{BuildError, Domain, Kpi, MessageFact, Ports, Registry};
 use crate::sink::Sink;
 use crate::source::Source;
 
@@ -36,6 +36,9 @@ const MAX_ROUTES: usize = 1024;
 
 /// How far shares may be from 100 %, in percentage points, as for `variants`.
 const SHARE_TOLERANCE: f64 = 1e-9;
+
+/// The dimension of a variant, in `throughput` rows such as `{variant: basic}`.
+const VARIANT: &str = "variant";
 
 /// The domain of production lines: Source, Machine, Buffer, Sink and what
 /// follows them.
@@ -1358,6 +1361,46 @@ impl Domain for Flow {
             .iter()
             .any(|edge| edge.split().is_some_and(|shares| shares.len() >= 2))
     }
+
+    /// `Arrive` and `Return` carry an item's variant, the notes a state or a
+    /// variant's name, and everything else nothing (ADR-0025 §1). M6's status,
+    /// offers, decisions and condition texts move no unit and state no state.
+    fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
+        match message {
+            FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => facts(MessageFact::Class {
+                dimension: VARIANT,
+                value: attrs.variant.get(),
+            }),
+            FlowMessage::MachineState(note) => facts(MessageFact::State {
+                name: note.state.as_str(),
+                in_progress: note.units_in_cycle,
+            }),
+            FlowMessage::SourceState(note) => facts(MessageFact::State {
+                name: note.state.as_str(),
+                in_progress: 0,
+            }),
+            FlowMessage::VariantName { id, name } => facts(MessageFact::ClassName {
+                dimension: VARIANT,
+                value: id.get(),
+                name,
+            }),
+            FlowMessage::Failure
+            | FlowMessage::Repaired
+            | FlowMessage::CycleDone { .. }
+            | FlowMessage::SetupDone
+            | FlowMessage::NextArrival
+            | FlowMessage::Accept
+            | FlowMessage::Decline
+            | FlowMessage::Offer
+            | FlowMessage::Withdraw
+            | FlowMessage::Status(_)
+            | FlowMessage::OfferOf(_)
+            | FlowMessage::RouteDecision(_)
+            | FlowMessage::DispatchDecision(_)
+            | FlowMessage::EdgeCondition { .. }
+            | FlowMessage::Pick => {}
+        }
+    }
 }
 
 /// The position of `name` in the sorted variant names.
@@ -1559,8 +1602,7 @@ fn status_subscribers(
 }
 
 /// The standard catalog of production components: Source, Machine, Buffer and
-/// Sink, and the observables of spec §4, whose result types M8 may refine
-/// (ADR-0022, "Observables"). The schema generator calls it, so it picks up every
+/// Sink, and the KPIs of spec §4 as ADR-0025 §2 settles them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
 /// # Errors
@@ -1573,7 +1615,7 @@ fn status_subscribers(
 /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Machine", "Sink", "Source"]);
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
-///     ["lead_time", "state_shares", "throughput", "wip"]
+///     ["held", "lead_time", "state_shares", "throughput", "utilization", "wip"]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
@@ -1582,17 +1624,22 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         Signature::new(Arity::Exactly(1), Type::Quantity(Dimension::Rate)).accepting(["Sink"]);
     let lead_time =
         Signature::new(Arity::Exactly(1), Type::Quantity(Dimension::Time)).accepting(["Sink"]);
-    let wip = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Buffer"]);
-    let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting(["Machine"]);
+    let wip = Signature::new(Arity::AtLeast(0), Type::Number).accepting(["Buffer", "Machine"]);
+    let held = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Source"]);
+    let state_shares =
+        Signature::new(Arity::AtLeast(1), Type::Number).accepting(["Machine", "Source"]);
+    let utilization = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Machine"]);
     Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
         .with::<Buffer>()?
         .with::<Sink>()?
-        .with_observable("throughput", throughput)?
-        .with_observable("lead_time", lead_time)?
-        .with_observable("wip", wip)?
-        .with_observable("state_shares", state_shares)
+        .with_kpi("throughput", throughput, Kpi::Deliveries)?
+        .with_kpi("lead_time", lead_time, Kpi::Transit)?
+        .with_kpi("wip", wip, Kpi::Occupancy)?
+        .with_kpi("held", held, Kpi::AwaitingRelease)?
+        .with_kpi("state_shares", state_shares, Kpi::StateShares)?
+        .with_kpi("utilization", utilization, Kpi::InProgress)
 }
 
 /// The JSON Schema of a model of the standard catalog: the bytes of
