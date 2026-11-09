@@ -307,6 +307,51 @@ fn the_routing_words_load_and_the_schema_accepts_them() {
     assert_eq!(schema["properties"]["control"]["$ref"], "#/$defs/Control");
 }
 
+/// The routing corpus files whose rule a schema cannot state, each with the reason.
+/// Every other file must be rejected by the schema (ADR-0020 §11).
+const ROUTED_BEYOND_A_SCHEMA: &[(&str, &str)] = &[
+    // What may connect to what, and how edges leaving one component combine: the
+    // whole document.
+    ("edge-after-unconditional.yaml", "the flow"),
+    ("edge-repeated.yaml", "the flow"),
+    ("loop-entered-beside-the-target.yaml", "the flow"),
+    ("loop-first-free-back.yaml", "the flow"),
+    ("loop-no-exit.yaml", "the flow"),
+    ("loop-no-gate-in-a-cycle.yaml", "the flow"),
+    ("loop-return-to-a-buffer.yaml", "the flow"),
+    ("loop-two-return-targets.yaml", "the flow"),
+    ("loop-when-is-no-exit.yaml", "the flow"),
+    ("when-on-last-edge.yaml", "the flow"),
+    ("when-on-only-edge.yaml", "the flow"),
+    // A component named, or what its type states: the whole document.
+    ("dispatch-unknown-station.yaml", "the components"),
+    ("split-unknown-target.yaml", "the components"),
+    ("dispatch-on-a-buffer.yaml", "what a type states"),
+    ("dispatch-on-a-sink.yaml", "what a type states"),
+    ("utilization-on-a-buffer.yaml", "what a type states"),
+    ("utilization-on-a-sink.yaml", "what a type states"),
+    // A variant a machine's times name must be declared by a Source.
+    ("variant-time-unknown.yaml", "the Sources' variants"),
+    // A condition's type, or its text: the model's variants and the grammar.
+    ("when-not-bool.yaml", "the expression's type"),
+    ("when-not-parsing.yaml", "the expression's type"),
+    ("when-observable.yaml", "the expression's type"),
+    ("when-unknown-path.yaml", "the expression's type"),
+    ("when-unknown-variant.yaml", "the expression's type"),
+    // Two entries of a list compared.
+    ("priority-mix-twice.yaml", "two entries compared"),
+    // The value of a quantity written in a string, or a sum of shares.
+    ("priority-mix-not-100.yaml", "a sum of shares"),
+    ("priority-mix-zero-share.yaml", "the quantity's value"),
+    ("split-not-100.yaml", "a sum of shares"),
+    ("split-zero-share.yaml", "the quantity's value"),
+    ("variant-time-zero.yaml", "the quantity's value"),
+    // A schema could state these, and the generator does not yet: one key or the
+    // other, and the length of `to` when `choose` is written.
+    ("priority-mix-with-priority.yaml", "not stated yet"),
+    ("choose-one-target.yaml", "not stated yet"),
+];
+
 #[test]
 fn the_schema_rejects_every_malformed_routed_model_it_can() {
     let registry = registry();
@@ -318,14 +363,14 @@ fn the_schema_rejects_every_malformed_routed_model_it_can() {
         .join("data")
         .join("routing_malformed");
     let (mut files, mut rejected) = (0, 0);
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
+    for path in model_files(&dir) {
         let text = std::fs::read_to_string(&path).unwrap();
         let errors = loader.load_file(&path).unwrap_err();
         files += 1;
-        if errors
+        let name = path.file_name().unwrap().to_str().unwrap();
+        if !ROUTED_BEYOND_A_SCHEMA
             .iter()
-            .any(|e| schema_can_state(e.kind()) && !needs_the_document(e.kind()))
+            .any(|(beyond, _)| *beyond == name)
         {
             assert!(
                 !checker.valid(&schema, &tree(&text)),
@@ -335,16 +380,13 @@ fn the_schema_rejects_every_malformed_routed_model_it_can() {
             rejected += 1;
         }
     }
-    // The corpus files whose errors a schema of one value can state, all rejected.
-    assert_eq!((files, rejected), (41, 5));
-}
-
-/// A rule between components, which a schema of one value cannot state.
-fn needs_the_document(kind: &LoadErrorKind) -> bool {
-    matches!(
-        kind,
-        LoadErrorKind::UnknownComponent { .. } | LoadErrorKind::DuplicateEdge { .. }
-    )
+    // Every listed file exists, so the list cannot hide a rule.
+    for (name, _) in ROUTED_BEYOND_A_SCHEMA {
+        assert!(dir.join(name).is_file(), "{name}");
+    }
+    // The corpus files whose rule a schema can state, all rejected; among them
+    // rules between keys (`to` or `split`, `due_in` with `interarrival`).
+    assert_eq!((files, rejected), (41, 10));
 }
 
 #[test]

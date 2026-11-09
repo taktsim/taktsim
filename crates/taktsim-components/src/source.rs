@@ -427,6 +427,7 @@ impl ComponentParams for Source {
         let priority_mix = fields.optional("priority_mix");
         let due_in = fields.optional("due_in");
         fields.needs("batch", &["interarrival"]);
+        fields.needs("due_in", &["interarrival"]);
         // Reported at the Source, whose entry the example is: no value of
         // `batch` alone would be valid.
         if fields.entry("batch").is_some()
