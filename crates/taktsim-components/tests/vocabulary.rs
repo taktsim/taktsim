@@ -409,6 +409,8 @@ impl taktsim_components::Domain for Bare {
     type Message = FlowMessage;
     type Shared = ();
     type Facts = ();
+    const PACKAGE: &'static str = "bare";
+    const PACKAGE_VERSION: &'static str = "1.0.0";
     fn check(
         _: &taktsim_model::Document,
         _: &taktsim_components::Roles,
@@ -420,6 +422,9 @@ impl taktsim_components::Domain for Bare {
         _: &taktsim_components::Roles,
     ) -> Result<(), BuildError> {
         Ok(())
+    }
+    fn draws_random(_: &taktsim_model::Document) -> bool {
+        false
     }
 }
 
