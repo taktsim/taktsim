@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use taktsim_model::{Fields, Format, Record, decode_str};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
-use crate::id::RunId;
+use crate::id::{ExperimentId, RunId};
 use crate::result::ResultDocument;
 
 /// The name of a store's directory.
@@ -249,38 +249,71 @@ impl Store {
 
     /// The stored result of the run `id`, if it is in the store.
     pub(crate) fn read_result(&self, id: &RunId) -> Result<Option<StoredResult>, Failure> {
-        let path = self.run_file(id, RESULT_FILE);
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            // Windows reports a file standing where a directory of the path should be
-            // as not found, Unix as not a directory. Both get the Unix answer, so the
-            // CLI answers the same on every target (ADR-0019).
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let blocked = [self.root.join("runs"), self.run_dir(id)]
-                    .iter()
-                    .any(|dir| dir.exists() && !dir.is_dir());
-                if blocked {
-                    let error = io::Error::from(io::ErrorKind::NotADirectory);
-                    return Err(io_failure("store.read", &path, &error));
+        read_document(&self.run_file(id, RESULT_FILE))
+    }
+
+    fn experiment_dir(&self, id: &ExperimentId) -> PathBuf {
+        self.root.join("experiments").join(id.as_str())
+    }
+
+    /// Keeps `document` as the experiment `id`, written in `tmp/` and renamed. If it is
+    /// there already it is never overwritten, and that one is returned: an id names one
+    /// document. With `compare`, it must have the same bytes apart from
+    /// `provenance.platform` (ADR-0025 §10). Returns the kept document with its bytes
+    /// in the store, which a response prints (ADR-0024 §3).
+    pub(crate) fn keep_experiment(
+        &self,
+        id: &ExperimentId,
+        document: &ResultDocument,
+        compare: bool,
+    ) -> Result<StoredResult, Failure> {
+        let target = self.experiment_dir(id);
+        let path = target.join(RESULT_FILE);
+        let kept = if let Some(stored) = read_document(&path)? {
+            stored
+        } else {
+            let text = document.to_text();
+            let temp = self.begin()?;
+            let file = temp.file(RESULT_FILE);
+            fs::write(&file, &text).map_err(|e| io_failure("store.write", &file, &e))?;
+            let parent = self.root.join("experiments");
+            fs::create_dir_all(&parent).map_err(|e| io_failure("store.write", &parent, &e))?;
+            match fs::rename(&temp.dir, &target) {
+                Ok(()) => {
+                    return Ok(StoredResult {
+                        document: document.clone(),
+                        text,
+                    });
                 }
-                return Ok(None);
+                // Another process kept it just now.
+                Err(_) if path.is_file() => {}
+                Err(e) => return Err(io_failure("store.write", &target, &e)),
             }
-            Err(e) => return Err(io_failure("store.read", &path, &e)),
+            read_document(&path)?.unwrap_or(StoredResult {
+                document: document.clone(),
+                text,
+            })
         };
-        match decode_str(&text, Format::Json) {
-            Ok(document) => Ok(Some(StoredResult { document, text })),
-            Err(errors) => {
-                let mut line = Diagnostic::error(
-                    "store.result",
-                    format!("{} is not a result this build reads", path.display()),
-                )
-                .at("--store")
-                .found(errors.first().to_string())
-                .allowed(crate::RESULT_FORMAT);
-                line.file = Some(path.display().to_string());
-                Err(Failure::one(FailureClass::Io, line))
+        if compare {
+            let mut same_platform = kept.document.clone();
+            same_platform
+                .provenance
+                .platform
+                .clone_from(&document.provenance.platform);
+            if same_platform.to_text() != document.to_text() {
+                return Err(Failure::one(
+                    FailureClass::RunFailed,
+                    Diagnostic::error(
+                        "run.store_differs",
+                        format!(
+                            "experiment {id} is in the store with another document: the engine changed or determinism broke"
+                        ),
+                    )
+                    .at("--no-reuse"),
+                ));
             }
         }
+        Ok(kept)
     }
 
     /// A new directory for a run in progress.
@@ -325,6 +358,42 @@ impl Store {
 pub(crate) struct StoredResult {
     pub(crate) document: ResultDocument,
     pub(crate) text: String,
+}
+
+/// The result document at `path`, if there is one.
+fn read_document(path: &Path) -> Result<Option<StoredResult>, Failure> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        // Windows reports a file standing where a directory of the path should be
+        // as not found, Unix as not a directory. Both get the Unix answer, so the
+        // CLI answers the same on every target (ADR-0019).
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let blocked = path
+                .ancestors()
+                .skip(1)
+                .any(|dir| dir.exists() && !dir.is_dir());
+            if blocked {
+                let error = io::Error::from(io::ErrorKind::NotADirectory);
+                return Err(io_failure("store.read", path, &error));
+            }
+            return Ok(None);
+        }
+        Err(e) => return Err(io_failure("store.read", path, &e)),
+    };
+    match decode_str(&text, Format::Json) {
+        Ok(document) => Ok(Some(StoredResult { document, text })),
+        Err(errors) => {
+        let mut line = Diagnostic::error(
+            "store.result",
+            format!("{} is not a result this build reads", path.display()),
+        )
+        .at("--store")
+        .found(errors.first().to_string())
+        .allowed(crate::RESULT_FORMAT);
+        line.file = Some(path.display().to_string());
+        Err(Failure::one(FailureClass::Io, line))
+        }
+    }
 }
 
 /// What [`Store::commit`] did.
