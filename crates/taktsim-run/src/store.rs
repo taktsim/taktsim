@@ -257,15 +257,16 @@ impl Store {
     }
 
     /// Keeps `document` as the experiment `id`, written in `tmp/` and renamed. If it is
-    /// there already it is never overwritten, and that one is returned: an id names one
-    /// document. With `compare`, it must have the same bytes apart from
-    /// `provenance.platform` (ADR-0025 §10). Returns the kept document with its bytes
-    /// in the store, which a response prints (ADR-0024 §3).
+    /// there already it is never overwritten, and that one is returned, with its bytes:
+    /// an id names one document. A stored one must first pass `filed_under`, as a run's
+    /// stored result does (ADR-0024 §8). With `compare`, it must have the same bytes
+    /// apart from `provenance.platform` (ADR-0025 §10).
     pub(crate) fn keep_experiment(
         &self,
         id: &ExperimentId,
         document: &ResultDocument,
         compare: bool,
+        filed_under: impl Fn(&ResultDocument) -> Result<(), Failure>,
     ) -> Result<StoredResult, Failure> {
         let target = self.experiment_dir(id);
         let path = target.join(RESULT_FILE);
@@ -294,6 +295,7 @@ impl Store {
                 text,
             })
         };
+        filed_under(&kept.document)?;
         if compare {
             let mut same_platform = kept.document.clone();
             same_platform
@@ -383,15 +385,15 @@ fn read_document(path: &Path) -> Result<Option<StoredResult>, Failure> {
     match decode_str(&text, Format::Json) {
         Ok(document) => Ok(Some(StoredResult { document, text })),
         Err(errors) => {
-        let mut line = Diagnostic::error(
-            "store.result",
-            format!("{} is not a result this build reads", path.display()),
-        )
-        .at("--store")
-        .found(errors.first().to_string())
-        .allowed(crate::RESULT_FORMAT);
-        line.file = Some(path.display().to_string());
-        Err(Failure::one(FailureClass::Io, line))
+            let mut line = Diagnostic::error(
+                "store.result",
+                format!("{} is not a result this build reads", path.display()),
+            )
+            .at("--store")
+            .found(errors.first().to_string())
+            .allowed(crate::RESULT_FORMAT);
+            line.file = Some(path.display().to_string());
+            Err(Failure::one(FailureClass::Io, line))
         }
     }
 }
