@@ -667,6 +667,15 @@ pub enum LoadErrorKind {
         /// What is wrong; its span is a byte range of `text`.
         error: ExprError,
     },
+    /// An edge's `when` that does not parse or type-check: a condition reads only
+    /// the unit's `variant` and `priority`, and has type bool (ADR-0023 §2).
+    #[error("in condition `{text}`: {error}")]
+    Condition {
+        /// The condition as written.
+        text: String,
+        /// What is wrong; its span is a byte range of `text`.
+        error: ExprError,
+    },
     /// A share written as a bare number (`0.02`): shares carry their unit
     /// (`2%`), like every other quantity.
     #[error("the share `{found}` needs its unit: write `{fix}`")]
@@ -873,6 +882,7 @@ impl LoadErrorKind {
             | Self::IntegerRange { text }
             | Self::NotFinite { text }
             | Self::Expression { text, .. }
+            | Self::Condition { text, .. }
             | Self::NotAnObservable { text }
             | Self::DuplicateObservable { text, .. }
             | Self::UnknownField { field: text, .. }
@@ -936,6 +946,10 @@ impl LoadErrorKind {
             Self::Unit(error) => return Some(unit_allowed(error)),
             Self::Distribution(_) => "the parameter rules of ADR-0003",
             Self::Expression { .. } => "an expression of the right type (ADR-0009)",
+            Self::Condition { .. } => {
+                "a boolean condition over the unit's `variant` and `priority`, with no \
+                 functions or component ids (ADR-0023 §2)"
+            }
             Self::NotAllowed { allowed, .. } => return Some(allowed.clone()),
             Self::BareShare { .. } => "a percentage with its unit, such as `2%`",
             Self::UnsupportedFormat { .. } => "\"1.0\"",
@@ -1037,6 +1051,7 @@ impl LoadErrorKind {
             Self::SelfLoop { .. } => "{from: weld, to: inspect}",
             Self::Distribution(_) => "{dist: lognormal, mean: 42s, sigma: 0.08}",
             Self::Expression { .. } | Self::NotAnObservable { .. } => "throughput(sink)",
+            Self::Condition { .. } => "variant == 'premium'",
             Self::NotAllowed { example, .. } => return Some(example.clone()),
             Self::BareShare { fix, .. } => return Some(fix.clone()),
             Self::InvalidId { .. } => "weld-1",
@@ -1086,6 +1101,7 @@ impl LoadErrorKind {
             Self::Unit(_) => "model.unit",
             Self::Distribution(_) => "model.distribution",
             Self::Expression { .. } => "model.expression",
+            Self::Condition { .. } => "model.condition",
             Self::BareShare { .. } => "model.bare_share",
             Self::NotAllowed { .. } => "model.not_allowed",
             Self::UnsupportedFormat { .. } => "model.unsupported_format",
@@ -1555,6 +1571,10 @@ mod tests {
                 text: "1 +".into(),
                 error: crate::expr::parse("1 +").unwrap_err(),
             },
+            LoadErrorKind::Condition {
+                text: "variant ==".into(),
+                error: crate::expr::parse("variant ==").unwrap_err(),
+            },
             LoadErrorKind::CaseClash {
                 id: "a".into(),
                 other: "A".into(),
@@ -1572,8 +1592,8 @@ mod tests {
         ]
     }
 
-    /// The position of each kind, 0 to 44. The match is exhaustive, so a new kind
-    /// does not compile without a position; it takes 45, and raises the bound in
+    /// The position of each kind, 0 to 45. The match is exhaustive, so a new kind
+    /// does not compile without a position; it takes 46, and raises the bound in
     /// `every_kind`, which then fails until a value of it is in a list.
     fn position(kind: &LoadErrorKind) -> usize {
         match kind {
@@ -1622,6 +1642,7 @@ mod tests {
             LoadErrorKind::DuplicateInclude { .. } => 42,
             LoadErrorKind::IncludeHash { .. } => 43,
             LoadErrorKind::Normalize { .. } => 44,
+            LoadErrorKind::Condition { .. } => 45,
         }
     }
 
@@ -1631,7 +1652,7 @@ mod tests {
         let positions: Vec<usize> = kinds.iter().map(position).collect();
         let mut sorted = positions.clone();
         sorted.sort_unstable();
-        assert_eq!(sorted, (0..45).collect::<Vec<_>>(), "{positions:?}");
+        assert_eq!(sorted, (0..46).collect::<Vec<_>>(), "{positions:?}");
         kinds
     }
 
