@@ -37,7 +37,7 @@ proptest = "1.12.0"
 regex = "1.13.1"
 # Model loader (M4, ADR-0020): the YAML event parser (wrapped in one
 # module) and SHA-256 for the model and system hashes.
-saphyr-parser = "0.3.2"
+saphyr-parser = "0.4.1"
 sha2 = { version = "0.11.1", default-features = false }
 # Trace (M3, ADR-0021): the stream hash and the per-block checksums.
 # Well-known low-level crates are allowed (owner, 2026-11-05); what is
