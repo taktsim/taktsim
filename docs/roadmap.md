@@ -6,8 +6,8 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0022 and ADR-0024 accepted, the latest on 2026-11-30;
-ADR-0023 (M6) proposed. Each ADR's status line has its date. A milestone does not start while an ADR it depends
+Status: ADR-0001 to ADR-0024 accepted, the latest on 2026-11-30 (ADR-0023 in
+M6's pull request, #56). Each ADR's status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
 ## v0.1 Engine
@@ -144,7 +144,7 @@ result and trace export) come with them.
 M0 to M5 and M7 are done. In this order:
 
 1. **M6**, routing and control: PR #56, rebased onto M5 and M7. ADR-0023
-   needs the owner's explicit acceptance before it merges.
+   accepted by the owner (2026-11-30); its record is in that pull request.
 2. **M8 onward**, in the order below, to the v0.1 release (M13). Parts of
    M8, M9 and M11 are merged (tracks A and D); the M8 branch is rebased
    after M6.
