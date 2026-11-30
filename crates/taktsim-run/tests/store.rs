@@ -263,7 +263,10 @@ fn a_file_in_place_of_a_store_directory_is_a_read_failure() {
     let failure = run_text(&yaml, &RunRequest::new(), &store).unwrap_err();
     assert_eq!(failure.class, FailureClass::Io);
     assert_eq!(failure.diagnostics[0].type_name, "store.read");
-    assert_eq!(failure.diagnostics[0].found.as_deref(), Some("not a directory"));
+    assert_eq!(
+        failure.diagnostics[0].found.as_deref(),
+        Some("not a directory")
+    );
     // The directory of one stored run.
     let dir = TempDir::new();
     let store = dir.store();
@@ -275,7 +278,10 @@ fn a_file_in_place_of_a_store_directory_is_a_read_failure() {
     let failure = run_text(&yaml, &RunRequest::new(), &store).unwrap_err();
     assert_eq!(failure.class, FailureClass::Io);
     assert_eq!(failure.diagnostics[0].type_name, "store.read");
-    assert_eq!(failure.diagnostics[0].found.as_deref(), Some("not a directory"));
+    assert_eq!(
+        failure.diagnostics[0].found.as_deref(),
+        Some("not a directory")
+    );
 }
 
 #[test]
