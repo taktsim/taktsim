@@ -738,14 +738,23 @@ fn routing_parameters_and_splits_answer_draws_random() {
         ", variants: {a: 100%}",
         &format!(", cycle_time: 1min, cycle_time_by_variant: {{a: {exp}}}")
     ));
-    assert!(chain_draws(&format!(", interarrival: 1min, priority_mix: {mix}"), cycle));
+    assert!(chain_draws(
+        &format!(", interarrival: 1min, priority_mix: {mix}"),
+        cycle
+    ));
     assert!(!chain_draws(", interarrival: 1min, due_in: 8h", cycle));
-    assert!(chain_draws(&format!(", interarrival: 1min, due_in: {exp}"), cycle));
+    assert!(chain_draws(
+        &format!(", interarrival: 1min, due_in: {exp}"),
+        cycle
+    ));
     // A split draws for every part it sends, whatever else is constant.
     let components = "  - {id: source, type: Source, interarrival: 1min}\n  \
                       - {id: cut, type: Machine, cycle_time: 1min}\n  \
                       - {id: a, type: Sink}\n  - {id: b, type: Sink}";
-    assert!(!drawn(components, "  - [source, cut]\n  - {from: cut, to: [a, b]}"));
+    assert!(!drawn(
+        components,
+        "  - [source, cut]\n  - {from: cut, to: [a, b]}"
+    ));
     assert!(drawn(
         components,
         "  - [source, cut]\n  - {from: cut, split: {a: 20%, b: 80%}}"

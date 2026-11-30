@@ -7,8 +7,7 @@ use std::sync::Arc;
 use taktsim_model::expr::{Arity, Condition, Dimension, EnvError, Signature, Type, TypeEnv};
 use taktsim_model::{
     CatalogError, ChoiceRule, Component as Entry, ComponentRef, DispatchRule, Document, Edge,
-    FieldPath, Findings, Json, LoadErrorKind, Location, Place, RoutingWords, Segment,
-    model_schema,
+    FieldPath, Findings, Json, LoadErrorKind, Location, Place, RoutingWords, Segment, model_schema,
 };
 use taktsim_units::SimDuration;
 

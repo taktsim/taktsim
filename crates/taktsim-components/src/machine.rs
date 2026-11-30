@@ -15,8 +15,7 @@ use crate::clock;
 use crate::flow::{Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id};
 use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, VariantId};
 use crate::params::{
-    CycleTime, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE, VariantRef, draws,
-    is_variant_name,
+    CycleTime, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE, VariantRef, draws, is_variant_name,
 };
 use crate::port::{Inlet, Outlet, TargetView};
 use crate::route::Part;
