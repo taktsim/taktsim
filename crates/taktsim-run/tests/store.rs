@@ -250,6 +250,34 @@ fn a_store_that_cannot_be_written_is_an_io_failure() {
     assert_eq!(failure.diagnostics[0].example, None);
 }
 
+/// A file where the store has a directory is `store.read`, not a missing run, on every
+/// target: Windows reports it as not found, Unix as not a directory.
+#[test]
+fn a_file_in_place_of_a_store_directory_is_a_read_failure() {
+    let yaml = drawing_model(", seed: 1");
+    // `runs` itself, before any run.
+    let dir = TempDir::new();
+    let store = dir.store();
+    std::fs::create_dir_all(store.root()).unwrap();
+    std::fs::write(store.root().join("runs"), "x").unwrap();
+    let failure = run_text(&yaml, &RunRequest::new(), &store).unwrap_err();
+    assert_eq!(failure.class, FailureClass::Io);
+    assert_eq!(failure.diagnostics[0].type_name, "store.read");
+    assert_eq!(failure.diagnostics[0].found.as_deref(), Some("not a directory"));
+    // The directory of one stored run.
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_text(&yaml, &RunRequest::new(), &store).unwrap();
+    let id = first.result.runs[0].run_id.clone().unwrap();
+    let run_dir = store.root().join("runs").join(id.as_str());
+    std::fs::remove_dir_all(&run_dir).unwrap();
+    std::fs::write(&run_dir, "x").unwrap();
+    let failure = run_text(&yaml, &RunRequest::new(), &store).unwrap_err();
+    assert_eq!(failure.class, FailureClass::Io);
+    assert_eq!(failure.diagnostics[0].type_name, "store.read");
+    assert_eq!(failure.diagnostics[0].found.as_deref(), Some("not a directory"));
+}
+
 #[test]
 fn a_stored_result_that_does_not_read_is_an_io_failure() {
     let dir = TempDir::new();
