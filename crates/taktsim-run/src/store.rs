@@ -252,7 +252,19 @@ impl Store {
         let path = self.run_file(id, RESULT_FILE);
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            // Windows reports a file standing where a directory of the path should be
+            // as not found, Unix as not a directory. Both get the Unix answer, so the
+            // CLI answers the same on every target (ADR-0019).
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let blocked = [self.root.join("runs"), self.run_dir(id)]
+                    .iter()
+                    .any(|dir| dir.exists() && !dir.is_dir());
+                if blocked {
+                    let error = io::Error::from(io::ErrorKind::NotADirectory);
+                    return Err(io_failure("store.read", &path, &error));
+                }
+                return Ok(None);
+            }
             Err(e) => return Err(io_failure("store.read", &path, &e)),
         };
         match decode_str(&text, Format::Json) {
