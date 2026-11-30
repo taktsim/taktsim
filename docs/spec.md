@@ -146,7 +146,7 @@ components:
 | Component | Parameters | Invariants checked at runtime |
 | --- | --- | --- |
 | Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, batch size | units created = units emitted + units held (ADR-0022 §10) |
-| Machine | cycle time, MTBF, MTTR, setup matrix, capacity | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, is one the transition table of ADR-0022 §5 allows |
+| Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, is one the transition table of ADR-0022 §5 allows |
 | Assembly | product and its BOM, cycle time, MTBF, MTTR, input buffers per material | starts only when every BOM input is present in the required quantity; consumes exactly the BOM quantities; emits one product unit per cycle |
 | Split | output materials and quantities per input unit, cycle time, yield distribution | outputs per consumed input match the declared or sampled yield |
 | BatchProcess | min and max batch size, process time, start policy (full batch or maximum waiting time), capacity | batch size within bounds; no unit enters a running batch; all units of a batch leave together |
@@ -169,7 +169,7 @@ Across the whole model the engine checks conservation at every event, per materi
 - A step can name a pool of equivalent resources with a declared choice rule: first free, shortest queue, lowest utilization, or preferred with fallback.
 - Dispatching rules decide which waiting unit a resource takes next: FIFO, earliest due date, shortest processing time, minimum setup (same variant first), priority class. In v1 they are typed enum values; custom rules are Rust components.
 - Release control decides when orders enter the system: push by plan, Kanban loops with a declared card count, or CONWIP with a WIP cap.
-- Every control decision is written to the trace with the rule applied and the candidates it chose from, so `explain` can show why a unit went where it did.
+- Every control decision is written to the trace with the rule applied and the candidates it chose from, so `explain` can show why a unit went where it did. A queue of more than 1,024 candidates lists its best 1,024 and the total; an order nobody declared (a Buffer's discipline, the oldest offer at a merge) writes no record, since it follows from records already in the trace (ADR-0023 §9).
 
 **Orders and demand**
 
@@ -186,6 +186,7 @@ flow:
   - { from: [weld-1, weld-2], to: qc }
   - { from: qc, to: paint, when: "variant == 'premium'" }
   - { from: qc, to: pack }
+  - [paint, pack, sink]
 control:
   dispatch: { weld-1: earliest_due_date, weld-2: earliest_due_date }
 ```

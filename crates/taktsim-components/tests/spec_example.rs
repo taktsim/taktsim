@@ -154,8 +154,8 @@ fn spellings_of_one_value_have_one_hash() {
     assert!(try_load(FULL).is_ok());
 }
 
-/// Spec §4's routing example, completed: `paint` needs a way out and `pack` an entry
-/// (ADR-0023, disagreement 6). The rest is as the spec writes it.
+/// Spec §4's routing example, as the spec writes it since ADR-0023's acceptance
+/// completed it: `paint` has a way out, and `pack` an entry (disagreement 6).
 #[test]
 fn spec_routing_example_loads() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -172,8 +172,9 @@ fn spec_routing_example_loads() {
     assert!(routing.contains("choose: shortest_queue"));
     assert!(routing.contains("when: \"variant == 'premium'\""));
     assert!(routing.contains("dispatch: { weld-1: earliest_due_date"));
-    let completed = routing.replace("control:", "  - [paint, pack, sink]\ncontrol:");
     // `qc` has its last edge to `pack`, so `pack` has its way in, and `paint` joins it.
+    assert!(routing.contains("  - [paint, pack, sink]\ncontrol:"));
+    let completed = routing;
     let yaml = format!(
         "format: \"1.0\"\nmodel: {{name: routing, seed: 1}}\nexperiment: {{type: terminating, horizon: 2h}}\n\
          components:\n  \
