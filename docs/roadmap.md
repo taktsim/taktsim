@@ -6,8 +6,8 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0021 accepted, the latest on 2026-11-05; each ADR's
-status line has its date. A milestone does not start while an ADR it depends
+Status: ADR-0001 to ADR-0022 and ADR-0024 accepted, the latest on 2026-11-30;
+ADR-0023 (M6) proposed. Each ADR's status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
 ## v0.1 Engine
@@ -139,19 +139,17 @@ M8, M9, M6 and M11 still finish after M2b and the milestones they depend
 on: the engine-facing parts (KPIs over traces, routing with conditions,
 result and trace export) come with them.
 
-### Next steps (2026-11-08)
+### Next steps (2026-11-30)
 
-M0 to M4 are done. In this order:
+M0 to M5 and M7 are done. In this order:
 
-1. **M5**, components: Source, Machine, Buffer, Sink.
-2. **M6**, routing and control. Its expression language is merged (track B,
-   with follow-ups in PR #18).
-3. **M7**, CLI `validate` and `run`, first end-to-end runs.
-4. **M8 onward**, in the order below, to the v0.1 release (M13). Parts of
-   M8, M9 and M11 are merged (tracks A and D).
-
-ADR-0019 (CLI as the agent interface, no MCP server; issue #14) is
-accepted; M7 builds the first part of its contract.
+1. **M6**, routing and control: PR #56, rebased onto M5 and M7. ADR-0023
+   needs the owner's explicit acceptance before it merges.
+2. **M8 onward**, in the order below, to the v0.1 release (M13). Parts of
+   M8, M9 and M11 are merged (tracks A and D); the M8 branch is rebased
+   after M6.
+3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
+   a timed Source ends, the same way on every PC. A separate change.
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -201,6 +199,8 @@ model have the same hash; schema freshness check fails on a stale schema.
 
 ### M5 — Components: Source, Machine, Buffer, Sink (`taktsim-components`)
 
+Status: done (PR #41, 2026-11-30). Components: ADR-0022.
+
 - Source: arrival distribution, variant mix, batch size.
 - Machine: cycle time, MTBF, MTTR, setup matrix by variant, capacity;
   states idle / busy / blocked / starved / down / setup as an enum with
@@ -239,6 +239,9 @@ priority-class mix. Units without a due date sort after all units with
 one, then FIFO. Order lists replace this in v0.2 without breaking it.
 
 ### M7 — CLI `validate` and `run` (`taktsim-cli`), first end-to-end runs
+
+Status: done (PRs #42 and #55, 2026-11-30). Commands, result and run store:
+ADR-0024.
 
 - The agent contract of ADR-0019 starts here, so v0.1 is already usable
   by an agent: `taktsim describe` (generated from the argument parser and

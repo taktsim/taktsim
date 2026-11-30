@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-10-26, by the owner, explicitly, with every
   recommendation; amends ADR-0003, ADR-0004 and ADR-0005); items 1, 3, 5 and 9
-  amended by ADR-0024 (proposed)
+  amended by ADR-0024 (accepted 2026-11-30)
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;
@@ -103,7 +103,7 @@ everything else goes to stderr.
 With `--format json`, stderr is JSON Lines: one object per line with a
 `kind` (`error`, `warning`, `progress`). An error carries the field path,
 what was found, what is allowed and one valid example (§5, CLAUDE.md),
-and the error's type name. (ADR-0024 §9, proposed: an error of exit code 2 or 7 has
+and the error's type name. (ADR-0024 §9: an error of exit code 2 or 7 has
 no valid example, and states the simulation time and the last events instead.) Argument errors from the parser go through the
 same type, so a misspelt flag is also a path-level JSON error.
 
@@ -208,7 +208,7 @@ require it.
 Idempotent reads, explicit writes (`calibrate` and `optimize` write new
 model files and never overwrite their input), the uncertainty with every
 number (confidence interval, replications, seed list), actionable errors,
-mandatory budgets. (ADR-0024 §4, proposed: a number states its accuracy, which may
+mandatory budgets. (ADR-0024 §4: a number states its accuracy, which may
 be that it has no error bound and why; a confidence interval is one such statement.)
 
 ## Consequences
