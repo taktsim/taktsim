@@ -1,6 +1,8 @@
 # ADR-0022: Components: Source, Machine, Buffer, Sink
 
-- Status: proposed (needs the owner's explicit acceptance)
+- Status: accepted (2026-11-30, by the owner, explicitly, with every
+  recommendation; amends spec §4's Source, Machine and Sink rows, ADR-0018,
+  ADR-0020 §8 and §11, and ADR-0021); question 20 (b) open as a separate change
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component
@@ -1064,3 +1066,15 @@ the M5 pull request merges.
     itself, 1,000,000, in the run layer, always on, ending the run with
     `RunFailure::ClockStopped`. Confirm the number and the counting, or name
     another.
+
+## Owner's answer (2026-11-30)
+
+Accepted, with every recommendation. In particular:
+
+- Question 4: (a), `mtbf: 6h` is a constant, as spec §4 and ADR-0003 say.
+- Question 21: the budget of 1,000,000 events a component addresses to itself
+  at one instant stands, counted as §6 describes.
+- Question 20: (a) stands as implemented; (b), how a run that grows without
+  limit behind a timed Source ends, is a separate change still to come.
+- The spec's Source, Machine and Sink rows, ADR-0020 §8 and §11, ADR-0018 and
+  ADR-0021 now carry the amendments.

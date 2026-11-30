@@ -257,6 +257,10 @@ pinned next to its model hash and was computed independently, in Python,
 from the pinned canonical form. The name "model hash" keeps the meaning
 ADR-0002 gave it, so no accepted ADR and no line of the spec changes.
 
+How a system is computed is not part of what it is: a setting of the
+method, such as a step size or a tolerance, is not a component parameter, so
+changing one does not change the system hash. (Added by ADR-0022 §12.)
+
 ### 9. `include:` (detail of spec §4 and ADR-0002)
 
 ```yaml
@@ -359,6 +363,11 @@ include:
   public API, keeps the same line in the result types. Consequence for
   this schema: an unknown function in a precision key is no longer a
   schema error, only a loader error, like any other unknown reference.
+
+`flow` belongs to the queue engine. What may connect to what is decided
+by the catalog's check, not by the loader; that `flow` is required is the
+loader's rule for format 1.0 today, and can become the catalog's without
+changing any model. (Added by ADR-0022 §12.)
 
 ## Consequences
 

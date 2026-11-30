@@ -119,6 +119,8 @@ are `taktsim_units::Count`.
 **Trace.** The engine writes `TraceRecord`s (event delivered, item created,
 item disposed) to a caller-provided `TraceSink`; recording cannot fail the
 run (ADR-0004). M3 adds storage, replay and any further record kinds.
+(Amended by ADR-0022 §9: a fourth record, a note from `Context::note`, carries a
+component's state change.)
 
 ## Not in M2b
 

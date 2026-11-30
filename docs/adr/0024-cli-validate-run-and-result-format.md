@@ -1,6 +1,8 @@
 # ADR-0024: CLI `validate` and `run`, the result document and the run store
 
-- Status: proposed (needs the owner's explicit acceptance)
+- Status: accepted (2026-11-30, by the owner, explicitly, with every
+  recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
+  9, and ADR-0021)
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -27,7 +29,7 @@ accepted ADR, so the whole needs the owner's answer:
 ## Context
 
 M7 is where people and agents first run a real line and get a typed result.
-M5 (ADR-0022, still proposed) gives `Registry::prepare`, `Prepared::run_traced`
+M5 (ADR-0022, then proposed) gives `Registry::prepare`, `Prepared::run_traced`
 and `Model::with_horizon`. M7 is written on ADR-0022's recommended answers and
 starts before that ADR is accepted, on the owner's instruction. M6 (routing) is
 built beside it.
@@ -770,3 +772,9 @@ merges.
     unlike other exit-2 lines, with an `example`, since the fix is a duration in the model?
     *Recommended, and implemented:* yes. `run.stalled` keeps its meaning, no events left
     while items remain.
+
+## Owner's answer (2026-11-30)
+
+Accepted, with every recommendation, including questions 17 and 18 as
+implemented. The spec's sentences and the notes in ADR-0004, ADR-0019 and
+ADR-0021 no longer say "proposed".
