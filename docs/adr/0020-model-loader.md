@@ -261,6 +261,10 @@ How a system is computed is not part of what it is: a setting of the
 method, such as a step size or a tolerance, is not a component parameter, so
 changing one does not change the system hash. (Added by ADR-0022 §12.)
 
+(Amended by ADR-0023 §2: `control` joins `SYSTEM_SECTIONS`, left out when
+absent, since a dispatching rule is part of what the system is. A document
+without `control` keeps its system hash.)
+
 ### 9. `include:` (detail of spec §4 and ADR-0002)
 
 ```yaml

@@ -1,6 +1,7 @@
 # ADR-0023: Routing and control
 
-- Status: proposed (needs the owner's explicit acceptance)
+- Status: accepted (2026-11-30, by the owner, explicitly, with every
+  recommendation; amends spec §4, ADR-0020 §8 and ADR-0022)
 - Date: 2026-11-08
 - Blocks: M6; used by M7 (`taktsim run`), M8 (KPIs from traces), the later
   `explain` command, and every later component package with an outlet
@@ -21,7 +22,8 @@ accepted ADR:
 3. Spec §4's Machine row gains an optional parameter, `cycle_time_by_variant`
    (§6), without which shortest processing time cannot differ from FIFO.
 
-This ADR builds on ADR-0022's recommended answers, which are themselves proposed.
+This ADR builds on ADR-0022's recommended answers, which the owner accepted on
+2026-11-30.
 
 ## Context
 
@@ -799,3 +801,12 @@ request merges.
     by the rule and not by the order components are listed in? *Recommended:* yes; it costs one
     event per pick in models with a rule, and a station with a rule then loses a same-instant
     `first_free` race to one without, which event order decided anyway.
+
+## Owner's answer (2026-11-30)
+
+Accepted, with every recommendation, questions 1 to 17 as recommended. The
+amendments are written where they belong: spec §4 (the decision record's two
+limits, the Machine row's `cycle_time_by_variant`, the routing example
+completed with `[paint, pack, sink]`), ADR-0020 §8 (`control` in the system
+hash), and ADR-0022 §2, §3, §4 and §7 (facts, the message table, room and
+finish order). Record kind 5 is the one ADR-0021 foresaw.

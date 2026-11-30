@@ -235,7 +235,7 @@ const ROUTING_HEAD: &str = "format: \"1.0\"\nmodel: {name: routing}\nexperiment:
     components:\n  - {id: source, type: Source, interarrival: 1min}\n  - {id: cut, type: Machine, cycle_time: 1min}\n\
     \x20 - {id: weld-1, type: Machine, cycle_time: 1min}\n  - {id: weld-2, type: Machine, cycle_time: 1min}\n\
     \x20 - {id: qc, type: Machine, cycle_time: 1min}\n  - {id: paint, type: Machine, cycle_time: 1min}\n\
-    \x20 - {id: pack, type: Sink}\n";
+    \x20 - {id: pack, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}\n";
 
 /// Spec §4's routing example is v0.1 from milestone M6: until then its
 /// conditions, choice rules and dispatching are rejected, and the rest
@@ -247,9 +247,9 @@ fn the_spec_routing_example_waits_for_m6() {
     assert_eq!(
         errors_of(&document),
         [
-            "flow[1].choose @ 14:40 UnknownField",
-            "flow[3].when @ 16:28 UnknownField",
-            "control @ 18:1 UnknownField",
+            "flow[1].choose @ 15:40 UnknownField",
+            "flow[3].when @ 17:28 UnknownField",
+            "control @ 20:1 UnknownField",
         ]
     );
     let without = document
@@ -260,7 +260,7 @@ fn the_spec_routing_example_waits_for_m6() {
     let model = Loader::new(&catalog)
         .load_str(without, Format::Yaml)
         .unwrap();
-    assert_eq!(model.document().flow().len(), 5);
+    assert_eq!(model.document().flow().len(), 7);
 }
 
 /// Spec §4's v0.2 examples (release control and order lists; materials and
@@ -271,7 +271,7 @@ fn the_spec_v0_2_examples_are_not_v0_1() {
     let document = format!("{ROUTING_HEAD}flow: [[source, cut, pack]]\n{release}");
     assert_eq!(
         errors_of(&document),
-        ["control @ 13:1 UnknownField", "orders @ 15:1 UnknownField"]
+        ["control @ 14:1 UnknownField", "orders @ 16:1 UnknownField"]
     );
 
     let materials = spec_block("materials:");

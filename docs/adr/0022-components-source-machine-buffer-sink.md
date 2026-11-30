@@ -205,6 +205,8 @@ pub trait Domain: 'static {          // `Flow` here; a later domain brings its o
 pub trait ComponentType<D: Domain>: ComponentParams {
     const PORTS: Ports = Ports::Both;   // Inlet, Outlet, Both, None
     const STATION: bool = false;        // does work; see "Idle against starved"
+    // Amended by ADR-0023 §13: `fn facts(&self) -> D::Facts`, what a type states
+    // for the domain's rules, with `Domain::Facts`.
     fn build(&self, wiring: &Wiring<'_, D::Shared>)
         -> Result<Box<dyn Component<D::Message>>, BuildError>;
 }
@@ -271,6 +273,9 @@ component's field path.
 ### 3. Flow in M5
 
 `Edge` stays `{from, to}`. M5 gives it one meaning, the one M6 extends.
+(Amended by ADR-0023 §1, §6 and §10: M6's edges carry `when`, `choose` and
+`split`; the message table below is a sketch that ADR-0023 §10 settles, with
+bare `Offer` and `Accept` keeping M5's bytes.)
 
 | Shape | Rule |
 | --- | --- |
@@ -311,7 +316,9 @@ that part keeps its place in the machine, until the next component has room.
 This is the glossary's "blocked" and page 6's folder holding a finished box.
 
 Downstream room must be promised before a part moves, because the engine
-requires that a transferred item is received (ADR-0018).
+requires that a transferred item is received (ADR-0018). (Amended by ADR-0023
+§3 and §8: a part returning on a loop goes to the target's return lane, which
+holds parts beside the target's places, so it moves without an offer.)
 
 | | P1. Offer, then accept, then send | P2. Credits (downstream grants places in advance) | P3. Send, and refuse if full |
 | --- | --- | --- | --- |
@@ -552,6 +559,8 @@ starts; a failure pauses a setup as it pauses a cycle.
 **Capacity above one.** Each unit has its own cycle, drawn from one stream when
 it starts, its own timer and its own place until it leaves. Finished units
 keep their places (blocking after service) and leave in the order they finished.
+(Amended by ADR-0023 §3: finished units leave in finish order among those
+meant for the target asking; one edge changes nothing.)
 Units start in arrival order.
 A unit whose change costs time waits at the front until no unit is in a cycle,
 then the changeover runs, without waiting for finished units to leave; a change
