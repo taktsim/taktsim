@@ -841,7 +841,8 @@ fn conservation_and_bounds_hold_at_every_record() {
                         }
                     }
                 }
-                Record::Note { .. } => {}
+                // None of these models has a rule, so a decision is as quiet as a note.
+                Record::Note { .. } | Record::Decision { .. } => {}
             }
             assert_eq!(
                 created - delivered,
@@ -2224,6 +2225,7 @@ struct Lax;
 impl Domain for Lax {
     type Message = FlowMessage;
     type Shared = ();
+    type Facts = ();
     const PACKAGE: &'static str = "lax";
     const PACKAGE_VERSION: &'static str = "1.0.0";
 
@@ -2438,6 +2440,7 @@ struct Routed;
 impl Domain for Routed {
     type Message = FlowMessage;
     type Shared = ();
+    type Facts = ();
     const PACKAGE: &'static str = "routed";
     const PACKAGE_VERSION: &'static str = "1.0.0";
 
