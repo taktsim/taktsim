@@ -3,8 +3,8 @@ source: crates/taktsim-run/tests/reference_models.rs
 expression: golden.snapshot()
 ---
 case: no_draw_chain
-records: taktsim-core/2
-messages: taktsim-components/1
+records: taktsim-core/3
+messages: taktsim-components/2
 model hash: ccd40867df4df7ebed6a5bf0fa9a985e8e3e6a1cd13b9e386ab8354d6b6c2155
 system hash: a1016e19655f89ebef356d9c7cf5f3b32d4e80976018d5621bc0c14667882c78
 seed: none

@@ -241,7 +241,10 @@ fn the_failures_model_fills_its_buffer_and_fails() {
                     states.insert((by.index(), format!("{:?}", note.state)));
                 }
             }
-            Record::Event { .. } | Record::ItemCreated { .. } | Record::ItemDisposed { .. } => {}
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Decision { .. } => {}
         }
     }
     assert_eq!(highest, 3, "the buffer reaches its capacity");

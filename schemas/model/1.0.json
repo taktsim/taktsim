@@ -191,6 +191,18 @@
                   "interarrival"
                 ]
               }
+            },
+            {
+              "if": {
+                "required": [
+                  "due_in"
+                ]
+              },
+              "then": {
+                "required": [
+                  "interarrival"
+                ]
+              }
             }
           ],
           "properties": {

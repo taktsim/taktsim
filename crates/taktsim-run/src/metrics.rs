@@ -65,7 +65,8 @@ pub(crate) fn fold<R: Read, M: TraceMessage>(
                     }
                 }
             }
-            Record::Note { .. } => {}
+            // A note or a decision moves no unit.
+            Record::Note { .. } | Record::Decision { .. } => {}
         }
         if recent.len() == RECENT {
             recent.pop_front();
@@ -123,10 +124,10 @@ impl Fold {
 
     /// The metrics of the run: each component's rows in document order, then
     /// `items_alive`.
-    pub(crate) fn metrics(
+    pub(crate) fn metrics<F>(
         &self,
         document: &Document,
-        roles: &Roles,
+        roles: &Roles<F>,
         end: SimDuration,
         accuracy: &Accuracy,
     ) -> Vec<Metric> {
