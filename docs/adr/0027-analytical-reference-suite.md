@@ -1,8 +1,8 @@
 # ADR-0027: Analytical reference suite
 
-- Status: proposed (accepted by review when its pull request merges), except question 1
-  (what A2 claims for steady-state KPIs, principle 4), which needs the owner's explicit
-  acceptance
+- Status: accepted (2026-12-05, PR #82). Question 1 (what A2 claims for steady-state
+  KPIs, principle 4) by the owner, explicitly: (a) and (d), the long-run check nightly;
+  the rest by review
 - Date: 2026-12-05
 - Blocks: M10; read by M13 (the acceptance checklist links A1 and A2 here)
 - Spec: §2 principle 4, §6 Output analysis, §7 Layer 2 (analytical reference tests,
@@ -152,7 +152,7 @@ spread over three cases meets.
 | utilization, first station | 923 | 308 | 311 | 304 |
 
 **The finding, per KPI.** One block of 1,000 is one draw: a count's standard error is
-about 7 (throughput, utilization) to 9 (lead time), and this block runs low on every KPI.
+about 7 (throughput, utilization) to 9 (lead time), and this block runs low on throughput, utilization and WIP.
 The finding is therefore stated from the pooled measurement below (taktsim's rule,
 50 min, the three cases, 6,000 experiments), beside the CI block and three more blocks of
 the exact CI design that the review ran (seeds from 2, 3 and 4 million):
@@ -345,3 +345,6 @@ known; this change touches no workflow.
    the condition under which it is true, long runs, measured on every case rather than
    inferred, and tells a user what to do when WIP or lead time matter: run longer. (b) would hold
    v0.1 for a fix that may not reach the window; (c) is not true.
+
+   **The owner's answer (2026-12-05, PR #82):** (a) and (d) together; (d)'s long-run
+   check runs as a nightly job. Spec §11's A2 is amended where it stands.
