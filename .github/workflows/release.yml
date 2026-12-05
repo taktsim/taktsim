@@ -1,0 +1,287 @@
+# The release rehearsal (roadmap M13, ADR-0031 §4). It publishes nothing:
+# publishing to crates.io or PyPI, and a release anyone can see, are the
+# owner's (CLAUDE.md, Roles). It packages every published crate with
+# `cargo publish --dry-run`, builds the docs (mdBook and rustdoc), writes the
+# changelog from the Conventional Commits (git-cliff, cliff.toml), and measures
+# what the release report states on the CI proxy runner (ADR-0010): the
+# performance baseline, the minimum machine and A8 on every tier-1 target.
+# Everything lands in the run's artifacts; on a pushed tag, the report and the
+# changelog also go on a *draft* GitHub release, which only people with write
+# access see until someone publishes it by hand.
+#
+# There is no crates.io token, no `cargo publish` without `--dry-run`, no
+# PyPI upload and no release that is not a draft: ci/release-guard.sh, the
+# first job, fails if any of them appears in a workflow or a CI script.
+# Changing this file needs the `gate-change` label (ci/check-gates.sh).
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+  workflow_dispatch:
+  # A pull request that changes the rehearsal runs it.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - ci/release-guard.sh
+      - ci/release-guard-test.sh
+      - ci/publish-dry-run.sh
+      - ci/perf-baseline.sh
+      - ci/min-machine.sh
+      - ci/readme-timing.sh
+      - cliff.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # The version a rehearsal without a tag stands for (ADR-0031 §7).
+  REHEARSED_TAG: v0.1.0
+
+jobs:
+  guard:
+    name: guard (no path publishes anything)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ci/release-guard-test.sh
+      - run: ci/release-guard.sh
+
+  publish:
+    name: publish rehearsal (cargo publish --dry-run)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # `shell: bash` sets pipefail, so a failure is not hidden by tee.
+      - shell: bash
+        run: |
+          mkdir -p rehearsal
+          ci/publish-dry-run.sh | tee rehearsal/publish.md | tee -a "$GITHUB_STEP_SUMMARY"
+          cp target/package/*.crate rehearsal/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-publish
+          path: rehearsal
+          if-no-files-found: error
+
+  docs-book:
+    name: docs (mdBook)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The same tools and steps as site.yml.
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: mdbook@0.5.4,mdbook-mermaid@0.17.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: site-tools
+          cache-targets: false
+      - run: cargo install --locked mdbook-katex --version 0.10.0
+      - run: mdbook-mermaid install website
+      - run: |
+          mdbook build website 2>&1 | tee "$RUNNER_TEMP/mdbook.log"
+          if grep -E "Rendering failed|ERROR" "$RUNNER_TEMP/mdbook.log"; then
+            echo "a formula or page did not render; see the lines above"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-docs-book
+          path: website/book
+          if-no-files-found: error
+
+  docs-api:
+    name: docs (rustdoc of the published crates)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: >-
+          cargo doc --no-deps --locked
+          -p taktsim-units -p taktsim-core -p taktsim-stats -p taktsim-model
+          -p taktsim-trace -p taktsim-components -p taktsim-run
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-docs-api
+          path: target/doc
+          if-no-files-found: error
+
+  changelog:
+    name: changelog (git-cliff)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The whole history: the changelog reads every commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: git-cliff@2.14.2
+      - shell: bash
+        run: |
+          tag=$REHEARSED_TAG
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; fi
+          mkdir -p rehearsal
+          git cliff --config cliff.toml --tag "$tag" --output rehearsal/CHANGELOG.md
+          {
+            echo "### Changelog for $tag: $(grep -c '^- ' rehearsal/CHANGELOG.md) entries"
+            echo
+            head -n 40 rehearsal/CHANGELOG.md
+          } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-changelog
+          path: rehearsal
+          if-no-files-found: error
+
+  baseline:
+    name: performance baseline (reference line, CI proxy)
+    needs: guard
+    # The CI proxy runner of ADR-0010.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - shell: bash
+        run: |
+          mkdir -p rehearsal
+          ci/perf-baseline.sh | tee rehearsal/baseline.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-baseline
+          path: rehearsal
+          if-no-files-found: error
+
+  min-machine:
+    name: minimum machine (1,000 components, 2 CPUs, 4 GiB, no swap)
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - shell: bash
+        run: |
+          mkdir -p rehearsal
+          ci/min-machine.sh | tee rehearsal/min-machine.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-min-machine
+          path: rehearsal
+          if-no-files-found: error
+
+  a8:
+    name: A8 (README example, ${{ matrix.target }})
+    needs: guard
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-2025 }
+          - { target: aarch64-apple-darwin, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-nextest@0.9.149
+      - shell: bash
+        run: |
+          mkdir -p rehearsal
+          ci/readme-timing.sh | tee "rehearsal/a8-${{ matrix.target }}.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-a8-${{ matrix.target }}
+          path: rehearsal
+          if-no-files-found: error
+
+  report:
+    name: report (the benchmark report of the release)
+    needs: [publish, docs-book, docs-api, changelog, baseline, min-machine, a8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rehearsal-*
+          path: parts
+      - shell: bash
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tag=$REHEARSED_TAG
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; fi
+          mkdir -p release
+          {
+            echo "# taktsim $tag: benchmark report"
+            echo
+            echo "Commit $GITHUB_SHA, workflow run $RUN_URL ($GITHUB_EVENT_NAME)."
+            echo "Measured on GitHub-hosted runners: the CI proxy of ADR-0010, not the"
+            echo "physical reference machine. Nothing was published (ADR-0031 §4)."
+            echo
+            echo "## Performance (spec §9, ADR-0007)"
+            echo
+            cat parts/rehearsal-baseline/baseline.md
+            echo
+            cat parts/rehearsal-min-machine/min-machine.md
+            echo
+            echo "## A8: the README example (spec §11)"
+            for f in parts/rehearsal-a8-*/a8-*.md; do
+              echo
+              sed '1,2d' "$f"
+            done
+            echo
+            echo "## Packages"
+            echo
+            cat parts/rehearsal-publish/publish.md
+          } >release/benchmark-report.md
+          cp parts/rehearsal-changelog/CHANGELOG.md release/
+          cat release/benchmark-report.md >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-rehearsal
+          path: release
+          if-no-files-found: error
+
+  draft:
+    name: draft release (a pushed tag only; never published here)
+    if: github.ref_type == 'tag'
+    needs: report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-rehearsal
+          path: release
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --repo "$REPO" --title "taktsim $GITHUB_REF_NAME" --notes-file release/CHANGELOG.md release/benchmark-report.md
