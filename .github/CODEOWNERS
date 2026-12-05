@@ -1,4 +1,5 @@
-# Quality gates: changes need the owner's review (and the gate-change label).
+# Quality gates: changes carry the gate-change label; loosening one needs the
+# owner's go-ahead (CLAUDE.md, "Roles"). Code-owner review is not required.
 /Cargo.toml           @ossScharom
 /rust-toolchain.toml  @ossScharom
 /clippy.toml          @ossScharom
@@ -9,6 +10,7 @@
 /.cargo/              @ossScharom
 # What the instruction-count gate measures (ADR-0016).
 /crates/taktsim-bench/ @ossScharom
-# Decisions: only the owner accepts an ADR.
+# Decisions: who accepts an ADR follows CLAUDE.md, "Roles", and
+# docs/adr/README.md.
 /docs/adr/            @ossScharom
 /docs/spec.md         @ossScharom

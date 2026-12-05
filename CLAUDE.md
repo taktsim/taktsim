@@ -77,7 +77,8 @@ build and decides what the product is.
 ## Design principles (spec §2)
 
 Every change is checked against these. A PR that breaks one states the
-exception explicitly in its description.
+exception explicitly in its description, and needs the owner's go-ahead
+before it merges ("Roles"): the principles are the owner's.
 
 1. **Models are code.** A model is a text file under version control.
    Anything a person can do, an agent can do through the same API, and the
@@ -240,6 +241,9 @@ carries the `gate-change` label and a reason in the PR description.
   with the code it checks.
 
 If unsure whether a change loosens or tightens, treat it as loosening.
+Accepting an intended benchmark regression through `ci/bench-accepted.txt`
+(CONTRIBUTING.md) is not loosening: the gate stays as strict, and the cost
+is an engineering decision for the review, named in the milestone summary.
 
 ## Commits and PRs
 
