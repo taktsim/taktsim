@@ -564,7 +564,7 @@ pub type DocumentCheck = Box<dyn Fn(&Document, &mut Findings) + Send + Sync>;
 /// findings.error(
 ///     &Place::new(None, Location::new(2, 3)),
 ///     &FieldPath::from(vec![Segment::Key("flow".into())]),
-///     LoadErrorKind::SteadyStateUnsupported,
+///     LoadErrorKind::WarmUpRequired,
 /// );
 /// let errors = findings.finish().unwrap_err();
 /// assert_eq!(errors.first().path().to_string(), "flow");

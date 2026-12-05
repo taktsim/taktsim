@@ -1,0 +1,11 @@
+# A detection takes only `detect`: its series and interval are fixed (ADR-0026 §3).
+format: "1.0"
+model: {name: m}
+experiment: {type: steady_state, horizon: 8h, warm_up: {detect: mser5, interval: 1min}}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: cut, type: Machine, cycle_time: 42s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]
+# expect: experiment.warm_up.interval @ 4:72 UnknownField

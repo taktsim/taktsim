@@ -90,6 +90,35 @@ fn schema_can_state(kind: &LoadErrorKind) -> bool {
     )
 }
 
+/// The rules between `type` and `warm_up` are in the schema (ADR-0026 §6): steady
+/// state needs one, a terminating experiment takes none. The loader reports the second
+/// as `NotAllowed`, which the test above counts as beyond a schema, so it is checked
+/// here.
+#[test]
+fn the_schema_states_which_experiments_take_a_warm_up() {
+    let schema = model_schema(&catalog());
+    let checker = Checker { root: &schema };
+    let experiment = &schema["$defs"]["Experiment"];
+    let case = |text: &str| parse(text, Format::Yaml).unwrap().to_json();
+    for (text, valid) in [
+        ("{type: terminating, horizon: 8h}", true),
+        ("{type: terminating, horizon: 8h, warm_up: 1h}", false),
+        ("{type: steady_state, horizon: 8h}", false),
+        ("{type: steady_state, horizon: 8h, warm_up: 1h}", true),
+        (
+            "{type: steady_state, horizon: 8h, warm_up: {detect: mser5}}",
+            true,
+        ),
+        (
+            "{type: steady_state, horizon: 8h, warm_up: {detect: welch}}",
+            false,
+        ),
+        ("{type: steady_state, horizon: 8h, warm_up: {}}", false),
+    ] {
+        assert_eq!(checker.valid(experiment, &case(text)), valid, "{text}");
+    }
+}
+
 #[test]
 fn the_schema_rejects_every_malformed_model_it_can() {
     let catalog = catalog();
@@ -120,7 +149,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     }
     assert!(too_lax.is_empty(), "{}", too_lax.join("\n"));
     // The corpus files whose errors a schema can state, all rejected.
-    assert_eq!((parsed, rejected), (92, 54));
+    assert_eq!((parsed, rejected), (99, 58));
 }
 
 #[test]

@@ -81,7 +81,7 @@ fn every_valid_fixture_loads() {
             loaded += 1;
         }
     }
-    assert_eq!(loaded, 4);
+    assert_eq!(loaded, 6);
 }
 
 #[test]

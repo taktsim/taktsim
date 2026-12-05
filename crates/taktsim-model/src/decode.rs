@@ -387,7 +387,7 @@ impl Decoder {
     /// use taktsim_model::{Decoder, LoadErrorKind, Node};
     ///
     /// fn reject(node: &Node, cx: &mut Decoder) {
-    ///     cx.error(node.start(), LoadErrorKind::SteadyStateUnsupported);
+    ///     cx.error(node.start(), LoadErrorKind::WarmUpRequired);
     /// }
     /// ```
     pub fn error(&mut self, at: Location, kind: LoadErrorKind) {
@@ -679,6 +679,15 @@ impl<'n> Fields<'n, '_> {
                     required(needs.iter().map(|k| Json::from(*k)).collect()),
                 ),
             ]));
+        }
+    }
+
+    /// States in the schema a rule the mapping must satisfy, such as one between
+    /// keys that [`needs`](Self::needs) cannot say. Reading checks nothing: the caller
+    /// reports the error where it stands, with its own message.
+    pub(crate) fn rule(&mut self, rule: Json) {
+        if let Mode::Describe { rules, .. } = &mut self.mode {
+            rules.push(rule);
         }
     }
 

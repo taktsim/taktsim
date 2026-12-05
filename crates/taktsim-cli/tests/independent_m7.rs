@@ -1576,10 +1576,16 @@ fn malformed_models_are_rejected_at_their_path() {
             EXACT.replace(", horizon: 125s", ""),
             "experiment.horizon",
         ),
+        // M9 (ADR-0026 §1): steady state is in the schema, and needs a warm-up rule.
         (
-            "steady state is not in v0.1's schema",
+            "steady state without a warm-up rule",
             EXACT.replace("type: terminating", "type: steady_state"),
-            "experiment.type",
+            "experiment.warm_up",
+        ),
+        (
+            "a terminating experiment with a warm-up",
+            EXACT.replace("horizon: 125s}", "horizon: 125s, warm_up: 10s}"),
+            "experiment.warm_up",
         ),
         (
             "precision without a unit",

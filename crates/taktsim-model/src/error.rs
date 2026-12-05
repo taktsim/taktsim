@@ -796,12 +796,12 @@ pub enum LoadErrorKind {
         /// The expression.
         text: String,
     },
-    /// A steady-state experiment, which needs a warm-up rule (spec §6).
+    /// A steady-state experiment without a warm-up rule (spec §6, ADR-0026 §1).
     #[error(
-        "steady-state experiments are not supported yet: they need a warm-up rule, \
-         which this format version does not have; use `type: terminating`"
+        "a steady-state experiment needs a warm-up rule, since its statistics leave the \
+         warm-up out: a fixed length such as `warm_up: 2h`, or `warm_up: {{detect: mser5}}`"
     )]
-    SteadyStateUnsupported,
+    WarmUpRequired,
     /// A path in `include:` that is not allowed.
     #[error("the include path `{path}` is not allowed: {problem}")]
     IncludePath {
@@ -904,7 +904,7 @@ impl LoadErrorKind {
             Self::Distribution(error) => Some(error.to_string()),
             Self::TooFew { found, .. } => Some(format!("{found} entries")),
             Self::DuplicateEdge { from, to, .. } => Some(format!("{from} → {to}")),
-            Self::SteadyStateUnsupported => Some("steady_state".to_owned()),
+            Self::WarmUpRequired => Some("no warm-up rule".to_owned()),
             Self::IncludeUnavailable | Self::NestedInclude => Some("include".to_owned()),
             Self::IncludeHash { actual, .. } => Some(actual.clone()),
             Self::Normalize { problem, .. } => Some(problem.to_string()),
@@ -964,7 +964,9 @@ impl LoadErrorKind {
             Self::DuplicateEdge { .. } => "each edge once",
             Self::DuplicateObservable { .. } => "each observable once",
             Self::NotAnObservable { .. } => "an observable: a built-in function of component ids",
-            Self::SteadyStateUnsupported => "terminating",
+            Self::WarmUpRequired => {
+                "a warm-up rule: a duration shorter than the horizon, such as `2h`, or `{detect: mser5}`"
+            }
             Self::IncludePath { .. } => {
                 "a relative path with `/` separators to a .yaml, .yml or .json file in the model's directory or below"
             }
@@ -1055,7 +1057,7 @@ impl LoadErrorKind {
             Self::NotAllowed { example, .. } => return Some(example.clone()),
             Self::BareShare { fix, .. } => return Some(fix.clone()),
             Self::InvalidId { .. } => "weld-1",
-            Self::SteadyStateUnsupported => "type: terminating",
+            Self::WarmUpRequired => "warm_up: {detect: mser5}",
             Self::IncludePath { .. } => "include: [cells/welding.yaml]",
             Self::IncludeHash { actual, path, .. } => {
                 return Some(format!("{{path: {path}, sha256: {actual}}}"));
@@ -1115,7 +1117,7 @@ impl LoadErrorKind {
             Self::DuplicateEdge { .. } => "model.duplicate_edge",
             Self::DuplicateObservable { .. } => "model.duplicate_observable",
             Self::NotAnObservable { .. } => "model.not_an_observable",
-            Self::SteadyStateUnsupported => "model.steady_state_unsupported",
+            Self::WarmUpRequired => "model.warm_up_required",
             Self::IncludePath { .. } => "model.include_path",
             Self::IncludeUnavailable => "model.include_unavailable",
             Self::NestedInclude => "model.nested_include",
@@ -1524,7 +1526,7 @@ mod tests {
                 first: place.clone(),
             },
             LoadErrorKind::NotAnObservable { text: "t".into() },
-            LoadErrorKind::SteadyStateUnsupported,
+            LoadErrorKind::WarmUpRequired,
             LoadErrorKind::IncludeUnavailable,
             LoadErrorKind::NestedInclude,
             LoadErrorKind::IncludeSelf { path: "p".into() },
@@ -1634,7 +1636,7 @@ mod tests {
             LoadErrorKind::DuplicateEdge { .. } => 34,
             LoadErrorKind::DuplicateObservable { .. } => 35,
             LoadErrorKind::NotAnObservable { .. } => 36,
-            LoadErrorKind::SteadyStateUnsupported => 37,
+            LoadErrorKind::WarmUpRequired => 37,
             LoadErrorKind::IncludePath { .. } => 38,
             LoadErrorKind::IncludeUnavailable => 39,
             LoadErrorKind::NestedInclude => 40,

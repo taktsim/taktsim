@@ -19,7 +19,8 @@ use taktsim_units::SimDuration;
 use crate::component::{Catalog, Component, Findings};
 use crate::decode::{Decode, Decoder, Fields, Schemas};
 use crate::document::{
-    Control, Document, Edge, MainFile, Observable, Parts, Precision, RawExpr, read_main, read_parts,
+    Control, Document, Edge, MainFile, Observable, Parts, Precision, RawExpr, WARM_UP_OBSERVATIONS,
+    WarmUp, read_main, read_parts,
 };
 use crate::error::{
     FieldPath, LoadError, LoadErrorKind, LoadErrors, Location, Place, Segment, suggest,
@@ -182,13 +183,43 @@ impl Model {
             Segment::Key("experiment".to_owned()),
             Segment::Key("horizon".to_owned()),
         ]);
-        if horizon == SimDuration::ZERO {
+        let refused = |allowed: String, example: String| {
             let kind = LoadErrorKind::NotAllowed {
                 found: horizon.to_string(),
-                allowed: "a duration longer than 0s".to_owned(),
-                example: "8h".to_owned(),
+                allowed,
+                example,
             };
-            return Err(LoadErrors::single(LoadError::new(None, None, path, kind)));
+            Err(LoadErrors::single(LoadError::new(
+                None,
+                None,
+                path.clone(),
+                kind,
+            )))
+        };
+        if horizon == SimDuration::ZERO {
+            return refused("a duration longer than 0s".to_owned(), "8h".to_owned());
+        }
+        // The rules between the horizon and the warm-up hold for another horizon too
+        // (ADR-0026 §6); the flag that asked for it is what to change.
+        match self.document.experiment.warm_up() {
+            Some(WarmUp::Fixed(length)) if horizon <= length => {
+                let longer = SimDuration::from_nanos(length.as_nanos().saturating_mul(2));
+                return refused(
+                    format!("a horizon longer than the warm-up, {length}"),
+                    longer.to_string(),
+                );
+            }
+            Some(WarmUp::Mser5) if horizon.as_nanos() < WARM_UP_OBSERVATIONS => {
+                return refused(
+                    format!(
+                        "a horizon of at least {}, since MSER-5 reads {WARM_UP_OBSERVATIONS} \
+                         observations of it",
+                        SimDuration::from_nanos(WARM_UP_OBSERVATIONS)
+                    ),
+                    "8h".to_owned(),
+                );
+            }
+            Some(WarmUp::Fixed(_) | WarmUp::Mser5) | None => {}
         }
         let mut document = self.document.clone();
         document.experiment.set_horizon(horizon);
@@ -248,7 +279,9 @@ impl Model {
 /// let errors = Loader::new(&catalog)
 ///     .load_str("format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: steady_state, horizon: 8h}\n", Format::Yaml)
 ///     .unwrap_err();
-/// assert!(errors.iter().any(|e| e.kind() == &LoadErrorKind::SteadyStateUnsupported));
+/// let error = errors.iter().find(|e| e.kind() == &LoadErrorKind::WarmUpRequired).ok_or("refused")?;
+/// assert_eq!(error.path().to_string(), "experiment.warm_up");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy)]
 pub struct Loader<'a> {
