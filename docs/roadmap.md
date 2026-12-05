@@ -372,13 +372,14 @@ written at the start of the milestone that uses them:
 
 ## v0.2 Agent
 
-Scope (owner, 2026-12-05): **an agent models a real line and checks the
-model against measured data.** v0.2 gives the agent the rest of its
-commands, three things a real line has that v0.1 cannot say (shifts,
-scrap and rework, OEE), and `compare`, which says how far a model is from
-a CSV of measurements. What an agent does by hand here, changing the model
-and comparing again, is what `calibrate` automates in v0.3. Everything
-else the spec once put in v0.2 is under "Later tiers".
+Scope (owner, 2026-12-05): **an agent models a real line, checks the
+model against measured data, and answers a what-if about it.** v0.2 gives
+the agent the rest of its commands, three things a real line has that v0.1
+cannot say (shifts, scrap and rework, OEE), and `compare`, which says how
+far a model is from a CSV of measurements, and how far one run is from
+another. What an agent does by hand here, changing the model and comparing
+again, is what `calibrate` automates in v0.3. Everything else the spec
+once put in v0.2 is under "Later tiers".
 
 The milestones continue v0.1's numbers; M11 and M12 stay free. One at a
 time, and each ends with a step on the Try it page.
@@ -387,16 +388,17 @@ time, and each ends with a step on the Try it page.
 
 | # | Criterion (spec §11) | Proven in |
 | --- | --- | --- |
-| B1 | An agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test; the tutorial ends with a model that `compare` passes against a CSV of measured data | M19 |
-| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15 (commands); M15, M16, M17 (model sections) |
-| B3 | `describe` is committed and fresh | M14, M15 (the gate exists since M7) |
-| B4 | The CSV adapter passes its fixture tests | M15 |
-| B5 | Over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate; it fails a model with one deliberately wrong parameter and names the metric | M15 |
-| B6 | `compare` reports every observation it did not use, with the reason | M15 |
+| B1 | An agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test; the tutorial ends with a model that `compare` passes against a CSV of measured data and with a what-if answered by a difference and its accuracy | M19 |
+| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15a, M15b (commands); M15a, M16, M17 (model sections) |
+| B3 | `describe` is committed and fresh | M14, M15a, M15b (the gate exists since M7) |
+| B4 | The CSV adapter passes its fixture tests | M15a |
+| B5 | Over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate; it fails a model with one deliberately wrong parameter and names the metric | M15a |
+| B6 | `compare` reports every observation it did not use, with the reason | M15a |
 | B7 | A resource is unavailable exactly when its calendar says so | M16 |
 | B8 | Units inspected = units passed + units scrapped + units sent to rework; conservation holds on a reference model with scrap and rework | M17 |
 | B9 | Every KPI matches hand-computed reference cases | M17, M18 |
 | B10 | The engine's performance and model-size targets met or revised in an ADR with measurements | M20 |
+| B11 | On the analytical cases, the 95 % interval of the difference between two designs contains the true difference in 93 to 97 % of 1,000 seeded experiments, for the KPIs and run lengths for which A2 holds (ADR-0027) | M15b |
 
 ---
 
@@ -428,7 +430,11 @@ a diagram.
 **Depends on:** ADR-0019, ADR-0021, ADR-0024. **Needs an ADR:** what a
 filter can name, the cursor, the listing's result document, the diagram.
 
-### M15 — `compare`: a run against measured data
+### M15 — `compare`: a run against measured data, and against another run
+
+Delivered in two pull requests, as M2 was.
+
+**M15a, a run against measured data.**
 
 - CSV read into the observation table (ADR-0017), which gets its first
   user here: the former M11. Malformed rows are rejected with row and
@@ -461,6 +467,32 @@ which number is off, change the model, compare again.
 **Depends on:** M14; ADR-0017, ADR-0024. **Needs an ADR,** with one-way
 doors: the mapping, the start date in the model, the comparison's result
 document, and the rule behind "agrees" and "differs".
+
+**M15b, a run against another run: the what-if.** Moved here from v0.4
+(owner, 2026-12-05). A model is built to answer a question, and the first
+one after "does it match?" is "what if we change this?".
+
+- A second run in `compare`, in place of measured data, or a command of
+  its own (the ADR decides): for each metric the difference with its
+  interval, and a verdict: higher, lower, or no significant difference.
+- Paired by seed. Two runs with the same seeds share their random numbers
+  for everything that did not change (ADR-0013), so the difference is
+  sharper than two separate error bars. With other seeds the result says
+  that it could not pair them.
+- One comparison at a time, and the result says so. Many designs at once,
+  with the correction that needs, stay with `experiment` in v0.4.
+
+**Proves:** B11, and B2 and B3 for the command. **Tests:** the 1,000
+seeded cases of B11 on M10's analytical models, where the true difference
+is known, their seeds fixed when the test is written; a model against
+itself gives "no significant difference"; on a reference model the paired
+interval is narrower than the unpaired one; every documented example is
+accepted and every malformed one rejected.
+**Try it:** make the buffer bigger and ask whether it helped, or whether
+it is noise.
+**Depends on:** M15a (the result document); ADR-0013, ADR-0014, ADR-0025,
+ADR-0027. **Needs an ADR:** the pairing rule, the verdict, and what the
+result says about several metrics judged at once.
 
 **Reality check after M15.** Up to here `compare` has only seen data that
 taktsim made itself, and M16 to M18 are a bet on what a real line needs
@@ -495,7 +527,7 @@ a reference model with two shifts and breaks, with a golden trace;
 hand-computed state shares over a week; every malformed calendar is
 rejected with its path.
 **Try it:** the Try it line over a week of two shifts.
-**Depends on:** M15 (the start date). **Needs an ADR:** the calendar's
+**Depends on:** M15a (the start date). **Needs an ADR:** the calendar's
 form; the rules for work under way at a shift's end; local time and
 daylight saving. Time zones by name were to come in v0.2 with OPC UA and
 MQTT (ADR-0017, answer 3), which moved out: this ADR decides whether a
@@ -548,10 +580,9 @@ against.
   `render`, `run`, `trace query` and `compare`.
 - It fits the model on one part of the data and compares it on another,
   so the check is not made on the numbers the model was built from.
-- A what-if stays with `experiment` in v0.4. Until then it is two runs
-  with the same seeds, read with the rule of concept page 14: a gap larger
-  than the two error bars combined is a difference; anything smaller is
-  "cannot tell", and more seeds narrow it. The tutorial says so.
+- It ends with a what-if: one change to the model, and whether it made a
+  difference or only noise (M15b). It says that comparing many designs at
+  once waits for `experiment` in v0.4.
 - A scripted walk-through on every pull request, which uses only the
   commands, flags and schemas it reads from `describe` (ADR-0019, answer
   6).
@@ -582,7 +613,7 @@ flag it needs is missing from `describe`.
 
 ## Later tiers (outline)
 
-The CSV adapter, the former M11, is no longer here: it is part of M15
+The CSV adapter, the former M11, is no longer here: it is part of M15a
 above.
 
 ### Moved out of v0.2 (owner, 2026-12-05)
@@ -618,9 +649,10 @@ for one of these four, read "when it is placed".
 - **v0.3 Calibrate.** Observation format, metrics, `calibrate`,
   certificates, data-quality report, sharing client, parameter-library
   priors. Needs ADRs: optimizers, benchmark data, parameter library.
-- **v0.4 Optimize.** `optimize`, `experiment`, `explain`, Operator, common
-  random numbers, viewer playback and scrubbing, comparison views,
-  parameter write-back.
+- **v0.4 Optimize.** `optimize`, `experiment` over many designs at once,
+  `explain`, Operator, viewer playback and scrubbing, comparison views,
+  parameter write-back. The comparison of two runs with common random
+  numbers moved to M15b (owner, 2026-12-05).
 - **v0.5 Plant.** Transport resources, maintenance, energy and cost,
   hierarchical models and scenarios, result charts, semantic zoom,
   GOVERNANCE.
