@@ -213,6 +213,7 @@ together with the item counts and `RunReport::wait_never_ends`:
 | `EventLimit` | any | `event_limit` | `false` | 3 |
 | `Cancelled` | any | `cancelled` | `false` | 4 (not from M7's CLI, §9) |
 | none: the run layer ends it, `RunFailure::ClockStopped` | any | no result: error `run.clock_stopped` | | 2 |
+| none: the run layer ends it, `RunFailure::TooManyItems` (ADR-0028) | above 1,000,000 | no result: error `run.too_many_items` | | 2 |
 
 `idle` is not a word of the result, because in the glossary it is a machine state that
 means no demand. The trace's end marker keeps core's word (§7).
@@ -257,6 +258,13 @@ left, too many at one instant, which is the opposite of a stall, so it gets its 
 carries `path` (the component's entry), `time` (the instant), `found`, `allowed` and an
 `example`, all taken from the failure (§9). It has no `recent`: the last events are a
 million of the same timer, and the trace is cut off at the failure.
+
+*Amended by ADR-0028 (2026-12-05):* **too many items alive is not a stall either.** The run
+layer ends a run once more than 1,000,000 items are alive at once, as a Source that sends
+more than the line can take into an uncapped Buffer makes it. The error is
+`run.too_many_items`, exit 2, nothing stored; its line carries `path` (the entry of the
+component holding the most items), `time`, `items_alive`, `found`, `allowed` and an
+`example`, and no `recent`.
 
 **The horizon and `observe`.** `run --horizon` goes through `Model::with_horizon`
 before hashing, as ADR-0022 §2 says, so the stored model, its hash and the header
@@ -525,7 +533,7 @@ The exit codes are ADR-0019's. Which appear in M7:
 | --- | --- |
 | 0 | success |
 | 1 | a bad flag or value, a model that fails to load, `run.no_seed`, a zero horizon. `validate` on an invalid model |
-| 2 | invariant or conservation violation, engine error, `--no-reuse` mismatch, a stored result that is not its run's, `run.stalled` (§3), `run.clock_stopped` (§3), `run.no_draw_claim_false` (§5) |
+| 2 | invariant or conservation violation, engine error, `--no-reuse` mismatch, a stored result that is not its run's, `run.stalled` (§3), `run.clock_stopped` (§3), `run.too_many_items` (§3, ADR-0028), `run.no_draw_claim_false` (§5) |
 | 3 | `--max-events` reached, with the partial result on stdout |
 | 7 | the model file, an included file or the store cannot be read or written (`LoadErrorKind::is_io`), or stdout cannot be written (`io.stdout`) |
 | 101 | the invariant-violation path of ADR-0007; a panic hook writes it as one JSON line first when `--format json` was asked for |
@@ -560,7 +568,8 @@ An error line on stderr, with `--format json`, is one JSON object per line:
   `recent`, the last events. This amends ADR-0019 item 3. **One exception:**
   `run.clock_stopped` (§3) has a fix in the model, a duration whose draws are not almost
   all 0 ns, so it carries `found`, `allowed` and `example` from `RunFailure::ClockStopped`,
-  and `time`, but no `recent`.
+  and `time`, but no `recent`. *Amended by ADR-0028 (2026-12-05):* `run.too_many_items` is
+  a second exception, with a Buffer `capacity` as its fix; it also carries `items_alive`.
 - Text mode renders the same typed `Diagnostic`.
 
 **`validate`.** Its result is a report, as ADR-0005 wants: `{format:

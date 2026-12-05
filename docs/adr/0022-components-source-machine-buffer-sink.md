@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §4's Source, Machine and Sink rows, ADR-0018,
-  ADR-0020 §8 and §11, and ADR-0021); question 20 (b) open as a separate change
+  ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component
@@ -913,7 +913,7 @@ below is after v0.1 ships.
 | Blocking after service and the handshake | every golden trace, every queueing result | every trace; throughput of every finite-buffer line | `two_stations_without_buffer_give_two_thirds`, `reservation_never_lasts_past_its_instant`, golden cases |
 | Failure rules (calendar, any state, resume) | throughput of unreliable lines | every result with failures | `failure_while_blocked_or_idle`, `interrupted_cycle_resumes_with_remaining_time` |
 | A wait past the end of the clock never ends (§6), and the run says so on its `ClockEnd` | what a very long duration means, the trace of such a run, how its end is read (ADR-0024 §3) | results of models with durations of centuries; refusing them instead breaks those models | `a_cycle_past_the_clock_never_ends_and_the_run_reaches_its_horizon`, `a_paused_cycle_whose_rest_ends_past_the_clock_never_ends`, `long_durations_never_fail_a_run`, `each_wait_past_the_clock_reaches_the_report`, `items_left_with_no_event_always_have_a_wait_past_the_clock` |
-| On-demand Sources fill at most 65,535 buffer places through buffers alone (vocabulary, question 20) | which models load; the error's path, at the largest buffer's `capacity` | relaxing it is free; tightening it, or extending it to timed Sources (question 20 b), breaks models that load | `an_on_demand_source_fills_at_most_65535_places`, `a_buffer_fed_at_a_rate_stays_uncapped`, `a_buffer_two_on_demand_sources_fill_is_reported_once`, `malformed` corpus |
+| On-demand Sources fill at most 65,535 buffer places through buffers alone (vocabulary, question 20) | which models load; the error's path, at the largest buffer's `capacity` | relaxing it is free; tightening it, or extending it to timed Sources, breaks models that load (question 20 b is a run-time limit instead, ADR-0028) | `an_on_demand_source_fills_at_most_65535_places`, `a_buffer_fed_at_a_rate_stays_uncapped`, `a_buffer_two_on_demand_sources_fill_is_reported_once`, `malformed` corpus |
 | `RunFailure::ClockStopped` past 1,000,000 events one component addresses to itself at one instant (§6, question 21) | which runs end with a failure, and where the trace stops; the failure's fields | raising the number is free for a model that loads today; lowering it, counting all events of an instant instead, or making it an option, changes which runs fail | `a_clock_that_stops_moving_ends_the_run_with_the_component_and_the_instant`, `the_most_timers_a_model_allows_at_one_instant_run_untouched`, `an_event_limit_past_one_step_is_the_engine_s` |
 | Blocked Source (S2) | offered load under blocking | results of overloaded lines | `blocked_source_holds_and_loses_nothing`, `created_equals_emitted_plus_held` |
 | Setup rules (first unit free, FIFO, one variant at a time, `0s` is no changeover) | throughput with variants | results with setups | `first_unit_costs_no_setup`, `changeover_waits_for_units_in_cycle`, `zero_matrix_entry_is_no_changeover` |
@@ -946,7 +946,7 @@ below is after v0.1 ships.
 | 11 | Spec §5 lists the horizon as a run input; ADR-0020 §8 has it in the model hash | spec §5, ADR-0019 §5, ADR-0020 §8 | `Model::with_horizon` satisfies both: the input makes a new version, whose hash spec §9's promise then holds for |
 | 12 | §4 says an `Accept` that crosses a `Withdraw` "gets a `Decline`, and the outlet sends `Withdraw` again before any new `Offer`". Read literally this does not end: with room at the target, each new offer is answered and declined at one instant for ever. `Accept` carries no number, so the outlet cannot tell which offer it answers | §4 above; `crates/taktsim-components/src/port.rs` | question 18: the answer depends on what the outlet has, and the `Withdraw` is what keeps the two sides in step |
 
-| 13 | The reason for capping `batch` and a Machine's `capacity` ("a model that loads must run the same everywhere") applies to a Buffer too, but the rule named only those two. An on-demand Source fills its buffers at time zero, so `capacity: 1000000000000 parts` loaded and then ran out of memory with the clock at zero. (The M5 pull request's disagreement 19.) | vocabulary rules, §7 | question 20: (a) is implemented; (b), a run that grows without limit behind a timed Source, is open |
+| 13 | The reason for capping `batch` and a Machine's `capacity` ("a model that loads must run the same everywhere") applies to a Buffer too, but the rule named only those two. An on-demand Source fills its buffers at time zero, so `capacity: 1000000000000 parts` loaded and then ran out of memory with the clock at zero. (The M5 pull request's disagreement 19.) | vocabulary rules, §7 | question 20: (a) is implemented; (b), a run that grows without limit behind a timed Source, is ADR-0028's limit on items alive. *Amended by ADR-0028 (2026-12-05):* in a checked run behind one Buffer, time decides before memory does (ADR-0028 §6) |
 | 14 | A constant `0s` is refused because a zero-length timer never lets time advance, but a distribution whose draws almost always round to 0 ns (gamma, mean 1 s, cv 10⁶) loaded, and the clock then stayed at zero unless an event limit or cancel was set. (The M5 pull request's disagreement 20.) | vocabulary rules, §6 | question 21: (b) is implemented |
 
 ## Consequences
@@ -954,8 +954,10 @@ below is after v0.1 ships.
 - A model that loads with the standard catalog always builds, and runs on every
   tier-1 target with the same bytes; golden cases check it. A duration past the end
   of the clock does not fail a run (§6). A clock that stops moving fails it the same
-  way everywhere (§6). A run can still grow until memory decides, behind a timed
-  Source with a very large buffer (question 20 b, open).
+  way everywhere (§6). *Amended by ADR-0028 (2026-12-05):* a run that grows without
+  limit, behind a timed Source with a very large buffer, ends with
+  `RunFailure::TooManyItems` past 1,000,000 items alive, the same way everywhere
+  (question 20 b).
 - `taktsim validate` gets flow and variant errors with paths for free.
 - Fifteen events per part on the five-component line, plus 8 notes. Traces grow
   accordingly; memory does not (ADR-0021). Each branch adds `Withdraw` events.
@@ -1065,7 +1067,8 @@ the M5 pull request merges.
     keeps drawing 0 ns, since the budget of question 21 counts events, not parts.
     A buffer behind a timed Source stays uncapped, as page 5 needs. *Recommended:*
     both. **(a) is implemented**; (b) is open, a separate change before or with M7,
-    if you agree.
+    if you agree. *Resolved by ADR-0028 (2026-12-05):* a limit of 1,000,000 items alive
+    in the run layer, `RunFailure::TooManyItems`.
 21. **Durations that almost always draw zero (§6; the M5 pull request's question
     23, disagreement 14).** (a) Refuse parameters whose chance of a non-zero draw is
     below a stated threshold; (b) a budget of events per instant that ends the run
