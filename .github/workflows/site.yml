@@ -1,10 +1,11 @@
 # The documentation site (spec §10, docs; mdBook). Builds on every pull
-# request and deploys to GitHub Pages from main when the docs change.
+# request that touches the docs and deploys to GitHub Pages from main.
 # Separate from ci.yml: it needs no Rust build.
-# The build runs on every pull request, with no path filter, so that main
-# can require its check: a workflow that does not start reports nothing,
-# and a pull request waits forever for a required check that reports
-# nothing. It takes about half a minute.
+# The workflow starts for every pull request, so that main can require the
+# build's check: a workflow that does not start reports nothing, and a pull
+# request waits forever for a required check that reports nothing. The
+# build job's first steps decide whether the pull request touches the site;
+# if it does not, the job ends there and reports success.
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: site
 
@@ -31,21 +32,41 @@ jobs:
     # in-browser simulator, are checked locally by whoever changes their
     # scripts (CONTRIBUTING.md, Working on the docs), not here.
     steps:
+      # The whole history, so that the pull request's base is here to compare.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          fetch-depth: 0
+      # Does this pull request touch what the site is built from
+      # (ci/site-changes.sh)? A push to main and a manual run always build,
+      # and so does a change that cannot be read. Every later step runs only
+      # if this one says so; if the decision itself is broken, its test
+      # fails the job.
+      - run: ci/site-changes-test.sh
+      - id: site
+        run: ci/site-changes.sh "$EVENT" "$BASE" "$HEAD" >>"$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+      - if: steps.site.outputs.build == 'true'
+        uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
           tool: mdbook@0.5.4,mdbook-mermaid@0.17.1,lychee@0.24.2
       # mdbook-katex publishes no binaries for this version: build it from
       # its lockfile; the cache keeps the binary in ~/.cargo/bin.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: steps.site.outputs.build == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: site-tools
           cache-targets: false
-      - run: cargo install --locked mdbook-katex --version 0.10.0
-      - run: mdbook-mermaid install website
+      - if: steps.site.outputs.build == 'true'
+        run: cargo install --locked mdbook-katex --version 0.10.0
+      - if: steps.site.outputs.build == 'true'
+        run: mdbook-mermaid install website
       # mdbook-katex only warns when a formula does not render and leaves
       # its source on the page; fail the build instead.
-      - run: |
+      - if: steps.site.outputs.build == 'true'
+        run: |
           mdbook build website 2>&1 | tee "$RUNNER_TEMP/mdbook.log"
           if grep -E "Rendering failed|ERROR" "$RUNNER_TEMP/mdbook.log"; then
             echo "a formula or page did not render; see the lines above"
@@ -54,7 +75,8 @@ jobs:
       # A broken link or anchor between pages fails the build. External links
       # are not checked here, so the build does not depend on other sites.
       # 404.html links to the site root on purpose, which exists only online.
-      - run: lychee --offline --include-fragments --no-progress --exclude-path website/book/404.html website/book
+      - if: steps.site.outputs.build == 'true'
+        run: lychee --offline --include-fragments --no-progress --exclude-path website/book/404.html website/book
       - if: github.event_name == 'push'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
