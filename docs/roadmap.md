@@ -460,16 +460,19 @@ document, and the rule behind "agrees" and "differs".
 
 **Reality check after M15.** Up to here `compare` has only seen data that
 taktsim made itself, and M16 to M18 are a bet on what a real line needs
-first. Nobody outside the project uses taktsim yet, so the first real line
-comes from public data. An agent looks for measured data of a real factory
-that is public and whose licence allows the use, builds a model of that
-line and runs `compare`. Its report says how far the model was from the
-data and what the model could not say (shifts, scrap, orders, assembly).
-The model, and the data if its licence allows, go into `benchmarks/`. The
-report recommends what comes next: the order below, M17 before M16 (M18
-needs both), or a part of "Moved out of v0.2" ahead of them. The last is a
-change of scope, so the owner decides it; M16 goes on meanwhile. If no
-public data fits, the report says why, and the order below stands.
+first. Nobody outside the project uses taktsim yet (owner, 2026-12-05), so
+the first real line comes from public data. Before M16 starts, an agent
+looks for measured data of a real factory that is public and whose licence
+allows the use, builds a model of that line and runs `compare`. Its report
+says how far the model was from the data and what the model could not say
+(shifts, scrap, orders, assembly). The model goes into `benchmarks/`, and
+the data too if its licence allows publishing it under CC-BY-4.0;
+otherwise the report links to it. The report recommends what comes next:
+the order below, M17 before M16 (M18 needs both), or a part of "Moved out
+of v0.2" ahead of them. The first two are the engineering team's to take.
+The last is a change of scope, so the owner decides it, and the next
+milestone starts meanwhile. If no public data fits, the report says why,
+and the order below stands.
 
 ### M16 — Shift calendars
 
@@ -575,8 +578,8 @@ above.
 ### Moved out of v0.2 (owner, 2026-12-05)
 
 Spec §11 lists these with their acceptance criteria. None is needed to
-check a model against measured data. The owner places each in a tier when
-a line being modelled, or its data, needs it.
+check a model against measured data. The owner places each in a tier;
+the spec's table says when for each.
 
 - **Line vocabulary.** Assembly, Split, BatchProcess, Conveyor and Store;
   materials, BOMs and lineage, and with them scrap and rework rates per
