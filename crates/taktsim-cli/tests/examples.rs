@@ -463,6 +463,92 @@ fn a_clock_that_stops_moving_exits_2_and_is_not_kept() {
     assert_eq!(fixed.code, 0, "{}", fixed.stderr);
 }
 
+/// Sixteen Sources each releasing a batch of 65,535 parts at 1 h into one Machine:
+/// 1,048,560 items alive at once, past the limit of 1,000,000 (ADR-0028). The
+/// model loads; each batch is within its own limit.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn flood() -> String {
+    use std::fmt::Write as _;
+    let (mut sources, mut edges) = (String::new(), String::new());
+    for i in 0..16 {
+        writeln!(
+            sources,
+            "  - {{id: s{i:02}, type: Source, interarrival: 1h, batch: 65535 parts}}"
+        )
+        .unwrap();
+        writeln!(edges, "  - [s{i:02}, cut]").unwrap();
+    }
+    format!(
+        "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 2h}}\n\
+         components:\n{sources}  - {{id: cut, type: Machine, cycle_time: 1h}}\n  - {{id: sink, type: Sink}}\n\
+         flow:\n{edges}  - [cut, sink]\n"
+    )
+}
+
+/// ADR-0028: more than 1,000,000 items alive at once is a failed run, exit 2,
+/// `run.too_many_items`, and nothing is kept. Its line names where the items pile
+/// up, the instant and the count, says what was found and what is allowed, and
+/// gives one valid value; the text says it once, readably. `validate` is unchanged:
+/// the model loads.
+#[test]
+fn too_many_items_alive_exits_2_and_is_not_kept() {
+    let dir = Dir::new();
+    dir.write("m.yaml", &flood());
+    let validated = dir.taktsim(&["validate", "m.yaml", "--format", "json"]);
+    assert_eq!(validated.code, 0, "{}", validated.stderr);
+
+    let outcome = dir.taktsim(&["run", "m.yaml", "--format", "json"]);
+    assert_eq!(outcome.code, 2, "{}", outcome.stderr);
+    assert_eq!(outcome.stdout, "");
+    let lines = outcome.lines();
+    assert_eq!(lines.len(), 1, "{}", outcome.stderr);
+    let line = &lines[0];
+    assert_eq!(line["kind"], "error", "{line}");
+    assert_eq!(line["type"], "run.too_many_items", "{line}");
+    assert_eq!(line["path"], "components[0]", "{line}");
+    assert_eq!(line["time"], "1h", "{line}");
+    assert_eq!(line["items_alive"].as_f64(), Some(1_048_560.0), "{line}");
+    assert_eq!(
+        line["found"], "1048560 items alive at 1h, 65535 of them in `s00`; `s15` created the last",
+        "{line}"
+    );
+    assert!(
+        line["allowed"]
+            .as_str()
+            .unwrap()
+            .starts_with("at most 1000000 items alive at once"),
+        "{line}"
+    );
+    assert_eq!(line["example"], "capacity: 100 parts", "{line}");
+    assert!(
+        line["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("1048560 items alive at 1h, more than the 1000000 a run allows"),
+        "{line}"
+    );
+    assert_eq!(line["recent"], Json::Null, "{line}");
+    let runs = dir.path().join(".taktsim").join("runs");
+    let kept = std::fs::read_dir(&runs).map_or(0, Iterator::count);
+    assert_eq!(kept, 0, "a failed run is not kept");
+
+    let text = dir.taktsim(&["run", "m.yaml"]);
+    assert_eq!(text.code, 2, "{}", text.stderr);
+    assert!(
+        text.stderr.starts_with(
+            "error[run.too_many_items] components[0]: 1048560 items alive at 1h, more than the \
+             1000000 a run allows at once; `s00` holds 65535 of them"
+        ),
+        "{}",
+        text.stderr
+    );
+    assert!(
+        text.stderr.contains("\n  example: capacity: 100 parts\n"),
+        "{}",
+        text.stderr
+    );
+}
+
 /// What `validate` says of `model`: its exit code and its first error's type, if any.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn validated(dir: &Dir, model: &str) -> (i32, Option<String>) {
