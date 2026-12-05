@@ -186,7 +186,40 @@ rule exists so that a loop can never jam (ADR-0023, question 6), but it is easy 
 hit. **Look for:** Is the message clear? Its suggested fix names `weld`, which is not
 in your model.
 
-## 7. Tell us
+## 7. From Python
+
+taktsim has no Python package yet; it comes when people ask for it. Until then, call
+the command and read its JSON, which holds every number with all its digits:
+
+```python
+import json
+import subprocess
+
+out = subprocess.run(
+    ["taktsim", "run", "line.yaml", "--seed", "1..20", "--format", "json"],
+    capture_output=True, text=True, check=True,
+).stdout
+result = json.loads(out)
+
+for metric in result["metrics"]:
+    for row in metric["values"]:
+        print(metric["name"], row.get("labels", {}), row["value"], metric["unit"])
+```
+
+For example:
+
+```text
+delivered(sink) {} 436.70000000000005 items
+lead_time(sink) {'statistic': 'mean'} 144.95353824541607 s
+```
+
+Each row also has `accuracy`, with the error bar. With pandas, the same rows make a
+table: `pandas.DataFrame([{"metric": m["name"], **r.get("labels", {}), "value": r["value"]} for m in result["metrics"] for r in m["values"]])`.
+
+**Look for:** Would you use taktsim from a notebook? If so, tell us (step 8): that is
+what decides whether a Python package comes next.
+
+## 8. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
