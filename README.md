@@ -154,7 +154,7 @@ approach.
 | v0.4 Optimize | Optimization, what-if experiments, bottleneck explanation |
 | v0.5 Plant | Transport, maintenance, energy and cost, whole-plant models |
 
-Also planned before v1.0, each in the release that first needs it:
+Also planned before v1.0, not yet in a release:
 assembly and bills of materials, order lists, pull control (Kanban,
 CONWIP), live machine data, a browser viewer and Python bindings.
 
