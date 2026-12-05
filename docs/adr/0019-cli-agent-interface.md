@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-10-26, by the owner, explicitly, with every
   recommendation; amends ADR-0003, ADR-0004 and ADR-0005); items 1, 3, 5 and 9
-  amended by ADR-0024 (accepted 2026-11-30)
+  amended by ADR-0024 (accepted 2026-11-30); answer 6 amended 2026-12-05:
+  the nightly run waits for a budget
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;
@@ -273,3 +274,14 @@ The owner accepted ADR-0019 with every recommendation:
 6. The agent tutorial runs nightly against a fixed model version with a
    budget and a recorded transcript; every pull request is gated on a
    scripted walk-through that uses only what `describe` prints.
+
+## Amendment (2026-12-05)
+
+Answer 6 has two parts, and only the second changes. The scripted
+walk-through gates every pull request, as decided. The nightly run with a
+real language model needs a key and a budget, and money is the owner's to
+decide (CLAUDE.md, "Roles"): it starts when the owner sets them. Until
+then v0.2's criterion, "an agent completes the tutorial from the CLI
+alone", is proven by the walk-through (roadmap, M19), and the owner's own
+try-it session, a new agent session with the `taktsim` command and a CSV,
+is the run with a real model.
