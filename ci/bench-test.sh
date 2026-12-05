@@ -11,7 +11,8 @@
 # benchmark name and instruction count replaced, so the gate reads the
 # same structure gungraun writes; two cases use a summary gungraun-runner
 # wrote for taktsim-bench in CI. Expected values are worked out by hand
-# from the rule "head > base × 1.10 fails".
+# from the rules "head > base × 1.10 fails", "head = 0 fails" and
+# "head < base × 0.50 fails" (issue #91).
 #
 # Usage: ci/bench-test.sh   (needs bash and jq 1.6 or later)
 set -euo pipefail
@@ -203,13 +204,80 @@ check regression_and_unlisted_removal 1 \
   '**Failed:** 1 benchmark(s) rose by more than 10 % (ADR-0007): `f::g::a`.' \
   '**Failed:** 1 benchmark(s) removed without being listed in ci/bench-removed.txt (ADR-0016): `f::g::b`.'
 
-start zero_base
+# ---- measured nothing (issue #91) ---------------------------------------
+# A head count of 0 means Callgrind counted nothing of the benchmark
+# function: it fails, whatever the base. A fall of more than 50 % fails as
+# suspicious. A base of 0 is no valid base: reported, not compared.
+
+# Issue #91 as it happened: 18,220,367 on the base, 0 on the head.
+start head_zero_fails
+put base instructions_line::reference_line::events::checked 18220367
+put head instructions_line::reference_line::events::checked 0
+check head_zero_fails 1 \
+  '| `instructions_line::reference_line::events::checked` | 18,220,367 | 0 | -100.00 % | **measured nothing (0 instructions)** |' \
+  '**Failed:** 1 benchmark(s) measured 0 instructions, so Callgrind counted nothing of the benchmark function' \
+  'an entry cannot accept it: `instructions_line::reference_line::events::checked`.' \
+  '1 benchmark(s): 1 compared, 0 new, 0 removed.' '!improvement' '!**Passed:**'
+
+# Both 0: main measured 0 after issue #91, and so did every head.
+start zero_on_both_sides_fails
 put base f::g::same 0
 put head f::g::same 0
+check zero_on_both_sides_fails 1 '| `f::g::same` | 0 | 0 | 0.00 % | **measured nothing (0 instructions)** |' \
+  '1 benchmark(s): 0 compared, 0 new, 0 removed.'
+
+start new_benchmark_zero_fails
+put base f::g::x 1000
+put head f::g::x 1000
+put head f::g::y 0
+check new_benchmark_zero_fails 1 '| `f::g::y` | - | 0 | - | **measured nothing (0 instructions)** |' \
+  '`f::g::y`.' '2 benchmark(s): 1 compared, 1 new, 0 removed.'
+
+# One instruction is a measurement: only exactly 0 is "nothing".
+start head_one_instruction_is_compared
+put base f::g::x 1
+put head f::g::x 1
+check head_one_instruction_is_compared 0 '| `f::g::x` | 1 | 1 | 0.00 % | ok |'
+
+# The pull request that fixes issue #91: the base measured 0, the head the
+# work again. Not a regression: there is nothing to compare with.
+start zero_base_is_no_valid_base
 put base f::g::more 0
-put head f::g::more 1
-check zero_base 1 '| `f::g::same` | 0 | 0 | 0.00 % | ok |' \
-  '| `f::g::more` | 0 | 1 | n/a (base 0) | **regression** |'
+put head f::g::more 18220367
+put base f::g::x 1000
+put head f::g::x 1000
+check zero_base_is_no_valid_base 0 '| `f::g::more` | 0 | 18,220,367 | n/a (base 0) | no valid base (base 0) |' \
+  '**No valid base:** 1 benchmark(s) measured 0 instructions in the base, so they were not compared; their head counts are the base once merged: `f::g::more`.' \
+  '**Passed:**' '2 benchmark(s): 1 compared, 0 new, 0 removed.'
+
+# A base whose every count is 0 still shares its benchmarks with the head:
+# not "nothing compared" (exit 2).
+start zero_base_only
+put base f::g::x 0
+put head f::g::x 5
+check zero_base_only 0 '| `f::g::x` | 0 | 5 | n/a (base 0) | no valid base (base 0) |' \
+  '1 benchmark(s): 0 compared, 0 new, 0 removed.'
+
+# 1000 × 0.5 = 500 exactly passes (an improvement); one fewer fails.
+start fall_of_fifty_percent_passes
+put base f::g::x 1000
+put head f::g::x 500
+check fall_of_fifty_percent_passes 0 '| `f::g::x` | 1,000 | 500 | -50.00 % | improvement |'
+
+start fall_above_fifty_percent_fails
+put base f::g::x 1000
+put head f::g::x 499
+check fall_above_fifty_percent_fails 1 '| `f::g::x` | 1,000 | 499 | -50.10 % | **fell by more than 50 %** |' \
+  '**Failed:** 1 benchmark(s) fell by more than 50 %: confirm that each still measures its work' \
+  'add an entry `<benchmark> -<N>% <reason>` to the accepted list: `f::g::x` (-50.10 %).' '!**Passed:**'
+
+start fall_beside_others
+put base f::g::a 1000
+put base f::g::b 1000
+put head f::g::a 1000
+put head f::g::b 100
+check fall_beside_others 1 '| `f::g::a` | 1,000 | 1,000 | 0.00 % | ok |' \
+  '| `f::g::b` | 1,000 | 100 | -90.00 % | **fell by more than 50 %** |' '2 benchmark(s): 2 compared, 0 new, 0 removed.'
 
 start ids_are_separate_benchmarks
 put base f::g::x::a 100
@@ -386,7 +454,7 @@ accept 'f::g::x +60% every event now checks the invariants'
 check accepted_within_limit 0 '| `f::g::x` | 1,000 | 1,500 | +50.00 % | accepted (limit +60 %) |' \
   '**Accepted:** 1 benchmark(s) rose by more than 10 %, within the limit of a new entry in' \
   '- `f::g::x`: +50.00 %, limit +60 % (line 1). Reason: every event now checks the invariants' \
-  '**Passed:** no benchmark rose by more than 10 % (ADR-0007), except the accepted ones above.' \
+  '**Passed:** no benchmark rose by more than 10 % (ADR-0007) or fell by more than 50 %, except the accepted ones above, and none measured 0.' \
   '1 benchmark(s): 1 compared, 0 new, 0 removed.' '!**Stale:**'
 
 # 1000 × 1.6 = 1600 exactly passes; one instruction more fails.
@@ -471,7 +539,8 @@ put base f::g::x 1000
 put head f::g::x 1100
 accept 'f::g::x +60% reason'
 check accepted_not_needed_fails 1 '| `f::g::x` | 1,000 | 1,100 | +10.00 % | **accepted entry not needed** |' \
-  '**Failed:** 1 entr(ies) in' 'not needed, the benchmark rose by 10 % or less; delete them: `f::g::x` (+10.00 %).' \
+  '**Failed:** 1 entr(ies) in' \
+  'not needed (an entry is needed only for a rise of more than 10 % or a fall of more than 50 % from a base above 0); delete them: `f::g::x` (+10.00 %, limit +60 %).' \
   '!**Passed:**'
 
 start accepted_not_needed_on_improvement
@@ -480,11 +549,12 @@ put head f::g::x 500
 accept 'f::g::x +60% reason'
 check accepted_not_needed_on_improvement 1 '| `f::g::x` | 1,000 | 500 | -50.00 % | **accepted entry not needed** |'
 
+# A base of 0 is no valid base: there is no change for an entry to accept.
 start accepted_zero_base_fails
 put base f::g::x 0
 put head f::g::x 1
 accept 'f::g::x +1000% reason'
-check accepted_zero_base_fails 1 '| `f::g::x` | 0 | 1 | n/a (base 0) | **regression above the accepted +1000 %** |'
+check accepted_zero_base_fails 1 '| `f::g::x` | 0 | 1 | n/a (base 0) | **accepted entry not needed** |' '!**No valid base:**'
 
 start accepted_highest_limit
 put base f::g::x 1000
@@ -492,13 +562,88 @@ put head f::g::x 11000
 accept 'f::g::x +1000% reason'
 check accepted_highest_limit 0 '| `f::g::x` | 1,000 | 11,000 | +1000.00 % | accepted (limit +1000 %) |'
 
+# An entry `-<N>%` lets one benchmark fall by up to N % (issue #91): the
+# author confirmed it still measures its work. 1000 × 0.3 = 300 exactly
+# passes; one fewer fails.
+start accepted_fall_within_limit
+put base f::g::x 1000
+put head f::g::x 300
+accept 'f::g::x -70% the queue no longer sorts on every push'
+check accepted_fall_within_limit 0 '| `f::g::x` | 1,000 | 300 | -70.00 % | accepted (limit -70 %) |' \
+  '**Accepted:** 1 benchmark(s) fell by more than 50 %, within the limit of a new entry in' \
+  '- `f::g::x`: -70.00 %, limit -70 % (line 1). Reason: the queue no longer sorts on every push' \
+  '**Passed:** no benchmark rose by more than 10 % (ADR-0007) or fell by more than 50 %, except the accepted ones above, and none measured 0.' \
+  '!rose by more than 10 %, within'
+
+start accepted_fall_below_limit_fails
+put base f::g::x 1000
+put head f::g::x 299
+accept 'f::g::x -70% reason'
+check accepted_fall_below_limit_fails 1 '| `f::g::x` | 1,000 | 299 | -70.10 % | **fell by more than the accepted -70 %** |' \
+  '**Failed:** 1 benchmark(s) fell by more than the limit of their entry in' '`f::g::x` (-70.10 %, limit -70 %).' \
+  '!**Passed:**' '!**Accepted:**'
+
+start accepted_fall_highest_limit
+put base f::g::x 1000
+put head f::g::x 10
+accept 'f::g::x -99% reason'
+check accepted_fall_highest_limit 0 '| `f::g::x` | 1,000 | 10 | -99.00 % | accepted (limit -99 %) |'
+
+# No entry accepts a count of 0, not even -99 %.
+start accepted_fall_never_accepts_zero
+put base f::g::x 1000
+put head f::g::x 0
+accept 'f::g::x -99% reason'
+check accepted_fall_never_accepts_zero 1 '| `f::g::x` | 1,000 | 0 | -100.00 % | **measured nothing (0 instructions)** |' \
+  '!**Accepted:**'
+
+start accepted_fall_not_needed_fails
+put base f::g::x 1000
+put head f::g::x 500
+accept 'f::g::x -60% reason'
+check accepted_fall_not_needed_fails 1 '| `f::g::x` | 1,000 | 500 | -50.00 % | **accepted entry not needed** |' \
+  'delete them: `f::g::x` (-50.00 %, limit -60 %).'
+
+# The sign matters: a fall entry does not accept a rise, nor a rise entry a
+# fall.
+start accepted_fall_does_not_accept_rise
+put base f::g::x 1000
+put head f::g::x 1200
+accept 'f::g::x -60% reason'
+check accepted_fall_does_not_accept_rise 1 '| `f::g::x` | 1,000 | 1,200 | +20.00 % | **regression** |'
+
+start accepted_rise_does_not_accept_fall
+put base f::g::x 1000
+put head f::g::x 400
+accept 'f::g::x +60% reason'
+check accepted_rise_does_not_accept_fall 1 '| `f::g::x` | 1,000 | 400 | -60.00 % | **fell by more than 50 %** |'
+
+start accepted_rise_and_fall
+put base f::g::a 1000
+put base f::g::b 1000
+put head f::g::a 1500
+put head f::g::b 400
+accept 'f::g::a +60% rose' 'f::g::b -70% fell'
+check accepted_rise_and_fall 0 '| `f::g::a` | 1,000 | 1,500 | +50.00 % | accepted (limit +60 %) |' \
+  '| `f::g::b` | 1,000 | 400 | -60.00 % | accepted (limit -70 %) |' \
+  '- `f::g::a`: +50.00 %, limit +60 % (line 1). Reason: rose' \
+  '- `f::g::b`: -60.00 %, limit -70 % (line 2). Reason: fell' 'except the accepted ones above'
+
+# A fall entry stays stale after the merge, like a rise entry.
+start stale_fall_entry_never_applies
+put base f::g::x 1000
+put head f::g::x 300
+accept 'f::g::x -70% reason'
+accept_base 'f::g::x -70% reason'
+check stale_fall_entry_never_applies 1 '| `f::g::x` | 1,000 | 300 | -70.00 % | **fell by more than 50 %** |' '**Stale:**'
+
 # An empty list (comments only, like the committed one) changes nothing.
 start accepted_empty_list
 put base f::g::x 1000
 put head f::g::x 1000
 accept '# nothing accepted'
 check accepted_empty_list 0 '| `f::g::x` | 1,000 | 1,000 | 0.00 % | ok |' \
-  '**Passed:** no benchmark rose by more than 10 % (ADR-0007).' '!**Accepted:**' '!**Stale:**'
+  '**Passed:** no benchmark rose by more than 10 % (ADR-0007) or fell by more than 50 %, and none measured 0.' '!**Accepted:**' '!**Stale:**'
 
 # Malformed entries fail with exit 2, every bad line named, and an example.
 # accepted_bad <case> <entry> <message>
@@ -507,13 +652,13 @@ accepted_bad() {
   put base f::g::x 1000
   put head f::g::x 1500
   accept "$2"
-  check "$1" 2 "accepted.txt:1: $3" 'expected one entry per line, `<benchmark> +<N>% <reason>`, e.g.'
+  check "$1" 2 "accepted.txt:1: $3" 'expected one entry per line, `<benchmark> +<N>% <reason>` for a rise or `<benchmark> -<N>% <reason>` for a fall, e.g.'
 }
 accepted_bad accepted_pattern_refused 'f::g::* +60% reason' '`f::g::*` is not a benchmark name'
 accepted_bad accepted_short_name_refused 'x +60% reason' '`x` is not a benchmark name'
 accepted_bad accepted_two_part_name_refused 'f::g +60% reason' '`f::g` is not a benchmark name'
 accepted_bad accepted_no_limit_refused 'f::g::x' 'no limit and no reason'
-accepted_bad accepted_no_reason_refused 'f::g::x +60%' 'no reason; say why the regression is intended'
+accepted_bad accepted_no_reason_refused 'f::g::x +60%' 'no reason; say why the change is intended'
 accepted_bad accepted_blank_reason_refused $'f::g::x +60% \t ' 'no reason'
 accepted_bad accepted_limit_without_plus_refused 'f::g::x 60% reason' 'the limit `60%` is not written +N%'
 accepted_bad accepted_limit_without_percent_refused 'f::g::x +60 reason' 'the limit `+60` is not written +N%'
@@ -521,7 +666,13 @@ accepted_bad accepted_limit_spaced_refused 'f::g::x +60 % reason' 'the limit `+6
 accepted_bad accepted_limit_fraction_refused 'f::g::x +60.5% reason' 'the limit `+60.5%` is not written +N%'
 accepted_bad accepted_limit_leading_zero_refused 'f::g::x +060% reason' 'the limit `+060%` is not written +N%'
 accepted_bad accepted_limit_word_refused 'f::g::x any reason' 'the limit `any` is not written +N%'
-accepted_bad accepted_limit_negative_refused 'f::g::x -60% reason' 'the limit `-60%` is not written +N%'
+accepted_bad accepted_limit_sign_only_refused 'f::g::x -% reason' 'the limit `-%` is not written +N% or -N%'
+accepted_bad accepted_limit_two_signs_refused 'f::g::x +-60% reason' 'the limit `+-60%` is not written +N% or -N%'
+accepted_bad accepted_fall_leading_zero_refused 'f::g::x -060% reason' 'the limit `-060%` is not written +N% or -N%'
+accepted_bad accepted_fall_fifty_refused 'f::g::x -50% reason' \
+  'the limit -50% is not between -51% and -99% (a fall of up to 50% needs no entry, and a count of 0 is never accepted)'
+accepted_bad accepted_fall_hundred_refused 'f::g::x -100% reason' 'the limit -100% is not between -51% and -99%'
+accepted_bad accepted_fall_huge_refused 'f::g::x -99999999999999999999% reason' 'the limit -99999999999999999999% is not between -51% and -99%'
 accepted_bad accepted_limit_ten_refused 'f::g::x +10% reason' 'the limit +10% is not between +11% and +1000% (up to +10% needs no entry)'
 accepted_bad accepted_limit_above_most_refused 'f::g::x +1001% reason' 'the limit +1001% is not between +11% and +1000%'
 accepted_bad accepted_limit_huge_refused 'f::g::x +99999999999999999999% reason' 'the limit +99999999999999999999% is not between +11% and +1000%'
@@ -569,7 +720,7 @@ accept 'f::g::x +60% reason'
 accept_base 'f::g::x +60% reason'
 check stale_entry_warns 0 '| `f::g::x` | 1,500 | 1,500 | 0.00 % | ok |' \
   '**Stale:** 1 entr(ies) in' "also in the base's list, so already merged and not applied: \`f::g::x\` (line 1)" \
-  '**Passed:** no benchmark rose by more than 10 % (ADR-0007).' '!**Accepted:**'
+  '**Passed:** no benchmark rose by more than 10 % (ADR-0007) or fell by more than 50 %, and none measured 0.' '!**Accepted:**'
 
 start stale_entry_never_applies
 put base f::g::x 1000
@@ -617,7 +768,7 @@ put base f::g::x 1500
 put head f::g::x 1500
 accept '# header'
 accept_base '# header' 'f::g::x +60% reason'
-check stale_deleted_alone_passes 0 '**Passed:** no benchmark rose by more than 10 % (ADR-0007).' '!**Stale:**'
+check stale_deleted_alone_passes 0 '**Passed:** no benchmark rose by more than 10 % (ADR-0007) or fell by more than 50 %, and none measured 0.' '!**Stale:**'
 
 # Only a comment changed: the list changed, so the stale entry must go.
 start stale_left_when_comment_changes_fails

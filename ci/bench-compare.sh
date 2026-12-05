@@ -4,9 +4,14 @@
 # Compares the Callgrind instruction count (Ir) of every gungraun benchmark
 # between two runs on the same machine and fails if one rose by more than
 # 10 %, unless a new entry in the accepted-regressions list allows that
-# benchmark more, up to the entry's limit. A benchmark only in the head is
-# reported as new and passes. A benchmark only in the base fails unless the
-# removed list names it.
+# benchmark more, up to the entry's limit. It also fails a benchmark that
+# measured nothing: a head count of 0 always fails (Callgrind counted no
+# instruction of the benchmark function, issue #91), and a fall of more than
+# 50 % fails unless a new entry `-<N>%` accepts it, because a measurement
+# that lost its work looks like a large improvement. A base count of 0 is no
+# valid base: the benchmark is reported, not compared, and passes. A
+# benchmark only in the head is reported as new and passes. A benchmark only
+# in the base fails unless the removed list names it.
 #
 # Usage: ci/bench-compare.sh [--removed <file>]
 #          [--accepted <file> [--accepted-base <file>]] <base-dir> <head-dir>
@@ -16,22 +21,25 @@
 #   --removed: benchmarks that may be missing from the head, one name per
 #   line as in the table (`#` starts a comment); the bench workflow passes
 #   the head's ci/bench-removed.txt.
-#   --accepted: accepted regressions, one per line, `<benchmark> +<N>%
-#   <reason>` (a line whose first word starts with `#` is a comment; the
-#   format and rules are in ci/bench-accepted.txt); the bench workflow
-#   passes the head's ci/bench-accepted.txt.
+#   --accepted: accepted changes, one per line, `<benchmark> +<N>% <reason>`
+#   for a rise or `<benchmark> -<N>% <reason>` for a fall (a line whose
+#   first word starts with `#` is a comment; the format and rules are in
+#   ci/bench-accepted.txt); the bench workflow passes the head's
+#   ci/bench-accepted.txt.
 #   --accepted-base: the same list as the base has it (an empty file if the
-#   base has none). An entry that is in both lists is stale: its regression
-#   is already in the base, and it never applies again. Without this option
+#   base has none). An entry that is in both lists is stale: its change is
+#   already in the base, and it never applies again. Without this option
 #   every entry is new.
 # Output: a Markdown table on stdout (benchmark, base, head, change,
 #   result), sorted by benchmark; errors on stderr.
 # Exit: 0 passed; 1 a regression (above 10 %, or above the limit of the
-#   benchmark's new accepted entry), a new accepted entry that was not
-#   needed, or an unlisted removal; 2 the input cannot be trusted: an
-#   unreadable, unsupported or incomplete summary, a benchmark measured
-#   twice, no benchmark in the head, a base with benchmarks of which none is
-#   in the head, a listed removal that the head still measures, a malformed
+#   benchmark's new accepted entry), a head count of 0, a fall of more than
+#   50 % (or more than the limit of the benchmark's new `-<N>%` entry), a
+#   new accepted entry that was not needed, or an unlisted removal; 2 the
+#   input cannot be trusted: an unreadable, unsupported or incomplete
+#   summary, a benchmark measured twice, no benchmark in the head, a base
+#   with benchmarks of which none is in the head, a listed removal that the
+#   head still measures, a malformed
 #   or duplicate accepted entry, a new entry naming a benchmark that is not
 #   measured in both runs, or stale entries left in an accepted list that
 #   differs from the base's. The gate never passes on input it cannot read.
@@ -48,6 +56,11 @@ max_increase_pct=10
 # at most become eleven times the base's. A change that costs more is a
 # different workload: a new benchmark, with the old one listed as removed.
 max_accepted_pct=1000
+# Issue #91: a fall of more than this is suspicious, since a benchmark that
+# stopped measuring its work looks like a large improvement. Exactly -50 %
+# passes. An accepted entry `-<N>%` allows a fall of up to N %, N from 51 to
+# 99; a count of 0 is never accepted.
+max_decrease_pct=50
 # gungraun summary schema versions this script reads (summary.v7 is
 # gungraun >= 0.20). A new version fails with exit 2 until it is checked
 # and added here.
@@ -110,7 +123,7 @@ if [ -n "$removed_file" ]; then
     jq -R -s 'split("\n") | map(select(length > 0))')
 fi
 
-# The accepted regressions as {new, stale, changed}: the entries of the
+# The accepted changes as {new, stale, changed}: the entries of the
 # list that the base's list does not have (only these apply), the ones it
 # has (stale, never applied), and whether the two lists differ. Exits 2,
 # listing every bad line, if an entry is malformed or a benchmark has two.
@@ -123,7 +136,7 @@ if [ -n "$accepted_file" ]; then
   fi
   if ! accepted=$(jq -n --arg file "$accepted_file" --arg text "$accepted_text" \
     --arg base "$accepted_base_text" --argjson max "$max_increase_pct" \
-    --argjson most "$max_accepted_pct" '
+    --argjson most "$max_accepted_pct" --argjson fall "$max_decrease_pct" '
     # The words of a line, split at white space.
     def tokens: [splits("\\s+")] | map(select(length > 0));
     # {n: line number, t: words} of each line that is neither blank nor a
@@ -141,16 +154,20 @@ if [ -n "$accepted_file" ]; then
            {n: $n, key: $key, problem: "`\($t[0])` is not a benchmark name as the table shows it (file::group::function or file::group::function::id, of letters, digits and _)"}
          elif ($t | length) < 2 then
            {n: $n, key: $key, problem: "no limit and no reason"}
-         elif ($t[1] | test("^\\+[1-9][0-9]*%$") | not) then
-           {n: $n, key: $key, problem: "the limit `\($t[1])` is not written +N% with N a whole number"}
+         elif ($t[1] | test("^[+-][1-9][0-9]*%$") | not) then
+           {n: $n, key: $key, problem: "the limit `\($t[1])` is not written +N% or -N% with N a whole number"}
          elif ($t | length) < 3 then
-           {n: $n, key: $key, problem: "no reason; say why the regression is intended"}
+           {n: $n, key: $key, problem: "no reason; say why the change is intended"}
          else
-           ($t[1] | ltrimstr("+") | rtrimstr("%")) as $d
-           | if ($d | tonumber) <= $max or ($d | tonumber) > $most then
+           # +N% accepts a rise of up to N %, -N% a fall of up to N %.
+           ($t[1] | startswith("-")) as $drop
+           | ($t[1] | .[1:] | rtrimstr("%") | tonumber) as $d
+           | if ($drop | not) and ($d <= $max or $d > $most) then
                {n: $n, key: $key, problem: "the limit \($t[1]) is not between +\($max + 1)% and +\($most)% (up to +\($max)% needs no entry)"}
+             elif $drop and ($d <= $fall or $d >= 100) then
+               {n: $n, key: $key, problem: "the limit \($t[1]) is not between -\($fall + 1)% and -99% (a fall of up to \($fall)% needs no entry, and a count of 0 is never accepted)"}
              else
-               {n: $n, key: $key, name: $t[0], limit: ($d | tonumber), reason: ($t[2:] | join(" "))}
+               {n: $n, key: $key, name: $t[0], drop: $drop, limit: $d, reason: ($t[2:] | join(" "))}
              end
          end] as $lines
     | [$lines[] | select(has("problem")) | "\($file):\(.n): \(.problem); found `\(.key)`"]
@@ -158,8 +175,9 @@ if [ -n "$accepted_file" ]; then
          | map("\($file): `\(.[0].name)` has \(length) entries (lines \(map(.n | tostring) | join(", "))); keep one"))
     | if length > 0 then
         (map("error: " + .) | join("\n"))
-        + "\nexpected one entry per line, `<benchmark> +<N>% <reason>`, e.g.\n"
+        + "\nexpected one entry per line, `<benchmark> +<N>% <reason>` for a rise or `<benchmark> -<N>% <reason>` for a fall, e.g.\n"
         + "  instructions_random::stream::next_u64::draws +25% every draw now checks the stream'"'"'s position (ADR-0007)\n"
+        + "  instructions_queue::hold_model::hold::n10000 -60% the queue no longer sorts on every push\n"
         | halt_error(2)
       else . end
     | [$lines[] | select(has("name"))]
@@ -220,7 +238,7 @@ head=$(read_runs "$2")
 
 jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$removed" \
   --argjson accepted "$accepted" --arg accepted_file "${accepted_file:-the accepted list}" \
-  --argjson max "$max_increase_pct" '
+  --argjson max "$max_increase_pct" --argjson fall "$max_decrease_pct" '
   def duplicates: group_by(.name) | map(select(length > 1) | .[0].name);
   def by_name: map({(.name): .}) | add // {};
   # 1234567 -> "1,234,567"
@@ -233,8 +251,9 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
   def names: map("`\(.name)`") | join(", ");
   # Accepted entries as "`name` (line n)".
   def entries: map("`\(.name)` (line \(.n))") | join(", ");
-  def failed: .kind as $k | ["regression", "above", "unneeded", "gone"] | any(. == $k);
-  def compared: .kind as $k | ["ok", "improvement", "regression", "accepted", "above", "unneeded"] | any(. == $k);
+  # An entry'"'"'s limit as written in the table: "+60 %" or "-70 %".
+  def limit: "\(if .drop then "-" else "+" end)\(.limit) %";
+  def failed: .kind as $k | ["regression", "above", "unneeded", "gone", "zero", "drop", "below"] | any(. == $k);
 
   if ($head | length) == 0 then
     "error: no benchmark summaries in the head run; it must have at least one instruction-count benchmark\n" | halt_error(2)
@@ -258,9 +277,10 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
   | if ($accepted.stale | length) > 0 and $accepted.changed then
       "error: \($accepted_file): \($accepted.stale | entries): also in the base'"'"'s list, so already merged and never applied again (stale); a pull request that changes the list deletes them\n" | halt_error(2)
     else . end
-  # head × 100 > base × (100 + limit), exact while the product stays below
-  # 2^53 (the counts themselves are checked against 2^53 / 110).
-  | [$accepted.new[] | select($b[.name].ir * (100 + .limit) >= pow(2; 53))] as $inexact
+  # head × 100 > base × (100 + limit), or head × 100 < base × (100 - limit)
+  # for a fall, exact while the product stays below 2^53 (the counts
+  # themselves are checked against 2^53 / 110).
+  | [$accepted.new[] | select($b[.name].ir * (if .drop then 100 - .limit else 100 + .limit end) >= pow(2; 53))] as $inexact
   | if ($inexact | length) > 0 then
       "error: \($accepted_file): \($inexact | entries): the base count times the limit is too large to compare exactly\n" | halt_error(2)
     else . end
@@ -269,18 +289,34 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
      | if ($b | has($k)) and ($h | has($k)) then
          $b[$k].ir as $old | $h[$k].ir as $new | $a[$k] as $e
          | {name: $k, base: ($old | thousands), head: ($new | thousands), entry: $e,
+            both: true, valid: ($old > 0),
             change: (if $old == 0 then (if $new == 0 then "0.00 %" else "n/a (base 0)" end)
                      else (($new - $old) / $old * 100 | percent) end)}
-         + (if $new * 100 > $old * (100 + $max) then
-              (if $e == null then {kind: "regression", result: "regression"}
+         # Issue #91: a count of 0 means Callgrind counted nothing of the
+         # benchmark function; no entry accepts it.
+         + (if $new == 0 then {kind: "zero", result: "measured nothing (0 instructions)"}
+            # A base of 0 measured nothing: there is no valid base to compare
+            # with, and nothing for an entry to accept.
+            elif $old == 0 then
+              (if $e != null then {kind: "unneeded", result: "accepted entry not needed"}
+               else {kind: "nobase", result: "no valid base (base 0)"} end)
+            elif $new * 100 > $old * (100 + $max) then
+              (if $e == null or $e.drop then {kind: "regression", result: "regression"}
                elif $new * 100 > $old * (100 + $e.limit) then
                  {kind: "above", result: "regression above the accepted +\($e.limit) %"}
                else {kind: "accepted", result: "accepted (limit +\($e.limit) %)"} end)
+            elif $new * 100 < $old * (100 - $fall) then
+              (if $e == null or ($e.drop | not) then {kind: "drop", result: "fell by more than \($fall) %"}
+               elif $new * 100 < $old * (100 - $e.limit) then
+                 {kind: "below", result: "fell by more than the accepted -\($e.limit) %"}
+               else {kind: "accepted", result: "accepted (limit -\($e.limit) %)"} end)
             elif $e != null then {kind: "unneeded", result: "accepted entry not needed"}
             elif $new * 100 < $old * (100 - $max) then {kind: "improvement", result: "improvement"}
             else {kind: "ok", result: "ok"} end)
        elif $h | has($k) then
-         {name: $k, base: "-", head: ($h[$k].ir | thousands), change: "-", kind: "new", result: "new"}
+         {name: $k, base: "-", head: ($h[$k].ir | thousands), change: "-"}
+         + (if $h[$k].ir == 0 then {kind: "zero", result: "measured nothing (0 instructions)"}
+            else {kind: "new", result: "new"} end)
        elif ($removed | any(. == $k)) then
          {name: $k, base: ($b[$k].ir | thousands), head: "-", change: "-", kind: "removed", result: "removed (listed)"}
        else
@@ -288,17 +324,24 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
        end]
   # One row per name; `keys` is sorted, so the rows are sorted by name.
   | . as $rows
-  | ([$rows[] | select(compared)] | length) as $compared
-  | if ($base | length) > 0 and $compared == 0 then
+  # Measured by both runs, and of those, with a base above 0.
+  | ([$rows[] | select(.both)] | length) as $matched
+  | ([$rows[] | select(.both and .valid)] | length) as $compared
+  | if ($base | length) > 0 and $matched == 0 then
       "error: none of the base'"'"'s \($base | length) benchmarks is in the head, so nothing was compared; add new benchmarks and remove old ones in separate pull requests\n" | halt_error(2)
     else . end
   | [$rows[] | select(.kind == "regression")] as $bad
   | [$rows[] | select(.kind == "above")] as $above
+  | [$rows[] | select(.kind == "zero")] as $zero
+  | [$rows[] | select(.kind == "drop")] as $drop
+  | [$rows[] | select(.kind == "below")] as $below
   | [$rows[] | select(.kind == "unneeded")] as $unneeded
   | [$rows[] | select(.kind == "gone")] as $gone
-  | [$rows[] | select(.kind == "accepted")] as $ok_accepted
+  | [$rows[] | select(.kind == "accepted" and (.entry.drop | not))] as $ok_accepted
+  | [$rows[] | select(.kind == "accepted" and .entry.drop)] as $ok_fallen
+  | [$rows[] | select(.kind == "nobase")] as $nobase
   | ([$rows[] | select(failed)] | length) as $failures
-  | ([$rows[] | select(.kind == "new")] | length) as $new
+  | ([$rows[] | select(.kind == "new" or (.kind == "zero" and (.both | not)))] | length) as $new
   | ([$rows[] | select(.kind == "removed" or .kind == "gone")] | length) as $dropped
   | "### Instruction counts (Callgrind Ir), base and head on the same runner",
     "",
@@ -306,14 +349,23 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
     "| --- | ---: | ---: | ---: | --- |",
     ($rows[] | "| `\(.name)` | \(.base) | \(.head) | \(.change) | \(if failed then "**\(.result)**" else .result end) |"),
     "",
+    (if ($zero | length) > 0 then
+       "**Failed:** \($zero | length) benchmark(s) measured 0 instructions, so Callgrind counted nothing of the benchmark function and the benchmark no longer measures its work (issue #91); find out why (run it under Callgrind, see CONTRIBUTING.md) and fix the measurement, an entry cannot accept it: \($zero | names)."
+     else empty end),
     (if ($bad | length) > 0 then
        "**Failed:** \($bad | length) benchmark(s) rose by more than \($max) % (ADR-0007): \($bad | names)."
      else empty end),
     (if ($above | length) > 0 then
-       "**Failed:** \($above | length) benchmark(s) rose by more than the limit of their entry in \($accepted_file) (ADR-0016): \($above | map("`\(.name)` (\(.change), limit +\(.entry.limit) %)") | join(", "))."
+       "**Failed:** \($above | length) benchmark(s) rose by more than the limit of their entry in \($accepted_file) (ADR-0016): \($above | map("`\(.name)` (\(.change), limit \(.entry | limit))") | join(", "))."
+     else empty end),
+    (if ($drop | length) > 0 then
+       "**Failed:** \($drop | length) benchmark(s) fell by more than \($fall) %: confirm that each still measures its work, since a benchmark that lost it looks like a large improvement (issue #91); if the fall is real, add an entry `<benchmark> -<N>% <reason>` to \($accepted_file): \($drop | map("`\(.name)` (\(.change))") | join(", "))."
+     else empty end),
+    (if ($below | length) > 0 then
+       "**Failed:** \($below | length) benchmark(s) fell by more than the limit of their entry in \($accepted_file): \($below | map("`\(.name)` (\(.change), limit \(.entry | limit))") | join(", "))."
      else empty end),
     (if ($unneeded | length) > 0 then
-       "**Failed:** \($unneeded | length) entr(ies) in \($accepted_file) not needed, the benchmark rose by \($max) % or less; delete them: \($unneeded | map("`\(.name)` (\(.change))") | join(", "))."
+       "**Failed:** \($unneeded | length) entr(ies) in \($accepted_file) not needed (an entry is needed only for a rise of more than \($max) % or a fall of more than \($fall) % from a base above 0); delete them: \($unneeded | map("`\(.name)` (\(.change), limit \(.entry | limit))") | join(", "))."
      else empty end),
     (if ($gone | length) > 0 then
        "**Failed:** \($gone | length) benchmark(s) removed without being listed in ci/bench-removed.txt (ADR-0016): \($gone | names)."
@@ -326,14 +378,24 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
        ($ok_accepted[] | "- `\(.name)`: \(.change), limit +\(.entry.limit) % (line \(.entry.n)). Reason: \(.entry.reason)"),
        ""
      else empty end),
+    (if ($ok_fallen | length) > 0 then
+       (if $failures > 0 and ($ok_accepted | length) == 0 then "" else empty end),
+       "**Accepted:** \($ok_fallen | length) benchmark(s) fell by more than \($fall) %, within the limit of a new entry in \($accepted_file) (issue #91):",
+       "",
+       ($ok_fallen[] | "- `\(.name)`: \(.change), limit -\(.entry.limit) % (line \(.entry.n)). Reason: \(.entry.reason)"),
+       ""
+     else empty end),
+    (if ($nobase | length) > 0 then
+       "**No valid base:** \($nobase | length) benchmark(s) measured 0 instructions in the base, so they were not compared; their head counts are the base once merged: \($nobase | names)."
+     else empty end),
     (if ($accepted.stale | length) > 0 then
        "**Stale:** \($accepted.stale | length) entr(ies) in \($accepted_file) also in the base'"'"'s list, so already merged and not applied: \($accepted.stale | entries); delete them when the list next changes (ADR-0016)."
      else empty end),
     (if $failures == 0 then
-       (if ($ok_accepted | length) == 0 then
-          "**Passed:** no benchmark rose by more than \($max) % (ADR-0007)."
+       (if ($ok_accepted | length) + ($ok_fallen | length) == 0 then
+          "**Passed:** no benchmark rose by more than \($max) % (ADR-0007) or fell by more than \($fall) %, and none measured 0."
         else
-          "**Passed:** no benchmark rose by more than \($max) % (ADR-0007), except the accepted ones above."
+          "**Passed:** no benchmark rose by more than \($max) % (ADR-0007) or fell by more than \($fall) %, except the accepted ones above, and none measured 0."
         end)
      else empty end),
     "\($rows | length) benchmark(s): \($compared) compared, \($new) new, \($dropped) removed.",

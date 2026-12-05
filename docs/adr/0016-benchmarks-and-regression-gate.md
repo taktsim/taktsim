@@ -502,3 +502,61 @@ stale. The scratch change was not committed.
 3. The cap stays at +1000 %: a larger change is a different workload, and
    the gate's own rule already says so (a new benchmark, the old one
    listed as removed).
+
+## Implementation note: a benchmark that measured nothing (2026-12-05, issue #91)
+
+**What happened.** From 78252ac (pull request #85), which changed only
+`taktsim-components`, every `instructions_line` benchmark measured 0
+instructions in CI, gungraun reported "Ok", and the gate passed the fall
+from 18,220,367 to 0 as an improvement; `main` has measured 0 since.
+
+**Cause, confirmed locally** with the Valgrind that CI installs
+(`1:3.22.0-0ubuntu3`, extracted from the Ubuntu package), gungraun-runner
+0.20.0 and the pinned Rust 1.99.1: fb2e5f2 measures 18,202,966 and
+78252ac 0; Valgrind 3.24 measures 18,202,966 on both. Valgrind 3.22 reads
+an executable's symbols only after it has seen one mapping per writable
+`PT_LOAD` segment (`check_elf_and_get_rw_loads` counted two). With RELRO
+an executable has two: the RELRO data and the data after it. On 78252ac
+the RELRO segment ends exactly on a page boundary (`0x25aaa0 + 0x8560 =
+0x263000`), so the two segments are contiguous in memory and in the file,
+Valgrind maps them as one, waits for a second that never comes, and reads
+no symbols, with no warning (`valgrind -v` shows no `Reading syms from`
+the executable). gungraun's toggle, `--toggle-collect=*::__gungraun_wrapper_mod::*`,
+then never matches, so nothing is counted. On fb2e5f2 the boundary falls
+mid-page and the two mappings stay apart. The benchmark functions are
+the same in both executables (gungraun already marks them
+`#[inline(never)]`; same symbols, same machine code), so inlining was not
+the cause, and `#[inline(never)]` would not have helped. Any change that
+moves the section sizes can hit this, in any benchmark executable.
+Valgrind 3.24 reads the symbols of the same executable; which change
+fixed it was not traced.
+
+**Fix: a robust measurement.** `crates/taktsim-bench/build.rs` links the
+benchmark executables (only those) with `-z norelro` on Linux, so each
+has a single writable segment and the condition cannot arise. Under
+Valgrind 3.22, 78252ac measures 18,202,966 with it, the same as fb2e5f2;
+on `main` (5054782) all 33 other counts are identical with and without
+the flag. Updating Valgrind instead would leave the Ubuntu release pocket
+this ADR chose for stability, and would not protect against the next
+silent cause.
+
+**Fix: the gate fails on "measured nothing".** `ci/bench-compare.sh`
+(tightening; `ci/bench-test.sh` has the cases):
+
+| Case | Verdict |
+| --- | --- |
+| Head count 0 (compared, new or both 0) | exit 1, `measured nothing (0 instructions)`; no entry accepts it |
+| Fall of more than 50 % (`head × 100 < base × 50`; exactly -50 % passes) | exit 1, `fell by more than 50 %`, telling the author to confirm the benchmark still measures its work |
+| Fall accepted by a new entry `<benchmark> -<N>% <reason>` in `ci/bench-accepted.txt`, N from 51 to 99 | `accepted (limit -N %)`; below the limit, exit 1; the entry rules above apply (new only, needed, one per benchmark, stale after the merge) |
+| Base count 0, head above 0 | `no valid base (base 0)`, passes, not counted as compared; an entry for it is not needed (exit 1) |
+
+A `+` entry accepts only a rise and a `-` entry only a fall. A base of
+all zeros is not "nothing compared" (exit 2): its benchmarks are in the
+head. Exit codes keep their meaning.
+
+**The pull request that brings this** is judged by `main`'s gate (step 2
+of the Decision), which reads its base count of 0 as a regression: the
+`bench` check fails on the three `instructions_line` rows (`n/a (base
+0)`) and no entry can accept that. The other counts are unchanged. From
+the next pull request on, `main` measures the line again and the new
+rules apply.
