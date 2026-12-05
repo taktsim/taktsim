@@ -226,6 +226,21 @@ from every target (`TAKTSIM_TRACE_HASHES`) and fails if one differs;
   summary has the table; a regression above 10 % (or above the limit of
   an accepted entry the pull request adds) or an unlisted removal fails
   the check. The `instruction-counts` artifact has every `summary.json`.
+- **A benchmark that measured nothing** fails too (issue #91): a head
+  count of 0 always, and a fall of more than 50 % unless an entry accepts
+  it (below). A count of 0 means Callgrind counted no instruction of the
+  benchmark function, usually because Valgrind read no symbols of the
+  benchmark executable; a broken measurement looks like a large
+  improvement, which is why big falls are checked too. To find out, run
+  the benchmark under Callgrind (above) and look in the
+  `callgrind.*.log` beside its `summary.json` (in the directory given to
+  `ci/bench-run.sh`), or run `valgrind -v --tool=none <bench executable> --list` and check
+  that it says `Reading syms from` the executable. Valgrind 3.22, the
+  one CI installs, skips that for an executable whose two writable
+  segments are contiguous; `crates/taktsim-bench/build.rs` links the
+  benchmarks without RELRO on Linux so that cannot happen. A base count
+  of 0 is no valid base: the benchmark is shown as `no valid base` and
+  passes, and the head's count is the base once merged.
 - **Adding a benchmark** (no workflow change; `crates/taktsim-bench` is a
   gate path, so the pull request needs the `gate-change` label):
   1. Add the workload to `crates/taktsim-bench/src/` (fixed inputs and
@@ -279,6 +294,20 @@ from every target (`TAKTSIM_TRACE_HASHES`) and fails if one differs;
   is exceeded. A pull request that changes the gate's scripts is judged by
   the base's, so the first one able to accept a regression is the one
   after the pull request that introduced the file.
+
+  A real fall of more than 50 % (an optimisation that removes most of
+  the work) is accepted the same way, with `-N%`, N a whole number from
+  51 to 99, after you have confirmed that the benchmark still measures
+  its work (for example, its workload test in `tests/workloads.rs` still
+  checks the same result):
+
+  ```text
+  instructions_queue::hold_model::hold::n10000 -60% the queue no longer sorts on every push
+  ```
+
+  It shows as `accepted (limit -N %)`; the same rules apply (new entries
+  only, needed, not exceeded). A `+` entry does not accept a fall, nor a
+  `-` entry a rise, and no entry accepts a count of 0.
 
 ## Decisions
 
