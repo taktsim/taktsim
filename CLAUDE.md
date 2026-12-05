@@ -83,7 +83,9 @@ build and decides what the product is.
   **The PR records its own outcome.** Its last commit before merging writes
   the ADR's status as `accepted (date, PR #N)`, its row in the ADR index,
   and the milestone's status line in the roadmap. They are true once it
-  merges; if it is closed, nothing lands. No follow-up PR for records.
+  merges; if it is closed, nothing lands. No follow-up PR for records. A
+  parallel track leaves the index and the roadmap to the lead session, as
+  above.
 
   An ADR that changes the spec or an accepted ADR names each amendment and
   writes it where it belongs, with the acceptance. The owner may reopen any
