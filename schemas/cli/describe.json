@@ -752,6 +752,14 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "pilot_seeds": {
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
               "replications": {
                 "maximum": 4294967295,
                 "minimum": 0,

@@ -145,6 +145,7 @@ fn the_cases_state_how_they_stopped() {
             })
             .collect();
         assert!(!stopping.is_empty(), "{stem}");
+        let pilot: Vec<u64> = (1..=10).map(|j| (1 << 52) + j).collect();
         match stem.as_str() {
             "chain_list" => {
                 assert_eq!(result.stop_reason, "seeds_finished");
@@ -157,13 +158,15 @@ fn the_cases_state_how_they_stopped() {
                 assert!(stopping.iter().all(|s| s.as_deref() == Some("sequential")));
                 assert!(result.unreported.is_empty(), "{:?}", result.unreported);
             }
-            // ADR-0026 §8: the warm-up of the first ten runs, in both kinds.
+            // ADR-0026 §8, ADR-0030: the warm-up of the pilot, ten runs from seed
+            // 1 + 2^52 that are not counted, in both kinds.
             "fill_steady_state_list" => {
                 assert_eq!(result.stop_reason, "seeds_finished");
                 assert_eq!(result.runs.len(), 12);
                 assert!(stopping.iter().all(Option::is_none));
                 let mser5 = result.warm_up.and_then(|w| w.mser5).unwrap();
                 assert_eq!(mser5.replications, 10);
+                assert_eq!(mser5.pilot_seeds, Some(pilot));
             }
             "fill_steady_state_sequential" => {
                 assert_eq!(result.stop_reason, "precision_reached");
@@ -171,6 +174,7 @@ fn the_cases_state_how_they_stopped() {
                 assert!(stopping.iter().all(|s| s.as_deref() == Some("sequential")));
                 let mser5 = result.warm_up.and_then(|w| w.mser5).unwrap();
                 assert_eq!(mser5.replications, 10);
+                assert_eq!(mser5.pilot_seeds, Some(pilot));
             }
             other => unreachable!("a new case needs its expectations here: {other}"),
         }

@@ -231,14 +231,15 @@ For example:
 ```text
 fill-line · 20 runs · seeds 1..20 · 24 h · complete
 
-Warm-up    4 h 48 min, found by MSER-5 in the mean WIP of the first 10 runs; left out below
-Output     30.03 ± 0.18 items/h
-WIP        121.66 ± 0.03 items in the system on average (buffer 119.99921 ± 0.00015 · queue 0.16 ± 0.02)
+Warm-up    4 h 55 min, found by MSER-5 in the mean WIP of 10 extra runs, not counted; left out below
+Output     30.04 ± 0.19 items/h
+WIP        121.66 ± 0.03 items in the system on average (buffer 119.99920 ± 0.00015 · queue 0.16 ± 0.02)
 ```
 
 Every number after the `Warm-up` line leaves those hours out. With one seed, MSER-5
-reads the work in progress of one run and is less sure; with a list it reads the mean
-of the first ten runs.
+reads the work in progress of one run and is less sure. With a list it reads the mean
+of ten extra runs, which it does not count, so the warm-up is not chosen on the runs
+it then averages; twenty seeds cost thirty runs (ADR-0030).
 
 **Look for:** Does a warm-up near four hours fit a buffer of 120 that fills by one
 part every two minutes? Replace `type: steady_state` by `type: terminating` and
@@ -291,8 +292,8 @@ several places against their formulas (ADR-0027).
 
 How far to trust the ranges: on short steady-state runs like these, the throughput and
 utilization ranges hold the true value about 95 times in 100, as they claim, but the
-WIP range only about 93 times and the lead-time range about 92. Longer runs bring
-all four back to 95 (ADR-0027). When WIP or lead time matter, run longer.
+WIP range only about 94 times and the lead-time range about 93. Longer runs bring
+all four back to 95 (ADR-0027, ADR-0030). When WIP or lead time matter, run longer.
 
 ## 9. Tell us
 

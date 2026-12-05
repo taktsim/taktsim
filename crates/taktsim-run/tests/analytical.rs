@@ -2,8 +2,8 @@
 //! M/M/3 and a 3-station serial line in steady state, each against its closed form.
 //!
 //! **A1.** Each case of the table runs as a steady-state experiment: MSER-5 on the
-//! mean WIP of its first ten runs finds the warm-up, and every run's KPIs leave it
-//! out (ADR-0026). Throughput, WIP, lead time and utilization are compared with
+//! mean WIP of its pilot, ten runs it does not count, finds the warm-up, and every
+//! run's KPIs leave it out (ADR-0026, ADR-0030). Throughput, WIP, lead time and utilization are compared with
 //! theory: theory must lie inside the interval over the runs at level 1 − 0.05/k,
 //! where k = [`K`] counts every comparison of the suite (Bonferroni, ADR-0007). The
 //! same intervals must reject wrong theories that a broken engine would give, and
@@ -12,8 +12,9 @@
 //! **A2.** 1,000 experiments of ten runs each on the three cases at ρ = 0.5: the 95 %
 //! interval of the throughput covers theory in 930 to 970 of them (ADR-0007,
 //! ADR-0025 §7). WIP, lead time and utilization are held to a floor of 900: on these
-//! short runs their pooled coverage is 94.4 % (utilization), 93.4 % (WIP) and 92.2 %
-//! (lead time), the finding of ADR-0027 §6.
+//! short runs their pooled coverage was 94.4 % (utilization), 93.4 % (WIP) and 92.2 %
+//! (lead time) with the warm-up found on the counted runs, the finding of ADR-0027 §6,
+//! and is measured again with the pilot in ADR-0030.
 //!
 //! The models, seeds, counts and windows are fixed in ADR-0027 and never change. A
 //! result outside its window is a finding to report, not a reason to change a seed.
@@ -43,8 +44,10 @@ const GAP: f64 = 10.0;
 /// Comparisons in the suite: four per M/M/1 and M/M/3 case (throughput, WIP, lead
 /// time, utilization), six per serial line (one utilization per station).
 const K: u32 = 46;
-/// Runs of the pilot that finds an experiment's warm-up (ADR-0026 §3).
+/// Runs of the pilot that finds an experiment's warm-up (ADR-0026 §3, ADR-0030).
 const PILOT: usize = 10;
+/// How far a pilot's seeds lie from the experiment's first seed: 2^52 (ADR-0030).
+const PILOT_OFFSET: u64 = 1 << 52;
 /// The widest half-width allowed, as a share of theory: WIP and lead time.
 const WIDEST_QUEUE: f64 = 0.20;
 /// The same for throughput and utilization.
@@ -334,8 +337,12 @@ fn row(line: Line, metrics: &[Metric]) -> Vec<f64> {
 /// Where an experiment's warm-up comes from.
 #[derive(Debug, Clone, Copy)]
 enum Rule<'a> {
-    /// MSER-5 on the mean WIP of its own first ten runs: what taktsim does (ADR-0026).
+    /// MSER-5 on the mean WIP of its pilot, the ten runs with seeds from its first seed
+    /// + 2^52, which it does not count: what taktsim does (ADR-0030).
     Detect,
+    /// MSER-5 on the mean WIP of its own first ten runs, which it counts: what taktsim
+    /// did before ADR-0030 (ADR-0026 §3), a measurement only (ADR-0027 §6).
+    DetectOnCounted,
     /// MSER-5 on the mean WIP of runs with these seeds, which are not counted: a
     /// measurement only (ADR-0027 §6).
     DetectOn(&'a [u64]),
@@ -343,10 +350,21 @@ enum Rule<'a> {
     Fixed(SimDuration),
 }
 
+/// The pilot of an experiment over the sorted `seeds` (ADR-0030): the ten seeds from
+/// the first + 2^52, skipping any the experiment counts. No seed of these tests is
+/// near 2^52, so nothing is skipped here; the library's own test covers skipping.
+fn pilot_seeds(seeds: &[u64]) -> Vec<u64> {
+    let first = seeds[0] + PILOT_OFFSET;
+    (first..)
+        .filter(|seed| !seeds.contains(seed))
+        .take(PILOT)
+        .collect()
+}
+
 /// A steady-state experiment over `seeds`, as `taktsim run --seed` runs one with
-/// [`Rule::Detect`]: MSER-5 on the mean WIP of the first ten runs in seed order, then
-/// every run's KPIs from that warm-up on. The warm-up, and one row per run in seed
-/// order.
+/// [`Rule::Detect`]: MSER-5 on the mean WIP of the experiment's pilot, ten runs it
+/// does not count, then every counted run's KPIs from that warm-up on. The warm-up,
+/// and one row per counted run in seed order.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn experiment(
     registry: &Registry<Flow>,
@@ -356,24 +374,31 @@ fn experiment(
     rule: Rule<'_>,
 ) -> (SimDuration, Vec<Vec<f64>>) {
     let model = load(registry, text);
-    let pilot: Vec<Vec<u8>> = seeds[..PILOT.min(seeds.len())]
-        .par_iter()
-        .map(|&seed| trace(registry, &model, seed))
-        .collect();
-    let detect = |traces: &[Vec<u8>]| {
+    // The counted runs MSER-5 reads under the rule before ADR-0030, kept to fold below.
+    let pilot: Vec<Vec<u8>> = match rule {
+        Rule::DetectOnCounted => seeds[..PILOT.min(seeds.len())]
+            .par_iter()
+            .map(|&seed| trace(registry, &model, seed))
+            .collect(),
+        Rule::Detect | Rule::DetectOn(_) | Rule::Fixed(_) => Vec::new(),
+    };
+    let detect_on = |others: &[u64]| {
+        let traces: Vec<Vec<u8>> = others
+            .par_iter()
+            .map(|&seed| trace(registry, &model, seed))
+            .collect();
         detect_warm_up(registry, &model, traces.iter().map(Vec::as_slice))
             .unwrap()
             .length
     };
     let warm_up = match rule {
-        Rule::Detect => detect(&pilot),
-        Rule::DetectOn(others) => {
-            let others: Vec<Vec<u8>> = others
-                .iter()
-                .map(|&seed| trace(registry, &model, seed))
-                .collect();
-            detect(&others)
+        Rule::Detect => detect_on(&pilot_seeds(seeds)),
+        Rule::DetectOnCounted => {
+            detect_warm_up(registry, &model, pilot.iter().map(Vec::as_slice))
+                .unwrap()
+                .length
         }
+        Rule::DetectOn(others) => detect_on(others),
         Rule::Fixed(length) => length,
     };
     // The experiment folds every run from the warm-up it found: a fixed warm-up of
@@ -587,8 +612,8 @@ fn with_horizon(text: &str, horizon: &str) -> String {
 
 /// For experiments `range` of `case` (with this model text), each of ten runs with
 /// seeds `first + 10·i + 1` to `first + 10·i + 10`: whether the 95 % interval of each
-/// counted KPI covers theory. With `other`, the warm-up is detected on ten more runs
-/// from `other + 10·i + 1`, which are not counted.
+/// counted KPI covers theory. With `other` and [`Rule::DetectOnCounted`], the warm-up
+/// is detected on ten more runs from `other + 10·i + 1`, which are not counted.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn coverage(
     registry: &Registry<Flow>,
@@ -608,7 +633,7 @@ fn coverage(
                 .map(|o| (1..=A2_RUNS).map(|j| o + 10 * i + j).collect())
                 .unwrap_or_default();
             let rule = match (rule, other) {
-                (Rule::Detect, Some(_)) => Rule::DetectOn(&others),
+                (Rule::DetectOnCounted, Some(_)) => Rule::DetectOn(&others),
                 (rule, _) => rule,
             };
             let (_, rows) = experiment(registry, text, case.line, &seeds, rule);
@@ -628,14 +653,16 @@ fn covered(each: &[[bool; 4]], j: usize) -> usize {
 }
 
 /// A2 on the analytical cases (ADR-0027 §6): 1,000 steady-state experiments of ten
-/// runs, as taktsim runs them (MSER-5 on their own runs), a third each on
+/// runs, as taktsim runs them (MSER-5 on their pilot, ten more runs they do not count,
+/// ADR-0030), a third each on
 /// `mm1_rho50` (334), `mm3_rho50` (333) and `tandem_rho50` (333); experiment `i`
 /// with seeds 1,000,000 + 10·i + 1 to 1,000,000 + 10·i + 10. The 95 % interval of
 /// the throughput, the KPI of A2 since M8 (ADR-0025 §7), covers theory in
 /// [930, 970] of them, and in at least 90 % of each case's. WIP, lead time and
 /// utilization are counted too and held to a floor of 900, which says that coverage
 /// must not collapse; a count above it is no A2 claim (ADR-0027 §6: pooled over
-/// 6,000 experiments, lead time covers about 92 %, so a block can fall near the
+/// 6,000 experiments, lead time covered about 92 % with the warm-up found on the
+/// counted runs, about 93 % with the pilot, ADR-0030, so a block can fall near the
 /// floor; the seeds are fixed, so a count under it means the code changed).
 #[allow(clippy::unwrap_used, clippy::print_stderr)] // A test, and its report.
 #[test]
@@ -695,7 +722,8 @@ fn a2_coverage_on_the_analytical_cases() {
 /// The measurements of ADR-0027 §6, which separate the causes of the finding: on
 /// each case at ρ = 0.5, 2,000 experiments of ten runs with seeds 5,000,000 +
 /// 10·i + 1 to + 10, for each horizon, with the warm-up found by MSER-5 on the
-/// counted runs (as taktsim does), on ten other runs from 9,000,000 + 10·i + 1, or
+/// counted runs (as taktsim did before ADR-0030), on ten other runs from 9,000,000 +
+/// 10·i + 1, or
 /// fixed at a tenth of the horizon (or 0 s); and every case at 800 min with
 /// MSER-5, the long runs of ADR-0027 question 1 (d). Not in CI: minutes even in release.
 /// Run with `cargo test --release -p taktsim-run --test analytical -- --ignored`.
@@ -726,8 +754,8 @@ fn measure_what_lowers_steady_state_coverage() {
         let text = with_horizon(&text_of(case.stem), horizon);
         let tenth = minutes(horizon.trim_end_matches("min").parse::<u64>().unwrap() / 10);
         let (rule_of, other) = match rule {
-            "mser5" => (Rule::Detect, None),
-            "mser5-other" => (Rule::Detect, Some(9_000_000)),
+            "mser5" => (Rule::DetectOnCounted, None),
+            "mser5-other" => (Rule::DetectOnCounted, Some(9_000_000)),
             "tenth" => (Rule::Fixed(tenth), None),
             _ => (Rule::Fixed(SimDuration::ZERO), None),
         };
@@ -743,6 +771,43 @@ fn measure_what_lowers_steady_state_coverage() {
     }
 }
 
+/// The measurement of ADR-0030: the gain from detecting the warm-up on runs that are
+/// not counted, with taktsim's rule (the pilot, seeds from the first + 2^52), on the
+/// counted seeds of ADR-0027 §6's measurement (2,000 experiments a case, seeds
+/// 5,000,000 + 10·i + 1 to + 10), so each row pairs with that measurement's row for
+/// MSER-5 on the counted runs. Seeds apart from every test's (A1 below 10,100; A2
+/// from 1,000,001; the long-run check from 20,000,001). Not in CI: minutes in release.
+/// Run with `cargo test --release -p taktsim-run --test analytical --
+/// --ignored measure_warm_up_on_uncounted_runs`.
+#[allow(clippy::unwrap_used, clippy::print_stderr)] // A measurement, and its report.
+#[test]
+#[ignore = "the measurement of ADR-0030; minutes in release, run by hand"]
+fn measure_warm_up_on_uncounted_runs() {
+    let registry = standard().unwrap();
+    for horizon in ["50min", "100min"] {
+        for case in [MM1_RHO50, MM3_RHO50, TANDEM_RHO50] {
+            let text = with_horizon(&text_of(case.stem), horizon);
+            let each = coverage(
+                &registry,
+                case,
+                &text,
+                0..2_000,
+                5_000_000,
+                Rule::Detect,
+                None,
+            );
+            eprintln!(
+                "{} {horizon} mser5-pilot: covered of 2000: throughput {}, WIP {}, lead time {}, utilization {}",
+                case.stem,
+                covered(&each, 0),
+                covered(&each, 1),
+                covered(&each, 2),
+                covered(&each, 3)
+            );
+        }
+    }
+}
+
 /// Experiments per case of the long-run A2 check.
 const LONG_RUN_EXPERIMENTS: u64 = 1_000;
 /// The first seed block of the long-run A2 check: apart from every other test's seeds
@@ -755,11 +820,13 @@ const LONG_RUN_FIRST: u64 = 20_000_000;
 ///
 /// 1,000 steady-state experiments of ten runs of 800 min on each of `mm1_rho50`,
 /// `mm3_rho50` and `tandem_rho50` (3,000 in all), with taktsim's own warm-up rule
-/// (MSER-5 on the counted runs, ADR-0026); experiment `i` (0 to 999 on `mm1_rho50`,
+/// (MSER-5 on the pilot, ADR-0030); experiment `i` (0 to 999 on `mm1_rho50`,
 /// 1,000 to 1,999 on `mm3_rho50`, 2,000 to 2,999 on `tandem_rho50`) with seeds
 /// 20,000,000 + 10·i + 1 to + 10. The 95 % interval of every counted KPI
 /// (throughput, WIP, lead time, utilization of the first station) covers theory in
 /// [93 %, 97 %] of the 3,000 (2,790 to 2,910), and in at least 90 % of each case's.
+/// Since ADR-0030 taktsim's rule reads a pilot of ten more runs, which are not
+/// counted; the sizing below is ADR-0027's, measured with the rule before.
 ///
 /// Sizing: ADR-0027 §6 measured, on 6,000 such experiments, pooled coverage of 94.8 %
 /// (WIP) to 95.4 % (throughput). A count of 3,000 at p = 0.95 has a standard error of
@@ -776,7 +843,7 @@ const LONG_RUN_FIRST: u64 = 20_000_000;
 /// 'test(a2_every_kpi_on_long_runs)'`.
 #[allow(clippy::unwrap_used, clippy::print_stderr)] // A test, and its report.
 #[test]
-#[ignore = "nightly: long-run A2 (ADR-0027 question 1, option d); about 25 CPU-minutes in release"]
+#[ignore = "nightly: long-run A2 (ADR-0027 question 1, option d); about 30 CPU-minutes in release"]
 fn a2_every_kpi_on_long_runs() {
     let registry = standard().unwrap();
     let n = LONG_RUN_EXPERIMENTS;

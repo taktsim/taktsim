@@ -1,8 +1,10 @@
 //! Steady-state experiments (spec §6, ADR-0026): the model's warm-up rule applied to a
 //! run and to an experiment. A fixed warm-up starts every KPI window at its end. MSER-5
 //! reads the system WIP averaged over each thousandth of the horizon, from one run for
-//! that run's own result, and the mean of the first ten runs in seed order for an
-//! experiment, so the experiment's window is one window and depends only on its seeds.
+//! that run's own result, and for an experiment the mean of ten runs it does not count,
+//! its pilot (ADR-0030), whose seeds follow from its first seed. So the experiment's
+//! window is one window, depends only on its seeds, and is not chosen on the runs it
+//! then averages.
 
 use taktsim_model::{Document, WarmUp};
 use taktsim_stats::{ReplicationPlan, StatsError, mser5};
@@ -15,9 +17,28 @@ use crate::result::{Mser5Report, WarmUpReport};
 /// The series MSER-5 reads, as an observable: the system WIP.
 pub(crate) const SERIES: &str = "wip()";
 
-/// How many runs, the first in seed order, an experiment's MSER-5 series is the mean of:
-/// `n₀`, the fewest replications a precision target stops at (ADR-0026 §3).
+/// How many runs an experiment's MSER-5 series is the mean of, its pilot: `n₀`, the
+/// fewest replications a precision target stops at (ADR-0026 §3, ADR-0030).
 pub(crate) const PILOT: u32 = ReplicationPlan::DEFAULT_MIN_REPLICATIONS;
+
+/// How far a pilot's seeds lie from the experiment's first seed: half the seed space,
+/// 2^52, so they are never among the at most 100,000 seeds of a sequence (ADR-0030).
+pub(crate) const PILOT_OFFSET: u64 = 1 << 52;
+
+/// The seeds a run id states exactly, 0 to 2^53 − 1, as a mask (ADR-0024 §5).
+const SEED_MASK: u64 = (1 << 53) - 1;
+
+/// The seeds of the pilot of an experiment whose first seed is `first` (ADR-0030): the
+/// [`PILOT`] seeds `first + 2^52 + j`, for j = 0, 1, …, taken modulo 2^53 so each is a
+/// seed, skipping any for which `counted` is true, so no counted run is also read.
+/// In increasing `j`, the order MSER-5's mean is summed in.
+pub(crate) fn pilot_seeds(first: u64, counted: impl Fn(u64) -> bool) -> Vec<u64> {
+    (0..=SEED_MASK)
+        .map(|j| first.wrapping_add(PILOT_OFFSET).wrapping_add(j) & SEED_MASK)
+        .filter(|seed| !counted(*seed))
+        .take(PILOT as usize)
+        .collect()
+}
 
 /// A model's warm-up rule, as a run applies it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +104,7 @@ pub(crate) fn detect(
         series: SERIES.to_owned(),
         interval,
         replications,
+        pilot_seeds: None,
         observations: observations_u64,
         batches: observations_u64 / 5,
         deleted_batches: None,
@@ -205,6 +227,43 @@ mod tests {
         assert_eq!((mser5.observations, mser5.batches), (14, 2));
         assert_eq!(mser5.deleted_batches, None);
         assert_eq!(mser5.at_search_limit, None);
+    }
+
+    #[test]
+    fn a_pilot_lies_half_the_seed_space_away() {
+        let pilot = pilot_seeds(1, |_| false);
+        let expected: Vec<u64> = (0..10).map(|j| (1 << 52) + 1 + j).collect();
+        assert_eq!(pilot, expected);
+        // The pilot of a sequence never meets the sequence: at most 100,000 seeds.
+        let sequence = |seed: u64| (7..7 + 100_000).contains(&seed);
+        assert_eq!(pilot_seeds(7, sequence), pilot_seeds(7, |_| false));
+    }
+
+    #[test]
+    fn a_pilot_wraps_at_the_largest_seed_and_skips_counted_ones() {
+        let max = (1_u64 << 53) - 1;
+        // From the top half, the pilot is in the bottom half.
+        assert_eq!(
+            pilot_seeds(max - 3, |_| false)[..2],
+            [(1 << 52) - 4, (1 << 52) - 3]
+        );
+        // Wrapping past 2^53 − 1 continues at 0.
+        let top = max - (1 << 52);
+        let wrapped = pilot_seeds(top - 4, |_| false);
+        assert_eq!(wrapped[..6], [max - 4, max - 3, max - 2, max - 1, max, 0]);
+        // A list that names some of the pilot's seeds: they are skipped, and the pilot
+        // still has ten, none of them counted.
+        let list = [3, (1 << 52) + 3, (1 << 52) + 5];
+        let pilot = pilot_seeds(3, |seed| list.contains(&seed));
+        assert_eq!(pilot.len(), 10);
+        assert_eq!(pilot[0], (1 << 52) + 4);
+        assert_eq!(pilot[1], (1 << 52) + 6);
+        assert_eq!(pilot[9], (1 << 52) + 14);
+        assert!(
+            pilot
+                .iter()
+                .all(|seed| !list.contains(seed) && *seed <= max)
+        );
     }
 
     #[test]

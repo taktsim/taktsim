@@ -156,7 +156,8 @@ pub struct RunRequest<'a> {
     /// replication, cuts the running ones within 100 ms and counts only the finished
     /// ones (ADR-0025 §9). Set before the call, only the lowest seed starts, cut at
     /// once, and its partial document is returned; if that seed's run is in the store,
-    /// it is the one run counted.
+    /// it is the one run counted. A steady-state experiment with MSER-5 runs its pilot
+    /// first, so there the lowest seed is the pilot's (ADR-0030).
     pub cancel: Option<&'a AtomicBool>,
 }
 
@@ -535,10 +536,11 @@ pub fn metrics_of_trace<D: Domain, R: Read + Clone>(
 }
 
 /// MSER-5 on the mean system WIP of these traces of `model`, in the order given: the
-/// warm-up a steady-state experiment whose first runs are these would state
-/// (ADR-0026 §3). The WIP is averaged over each thousandth of the model's horizon,
-/// whatever warm-up rule the model declares, so a model's runs can be read without a
-/// store, as the warm-up recovery test does.
+/// warm-up a steady-state experiment whose pilot runs are these would state
+/// (ADR-0026 §3, ADR-0030), without `pilot_seeds`, which only the experiment knows. The
+/// WIP is averaged over each thousandth of the model's horizon, whatever warm-up rule
+/// the model declares, so a model's runs can be read without a store, as the warm-up
+/// recovery test does.
 ///
 /// # Errors
 ///

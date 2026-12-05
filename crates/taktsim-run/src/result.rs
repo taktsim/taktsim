@@ -291,10 +291,11 @@ impl Record for WarmUpReport {
     }
 }
 
-/// What MSER-5 read and found (ADR-0014 §5, ADR-0026 §3): the system WIP averaged over
-/// each `interval`, the mean of that series over the first `replications` runs, and the
-/// truncation point. `deleted_batches` and `at_search_limit` are left out when the
-/// series was too short to search.
+/// What MSER-5 read and found (ADR-0014 §5, ADR-0026 §3, ADR-0030): the system WIP
+/// averaged over each `interval`, the mean of that series over `replications` runs, and
+/// the truncation point. An experiment's runs are its pilot, which it does not count,
+/// and `pilot_seeds` names them; a run on its own reads itself. `deleted_batches` and
+/// `at_search_limit` are left out when the series was too short to search.
 ///
 /// ```
 /// use taktsim_run::Mser5Report;
@@ -303,6 +304,7 @@ impl Record for WarmUpReport {
 ///     series: "wip()".into(),
 ///     interval: "1.44min".parse()?,
 ///     replications: 10,
+///     pilot_seeds: Some((1..=10).map(|j| (1 << 52) + j).collect()),
 ///     observations: 1000,
 ///     batches: 200,
 ///     deleted_batches: Some(34),
@@ -317,8 +319,12 @@ pub struct Mser5Report {
     pub series: String,
     /// The length of the interval each observation averages over.
     pub interval: SimDuration,
-    /// How many replications the series is the mean of: the first ones in seed order.
+    /// How many replications the series is the mean of.
     pub replications: u32,
+    /// The seeds of those replications when the experiment does not count them, its
+    /// pilot (ADR-0030); `None` when MSER-5 read the counted runs themselves: a run on
+    /// its own, or an experiment that ended inside its pilot.
+    pub pilot_seeds: Option<Vec<u64>>,
     /// The observations of the series: the complete intervals of the run.
     pub observations: u64,
     /// The complete batches of 5 observations.
@@ -336,6 +342,7 @@ impl Encode for Mser5Report {
             .with("series", &self.series)
             .with("interval", &self.interval)
             .with("replications", &self.replications)
+            .with_optional("pilot_seeds", self.pilot_seeds.as_ref())
             .with("observations", &self.observations)
             .with("batches", &self.batches)
             .with_optional("deleted_batches", self.deleted_batches.as_ref())
@@ -354,6 +361,7 @@ impl Record for Mser5Report {
         let series = fields.required("series");
         let interval = fields.required("interval");
         let replications = fields.required("replications");
+        let pilot_seeds = fields.optional("pilot_seeds");
         let observations = fields.required("observations");
         let batches = fields.required("batches");
         let deleted_batches = fields.optional("deleted_batches");
@@ -362,6 +370,7 @@ impl Record for Mser5Report {
             series: series?,
             interval: interval?,
             replications: replications?,
+            pilot_seeds: pilot_seeds?,
             observations: observations?,
             batches: batches?,
             deleted_batches: deleted_batches?,

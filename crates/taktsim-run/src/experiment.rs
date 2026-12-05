@@ -768,6 +768,9 @@ struct Replications {
     lowest_partial: Option<One>,
     failure: Option<Failure>,
     at_once: Option<NonZeroUsize>,
+    /// Whether these are the runs of a pilot that ended early, a list of other seeds
+    /// than the experiment's (ADR-0030 §3): never stored.
+    in_pilot: bool,
 }
 
 /// How often the coordinator looks at the signal flag and the clock.
@@ -808,8 +811,6 @@ struct Coordinator<'r> {
     counted: Vec<One>,
     lowest_partial: Option<One>,
     failures: BTreeMap<u32, Failure>,
-    /// The runs counted before, by index: an experiment's pilot (ADR-0026 §3).
-    known: Vec<Option<One>>,
     /// The KPIs of a run after the experiment's warm-up, when it is not the run's own.
     rewindow: Option<&'r Rewindow<'r>>,
     /// Those KPIs, by index, until the run is committed.
@@ -1066,14 +1067,6 @@ impl<'r, D: Domain> Work<'r, D> {
                 let index = next;
                 next += 1;
                 let seed = Some(self.seeds.seed(index));
-                let known = coordinator
-                    .known
-                    .get_mut(index as usize)
-                    .and_then(Option::take);
-                if let Some(one) = known {
-                    coordinator.finished(index, Ok(Arrived::Stored(Box::new(one))))?;
-                    continue;
-                }
                 match crate::stored::<D>(self.model, seed, self.request, self.store) {
                     Ok(Some(one)) => {
                         coordinator.finished(index, Ok(Arrived::Stored(Box::new(one))))?;
@@ -1147,13 +1140,13 @@ impl<'r, D: Domain> Work<'r, D> {
     }
 }
 
-/// What one phase of an experiment starts from (ADR-0026 §3): the clock's deadline for
-/// the whole experiment, how many ran at once before, the runs an earlier phase
-/// counted, and how a run's KPIs move to the experiment's warm-up.
+/// What one phase of an experiment starts from (ADR-0026 §3, ADR-0030): the clock's
+/// deadline for the whole experiment, how many ran at once before (in its pilot), and
+/// how a run's KPIs move to the experiment's warm-up.
+#[derive(Clone, Copy)]
 struct Phase<'r> {
     deadline: Option<Instant>,
     at_once: Option<NonZeroUsize>,
-    known: Vec<Option<One>>,
     rewindow: Option<&'r Rewindow<'r>>,
 }
 
@@ -1163,7 +1156,6 @@ impl Phase<'_> {
         Self {
             deadline,
             at_once: None,
-            known: Vec::new(),
             rewindow: None,
         }
     }
@@ -1208,7 +1200,6 @@ fn replicate<'r, D: Domain>(
         counted: Vec::new(),
         lowest_partial: None,
         failures: BTreeMap::new(),
-        known: phase.known,
         rewindow: phase.rewindow,
         windowed: BTreeMap::new(),
     };
@@ -1274,6 +1265,7 @@ fn replicate<'r, D: Domain>(
         lowest_partial,
         failure,
         at_once,
+        in_pilot: false,
     })
 }
 
@@ -1300,9 +1292,12 @@ pub(crate) fn run_experiment<D: Domain>(
             lowest_partial,
             failure,
             at_once,
+            in_pilot,
         },
         warm_up,
     ) = steady_state(registry, model, seeds, request, store, &plan, deadline)?;
+    // A pilot cut early is a list of its own seeds, whatever the experiment asked.
+    let sequential = seeds.sequential() && !in_pilot;
     if let Stop::Failed(_) = stop {
         return Err(failure.unwrap_or_else(|| {
             Failure::one(
@@ -1356,16 +1351,17 @@ pub(crate) fn run_experiment<D: Domain>(
         document,
         &plan,
         (&counted, &inside),
-        seeds.sequential(),
+        sequential,
         (ended, stop_reason),
         warm_up,
     )?;
     let reused = counted.iter().all(|one| one.reused);
-    let determined = match stop {
-        Stop::SeedsFinished | Stop::PrecisionReached | Stop::BudgetExhausted => true,
-        Stop::Clock => seeds.sequential(),
-        Stop::EventLimit(_) | Stop::Failed(_) | Stop::Cancelled => false,
-    };
+    let determined = !in_pilot
+        && match stop {
+            Stop::SeedsFinished | Stop::PrecisionReached | Stop::BudgetExhausted => true,
+            Stop::Clock => sequential,
+            Stop::EventLimit(_) | Stop::Failed(_) | Stop::Cancelled => false,
+        };
     let kept = match (result.experiment_id.clone(), determined) {
         (Some(id), true) => store.keep_experiment(&id, &result, !request.reuse, |stored| {
             crate::check_experiment_filed_under(stored, &id, &result)
@@ -1386,12 +1382,12 @@ pub(crate) fn run_experiment<D: Domain>(
     })
 }
 
-/// The replications of an experiment with the model's warm-up rule (ADR-0026 §3), and
-/// the warm-up its document states. A fixed warm-up is each run's own. MSER-5 reads the
-/// mean WIP of the first ten runs in seed order: a list runs, then moves every run to
-/// that warm-up; a precision target needs the warm-up before its stop rule reads a
-/// value, so the first ten run as a pilot, and the rest with their KPIs moved as they
-/// arrive.
+/// The replications of an experiment with the model's warm-up rule (ADR-0026 §3,
+/// ADR-0030), and the warm-up its document states. A fixed warm-up is each run's own.
+/// MSER-5 reads the mean WIP of the experiment's pilot: ten runs it does not count,
+/// whose seeds follow from its first seed. The pilot runs first, as a list; then the
+/// experiment's own seeds run, a list or a sequence, each run's KPIs moved to the
+/// pilot's warm-up as it arrives, before the stop rule reads a value.
 fn steady_state<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
@@ -1418,13 +1414,15 @@ fn steady_state<D: Domain>(
         }
         Some(Rule::Mser5 { interval }) => interval,
     };
-    let SeedList::Sequence { first, count } = seeds else {
-        let replications = replicate(parts, seeds, request, plan, Phase::only(deadline))?;
-        return detected(registry, model, store, replications, interval);
+    let pilot_seeds = match seeds {
+        SeedList::List(list) => {
+            let first = list.first().copied().unwrap_or(0);
+            warm_up::pilot_seeds(first, |seed| list.binary_search(&seed).is_ok())
+        }
+        SeedList::Sequence { first, count } => warm_up::pilot_seeds(first, |seed| {
+            seed >= first && seed - first < u64::from(count)
+        }),
     };
-    let pilot_seeds: Vec<u64> = (0..PILOT.min(count))
-        .map(|i| first.saturating_add(u64::from(i)))
-        .collect();
     let pilot = replicate(
         parts,
         SeedList::List(&pilot_seeds),
@@ -1433,18 +1431,27 @@ fn steady_state<D: Domain>(
         Phase::only(deadline),
     )?;
     if pilot.stop != Stop::SeedsFinished {
-        // The experiment ended inside its pilot: what it counted is the experiment.
+        // The experiment ended inside its pilot (the clock, a signal, an event limit, a
+        // failure): what the pilot finished is all there is, an incomplete document
+        // over those runs with the warm-up they show, never stored (ADR-0030).
+        let pilot = Replications {
+            in_pilot: true,
+            ..pilot
+        };
         return detected(registry, model, store, pilot, interval);
     }
-    let (pilot, warm_up) = detected(registry, model, store, pilot, interval)?;
-    let Some(warm_up) = warm_up else {
+    let Some(mut warm_up) = pilot_warm_up(registry, model, store, &pilot.counted, interval)? else {
         return Err(internal_line("a finished pilot found no warm-up"));
     };
+    if let Some(mser5) = warm_up.mser5.as_mut() {
+        mser5.pilot_seeds = Some(pilot_seeds);
+    }
     let start = SimTime::from_nanos(warm_up.length.as_nanos());
+    let length = warm_up.length;
     let document = model.document();
     let rewindow =
         |result: &ResultDocument, trace: &Path| -> Result<Option<Vec<Metric>>, Failure> {
-            if result.warm_up.as_ref().map(|w| w.length) == Some(warm_up.length) {
+            if result.warm_up.as_ref().map(|w| w.length) == Some(length) {
                 return Ok(None);
             }
             let seed = result.runs.first().and_then(|run| run.seed);
@@ -1453,15 +1460,57 @@ fn steady_state<D: Domain>(
     let phase = Phase {
         deadline,
         at_once: pilot.at_once,
-        known: pilot.counted.into_iter().map(Some).collect(),
         rewindow: Some(&rewindow),
     };
     let replications = replicate(parts, seeds, request, plan, phase)?;
     Ok((replications, Some(warm_up)))
 }
 
-/// MSER-5 on the mean WIP of the first ten counted runs (all, if fewer), and every
-/// counted run's KPIs moved to the warm-up it finds (ADR-0026 §3).
+/// The stored trace of a counted run.
+fn trace_of(store: &Store, one: &One) -> Result<PathBuf, Failure> {
+    let id = one
+        .result
+        .runs
+        .first()
+        .and_then(|run| run.run_id.as_ref())
+        .ok_or_else(|| internal_line("a counted run has no run id"))?;
+    Ok(store.run_file(id, TRACE_FILE))
+}
+
+/// MSER-5 on the mean WIP of the first ten of `runs` in seed order (all, if fewer);
+/// `None` if there is none.
+fn pilot_warm_up<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    store: &Store,
+    runs: &[One],
+    interval: SimDuration,
+) -> Result<Option<WarmUpReport>, Failure> {
+    let Some(end) = runs
+        .first()
+        .and_then(|one| one.result.runs.first())
+        .map(|run| SimTime::from_nanos(run.end_time.as_nanos()))
+    else {
+        return Ok(None);
+    };
+    let places = Places::of(registry, model.document());
+    let sampled = Window {
+        start: SimTime::START,
+        sample: Some(interval),
+    };
+    let series = runs
+        .iter()
+        .take(PILOT as usize)
+        .map(|one| {
+            let fold = crate::fold_trace::<D>(&trace_of(store, one)?, &places, sampled)?;
+            Ok(fold.wip_means().unwrap_or_default())
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+    warm_up::detect(&series, interval, end).map(Some)
+}
+
+/// For a pilot that ended early: MSER-5 on the mean WIP of the runs it counted (ADR-0026
+/// §3, P3), and each of them moved to the warm-up found.
 fn detected<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
@@ -1469,45 +1518,17 @@ fn detected<D: Domain>(
     mut replications: Replications,
     interval: SimDuration,
 ) -> Result<(Replications, Option<WarmUpReport>), Failure> {
-    let document = model.document();
-    let trace_of = |one: &One| -> Result<PathBuf, Failure> {
-        let id = one
-            .result
-            .runs
-            .first()
-            .and_then(|run| run.run_id.as_ref())
-            .ok_or_else(|| internal_line("a counted run has no run id"))?;
-        Ok(store.run_file(id, TRACE_FILE))
-    };
-    let Some(end) = replications
-        .counted
-        .first()
-        .and_then(|one| one.result.runs.first())
-        .map(|run| SimTime::from_nanos(run.end_time.as_nanos()))
+    let Some(warm_up) = pilot_warm_up(registry, model, store, &replications.counted, interval)?
     else {
         return Ok((replications, None));
     };
-    let places = Places::of(registry, document);
-    let sampled = Window {
-        start: SimTime::START,
-        sample: Some(interval),
-    };
-    let series = replications
-        .counted
-        .iter()
-        .take(PILOT as usize)
-        .map(|one| {
-            let fold = crate::fold_trace::<D>(&trace_of(one)?, &places, sampled)?;
-            Ok(fold.wip_means().unwrap_or_default())
-        })
-        .collect::<Result<Vec<_>, Failure>>()?;
-    let warm_up = warm_up::detect(&series, interval, end)?;
+    let document = model.document();
     let start = SimTime::from_nanos(warm_up.length.as_nanos());
     for one in &mut replications.counted {
         if one.result.warm_up.as_ref().map(|w| w.length) != Some(warm_up.length) {
             let seed = one.result.runs.first().and_then(|run| run.seed);
             one.result.metrics =
-                crate::metrics_from(registry, document, &trace_of(one)?, seed, start)?;
+                crate::metrics_from(registry, document, &trace_of(store, one)?, seed, start)?;
         }
     }
     Ok((replications, Some(warm_up)))
@@ -1825,7 +1846,6 @@ mod tests {
             counted: Vec::new(),
             lowest_partial: None,
             failures: BTreeMap::new(),
-            known: Vec::new(),
             rewindow: None,
             windowed: BTreeMap::new(),
         };

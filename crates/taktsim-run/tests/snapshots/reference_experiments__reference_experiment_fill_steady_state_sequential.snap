@@ -87,7 +87,7 @@ expression: masked(&document)
     {
       "name": "held(source)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items",
@@ -96,24 +96,24 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.0035746816089693824,
+                "half_width": 0.0037837820918915697,
                 "level": 0.95,
-                "mean": 0.4996832041786993,
+                "mean": 0.4996499633672548,
                 "replications": 10,
-                "std_dev": 0.0049970603193086,
+                "std_dev": 0.005289362638859789,
                 "stopping": "sequential"
               },
               "kind": "sampling"
             }
           ],
-          "value": 0.4996832041786993
+          "value": 0.4996499633672548
         }
       ]
     },
     {
       "name": "lead_time(sink)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "s",
@@ -122,11 +122,11 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 85.75657118692791,
+                "half_width": 86.95761615965503,
                 "level": 0.95,
-                "mean": 14092.469507332822,
+                "mean": 14129.489987856328,
                 "replications": 10,
-                "std_dev": 119.87942028820589,
+                "std_dev": 121.55836538917956,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -140,17 +140,17 @@ expression: masked(&document)
           "labels": {
             "statistic": "mean"
           },
-          "value": 14092.469507332822
+          "value": 14129.489987856328
         },
         {
           "accuracy": [
             {
               "interval": {
-                "half_width": 210.14121693856708,
+                "half_width": 198.69887472695424,
                 "level": 0.95,
-                "mean": 8665.7074763359,
+                "mean": 8822.54975661,
                 "replications": 10,
-                "std_dev": 293.7571653878526,
+                "std_dev": 277.7618739240947,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -164,17 +164,17 @@ expression: masked(&document)
           "labels": {
             "statistic": "min"
           },
-          "value": 8665.7074763359
+          "value": 8822.54975661
         },
         {
           "accuracy": [
             {
               "interval": {
-                "half_width": 77.05998318569408,
+                "half_width": 78.12996065336156,
                 "level": 0.95,
-                "mean": 14503.117624134,
+                "mean": 14506.240503437399,
                 "replications": 10,
-                "std_dev": 107.72242854233959,
+                "std_dev": 109.21815390507393,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -188,17 +188,17 @@ expression: masked(&document)
           "labels": {
             "statistic": "p50"
           },
-          "value": 14503.117624134
+          "value": 14506.240503437399
         },
         {
           "accuracy": [
             {
               "interval": {
-                "half_width": 166.92915667800045,
+                "half_width": 166.6207641313309,
                 "level": 0.95,
-                "mean": 15040.8945314256,
+                "mean": 15041.522720476401,
                 "replications": 10,
-                "std_dev": 233.3508704322844,
+                "std_dev": 232.91976737855612,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -212,17 +212,17 @@ expression: masked(&document)
           "labels": {
             "statistic": "p90"
           },
-          "value": 15040.8945314256
+          "value": 15041.522720476401
         },
         {
           "accuracy": [
             {
               "interval": {
-                "half_width": 188.9637181953793,
+                "half_width": 188.82622860070907,
                 "level": 0.95,
-                "mean": 15147.168676822801,
+                "mean": 15147.379627425202,
                 "replications": 10,
-                "std_dev": 264.153063482312,
+                "std_dev": 263.9608662818339,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -236,7 +236,7 @@ expression: masked(&document)
           "labels": {
             "statistic": "p95"
           },
-          "value": 15147.168676822801
+          "value": 15147.379627425202
         },
         {
           "accuracy": [
@@ -291,7 +291,7 @@ expression: masked(&document)
     {
       "name": "state_shares(source)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "share",
@@ -300,11 +300,11 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.0035746816089693824,
+                "half_width": 0.0037837820918915754,
                 "level": 0.95,
-                "mean": 0.5003167958213006,
+                "mean": 0.5003500366327452,
                 "replications": 10,
-                "std_dev": 0.0049970603193086,
+                "std_dev": 0.005289362638859797,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -314,17 +314,17 @@ expression: masked(&document)
             "resource": "source",
             "state": "waiting"
           },
-          "value": 0.5003167958213006
+          "value": 0.5003500366327452
         },
         {
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.0035746816089693824,
+                "half_width": 0.0037837820918915697,
                 "level": 0.95,
-                "mean": 0.4996832041786993,
+                "mean": 0.4996499633672548,
                 "replications": 10,
-                "std_dev": 0.0049970603193086,
+                "std_dev": 0.005289362638859789,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -334,14 +334,14 @@ expression: masked(&document)
             "resource": "source",
             "state": "blocked"
           },
-          "value": 0.4996832041786993
+          "value": 0.4996499633672548
         }
       ]
     },
     {
       "name": "state_shares(press)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "share",
@@ -435,7 +435,7 @@ expression: masked(&document)
     {
       "name": "state_shares(pack)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "share",
@@ -458,11 +458,11 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.01874672583324254,
+                "half_width": 0.019072058232438304,
                 "level": 0.95,
-                "mean": 0.5047888974249464,
+                "mean": 0.5050639990793122,
                 "replications": 10,
-                "std_dev": 0.026206115684037728,
+                "std_dev": 0.026660899018734585,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -472,7 +472,7 @@ expression: masked(&document)
             "resource": "pack",
             "state": "busy"
           },
-          "value": 0.5047888974249464
+          "value": 0.5050639990793122
         },
         {
           "accuracy": [
@@ -492,11 +492,11 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.018746725833242505,
+                "half_width": 0.019072058232438325,
                 "level": 0.95,
-                "mean": 0.49521110257505346,
+                "mean": 0.4949360009206878,
                 "replications": 10,
-                "std_dev": 0.02620611568403768,
+                "std_dev": 0.026660899018734613,
                 "stopping": "sequential"
               },
               "kind": "sampling"
@@ -506,7 +506,7 @@ expression: masked(&document)
             "resource": "pack",
             "state": "starved"
           },
-          "value": 0.49521110257505346
+          "value": 0.4949360009206878
         },
         {
           "accuracy": [
@@ -544,7 +544,7 @@ expression: masked(&document)
         "throughput(sink)"
       ],
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items/s",
@@ -553,11 +553,11 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.000060779713170267486,
+                "half_width": 0.00006517787678999974,
                 "level": 0.95,
-                "mean": 0.00833912037037037,
+                "mean": 0.008334789191707432,
                 "replications": 10,
-                "std_dev": 0.0000849641803454679,
+                "std_dev": 0.00009111238913890145,
                 "stopping": "sequential"
               },
               "kind": "sampling",
@@ -567,14 +567,14 @@ expression: masked(&document)
               }
             }
           ],
-          "value": 0.00833912037037037
+          "value": 0.008334789191707432
         }
       ]
     },
     {
       "name": "utilization(press)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "share",
@@ -594,7 +594,7 @@ expression: masked(&document)
     {
       "name": "utilization(pack)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "share",
@@ -603,24 +603,24 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.01874672583324254,
+                "half_width": 0.019072058232438304,
                 "level": 0.95,
-                "mean": 0.5047888974249464,
+                "mean": 0.5050639990793122,
                 "replications": 10,
-                "std_dev": 0.026206115684037728,
+                "std_dev": 0.026660899018734585,
                 "stopping": "sequential"
               },
               "kind": "sampling"
             }
           ],
-          "value": 0.5047888974249464
+          "value": 0.5050639990793122
         }
       ]
     },
     {
       "name": "wip()",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items",
@@ -629,24 +629,24 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.05285403552611131,
+                "half_width": 0.05287905536982741,
                 "level": 0.95,
-                "mean": 121.6655727904671,
+                "mean": 121.66598044404806,
                 "replications": 10,
-                "std_dev": 0.07388484696935145,
+                "std_dev": 0.07391982229915856,
                 "stopping": "sequential"
               },
               "kind": "sampling"
             }
           ],
-          "value": 121.6655727904671
+          "value": 121.66598044404806
         }
       ]
     },
     {
       "name": "wip(buffer)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items",
@@ -655,24 +655,24 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.00028758493262093547,
+                "half_width": 0.0002893936428878192,
                 "level": 0.95,
-                "mean": 119.99919453129013,
+                "mean": 119.99918946544918,
                 "replications": 10,
-                "std_dev": 0.00040201601497187297,
+                "std_dev": 0.0004045444175801199,
                 "stopping": "sequential"
               },
               "kind": "sampling"
             }
           ],
-          "value": 119.99919453129013
+          "value": 119.99918946544918
         }
       ]
     },
     {
       "name": "wip(press)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items",
@@ -692,7 +692,7 @@ expression: masked(&document)
     {
       "name": "wip(queue)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items",
@@ -701,24 +701,24 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.03815490377515145,
+                "half_width": 0.03823611186061797,
                 "level": 0.95,
-                "mean": 0.16158936175202834,
+                "mean": 0.1617269795195682,
                 "replications": 10,
-                "std_dev": 0.05333687765742503,
+                "std_dev": 0.05345039873311287,
                 "stopping": "sequential"
               },
               "kind": "sampling"
             }
           ],
-          "value": 0.16158936175202834
+          "value": 0.1617269795195682
         }
       ]
     },
     {
       "name": "wip(pack)",
       "over": {
-        "from": "288min",
+        "from": "17712s",
         "to": "1d"
       },
       "unit": "items",
@@ -727,17 +727,17 @@ expression: masked(&document)
           "accuracy": [
             {
               "interval": {
-                "half_width": 0.01874672583324254,
+                "half_width": 0.019072058232438304,
                 "level": 0.95,
-                "mean": 0.5047888974249464,
+                "mean": 0.5050639990793122,
                 "replications": 10,
-                "std_dev": 0.026206115684037728,
+                "std_dev": 0.026660899018734585,
                 "stopping": "sequential"
               },
               "kind": "sampling"
             }
           ],
-          "value": 0.5047888974249464
+          "value": 0.5050639990793122
         }
       ]
     }
@@ -938,13 +938,25 @@ expression: masked(&document)
   "stop_reason": "precision_reached",
   "unreported": [],
   "warm_up": {
-    "length": "288min",
+    "length": "17712s",
     "mser5": {
       "at_search_limit": false,
       "batches": 200,
-      "deleted_batches": 40,
+      "deleted_batches": 41,
       "interval": "86.4s",
       "observations": 1000,
+      "pilot_seeds": [
+        4503599627370497,
+        4503599627370498,
+        4503599627370499,
+        4503599627370500,
+        4503599627370501,
+        4503599627370502,
+        4503599627370503,
+        4503599627370504,
+        4503599627370505,
+        4503599627370506
+      ],
       "replications": 10,
       "series": "wip()"
     },
