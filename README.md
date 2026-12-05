@@ -149,10 +149,14 @@ approach.
 | Release | What you get |
 | --- | --- |
 | v0.1 Engine | Machines, buffers, sources and sinks; routing; `validate` and `run` from the CLI and Rust, with error bars |
-| v0.2 Agent | The full CLI for agents, more components (assembly, inspection, shifts), live machine data, a browser viewer |
+| v0.2 Agent | An agent models a real line and checks the model against measured data: the rest of the CLI for agents, shifts, inspection with scrap and rework, OEE, and `compare` against a CSV of measurements |
 | v0.3 Calibrate | Fit a model to observed data, with an accuracy report |
 | v0.4 Optimize | Optimization, what-if experiments, bottleneck explanation |
 | v0.5 Plant | Transport, maintenance, energy and cost, whole-plant models |
+
+Also planned before v1.0, in the release where users first need them:
+assembly and bills of materials, order lists, pull control (Kanban,
+CONWIP), live machine data, a browser viewer and Python bindings.
 
 ## Try it today
 
