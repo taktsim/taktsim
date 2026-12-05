@@ -1295,10 +1295,17 @@ impl<D: Domain> Prepared<'_, D> {
     /// enough that no component addresses more than [`TIMERS_PER_INSTANT`]
     /// events to itself at one instant unnoticed (ADR-0022 §6). The steps leave
     /// the events, and so the trace, exactly as one call would.
+    ///
+    /// The engine's cancel flag is the run layer's own: the watch sets it once
+    /// more than [`MAX_ITEMS_ALIVE`] items are alive (ADR-0028), so the engine
+    /// stops before the next event, and passes the caller's flag on at every
+    /// record and before every step.
     fn drive(&mut self, trace: &mut dyn TraceSink<D::Message>) -> Result<RunSummary, RunFailure> {
-        let mut watch = Watch::new(trace, self.paths.len());
+        let halt = AtomicBool::new(false);
+        let mut watch = Watch::new(trace, self.paths.len(), &halt, self.cancel);
         let mut events: u64 = 0;
         loop {
+            watch.pass_cancel_on();
             // At most this many events before the budget is passed: each event
             // adds at most one to one component's count.
             let room = (TIMERS_PER_INSTANT + 1).saturating_sub(watch.most);
@@ -1308,7 +1315,7 @@ impl<D: Domain> Prepared<'_, D> {
             let limits = RunLimits {
                 until: self.until,
                 max_events: Some(step),
-                cancel: self.cancel,
+                cancel: Some(&halt),
             };
             let summary = self
                 .engine
@@ -1317,6 +1324,9 @@ impl<D: Domain> Prepared<'_, D> {
             events += summary.events;
             if watch.most > TIMERS_PER_INSTANT {
                 return Err(self.clock_stopped(&watch));
+            }
+            if let Some(past) = watch.past {
+                return Err(self.too_many_items(&watch, past));
             }
             let limit_reached = self.max_events == Some(events);
             match summary.outcome {
@@ -1353,6 +1363,39 @@ impl<D: Domain> Prepared<'_, D> {
         }
     }
 
+    /// The failure of a run with more than [`MAX_ITEMS_ALIVE`] items alive,
+    /// naming the component that holds the most (the first in engine order of
+    /// equal ones) and the one that created the item past the limit.
+    fn too_many_items(&self, watch: &Watch<'_, D::Message>, past: Past) -> RunFailure {
+        let (index, held) =
+            watch
+                .held
+                .iter()
+                .copied()
+                .enumerate()
+                .fold(
+                    (0, 0),
+                    |most, (index, held)| {
+                        if held > most.1 { (index, held) } else { most }
+                    },
+                );
+        let name = |index: usize| {
+            self.header
+                .components
+                .get(index)
+                .cloned()
+                .unwrap_or_default()
+        };
+        RunFailure::TooManyItems {
+            path: self.paths.get(index).cloned().unwrap_or_default(),
+            component: name(index),
+            held,
+            created_by: name(past.by.index()),
+            time: past.time,
+            items: watch.alive,
+        }
+    }
+
     /// The trace header of this run, taken from its engine.
     ///
     /// ```
@@ -1382,7 +1425,8 @@ impl<D: Domain> Prepared<'_, D> {
     /// # Errors
     ///
     /// [`RunFailure::Run`] if the run fails, [`RunFailure::ClockStopped`] if its
-    /// clock stops moving.
+    /// clock stops moving, [`RunFailure::TooManyItems`] if more than
+    /// [`MAX_ITEMS_ALIVE`] items are alive at once.
     ///
     /// ```
     /// use taktsim_components::RunOptions;
@@ -1421,8 +1465,9 @@ impl<D: Domain> Prepared<'_, D> {
     /// # Errors
     ///
     /// [`RunFailure::Write`] if the trace cannot be written, [`RunFailure::Run`]
-    /// if the run fails and [`RunFailure::ClockStopped`] if its clock stops moving
-    /// (whether or not its trace could be written).
+    /// if the run fails, [`RunFailure::ClockStopped`] if its clock stops moving and
+    /// [`RunFailure::TooManyItems`] if more than [`MAX_ITEMS_ALIVE`] items are alive
+    /// at once (whether or not its trace could be written).
     ///
     /// ```
     /// use taktsim_components::RunOptions;
@@ -1494,8 +1539,36 @@ impl<D: Domain> Prepared<'_, D> {
 /// ```
 pub const TIMERS_PER_INSTANT: u64 = 1_000_000;
 
-/// Passes every record on, and counts what each component addresses to itself
-/// at the current instant.
+/// The most items alive at once, created and not yet disposed of, before a run
+/// ends with [`RunFailure::TooManyItems`] (ADR-0028).
+///
+/// A Source whose intervals are short against what the line can take fills a
+/// Buffer of 10¹² places, and a Source whose interval draws 0 ns does so at one
+/// instant. Without a limit such a run grows until memory decides, which happens
+/// at a different point on every PC. The limit ends it the same way on every PC:
+/// it counts items, never bytes or wall-clock time, it is always on, and no model
+/// or option changes it.
+///
+/// One million is about 15 times the most a single `batch`, Machine `capacity`
+/// or on-demand fill may hold (65,535). At an estimated 220 bytes an item alive
+/// (ADR-0028, to be measured on the CI proxy) it is some 220 MB: a tenth of a
+/// replication's 2 GB, and room for two replications on ADR-0010's minimum
+/// machine of 4 GB.
+///
+/// ```
+/// assert_eq!(taktsim_components::MAX_ITEMS_ALIVE, 1_000_000);
+/// ```
+pub const MAX_ITEMS_ALIVE: u64 = 1_000_000;
+
+/// Where and when the item past [`MAX_ITEMS_ALIVE`] was created.
+#[derive(Debug, Clone, Copy)]
+struct Past {
+    by: ComponentId,
+    time: SimTime,
+}
+
+/// Passes every record on, counts what each component addresses to itself at
+/// the current instant, and counts the items alive (ADR-0028).
 struct Watch<'t, M> {
     inner: &'t mut dyn TraceSink<M>,
     /// The instant of the last event.
@@ -1509,10 +1582,26 @@ struct Watch<'t, M> {
     /// The highest count at `instant`, and the first component to reach it.
     most: u64,
     who: Option<ComponentId>,
+    /// Items created and not yet disposed of.
+    alive: u64,
+    /// Items each component holds, by index; an item in transit counts with the
+    /// component that sent it until its event is delivered.
+    held: Vec<u64>,
+    /// The item past [`MAX_ITEMS_ALIVE`], once there is one.
+    past: Option<Past>,
+    /// The engine's cancel flag: set past the limit, or once `cancel` is.
+    stop: &'t AtomicBool,
+    /// The caller's cancel flag.
+    cancel: Option<&'t AtomicBool>,
 }
 
 impl<'t, M> Watch<'t, M> {
-    fn new(inner: &'t mut dyn TraceSink<M>, components: usize) -> Self {
+    fn new(
+        inner: &'t mut dyn TraceSink<M>,
+        components: usize,
+        stop: &'t AtomicBool,
+        cancel: Option<&'t AtomicBool>,
+    ) -> Self {
         Self {
             inner,
             instant: SimTime::START,
@@ -1521,41 +1610,101 @@ impl<'t, M> Watch<'t, M> {
             touched: Vec::new(),
             most: 0,
             who: None,
+            alive: 0,
+            held: vec![0; components],
+            past: None,
+            stop,
+            cancel,
+        }
+    }
+
+    /// Passes the caller's cancel flag on to the engine's.
+    fn pass_cancel_on(&self) {
+        if self.cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            self.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Counts an event at `time` that `from` addressed to `target`.
+    fn event(&mut self, time: SimTime, target: ComponentId, from: ComponentId) {
+        if time != self.instant {
+            self.instant = time;
+            self.events = 0;
+            for index in self.touched.drain(..) {
+                if let Some(count) = self.timers.get_mut(index) {
+                    *count = 0;
+                }
+            }
+            self.most = 0;
+            self.who = None;
+        }
+        self.events += 1;
+        if target == from
+            && let Some(count) = self.timers.get_mut(target.index())
+        {
+            if *count == 0 {
+                self.touched.push(target.index());
+            }
+            *count += 1;
+            if *count > self.most {
+                self.most = *count;
+                self.who = Some(target);
+            }
+        }
+    }
+
+    /// One item more or fewer in component `index`.
+    fn hold(&mut self, index: usize, change: Change) {
+        if let Some(held) = self.held.get_mut(index) {
+            *held = match change {
+                Change::More => held.saturating_add(1),
+                Change::Fewer => held.saturating_sub(1),
+            };
         }
     }
 }
 
+/// One item more or fewer.
+#[derive(Debug, Clone, Copy)]
+enum Change {
+    More,
+    Fewer,
+}
+
 impl<M> TraceSink<M> for Watch<'_, M> {
     fn record(&mut self, record: &TraceRecord<'_, M>) {
-        if let TraceRecord::Event {
-            time, target, from, ..
-        } = record
-        {
-            if *time != self.instant {
-                self.instant = *time;
-                self.events = 0;
-                for index in self.touched.drain(..) {
-                    if let Some(count) = self.timers.get_mut(index) {
-                        *count = 0;
-                    }
-                }
-                self.most = 0;
-                self.who = None;
-            }
-            self.events += 1;
-            if target == from
-                && let Some(count) = self.timers.get_mut(target.index())
-            {
-                if *count == 0 {
-                    self.touched.push(target.index());
-                }
-                *count += 1;
-                if *count > self.most {
-                    self.most = *count;
-                    self.who = Some(*target);
+        match record {
+            TraceRecord::Event {
+                time,
+                target,
+                from,
+                item,
+                ..
+            } => {
+                self.event(*time, *target, *from);
+                if item.is_some() {
+                    self.hold(from.index(), Change::Fewer);
+                    self.hold(target.index(), Change::More);
                 }
             }
+            TraceRecord::ItemCreated { time, by, .. } => {
+                self.alive = self.alive.saturating_add(1);
+                self.hold(by.index(), Change::More);
+                if self.alive > MAX_ITEMS_ALIVE && self.past.is_none() {
+                    self.past = Some(Past {
+                        by: *by,
+                        time: *time,
+                    });
+                    self.stop.store(true, Ordering::Relaxed);
+                }
+            }
+            TraceRecord::ItemDisposed { by, .. } => {
+                self.alive = self.alive.saturating_sub(1);
+                self.hold(by.index(), Change::Fewer);
+            }
+            TraceRecord::Note { .. } | TraceRecord::Decision { .. } => {}
         }
+        self.pass_cancel_on();
         self.inner.record(record);
     }
 }
@@ -1941,6 +2090,29 @@ pub enum RunFailure {
         /// Events of every component at that instant.
         events: u64,
     },
+    /// More than [`MAX_ITEMS_ALIVE`] items were alive at once, as in a line whose
+    /// Source sends more than it can take into a Buffer with room for all
+    /// (ADR-0028). The run stopped after the event that created the item past the
+    /// limit; the records up to there are in the trace, which has no end marker.
+    #[error(
+        "{path}: {items} items alive at {time}, more than the {MAX_ITEMS_ALIVE} a run allows at once; `{component}` holds {held} of them, and `{created_by}` created the last; give the line a Buffer `capacity` it can work off, or arrivals it can take, e.g. `capacity: 100 parts`"
+    )]
+    TooManyItems {
+        /// The entry of the component that holds the most items: where they pile
+        /// up.
+        path: FieldPath,
+        /// Its id.
+        component: String,
+        /// The items it holds, counting those it sent that have not arrived yet.
+        held: u64,
+        /// The id of the component that created the item past the limit.
+        created_by: String,
+        /// The instant the limit was passed.
+        time: SimTime,
+        /// Items alive when the run stopped: more than the limit, by up to the
+        /// rest of the last event's creations.
+        items: u64,
+    },
 }
 
 impl RunFailure {
@@ -1960,7 +2132,8 @@ impl RunFailure {
         match self {
             Self::NoSeed { path }
             | Self::DrawsRandom { path }
-            | Self::ClockStopped { path, .. } => Some(path),
+            | Self::ClockStopped { path, .. }
+            | Self::TooManyItems { path, .. } => Some(path),
             Self::Build(error) => error.path(),
             Self::Replay(_) | Self::Run(_) | Self::Write(_) => None,
         }
@@ -1996,6 +2169,17 @@ impl RunFailure {
                 "{timers} events `{component}` addressed to itself at {time} without the clock \
                  moving, {events} events in all"
             )),
+            Self::TooManyItems {
+                component,
+                held,
+                created_by,
+                time,
+                items,
+                ..
+            } => Some(format!(
+                "{items} items alive at {time}, {held} of them in `{component}`; `{created_by}` \
+                 created the last"
+            )),
         }
     }
 
@@ -2027,6 +2211,10 @@ impl RunFailure {
                 "at most {TIMERS_PER_INSTANT} events a component addresses to itself at one \
                  instant: durations whose draws are not almost all 0 ns"
             )),
+            Self::TooManyItems { .. } => Some(format!(
+                "at most {MAX_ITEMS_ALIVE} items alive at once: Buffers with a capacity the line \
+                 can work off, or arrivals it can take"
+            )),
             Self::Replay(_) | Self::Run(_) | Self::Write(_) => None,
         }
     }
@@ -2050,6 +2238,7 @@ impl RunFailure {
             Self::ClockStopped { .. } => {
                 Some("{dist: lognormal, mean: 42s, sigma: 0.08}".to_owned())
             }
+            Self::TooManyItems { .. } => Some("capacity: 100 parts".to_owned()),
             Self::Replay(_) | Self::Run(_) | Self::Write(_) => None,
         }
     }

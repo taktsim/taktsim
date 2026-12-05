@@ -72,8 +72,9 @@ pub use message::{
     RouteCandidate, RouteDecision, RouteRule, SourceStateNote, TargetStatus, VariantId,
 };
 pub use run::{
-    BuildError, ClockEnd, ComponentType, Creation, Domain, Kpi, MessageFact, Ports, Prepared,
-    Registry, Roles, RunFailure, RunOptions, RunReport, TIMERS_PER_INSTANT, Wiring,
+    BuildError, ClockEnd, ComponentType, Creation, Domain, Kpi, MAX_ITEMS_ALIVE, MessageFact,
+    Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, TIMERS_PER_INSTANT,
+    Wiring,
 };
 pub use sink::Sink;
 pub use source::Source;
