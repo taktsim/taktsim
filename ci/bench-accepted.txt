@@ -24,7 +24,7 @@
 #   instructions_queue::hold_model::hold::n10000 -60% the queue no longer sorts on every push
 #
 # A + entry accepts only a rise, a - entry only a fall, and no entry
-# accepts a count of 0.
+# accepts a count of 0, in the head or in the base.
 #
 # An entry applies only in the pull request that adds it: the gate compares
 # this file with the base's copy, and an entry that is already in the base

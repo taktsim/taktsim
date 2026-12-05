@@ -239,8 +239,9 @@ from every target (`TAKTSIM_TRACE_HASHES`) and fails if one differs;
   one CI installs, skips that for an executable whose two writable
   segments are contiguous; `crates/taktsim-bench/build.rs` links the
   benchmarks without RELRO on Linux so that cannot happen. A base count
-  of 0 is no valid base: the benchmark is shown as `no valid base` and
-  passes, and the head's count is the base once merged.
+  of 0 is no valid base: the benchmark fails as `no valid base`,
+  whatever the head measures, and no entry accepts it; fix the base, or
+  land the fix that makes it measure.
 - **Adding a benchmark** (no workflow change; `crates/taktsim-bench` is a
   gate path, so the pull request needs the `gate-change` label):
   1. Add the workload to `crates/taktsim-bench/src/` (fixed inputs and
