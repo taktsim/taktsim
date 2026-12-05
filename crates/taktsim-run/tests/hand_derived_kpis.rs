@@ -855,3 +855,73 @@ fn lifo_buffer_by_hand() {
     check(&doc, "wip(server)", &[], 17.5 / h);
     check(&doc, "wip()", &[], 66.0 / h);
 }
+
+/// A pool with a choice rule (M6, ADR-0023 §5): the KPIs of a routed line, whose trace
+/// also holds a route decision for every part (ADR-0023 §9), which moves no unit.
+///
+/// Source every 2 s (constant), edge `{from: source, to: [a, b], choose: preferred}`:
+/// `a` when it has room, else `b`. Machines 3 s each, both into the Sink, horizon
+/// 19.5 s. Every part finds a free machine at once, so the Source never holds one and
+/// its intervals stay 2 s.
+///
+/// | t | part | to | until |
+/// | --- | --- | --- | --- |
+/// | 2 | p1 | a | 5 |
+/// | 4 | p2 | b (a busy) | 7 |
+/// | 6 | p3 | a (free since 5) | 9 |
+/// | 8 | p4 | b (free since 7) | 11 |
+/// | 10 | p5 | a | 13 |
+/// | 12 | p6 | b | 15 |
+/// | 14 | p7 | a | 17 |
+/// | 16 | p8 | b | 19 |
+/// | 18 | p9 | a | 21, unfinished at the end |
+///
+/// `a` busy 3 + 3 + 3 + 3 + 1.5 = 13.5 s, idle the rest (6 s); `b` busy 4 x 3 = 12 s,
+/// idle 7.5 s. A Source feeds both directly, so they wait idle, not starved, and the
+/// Sink always has room, so neither is ever blocked. Eight deliveries, each 3 s after
+/// its creation.
+#[test]
+fn a_pool_with_a_choice_rule() {
+    let doc = run_model(
+        "pool",
+        "format: \"1.0\"\nmodel: {name: pool}\n\
+         experiment: {type: terminating, horizon: 19500ms}\n\
+         components:\n\
+         - {id: source, type: Source, interarrival: 2s}\n\
+         - {id: a, type: Machine, cycle_time: 3s}\n\
+         - {id: b, type: Machine, cycle_time: 3s}\n\
+         - {id: sink, type: Sink}\n\
+         flow:\n\
+         - {from: source, to: [a, b], choose: preferred}\n\
+         - {from: [a, b], to: sink}\n",
+    )
+    .result;
+    let h = 19.5;
+    check(&doc, "created(source)", &[], 9.0);
+    check(&doc, "delivered(sink)", &[], 8.0);
+    check(&doc, "items_alive", &[], 1.0);
+    check(&doc, "held(source)", &[], 0.0);
+    check(&doc, "throughput(sink)", &[], 8.0 / h);
+    check(&doc, "state_shares(a)", &state("a", "busy"), 13.5 / h);
+    check(&doc, "state_shares(a)", &state("a", "idle"), 6.0 / h);
+    check(&doc, "state_shares(b)", &state("b", "busy"), 12.0 / h);
+    check(&doc, "state_shares(b)", &state("b", "idle"), 7.5 / h);
+    for machine in ["a", "b"] {
+        for s in ["blocked", "starved", "down", "setup"] {
+            check(
+                &doc,
+                &format!("state_shares({machine})"),
+                &state(machine, s),
+                0.0,
+            );
+        }
+    }
+    check(&doc, "utilization(a)", &[], 13.5 / h);
+    check(&doc, "utilization(b)", &[], 12.0 / h);
+    check(&doc, "wip(a)", &[], 13.5 / h);
+    check(&doc, "wip(b)", &[], 12.0 / h);
+    check(&doc, "wip()", &[], 25.5 / h);
+    for s in ["mean", "min", "p50", "max"] {
+        check(&doc, "lead_time(sink)", &statistic(s), 3.0);
+    }
+}
