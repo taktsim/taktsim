@@ -438,7 +438,7 @@ Each tier is shippable on its own and is accepted only when every criterion in i
 | v0.5 Plant | transport resources (AGV, forklift, crane), planned maintenance, tool wear and usage-based failures, energy and cost per resource state, hierarchical models and named scenarios, result charts, semantic zoom from plant to station through the model hierarchy, GOVERNANCE document | energy and cost totals reconcile with per-state sums on reference models; a line reused as a component in a plant model gives the same KPIs as when run alone, within confidence intervals; scenarios differ from their base only in declared overrides; charts are generated from traces in CI; zooming from plant to station keeps playback in sync and meets the frame-rate target |
 | v1.0 Stable | format version 1.0 frozen, migrations, AutomationML import, docs complete, mutation gate on core | all previous gates plus: mutation score ≥ 80 % in core; no `unwrap` or `expect` in library code; every public item documented; two external contributors have merged a component through the proposal template |
 
-**Moved out of v0.2** (owner, 2026-12-05). None of these is needed to check a model against measured data. All stay in scope for v1 (section 1). The owner places each in a tier, with its criteria, when a line being modelled, or its data, needs it.
+**Moved out of v0.2** (owner, 2026-12-05). None of these is needed to check a model against measured data. All stay in scope for v1 (section 1). The owner places each in a tier, with its criteria; the last column says when.
 
 | Group | Scope | Acceptance criteria | Placed |
 | --- | --- | --- | --- |
