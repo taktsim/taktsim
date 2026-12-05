@@ -53,6 +53,9 @@ build and decides what the product is.
   2026-10-25). Each track has its own branch, PR and ADR number, and does
   not edit the roadmap, the ADR index or CLAUDE.md; the lead session
   integrates.
+- **Where things stand** is in the roadmap ("Next steps", and each
+  milestone's status line) and the ADR index, not here: this file holds
+  rules, which change rarely and only with the owner's approval.
 - `docs/adr/`: decisions. An ADR is accepted in one of two ways:
   - **By review**, for an engineering decision ("Roles" above): the
     independent review passes and the PR that proposes it merges. The ADR
@@ -258,12 +261,17 @@ is an engineering decision for the review, named in the milestone summary.
   review has passed ("Roles"), through auto-merge with rebase. No human
   approval is required, except for the rule files below; the owner may
   still stop any PR.
+- `main` takes only PRs, merged by rebase, once the required checks pass:
+  every CI job except mutants, benchmarks, schema freshness and trace
+  hashes. The `main` ruleset on GitHub is the authority on which.
 - **The rule files are locked.** `.github/CODEOWNERS` lists them (this
   file, CONTRIBUTING.md, the ADR guide, and the gate files), and the `main`
   ruleset requires the owner's approval for a PR that touches one, so such
-  a PR waits for the owner however green it is. Agents open PRs as their
-  own GitHub account, so the owner can approve them. Say in the PR
-  description what changes in the rules and why.
+  a PR waits for the owner however green it is. Say in the PR description
+  what changes in the rules and why.
+- Agents push and open PRs as the GitHub App `taktsim-bot`, so the owner
+  can approve them; commits stay authored and signed off by the owner, who
+  answers for them (DCO).
 - One milestone PR at a time, based on `main`, merged soon: a branch that
   waits beside another drifts, and rebasing it costs more than CI ever does.
 - A PR description lists any exception to the design principles above, and
@@ -281,15 +289,3 @@ benchmarks/  reference models, analytical cases, datasets
 docs/     spec, roadmap, ADRs, tutorial
 schemas/  committed JSON Schemas, one per format version
 ```
-
-## Status
-
-M0 to M7 done; the four parallel tracks are merged: statistics (M8/M9
-part), expressions (M6 part), benchmarks and the regression gate, CSV
-adapter (M11 part). ADR-0001 to ADR-0024 accepted. `main` is protected: PRs
-only, rebase merge, all CI jobs except mutants, benchmarks, schema freshness
-and trace hashes required, and the owner's approval for the rule files
-(CODEOWNERS). Agents push and open PRs as the GitHub App `taktsim-bot`;
-commits stay authored and signed off by the owner, who answers for them (DCO).
-
-What to do next, and what waits for the owner: roadmap, "Next steps".
