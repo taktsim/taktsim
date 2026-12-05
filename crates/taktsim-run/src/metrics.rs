@@ -35,6 +35,32 @@ const STATISTIC: &str = "statistic";
 /// The statistic a target on a lead time is about.
 const MEAN: &str = "mean";
 
+/// Where a fold's KPI window starts, and whether it also averages the system WIP over
+/// intervals for MSER-5 (ADR-0026 §3). M7's counters always cover the whole run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Window {
+    /// Where the KPIs start: the end of the warm-up.
+    pub(crate) start: SimTime,
+    /// The interval of the WIP series, if one is wanted.
+    pub(crate) sample: Option<SimDuration>,
+}
+
+impl Window {
+    /// The whole run, with no series: what a terminating experiment folds.
+    pub(crate) const WHOLE: Self = Self {
+        start: SimTime::START,
+        sample: None,
+    };
+
+    /// The KPIs from `start` on, with no series.
+    pub(crate) const fn from(start: SimTime) -> Self {
+        Self {
+            start,
+            sample: None,
+        }
+    }
+}
+
 /// What one component did.
 #[derive(Debug, Clone, Copy, Default)]
 struct Row {
@@ -62,6 +88,19 @@ impl Fold {
     /// Where the trace says the run ended.
     pub(crate) const fn end_time(&self) -> SimTime {
         self.kpis.report.end()
+    }
+
+    /// Where its KPIs start: the end of the warm-up, or time zero.
+    pub(crate) const fn kpi_start(&self) -> SimTime {
+        self.kpis.report.start()
+    }
+
+    /// The mean system WIP of each interval, if the fold sampled it.
+    pub(crate) fn wip_means(&self) -> Option<Vec<f64>> {
+        self.kpis
+            .report
+            .wip_series()
+            .map(taktsim_stats::LevelSeries::means)
     }
 }
 
@@ -92,16 +131,23 @@ const fn bridge_type(error: &BridgeError) -> &'static str {
 }
 
 /// Folds every record of `reader`, with the components `places`, up to the end its
-/// marker states. A trace with no end marker is refused (ADR-0022 §9).
+/// marker states, its KPIs over `window`. A trace with no end marker is refused
+/// (ADR-0022 §9).
 pub(crate) fn fold<R: Read, D: Domain>(
     mut reader: TraceReader<R, D::Message>,
     places: &Places,
+    window: Window,
 ) -> Result<Fold, FoldError> {
     let names = reader.header().components.clone();
     let mut rows = vec![Row::default(); names.len()];
     let mut last_event = SimTime::START;
     let mut recent = VecDeque::with_capacity(RECENT);
-    let mut bridge = Bridge::new(places);
+    let mut bridge = Bridge::new(places, window).map_err(|error| FoldError::Kpi {
+        type_name: "internal.stats",
+        message: error.to_string(),
+        last_event,
+        recent: Vec::new(),
+    })?;
     let (mut alive, mut peak_alive) = (0_u64, 0_u64);
     let as_text = |recent: &VecDeque<Record<D::Message>>| -> Vec<String> {
         recent
@@ -238,6 +284,12 @@ impl Fold {
             from: SimDuration::ZERO,
             to: end,
         };
+        // The KPIs leave out a warm-up; the counters say what the whole run did
+        // (ADR-0026 §4).
+        let kpi_window = Over::Window {
+            from: SimDuration::from_nanos(self.kpi_start().as_nanos()),
+            to: end,
+        };
         let metric = |name: String, over: Over, count: u64| Metric {
             name,
             unit: ITEMS.to_owned(),
@@ -277,7 +329,7 @@ impl Fold {
                 metrics.push(Metric {
                     name: spec.metric.clone(),
                     unit: spec.unit().to_owned(),
-                    over: window,
+                    over: kpi_window,
                     observables: spec.observables.clone(),
                     values,
                 });
@@ -657,6 +709,7 @@ mod tests {
         fold::<_, Flow>(
             TraceReader::<_, FlowMessage>::new(trace.as_slice()).unwrap(),
             &places,
+            Window::WHOLE,
         )
         .unwrap()
     }
@@ -757,6 +810,7 @@ mod tests {
         let folded = fold::<_, Flow>(
             TraceReader::<_, FlowMessage>::new(trace.as_slice()).unwrap(),
             &places,
+            Window::WHOLE,
         )
         .unwrap();
 

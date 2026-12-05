@@ -728,6 +728,47 @@
             ],
             "type": "object"
           },
+          "Mser5": {
+            "properties": {
+              "at_search_limit": {
+                "type": "boolean"
+              },
+              "batches": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "deleted_batches": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "interval": {
+                "$ref": "#/$defs/Duration"
+              },
+              "observations": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "replications": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "series": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "series",
+              "interval",
+              "replications",
+              "observations",
+              "batches"
+            ],
+            "type": "object"
+          },
           "Over": {
             "oneOf": [
               {
@@ -933,6 +974,25 @@
               "reason"
             ],
             "type": "object"
+          },
+          "WarmUp": {
+            "description": "The warm-up a steady-state result leaves out of its KPIs (ADR-0026 §5): `length` is where their window starts.",
+            "properties": {
+              "length": {
+                "$ref": "#/$defs/Duration"
+              },
+              "mser5": {
+                "$ref": "#/$defs/Mser5"
+              },
+              "rule": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule",
+              "length"
+            ],
+            "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -972,6 +1032,9 @@
               "$ref": "#/$defs/Unreported"
             },
             "type": "array"
+          },
+          "warm_up": {
+            "$ref": "#/$defs/WarmUp"
           }
         },
         "required": [

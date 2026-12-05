@@ -11,6 +11,8 @@ use taktsim_stats::{Creation, Fact, KpiFold, KpiReport, PlaceSpec, StatsError};
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
 
+use crate::metrics::Window;
+
 /// What the bridge knows about one component.
 #[derive(Debug, Clone)]
 pub(crate) struct Place {
@@ -103,13 +105,19 @@ pub(crate) struct Bridge<'a> {
 }
 
 impl<'a> Bridge<'a> {
-    pub(crate) fn new(places: &'a Places) -> Self {
-        Self {
+    /// A pass whose KPI window starts at `window.start`, sampling the system WIP if
+    /// the window asks for it (ADR-0026 §3).
+    pub(crate) fn new(places: &'a Places, window: Window) -> Result<Self, BridgeError> {
+        let mut fold = KpiFold::new(&places.specs(), window.start);
+        if let Some(interval) = window.sample {
+            fold = fold.sample_wip(interval)?;
+        }
+        Ok(Self {
             places,
-            fold: KpiFold::new(&places.specs(), SimTime::START),
+            fold,
             dimensions: Vec::new(),
             names: BTreeMap::new(),
-        }
+        })
     }
 
     /// The position of `dimension`, added at its first use.
@@ -245,7 +253,7 @@ impl<'a> Bridge<'a> {
         Ok(())
     }
 
-    /// What the run's records say, over `[0, end]`.
+    /// What the run's records say, over the window from its start to `end`.
     pub(crate) fn finish(self, end: SimTime) -> Result<KpiFacts, BridgeError> {
         Ok(KpiFacts {
             report: self.fold.finish(end)?,

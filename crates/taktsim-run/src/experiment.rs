@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -13,18 +14,19 @@ use taktsim_components::{Domain, Kpi, Ports, Registry};
 use taktsim_core::RunOutcome;
 use taktsim_model::{Document, Model};
 use taktsim_stats::{ReplicationControl, ReplicationPlan, ReplicationStatus, StatsError};
-use taktsim_units::{Ratio, SimDuration};
+use taktsim_units::{Ratio, SimDuration, SimTime};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::Places;
 use crate::id::ExperimentId;
 use crate::memory;
-use crate::metrics::{self, KpiSpec, Labels, Targets};
+use crate::metrics::{self, KpiSpec, Labels, Targets, Window};
 use crate::result::{
     Accuracy, AccuracyKind, AccuracyPlan, Metric, MetricValue, Over, Provenance, ResultDocument,
-    Scalar,
+    Scalar, WarmUpReport,
 };
 use crate::store::{Store, StoredResult, TRACE_FILE};
+use crate::warm_up::{self, PILOT, Rule};
 use crate::{One, Ready, RunRequest, RunResponse, Worked};
 
 /// What a long command may spend (ADR-0019 item 4, ADR-0025 §4). Each is a flag; which
@@ -527,13 +529,14 @@ impl RowPlan {
     }
 
     /// The metrics over these counted runs; `inside` holds the units inside at the end
-    /// of each.
+    /// of each. The KPIs are over `[from, end]`, after a warm-up of `from`, and M7's
+    /// counters over the whole run (ADR-0026 §4).
     pub(crate) fn metrics(
         &self,
         runs: &[&ResultDocument],
         inside: &[f64],
         sequential: bool,
-        end: SimDuration,
+        (from, end): (SimDuration, SimDuration),
     ) -> Result<Vec<Metric>, StatsError> {
         let mut out = Vec::new();
         for metric in &self.metrics {
@@ -590,7 +593,11 @@ impl RowPlan {
                     Over::At { at: end }
                 } else {
                     Over::Window {
-                        from: SimDuration::ZERO,
+                        from: if metric.spec.is_some() {
+                            from
+                        } else {
+                            SimDuration::ZERO
+                        },
                         to: end,
                     }
                 },
@@ -687,7 +694,8 @@ fn units_inside<D: Domain>(
             let Some(id) = result.runs.first().and_then(|run| run.run_id.as_ref()) else {
                 return Err(internal_line("a counted run has no run id"));
             };
-            let fold = crate::fold_trace::<D>(&store.run_file(id, TRACE_FILE), &places)?;
+            let fold =
+                crate::fold_trace::<D>(&store.run_file(id, TRACE_FILE), &places, Window::WHOLE)?;
             #[allow(clippy::cast_precision_loss)] // A count of units in a line.
             Ok(fold.wip_end() as f64)
         })
@@ -800,7 +808,18 @@ struct Coordinator<'r> {
     counted: Vec<One>,
     lowest_partial: Option<One>,
     failures: BTreeMap<u32, Failure>,
+    /// The runs counted before, by index: an experiment's pilot (ADR-0026 §3).
+    known: Vec<Option<One>>,
+    /// The KPIs of a run after the experiment's warm-up, when it is not the run's own.
+    rewindow: Option<&'r Rewindow<'r>>,
+    /// Those KPIs, by index, until the run is committed.
+    windowed: BTreeMap<u32, Vec<Metric>>,
 }
+
+/// The metrics of a run, given its result and its trace, with the KPIs after an
+/// experiment's warm-up; `None` if the result's own warm-up is that one.
+pub(crate) type Rewindow<'a> =
+    dyn Fn(&ResultDocument, &Path) -> Result<Option<Vec<Metric>>, Failure> + 'a;
 
 fn internal_line(message: &str) -> Failure {
     Failure::one(
@@ -817,6 +836,40 @@ impl Coordinator<'_> {
             flag.store(true, Ordering::Relaxed);
         }
         self.waiting.retain(|index, _| *index < from);
+        self.windowed.retain(|index, _| *index < from);
+    }
+
+    /// A run's values on the target rows, after the experiment's warm-up: from its own
+    /// result, or from its trace at `trace` (its stored one if `None`) folded again.
+    fn values(
+        &mut self,
+        index: u32,
+        result: &ResultDocument,
+        trace: Option<PathBuf>,
+    ) -> Result<Vec<Option<f64>>, Failure> {
+        let Some(rewindow) = self.rewindow else {
+            return Ok(self.plan.target_values(result));
+        };
+        let path = if let Some(path) = trace {
+            path
+        } else {
+            let id = result
+                .runs
+                .first()
+                .and_then(|run| run.run_id.as_ref())
+                .ok_or_else(|| internal_line("a stored run has no run id"))?;
+            self.store.run_file(id, TRACE_FILE)
+        };
+        let Some(metrics) = rewindow(result, &path)? else {
+            return Ok(self.plan.target_values(result));
+        };
+        let windowed = ResultDocument {
+            metrics,
+            ..result.clone()
+        };
+        let values = self.plan.target_values(&windowed);
+        self.windowed.insert(index, windowed.metrics);
+        Ok(values)
     }
 
     /// The seed at `index` finished: feed the sequencer, commit what it commits in
@@ -824,12 +877,13 @@ impl Coordinator<'_> {
     fn finished(&mut self, index: u32, arrived: Result<Arrived, Failure>) -> Result<(), Failure> {
         let outcome = match arrived {
             Ok(Arrived::Stored(one)) => {
-                let values = self.plan.target_values(&one.result);
+                let values = self.values(index, &one.result, None)?;
                 self.waiting.insert(index, Waiting::Stored(one));
                 Outcome::Values(values)
             }
             Ok(Arrived::Worked(Worked::Ready(ready))) => {
-                let values = self.plan.target_values(&ready.result);
+                let trace = ready.temp.file(TRACE_FILE);
+                let values = self.values(index, &ready.result, Some(trace))?;
                 self.waiting.insert(index, Waiting::Fresh(ready));
                 Outcome::Values(values)
             }
@@ -859,6 +913,7 @@ impl Coordinator<'_> {
         let lowest = index == 0 && self.sequencer.committed() == 0;
         if index >= self.limit && !lowest {
             self.waiting.remove(&index);
+            self.windowed.remove(&index);
             return Ok(());
         }
         let step = self
@@ -866,7 +921,7 @@ impl Coordinator<'_> {
             .on_finished(index, outcome)
             .map_err(|e| internal(&e))?;
         for committed in step.committed {
-            let one = match self.waiting.remove(&committed) {
+            let mut one = match self.waiting.remove(&committed) {
                 Some(Waiting::Stored(one)) => *one,
                 Some(Waiting::Fresh(ready)) => {
                     let id = ready.id.clone();
@@ -885,6 +940,9 @@ impl Coordinator<'_> {
                 }
                 None => return Err(internal_line("a committed seed has no result")),
             };
+            if let Some(metrics) = self.windowed.remove(&committed) {
+                one.result.metrics = metrics;
+            }
             self.counted.push(one);
         }
         if let Some(from) = step.cancel_from {
@@ -978,16 +1036,13 @@ impl<'r, D: Domain> Work<'r, D> {
         &self,
         scope: &rayon::Scope<'r>,
         coordinator: &mut Coordinator<'r>,
+        deadline: Option<Instant>,
+        at_once: Option<NonZeroUsize>,
     ) -> Result<Option<NonZeroUsize>, Failure> {
         let (sender, receiver) = mpsc::channel::<(u32, Report)>();
-        let started = Instant::now();
-        let deadline = self
-            .request
-            .budget
-            .max_seconds
-            .map(|s| Duration::from_secs(s.get()));
-        // Unknown until the first replication that runs has gone alone (ADR-0010).
-        let mut at_once: Option<NonZeroUsize> = None;
+        // Unknown until the first replication that runs has gone alone (ADR-0010),
+        // unless an earlier phase of the experiment ran one.
+        let mut at_once = at_once;
         let mut next = 0_u32;
         let mut running = 0_usize;
         // Once seen, the caller's flag stays seen, even if the caller clears it.
@@ -1011,6 +1066,14 @@ impl<'r, D: Domain> Work<'r, D> {
                 let index = next;
                 next += 1;
                 let seed = Some(self.seeds.seed(index));
+                let known = coordinator
+                    .known
+                    .get_mut(index as usize)
+                    .and_then(Option::take);
+                if let Some(one) = known {
+                    coordinator.finished(index, Ok(Arrived::Stored(Box::new(one))))?;
+                    continue;
+                }
                 match crate::stored::<D>(self.model, seed, self.request, self.store) {
                     Ok(Some(one)) => {
                         coordinator.finished(index, Ok(Arrived::Stored(Box::new(one))))?;
@@ -1072,7 +1135,7 @@ impl<'r, D: Domain> Work<'r, D> {
                 cancelled |= self.signalled();
                 if cancelled {
                     coordinator.sequencer.on_cancel();
-                } else if deadline.is_some_and(|d| started.elapsed() >= d) {
+                } else if deadline.is_some_and(|d| Instant::now() >= d) {
                     coordinator.sequencer.on_deadline();
                 }
             }
@@ -1084,15 +1147,36 @@ impl<'r, D: Domain> Work<'r, D> {
     }
 }
 
+/// What one phase of an experiment starts from (ADR-0026 §3): the clock's deadline for
+/// the whole experiment, how many ran at once before, the runs an earlier phase
+/// counted, and how a run's KPIs move to the experiment's warm-up.
+struct Phase<'r> {
+    deadline: Option<Instant>,
+    at_once: Option<NonZeroUsize>,
+    known: Vec<Option<One>>,
+    rewindow: Option<&'r Rewindow<'r>>,
+}
+
+impl Phase<'_> {
+    /// The whole experiment in one phase.
+    const fn only(deadline: Option<Instant>) -> Self {
+        Self {
+            deadline,
+            at_once: None,
+            known: Vec::new(),
+            rewindow: None,
+        }
+    }
+}
+
 /// Runs the replications on a pool of an explicit size, committing in seed order until
 /// the sequencer stops (ADR-0025 §8).
-fn replicate<D: Domain>(
-    registry: &Registry<D>,
-    model: &Model,
+fn replicate<'r, D: Domain>(
+    (registry, model, store): (&Registry<D>, &'r Model, &'r Store),
     seeds: SeedList<'_>,
     request: &RunRequest<'_>,
-    store: &Store,
-    plan: &RowPlan,
+    plan: &'r RowPlan,
+    phase: Phase<'r>,
 ) -> Result<Replications, Failure> {
     let n0 = ReplicationPlan::DEFAULT_MIN_REPLICATIONS;
     let sequencer = Sequencer::new(&plan.targets(), seeds.len(), seeds.sequential(), n0)
@@ -1124,6 +1208,9 @@ fn replicate<D: Domain>(
         counted: Vec::new(),
         lowest_partial: None,
         failures: BTreeMap::new(),
+        known: phase.known,
+        rewindow: phase.rewindow,
+        windowed: BTreeMap::new(),
     };
     let work = Work {
         registry,
@@ -1134,7 +1221,7 @@ fn replicate<D: Domain>(
         cores,
     };
     let driven = pool.in_place_scope(|scope| {
-        let driven = work.drive(scope, &mut coordinator);
+        let driven = work.drive(scope, &mut coordinator, phase.deadline, phase.at_once);
         if driven.is_err() {
             // Nothing more is needed: cut every worker, so the scope ends soon.
             coordinator.cut(0);
@@ -1202,13 +1289,20 @@ pub(crate) fn run_experiment<D: Domain>(
 ) -> Result<RunResponse, Failure> {
     let document = model.document();
     let plan = RowPlan::of(registry, document);
-    let Replications {
-        stop,
-        counted,
-        lowest_partial,
-        failure,
-        at_once,
-    } = replicate(registry, model, seeds, request, store, &plan)?;
+    let deadline = request
+        .budget
+        .max_seconds
+        .and_then(|s| Instant::now().checked_add(Duration::from_secs(s.get())));
+    let (
+        Replications {
+            stop,
+            counted,
+            lowest_partial,
+            failure,
+            at_once,
+        },
+        warm_up,
+    ) = steady_state(registry, model, seeds, request, store, &plan, deadline)?;
     if let Stop::Failed(_) = stop {
         return Err(failure.unwrap_or_else(|| {
             Failure::one(
@@ -1261,10 +1355,10 @@ pub(crate) fn run_experiment<D: Domain>(
     let result = experiment_document(
         document,
         &plan,
-        &counted,
-        &inside,
+        (&counted, &inside),
         seeds.sequential(),
         (ended, stop_reason),
+        warm_up,
     )?;
     let reused = counted.iter().all(|one| one.reused);
     let determined = match stop {
@@ -1292,14 +1386,141 @@ pub(crate) fn run_experiment<D: Domain>(
     })
 }
 
+/// The replications of an experiment with the model's warm-up rule (ADR-0026 §3), and
+/// the warm-up its document states. A fixed warm-up is each run's own. MSER-5 reads the
+/// mean WIP of the first ten runs in seed order: a list runs, then moves every run to
+/// that warm-up; a precision target needs the warm-up before its stop rule reads a
+/// value, so the first ten run as a pilot, and the rest with their KPIs moved as they
+/// arrive.
+fn steady_state<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    seeds: SeedList<'_>,
+    request: &RunRequest<'_>,
+    store: &Store,
+    plan: &RowPlan,
+    deadline: Option<Instant>,
+) -> Result<(Replications, Option<WarmUpReport>), Failure> {
+    let parts = (registry, model, store);
+    let interval = match Rule::of(model.document()) {
+        None => {
+            let replications = replicate(parts, seeds, request, plan, Phase::only(deadline))?;
+            return Ok((replications, None));
+        }
+        Some(Rule::Fixed(_)) => {
+            let replications = replicate(parts, seeds, request, plan, Phase::only(deadline))?;
+            // Equal windows, so every run states the same warm-up as the first.
+            let warm_up = replications
+                .counted
+                .first()
+                .and_then(|one| one.result.warm_up.clone());
+            return Ok((replications, warm_up));
+        }
+        Some(Rule::Mser5 { interval }) => interval,
+    };
+    let SeedList::Sequence { first, count } = seeds else {
+        let replications = replicate(parts, seeds, request, plan, Phase::only(deadline))?;
+        return detected(registry, model, store, replications, interval);
+    };
+    let pilot_seeds: Vec<u64> = (0..PILOT.min(count))
+        .map(|i| first.saturating_add(u64::from(i)))
+        .collect();
+    let pilot = replicate(
+        parts,
+        SeedList::List(&pilot_seeds),
+        request,
+        plan,
+        Phase::only(deadline),
+    )?;
+    if pilot.stop != Stop::SeedsFinished {
+        // The experiment ended inside its pilot: what it counted is the experiment.
+        return detected(registry, model, store, pilot, interval);
+    }
+    let (pilot, warm_up) = detected(registry, model, store, pilot, interval)?;
+    let Some(warm_up) = warm_up else {
+        return Err(internal_line("a finished pilot found no warm-up"));
+    };
+    let start = SimTime::from_nanos(warm_up.length.as_nanos());
+    let document = model.document();
+    let rewindow =
+        |result: &ResultDocument, trace: &Path| -> Result<Option<Vec<Metric>>, Failure> {
+            if result.warm_up.as_ref().map(|w| w.length) == Some(warm_up.length) {
+                return Ok(None);
+            }
+            let seed = result.runs.first().and_then(|run| run.seed);
+            crate::metrics_from(registry, document, trace, seed, start).map(Some)
+        };
+    let phase = Phase {
+        deadline,
+        at_once: pilot.at_once,
+        known: pilot.counted.into_iter().map(Some).collect(),
+        rewindow: Some(&rewindow),
+    };
+    let replications = replicate(parts, seeds, request, plan, phase)?;
+    Ok((replications, Some(warm_up)))
+}
+
+/// MSER-5 on the mean WIP of the first ten counted runs (all, if fewer), and every
+/// counted run's KPIs moved to the warm-up it finds (ADR-0026 §3).
+fn detected<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    store: &Store,
+    mut replications: Replications,
+    interval: SimDuration,
+) -> Result<(Replications, Option<WarmUpReport>), Failure> {
+    let document = model.document();
+    let trace_of = |one: &One| -> Result<PathBuf, Failure> {
+        let id = one
+            .result
+            .runs
+            .first()
+            .and_then(|run| run.run_id.as_ref())
+            .ok_or_else(|| internal_line("a counted run has no run id"))?;
+        Ok(store.run_file(id, TRACE_FILE))
+    };
+    let Some(end) = replications
+        .counted
+        .first()
+        .and_then(|one| one.result.runs.first())
+        .map(|run| SimTime::from_nanos(run.end_time.as_nanos()))
+    else {
+        return Ok((replications, None));
+    };
+    let places = Places::of(registry, document);
+    let sampled = Window {
+        start: SimTime::START,
+        sample: Some(interval),
+    };
+    let series = replications
+        .counted
+        .iter()
+        .take(PILOT as usize)
+        .map(|one| {
+            let fold = crate::fold_trace::<D>(&trace_of(one)?, &places, sampled)?;
+            Ok(fold.wip_means().unwrap_or_default())
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+    let warm_up = warm_up::detect(&series, interval, end)?;
+    let start = SimTime::from_nanos(warm_up.length.as_nanos());
+    for one in &mut replications.counted {
+        if one.result.warm_up.as_ref().map(|w| w.length) != Some(warm_up.length) {
+            let seed = one.result.runs.first().and_then(|run| run.seed);
+            one.result.metrics =
+                crate::metrics_from(registry, document, &trace_of(one)?, seed, start)?;
+        }
+    }
+    Ok((replications, Some(warm_up)))
+}
+
 /// The document of the counted runs.
 fn experiment_document(
     document: &Document,
     plan: &RowPlan,
-    counted: &[One],
-    inside: &[f64],
+    (counted, inside): (&[One], &[f64]),
     sequential: bool,
     (ended, stop_reason): (Ended, &str),
+    warm_up: Option<WarmUpReport>,
 ) -> Result<ResultDocument, Failure> {
     let end = counted[0].result.runs[0].end_time;
     if let Some(other) = counted
@@ -1318,8 +1539,9 @@ fn experiment_document(
         ));
     }
     let documents: Vec<&ResultDocument> = counted.iter().map(|one| &one.result).collect();
+    let from = warm_up.as_ref().map_or(SimDuration::ZERO, |w| w.length);
     let metrics = plan
-        .metrics(&documents, inside, sequential, end)
+        .metrics(&documents, inside, sequential, (from, end))
         .map_err(|e| internal(&e))?;
     let runs: Vec<_> = counted
         .iter()
@@ -1345,6 +1567,7 @@ fn experiment_document(
         unreported: crate::unreported(document, &metrics),
         metrics,
         runs,
+        warm_up,
     })
 }
 
@@ -1602,6 +1825,9 @@ mod tests {
             counted: Vec::new(),
             lowest_partial: None,
             failures: BTreeMap::new(),
+            known: Vec::new(),
+            rewindow: None,
+            windowed: BTreeMap::new(),
         };
         coordinator.sequencer.on_deadline();
         coordinator.cut(0);
