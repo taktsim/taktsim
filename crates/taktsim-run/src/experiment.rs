@@ -1248,6 +1248,7 @@ pub(crate) fn run_experiment<D: Domain>(
         let mut result = partial.result;
         stop_reason.clone_into(&mut result.stop_reason);
         return Ok(RunResponse {
+            model_name: document.model().name().to_owned(),
             text: result.to_text(),
             result,
             reused: false,
@@ -1281,6 +1282,7 @@ pub(crate) fn run_experiment<D: Domain>(
         },
     };
     Ok(RunResponse {
+        model_name: document.model().name().to_owned(),
         result: kept.document,
         text: kept.text,
         reused,
