@@ -298,6 +298,26 @@ fn experiment_snapshots() {
     );
 }
 
+/// The text for a person (#72) of a model with variants and of an experiment that
+/// reaches its precision target.
+#[test]
+fn text_snapshots_of_variants_and_a_reached_target() {
+    snapshot("run_variants_text", &["run", "routed.yaml"]);
+    snapshot(
+        "run_target_text",
+        &[
+            "run",
+            "target.yaml",
+            "--max-runs",
+            "200",
+            "--max-seconds",
+            "600",
+            "--threads",
+            "1",
+        ],
+    );
+}
+
 /// The JSON of a model with variants and of an experiment that reaches its precision
 /// target: the agent contract, pinned byte for byte, whatever the text view does.
 #[test]
