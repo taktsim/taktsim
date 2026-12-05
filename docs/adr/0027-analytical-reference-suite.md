@@ -267,6 +267,9 @@ analytical tests move to their own required job on the same targets, labelled
 `gate-change`, with no count changed. That is the lead's call when the PR's CI times are
 known; this change touches no workflow.
 
+**Amended (owner, 2026-12-05).** They moved to one required job on ubuntu-24.04 rather than on
+every target, in a release build, counts unchanged: ADR-0025 §7 says how.
+
 ## 9. Tests
 
 - `crates/taktsim-run/tests/analytical.rs`: the `rstest` table
