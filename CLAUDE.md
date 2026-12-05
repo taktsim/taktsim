@@ -256,7 +256,14 @@ is an engineering decision for the review, named in the milestone summary.
   another session's branch.
 - A PR merges when every required check is green and the independent
   review has passed ("Roles"), through auto-merge with rebase. No human
-  approval is required; the owner may still stop any PR.
+  approval is required, except for the rule files below; the owner may
+  still stop any PR.
+- **The rule files are locked.** `.github/CODEOWNERS` lists them (this
+  file, CONTRIBUTING.md, the ADR guide, and the gate files), and the `main`
+  ruleset requires the owner's approval for a PR that touches one, so such
+  a PR waits for the owner however green it is. Agents open PRs as their
+  own GitHub account, so the owner can approve them. Say in the PR
+  description what changes in the rules and why.
 - One milestone PR at a time, based on `main`, merged soon: a branch that
   waits beside another drifts, and rebasing it costs more than CI ever does.
 - A PR description lists any exception to the design principles above, and

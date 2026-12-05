@@ -1,16 +1,21 @@
-# Quality gates: changes carry the gate-change label; loosening one needs the
-# owner's go-ahead (CLAUDE.md, "Roles"). Code-owner review is not required.
-/Cargo.toml           @ossScharom
-/rust-toolchain.toml  @ossScharom
-/clippy.toml          @ossScharom
-/deny.toml            @ossScharom
-/.gitattributes       @ossScharom
-/.github/             @ossScharom
-/ci/                  @ossScharom
-/.cargo/              @ossScharom
+# The rule files: what agents may not change on their own (CLAUDE.md,
+# "Roles"). The `main` ruleset requires a code owner's approval for a pull
+# request that touches any of them, so auto-merge waits for the owner.
+# Everything else merges on green checks and the independent review.
+#
+# The working rules, how to contribute, and who accepts an ADR.
+/CLAUDE.md               @ossScharom
+/CONTRIBUTING.md         @ossScharom
+/docs/adr/README.md      @ossScharom
+# The quality gates: lints, toolchain, MSRV, dependency policy, CI and its
+# scripts, this file included (.github/).
+/Cargo.toml              @ossScharom
+/rust-toolchain.toml     @ossScharom
+/clippy.toml             @ossScharom
+/deny.toml               @ossScharom
+/.gitattributes          @ossScharom
+/.github/                @ossScharom
+/ci/                     @ossScharom
+/.cargo/                 @ossScharom
 # What the instruction-count gate measures (ADR-0016).
-/crates/taktsim-bench/ @ossScharom
-# Decisions: who accepts an ADR follows CLAUDE.md, "Roles", and
-# docs/adr/README.md.
-/docs/adr/            @ossScharom
-/docs/spec.md         @ossScharom
+/crates/taktsim-bench/   @ossScharom
