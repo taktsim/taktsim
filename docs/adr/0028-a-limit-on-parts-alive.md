@@ -94,8 +94,9 @@ change, and the run layer already sees every record on its way to the trace.
   the item past the limit. The count follows the records, which are the same on every
   platform, so the run stops at the same event everywhere.
 - The engine's cancel flag is therefore the run layer's own. The caller's flag (`--max-seconds`,
-  Ctrl+C, an experiment's coordinator) is passed on to it before every step and at every
-  record, so a cancel is still noticed within one event.
+  Ctrl+C, an experiment's coordinator) is passed on to it before every step and after every
+  record has reached the trace sink, so a flag set before or during an event stops the run
+  before the next one, as when core read the caller's flag itself.
 - The watch also counts, per component, the items it holds; an item in transit counts with
   the component that sent it until its event is delivered. Only the failure reads it.
 - Always on, with checks on or off (`--fast` does not change it); counts items, never bytes
@@ -113,14 +114,30 @@ breaks no caller):
 
 | Field | Meaning |
 | --- | --- |
-| `path`, `component` | the entry and id of the component that holds the most items, the first in engine order of equal ones: where they pile up, and where a `capacity` goes |
+| `path`, `component` | the entry and id of the component that holds the most items, the first in engine order of equal ones: where they pile up |
 | `held` | the items it holds, counting those it sent that have not arrived yet |
-| `created_by` | the id of the component that created the item past the limit, usually the Source |
+| `example` | an entry that makes that component hold fewer, valid at `path`: its type's `ComponentType::HOLD_FEWER`; none if the type gives none |
+| `created_by` | the id of the component that created the item past the limit, usually a Source |
 | `time` | the instant the limit was passed |
-| `items` | items alive when the run stopped: above the limit by at most the rest of that event's creations (less than 65,535 in the standard catalog) |
+| `items` | items alive when the run stopped: above the limit by the rest of what the event that passed it created (less than 65,535 more in the standard catalog), or, if it was passed while the components started, by everything they created before the first event, since core reads the cancel flag only between events |
 
 `found`, `allowed` and `example` follow ADR-0024 §9's exception for `run.clock_stopped`: the
-failure has a fix in the model. The example is `capacity: 100 parts`.
+failure has a fix in the model. **The example is always valid at the path** (principle 2).
+Each type says what makes one of its components hold fewer, through a new associated
+constant with a default, `ComponentType::HOLD_FEWER: Option<&'static str> = None`, so a
+package that adds a type breaks nothing:
+
+| Type | `HOLD_FEWER` | Why |
+| --- | --- | --- |
+| Buffer | `capacity: 100 parts` | a full Buffer holds its upstream back (ADR-0022 §7), the case of a runaway |
+| Source | `batch: 1 parts` | a Source holds the parts of its batch until they leave; a Source holding any is timed, where `batch` is allowed |
+| Machine | `capacity: 1 parts` | a Machine holds at most one part per unit |
+| Sink | none | it holds nothing |
+
+The failure names the fullest component, whatever its type, rather than the fullest Buffer
+before a fuller Source: in a line where 16 Sources hold their batches and a Buffer holds 58
+parts, a `capacity` on the Buffer would leave the run failing, while `batch: 1 parts` on the
+first Source ends it (`the_fullest_component_is_named_even_beside_a_buffer`).
 
 **CLI.** `run.too_many_items`, exit 2, nothing stored, as for every failed run (ADR-0024 §8).
 The error line carries `path`, `time`, `items_alive`, `found`, `allowed` and `example`; no
@@ -130,18 +147,25 @@ under `run`'s exit 2. It is not `run.stalled`: that run has no events left.
 The CLI test's model has 16 Sources that each release a batch of 65,535 at 1 h into one
 Machine, with a horizon of 2 h. Before, it reached its horizon, and the same model with a
 thousand such Sources needed some 7 GB, so it finished on one PC and not on another. After,
-both stop at the same event on every PC:
+both stop at the same event on every PC; `batch: 1 parts` written in `s00` makes it run:
 
 ```text
 $ taktsim run m.yaml
-error[run.too_many_items] components[0]: 1048560 items alive at 1h, more than the 1000000 a run allows at once; `s00` holds 65535 of them, and `s15` created the last; give the line a Buffer `capacity` it can work off, or arrivals it can take, e.g. `capacity: 100 parts`
+error[run.too_many_items] components[0]: 1048560 items alive at 1h, more than the 1000000 a run allows at once; `s00` holds 65535 of them, and `s15` created the last; let it hold fewer, e.g. `batch: 1 parts`
   found: 1048560 items alive at 1h, 65535 of them in `s00`; `s15` created the last
-  allowed: at most 1000000 items alive at once: Buffers with a capacity the line can work off, or arrivals it can take
-  example: capacity: 100 parts
+  allowed: at most 1000000 items alive at once: fewer where they pile up, through Buffer capacities, smaller batches or fewer arrivals
+  example: batch: 1 parts
   time: 1h
   items alive: 1048560
 $ echo $?
 2
+```
+
+The runaway of question 20, a part a second into a Buffer of 10¹² places, names the Buffer
+(through the Rust API without checks, §6):
+
+```text
+components[1]: 1000001 items alive at 1000278s, more than the 1000000 a run allows at once; `queue` holds 999999 of them, and `source` created the last; let it hold fewer, e.g. `capacity: 100 parts`
 ```
 
 The text of a line no longer repeats its path (`components[0]: components[0]: …`), for this
@@ -179,8 +203,11 @@ limit, `--max-events` or the user ends it.
 
 A lower limit does not solve this. A minute on that machine is about 40,000 items, below
 the 65,535 a model may legitimately fill. The fix is a conservation check that costs O(1)
-per item moved instead of O(k) per event. That is core's and ADR-0018's, a change of its
-own; it is recommended before v0.1 ships.
+per item moved instead of O(k) per event. It must still check what each component itself
+reports against core's records, as ADR-0018 requires, for instance by having the component
+report each item it takes in and lets go and comparing those with core's moves; merely
+reading back core's own counts would check nothing. That is core's and ADR-0018's, a change
+of its own; it is recommended before v0.1 ships.
 
 ## 7. Tests
 
@@ -189,22 +216,32 @@ own; it is recommended before v0.1 ships.
 - `a_line_that_grows_without_limit_ends_with_the_typed_failure`: a part a second into a
   Buffer of 10¹² places before a Machine of an hour; ends at 1,000,278 s with 1,000,001
   items alive, 999,999 in the Buffer (derived by hand in the test), with the exact text,
-  `found`, `allowed` and `example`; the example as the Buffer's capacity runs to its horizon.
+  `found`, `allowed` and the example `capacity: 100 parts` at the Buffer, which written
+  there runs to its horizon.
 - `a_source_drawing_0_ns_fills_one_instant_until_the_limit`: a gamma of cv 10⁶ with a batch
   of 65,535 ends at 0 s after the sixteenth batch, which the budget of §6 would not catch.
 - `the_most_items_the_limit_allows_run_untouched`: exactly 1,000,000 alive at once reaches
   its horizon, checks on.
 - `one_item_past_the_limit_ends_the_run_at_its_event`: 1,000,001 fails, with the same fields
-  checked or unchecked, traced or not.
+  checked or unchecked, traced or not; the path is a Source, the example `batch: 1 parts`,
+  and written there the model runs.
+- `the_fullest_component_is_named_even_beside_a_buffer`: a Buffer holding 58 parts beside
+  Sources holding 65,535 each: the first Source is named.
 - `the_trace_stops_after_the_event_that_passed_the_limit`: the trace holds every part of the
   last batch and no event after it, and reads as cut off.
 - `a_cancel_flag_still_cancels`: the caller's flag still reaches the engine.
+- `a_cancel_set_during_a_run_stops_it_before_the_next_event`: a flag set while the tenth
+  event is recorded stops the run after ten events, within a step of 1,000; without the copy
+  at every record the run reaches its event limit.
 - `the_limit_holds_for_any_batches_around_it` (property): batches released together around
   the limit fail exactly when they pass it, at the batch that does, with the items up to
   it; otherwise the run is untouched.
 
 `crates/taktsim-cli/tests/examples.rs`: `too_many_items_alive_exits_2_and_is_not_kept`
-(validate exit 0, run exit 2, the JSON line's fields, nothing kept, the text once).
+(validate exit 0, run exit 2, the JSON line's fields with the path at a Source and the
+example `batch: 1 parts`, nothing kept, the text once, and the example written at the path
+runs). A checked run cannot reach the limit behind a Buffer in a test's time (§6), so the
+Buffer's case is tested through the Rust API.
 `describe_is_fresh` with the regenerated `schemas/cli/describe.json`. No golden trace changes:
 no reference model comes near the limit.
 
@@ -215,8 +252,9 @@ no reference model comes near the limit.
   a checked runaway behind one Buffer takes hours to reach the limit (§6).
 - A model with more than a million items alive at once, which loads, fails at run time,
   even where the PC had the memory to finish it.
-- `RunFailure::TooManyItems` and `MAX_ITEMS_ALIVE` are public in `taktsim-components`; the
-  run layer owns the engine's cancel flag.
+- `RunFailure::TooManyItems`, `MAX_ITEMS_ALIVE`, `ComponentType::HOLD_FEWER` and
+  `Roles::hold_fewer` are public in `taktsim-components`; the run layer owns the engine's
+  cancel flag.
 - Follow-up, recommended before v0.1: an incremental conservation check in core (§6), its own
   ADR amending ADR-0018. M13 measures bytes per item on the CI proxy.
 
@@ -227,9 +265,10 @@ Before v0.1 ships each costs a code change and regenerated files; the cost below
 | Door | Commits to | Cost to reverse | Test that proves it |
 | --- | --- | --- | --- |
 | `RunFailure::TooManyItems` past `MAX_ITEMS_ALIVE` = 1,000,000 items alive (created minus disposed of), checked in the run layer, always on, no model key or flag | which runs end with a failure, and where the trace stops | raising the number, or adding an optional key, is free for every model that runs today; lowering it, counting differently, or a required key breaks models | `the_most_items_the_limit_allows_run_untouched`, `one_item_past_the_limit_ends_the_run_at_its_event`, `the_limit_holds_for_any_batches_around_it` |
-| The failure's fields: the fullest component's entry, its count, the creator of the last item, the instant, the count | every caller that reads them, Python in M12 | semver major for a removed or renamed field | `a_line_that_grows_without_limit_ends_with_the_typed_failure` |
+| The failure's fields: the fullest component's entry (whatever its type), its count, an example valid there from its type's `HOLD_FEWER`, the creator of the last item, the instant, the count | every caller that reads them, Python in M12 | semver major for a removed or renamed field; another rule for the path changes which entry a fix is written in | `a_line_that_grows_without_limit_ends_with_the_typed_failure`, `one_item_past_the_limit_ends_the_run_at_its_event`, `the_fullest_component_is_named_even_beside_a_buffer` |
+| `ComponentType::HOLD_FEWER`, defaulting to none, and the standard types' values | every package's types; the example of every such failure | removing it breaks packages that set it; a value is free to change | the doc test of `HOLD_FEWER`, the tests above |
 | `run.too_many_items`, exit 2, not kept, with `path`, `time`, `items_alive`, `found`, `allowed`, `example` and no `recent` | every agent's handling of such a run | an error type's use (semver major) | `too_many_items_alive_exits_2_and_is_not_kept`, `describe_is_fresh` |
-| The engine's cancel flag belongs to the run layer; the caller's is passed on at every record | how fast a cancel is noticed | free: internal | `a_cancel_flag_still_cancels`, the existing cancel tests |
+| The engine's cancel flag belongs to the run layer; the caller's is passed on before every step and after every record | a cancel stops the run before the next event, as before | free: internal | `a_cancel_flag_still_cancels`, `a_cancel_set_during_a_run_stops_it_before_the_next_event` |
 
 ## Spec and code disagreements
 

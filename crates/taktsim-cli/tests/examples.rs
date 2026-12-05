@@ -463,17 +463,18 @@ fn a_clock_that_stops_moving_exits_2_and_is_not_kept() {
     assert_eq!(fixed.code, 0, "{}", fixed.stderr);
 }
 
-/// Sixteen Sources each releasing a batch of 65,535 parts at 1 h into one Machine:
-/// 1,048,560 items alive at once, past the limit of 1,000,000 (ADR-0028). The
-/// model loads; each batch is within its own limit.
+/// Sixteen Sources each releasing a batch of `first` (for `s00`) or 65,535 parts at
+/// 1 h into one Machine: with 65,535, 1,048,560 items alive at once, past the limit
+/// of 1,000,000 (ADR-0028). The model loads; each batch is within its own limit.
 #[allow(clippy::unwrap_used)] // Test helper.
-fn flood() -> String {
+fn flood(first: &str) -> String {
     use std::fmt::Write as _;
     let (mut sources, mut edges) = (String::new(), String::new());
     for i in 0..16 {
+        let batch = if i == 0 { first } else { "batch: 65535 parts" };
         writeln!(
             sources,
-            "  - {{id: s{i:02}, type: Source, interarrival: 1h, batch: 65535 parts}}"
+            "  - {{id: s{i:02}, type: Source, interarrival: 1h, {batch}}}"
         )
         .unwrap();
         writeln!(edges, "  - [s{i:02}, cut]").unwrap();
@@ -488,12 +489,13 @@ fn flood() -> String {
 /// ADR-0028: more than 1,000,000 items alive at once is a failed run, exit 2,
 /// `run.too_many_items`, and nothing is kept. Its line names where the items pile
 /// up, the instant and the count, says what was found and what is allowed, and
-/// gives one valid value; the text says it once, readably. `validate` is unchanged:
-/// the model loads.
+/// gives one value valid at its path, which then runs; the text says it once,
+/// readably. `validate` is unchanged: the model loads. The items are in Sources'
+/// batches, so the path is a Source and the example a `batch`.
 #[test]
 fn too_many_items_alive_exits_2_and_is_not_kept() {
     let dir = Dir::new();
-    dir.write("m.yaml", &flood());
+    dir.write("m.yaml", &flood("batch: 65535 parts"));
     let validated = dir.taktsim(&["validate", "m.yaml", "--format", "json"]);
     assert_eq!(validated.code, 0, "{}", validated.stderr);
 
@@ -519,7 +521,7 @@ fn too_many_items_alive_exits_2_and_is_not_kept() {
             .starts_with("at most 1000000 items alive at once"),
         "{line}"
     );
-    assert_eq!(line["example"], "capacity: 100 parts", "{line}");
+    assert_eq!(line["example"], "batch: 1 parts", "{line}");
     assert!(
         line["message"]
             .as_str()
@@ -543,10 +545,15 @@ fn too_many_items_alive_exits_2_and_is_not_kept() {
         text.stderr
     );
     assert!(
-        text.stderr.contains("\n  example: capacity: 100 parts\n"),
+        text.stderr.contains("\n  example: batch: 1 parts\n"),
         "{}",
         text.stderr
     );
+
+    // The example, in the entry at the path, runs.
+    dir.write("m.yaml", &flood("batch: 1 parts"));
+    let fixed = dir.taktsim(&["run", "m.yaml", "--format", "json"]);
+    assert_eq!(fixed.code, 0, "{}", fixed.stderr);
 }
 
 /// What `validate` says of `model`: its exit code and its first error's type, if any.
