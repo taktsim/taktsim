@@ -1,6 +1,6 @@
 # ADR-0029: A conservation check at fixed cost
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-05, PR #89), by review
 - Date: 2026-12-05
 - Amends: ADR-0018 ("Components are trait objects", "Checks"), ADR-0028 §6, §7 and
   Consequences, ADR-0022 §10
