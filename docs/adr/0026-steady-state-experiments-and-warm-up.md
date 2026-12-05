@@ -1,9 +1,10 @@
 # ADR-0026: Steady-state experiments and warm-up
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: proposed (needs the owner's explicit acceptance: question 1 narrows
+  ADR-0007's A3; the rest is accepted by review when its pull request merges)
 - Date: 2026-12-05
-- Blocks: M9; used by M10 (analytical cases in steady state), M11 (`compare` reads
-  experiments)
+- Blocks: M9; used by M10 (analytical cases in steady state), and by `compare` in v0.2
+  (it reads experiments)
 - Spec: §2 principles 2 to 4, §4 Model document (`steady_state, which requires a warm-up
   rule`), §6 Output analysis, §11 (A3); ADR-0007 (A3 window), ADR-0013, ADR-0014 §5
   (MSER-5) and answer 3, ADR-0020 §10, ADR-0024 §3, ADR-0025 §5, §8 and "What this leaves
@@ -40,7 +41,7 @@ reference hardware.
 
 **S1.** `experiment: {type: steady_state, horizon: 24h, warm_up: {detect: mser5}}`, or
 `warm_up: 2h`. `0s` is allowed: it states that the model starts in its steady state, and
-it is the rule under which a steady-state run gives the terminating numbers (§9).
+it is the rule under which a steady-state run gives the terminating numbers (§8).
 `detect` takes only `mser5`; the mapping takes no other key, so the series and its
 interval (§3) are fixed in v0.1, and adding an optional key later breaks no model.
 
@@ -188,7 +189,9 @@ truncation points depends only on the shape of the noise, not its size, so avera
 does not help there, and strongly autocorrelated WIP (a busy station downstream) makes a
 late truncation win more often. Such a result is still honest: it leaves out more than
 needed, and states its length; at the limit it says so. Question 1 asks how A3 should
-read.
+read. The A3 test is stricter than "95 of 100": it also fails if any one experiment ends
+at the search limit, since on this model none does, and one that did would mean
+detection changed.
 
 ## 8. Tests
 
@@ -241,7 +244,7 @@ Before v0.1 ships each costs regenerated files; the cost below is after that.
 | Series: system WIP over 1,000 equal intervals of the horizon; MSER-5 as in ADR-0014 | every detected warm-up, so every steady-state number | every steady-state golden result | `a_run_leaves_out_its_own_warm_up`, golden results |
 | Pilot: the first min(n, 10) runs in seed order; a precision target runs it first | which runs decide the warm-up | every steady-state experiment's numbers | `a_list_reads_the_mean_of_its_first_ten_runs`, `a_precision_target_runs_a_pilot_first` |
 | KPIs over `[w, end]`, M7's counters over `[0, end]`; a steady-state run's stored result over its own warm-up | every reader of a steady-state document | a format and store change | `windows_start_at` in `steady_state.rs` |
-| `warm_up` key and its fields; `length` = the whole run when too short | every reader, M11 | a deprecation | CLI JSON snapshot, `a_run_too_short_for_mser5_reports_no_kpi` |
+| `warm_up` key and its fields; `length` = the whole run when too short | every reader, `compare` in v0.2 | a deprecation | CLI JSON snapshot, `a_run_too_short_for_mser5_reports_no_kpi` |
 | Public API: `WarmUp`, `WARM_UP_OBSERVATIONS`, `LevelSeries`, `sample_wip`, `wip_series`, `WarmUpReport`, `Mser5Report`, `detect_warm_up`, `metrics_of_trace` bound | every client of the crates | every client | doc tests |
 | A3 model, seeds, window, count | the v0.1 claim | never move; a new test beside it | `a3_mser5_recovers_the_end_of_a_known_transient` |
 

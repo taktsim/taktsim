@@ -345,7 +345,8 @@ impl Encode for Mser5Report {
 
 impl Record for Mser5Report {
     const EXPECTED: &'static str = "what MSER-5 read and found";
-    const EXAMPLE: &'static str = "{series: wip(), interval: 1.44min, replications: 10}";
+    const EXAMPLE: &'static str =
+        "{series: wip(), interval: 1.44min, replications: 10, observations: 1000, batches: 200}";
     const SCHEMA_NAME: Option<&'static str> = Some("Mser5");
     const OPEN: bool = true;
 

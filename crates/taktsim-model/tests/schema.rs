@@ -90,7 +90,7 @@ fn schema_can_state(kind: &LoadErrorKind) -> bool {
     )
 }
 
-/// The rules between `type` and `warm_up` are in the schema (ADR-0026 §6): steady
+/// The rules between `type` and `warm_up` are in the schema (ADR-0026 §2): steady
 /// state needs one, a terminating experiment takes none. The loader reports the second
 /// as `NotAllowed`, which the test above counts as beyond a schema, so it is checked
 /// here.

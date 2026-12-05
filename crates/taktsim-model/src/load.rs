@@ -200,7 +200,7 @@ impl Model {
             return refused("a duration longer than 0s".to_owned(), "8h".to_owned());
         }
         // The rules between the horizon and the warm-up hold for another horizon too
-        // (ADR-0026 §6); the flag that asked for it is what to change.
+        // (ADR-0026 §2); the flag that asked for it is what to change.
         match self.document.experiment.warm_up() {
             Some(WarmUp::Fixed(length)) if horizon <= length => {
                 let longer = SimDuration::from_nanos(length.as_nanos().saturating_mul(2));
