@@ -155,7 +155,8 @@ M0 to M7 are done. In this order:
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
 check in the `main` ruleset; reserving the names on crates.io and PyPI;
-trademark search; legal entity; adding `taktsim render` (Mermaid) to M7.
+trademark search; legal entity; whether `taktsim render` (Mermaid) comes
+before v0.1 (M7 shipped without it; the roadmap has it in v0.2).
 
 ### M3 — Trace format and replay
 
