@@ -146,9 +146,9 @@ M0 to M8 are done. In this order:
 1. **Readable text output** (issue #72), from the owner's try-it session:
    `taktsim run` printed for people, `--format json` unchanged. The try-it
    page becomes one living page, "Try it", that later milestones extend.
-2. **M9, M10, M11, then the v0.1 release (M13).** Parts of M9 and M11 are
-   merged (tracks A and D). Each milestone adds or updates a section of the
-   try-it page. M12, the Python bindings, left v0.1 (owner, 2026-12-05).
+2. **M9, M10, then the v0.1 release (M13).** Part of M9 is merged (track
+   A). Each milestone adds or updates a section of the try-it page. M11, the
+   CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
 3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
    a timed Source ends, the same way on every PC. A separate change.
 4. **The loop rule's error** (issue #71): its suggested fix names ids that
@@ -308,18 +308,14 @@ warm-up rule.
 
 **Proves:** A1, A2.
 
-### M11 — CSV adapter (`taktsim-adapters`, feature `csv`)
+### M11 — moved out of v0.1
 
-- Results and traces exported as CSV (spec §8, "Out" v0.1).
-- CSV input read into the internal observation table (`timestamp`,
-  `entity`, `signal`, `value`, `unit`), timestamps in UTC with source zone
-  as metadata. Held in memory in v0.1; Parquet storage of the table comes
-  with the Parquet adapter in v0.2. Nothing consumes observations until
-  `compare` in v0.2.
-- Recorded fixtures; no hardware.
-
-**Proves:** CSV adapter scope. **Tests:** fixture round-trips; malformed
-rows rejected with row and column.
+The CSV adapter left v0.1 (owner, 2026-12-05). Its input side, the
+observation table and the CSV reader and writer, is in the library already
+(track D, ADR-0017) and gets its first user with `compare` in v0.2. Its
+export of results and traces would repeat what the JSON result and v0.2's
+`trace query` give, so it comes with them; see "Later tiers". The number
+stays free.
 
 ### M12 — moved out of v0.1
 
@@ -370,9 +366,14 @@ written at the start of the milestone that uses them:
   PyO3 and maturin, abi3 wheels for every tier-1 target so `pip install`
   never needs a compiler, API shape per ADR-0005; `.pyi` stubs generated,
   committed and checked; `pyright` strict and `ruff`; a `pytest`
-  schema-contract suite with the same results as the Rust API. Until then,
-  the try-it page shows how to call the CLI from Python.
+  schema-contract suite with the same results as the Rust API.
 
+- **CSV adapter** (the former M11, moved out of v0.1 by the owner,
+  2026-12-05), with `compare` and `trace query` in v0.2: CSV input read into
+  the observation table for `compare` (the reader exists, track D, ADR-0017);
+  results and traces exported as CSV if `trace query` and the JSON result
+  leave a need; recorded fixtures, round-trip tests, malformed rows rejected
+  with row and column.
 - **v0.2 Agent.** The rest of the CLI agent contract (ADR-0019):
   `render`, `trace query`, `compare`, listing and removing runs, progress
   and interruption; the agent tutorial from the CLI alone; remaining v1
