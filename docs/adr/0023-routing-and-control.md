@@ -449,10 +449,11 @@ every other (strongly connected, two or more components):
 `{from: qc, split: {weld: 5%, pack: 95%}}` satisfies it. So does adding
 `{from: qc, to: paint, when: …}` before it. These reject, with the reason and a fix
 built from the model's own ids: `{from: qc, to: weld, when: …}, {from: qc, to: pack}`,
-and a first-free edge back, whose fix is such a split. A Buffer as return target is rejected with the fix: send it to the machine after
-the buffer. A Buffer's fill must stay what its events say (ADR-0022 §9). Nested loops
-with two return targets are rejected for now. Every rule here can be relaxed later
-without changing a model that loads.
+and a first-free edge back, whose fix is such a split. A Buffer as return target is
+rejected with the fix: send it to the machine after the buffer. A Buffer's fill must
+stay what its events say (ADR-0022 §9). Nested loops with two return targets are
+rejected for now. Every rule here can be relaxed later without changing a model that
+loads.
 
 **At run time.** A part routed from a gate to T does not offer and wait. A `Return`
 message carries it straight into T's **return lane**, a FIFO queue beside T's places.
