@@ -159,7 +159,11 @@ fn no_draw_list_prints_no_interval() {
     );
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(!stdout.contains('±'), "{stdout}");
-    assert_eq!(stdout.matches("run: ").count(), 1, "{stdout}");
+    // One run, said once in the summary line (the text view of #72).
+    assert!(
+        stdout.starts_with("fixed · 1 run · no random numbers · "),
+        "{stdout}"
+    );
 }
 
 /// A model that draws nothing is one run whatever `--seed` names (ADR-0025 §4, last

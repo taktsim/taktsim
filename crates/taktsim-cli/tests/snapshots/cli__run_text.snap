@@ -4,48 +4,18 @@ expression: dir.masked(&outcome)
 ---
 exit: 0
 --- stdout ---
-complete (horizon)
-engine: taktsim-core <version>
-package: taktsim-components <version>
-model hash: 8f66853706191250f21ebeff56b8ad316bf0175b0ff0a9e322b228291d4a1b21
-system hash: e0e22c0f8cdadababc8602c28cd565ce8961b32491a47f65c71692ff8c01300a
-platform: <platform>
-experiment: <experiment id>
-run: seed 42, ended at 8h, 8984 events, 14120 records
-  id: <run id>
-  trace: runs/<run id>/trace.takt
-metrics:
-  created(source) = 645 items (0s to 8h; no error bound: single_replication)
-  delivered(sink) = 638 items (0s to 8h; no error bound: single_replication)
-  items_alive = 7 items (at 8h; no error bound: single_replication)
-  held(source) = 0 items (0s to 8h; no error bound: single_replication)
-  lead_time(sink) [statistic=mean] = 300.90251798681817 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  lead_time(sink) [statistic=min] = 90 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  lead_time(sink) [statistic=p50] = 315 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  lead_time(sink) [statistic=p90] = 315 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  lead_time(sink) [statistic=p95] = 315 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  lead_time(sink) [statistic=p99] = 315 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  lead_time(sink) [statistic=max] = 315 s (0s to 8h; no error bound: single_replication; 7 units still inside at the end)
-  state_shares(source) [resource=source, state=waiting] = 1 share (0s to 8h; no error bound: single_replication)
-  state_shares(source) [resource=source, state=blocked] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(cut) [resource=cut, state=idle] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(cut) [resource=cut, state=busy] = 0.9386437106942361 share (0s to 8h; no error bound: single_replication)
-  state_shares(cut) [resource=cut, state=blocked] = 0.06135628930576389 share (0s to 8h; no error bound: single_replication)
-  state_shares(cut) [resource=cut, state=starved] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(cut) [resource=cut, state=down] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(cut) [resource=cut, state=setup] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(weld) [resource=weld, state=idle] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(weld) [resource=weld, state=busy] = 0.998390417429375 share (0s to 8h; no error bound: single_replication)
-  state_shares(weld) [resource=weld, state=blocked] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(weld) [resource=weld, state=starved] = 0.001609582570625 share (0s to 8h; no error bound: single_replication)
-  state_shares(weld) [resource=weld, state=down] = 0 share (0s to 8h; no error bound: single_replication)
-  state_shares(weld) [resource=weld, state=setup] = 0 share (0s to 8h; no error bound: single_replication)
-  throughput(sink) = 0.022152777777777778 items/s = 79.75 items/h (0s to 8h; no error bound: single_replication)
-  utilization(cut) = 0.9386437106942361 share (0s to 8h; no error bound: single_replication)
-  utilization(weld) = 0.998390417429375 share (0s to 8h; no error bound: single_replication)
-  wip() = 6.709247035741389 items (0s to 8h; no error bound: single_replication)
-  wip(cut) = 1 items (0s to 8h; no error bound: single_replication)
-  wip(buf1) = 4.710856618312014 items (0s to 8h; no error bound: single_replication)
-  wip(weld) = 0.998390417429375 items (0s to 8h; no error bound: single_replication)
+line-a · 1 run · seed 42 · 8 h · complete
+
+Output     638 items delivered · 79.8 items/h
+Lead time  mean 5 min 1 s · median 5 min 15 s · 90 % within 5 min 15 s
+WIP        6.7 items in the system on average (buf1 4.7)
+
+Machine   busy  blocked  starved
+cut       94 %      6 %        –
+weld     >99 %        –     <1 %
+
+One run, so no error bar. For one: --seed 1..20
+Lead time leaves out the 7 items still inside at the end.
+Details: --format json · run id <run id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim

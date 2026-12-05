@@ -447,7 +447,9 @@ fn stdout_is_one_document_with_the_stored_bytes() {
     let text = taktsim(&dir, &["run", "m.yaml"]);
     assert_eq!(text.code, 0);
     assert_eq!(sorted_dir(&dir.join(".taktsim").join("runs")).len(), 1);
-    for word in ["delivered(sink)", id, "125s"] {
+    // Rounded for a person, the id shortened (#72); the full values are the JSON's.
+    let short_id = format!("{}…", &id[..id.len() - 56]);
+    for word in ["3 items delivered", short_id.as_str(), "2 min 5 s"] {
         assert!(text.stdout.contains(word), "{word} in\n{}", text.stdout);
     }
 }

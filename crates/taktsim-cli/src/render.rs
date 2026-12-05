@@ -5,12 +5,10 @@
 use std::fmt::Write as _;
 
 use taktsim_model::Encode;
-use taktsim_run::{
-    Accuracy, AccuracyKind, Diagnostic, Ended, FailureClass, Metric, Over, Progress,
-    ResultDocument, Scalar, Spent, ValidationReport,
-};
+use taktsim_run::{Diagnostic, Ended, FailureClass, Progress, Spent, ValidationReport};
 
 use crate::args::Format;
+use crate::report::short;
 
 /// The exit code of a failure (ADR-0019 item 3).
 pub(crate) const fn exit_for_failure(class: FailureClass) -> u8 {
@@ -110,139 +108,14 @@ fn diagnostic_text(d: &Diagnostic) -> String {
     text
 }
 
-/// What the numbers of one metric are worth, in a few words, over `runs` replications.
-fn accuracy_text(accuracy: &[Accuracy], runs: usize) -> String {
-    let parts: Vec<String> = accuracy
-        .iter()
-        .map(|statement| match &statement.kind {
-            AccuracyKind::Sampling(interval) => {
-                let nominal = if interval.stopping.is_some() {
-                    " nominal"
-                } else {
-                    ""
-                };
-                format!(
-                    "± {} ({}{nominal} level, {} replications)",
-                    interval.half_width, interval.level, interval.replications
-                )
-            }
-            AccuracyKind::None { reason, .. } if reason == "no_variation_observed" => {
-                format!("same in all {runs} replications, no interval")
-            }
-            AccuracyKind::None { reason, .. } => format!("no error bound: {reason}"),
-            AccuracyKind::Censored { units_inside, .. } => {
-                format!("{units_inside} units still inside at the end")
-            }
-            AccuracyKind::PartlyUndefined { undefined, of, .. } => {
-                format!("undefined in {undefined} of {of} runs")
-            }
-            AccuracyKind::Unknown { kind } => format!("no statement read from `{kind}`"),
-        })
-        .collect();
-    let mut text = parts.join("; ");
-    if let Some(statement) = accuracy.first()
-        && let (Some(target), reached) = (statement.target, statement.reached)
-        && let Some(relative) = target.relative
-    {
-        let word = match reached {
-            Some(true) => "reached",
-            Some(false) => "not reached",
-            None => "stated",
-        };
-        let _ = write!(text, "; target {}% {word}", relative * 100.0);
-    }
-    text
-}
-
-fn metric_text(text: &mut String, metric: &Metric, runs: usize) {
-    let over = match metric.over {
-        Over::Window { from, to } => format!("{from} to {to}"),
-        Over::At { at } => format!("at {at}"),
-    };
-    for value in &metric.values {
-        let number = match value.value {
-            Scalar::Integer(n) => n.to_string(),
-            Scalar::Number(x) => x.to_string(),
-            Scalar::Flag(b) => b.to_string(),
-        };
-        // A rate per second is hard to read: per hour too.
-        let per_hour = match (metric.unit.as_str(), value.value.as_f64()) {
-            ("items/s", Some(x)) => format!(" = {} items/h", x * 3600.0),
-            _ => String::new(),
-        };
-        let labels = value.labels.as_ref().map_or_else(String::new, |labels| {
-            let parts: Vec<String> = labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            format!(" [{}]", parts.join(", "))
-        });
-        let _ = writeln!(
-            text,
-            "  {}{labels} = {number} {}{per_hour} ({over}; {})",
-            metric.name,
-            metric.unit,
-            accuracy_text(&value.accuracy, runs)
-        );
-    }
-}
-
-/// A result for a person.
-pub(crate) fn result_text(result: &ResultDocument) -> String {
-    let mut text = String::new();
-    let done = if result.complete {
-        "complete"
-    } else {
-        "partial: these numbers must not be compared with a complete result"
-    };
-    let _ = writeln!(text, "{done} ({})", result.stop_reason);
-    let provenance = &result.provenance;
-    let _ = writeln!(
-        text,
-        "engine: {} {}\npackage: {} {}\nmodel hash: {}\nsystem hash: {}\nplatform: {}",
-        provenance.engine,
-        provenance.engine_version,
-        provenance.package,
-        provenance.package_version,
-        provenance.model_hash,
-        provenance.system_hash,
-        provenance.platform
-    );
-    if let Some(id) = &result.experiment_id {
-        let _ = writeln!(text, "experiment: {id}");
-    }
-    for run in &result.runs {
-        let seed = run
-            .seed
-            .map_or_else(|| "none".to_owned(), |seed| seed.to_string());
-        let _ = writeln!(
-            text,
-            "run: seed {seed}, ended at {}, {} events, {} records",
-            run.end_time, run.events, run.records
-        );
-        if let Some(id) = &run.run_id {
-            let _ = writeln!(text, "  id: {id}");
-        }
-        if let Some(trace) = &run.trace {
-            let _ = writeln!(text, "  trace: {}", trace.path);
-        }
-    }
-    let _ = writeln!(text, "metrics:");
-    for metric in &result.metrics {
-        metric_text(&mut text, metric, result.runs.len());
-    }
-    if !result.unreported.is_empty() {
-        let _ = writeln!(text, "not reported:");
-        for missing in &result.unreported {
-            let _ = writeln!(text, "  {} ({})", missing.observable, missing.reason);
-        }
-    }
-    text
-}
-
 /// A validation report for a person. The errors themselves go to stderr.
 pub(crate) fn validation_text(report: &ValidationReport) -> String {
     match (report.valid, report.model_hash, report.system_hash) {
-        (true, Some(model), Some(system)) => {
-            format!("valid\nmodel hash: {model}\nsystem hash: {system}\n")
-        }
+        (true, Some(model), Some(system)) => format!(
+            "valid · model hash {} · system hash {}\n",
+            short(&model.to_string()),
+            short(&system.to_string())
+        ),
         (true, _, _) => "valid\n".to_owned(),
         (false, _, _) => format!("invalid; errors: {}\n", report.errors.len()),
     }
@@ -297,53 +170,8 @@ mod tests {
     }
 
     #[test]
-    fn text_states_each_kind_of_accuracy() {
-        let none = Accuracy::none("single_replication", "one run");
-        assert_eq!(
-            accuracy_text(&[none], 1),
-            "no error bound: single_replication"
-        );
-        let same = Accuracy::none("no_variation_observed", "all equal");
-        assert_eq!(
-            accuracy_text(&[same], 20),
-            "same in all 20 replications, no interval"
-        );
-        let unknown = Accuracy {
-            kind: AccuracyKind::Unknown {
-                kind: "later".to_owned(),
-            },
-            target: None,
-            reached: None,
-        };
-        assert!(accuracy_text(&[unknown], 1).contains("no statement"));
-        let sampling = Accuracy {
-            kind: AccuracyKind::Sampling(taktsim_run::SamplingInterval {
-                mean: 1.0,
-                half_width: 0.5,
-                std_dev: 0.25,
-                replications: 3,
-                level: 0.95,
-                stopping: None,
-            }),
-            target: None,
-            reached: None,
-        };
-        assert_eq!(
-            accuracy_text(std::slice::from_ref(&sampling), 3),
-            "± 0.5 (0.95 level, 3 replications)"
-        );
-        let mut sequential = sampling;
-        if let AccuracyKind::Sampling(interval) = &mut sequential.kind {
-            interval.stopping = Some("sequential".to_owned());
-        }
-        sequential.target = Some(taktsim_run::AccuracyTarget {
-            relative: Some(0.02),
-        });
-        sequential.reached = Some(false);
-        assert_eq!(
-            accuracy_text(&[sequential], 3),
-            "± 0.5 (0.95 nominal level, 3 replications); target 2% not reached"
-        );
+    fn how_a_command_ended_in_words() {
+        assert_eq!(ended_text(Ended::Complete, None), "complete");
         assert_eq!(
             ended_text(Ended::Cancelled, None),
             "interrupted; only finished replications count"
@@ -351,6 +179,10 @@ mod tests {
         assert_eq!(
             ended_text(Ended::BudgetExhausted, Some(Spent::MaxSeconds)),
             "--max-seconds ended it"
+        );
+        assert_eq!(
+            ended_text(Ended::BudgetExhausted, None),
+            "a budget ended it"
         );
         let progress = Progress {
             counted: 14,
@@ -369,40 +201,6 @@ mod tests {
     }
 
     #[test]
-    fn text_shows_labels_flags_and_readings() {
-        let mut text = String::new();
-        metric_text(
-            &mut text,
-            &Metric {
-                name: "share".to_owned(),
-                unit: "1".to_owned(),
-                over: Over::At {
-                    at: "1h".parse().unwrap(),
-                },
-                observables: vec![],
-                values: vec![
-                    taktsim_run::MetricValue {
-                        value: Scalar::Number(0.5),
-                        labels: Some([("state".to_owned(), "busy".to_owned())].into()),
-                        accuracy: vec![Accuracy::none("r", "d")],
-                    },
-                    taktsim_run::MetricValue {
-                        value: Scalar::Flag(true),
-                        labels: None,
-                        accuracy: vec![Accuracy::none("r", "d")],
-                    },
-                ],
-            },
-            1,
-        );
-        assert!(
-            text.contains("share [state=busy] = 0.5 1 (at 1h;"),
-            "{text}"
-        );
-        assert!(text.contains("share = true 1"), "{text}");
-    }
-
-    #[test]
     fn a_report_says_valid_or_how_many_errors() {
         let mut report = ValidationReport {
             valid: true,
@@ -411,6 +209,13 @@ mod tests {
             system_hash: None,
         };
         assert_eq!(validation_text(&report), "valid\n");
+        let hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        report.model_hash = Some(hash.parse().unwrap());
+        report.system_hash = Some(hash.parse().unwrap());
+        assert_eq!(
+            validation_text(&report),
+            "valid · model hash e3b0c442… · system hash e3b0c442…\n"
+        );
         report.valid = false;
         assert!(validation_text(&report).starts_with("invalid"));
     }

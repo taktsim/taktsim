@@ -10,6 +10,7 @@ mod args;
 mod describe;
 mod parse_error;
 mod render;
+mod report;
 mod signal;
 
 use std::ffi::OsString;
@@ -266,7 +267,7 @@ fn run(args: &RunArgs, format: Format) -> u8 {
     }
     let text = match format {
         Format::Json => response.text.clone(),
-        Format::Text => render::result_text(&response.result),
+        Format::Text => report::result_text(&response, &registry),
     };
     match print(&text, format) {
         0 => exit_for_result(response.ended),
