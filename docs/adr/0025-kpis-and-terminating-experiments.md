@@ -411,6 +411,14 @@ test on four CPUs. Proposal: both stay in the required `test` job on every tier-
 job stays inside its 30 minutes. If not, they move to a new required job on the same targets,
 in the same PR, labelled `gate-change`, with the count unchanged. The measurement goes in the PR.
 
+**Amended (owner, 2026-12-05).** The job came, but on one target: `statistics (A1, A2, A3;
+release)` runs these two tests, ADR-0027's A1 suite and A2 test, and M9's A3 test, in a
+release build on ubuntu-24.04, the ADR-0010 proxy; the `test` and `coverage` jobs leave them out. One list,
+`ci/statistics-filter.sh`, serves both. Seeds, windows and counts are unchanged; since the seeds
+are fixed, the counts are the same on every target (§11), and the `trace-hashes` job still checks
+the engine's bytes on all four. Fewer platforms run them, so it is a loosened gate, with the
+owner's go-ahead.
+
 ## 8. Parallel replications with the same bytes
 
 The rule that gives everything else: **an experiment is a prefix of its seed order.** Runs enter
