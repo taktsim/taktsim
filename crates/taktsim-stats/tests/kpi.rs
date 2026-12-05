@@ -6,7 +6,7 @@ use taktsim_stats::{
     Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceSpec, StatsError, TimeWeightedAccumulator,
     Window,
 };
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 const SOURCE: u32 = 0;
 const BUFFER: u32 = 1;
@@ -680,5 +680,42 @@ proptest! {
         prop_assert_eq!(report.wip_end(), 0);
         let sink = report.place(3).unwrap();
         prop_assert_eq!(report.wip_integral(), sink.lead_times().sum_nanos());
+    }
+
+    /// The WIP series of ADR-0026 §3: its intervals add up to the WIP integral of a
+    /// window from zero to the last complete boundary, exactly, and asking for it
+    /// changes no other number of the report, whatever the window's start.
+    #[test]
+    fn wip_series_adds_up_to_the_wip_integral(
+        plans in prop::collection::vec(item_plan(), 0..40),
+        interval in 1_u64..200,
+        start in 0_u64..300,
+    ) {
+        let (facts, last) = facts_of(&plans);
+        let places = four_places();
+        let interval = SimDuration::from_nanos(interval * 1_000_000_000);
+        let end = t(last + 1).max(t(start));
+        let mut sampled = KpiFold::new(&places, t(start)).sample_wip(interval).unwrap();
+        let mut plain = KpiFold::new(&places, t(start));
+        let mut from_zero = KpiFold::new(&places, SimTime::START);
+        for (_, _, fact) in &facts {
+            sampled.push(*fact).unwrap();
+            plain.push(*fact).unwrap();
+            from_zero.push(*fact).unwrap();
+        }
+        let sampled = sampled.finish(end).unwrap();
+        let series = sampled.wip_series().unwrap().clone();
+        let plain = plain.finish(end).unwrap();
+        prop_assert_eq!(sampled.places(), plain.places());
+        prop_assert_eq!(sampled.wip_integral(), plain.wip_integral());
+        prop_assert_eq!(sampled.wip_end(), plain.wip_end());
+        let complete = series.len() as u64;
+        prop_assert_eq!(complete, end.as_nanos() / interval.as_nanos());
+        let boundary = SimTime::from_nanos(complete * interval.as_nanos());
+        let whole = from_zero.finish(boundary.max(t(last))).unwrap();
+        if boundary >= t(last) {
+            let sum: u128 = series.integrals().iter().sum();
+            prop_assert_eq!(sum, whole.wip_integral());
+        }
     }
 }
