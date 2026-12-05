@@ -102,6 +102,9 @@ between comparisons). Level 1 − 0.05/46 = 0.99891; the two-sided t quantile is
 
 ## 5. Steady state, warm-up, horizon and runs
 
+*Amended by ADR-0030 (owner, 2026-12-05):* the warm-up is now found on ten uncounted runs; §6's numbers
+stay as measured then, and ADR-0030 §6–7 has the new ones.
+
 **Warm-up.** The rule users get: MSER-5 on the mean WIP of the first ten runs, every
 run's KPIs from there (ADR-0026 §3). A model starts empty, so the WIP falls short of L
 early on. Integrated over the run, the shortfall of an M/M/1 from empty is
@@ -307,7 +310,7 @@ known; this change touches no workflow.
 | 1 | "95 % confidence intervals contain the true value in 93 to 97 % of 1,000 seeded experiments": on steady-state runs of 50 relaxation times with MSER-5, WIP covers 93.4 % (at the edge) and lead time 92.2 % (below), pooled; throughput and utilization meet it | spec §6, §11 (A2); ADR-0007 | question 1 | M13's checklist |
 | 2 | "k is the number of cases": read as the number of comparisons, 46 | ADR-0007 | §4; stricter, so no claim weakens | no |
 | 3 | "tandem queues and serial lines": a finite-buffer line has no exact 3-station closed form | spec §7 | §3: the Jackson tandem; blocking stays in `analytic_smoke.rs` | no |
-| 4 | The pilot's runs are counted (P3), and that costs about a point of WIP coverage on short runs | ADR-0026 §3 | question 1 (a): an engineering follow-up, its own ADR | no |
+| 4 | The pilot's runs are counted (P3), and that costs about a point of WIP coverage on short runs | ADR-0026 §3 | question 1 (a): an engineering follow-up, its own ADR; resolved by ADR-0030 | no |
 
 ## Questions for the owner
 

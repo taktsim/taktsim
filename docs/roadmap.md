@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0029 accepted, the latest on 2026-12-05. Each ADR's
+Status: ADR-0001 to ADR-0030 accepted, the latest on 2026-12-05. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -144,10 +144,7 @@ with them. M11, with result and trace export, left v0.1 (owner,
 
 M0 to M10 are done. In this order:
 
-1. **Warm-up detected on runs that are not counted** (ADR-0027 §6): lifts
-   short-run WIP and lead-time coverage by about a point; changes ADR-0026's
-   pilot rule and the steady-state golden results, so its own ADR.
-2. **The v0.1 release (M13).** It adds to the try-it page as well. M11, the
+1. **The v0.1 release (M13).** It adds to the try-it page as well. M11, the
    CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
 
 Waiting for the owner (do not do without a go-ahead): making
