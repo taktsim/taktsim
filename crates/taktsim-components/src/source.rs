@@ -490,6 +490,7 @@ impl ComponentType<Flow> for Source {
     const STATES: &'static [&'static str] = &SourceState::NAMES;
     /// A part is released when it leaves: ADR-0022 §7.
     const CREATION: Creation = Creation::HeldUntilFirstMove;
+    const HOLD_FEWER: Option<&'static str> = Some("batch: 1 parts");
 
     /// It does no work.
     fn places(&self) -> u32 {

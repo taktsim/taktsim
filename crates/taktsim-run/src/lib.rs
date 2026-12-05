@@ -384,8 +384,8 @@ fn from_run_failure(failure: RunFailure, document: &Document) -> Failure {
 /// A run the run layer ended with a fix in the model: exit code 2, not kept, and not
 /// a stall, which is a run with no events left. A clock that stopped moving
 /// (ADR-0022 §6, `run.clock_stopped`) needs durations whose draws are not almost all
-/// 0 ns; too many items alive (ADR-0028, `run.too_many_items`) need a Buffer
-/// capacity or fewer arrivals. Unlike a broken invariant such a line carries what was
+/// 0 ns; too many items alive (ADR-0028, `run.too_many_items`) need fewer where
+/// they pile up, such as a Buffer's capacity or a Source's batch. Unlike a broken invariant such a line carries what was
 /// found, what is allowed and one valid value, all from the failure (ADR-0024 §9).
 /// The message leaves out the path the failure's text starts with, since the line
 /// carries it already.

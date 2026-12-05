@@ -158,6 +158,7 @@ impl ComponentType<Flow> for Buffer {
     /// A Buffer has no state; its fill says everything (ADR-0022 §5).
     const STATES: &'static [&'static str] = &[];
     const CREATION: Creation = Creation::Never;
+    const HOLD_FEWER: Option<&'static str> = Some("capacity: 100 parts");
 
     /// It does no work.
     fn places(&self) -> u32 {

@@ -290,6 +290,20 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     const STATES: &'static [&'static str];
     /// What creating an item here means. Required: a wrong default would miscount.
     const CREATION: Creation;
+    /// An entry that makes a component of this type hold fewer items, valid in any
+    /// entry of the type: the example of a run with more than [`MAX_ITEMS_ALIVE`]
+    /// items alive whose fullest component is of this type (ADR-0028 §5). By
+    /// default none, and such a failure then has no example.
+    ///
+    /// ```
+    /// use taktsim_components::{Buffer, ComponentType, Flow, Machine, Sink, Source};
+    ///
+    /// assert_eq!(<Buffer as ComponentType<Flow>>::HOLD_FEWER, Some("capacity: 100 parts"));
+    /// assert_eq!(<Source as ComponentType<Flow>>::HOLD_FEWER, Some("batch: 1 parts"));
+    /// assert_eq!(<Machine as ComponentType<Flow>>::HOLD_FEWER, Some("capacity: 1 parts"));
+    /// assert_eq!(<Sink as ComponentType<Flow>>::HOLD_FEWER, None);
+    /// ```
+    const HOLD_FEWER: Option<&'static str> = None;
 
     /// The units it can hold in progress: what `utilization` divides by. 1 for a type
     /// that does no work. Required, because a wrong default would state a wrong number
@@ -347,6 +361,7 @@ struct Role<F> {
     facts: fn(&Entry) -> F,
     states: &'static [&'static str],
     creation: Creation,
+    hold_fewer: Option<&'static str>,
 }
 
 impl<F> Clone for Role<F> {
@@ -357,6 +372,7 @@ impl<F> Clone for Role<F> {
             facts: self.facts,
             states: self.states,
             creation: self.creation,
+            hold_fewer: self.hold_fewer,
         }
     }
 }
@@ -435,6 +451,20 @@ impl<F> Roles<F> {
     #[must_use]
     pub fn creation(&self, name: &str) -> Option<Creation> {
         self.types.get(name).map(|role| role.creation)
+    }
+
+    /// The entry that makes a component of type `name` hold fewer items
+    /// ([`ComponentType::HOLD_FEWER`], ADR-0028); none if it is not registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().hold_fewer("Buffer"), Some("capacity: 100 parts"));
+    /// assert_eq!(registry.roles().hold_fewer("Nothing"), None);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn hold_fewer(&self, name: &str) -> Option<&'static str> {
+        self.types.get(name).and_then(|role| role.hold_fewer)
     }
 }
 
@@ -749,6 +779,7 @@ impl<D: Domain> Registry<D> {
                 facts: facts_of::<D, T>,
                 states: T::STATES,
                 creation: T::CREATION,
+                hold_fewer: T::HOLD_FEWER,
             },
         );
         self.builders.insert(T::TYPE, build_entry::<D, T>);
@@ -1045,6 +1076,11 @@ impl<D: Domain> Registry<D> {
                 .iter()
                 .map(|c| c.path().clone())
                 .collect(),
+            hold_fewer: document
+                .components()
+                .iter()
+                .map(|c| self.roles.hold_fewer(c.type_name()))
+                .collect(),
             until: SimTime::from_nanos(document.experiment().horizon().as_nanos()),
             max_events: options.max_events,
             cancel: options.cancel,
@@ -1275,6 +1311,8 @@ pub struct Prepared<'a, D: Domain> {
     header: Header,
     /// The field path of each component's entry, in engine order.
     paths: Vec<FieldPath>,
+    /// What makes each component hold fewer items, by its type, in engine order.
+    hold_fewer: Vec<Option<&'static str>>,
     until: SimTime,
     max_events: Option<u64>,
     cancel: Option<&'a AtomicBool>,
@@ -1363,22 +1401,18 @@ impl<D: Domain> Prepared<'_, D> {
         }
     }
 
-    /// The failure of a run with more than [`MAX_ITEMS_ALIVE`] items alive,
-    /// naming the component that holds the most (the first in engine order of
-    /// equal ones) and the one that created the item past the limit.
+    /// The failure of a run with more than [`MAX_ITEMS_ALIVE`] items alive
+    /// (ADR-0028 §5): it names the component holding the most, the first in engine
+    /// order of equal ones, with the entry its type gives to hold fewer, and the
+    /// component that created the item past the limit.
     fn too_many_items(&self, watch: &Watch<'_, D::Message>, past: Past) -> RunFailure {
-        let (index, held) =
-            watch
-                .held
-                .iter()
-                .copied()
-                .enumerate()
-                .fold(
-                    (0, 0),
-                    |most, (index, held)| {
-                        if held > most.1 { (index, held) } else { most }
-                    },
-                );
+        let mut fullest = (0, 0);
+        for (index, &held) in watch.held.iter().enumerate() {
+            if held > fullest.1 {
+                fullest = (index, held);
+            }
+        }
+        let (index, held) = fullest;
         let name = |index: usize| {
             self.header
                 .components
@@ -1390,6 +1424,12 @@ impl<D: Domain> Prepared<'_, D> {
             path: self.paths.get(index).cloned().unwrap_or_default(),
             component: name(index),
             held,
+            example: self
+                .hold_fewer
+                .get(index)
+                .copied()
+                .flatten()
+                .map(str::to_owned),
             created_by: name(past.by.index()),
             time: past.time,
             items: watch.alive,
@@ -1704,8 +1744,10 @@ impl<M> TraceSink<M> for Watch<'_, M> {
             }
             TraceRecord::Note { .. } | TraceRecord::Decision { .. } => {}
         }
-        self.pass_cancel_on();
         self.inner.record(record);
+        // After the sink, so a flag set while it records stops the run before the
+        // next event.
+        self.pass_cancel_on();
     }
 }
 
@@ -2095,24 +2137,42 @@ pub enum RunFailure {
     /// (ADR-0028). The run stopped after the event that created the item past the
     /// limit; the records up to there are in the trace, which has no end marker.
     #[error(
-        "{path}: {items} items alive at {time}, more than the {MAX_ITEMS_ALIVE} a run allows at once; `{component}` holds {held} of them, and `{created_by}` created the last; give the line a Buffer `capacity` it can work off, or arrivals it can take, e.g. `capacity: 100 parts`"
+        "{path}: {items} items alive at {time}, more than the {MAX_ITEMS_ALIVE} a run allows at once; `{component}` holds {held} of them, and `{created_by}` created the last; {}",
+        advice(example.as_deref())
     )]
     TooManyItems {
-        /// The entry of the component that holds the most items: where they pile
-        /// up.
+        /// Where the items pile up: the entry of the component that holds the most,
+        /// the first in engine order of equal ones.
         path: FieldPath,
         /// Its id.
         component: String,
         /// The items it holds, counting those it sent that have not arrived yet.
         held: u64,
+        /// An entry that makes that component hold fewer, valid at `path`: what its
+        /// type gives ([`ComponentType::HOLD_FEWER`]), such as `capacity: 100 parts`
+        /// for a Buffer or `batch: 1 parts` for a Source; `None` if it gives none.
+        example: Option<String>,
         /// The id of the component that created the item past the limit.
         created_by: String,
         /// The instant the limit was passed.
         time: SimTime,
-        /// Items alive when the run stopped: more than the limit, by up to the
-        /// rest of the last event's creations.
+        /// Items alive when the run stopped: more than the limit, by the rest of
+        /// what was created in the event that passed it, or, if it was passed while
+        /// the components started, by everything created before the first event.
         items: u64,
     },
+}
+
+/// What a run with too many items alive asks of the model, with the example at the
+/// failure's path when its type gives one.
+fn advice(example: Option<&str>) -> String {
+    example.map_or_else(
+        || {
+            "give the line Buffers with a capacity it can work off, or arrivals it can take"
+                .to_owned()
+        },
+        |example| format!("let it hold fewer, e.g. `{example}`"),
+    )
 }
 
 impl RunFailure {
@@ -2212,8 +2272,8 @@ impl RunFailure {
                  instant: durations whose draws are not almost all 0 ns"
             )),
             Self::TooManyItems { .. } => Some(format!(
-                "at most {MAX_ITEMS_ALIVE} items alive at once: Buffers with a capacity the line \
-                 can work off, or arrivals it can take"
+                "at most {MAX_ITEMS_ALIVE} items alive at once: fewer where they pile up, through \
+                 Buffer capacities, smaller batches or fewer arrivals"
             )),
             Self::Replay(_) | Self::Run(_) | Self::Write(_) => None,
         }
@@ -2238,7 +2298,7 @@ impl RunFailure {
             Self::ClockStopped { .. } => {
                 Some("{dist: lognormal, mean: 42s, sigma: 0.08}".to_owned())
             }
-            Self::TooManyItems { .. } => Some("capacity: 100 parts".to_owned()),
+            Self::TooManyItems { example, .. } => example.clone(),
             Self::Replay(_) | Self::Run(_) | Self::Write(_) => None,
         }
     }
