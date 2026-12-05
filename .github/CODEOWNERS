@@ -3,10 +3,9 @@
 # request that touches any of them, so auto-merge waits for the owner.
 # Everything else merges on green checks and the independent review.
 #
-# The working rules, how to contribute, and who accepts an ADR.
+# The working rules, who accepts an ADR among them, and how to contribute.
 /CLAUDE.md               @ossScharom
 /CONTRIBUTING.md         @ossScharom
-/docs/adr/README.md      @ossScharom
 # The quality gates: lints, toolchain, MSRV, dependency policy, CI and its
 # scripts, this file included (.github/).
 /Cargo.toml              @ossScharom

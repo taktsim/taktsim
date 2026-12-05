@@ -2,22 +2,10 @@
 
 One file per decision, numbered in order of creation. Status is one of
 `proposed`, `accepted`, `superseded by ADR-NNNN`, `rejected`. Who accepts an
-ADR follows `CLAUDE.md`, "Roles" (owner, 2026-12-05):
-
-- An engineering decision is accepted **by review**: an agent that did not
-  write it reviews it, and it is accepted when the pull request that proposes
-  it merges. Status while open: `proposed (accepted by review when the Mn
-  pull request merges)`.
-- A decision on a matter the owner keeps (name, license, money, anything
-  public, audience and scope, the design principles, loosening a gate, large
-  dependencies, the working rules) needs **the owner's explicit answer**.
-  Status while open: `proposed (needs the owner's explicit acceptance)`.
-
-An ADR that changes the spec or an accepted ADR names each amendment and
-writes it where it belongs when it is accepted. The status line is updated in
-a later commit, never before it is accepted. The owner may reopen any
-accepted ADR. ADRs up to ADR-0024 were accepted under the earlier rule, by
-the owner.
+ADR, and how the pull request that proposes it records the outcome, is in
+`CLAUDE.md`, "Sources of truth": engineering decisions by review, the owner's
+matters by the owner. ADRs up to ADR-0024 were accepted under an earlier rule,
+by the owner.
 
 A spec item marked *default* is used as-is only once an ADR accepts it.
 Every number marked *initial target* is confirmed or revised in an ADR with
@@ -63,7 +51,7 @@ stack (v0.2), optimizers (v0.3), benchmark data (v0.3), parameter library
 ```markdown
 # ADR-NNNN: Title
 
-- Status: proposed (accepted by review when the Mn pull request merges)
+- Status: proposed (accepted by review when its pull request merges)
 - Date: YYYY-MM-DD
 - Blocks: milestone(s)
 
