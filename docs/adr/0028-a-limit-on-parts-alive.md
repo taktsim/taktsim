@@ -114,30 +114,40 @@ breaks no caller):
 
 | Field | Meaning |
 | --- | --- |
-| `path`, `component` | the entry and id of the component that holds the most items, the first in engine order of equal ones: where they pile up |
+| `path`, `component` | the entry and id of the fullest component whose type gives an entry to hold fewer (`ComponentType::HOLD_FEWER`); if none of those holds an item, of the fullest component of all. The first in engine order of equal ones |
 | `held` | the items it holds, counting those it sent that have not arrived yet |
-| `example` | an entry that makes that component hold fewer, valid at `path`: its type's `ComponentType::HOLD_FEWER`; none if the type gives none |
+| `example` | that entry, valid at `path`; none in the fallback |
 | `created_by` | the id of the component that created the item past the limit, usually a Source |
 | `time` | the instant the limit was passed |
 | `items` | items alive when the run stopped: above the limit by the rest of what the event that passed it created (less than 65,535 more in the standard catalog), or, if it was passed while the components started, by everything they created before the first event, since core reads the cancel flag only between events |
 
 `found`, `allowed` and `example` follow ADR-0024 §9's exception for `run.clock_stopped`: the
-failure has a fix in the model. **The example is always valid at the path** (principle 2).
-Each type says what makes one of its components hold fewer, through a new associated
-constant with a default, `ComponentType::HOLD_FEWER: Option<&'static str> = None`, so a
-package that adds a type breaks nothing:
+failure has a fix in the model. **The example is valid at the path** (principle 2), and
+written there it lowers the items alive. Each type says what does that at one of its
+components, through a new associated constant with a default,
+`ComponentType::HOLD_FEWER: Option<&'static str> = None`, so a package that adds a type
+breaks nothing. A type gives one only if it lowers the items alive, not merely moves them:
 
 | Type | `HOLD_FEWER` | Why |
 | --- | --- | --- |
-| Buffer | `capacity: 100 parts` | a full Buffer holds its upstream back (ADR-0022 §7), the case of a runaway |
+| Buffer | `capacity: 100 parts` | a full Buffer holds its upstream back (ADR-0022 §7), and a blocked Source makes no more: the case of a runaway |
 | Source | `batch: 1 parts` | a Source holds the parts of its batch until they leave; a Source holding any is timed, where `batch` is allowed |
-| Machine | `capacity: 1 parts` | a Machine holds at most one part per unit |
+| Machine | none | a Machine creates nothing: a smaller `capacity` leaves the parts waiting upstream, and the run fails again at the same count |
 | Sink | none | it holds nothing |
 
-The failure names the fullest component, whatever its type, rather than the fullest Buffer
-before a fuller Source: in a line where 16 Sources hold their batches and a Buffer holds 58
+The failure names the fullest component whose type gives an entry, not the fullest of all
+and not the fullest Buffer first. Where 16 Sources hold their batches and a Buffer holds 58
 parts, a `capacity` on the Buffer would leave the run failing, while `batch: 1 parts` on the
-first Source ends it (`the_fullest_component_is_named_even_beside_a_buffer`).
+first Source ends it (`the_fullest_component_is_named_even_beside_a_buffer`). Where a
+Machine of 65,535 units is full beside 19 Sources holding 50,000 each, the first of those
+Sources is named, and `batch: 1 parts` there brings the count to 965,536
+(`a_full_machine_is_passed_over_for_a_source_that_can_hold_fewer`).
+
+If no component whose type gives an entry holds an item, which the standard catalog cannot
+reach since the creator of the item past the limit is a Source that still holds it, the
+fullest component of all is named with no example, and the text ends "give the line Buffers
+with a capacity it can work off, or arrivals it can take"
+(`with_nothing_to_write_the_fullest_is_named_without_an_example`).
 
 **CLI.** `run.too_many_items`, exit 2, nothing stored, as for every failed run (ADR-0024 §8).
 The error line carries `path`, `time`, `items_alive`, `found`, `allowed` and `example`; no
@@ -227,6 +237,14 @@ of its own; it is recommended before v0.1 ships.
   and written there the model runs.
 - `the_fullest_component_is_named_even_beside_a_buffer`: a Buffer holding 58 parts beside
   Sources holding 65,535 each: the first Source is named.
+- `a_full_machine_is_passed_over_for_a_source_that_can_hold_fewer`: a full Machine of 65,535
+  beside 19 Sources of 50,000: `t01` is named with `batch: 1 parts`, and written there the
+  run reaches its horizon.
+- `with_nothing_to_write_the_fullest_is_named_without_an_example`: a test type that creates
+  1,000,005 items as it starts and gives no entry is named, with no example and the text
+  above; the limit, passed while the components start, is overshot by all five.
+- `every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type`: each standard type's
+  `HOLD_FEWER` loads, and runs, in an entry of that type.
 - `the_trace_stops_after_the_event_that_passed_the_limit`: the trace holds every part of the
   last batch and no event after it, and reads as cut off.
 - `a_cancel_flag_still_cancels`: the caller's flag still reaches the engine.
@@ -265,8 +283,8 @@ Before v0.1 ships each costs a code change and regenerated files; the cost below
 | Door | Commits to | Cost to reverse | Test that proves it |
 | --- | --- | --- | --- |
 | `RunFailure::TooManyItems` past `MAX_ITEMS_ALIVE` = 1,000,000 items alive (created minus disposed of), checked in the run layer, always on, no model key or flag | which runs end with a failure, and where the trace stops | raising the number, or adding an optional key, is free for every model that runs today; lowering it, counting differently, or a required key breaks models | `the_most_items_the_limit_allows_run_untouched`, `one_item_past_the_limit_ends_the_run_at_its_event`, `the_limit_holds_for_any_batches_around_it` |
-| The failure's fields: the fullest component's entry (whatever its type), its count, an example valid there from its type's `HOLD_FEWER`, the creator of the last item, the instant, the count | every caller that reads them, Python in M12 | semver major for a removed or renamed field; another rule for the path changes which entry a fix is written in | `a_line_that_grows_without_limit_ends_with_the_typed_failure`, `one_item_past_the_limit_ends_the_run_at_its_event`, `the_fullest_component_is_named_even_beside_a_buffer` |
-| `ComponentType::HOLD_FEWER`, defaulting to none, and the standard types' values | every package's types; the example of every such failure | removing it breaks packages that set it; a value is free to change | the doc test of `HOLD_FEWER`, the tests above |
+| The failure's fields: the entry of the fullest component whose type gives `HOLD_FEWER` (else of the fullest of all), its count, that entry as the example (else none), the creator of the last item, the instant, the count | every caller that reads them, Python in M12 | semver major for a removed or renamed field; another rule for the path changes which entry a fix is written in | `a_line_that_grows_without_limit_ends_with_the_typed_failure`, `one_item_past_the_limit_ends_the_run_at_its_event`, `the_fullest_component_is_named_even_beside_a_buffer`, `a_full_machine_is_passed_over_for_a_source_that_can_hold_fewer`, `with_nothing_to_write_the_fullest_is_named_without_an_example` |
+| `ComponentType::HOLD_FEWER`, defaulting to none, given only where writing it in lowers the items alive; Buffer and Source give one, Machine and Sink none | every package's types; the example of every such failure | removing it breaks packages that set it; a value is free to change | the doc test of `HOLD_FEWER`, `every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type`, the tests above |
 | `run.too_many_items`, exit 2, not kept, with `path`, `time`, `items_alive`, `found`, `allowed`, `example` and no `recent` | every agent's handling of such a run | an error type's use (semver major) | `too_many_items_alive_exits_2_and_is_not_kept`, `describe_is_fresh` |
 | The engine's cancel flag belongs to the run layer; the caller's is passed on before every step and after every record | a cancel stops the run before the next event, as before | free: internal | `a_cancel_flag_still_cancels`, `a_cancel_set_during_a_run_stops_it_before_the_next_event` |
 

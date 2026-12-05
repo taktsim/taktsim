@@ -263,8 +263,8 @@ million of the same timer, and the trace is cut off at the failure.
 layer ends a run once more than 1,000,000 items are alive at once, as a Source that sends
 more than the line can take into an uncapped Buffer makes it. The error is
 `run.too_many_items`, exit 2, nothing stored; its line carries `path` (the entry of the
-component holding the most items), `time`, `items_alive`, `found`, `allowed` and an
-`example` valid at that path, and no `recent`.
+fullest component whose type gives an entry to hold fewer), `time`, `items_alive`, `found`,
+`allowed` and an `example` valid at that path, and no `recent`.
 
 **The horizon and `observe`.** `run --horizon` goes through `Model::with_horizon`
 before hashing, as ADR-0022 §2 says, so the stored model, its hash and the header
@@ -569,8 +569,9 @@ An error line on stderr, with `--format json`, is one JSON object per line:
   `run.clock_stopped` (§3) has a fix in the model, a duration whose draws are not almost
   all 0 ns, so it carries `found`, `allowed` and `example` from `RunFailure::ClockStopped`,
   and `time`, but no `recent`. *Amended by ADR-0028 (2026-12-05):* `run.too_many_items` is
-  a second exception, its fix an entry valid at its path, such as a Buffer's `capacity` or a
-  Source's `batch`; it also carries `items_alive`.
+  a second exception, its fix an entry valid at its path, a Buffer's `capacity` or a Source's
+  `batch`, and no `example` in the rare case that no component that could take one holds an
+  item; it also carries `items_alive`.
 - Text mode renders the same typed `Diagnostic`.
 
 **`validate`.** Its result is a report, as ADR-0005 wants: `{format:

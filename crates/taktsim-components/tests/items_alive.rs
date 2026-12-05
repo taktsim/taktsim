@@ -9,9 +9,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use proptest::prelude::*;
 use support::{document, load, registry};
-use taktsim_components::{FlowMessage, MAX_ITEMS_ALIVE, RunFailure, RunOptions};
-use taktsim_core::{NoTrace, RunOutcome, TraceRecord, TraceSink};
-use taktsim_model::Model;
+use taktsim_components::{
+    BuildError, ComponentType, Creation, Flow, FlowMessage, FlowShared, MAX_ITEMS_ALIVE, Ports,
+    RunFailure, RunOptions, Wiring,
+};
+use taktsim_core::{
+    Component, ComponentError, Context, Delivery, ItemId, NoTrace, RunOutcome, TraceRecord,
+    TraceSink,
+};
+use taktsim_model::{ComponentParams, Encode, Format, Json, Loader, Model};
 use taktsim_trace::{ReadError, Record, TraceReader};
 
 /// A failure's fields, to compare two runs: path, component, held, example,
@@ -446,4 +452,234 @@ proptest! {
             }
         }
     }
+}
+
+/// The re-check's model: Source `s00` releases 65,535 parts at 40 min into Machine
+/// `m` of 65,535 units, which takes them all and works on them for an hour; at
+/// 1 h, 19 Sources `t01` to `t19` release 50,000 each towards `m`. `first` is
+/// `t01`'s batch entry. The horizon, 70 min, comes before `s00`'s next batch.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn a_full_machine(first: &str) -> Model {
+    let (mut sources, mut edges) = (String::new(), String::new());
+    for i in 1..=19 {
+        let batch = if i == 1 { first } else { "batch: 50000 parts" };
+        writeln!(
+            sources,
+            "  - {{id: t{i:02}, type: Source, interarrival: 1h, {batch}}}"
+        )
+        .unwrap();
+        writeln!(edges, "  - [t{i:02}, m]").unwrap();
+    }
+    load(&document(
+        "70min",
+        &format!(
+            "  - {{id: s00, type: Source, interarrival: 40min, batch: 65535 parts}}\n\
+             {sources}  - {{id: m, type: Machine, cycle_time: 1h, capacity: 65535 parts}}\n  \
+             - {{id: sink, type: Sink}}"
+        ),
+        &format!("  - [s00, m]\n{edges}  - [m, sink]"),
+    ))
+}
+
+/// A Machine creates nothing, so a smaller `capacity` would only leave its parts
+/// waiting upstream: its type gives no example, and the failure names the fullest
+/// component whose type gives one. At 1 h, `m` holds 65,535 parts and each `t`
+/// Source 50,000: `t01` is named, and `batch: 1 parts` written there brings the
+/// items alive to 965,536, under the limit, so the run reaches its horizon.
+/// Checks are off: `m` takes in 65,535 parts, at O(k) each (ADR-0028 §6).
+#[test]
+fn a_full_machine_is_passed_over_for_a_source_that_can_hold_fewer() {
+    let registry = registry();
+    let failure = registry
+        .prepare(
+            &a_full_machine("batch: 50000 parts"),
+            RunOptions::new().seed(1).without_checks(),
+        )
+        .unwrap()
+        .run(&mut NoTrace)
+        .unwrap_err();
+    assert_eq!(
+        too_many(&failure),
+        Some(fields(
+            ("components[1]", "t01", 50_000, "batch: 1 parts"),
+            "t19",
+            "1h",
+            65_535 + 19 * 50_000
+        ))
+    );
+    let fixed = registry
+        .prepare(
+            &a_full_machine("batch: 1 parts"),
+            RunOptions::new().seed(1).without_checks(),
+        )
+        .unwrap()
+        .run(&mut NoTrace)
+        .unwrap();
+    assert_eq!(fixed.summary.outcome, RunOutcome::Horizon);
+    assert_eq!(fixed.items.created.get(), 65_535 + 18 * 50_000 + 1);
+}
+
+/// What `example` each standard type gives loads in an entry of that type, in a
+/// line that holds one component of each, and the line runs.
+#[test]
+fn every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type() {
+    let registry = registry();
+    // One entry of each type, with what it needs besides the example's key.
+    let entries = [
+        ("Source", "interarrival: 1min, batch: 2 parts"),
+        ("Buffer", "capacity: 10 parts"),
+        ("Machine", "cycle_time: 1min"),
+        ("Sink", ""),
+    ];
+    let types: Vec<&str> = registry.catalog().types().collect();
+    for name in &types {
+        assert!(
+            entries.iter().any(|(t, _)| t == name),
+            "{name}: add an entry for it to this test"
+        );
+    }
+    let mut checked = 0;
+    for (name, _) in entries {
+        let Some(example) = registry.roles().hold_fewer(name) else {
+            continue;
+        };
+        let key = example.split(':').next().unwrap();
+        let line = |type_name: &str, keys: &str| {
+            let kept: Vec<&str> = keys
+                .split(", ")
+                .filter(|k| !k.is_empty())
+                .filter(|k| type_name != name || !k.starts_with(&format!("{key}:")))
+                .collect();
+            let mut all = kept.join(", ");
+            if type_name == name {
+                if !all.is_empty() {
+                    all.push_str(", ");
+                }
+                all.push_str(example);
+            }
+            format!(
+                "{{id: {}, type: {type_name}, {all}}}",
+                type_name.to_lowercase()
+            )
+        };
+        let components: Vec<String> = entries.iter().map(|(t, k)| line(t, k)).collect();
+        let model = load(&document(
+            "1h",
+            &format!("  - {}", components.join("\n  - ")),
+            "  - [source, buffer, machine, sink]",
+        ));
+        let report = registry
+            .prepare(&model, RunOptions::new().seed(1))
+            .unwrap()
+            .run(&mut NoTrace)
+            .unwrap();
+        assert_eq!(report.summary.outcome, RunOutcome::Horizon, "{name}");
+        checked += 1;
+    }
+    assert_eq!(checked, 2, "the Buffer's and the Source's");
+}
+
+/// A component type that creates `n` items when it starts and holds them, and
+/// gives no example: for the failure's fallback.
+#[derive(Debug)]
+struct Pile {}
+
+impl Encode for Pile {
+    fn encode(&self) -> Json {
+        Json::object([])
+    }
+}
+
+impl ComponentParams for Pile {
+    const TYPE: &'static str = "Pile";
+    const EXAMPLE: &'static str = "{id: pile, type: Pile}";
+    fn decode(_: &mut taktsim_model::Fields<'_, '_>) -> Option<Self> {
+        Some(Self {})
+    }
+}
+
+/// Holds what it created.
+struct PileBehaviour(Vec<ItemId>);
+
+impl Component<FlowMessage> for PileBehaviour {
+    fn start(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        for _ in 0..=MAX_ITEMS_ALIVE + 4 {
+            self.0.push(ctx.create_item());
+        }
+        Ok(())
+    }
+
+    fn handle(
+        &mut self,
+        _: Delivery<'_, FlowMessage>,
+        _: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        Ok(())
+    }
+
+    fn held_items(&self, visit: &mut dyn FnMut(ItemId)) {
+        self.0.iter().copied().for_each(visit);
+    }
+}
+
+impl ComponentType<Flow> for Pile {
+    const PORTS: Ports = Ports::None;
+    const STATES: &'static [&'static str] = &[];
+    const CREATION: Creation = Creation::InSystem;
+
+    fn places(&self) -> u32 {
+        1
+    }
+
+    fn build(
+        &self,
+        _: &Wiring<'_, FlowShared>,
+    ) -> Result<Box<dyn Component<FlowMessage>>, BuildError> {
+        Ok(Box::new(PileBehaviour(Vec::new())))
+    }
+}
+
+/// With no component whose type gives an example holding an item, the fullest of
+/// all is named, with no example, and the text asks for Buffers or fewer
+/// arrivals. Passed while the components start, the limit is overshot by all
+/// they created before the first event.
+#[test]
+fn with_nothing_to_write_the_fullest_is_named_without_an_example() {
+    let registry = registry().with::<Pile>().unwrap();
+    let model = Loader::new(registry.catalog())
+        .load_str(
+            &document(
+                "1h",
+                "  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 1min}\n  \
+                 - {id: sink, type: Sink}\n  - {id: pile, type: Pile}",
+                "  - [source, cut, sink]",
+            ),
+            Format::Yaml,
+        )
+        .unwrap();
+    let failure = registry
+        .prepare(&model, RunOptions::new().seed(1).without_checks())
+        .unwrap()
+        .run(&mut NoTrace)
+        .unwrap_err();
+    let (path, component, held, example, by, time, items) = too_many(&failure).unwrap();
+    assert_eq!(
+        (
+            path.as_str(),
+            component.as_str(),
+            example,
+            by.as_str(),
+            time.as_str()
+        ),
+        ("components[3]", "pile", None, "pile", "0s")
+    );
+    assert_eq!((held, items), (MAX_ITEMS_ALIVE + 5, MAX_ITEMS_ALIVE + 5));
+    assert_eq!(failure.example(), None);
+    assert!(
+        failure.to_string().ends_with(
+            "`pile` holds 1000005 of them, and `pile` created the last; give the line Buffers \
+             with a capacity it can work off, or arrivals it can take"
+        ),
+        "{failure}"
+    );
 }

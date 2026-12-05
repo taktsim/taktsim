@@ -290,17 +290,19 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     const STATES: &'static [&'static str];
     /// What creating an item here means. Required: a wrong default would miscount.
     const CREATION: Creation;
-    /// An entry that makes a component of this type hold fewer items, valid in any
-    /// entry of the type: the example of a run with more than [`MAX_ITEMS_ALIVE`]
-    /// items alive whose fullest component is of this type (ADR-0028 §5). By
-    /// default none, and such a failure then has no example.
+    /// An entry that makes the line hold fewer items at a component of this type,
+    /// valid in any entry of the type, for a run with more than [`MAX_ITEMS_ALIVE`]
+    /// items alive (ADR-0028 §5). The failure names the fullest component whose
+    /// type gives one. Give one only if writing it in reduces the items alive,
+    /// not merely moves them upstream: a Machine creates nothing, so a smaller
+    /// `capacity` leaves the parts waiting in front of it. By default none.
     ///
     /// ```
     /// use taktsim_components::{Buffer, ComponentType, Flow, Machine, Sink, Source};
     ///
     /// assert_eq!(<Buffer as ComponentType<Flow>>::HOLD_FEWER, Some("capacity: 100 parts"));
     /// assert_eq!(<Source as ComponentType<Flow>>::HOLD_FEWER, Some("batch: 1 parts"));
-    /// assert_eq!(<Machine as ComponentType<Flow>>::HOLD_FEWER, Some("capacity: 1 parts"));
+    /// assert_eq!(<Machine as ComponentType<Flow>>::HOLD_FEWER, None);
     /// assert_eq!(<Sink as ComponentType<Flow>>::HOLD_FEWER, None);
     /// ```
     const HOLD_FEWER: Option<&'static str> = None;
@@ -1402,17 +1404,24 @@ impl<D: Domain> Prepared<'_, D> {
     }
 
     /// The failure of a run with more than [`MAX_ITEMS_ALIVE`] items alive
-    /// (ADR-0028 §5): it names the component holding the most, the first in engine
-    /// order of equal ones, with the entry its type gives to hold fewer, and the
-    /// component that created the item past the limit.
+    /// (ADR-0028 §5): it names the fullest component whose type gives an entry to
+    /// hold fewer ([`ComponentType::HOLD_FEWER`]), with that entry, the first in
+    /// engine order of equal ones; if none of those holds an item, the fullest
+    /// component of all, with no example. And the component that created the item
+    /// past the limit.
     fn too_many_items(&self, watch: &Watch<'_, D::Message>, past: Past) -> RunFailure {
-        let mut fullest = (0, 0);
-        for (index, &held) in watch.held.iter().enumerate() {
-            if held > fullest.1 {
-                fullest = (index, held);
+        let fullest = |with_example: bool| {
+            let mut most: Option<(usize, u64)> = None;
+            for (index, &held) in watch.held.iter().enumerate() {
+                let admitted =
+                    !with_example || self.hold_fewer.get(index).copied().flatten().is_some();
+                if admitted && held > most.map_or(0, |(_, most)| most) {
+                    most = Some((index, held));
+                }
             }
-        }
-        let (index, held) = fullest;
+            most
+        };
+        let (index, held) = fullest(true).or_else(|| fullest(false)).unwrap_or((0, 0));
         let name = |index: usize| {
             self.header
                 .components
@@ -2141,16 +2150,18 @@ pub enum RunFailure {
         advice(example.as_deref())
     )]
     TooManyItems {
-        /// Where the items pile up: the entry of the component that holds the most,
-        /// the first in engine order of equal ones.
+        /// Where to hold fewer: the entry of the fullest component whose type gives
+        /// an entry for it ([`ComponentType::HOLD_FEWER`]); if none of those holds
+        /// an item, of the fullest component. The first in engine order of equal
+        /// ones.
         path: FieldPath,
         /// Its id.
         component: String,
         /// The items it holds, counting those it sent that have not arrived yet.
         held: u64,
-        /// An entry that makes that component hold fewer, valid at `path`: what its
-        /// type gives ([`ComponentType::HOLD_FEWER`]), such as `capacity: 100 parts`
-        /// for a Buffer or `batch: 1 parts` for a Source; `None` if it gives none.
+        /// An entry that makes the line hold fewer, valid at `path`: what its type
+        /// gives ([`ComponentType::HOLD_FEWER`]), `capacity: 100 parts` for a Buffer
+        /// or `batch: 1 parts` for a Source; `None` if it gives none.
         example: Option<String>,
         /// The id of the component that created the item past the limit.
         created_by: String,

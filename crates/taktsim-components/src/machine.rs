@@ -442,7 +442,6 @@ impl ComponentType<Flow> for Machine {
     const STATION: bool = true;
     const STATES: &'static [&'static str] = &MachineState::NAMES;
     const CREATION: Creation = Creation::Never;
-    const HOLD_FEWER: Option<&'static str> = Some("capacity: 1 parts");
 
     /// Its capacity: at most 65,535 units, which fits.
     fn places(&self) -> u32 {
