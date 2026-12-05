@@ -165,7 +165,10 @@ pub(crate) fn compare(
         if now > 1 {
             twice.get_or_insert(item);
         }
-        if had == 0 && now > 0 {
+        // An item core did not count here and whose delta is not zero: if the delta is
+        // negative, `unheld` above is set and reported first, so only a positive delta
+        // ever reaches the report as `NotHeld`.
+        if had == 0 {
             foreign.get_or_insert(item);
         }
         missing += delta;
@@ -279,6 +282,7 @@ mod tests {
         assert!(ledger.is_empty());
         let mut open = Ledger::default();
         open.took(i(1));
+        assert!(!open.is_empty());
         assert_eq!(open.moves(), [(i(1), 1)]);
         open.clear();
         assert!(open.is_empty());
