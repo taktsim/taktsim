@@ -1679,4 +1679,38 @@ mod tests {
         fn assert_send<T: Send>() {}
         assert_send::<Engine<u8>>();
     }
+
+    /// Makes an item and scraps it at start, and does it again at every tick.
+    struct Churn;
+
+    impl Component<u8> for Churn {
+        fn start(&mut self, ctx: &mut Context<'_, u8>) -> Result<(), ComponentError> {
+            let item = ctx.create_item();
+            ctx.dispose(item, Disposal::Scrapped)?;
+            ctx.schedule(SimDuration::from_nanos(1), 0)?;
+            Ok(())
+        }
+
+        fn handle(
+            &mut self,
+            _: Delivery<'_, u8>,
+            ctx: &mut Context<'_, u8>,
+        ) -> Result<(), ComponentError> {
+            self.start(ctx)
+        }
+    }
+
+    #[test]
+    fn the_moves_of_a_call_are_kept_only_for_its_check() {
+        // With checks, the list of moves is emptied by each check; without, nothing
+        // reads it, so nothing is written (ADR-0029).
+        for config in [EngineConfig::new(1), EngineConfig::new(1).without_checks()] {
+            let mut engine = Engine::new(config);
+            engine.add_component("churn", Box::new(Churn)).unwrap();
+            let limits = RunLimits::until(SimTime::from_nanos(100));
+            engine.run(limits, &mut crate::NoTrace).unwrap();
+            assert_eq!(engine.item_counts().scrapped.get(), 101);
+            assert_eq!(engine.state.items.moves, Vec::new());
+        }
+    }
 }
