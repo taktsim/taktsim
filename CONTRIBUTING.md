@@ -78,6 +78,7 @@ CI runs these gates; all must be green:
 | coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
 | python | pytest, ruff, pyright strict (warnings fail) on Python 3.13, 3.14, 3.15 |
 | docs | rustdoc without warnings; a code example on every public item; `compile_fail` examples fail with the stated error code |
+| site | the documentation site builds with mdBook, every formula renders, and no link or anchor between its pages is broken (see "Working on the docs") |
 | commits | Conventional Commits, DCO, core changes come with tests |
 | gates | changes to lints, CI, toolchain or `deny.toml` carry the `gate-change` label and a reason in the description |
 | benchmarks | instruction counts of `taktsim-bench` against the base branch; a rise above 10 % or an unlisted removed benchmark fails (ADR-0016) |
@@ -89,6 +90,12 @@ workflows) skips lint, test, msrv, coverage, python, docs, mutants and
 benchmarks; the `changes` job says why, and the skipped checks count as
 passed. Any other file runs them all. The list is in `ci/changes.sh`, its
 tests in `ci/changes-test.sh`.
+
+The site gate is the other way round: it builds only for a pull request
+that changes `docs/`, `website/` or the site workflow. For any other it
+reports at once that nothing was built, which counts as passed. The
+decision is in `ci/site-changes.sh`, its tests in
+`ci/site-changes-test.sh`.
 
 Run the same checks locally before pushing:
 
@@ -147,7 +154,8 @@ lychee --offline --include-fragments --exclude-path website/book/404.html websit
 
 Link between pages with relative paths to the `.md` files, and to a folder
 (`adr/`) rather than its `README.md`. A broken link or anchor fails the
-build. The site is deployed to GitHub Pages on every push to `main`.
+build. The site is deployed to GitHub Pages on every push to `main` that
+changes it.
 
 Write formulas in LaTeX: `$c_s$` inline, `$$...$$` on a line of its own for
 a block. mdbook-katex renders them to HTML when the site is built, so a
