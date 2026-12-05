@@ -1,8 +1,8 @@
 # ADR-0025: KPIs and terminating experiments
 
-- Status: proposed. Under the roles of 2026-12-05 (CLAUDE.md), questions 1 and 2
-  (principle 4), 3 and 4 (principle 3) and 7 (dependencies) need the owner's explicit
-  acceptance; the rest is accepted by review when the M8 pull request merges
+- Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
+  and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
+  the M8 pull request (#70); the rest by review when it merged
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)

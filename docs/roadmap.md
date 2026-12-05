@@ -141,16 +141,18 @@ result and trace export) come with them.
 
 ### Next steps (2026-12-05)
 
-M0 to M7 are done. In this order:
+M0 to M8 are done. In this order:
 
-1. **A "try it" page for M5 to M7** (CLAUDE.md, "Roles"): the first
-   end-to-end runs, a line with routing and dispatching, written for the
-   owner to try as a user. What the owner reports becomes the next issues.
-2. **M8 onward**, in the order below, to the v0.1 release (M13). Parts of
-   M8, M9 and M11 are merged (tracks A and D); the M8 branch is rebased
-   onto `main` first.
+1. **Readable text output** (issue #72), from the owner's try-it session:
+   `taktsim run` printed for people, `--format json` unchanged. The try-it
+   page becomes one living page, "Try it", that later milestones extend.
+2. **M9 onward**, in the order below, to the v0.1 release (M13). Parts of
+   M9 and M11 are merged (tracks A and D). Each milestone adds or updates a
+   section of the try-it page.
 3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
    a timed Source ends, the same way on every PC. A separate change.
+4. **The loop rule's error** (issue #71): its suggested fix names ids that
+   are not in the model.
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -270,6 +272,8 @@ and the documented exit code; `describe` fresh.
 **Depends on:** ADR-0019.
 
 ### M8 — Statistics: KPIs and terminating experiments (`taktsim-stats`)
+
+Status: done (PR #70, 2026-12-05). KPIs, replications and precision: ADR-0025.
 
 - KPIs: throughput (per product), state shares (per resource), WIP
   (time-weighted, per buffer and system), lead time per unit as a
