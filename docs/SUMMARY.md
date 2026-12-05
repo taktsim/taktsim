@@ -5,6 +5,7 @@
 # Try it
 
 - [Try it](try-it.md)
+- [v0.1 acceptance checklist](v0.1-acceptance.md)
 
 # Concepts
 
@@ -60,3 +61,4 @@
   - [0028 A limit on parts alive](adr/0028-a-limit-on-parts-alive.md)
   - [0029 A conservation check at fixed cost](adr/0029-a-conservation-check-at-fixed-cost.md)
   - [0030 Warm-up detected on runs that are not counted](adr/0030-warm-up-detected-on-uncounted-runs.md)
+  - [0031 The v0.1 release](adr/0031-the-v0.1-release.md)

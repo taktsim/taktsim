@@ -325,6 +325,9 @@ milestones keep their names.
 
 ### M13 — v0.1 release
 
+Status: in progress (PR #96): rehearsed, waiting for the owner's answers in
+ADR-0031 (`proposed`). Release: ADR-0031; checklist: `docs/v0.1-acceptance.md`.
+
 - README 30-second example; CI test that times it from the CLI and from
   Rust (< 1 s) on the slowest tier-1 runner.
 - Performance baseline on the reference line model (events/s with checks

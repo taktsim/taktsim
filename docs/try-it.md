@@ -295,7 +295,45 @@ utilization ranges hold the true value about 95 times in 100, as they claim, but
 WIP range only about 94 times and the lead-time range about 93. Longer runs bring
 all four back to 95 (ADR-0027, ADR-0030). When WIP or lead time matter, run longer.
 
-## 9. Tell us
+## 9. The README in 30 seconds, and a line of 1,000 machines (M13)
+
+v0.1 is ready to release; the release itself waits for a decision. Two things to
+try. First, the [README](https://github.com/taktsim/taktsim#readme)'s example,
+exactly as a newcomer meets it: save its model as `line-a.yaml` and run its two
+commands.
+
+```sh
+taktsim validate line-a.yaml
+taktsim run line-a.yaml
+```
+
+**Look for:** Does the README's output match yours, number for number? Does
+`run` answer before you can blink? CI checks both on Windows, Linux and macOS
+on every change: both commands together in under a second, or the change
+fails.
+
+Second, a line far longer than any real one: a source, 499 machines with a
+buffer before each, and a sink, 1,000 components in all, running for 50 hours.
+From the checkout:
+
+```sh
+cargo run --release -p taktsim-bench --example measure -- line 1000 50h big.yaml
+taktsim run big.yaml
+```
+
+It plays out over ten million events and writes a trace of about half a
+gigabyte into `.taktsim/` (delete that folder afterwards). Your machine's time
+is yours to judge; the numbers CI measured on a 2-CPU, 4 GB budget are in
+[ADR-0031](adr/0031-the-v0.1-release.md).
+
+**Look for:** How long did it take on your PC? In the machine table, is the
+busiest machine one of the slowest on paper (44 s), or one that also breaks
+down? (Concept pages 8 and 9.) Then read the
+[acceptance checklist](v0.1-acceptance.md): each promise of v0.1 next to the test
+that proves it. Is any promise missing that you would want before telling
+someone about taktsim?
+
+## 10. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -303,5 +341,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7 or 8?
+- Did anything surprise you in steps 2, 4, 6, 7, 8 or 9?
 - What would you ask next about a line of your own?
