@@ -462,3 +462,89 @@ fn a_clock_that_stops_moving_exits_2_and_is_not_kept() {
     let fixed = dir.taktsim(&["run", "m.yaml", "--format", "json"]);
     assert_eq!(fixed.code, 0, "{}", fixed.stderr);
 }
+
+/// What `validate` says of `model`: its exit code and its first error's type, if any.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn validated(dir: &Dir, model: &str) -> (i32, Option<String>) {
+    dir.write("page.yaml", model);
+    let outcome = dir.taktsim(&["validate", "page.yaml", "--format", "json"]);
+    let first = outcome
+        .lines()
+        .first()
+        .map(|line| line["type"].as_str().unwrap().to_owned());
+    (outcome.code, first)
+}
+
+/// Every model on the try-it page loads and runs, so a model there that stops loading
+/// fails CI: its two whole models, and step 5's `experiment` in place of the first
+/// one's. The mistakes the page asks for, written as changes to a valid model, are
+/// refused as it says.
+#[test]
+fn every_model_on_the_try_it_page_runs() {
+    let text = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
+    let blocks: Vec<String> = yaml_blocks(&text).into_iter().map(|(_, b)| b).collect();
+    let models: Vec<&String> = blocks.iter().filter(|b| b.starts_with("format:")).collect();
+    let experiments: Vec<&String> = blocks
+        .iter()
+        .filter(|b| b.starts_with("experiment:"))
+        .collect();
+    // A new block must be one of these two kinds, or this test must learn it.
+    assert_eq!(
+        (models.len(), experiments.len(), blocks.len()),
+        (2, 1, 3),
+        "{blocks:?}"
+    );
+    let dir = Dir::new();
+    for model in &models {
+        assert_eq!(validated(&dir, model), (0, None), "{model}");
+        let outcome = dir.taktsim(&["run", "page.yaml", "--format", "json"]);
+        assert_eq!(outcome.code, 0, "{model}\n{}", outcome.stderr);
+        assert_eq!(outcome.json()["complete"], true);
+    }
+
+    let line = models[0];
+    let one_line = line.lines().find(|l| l.starts_with("experiment:")).unwrap();
+    let precise = line.replace(&format!("{one_line}\n"), experiments[0]);
+    assert_eq!(validated(&dir, &precise), (0, None), "{precise}");
+    let outcome = dir.taktsim(&[
+        "run",
+        "page.yaml",
+        "--max-runs",
+        "200",
+        "--max-seconds",
+        "600",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(outcome.code, 0, "{precise}\n{}", outcome.stderr);
+    assert_eq!(outcome.json()["stop_reason"], "precision_reached");
+
+    // Step 3: a typo in a key.
+    let typo = line.replace(
+        "cut, type: Machine, cycle_time",
+        "cut, type: Machine, cycle_tme",
+    );
+    assert_ne!(&typo, line);
+    let (code, _) = validated(&dir, &typo);
+    assert_eq!(code, 1);
+    let outcome = dir.taktsim(&["validate", "page.yaml", "--format", "json"]);
+    assert!(
+        outcome
+            .lines()
+            .iter()
+            .any(|l| l["type"] == "model.unknown_field"),
+        "{}",
+        outcome.stderr
+    );
+    // Step 6: rework into the loop where new parts also enter it.
+    let routed = models[1];
+    let looped = routed.replace(
+        "split: {cut: 5%, pack: 95%}",
+        "split: {weld-1: 5%, pack: 95%}",
+    );
+    assert_ne!(&looped, routed);
+    assert_eq!(
+        validated(&dir, &looped),
+        (1, Some("model.not_allowed".to_owned()))
+    );
+}

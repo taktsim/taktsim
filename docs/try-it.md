@@ -1,8 +1,9 @@
-# Try it: your first lines (M5 to M8)
+# Try it
 
-What M5 to M8 built, used the way someone who just found taktsim would. Each step
-says what to run and what to look for. It takes 20 to 30 minutes. Nothing here needs
-the code, only the `taktsim` command.
+taktsim used the way someone who just found it would. This page follows the current
+version: each new feature updates a step here or adds one. Each step says what to run
+and what to look for. It takes 20 to 30 minutes. Nothing here needs the code, only the
+`taktsim` command.
 
 What you can do afterwards: describe a line in a text file, check it, run it, run it
 twenty times and get an error bar, and send parts different ways depending on what
@@ -46,35 +47,36 @@ taktsim validate line.yaml
 taktsim run line.yaml
 ```
 
-`validate` says `valid` and prints two fingerprints of the model. `run` prints what
-happened over the shift, for example:
+`validate` says `valid` and prints two shortened fingerprints of the model. `run`
+prints what happened over the shift, for example:
 
 ```text
-complete (horizon)
-  created(source) = 438 items
-  delivered(sink) = 438 items
-  throughput(sink) = 0.015208333333333334 items/s = 54.75 items/h
-  utilization(cut) = 0.6083333333333333 share
-  utilization(weld) = 0.6866032875752084 share
-  state_shares(weld) [resource=weld, state=down] = 0.08333333333333333 share
-  state_shares(weld) [resource=weld, state=starved] = 0.23006337909145833 share
-  lead_time(sink) [statistic=mean] = 150.0904861165091 s
-  wip() = 2.28262614302191 items
+first-line · 1 run · seed 1 · 8 h · complete
+
+Output     438 items delivered · 54.8 items/h
+Lead time  mean 2 min 30 s · median 1 min 35 s · 90 % within 5 min 14 s
+
+Machine  idle  busy  blocked  starved  down
+cut      35 %  61 %      4 %        –     –
+weld        –  69 %        –     23 %   8 %
+
+One run, so no error bar. For one: --seed 1..20
 ```
 
-Each line also says `no error bound: single_replication`: one run is one sample, and
-taktsim will not pretend it knows more.
+One run is one sample, and taktsim will not pretend it knows more. Every digit is in
+`taktsim run line.yaml --format json`, the form for programs and agents.
 
 **Look for:** Does `weld` being down about 8 % of the time fit "every two hours, ten
 minutes"? Why is `weld` starved a quarter of the time when parts are waiting
-upstream? (Concept pages 6 and 8.) Are the numbers easy to read?
+upstream? (Concept pages 6 and 8.)
 
 ## 3. Make a mistake
 
-Change `cycle_time` of `cut` to `cycle_tme` and run `taktsim validate line.yaml` again:
+In `line.yaml`, change `cycle_time` of `cut` to `cycle_tme` and run
+`taktsim validate line.yaml` again. Among its errors, for example:
 
 ```text
-error[model.unknown_field] components[1].cycle_tme: unknown key `cycle_tme` (did you mean `cycle_time`?)
+error[model.unknown_field] components[1].cycle_tme: unknown key `cycle_tme` (did you mean `cycle_time`?); allowed: id, type, cycle_time, cycle_time_by_variant, mtbf, mttr, setup, capacity
   at: line.yaml:6:30
 ```
 
@@ -90,12 +92,15 @@ taktsim run line.yaml --seed 1..20
 ```
 
 Twenty runs with different random numbers, at the same time on all your cores. Every
-number now has an error bar:
+number now has an error bar, for example:
 
 ```text
-complete (seeds_finished)
-  delivered(sink) = 436.70000000000005 items (± 6.901970328645957 (0.95 level, 20 replications))
-  lead_time(sink) [statistic=mean] = 144.95353824541607 s (± 14.045334359224396 (0.95 level, 20 replications))
+first-line · 20 runs · seeds 1..20 · 8 h · complete
+
+Output     437 ± 7 items delivered · 54.6 ± 0.9 items/h
+Lead time  mean 2 min 25 s ± 14 s · median 1 min 35 s ± 3 s · 90 % within 4 min 20 s ± 1 min
+
+± is the 95 % confidence interval over 20 runs.
 ```
 
 Run the same command again: it answers at once from its store, with the same bytes.
@@ -104,7 +109,8 @@ Run the same command again: it answers at once from its store, with the same byt
 
 ## 5. Run until it is precise enough (M8)
 
-Add a precision target to the experiment, so taktsim decides how many runs it needs:
+Replace the `experiment` line of `line.yaml` with a precision target, so taktsim
+decides how many runs it needs:
 
 ```yaml
 experiment:
@@ -120,9 +126,14 @@ taktsim run line.yaml                                 # error: needs --max-runs 
 taktsim run line.yaml --max-runs 200 --max-seconds 120
 ```
 
+For example:
+
 ```text
-complete (precision_reached)
-  throughput(sink) = ... items/h (± ... (0.95 nominal level, 10 replications); target 2% reached)
+first-line · 10 runs · seeds 1..10 · 8 h · complete
+
+Output     434 ± 8 items delivered · 54.2 ± 1.0 items/h
+
+Target: throughput(sink) to ± 2 %, reached with 10 runs.
 ```
 
 **Look for:** It stopped after 10 runs. Try `1%`: how many does it need then?
@@ -155,13 +166,14 @@ flow:
 
 Two welders share the work (each part goes to the one with the shorter queue),
 premium parts leave `qc` for paint, and 5 % of the basic parts go back to `cut` for
-rework. Run it:
+rework. Run it (`taktsim run routed.yaml`), for example:
 
 ```text
-  throughput(sink) [variant=basic] = ... = 42.875 items/h
-  throughput(sink) [variant=premium] = ... = 10.75 items/h
-  utilization(weld-1) = 0.6136805147154166 share
-  utilization(weld-2) = 0.4739583333333333 share
+By variant  basic 42.9 items/h · premium 10.8 items/h
+
+Machine  idle  busy  blocked  starved
+weld-1      –  61 %      8 %     30 %
+weld-2      –  47 %     10 %     43 %
 ```
 
 **Look for:** `weld-1` works more than `weld-2`. A tie in queue length goes to the
@@ -181,6 +193,6 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 
 Questions worth an answer:
 
-- Were the numbers readable? (`0.6866032875752084 share` against `69 %`)
+- Were the numbers readable? Was anything missing that you looked for?
 - Did anything surprise you in steps 2, 4 or 6?
 - What would you ask next about a line of your own?
