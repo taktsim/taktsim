@@ -1,0 +1,961 @@
+---
+source: crates/taktsim-run/tests/reference_experiments.rs
+expression: masked(&document)
+---
+{
+  "complete": true,
+  "experiment_id": "exp-ac99c521e66b77563c4e52d695ad0647fbc46ed422911478d32c9b2d4203c689",
+  "format": "taktsim-result/1",
+  "metrics": [
+    {
+      "name": "created(source)",
+      "over": {
+        "from": "0s",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 4.200027670444186,
+                "level": 0.95,
+                "mean": 841.3333333333334,
+                "replications": 12,
+                "std_dev": 6.610368348055191
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 841.3333333333334
+        }
+      ]
+    },
+    {
+      "name": "delivered(sink)",
+      "over": {
+        "from": "0s",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 4.233029301857954,
+                "level": 0.95,
+                "mean": 719.25,
+                "replications": 12,
+                "std_dev": 6.662309181985147
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 719.25
+        }
+      ]
+    },
+    {
+      "name": "items_alive",
+      "over": {
+        "at": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.5720466077835106,
+                "level": 0.95,
+                "mean": 122.08333333333334,
+                "replications": 12,
+                "std_dev": 0.900336637378521
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 122.08333333333334
+        }
+      ]
+    },
+    {
+      "name": "held(source)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.003103379065308995,
+                "level": 0.95,
+                "mean": 0.5002274515863172,
+                "replications": 12,
+                "std_dev": 0.004884367522075425
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 0.5002274515863172
+        }
+      ]
+    },
+    {
+      "name": "lead_time(sink)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "s",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 77.55604410022727,
+                "level": 0.95,
+                "mean": 14108.433719502373,
+                "replications": 12,
+                "std_dev": 122.06443846268652
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "mean"
+          },
+          "value": 14108.433719502373
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 179.29410358307982,
+                "level": 0.95,
+                "mean": 8706.164212730084,
+                "replications": 12,
+                "std_dev": 282.18863310326134
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "min"
+          },
+          "value": 8706.164212730084
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 71.96993644188241,
+                "level": 0.95,
+                "mean": 14509.963799993,
+                "replications": 12,
+                "std_dev": 113.27253703941652
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "p50"
+          },
+          "value": 14509.963799993
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 139.0333542361135,
+                "level": 0.95,
+                "mean": 15065.473538117583,
+                "replications": 12,
+                "std_dev": 218.82276886741366
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "p90"
+          },
+          "value": 15065.473538117583
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 158.12307848029968,
+                "level": 0.95,
+                "mean": 15176.925764301834,
+                "replications": 12,
+                "std_dev": 248.86783495230554
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "p95"
+          },
+          "value": 15176.925764301834
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 176.58419600727171,
+                "level": 0.95,
+                "mean": 15327.263317045916,
+                "replications": 12,
+                "std_dev": 277.9235451869757
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "p99"
+          },
+          "value": 15327.263317045916
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 187.89957201029856,
+                "level": 0.95,
+                "mean": 15437.192303219916,
+                "replications": 12,
+                "std_dev": 295.73266675612984
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 121.5
+            }
+          ],
+          "labels": {
+            "statistic": "max"
+          },
+          "value": 15437.192303219916
+        }
+      ]
+    },
+    {
+      "name": "state_shares(source)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.0031033790653089933,
+                "level": 0.95,
+                "mean": 0.49977254841368274,
+                "replications": 12,
+                "std_dev": 0.004884367522075422
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "resource": "source",
+            "state": "waiting"
+          },
+          "value": 0.49977254841368274
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.003103379065308995,
+                "level": 0.95,
+                "mean": 0.5002274515863172,
+                "replications": 12,
+                "std_dev": 0.004884367522075425
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "resource": "source",
+            "state": "blocked"
+          },
+          "value": 0.5002274515863172
+        }
+      ]
+    },
+    {
+      "name": "state_shares(press)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "press",
+            "state": "idle"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "press",
+            "state": "busy"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "press",
+            "state": "blocked"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "press",
+            "state": "starved"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "press",
+            "state": "down"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "press",
+            "state": "setup"
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "state_shares(pack)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "pack",
+            "state": "idle"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.016222547170957235,
+                "level": 0.95,
+                "mean": 0.5012407173195926,
+                "replications": 12,
+                "std_dev": 0.025532453773664508
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "resource": "pack",
+            "state": "busy"
+          },
+          "value": 0.5012407173195926
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "pack",
+            "state": "blocked"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.016222547170957224,
+                "level": 0.95,
+                "mean": 0.4987592826804072,
+                "replications": 12,
+                "std_dev": 0.025532453773664494
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "resource": "pack",
+            "state": "starved"
+          },
+          "value": 0.4987592826804072
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "pack",
+            "state": "down"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "resource": "pack",
+            "state": "setup"
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "throughput(sink)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items/s",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.00005364743318695218,
+                "level": 0.95,
+                "mean": 0.008328510802469135,
+                "replications": 12,
+                "std_dev": 0.00008443498998565634
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 0.008328510802469135
+        }
+      ]
+    },
+    {
+      "name": "utilization(press)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "utilization(pack)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.016222547170957235,
+                "level": 0.95,
+                "mean": 0.5012407173195926,
+                "replications": 12,
+                "std_dev": 0.025532453773664508
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 0.5012407173195926
+        }
+      ]
+    },
+    {
+      "name": "wip()",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.044576042185430716,
+                "level": 0.95,
+                "mean": 121.66204184047416,
+                "replications": 12,
+                "std_dev": 0.0701576469168788
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 121.66204184047416
+        }
+      ]
+    },
+    {
+      "name": "wip(buffer)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.00023287208617622725,
+                "level": 0.95,
+                "mean": 119.99921089803873,
+                "replications": 12,
+                "std_dev": 0.0003665143157121422
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 119.99921089803873
+        }
+      ]
+    },
+    {
+      "name": "wip(press)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 12 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "wip(queue)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.032109180998582315,
+                "level": 0.95,
+                "mean": 0.1615902251158396,
+                "replications": 12,
+                "std_dev": 0.050536217951287044
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 0.1615902251158396
+        }
+      ]
+    },
+    {
+      "name": "wip(pack)",
+      "over": {
+        "from": "288min",
+        "to": "1d"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.016222547170957235,
+                "level": 0.95,
+                "mean": 0.5012407173195926,
+                "replications": 12,
+                "std_dev": 0.025532453773664508
+              },
+              "kind": "sampling"
+            }
+          ],
+          "value": 0.5012407173195926
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "engine": "taktsim-core",
+    "engine_version": "0.0.0",
+    "model_hash": "91167dba1193fc200bb4a19a4df6e280619cae1d00d9a4ba00213779bb3050d7",
+    "package": "taktsim-components",
+    "package_version": "0.0.0",
+    "platform": "<platform>",
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "system_hash": "08e9c311dd21f3237c829d526b38d99a738feb64c75ead283a11c10c97a600f1"
+  },
+  "runs": [
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13446,
+      "records": 21013,
+      "run_id": "taktsim-core-732e867cbdba103eaa0648c058eeb6c6a642edb52cce572c5ff74351e6854562",
+      "seed": 1,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 729980,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-732e867cbdba103eaa0648c058eeb6c6a642edb52cce572c5ff74351e6854562/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "0261a232df678a378cd9f0c7da575df2d0ea672f9e1926b4de2b2bf7508b2f06",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13394,
+      "records": 20932,
+      "run_id": "taktsim-core-73aaa748590254b5c9bf4ad0397a9317690537337d221d9eebea08229d891a2c",
+      "seed": 2,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 727177,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-73aaa748590254b5c9bf4ad0397a9317690537337d221d9eebea08229d891a2c/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "1482ce46999ac5a80ad07db3af4e6750b2c903534bd4decbf0ccf98f96ed765f",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13574,
+      "records": 21212,
+      "run_id": "taktsim-core-3ad0a2df4ae4d4ee613dd1f504def6107cc52abe1be3fca3284873197e8c84d8",
+      "seed": 3,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 736927,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-3ad0a2df4ae4d4ee613dd1f504def6107cc52abe1be3fca3284873197e8c84d8/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "4bcf2a4ba268684f20c61bfe2662b7edec84925d4f88dbce38ed86b011a2f280",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13592,
+      "records": 21240,
+      "run_id": "taktsim-core-56fe809ab2d6810f30d7011ffcf3587db113756d91ec1c5bf8ab13eb470833cf",
+      "seed": 4,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 737902,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-56fe809ab2d6810f30d7011ffcf3587db113756d91ec1c5bf8ab13eb470833cf/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "4b97e83490c2ab801b16efb94cfd4f8f9b5e171c9f3a08b6278b48c46a996134",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13476,
+      "records": 21059,
+      "run_id": "taktsim-core-e625314b7def1611e094db1f5fac8db1084296be2bd46b3e68672cd801b8f063",
+      "seed": 5,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 731580,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-e625314b7def1611e094db1f5fac8db1084296be2bd46b3e68672cd801b8f063/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "5e74f48a9ac82ee2efb374696b7a1511dffef0081ea58f57a26a34eb3da5b3ba",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13536,
+      "records": 21153,
+      "run_id": "taktsim-core-dbbcd3040d39638e1aace1360943f766dacb799eb0c125f7e0afd7a92625573e",
+      "seed": 6,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 734855,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-dbbcd3040d39638e1aace1360943f766dacb799eb0c125f7e0afd7a92625573e/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "9c801d524a0037db8f8d99976fe9bc22610a0686818a26691a4b2bb5f07b6d0b",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13270,
+      "records": 20740,
+      "run_id": "taktsim-core-e54272de14a40584674e7de00b7521f3b1054c5ee4396c5f361870a15acd4dbf",
+      "seed": 7,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 720441,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-e54272de14a40584674e7de00b7521f3b1054c5ee4396c5f361870a15acd4dbf/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "357ee22889b2df3ad47bb052a2f78c9cd7c4db4ba74ab6b704e3b671250e7aa2",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13480,
+      "records": 21065,
+      "run_id": "taktsim-core-0158ca3a48847aaaf1a1fa1dc4b410be89c10eec80be32baf6e0a0ff98278501",
+      "seed": 8,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 731812,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-0158ca3a48847aaaf1a1fa1dc4b410be89c10eec80be32baf6e0a0ff98278501/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "a869c56e4bd3a944b4bbe656f97a901fd7813aa3941d6d130aeb0fd87010610a",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13324,
+      "records": 20824,
+      "run_id": "taktsim-core-00383e3103f0866723a803188bf979127225afa9ac79fa016f3eb47dee577ece",
+      "seed": 9,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 723395,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-00383e3103f0866723a803188bf979127225afa9ac79fa016f3eb47dee577ece/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "3e765644a82fb555bee51f5b8c335f0b5297e5b74c86eca766715013627b0f66",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13558,
+      "records": 21188,
+      "run_id": "taktsim-core-9feca44b6b345e4b4b25293411794ea47733d01c43a7eecb5759439e57331ddb",
+      "seed": 10,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 736070,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-9feca44b6b345e4b4b25293411794ea47733d01c43a7eecb5759439e57331ddb/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "ff03b4cc5e332649c39c37adda57609566774020f1095affce663777b769a0e4",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13432,
+      "records": 20992,
+      "run_id": "taktsim-core-06bee60a095106b6bd2021d42213ebb1a0151bf627ecd4cf41eb5fc889ec109c",
+      "seed": 11,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 729245,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-06bee60a095106b6bd2021d42213ebb1a0151bf627ecd4cf41eb5fc889ec109c/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "1533ee6c70d85c764caf001fc511890490922d488b3f18ffde8a97eab5d8fb34",
+        "trace_format": 3
+      }
+    },
+    {
+      "complete": true,
+      "end_time": "1d",
+      "events": 13228,
+      "records": 20673,
+      "run_id": "taktsim-core-c9b1d446b03f0198563b389eff5973e360fcf97acd74bbf987553a38a6fe6ee2",
+      "seed": 12,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 718133,
+        "message_format": "taktsim-components/2",
+        "path": "runs/taktsim-core-c9b1d446b03f0198563b389eff5973e360fcf97acd74bbf987553a38a6fe6ee2/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "641fa391e975497f7c4050ebab58a7bb8367c4ef0cfa98b122673789cf526063",
+        "trace_format": 3
+      }
+    }
+  ],
+  "stop_reason": "seeds_finished",
+  "unreported": [],
+  "warm_up": {
+    "length": "288min",
+    "mser5": {
+      "at_search_limit": false,
+      "batches": 200,
+      "deleted_batches": 40,
+      "interval": "86.4s",
+      "observations": 1000,
+      "replications": 10,
+      "series": "wip()"
+    },
+    "rule": "mser5"
+  }
+}

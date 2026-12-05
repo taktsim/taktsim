@@ -68,7 +68,15 @@ fn masked(text: &str) -> String {
 #[test]
 fn the_directory_holds_a_list_and_a_sequential_case() {
     let stems: Vec<String> = cases().into_iter().map(|(stem, _)| stem).collect();
-    assert_eq!(stems, ["chain_list", "mm1_sequential"]);
+    assert_eq!(
+        stems,
+        [
+            "chain_list",
+            "fill_steady_state_list",
+            "fill_steady_state_sequential",
+            "mm1_sequential"
+        ]
+    );
 }
 
 #[test]
@@ -148,6 +156,21 @@ fn the_cases_state_how_they_stopped() {
                 assert!((10..100).contains(&result.runs.len()));
                 assert!(stopping.iter().all(|s| s.as_deref() == Some("sequential")));
                 assert!(result.unreported.is_empty(), "{:?}", result.unreported);
+            }
+            // ADR-0026 §8: the warm-up of the first ten runs, in both kinds.
+            "fill_steady_state_list" => {
+                assert_eq!(result.stop_reason, "seeds_finished");
+                assert_eq!(result.runs.len(), 12);
+                assert!(stopping.iter().all(Option::is_none));
+                let mser5 = result.warm_up.and_then(|w| w.mser5).unwrap();
+                assert_eq!(mser5.replications, 10);
+            }
+            "fill_steady_state_sequential" => {
+                assert_eq!(result.stop_reason, "precision_reached");
+                assert!((10..40).contains(&result.runs.len()));
+                assert!(stopping.iter().all(|s| s.as_deref() == Some("sequential")));
+                let mser5 = result.warm_up.and_then(|w| w.mser5).unwrap();
+                assert_eq!(mser5.replications, 10);
             }
             other => unreachable!("a new case needs its expectations here: {other}"),
         }

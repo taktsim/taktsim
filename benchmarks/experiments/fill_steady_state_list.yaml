@@ -1,0 +1,16 @@
+# Reference experiment (ADR-0026 §8): the line of benchmarks/models/fill_steady_state.yaml
+# over a fixed list of twelve seeds. MSER-5 reads the mean WIP of the first ten, and
+# every run's KPIs leave out the warm-up found there.
+# run: --seed 1..12
+format: "1.0"
+model: {name: fill-steady-state}
+experiment: {type: steady_state, horizon: 24h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: buffer, type: Buffer, capacity: 120 parts}
+  - {id: press, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: pack, type: Machine, cycle_time: {dist: exponential, mean: 1min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buffer, press, queue, pack, sink]
