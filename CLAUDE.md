@@ -36,6 +36,10 @@ build and decides what the product is.
   - **thorough** for a one-way door (a format, a hash, a public interface,
     an error name, a determinism rule).
 
+  GitHub does not see the review, so its order is the author's duty:
+  switch on auto-merge only after the review has passed, never when
+  opening the PR.
+
   Only `CHANGES NEEDED` blocks. A note on a `PASS` is the author's to fix
   when it is cheap or to leave; fixing notes needs no new review. A new
   review is needed only after a substantial change: new behaviour, a
