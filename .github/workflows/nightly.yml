@@ -48,7 +48,11 @@ jobs:
           tool: cargo-nextest@0.9.149
       # Release: the test is minutes there and hours in the debug build.
       # --no-capture puts the counts per KPI and case in the log.
-      - run: >-
+      # The step's own limit, under the job's: a step that times out fails,
+      # so `report` opens the issue; a job that times out is cancelled, and
+      # `failure()` would be false.
+      - timeout-minutes: 50
+        run: >-
           cargo nextest run --release -p taktsim-run --locked
           --run-ignored ignored-only --no-capture
           -E 'test(=a2_every_kpi_on_long_runs)'
