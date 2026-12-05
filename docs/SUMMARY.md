@@ -57,3 +57,4 @@
   - [0025 KPIs and terminating experiments](adr/0025-kpis-and-terminating-experiments.md)
   - [0026 Steady-state experiments and warm-up](adr/0026-steady-state-experiments-and-warm-up.md)
   - [0027 Analytical reference suite](adr/0027-analytical-reference-suite.md)
+  - [0028 A limit on parts alive](adr/0028-a-limit-on-parts-alive.md)
