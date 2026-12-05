@@ -12,6 +12,13 @@
 #   publishing to crates.io and PyPI needs).
 #
 # A line whose first word starts with `#` is a comment and is not read.
+#
+# It matches text, line by line: defence in depth, not proof. It misses a command
+# split across lines with `\`, built from variables (`$cmd publish`) or aliases,
+# run from a file it does not read (Python, a Makefile, a script outside ci/, a
+# reusable workflow or action from elsewhere), or calling crates.io's or GitHub's
+# HTTP API by another spelling. The first line of defence is that no job is given
+# a token (ADR-0031 §4).
 # Usage: ci/release-guard.sh [root]   (default: the repository)
 set -euo pipefail
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}

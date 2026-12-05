@@ -19,5 +19,13 @@ log=$(cargo nextest run --release --locked -p taktsim-cli --test readme \
 echo "$log" >&2
 echo "### A8: the README example in under 1 s (release build, median of 10 runs)"
 echo
+# The processor is per job: GitHub gives each job a machine of its own.
+case "$(uname -s)" in
+  Linux) cpu=$(awk -F': ' '/^model name/ { print $2; exit }' /proc/cpuinfo) ;;
+  Darwin) cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true) ;;
+  *) cpu=${PROCESSOR_IDENTIFIER:-} ;;
+esac
+echo "Runner: $(uname -sm), processor: ${cpu:-not reported}"
+echo
 grep '^| ' <<<"$log" || echo "No table: the test did not get as far as timing; see the log."
 exit "$status"

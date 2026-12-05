@@ -109,7 +109,9 @@ case "$(value swap_peak)" in 0 | unknown) ;; *) err "the scope swapped: memory.s
 
 echo "### Minimum machine: $components components, $horizon, 2 CPUs, 4 GiB, no swap"
 echo
-echo "Runner: $(uname -sm), $(nproc) CPUs, $(awk '/MemTotal/ {printf "%.1f GiB", $2 / 1048576}' /proc/meminfo); commit $(git rev-parse --short HEAD)"
+# The processor is per job: GitHub gives each job a machine of its own.
+cpu=$(awk -F': ' '/^model name/ { print $2; exit }' /proc/cpuinfo)
+echo "Runner: $(uname -sm), $(nproc) CPUs (${cpu:-model not reported}), $(awk '/MemTotal/ {printf "%.1f GiB", $2 / 1048576}' /proc/meminfo); commit $(git rev-parse --short HEAD)"
 echo
 echo "| run | complete | events | wall time (s) | peak RSS (MiB) |"
 echo "| --- | --- | --- | --- | --- |"
