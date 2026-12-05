@@ -455,12 +455,18 @@ which number is off, change the model, compare again.
 doors: the mapping, the start date in the model, the comparison's result
 document, and the rule behind "agrees" and "differs".
 
-**Checkpoint after M15 (owner).** M14 and M15 are needed whoever the first
-users are. M16 to M18 are a bet on what a real line needs first. Before
-M16 starts, the owner confirms what comes next, from what the first real
-exports showed: the order below, M17 before M16 (M18 needs both), or a
-part of "Moved out of v0.2" ahead of them. With no real export by then,
-the order below stands.
+**Reality check after M15.** Up to here `compare` has only seen data that
+taktsim made itself, and M16 to M18 are a bet on what a real line needs
+first. Nobody outside the project uses taktsim yet, so the first real line
+comes from public data. An agent looks for measured data of a real factory
+that is public and whose licence allows the use, builds a model of that
+line and runs `compare`. Its report says how far the model was from the
+data and what the model could not say (shifts, scrap, orders, assembly).
+The model, and the data if its licence allows, go into `benchmarks/`. The
+report recommends what comes next: the order below, M17 before M16 (M18
+needs both), or a part of "Moved out of v0.2" ahead of them. The last is a
+change of scope, so the owner decides it; M16 goes on meanwhile. If no
+public data fits, the report says why, and the order below stands.
 
 ### M16 — Shift calendars
 
@@ -567,7 +573,7 @@ above.
 
 Spec §11 lists these with their acceptance criteria. None is needed to
 check a model against measured data. The owner places each in a tier when
-a user's line or data needs it.
+a line being modelled, or its data, needs it.
 
 - **Line vocabulary.** Assembly, Split, BatchProcess, Conveyor and Store;
   materials, BOMs and lineage, and with them scrap and rework rates per
