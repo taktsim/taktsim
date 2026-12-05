@@ -155,8 +155,8 @@ impl TraceSink<FlowMessage> for MostTimers {
 /// A batch of 65,535 parts into a machine of 65,535 units with a constant cycle:
 /// 65,535 cycles of one machine end at one instant, the most the model's limits
 /// allow. The run reaches its horizon, with the events of a single call to the
-/// engine. Checks are off: they cost O(k log k) per event for a component holding
-/// k parts, which is 65,535 here.
+/// engine. Checks are off: the Source's invariant on its batch reads all 65,535
+/// parts after each of its events (ADR-0029 §6).
 #[test]
 fn the_most_timers_a_model_allows_at_one_instant_run_untouched() {
     let model = load(&document(

@@ -1,6 +1,6 @@
 # ADR-0028: A limit on parts alive
 
-- Status: accepted (2026-12-05, PR #85), by review
+- Status: accepted (2026-12-05, PR #85), by review; §6 resolved by ADR-0029
 - Date: 2026-12-05
 - Resolves: ADR-0022 question 20 (b) and disagreement 13; amends ADR-0022 (§7's
   consequences, question 20, the one-way doors) and ADR-0024 §3 and §9
@@ -221,6 +221,12 @@ report each item it takes in and lets go and comparing those with core's moves; 
 reading back core's own counts would check nothing. That is core's and ADR-0018's, a change
 of its own; it is recommended before v0.1 ships.
 
+*Amended by ADR-0029 (2026-12-05):* that change is made. A component's ledger, written by its
+own data structures, is compared with core's records of what it moved, at O(m log m) for m
+moves of the event, with the same reports as the full comparison. The checked runaway behind
+one Buffer reaches the limit at the same event as unchecked and in about the same time (0.68 s
+against 0.67 s on the developer's machine), so the limit ends it promptly in the CLI too.
+
 ## 7. Tests
 
 `crates/taktsim-components/tests/items_alive.rs`, with fixed seeds:
@@ -261,7 +267,9 @@ of its own; it is recommended before v0.1 ships.
 (validate exit 0, run exit 2, the JSON line's fields with the path at a Source and the
 example `batch: 1 parts`, nothing kept, the text once, and the example written at the path
 runs). A checked run cannot reach the limit behind a Buffer in a test's time (§6), so the
-Buffer's case is tested through the Rust API.
+Buffer's case is tested through the Rust API. *Amended by ADR-0029 (2026-12-05):* it can
+now; `a_checked_line_that_grows_without_limit_ends_the_same_way` (`items_alive.rs`) runs the
+Buffer's case checked, as the CLI does, and ends with the same failure as unchecked.
 `describe_is_fresh` with the regenerated `schemas/cli/describe.json`. No golden trace changes:
 no reference model comes near the limit.
 
@@ -269,14 +277,15 @@ no reference model comes near the limit.
 
 - Every run of a model that loads ends the same way on every PC: at its horizon, idle,
   at an event limit, cancelled, or with a typed failure. No run is ended by memory, though
-  a checked runaway behind one Buffer takes hours to reach the limit (§6).
+  a checked runaway behind one Buffer takes hours to reach the limit (§6). *Amended by
+  ADR-0029 (2026-12-05):* it reaches the limit in about the time of an unchecked run.
 - A model with more than a million items alive at once, which loads, fails at run time,
   even where the PC had the memory to finish it.
 - `RunFailure::TooManyItems`, `MAX_ITEMS_ALIVE`, `ComponentType::HOLD_FEWER` and
   `Roles::hold_fewer` are public in `taktsim-components`; the run layer owns the engine's
   cancel flag.
 - Follow-up, recommended before v0.1: an incremental conservation check in core (§6), its own
-  ADR amending ADR-0018. M13 measures bytes per item on the CI proxy.
+  ADR amending ADR-0018 (*done: ADR-0029*). M13 measures bytes per item on the CI proxy.
 
 ## One-way doors
 
