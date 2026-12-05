@@ -10,6 +10,7 @@ use taktsim_units::{Count, SimDuration, SimTime};
 use crate::error::{
     ComponentError, ConservationProblem, EngineError, RecentEvent, RunError, Violation,
 };
+use crate::ledger::{self, Ledger};
 use crate::queue::{CancelError, EventQueue, Next, Pending, Scheduled};
 use crate::random::{Stream, StreamKey};
 use crate::trace::{TraceRecord, TraceSink};
@@ -226,8 +227,10 @@ pub struct Delivery<'a, M> {
 /// The engine calls [`start`](Self::start) once at time zero, then
 /// [`handle`](Self::handle) for every event addressed to the component.
 /// After each call, if checks are on, it calls
-/// [`check_invariants`](Self::check_invariants) and compares
-/// [`held_items`](Self::held_items) with its own records (conservation).
+/// [`check_invariants`](Self::check_invariants) and compares what the
+/// component reports holding with its own records (conservation): its
+/// [`ledger`](Self::ledger) if it keeps one, else
+/// [`held_items`](Self::held_items) (ADR-0029).
 ///
 /// ```
 /// use taktsim_core::{Component, ComponentError, Context, Delivery, Disposal, ItemId};
@@ -273,7 +276,61 @@ pub trait Component<M: Message>: Send {
 
     /// Calls `visit` once for every item the component holds, from its own
     /// data structures. The default holds none.
+    ///
+    /// The engine compares it with its records after every call of a
+    /// component without a [`ledger`](Self::ledger), at O(k log k) for k
+    /// items held, and of every component under
+    /// [`Engine::check_in_full`].
     fn held_items(&self, _visit: &mut dyn FnMut(ItemId)) {}
+
+    /// The component's [`Ledger`], if it keeps one: then the engine checks
+    /// conservation after each call from what the ledger says its data
+    /// structures took in and let go of, at a cost per item moved, instead of
+    /// reading [`held_items`](Self::held_items) in full (ADR-0029). It does
+    /// nothing else, and gives the same answer every time. The default keeps
+    /// none.
+    ///
+    /// ```
+    /// use taktsim_core::*;
+    ///
+    /// #[derive(Debug)]
+    /// struct Arrive;
+    /// impl Message for Arrive {}
+    ///
+    /// /// Keeps every item it receives; its list writes in its ledger.
+    /// #[derive(Default)]
+    /// struct Keeper {
+    ///     items: Vec<ItemId>,
+    ///     ledger: Ledger,
+    /// }
+    ///
+    /// impl Component<Arrive> for Keeper {
+    ///     fn start(&mut self, ctx: &mut Context<'_, Arrive>) -> Result<(), ComponentError> {
+    ///         let item = ctx.create_item();
+    ///         self.items.push(item);
+    ///         self.ledger.took(item);
+    ///         Ok(())
+    ///     }
+    ///     fn handle(&mut self, _: Delivery<'_, Arrive>, _: &mut Context<'_, Arrive>) -> Result<(), ComponentError> {
+    ///         Ok(())
+    ///     }
+    ///     fn held_items(&self, visit: &mut dyn FnMut(ItemId)) {
+    ///         self.items.iter().copied().for_each(visit);
+    ///     }
+    ///     fn ledger(&mut self) -> Option<&mut Ledger> {
+    ///         Some(&mut self.ledger)
+    ///     }
+    /// }
+    ///
+    /// let mut engine = Engine::new(EngineConfig::new(1));
+    /// engine.add_component("keeper", Box::new(Keeper::default()))?;
+    /// engine.run(RunLimits::until("1s".parse()?), &mut NoTrace)?;
+    /// assert_eq!(engine.item_counts().held.get(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    fn ledger(&mut self) -> Option<&mut Ledger> {
+        None
+    }
 
     /// Checks the component's invariants. The default has none.
     ///
@@ -341,6 +398,9 @@ struct Items {
     live: BTreeMap<ItemId, Location>,
     held_by: Vec<u64>,
     counts: Counters,
+    /// With checks on, the items the component being called moved during
+    /// the call, +1 in and -1 out, for its ledger to be compared with.
+    moves: Vec<(ItemId, i64)>,
 }
 
 /// The state components can act on, separate from the components
@@ -610,6 +670,7 @@ impl<M: Message> Context<'_, M> {
         items.counts.held += 1;
         items.held_by[self.me.0] += 1;
         items.live.insert(item, Location::Held(self.me));
+        self.moved(item, 1);
         self.trace.record(&TraceRecord::ItemCreated {
             time: self.state.now,
             item,
@@ -672,6 +733,7 @@ impl<M: Message> Context<'_, M> {
         items.held_by[self.me.0] -= 1;
         items.counts.held -= 1;
         items.counts.in_transit += 1;
+        self.moved(item, -1);
         Ok(())
     }
 
@@ -714,6 +776,7 @@ impl<M: Message> Context<'_, M> {
         items.held_by[self.me.0] += 1;
         items.counts.held += 1;
         items.counts.in_transit -= 1;
+        self.moved(item, 1);
         Ok(())
     }
 
@@ -754,6 +817,7 @@ impl<M: Message> Context<'_, M> {
             Disposal::Scrapped => items.counts.scrapped += 1,
             Disposal::Consumed => items.counts.consumed += 1,
         }
+        self.moved(item, -1);
         self.trace.record(&TraceRecord::ItemDisposed {
             time: self.state.now,
             item,
@@ -891,6 +955,15 @@ impl<M: Message> Context<'_, M> {
             .streams
             .insert(key, (self.me, purpose.to_owned()));
         Ok(Stream::new(self.state.config.seed, key))
+    }
+
+    /// Notes that this component took in (+1) or let go of (-1) `item`, for
+    /// the check after the call; only with checks on, since nothing else
+    /// reads it.
+    fn moved(&mut self, item: ItemId, delta: i64) {
+        if self.state.config.checks {
+            self.state.items.moves.push((item, delta));
+        }
     }
 
     /// Fails unless this component holds `item`.
@@ -1126,8 +1199,12 @@ pub struct Engine<M: Message> {
     started: bool,
     /// Set by the first `RunError` from processing; every later run fails.
     failed: bool,
+    /// Whether every component's `held_items` is also compared in full.
+    in_full: bool,
     /// Reused by the conservation check, so it does not allocate per event.
     reported: Vec<ItemId>,
+    /// Reused by the ledger comparison, likewise.
+    scratch: Vec<(ItemId, i64)>,
 }
 
 impl<M: Message> Engine<M> {
@@ -1159,7 +1236,9 @@ impl<M: Message> Engine<M> {
             },
             started: false,
             failed: false,
+            in_full: false,
             reported: Vec::new(),
+            scratch: Vec::new(),
         }
     }
 
@@ -1199,6 +1278,13 @@ impl<M: Message> Engine<M> {
                 name: name.to_owned(),
             });
         }
+        let mut component = component;
+        if !self.state.config.checks
+            && let Some(ledger) = component.ledger()
+        {
+            // Nobody reads it in a run without checks: keep it from growing.
+            ledger.close();
+        }
         let id = ComponentId(self.components.len());
         self.components.push(component);
         self.state.names.push(name.to_owned());
@@ -1220,6 +1306,26 @@ impl<M: Message> Engine<M> {
     #[must_use]
     pub fn config(&self) -> EngineConfig {
         self.state.config
+    }
+
+    /// Also compares every component's [`held_items`](Component::held_items)
+    /// with the engine's records after each call, in full, as before ADR-0029,
+    /// at O(k log k) for k items held; a component with a
+    /// [`Ledger`](crate::Ledger) is checked through both. For a package's tests:
+    /// a run that passes shows that each component's ledger and its own list of
+    /// what it holds agree at every event. Does nothing in a run without checks.
+    ///
+    /// ```
+    /// # use taktsim_core::*;
+    /// # #[derive(Debug)] struct M;
+    /// # impl Message for M {}
+    /// let mut engine: Engine<M> = Engine::new(EngineConfig::new(1));
+    /// engine.check_in_full();
+    /// engine.run(RunLimits::until("1s".parse()?), &mut NoTrace)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn check_in_full(&mut self) {
+        self.in_full = true;
     }
 
     /// The model id of component `id`.
@@ -1421,13 +1527,15 @@ impl<M: Message> Engine<M> {
 
     /// After `id` started or handled an event: its invariants and
     /// conservation (spec §4, §7 Layer 3). Only `id` can have changed, so
-    /// checking it is checking every component (ADR-0018). Costs
-    /// O(k log k) for a component holding k items.
+    /// checking it is checking every component (ADR-0018). Through its
+    /// ledger, O(m log m) for m items it moved (ADR-0029); otherwise, or also
+    /// under [`check_in_full`](Self::check_in_full), O(k log k) for k items
+    /// it holds.
     fn check(&mut self, id: ComponentId) -> Result<(), RunError> {
         if !self.state.config.checks {
             return Ok(());
         }
-        let component = &self.components[id.0];
+        let component = &mut self.components[id.0];
         if let Err(violation) = component.check_invariants() {
             return Err(RunError::Invariant {
                 component: self.state.names[id.0].clone(),
@@ -1436,36 +1544,25 @@ impl<M: Message> Engine<M> {
                 recent: self.recent(),
             });
         }
-        let reported = &mut self.reported;
-        reported.clear();
-        component.held_items(&mut |item| reported.push(item));
-        reported.sort_unstable();
-        let items = &self.state.items;
-        let duplicate = reported
-            .windows(2)
-            .find(|pair| pair.first() == pair.last())
-            .and_then(<[ItemId]>::first);
-        let problem = if let Some(&item) = duplicate {
-            Some(ConservationProblem::ReportedTwice { item })
-        } else if let Some(&item) = reported
-            .iter()
-            .find(|item| items.live.get(item) != Some(&Location::Held(id)))
-        {
-            Some(ConservationProblem::NotHeld { item })
-        } else if reported.len() as u64 != items.held_by[id.0] {
-            Some(ConservationProblem::CountMismatch {
-                reported: Count::new(reported.len() as u64),
-                recorded: Count::new(items.held_by[id.0]),
-            })
-        } else {
-            let c = items.counts;
-            let accounted = c.held + c.in_transit + c.delivered + c.scrapped + c.consumed;
-            (c.created != accounted).then(|| ConservationProblem::Unbalanced {
-                created: Count::new(c.created),
-                accounted: Count::new(accounted),
-            })
+        let items = &mut self.state.items;
+        let from_ledger = component.ledger().map(|ledger| {
+            let problem = ledger::compare(
+                ledger.moves(),
+                &items.moves,
+                |item| items.live.get(&item) == Some(&Location::Held(id)),
+                items.held_by[id.0],
+                &mut self.scratch,
+            );
+            ledger.clear();
+            problem
+        });
+        items.moves.clear();
+        let problem = match from_ledger {
+            Some(Some(problem)) => Some(problem),
+            Some(None) if !self.in_full => None,
+            Some(None) | None => held_problem(id, &**component, items, &mut self.reported),
         };
-        match problem {
+        match problem.or_else(|| unbalanced(items.counts)) {
             Some(problem) => Err(RunError::Conservation {
                 component: self.state.names[id.0].clone(),
                 time: self.state.now,
@@ -1501,6 +1598,48 @@ impl<M: Message> Engine<M> {
             })
             .collect()
     }
+}
+
+/// What `component`'s full list of the items it holds shows against the
+/// engine's records (ADR-0018): an item reported twice, the smallest first;
+/// else an item it does not hold; else a count that differs. O(k log k) for k
+/// items reported; `reported` is reused, so it does not allocate per call.
+fn held_problem<M: Message>(
+    id: ComponentId,
+    component: &dyn Component<M>,
+    items: &Items,
+    reported: &mut Vec<ItemId>,
+) -> Option<ConservationProblem> {
+    reported.clear();
+    component.held_items(&mut |item| reported.push(item));
+    reported.sort_unstable();
+    let duplicate = reported
+        .windows(2)
+        .find(|pair| pair.first() == pair.last())
+        .and_then(<[ItemId]>::first);
+    if let Some(&item) = duplicate {
+        Some(ConservationProblem::ReportedTwice { item })
+    } else if let Some(&item) = reported
+        .iter()
+        .find(|item| items.live.get(item) != Some(&Location::Held(id)))
+    {
+        Some(ConservationProblem::NotHeld { item })
+    } else {
+        (reported.len() as u64 != items.held_by[id.0]).then(|| ConservationProblem::CountMismatch {
+            reported: Count::new(reported.len() as u64),
+            recorded: Count::new(items.held_by[id.0]),
+        })
+    }
+}
+
+/// The engine's own identity: created = held + in transit + delivered +
+/// scrapped + consumed. Only an engine bug breaks it.
+fn unbalanced(c: Counters) -> Option<ConservationProblem> {
+    let accounted = c.held + c.in_transit + c.delivered + c.scrapped + c.consumed;
+    (c.created != accounted).then(|| ConservationProblem::Unbalanced {
+        created: Count::new(c.created),
+        accounted: Count::new(accounted),
+    })
 }
 
 #[cfg(test)]
