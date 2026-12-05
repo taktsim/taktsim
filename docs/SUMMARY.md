@@ -58,3 +58,4 @@
   - [0026 Steady-state experiments and warm-up](adr/0026-steady-state-experiments-and-warm-up.md)
   - [0027 Analytical reference suite](adr/0027-analytical-reference-suite.md)
   - [0028 A limit on parts alive](adr/0028-a-limit-on-parts-alive.md)
+  - [0029 A conservation check at fixed cost](adr/0029-a-conservation-check-at-fixed-cost.md)

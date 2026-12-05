@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0028 accepted, the latest on 2026-12-05. Each ADR's
+Status: ADR-0001 to ADR-0029 accepted, the latest on 2026-12-05. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -144,19 +144,10 @@ with them. M11, with result and trace export, left v0.1 (owner,
 
 M0 to M10 are done. In this order:
 
-1. **A conservation check that costs a fixed amount per item moved**
-   (ADR-0028 §6): today a checked run that grows behind one uncapped Buffer
-   slows down with the square of its size, so the limit on parts alive
-   (ADR-0028, done in PR #85) ends it in seconds unchecked but hours checked.
-   It still compares each component's own report against core's records
-   (ADR-0018). Touches core; its own ADR.
-2. **The long-run A2 check** (ADR-0027 question 1, option d): every KPI's
-   coverage on 800-minute steady-state runs, as a nightly job. A gate change
-   (tightening), so the owner approves its pull request.
-3. **Warm-up detected on runs that are not counted** (ADR-0027 §6): lifts
+1. **Warm-up detected on runs that are not counted** (ADR-0027 §6): lifts
    short-run WIP and lead-time coverage by about a point; changes ADR-0026's
    pilot rule and the steady-state golden results, so its own ADR.
-4. **The v0.1 release (M13).** It adds to the try-it page as well. M11, the
+2. **The v0.1 release (M13).** It adds to the try-it page as well. M11, the
    CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
 
 Waiting for the owner (do not do without a go-ahead): making
