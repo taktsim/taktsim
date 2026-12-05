@@ -92,6 +92,10 @@ same bits on every target. An interval cut by the run's end is not an observatio
 | Known before a precision target's stop rule reads a value | yes | no: moves with every run | yes, after a pilot |
 | Same document whatever the stop point past ten | — | no | yes |
 
+*Amended by ADR-0030 (owner, 2026-12-05):* an experiment's MSER-5 reads the mean WIP of its pilot, ten
+runs with seeds from its first seed + 2^52 that it does not count; the pilot runs first,
+for a list and a precision target alike; one run keeps its own detection (ADR-0030 §1–3).
+
 **P3**, with n₀ = 10 (ADR-0014 §3) as the pilot: the first min(n, 10) counted runs in
 seed order, their series summed in that order and divided by their count. A list runs
 as before, then every counted run's KPIs move to the warm-up found (a second fold of its
@@ -133,6 +137,10 @@ warm-up of the whole run: no KPI row has a value, a declared observable is `unre
 as `undefined`, and the result says why (§5). Nothing is guessed.
 
 ## 5. What the result document reports
+
+*Amended by ADR-0030 (owner, 2026-12-05):* `warm_up.mser5` gains `pilot_seeds`, and
+`replications` is how many runs the series is the mean of; an experiment's text line
+reads "in the mean WIP of 10 extra runs, not counted" (ADR-0030 §4).
 
 A new optional key, present exactly for a steady-state result; nothing else changes in
 `--format json` but the KPIs' `over.from`:
@@ -242,7 +250,7 @@ Before v0.1 ships each costs regenerated files; the cost below is after that.
 | Model syntax: `type: steady_state`, `warm_up: <duration>` or `{detect: mser5}`; `0s` allowed | every steady-state model | semver major for a renamed key; new optional keys are free | `steady_state.rs` (model), corpus |
 | Load rules of §2 and the error `model.warm_up_required` (replacing `model.steady_state_unsupported`) | scripts reading error types | a deprecation; relaxing a rule later is free | malformed corpus, `errors_say_what_to_write` |
 | Series: system WIP over 1,000 equal intervals of the horizon; MSER-5 as in ADR-0014 | every detected warm-up, so every steady-state number | every steady-state golden result | `a_run_leaves_out_its_own_warm_up`, golden results |
-| Pilot: the first min(n, 10) runs in seed order; a precision target runs it first | which runs decide the warm-up | every steady-state experiment's numbers | `a_list_reads_the_mean_of_its_first_ten_runs`, `a_precision_target_runs_a_pilot_first` |
+| Pilot (since ADR-0030: ten uncounted runs, ADR-0030 §1): the first min(n, 10) runs in seed order; a precision target runs it first | which runs decide the warm-up | every steady-state experiment's numbers | `a_list_reads_the_mean_of_its_first_ten_runs`, `a_precision_target_runs_a_pilot_first` |
 | KPIs over `[w, end]`, M7's counters over `[0, end]`; a steady-state run's stored result over its own warm-up | every reader of a steady-state document | a format and store change | `windows_start_at` in `steady_state.rs` |
 | `warm_up` key and its fields; `length` = the whole run when too short | every reader, `compare` in v0.2 | a deprecation | CLI JSON snapshot, `a_run_too_short_for_mser5_reports_no_kpi` |
 | Public API: `WarmUp`, `WARM_UP_OBSERVATIONS`, `LevelSeries`, `sample_wip`, `wip_series`, `WarmUpReport`, `Mser5Report`, `detect_warm_up`, `metrics_of_trace` bound | every client of the crates | every client | doc tests |

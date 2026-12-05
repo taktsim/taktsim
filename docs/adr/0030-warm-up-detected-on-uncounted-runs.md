@@ -1,7 +1,7 @@
 # ADR-0030: Warm-up detected on runs that are not counted
 
-- Status: proposed (needs the owner's explicit acceptance for questions 1 and 2; the rest
-  by review)
+- Status: accepted (2026-12-05, PR #88). Questions 1 and 2 by the owner, explicitly,
+  with the recommendations, on merging the pull request; the rest by review
 - Date: 2026-12-05
 - Blocks: nothing; the engineering follow-up of ADR-0027 question 1 (a)
 - Spec: §2 principles 1, 3 and 4, §6 Output analysis, §11 (A2, A3); ADR-0007 (A3 as
@@ -290,6 +290,8 @@ edge. The A2 claim does not change (question 2).
   `.taktsim/experiments` of a development store.
 
 ## Amendments, written with the acceptance
+
+Written where they stand, in the records of #88.
 
 - **ADR-0026 §3**, P3 and "A run on its own": *Amended by ADR-0030:* an experiment's
   MSER-5 reads the mean WIP of its pilot, ten runs with seeds from its first seed +

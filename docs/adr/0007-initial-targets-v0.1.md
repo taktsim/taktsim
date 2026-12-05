@@ -58,7 +58,9 @@ aggregation threshold) get their own ADRs in the tiers that need them.
   least 95 % of 100 seeded runs. Validated with a prototype in M9 before
   this number is accepted. *Amended by ADR-0026 (owner, 2026-12-05):* a
   "run" is one experiment's detection over the mean WIP of its first ten
-  replications; measured 100 of 100. A single run's detection is less
+  replications; measured 100 of 100. *Amended by ADR-0030 (owner, 2026-12-05):* a "run" is one
+  experiment's detection over the mean WIP of ten replications, its pilot,
+  which it does not count; still 100 of 100. A single run's detection is less
   sure (85 of 100 on the same model), and the docs say so.
 - **Invariant-violation panics vs 100 % branch coverage.** Each panic path
   is reached by a test that injects the violation through a test-only

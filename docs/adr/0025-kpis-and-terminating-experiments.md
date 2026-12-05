@@ -221,6 +221,9 @@ entry, and the interval is still read.
 
 ## 4. Seeds and budget: what the flags ask for
 
+*Amended by ADR-0030 (owner, 2026-12-05):* a steady-state experiment with MSER-5
+runs ten more runs, its pilot, outside `--max-runs` and inside `--max-seconds`.
+
 | Asked | Mode | Budget |
 | --- | --- | --- |
 | one seed, no `experiment.precision` | one run, M7's document | none |
