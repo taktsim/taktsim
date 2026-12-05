@@ -284,8 +284,9 @@ fn facts(
     lines
 }
 
-/// What a steady-state result left out (ADR-0026 §5): `2 h 27 min, found by MSER-5
-/// in the WIP of this run; left out below`.
+/// What a steady-state result left out (ADR-0026 §5, ADR-0030): `2 h 27 min, found by
+/// MSER-5 in the WIP of this run; left out below`, or in the mean WIP of an
+/// experiment's pilot, `10 extra runs, not counted`.
 fn warm_up_text(warm_up: &WarmUpReport) -> String {
     let length = duration_plain(warm_up.length);
     let Some(mser5) = &warm_up.mser5 else {
@@ -295,9 +296,10 @@ fn warm_up_text(warm_up: &WarmUpReport) -> String {
             format!("{length}, as the model says; left out below")
         };
     };
-    let runs = match mser5.replications {
-        1 => "the WIP of this run".to_owned(),
-        n => format!("the mean WIP of the first {n} runs"),
+    let runs = match (mser5.replications, &mser5.pilot_seeds) {
+        (n, Some(_)) => format!("the mean WIP of {n} extra runs, not counted"),
+        (1, None) => "the WIP of this run".to_owned(),
+        (n, None) => format!("the mean WIP of the first {n} runs"),
     };
     match mser5.deleted_batches {
         None => format!(
@@ -1167,6 +1169,7 @@ mod tests {
                 series: "wip()".to_owned(),
                 interval: secs(86.4),
                 replications,
+                pilot_seeds: None,
                 observations: if deleted.is_some() { 1000 } else { 12 },
                 batches: if deleted.is_some() { 200 } else { 2 },
                 deleted_batches: deleted,
@@ -1180,6 +1183,14 @@ mod tests {
         assert_eq!(
             warm_up_text(&mser5(10, Some(0), 0.0)),
             "none found by MSER-5 in the mean WIP of the first 10 runs"
+        );
+        let mut pilot = mser5(10, Some(40), 17_280.0);
+        if let Some(report) = pilot.mser5.as_mut() {
+            report.pilot_seeds = Some((1..=10).map(|j| (1 << 52) + j).collect());
+        }
+        assert_eq!(
+            warm_up_text(&pilot),
+            "4 h 48 min, found by MSER-5 in the mean WIP of 10 extra runs, not counted; left out below"
         );
         assert_eq!(
             warm_up_text(&mser5(1, None, 1036.8)),

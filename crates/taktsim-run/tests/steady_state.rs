@@ -1,11 +1,13 @@
-//! Steady-state experiments in the run layer (ADR-0026 §3 to §5): a run leaves out its
-//! own warm-up, an experiment the warm-up of its first ten runs, the KPIs' windows
-//! start where it ends and M7's counters still cover the whole run.
+//! Steady-state experiments in the run layer (ADR-0026 §3 to §5, ADR-0030): a run leaves
+//! out its own warm-up, an experiment the warm-up of its pilot (ten runs it does not
+//! count), the KPIs' windows start where it ends and M7's counters still cover the
+//! whole run.
 
 mod support;
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use proptest::prelude::*;
 use support::{TempDir, run_text};
@@ -34,6 +36,13 @@ fn fill(experiment: &str) -> String {
 }
 
 const MSER5: &str = "{type: steady_state, horizon: 24h, warm_up: {detect: mser5}}";
+
+/// The pilot of an experiment whose first seed is `first` and which counts none of
+/// its seeds: `first + 2^52` to `first + 2^52 + 9` (ADR-0030), worked out here apart
+/// from the library's derivation.
+fn pilot_of(first: u64) -> Vec<u64> {
+    (0..10).map(|j| first + 4_503_599_627_370_496 + j).collect()
+}
 
 fn minutes(n: u64) -> SimDuration {
     SimDuration::from_nanos(n * 60_000_000_000)
@@ -87,7 +96,9 @@ fn a_run_leaves_out_its_own_warm_up() {
     let warm_up = result.warm_up.clone().unwrap();
     assert_eq!(warm_up.rule, "mser5");
     let mser5 = warm_up.mser5.clone().unwrap();
+    // A run on its own has no spare runs: it reads its own WIP (ADR-0030).
     assert_eq!(mser5.replications, 1);
+    assert_eq!(mser5.pilot_seeds, None);
     assert_eq!((mser5.observations, mser5.batches), (1000, 200));
     assert_eq!(mser5.interval.to_string(), "86.4s");
     assert_eq!(mser5.series, "wip()");
@@ -148,10 +159,23 @@ fn a_fixed_warm_up_starts_every_kpi_window() {
     assert!((value(&result, "wip(buffer)") - 120.0).abs() < 0.01);
 }
 
-/// An experiment's MSER-5 reads the mean WIP of its first ten runs in seed order, and
-/// every run's KPIs move to the warm-up found there.
+/// The trace of the run of `yaml` with `seed`, from the store: run on its own, it is
+/// reused if an experiment stored it.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn trace_of_seed(yaml: &str, seed: u64, store: &Store) -> Vec<u8> {
+    let request = RunRequest {
+        seeds: &[seed],
+        ..RunRequest::new()
+    };
+    let one = run(yaml, &request, store);
+    std::fs::read(trace_path(store, &one, 0)).unwrap()
+}
+
+/// An experiment's MSER-5 reads the mean WIP of its pilot, ten runs with seeds from
+/// its first seed + 2^52 that it does not count, and every counted run's KPIs move to
+/// the warm-up found there (ADR-0030).
 #[test]
-fn a_list_reads_the_mean_of_its_first_ten_runs() {
+fn a_list_reads_the_mean_of_its_pilot() {
     let dir = TempDir::new();
     let store = dir.store();
     let yaml = fill(MSER5);
@@ -162,20 +186,41 @@ fn a_list_reads_the_mean_of_its_first_ten_runs() {
     };
     let result = run(&yaml, &request, &store);
     let warm_up = result.warm_up.clone().unwrap();
-    assert_eq!(warm_up.mser5.as_ref().unwrap().replications, 10);
+    let mser5 = warm_up.mser5.clone().unwrap();
+    assert_eq!(mser5.replications, 10);
+    assert_eq!(mser5.pilot_seeds.as_deref(), Some(pilot_of(1).as_slice()));
+    // The counted runs are the list, and only the list.
+    assert_eq!(result.provenance.seeds, seeds);
+    let counted: Vec<u64> = result.runs.iter().filter_map(|r| r.seed).collect();
+    assert_eq!(counted, seeds);
     windows_start_at(&result, warm_up.length);
 
     let registry = standard().unwrap();
     let model = Loader::new(registry.catalog())
         .load_str(&yaml, Format::Yaml)
         .unwrap();
-    let traces: Vec<Vec<u8>> = (0..10)
-        .map(|i| std::fs::read(trace_path(&store, &result, i)).unwrap())
+    // The pilot's runs are in the store, and their mean WIP gives the warm-up.
+    let traces: Vec<Vec<u8>> = pilot_of(1)
+        .iter()
+        .map(|&seed| trace_of_seed(&yaml, seed, &store))
         .collect();
     let detected = detect_warm_up(&registry, &model, traces.iter().map(Vec::as_slice)).unwrap();
-    assert_eq!(detected, warm_up);
+    assert_eq!(detected.length, warm_up.length);
+    let mut without_seeds = mser5.clone();
+    without_seeds.pilot_seeds = None;
+    assert_eq!(detected.mser5, Some(without_seeds));
 
-    // Three runs: the mean of all three.
+    // Every counted run's KPIs are moved to that warm-up: the experiment's numbers
+    // are those of the same list with a fixed warm-up of that length.
+    let fixed = fill(&format!(
+        "{{type: steady_state, horizon: 24h, warm_up: {}}}",
+        warm_up.length
+    ));
+    let same = run(&fixed, &request, &store);
+    assert_eq!(same.metrics, result.metrics);
+    assert_eq!(same.unreported, result.unreported);
+
+    // Three runs: the pilot is still ten runs, the same ten, so the same warm-up.
     let few = run(
         &yaml,
         &RunRequest {
@@ -184,12 +229,38 @@ fn a_list_reads_the_mean_of_its_first_ten_runs() {
         },
         &store,
     );
-    assert_eq!(few.warm_up.unwrap().mser5.unwrap().replications, 3);
+    let few = few.warm_up.unwrap();
+    assert_eq!(few.length, warm_up.length);
+    assert_eq!(few.mser5.unwrap().replications, 10);
 }
 
-/// A precision target needs the warm-up before its stop rule reads a value: the first
-/// ten runs are a pilot, and the experiment then states the pilot's warm-up, which is
-/// the warm-up of a list of those ten seeds.
+/// A list that names seeds of its own pilot counts them, and the pilot skips them, so
+/// no run is both read for the warm-up and counted (ADR-0030).
+#[test]
+fn a_pilot_skips_the_seeds_a_list_counts() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let offset = 4_503_599_627_370_496_u64;
+    let seeds = [5, offset + 6, offset + 8];
+    let request = RunRequest {
+        seeds: &seeds,
+        ..RunRequest::new()
+    };
+    // Six hours keep the runs short; the buffer is still filling, which is no matter.
+    let yaml = fill("{type: steady_state, horizon: 6h, warm_up: {detect: mser5}}");
+    let result = run(&yaml, &request, &store);
+    let pilot = result.warm_up.unwrap().mser5.unwrap().pilot_seeds.unwrap();
+    let expected: Vec<u64> = [5, 7, 9, 10, 11, 12, 13, 14, 15, 16]
+        .iter()
+        .map(|j| offset + j)
+        .collect();
+    assert_eq!(pilot, expected);
+    assert_eq!(result.provenance.seeds, seeds);
+}
+
+/// A precision target needs the warm-up before its stop rule reads a value: its pilot
+/// runs first, and it states the pilot's warm-up, which is the warm-up of a list from
+/// the same first seed, since both read the same pilot.
 #[test]
 fn a_precision_target_runs_a_pilot_first() {
     let dir = TempDir::new();
@@ -207,8 +278,11 @@ fn a_precision_target_runs_a_pilot_first() {
     let result = run(&yaml, &request, &store);
     assert_eq!(result.stop_reason, "precision_reached");
     assert!(result.runs.len() >= 10);
+    assert_eq!(result.runs[0].seed, Some(1));
     let warm_up = result.warm_up.clone().unwrap();
-    assert_eq!(warm_up.mser5.as_ref().unwrap().replications, 10);
+    let mser5 = warm_up.mser5.as_ref().unwrap();
+    assert_eq!(mser5.replications, 10);
+    assert_eq!(mser5.pilot_seeds.as_deref(), Some(pilot_of(1).as_slice()));
     windows_start_at(&result, warm_up.length);
 
     let seeds: Vec<u64> = (1..=10).collect();
@@ -220,7 +294,64 @@ fn a_precision_target_runs_a_pilot_first() {
         },
         &dir.store(),
     );
-    assert_eq!(list.warm_up.unwrap().length, warm_up.length);
+    assert_eq!(list.warm_up, Some(warm_up));
+}
+
+/// An experiment cut inside its pilot counted none of its own seeds: what is left is
+/// the pilot's lowest run, cut, and it says so (ADR-0030).
+#[test]
+fn an_experiment_cut_inside_its_pilot_says_so() {
+    let dir = TempDir::new();
+    let seeds = [1, 2, 3];
+    let request = RunRequest {
+        seeds: &seeds,
+        max_events: Some(200),
+        reuse: false,
+        ..RunRequest::new()
+    };
+    let result = run(&fill(MSER5), &request, &dir.store());
+    assert!(!result.complete);
+    assert_eq!(result.runs.len(), 1);
+    assert_eq!(result.runs[0].seed, Some(pilot_of(1)[0]));
+    assert_eq!(result.stop_reason, "event_limit");
+}
+
+/// A signal inside the pilot: the experiment counted none of its own seeds, and what
+/// the pilot finished is its document, over the pilot's seeds, incomplete and not
+/// filed under an experiment id in the store (ADR-0030).
+#[test]
+fn a_signal_inside_the_pilot_keeps_what_the_pilot_finished() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let yaml = fill("{type: steady_state, horizon: 6h, warm_up: {detect: mser5}}");
+    let seeds = [1, 2, 3];
+    let request = RunRequest {
+        seeds: &seeds,
+        ..RunRequest::new()
+    };
+    // The whole experiment once, so the pilot's runs are in the store.
+    let whole = run(&yaml, &request, &store);
+    assert!(whole.complete);
+    let cancel = AtomicBool::new(true);
+    let cut = run_text(
+        &yaml,
+        &RunRequest {
+            cancel: Some(&cancel),
+            ..request
+        },
+        &store,
+    )
+    .unwrap();
+    // The pilot's first run was in the store, so it is the one run counted.
+    let result = cut.result;
+    assert!(!result.complete);
+    assert_eq!(result.stop_reason, "cancelled");
+    assert_eq!(result.provenance.seeds, [pilot_of(1)[0]]);
+    let warm_up = result.warm_up.unwrap();
+    let mser5 = warm_up.mser5.unwrap();
+    assert_eq!((mser5.replications, mser5.pilot_seeds), (1, None));
+    let id = result.experiment_id.unwrap();
+    assert!(!store.root().join("experiments").join(id.as_str()).exists());
 }
 
 /// A run cut before MSER-5 has 15 observations has a warm-up of the whole run, so no

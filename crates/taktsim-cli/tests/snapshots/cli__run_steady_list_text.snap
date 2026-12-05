@@ -6,16 +6,16 @@ exit: 0
 --- stdout ---
 fill-line · 3 runs · seeds 1..3 · 24 h · complete
 
-Warm-up    4 h 5 min, found by MSER-5 in the mean WIP of the first 3 runs; left out below
-Output     30.0 ± 0.7 items/h
-Lead time  mean 3 h 52 min ± 5 min · median 4 h 2 min ± 5 min · 90 % within 4 h 12 min ± 13 min 20 s
-WIP        121.7 ± 0.2 items in the system on average (buffer 119.999 ± 0.002 · queue 0.16 ± 0.14)
+Warm-up    4 h 55 min, found by MSER-5 in the mean WIP of 10 extra runs, not counted; left out below
+Output     30.0 ± 0.9 items/h
+Lead time  mean 3 h 57 min ± 6 min 40 s · median 4 h 2 min ± 5 min · 90 % within 4 h 12 min ± 13 min 20 s
+WIP        121.7 ± 0.2 items in the system on average (buffer 119.9995 ± 0.0011 · queue 0.17 ± 0.15)
 
 Machine      busy   starved
 press       100 %         –
-pack     50 ± 8 %  50 ± 8 %
+pack     50 ± 9 %  50 ± 9 %
 
-source blocked 49.9 ± 1.0 % of the time
+source blocked 50.0 ± 1.4 % of the time
 
 ± is the 95 % confidence interval over 3 runs.
 Values without ± were the same in all 3 runs.
