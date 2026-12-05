@@ -1,0 +1,83 @@
+# Nightly: A2 for every KPI on long runs (ADR-0027 question 1, option (d),
+# the owner's answer of 2026-12-05). On short steady-state runs A2 is claimed
+# for throughput and utilization and checked on every pull request (ci.yml,
+# a2_coverage_on_the_analytical_cases); for every KPI (throughput, WIP, lead
+# time, utilization) it is claimed on runs of 800 min, sixteen times the
+# per-PR horizon, which is too heavy for every pull request. This job runs
+# that check, a2_every_kpi_on_long_runs in crates/taktsim-run/tests/analytical.rs
+# (ignored in ci.yml): 3,000 experiments, every KPI's 95 % interval covering
+# theory in [93 %, 97 %] of them, on fixed seeds.
+# Not a required check of main: a failure opens (or comments on) an issue
+# titled "Nightly long-run A2 failed", which is a finding to report, never a
+# reason to change the test's seeds or window.
+# Changing this file needs the `gate-change` label (ci/check-gates.sh).
+name: nightly
+
+on:
+  schedule:
+    # 03:17 UTC every day, off the hour.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  long-run-a2:
+    name: long-run A2 (every KPI, 800 min, ADR-0027 d)
+    # The CI proxy runner of ADR-0010, as in ci.yml.
+    runs-on: ubuntu-24.04
+    # Sizing only, not evidence (ADR-0010): the test took about 1,390
+    # CPU-seconds in release on a developer's machine (6 threads, 4 min), so
+    # an estimated 6 to 12 min on this 4-vCPU runner, plus the release build.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-nextest@0.9.149
+      # Release: the test is minutes there and hours in the debug build.
+      # --no-capture puts the counts per KPI and case in the log.
+      - run: >-
+          cargo nextest run --release -p taktsim-run --locked
+          --run-ignored ignored-only --no-capture
+          -E 'test(=a2_every_kpi_on_long_runs)'
+
+  report:
+    name: report a failure as an issue
+    needs: long-run-a2
+    # A failed or timed-out check; not a cancelled one.
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Nightly long-run A2 failed
+        run: |
+          body="The nightly long-run A2 check (a2_every_kpi_on_long_runs, ADR-0027 question 1 (d)) failed on ${GITHUB_SHA}: ${RUN_URL}
+
+          Its seeds and window are fixed: a failure is a finding to report, not a reason to change them."
+          number=$(gh issue list --repo "$REPO" --state open --search "in:title \"$TITLE\"" \
+            --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "$TITLE" --body "$body"
+          fi
