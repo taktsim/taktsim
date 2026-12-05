@@ -10,6 +10,7 @@
 # Not a required check of main: a failure opens (or comments on) an issue
 # titled "Nightly long-run A2 failed", which is a finding to report, never a
 # reason to change the test's seeds or window.
+# Also nightly: the full mutation run on core (ADR-0007, ADR-0031 §6), advisory.
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: nightly
 
@@ -56,6 +57,41 @@ jobs:
           cargo nextest run --release -p taktsim-run --locked
           --run-ignored ignored-only --no-capture
           -E 'test(=a2_every_kpi_on_long_runs)'
+
+  mutants-core:
+    # ADR-0007: mutation testing of core is advisory until v1.0, "per-PR on the
+    # changed code (ci.yml), full run nightly"; this is the full run (ADR-0031
+    # §6). Its job summary has the counts, the score and each missed mutant;
+    # mutants.out is uploaded. Advisory: it opens no issue, and the report job
+    # below does not wait for it. Known equivalent mutants are listed in
+    # .cargo/mutants.toml.
+    name: mutants (core, every mutant, advisory)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    # Sizing only: the per-PR job tests about one mutant every 3 s.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.149
+      # Exit codes as in ci.yml's mutants job: 0 and 3 (timeouts, none missed)
+      # pass, anything else fails this advisory job.
+      - name: mutate all of core
+        run: |
+          set +e
+          cargo mutants --package taktsim-core --test-tool nextest --no-shuffle
+          code=$?
+          set -e
+          ci/mutants-summary.sh mutants.out all | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$code" in 0|3) exit 0 ;; *) exit "$code" ;; esac
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutants-core-all
+          path: mutants.out
+          if-no-files-found: ignore
 
   report:
     name: report a failure as an issue
