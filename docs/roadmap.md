@@ -469,42 +469,52 @@ document, and the rule behind "agrees" and "differs".
 one after "does it match?" is "what if we change this?".
 
 - A second run in `compare`, in place of measured data, or a command of
-  its own (the ADR decides): for each metric the difference with its
-  interval, and a verdict: higher, lower, or no significant difference.
+  its own (the ADR decides, and amends the `compare` row of spec §5 either
+  way): for each metric the difference with its interval, and a verdict:
+  higher, lower, or no significant difference.
 - Paired by seed. Two runs with the same seeds share their random numbers
-  for everything that did not change (ADR-0013), so the difference is
-  sharper than two separate error bars. With other seeds the result says
-  that it could not pair them.
+  for everything that did not change (ADR-0013; streams are keyed by a
+  component's name, so a renamed component counts as changed), so the
+  difference is sharper than two separate error bars. With other seeds the
+  result says that it could not pair them.
 - One comparison at a time, and the result says so. Many designs at once,
   with the correction that needs, stay with `experiment` in v0.4.
 
 **Proves:** B11, and B2 and B3 for the command. **Tests:** the 1,000
 seeded cases of B11 on M10's analytical models, where the true difference
-is known, their seeds fixed when the test is written; a model against
-itself gives "no significant difference"; on a reference model the paired
-interval is narrower than the unpaired one; every documented example is
-accepted and every malformed one rejected.
+is known, their seeds fixed when the test is written. The pairs differ in
+arrival rate for throughput and in service rate for utilization: two
+designs behind the same Source have the same throughput, which would test
+nothing. The long-run half, every KPI, runs nightly as A2's does
+(ADR-0027). Also: a model against itself gives "no significant
+difference"; on a reference model the paired interval is narrower than
+the unpaired one; every documented example is accepted and every
+malformed one rejected.
 **Try it:** make the buffer bigger and ask whether it helped, or whether
 it is noise.
 **Depends on:** M15a (the result document); ADR-0013, ADR-0014, ADR-0025,
-ADR-0027. **Needs an ADR:** the pairing rule, the verdict, and what the
-result says about several metrics judged at once.
+ADR-0026 (two runs can cut different warm-ups), ADR-0027. **Needs an
+ADR:** the pairing rule, the verdict, and several metrics judged at once.
+B11 fixes each difference's interval at 95 %, so a correction for several
+metrics goes into the verdict, or the ADR rewords B11. Where ADR-0013,
+ADR-0014 or ADR-0025 say v0.4 for comparing two designs, read M15b; the
+ADR writes the amendments.
 
-**Reality check after M15.** Up to here `compare` has only seen data that
-taktsim made itself, and M16 to M18 are a bet on what a real line needs
-first. Nobody outside the project uses taktsim yet (owner, 2026-12-05), so
-the first real line comes from public data. Before M16 starts, an agent
-looks for measured data of a real factory that is public and whose licence
-allows the use, builds a model of that line and runs `compare`. Its report
-says how far the model was from the data and what the model could not say
-(shifts, scrap, orders, assembly). The model goes into `benchmarks/`, and
-the data too if its licence allows publishing it under CC-BY-4.0;
-otherwise the report links to it. The report recommends what comes next:
-the order below, M17 before M16 (M18 needs both), or a part of "Moved out
-of v0.2" ahead of them. The first two are the engineering team's to take.
-The last is a change of scope, so the owner decides it, and the next
-milestone starts meanwhile. If no public data fits, the report says why,
-and the order below stands.
+**Reality check after M15, both parts.** Up to here `compare` has only
+seen data that taktsim made itself, and M16 to M18 are a bet on what a
+real line needs first. Nobody outside the project uses taktsim yet (owner,
+2026-12-05), so the first real line comes from public data. Before M16
+starts, an agent looks for measured data of a real factory that is public
+and whose licence allows the use, builds a model of that line and runs
+`compare`. Its report says how far the model was from the data and what
+the model could not say (shifts, scrap, orders, assembly). The model goes
+into `benchmarks/`, and the data too if its licence allows publishing it
+under CC-BY-4.0; otherwise the report links to it. The report recommends
+what comes next: the order below, M17 before M16 (M18 needs both), or a
+part of "Moved out of v0.2" ahead of them. The first two are the
+engineering team's to take. The last is a change of scope, so the owner
+decides it, and the next milestone starts meanwhile. If no public data
+fits, the report says why, and the order below stands.
 
 ### M16 — Shift calendars
 
@@ -600,7 +610,7 @@ flag it needs is missing from `describe`.
   (spec §9), met, or revised in an ADR, with measurements from the CI
   proxy runner. The physical reference machine comes with the viewer
   (ADR-0010, amendment of 2026-12-05).
-- Acceptance checklist: each of B1 to B10 linked to its test or report.
+- Acceptance checklist: each of B1 to B11 linked to its test or report.
 - Publishing, as for v0.1, is the owner's call.
 
 **Proves:** B10; tier acceptance.
