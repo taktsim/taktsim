@@ -1,0 +1,25 @@
+# Analytical reference (ADR-0027, A1 and A2): a 3-station serial line in steady
+# state, the middle station the bottleneck at ρ = 0.5. Parts arrive at
+# λ = 0.1/s (exponential gaps of 10 s); exponential services of mean 4 s, 5 s
+# and 3 s, so ρ = 0.4, 0.5, 0.3; a buffer of 1,000 places before each station
+# never fills, so no station is ever blocked. Each station's output is a
+# Poisson stream at λ (Burke), so in steady state the line is three
+# independent M/M/1 queues (Jackson). Closed form:
+#   throughput λ = 0.1 items/s
+#   WIP        L = Σ ρᵢ/(1 − ρᵢ) = 2/3 + 1 + 3/7 = 44/21 = 2.0952 items
+#   lead time  W = L/λ = 20.952 s (Little's law)
+#   utilization  ρᵢ = 0.4, 0.5, 0.3
+format: "1.0"
+model: {name: tandem-rho50, seed: 1}
+experiment: {type: steady_state, horizon: 50min, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: q1, type: Buffer, capacity: 1000 parts}
+  - {id: s1, type: Machine, cycle_time: {dist: exponential, mean: 4s}}
+  - {id: q2, type: Buffer, capacity: 1000 parts}
+  - {id: s2, type: Machine, cycle_time: {dist: exponential, mean: 5s}}
+  - {id: q3, type: Buffer, capacity: 1000 parts}
+  - {id: s3, type: Machine, cycle_time: {dist: exponential, mean: 3s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, q1, s1, q2, s2, q3, s3, sink]

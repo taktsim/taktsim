@@ -1,0 +1,19 @@
+# Analytical reference (ADR-0027, A1 and A2): M/M/1 at ρ = 0.5, in steady state.
+# Parts arrive at λ = 0.1/s (exponential gaps of 10 s); one server, exponential
+# service of mean 5 s, so ρ = 0.5. The buffer never fills (1,000 waiting has a
+# chance below 10^-300), so the queue is unlimited. Closed form:
+#   throughput λ = 0.1 items/s
+#   WIP        L = ρ/(1 − ρ) = 1 item
+#   lead time  W = L/λ = 10 s (Little's law)
+#   utilization  ρ = 0.5
+# The horizon is about 50 relaxation times, s/(1 − √ρ)² = 58 s.
+format: "1.0"
+model: {name: mm1-rho50, seed: 1}
+experiment: {type: steady_state, horizon: 50min, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: server, type: Machine, cycle_time: {dist: exponential, mean: 5s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue, server, sink]

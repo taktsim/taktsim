@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_mm3_pool_rho80
+records: taktsim-core/3
+messages: taktsim-components/2
+model hash: ebefdbc49083c5b0a6b1ebfc2a017e8e0eebed497a5713c25cb1274959430f80
+system hash: c00d61661e1d1c941a0f08be933ff4d3a32ddd450f7f65167f7b4c82ca5cfec4
+seed: 1
+components: source, queue, m1, m2, m3, sink
+records: 76794 (48144 events) in 43 chunks
+stream sha256: 9a64aee3052bedc0df023e2dcd155a8bb8ca144d60c323f2dae2323517900165
+end: 10h (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by m1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+4.319136706s event #0 source -> source NextArrival
+4.319136706s item 0 created by source
+4.319136706s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+4.319136706s event #1 source -> queue Offer
+4.319136706s event #2 queue -> source Accept
+4.319136706s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+4.319136706s event #3 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s event #5 queue -> m1 Offer
+4.319136706s event #8 m1 -> queue Accept
+4.319136706s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(0), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+4.319136706s event #9 queue -> m1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s note by m1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+4.319136706s event #6 queue -> m2 Offer
+4.319136706s event #13 m2 -> queue Accept
+4.319136706s event #14 queue -> m2 Decline
+4.319136706s event #7 queue -> m3 Offer
+4.319136706s event #15 m3 -> queue Accept
+4.319136706s event #16 queue -> m3 Decline
+4.319136706s event #10 queue -> m2 Withdraw
+4.319136706s event #11 queue -> m3 Withdraw
+17.303764703s event #4 source -> source NextArrival
+17.303764703s item 1 created by source
+17.303764703s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+17.303764703s event #17 source -> queue Offer
+17.303764703s event #18 queue -> source Accept
+17.303764703s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+17.303764703s event #19 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s event #21 queue -> m1 Offer
+17.303764703s event #22 queue -> m2 Offer
+17.303764703s event #24 m2 -> queue Accept
+17.303764703s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(1), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+17.303764703s event #25 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+17.303764703s event #23 queue -> m3 Offer
+17.303764703s event #29 m3 -> queue Accept
+17.303764703s event #30 queue -> m3 Decline
+17.303764703s event #26 queue -> m1 Withdraw
+17.303764703s event #27 queue -> m3 Withdraw
+20.601190904s event #20 source -> source NextArrival
+20.601190904s item 2 created by source
+20.601190904s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+20.601190904s event #31 source -> queue Offer
+20.601190904s event #32 queue -> source Accept
+20.601190904s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+20.601190904s event #33 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+20.601190904s event #35 queue -> m1 Offer
+20.601190904s event #36 queue -> m2 Offer
+20.601190904s event #37 queue -> m3 Offer
+20.601190904s event #38 m3 -> queue Accept
+20.601190904s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(2), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+20.601190904s event #39 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+20.601190904s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+20.601190904s event #40 queue -> m1 Withdraw
+20.601190904s event #41 queue -> m2 Withdraw
+24.703436443s event #42 m3 -> m3 CycleDone { item: ItemId(2) }
+24.703436443s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+24.703436443s event #43 m3 -> sink Offer
+24.703436443s event #44 sink -> m3 Accept
+24.703436443s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+24.703436443s event #45 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+24.703436443s item 2 delivered by sink
+40.199136939s event #12 m1 -> m1 CycleDone { item: ItemId(0) }
+40.199136939s note by m1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+40.199136939s event #46 m1 -> sink Offer
+40.199136939s event #47 sink -> m1 Accept
+40.199136939s note by m1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+40.199136939s event #48 m1 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+40.199136939s item 0 delivered by sink
+42.835743625s event #34 source -> source NextArrival
+42.835743625s item 3 created by source
+42.835743625s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+42.835743625s event #49 source -> queue Offer
+42.835743625s event #50 queue -> source Accept
+42.835743625s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+42.835743625s event #51 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s event #53 queue -> m1 Offer
+42.835743625s event #56 m1 -> queue Accept
+42.835743625s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+42.835743625s event #57 queue -> m1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s note by m1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+42.835743625s event #54 queue -> m2 Offer
+42.835743625s event #55 queue -> m3 Offer
+42.835743625s event #61 m3 -> queue Accept
+42.835743625s event #62 queue -> m3 Decline
+42.835743625s event #58 queue -> m2 Withdraw
+42.835743625s event #59 queue -> m3 Withdraw
+48.071513709s event #52 source -> source NextArrival
+48.071513709s item 4 created by source
+48.071513709s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+48.071513709s event #63 source -> queue Offer
+48.071513709s event #64 queue -> source Accept
+48.071513709s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+48.071513709s event #65 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s event #67 queue -> m1 Offer
+48.071513709s event #68 queue -> m2 Offer
+48.071513709s event #69 queue -> m3 Offer
+48.071513709s event #70 m3 -> queue Accept
+48.071513709s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(4), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+48.071513709s event #71 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+48.071513709s event #72 queue -> m1 Withdraw
+48.071513709s event #73 queue -> m2 Withdraw
+48.11264424s event #74 m3 -> m3 CycleDone { item: ItemId(4) }
+48.11264424s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+48.11264424s event #75 m3 -> sink Offer
+48.11264424s event #76 sink -> m3 Accept
+48.11264424s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+48.11264424s event #77 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.11264424s item 4 delivered by sink
+51.878465721s event #66 source -> source NextArrival
+51.878465721s item 5 created by source
+51.878465721s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+51.878465721s event #78 source -> queue Offer
+51.878465721s event #79 queue -> source Accept
+51.878465721s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+51.878465721s event #80 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s event #82 queue -> m1 Offer
+51.878465721s event #83 queue -> m2 Offer
+51.878465721s event #84 queue -> m3 Offer
+51.878465721s event #85 m3 -> queue Accept
+51.878465721s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(5), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+51.878465721s event #86 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+51.878465721s event #87 queue -> m1 Withdraw
+51.878465721s event #88 queue -> m2 Withdraw
+53.842942547s event #89 m3 -> m3 CycleDone { item: ItemId(5) }
+53.842942547s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+53.842942547s event #90 m3 -> sink Offer
+53.842942547s event #91 sink -> m3 Accept
+53.842942547s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+53.842942547s event #92 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+53.842942547s item 5 delivered by sink
+66.916460723s event #60 m1 -> m1 CycleDone { item: ItemId(3) }
+66.916460723s note by m1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+66.916460723s event #93 m1 -> sink Offer
+66.916460723s event #94 sink -> m1 Accept
+66.916460723s note by m1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+66.916460723s event #95 m1 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+66.916460723s item 3 delivered by sink
+69.278044301s event #28 m2 -> m2 CycleDone { item: ItemId(1) }
+69.278044301s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+69.278044301s event #96 m2 -> sink Offer
+69.278044301s event #97 sink -> m2 Accept
+69.278044301s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+69.278044301s event #98 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+69.278044301s item 1 delivered by sink
+85.037394303s event #81 source -> source NextArrival
+85.037394303s item 6 created by source
+85.037394303s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+85.037394303s event #99 source -> queue Offer
+85.037394303s event #100 queue -> source Accept
+85.037394303s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+85.037394303s event #101 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s event #103 queue -> m1 Offer
+85.037394303s event #106 m1 -> queue Accept
+85.037394303s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(6), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+85.037394303s event #107 queue -> m1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s note by m1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+85.037394303s event #104 queue -> m2 Offer
+85.037394303s event #111 m2 -> queue Accept
+85.037394303s event #112 queue -> m2 Decline
+85.037394303s event #105 queue -> m3 Offer
+85.037394303s event #113 m3 -> queue Accept
+85.037394303s event #114 queue -> m3 Decline
+85.037394303s event #108 queue -> m2 Withdraw
+85.037394303s event #109 queue -> m3 Withdraw
+88.200062974s event #102 source -> source NextArrival
+88.200062974s item 7 created by source
+88.200062974s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+88.200062974s event #115 source -> queue Offer
+88.200062974s event #116 queue -> source Accept
+88.200062974s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+88.200062974s event #117 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+88.200062974s event #119 queue -> m1 Offer
+88.200062974s event #120 queue -> m2 Offer
+88.200062974s event #122 m2 -> queue Accept
+88.200062974s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(7), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+88.200062974s event #123 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+88.200062974s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+88.200062974s event #121 queue -> m3 Offer
+88.200062974s event #127 m3 -> queue Accept
+88.200062974s event #128 queue -> m3 Decline
+88.200062974s event #124 queue -> m1 Withdraw
+88.200062974s event #125 queue -> m3 Withdraw
+90.85798521s event #118 source -> source NextArrival
+90.85798521s item 8 created by source
+90.85798521s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+90.85798521s event #129 source -> queue Offer
+90.85798521s event #130 queue -> source Accept
+90.85798521s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+90.85798521s event #131 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+90.85798521s event #133 queue -> m1 Offer
+90.85798521s event #134 queue -> m2 Offer
+90.85798521s event #135 queue -> m3 Offer
+90.85798521s event #136 m3 -> queue Accept
+90.85798521s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(8), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+90.85798521s event #137 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+90.85798521s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+90.85798521s event #138 queue -> m1 Withdraw
+90.85798521s event #139 queue -> m2 Withdraw
+92.00045069s event #132 source -> source NextArrival
+92.00045069s item 9 created by source
+92.00045069s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+92.00045069s event #141 source -> queue Offer
+92.00045069s event #142 queue -> source Accept
+92.00045069s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+92.00045069s event #143 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+92.00045069s event #145 queue -> m1 Offer
+92.00045069s event #146 queue -> m2 Offer
+92.00045069s event #147 queue -> m3 Offer
+93.458933687s event #110 m1 -> m1 CycleDone { item: ItemId(6) }
+93.458933687s note by m1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93.458933687s event #148 m1 -> sink Offer
+93.458933687s event #149 sink -> m1 Accept
+93.458933687s note by m1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+93.458933687s event #150 m1 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+93.458933687s item 6 delivered by sink
+93.458933687s event #151 m1 -> queue Accept
+93.458933687s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(9), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+93.458933687s event #152 queue -> m1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+93.458933687s note by m1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93.458933687s event #153 queue -> m2 Withdraw
+93.458933687s event #154 queue -> m3 Withdraw
+103.765317246s event #144 source -> source NextArrival
+103.765317246s item 10 created by source
+103.765317246s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+103.765317246s event #156 source -> queue Offer
+103.765317246s event #157 queue -> source Accept
+103.765317246s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+103.765317246s event #158 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+103.765317246s event #160 queue -> m1 Offer
+103.765317246s event #161 queue -> m2 Offer
+103.765317246s event #162 queue -> m3 Offer
+107.105068086s event #159 source -> source NextArrival
+107.105068086s item 11 created by source
+107.105068086s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+107.105068086s event #163 source -> queue Offer
+107.105068086s event #164 queue -> source Accept
+107.105068086s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+107.105068086s event #165 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+108.777493959s event #155 m1 -> m1 CycleDone { item: ItemId(9) }
+108.777493959s note by m1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+108.777493959s event #167 m1 -> sink Offer
+108.777493959s event #168 sink -> m1 Accept
+108.777493959s note by m1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+108.777493959s event #169 m1 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+108.777493959s item 9 delivered by sink
+108.777493959s event #170 m1 -> queue Accept
+108.777493959s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(10), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+108.777493959s event #171 queue -> m1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+108.777493959s note by m1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+108.777493959s event #172 queue -> m1 Offer
+109.449447995s event #166 source -> source NextArrival
+109.449447995s item 12 created by source
+109.449447995s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+109.449447995s event #174 source -> queue Offer
+109.449447995s event #175 queue -> source Accept
+109.449447995s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+109.449447995s event #176 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+124.096877271s event #177 source -> source NextArrival
+124.096877271s item 13 created by source
+124.096877271s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+124.096877271s event #178 source -> queue Offer
+124.096877271s event #179 queue -> source Accept
+124.096877271s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+124.096877271s event #180 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+128.823108166s event #181 source -> source NextArrival
+128.823108166s item 14 created by source
+128.823108166s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+128.823108166s event #182 source -> queue Offer
+128.823108166s event #183 queue -> source Accept
+128.823108166s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+128.823108166s event #184 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+139.321076843s event #140 m3 -> m3 CycleDone { item: ItemId(8) }
+139.321076843s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+139.321076843s event #186 m3 -> sink Offer
+139.321076843s event #187 sink -> m3 Accept
+139.321076843s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+139.321076843s event #188 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+139.321076843s item 8 delivered by sink
+139.321076843s event #189 m3 -> queue Accept
+139.321076843s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(11), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+139.321076843s event #190 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+139.321076843s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+139.321076843s event #191 queue -> m3 Offer
+139.409725199s event #185 source -> source NextArrival
+139.409725199s item 15 created by source
+139.409725199s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+139.409725199s event #193 source -> queue Offer
+139.409725199s event #194 queue -> source Accept
+139.409725199s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+139.409725199s event #195 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+143.570202057s event #126 m2 -> m2 CycleDone { item: ItemId(7) }
+143.570202057s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+143.570202057s event #197 m2 -> sink Offer
+143.570202057s event #198 sink -> m2 Accept
+143.570202057s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+143.570202057s event #199 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+143.570202057s item 7 delivered by sink
+143.570202057s event #200 m2 -> queue Accept
+143.570202057s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(12), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+143.570202057s event #201 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+143.570202057s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+143.570202057s event #202 queue -> m2 Offer
+148.921205657s event #196 source -> source NextArrival
+148.921205657s item 16 created by source
+148.921205657s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+148.921205657s event #204 source -> queue Offer
+148.921205657s event #205 queue -> source Accept
+148.921205657s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+148.921205657s event #206 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+150.028358501s event #203 m2 -> m2 CycleDone { item: ItemId(12) }
+150.028358501s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+150.028358501s event #208 m2 -> sink Offer
+150.028358501s event #209 sink -> m2 Accept
+150.028358501s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+150.028358501s event #210 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+150.028358501s item 12 delivered by sink
+150.028358501s event #211 m2 -> queue Accept
+150.028358501s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(13), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+150.028358501s event #212 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+150.028358501s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+150.028358501s event #213 queue -> m2 Offer
+152.748011657s event #214 m2 -> m2 CycleDone { item: ItemId(13) }
+152.748011657s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+152.748011657s event #215 m2 -> sink Offer
+152.748011657s event #216 sink -> m2 Accept
+152.748011657s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+152.748011657s event #217 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+152.748011657s item 13 delivered by sink
+152.748011657s event #218 m2 -> queue Accept
+152.748011657s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(14), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+152.748011657s event #219 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+152.748011657s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+152.748011657s event #220 queue -> m2 Offer
+157.008733042s event #192 m3 -> m3 CycleDone { item: ItemId(11) }
+157.008733042s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+157.008733042s event #222 m3 -> sink Offer
+157.008733042s event #223 sink -> m3 Accept
+157.008733042s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+157.008733042s event #224 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+157.008733042s item 11 delivered by sink
+157.008733042s event #225 m3 -> queue Accept
+157.008733042s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(15), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+157.008733042s event #226 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+157.008733042s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+157.008733042s event #227 queue -> m3 Offer
+163.865761912s event #207 source -> source NextArrival
+163.865761912s item 17 created by source
+163.865761912s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+163.865761912s event #229 source -> queue Offer
+163.865761912s event #230 queue -> source Accept
+163.865761912s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+163.865761912s event #231 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+166.677201283s event #221 m2 -> m2 CycleDone { item: ItemId(14) }
+166.677201283s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+166.677201283s event #233 m2 -> sink Offer
+166.677201283s event #234 sink -> m2 Accept
+166.677201283s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+166.677201283s event #235 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+166.677201283s item 14 delivered by sink
+166.677201283s event #236 m2 -> queue Accept
+166.677201283s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(16), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+166.677201283s event #237 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+166.677201283s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+166.677201283s event #238 queue -> m2 Offer
+167.476045985s event #232 source -> source NextArrival
+167.476045985s item 18 created by source
+167.476045985s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+167.476045985s event #240 source -> queue Offer
+167.476045985s event #241 queue -> source Accept
+167.476045985s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+167.476045985s event #242 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+180.436362127s event #228 m3 -> m3 CycleDone { item: ItemId(15) }
+180.436362127s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+180.436362127s event #244 m3 -> sink Offer
+180.436362127s event #245 sink -> m3 Accept
+180.436362127s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+180.436362127s event #246 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+180.436362127s item 15 delivered by sink
+180.436362127s event #247 m3 -> queue Accept
+180.436362127s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(17), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+180.436362127s event #248 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+180.436362127s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+180.436362127s event #249 queue -> m3 Offer
+182.196886199s event #239 m2 -> m2 CycleDone { item: ItemId(16) }
+182.196886199s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+182.196886199s event #251 m2 -> sink Offer
+182.196886199s event #252 sink -> m2 Accept
+182.196886199s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+182.196886199s event #253 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+182.196886199s item 16 delivered by sink
+182.196886199s event #254 m2 -> queue Accept
+182.196886199s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(18), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+182.196886199s event #255 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+... 76294 records not shown ...
+35947.715577993s event #48087 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3577
+35949.566413462s event #48077 m3 -> m3 CycleDone { item: ItemId(3575) }
+35949.566413462s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35949.566413462s event #48089 m3 -> sink Offer
+35949.566413462s event #48090 sink -> m3 Accept
+35949.566413462s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35949.566413462s event #48091 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3575
+35949.566413462s item 3575 delivered by sink
+35949.566413462s event #48092 m3 -> queue Accept
+35949.566413462s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3576), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+35949.566413462s event #48093 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3576
+35949.566413462s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35949.566413462s event #48094 queue -> m3 Offer
+35953.406627254s event #48000 m2 -> m2 CycleDone { item: ItemId(3570) }
+35953.406627254s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35953.406627254s event #48096 m2 -> sink Offer
+35953.406627254s event #48097 sink -> m2 Accept
+35953.406627254s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35953.406627254s event #48098 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3570
+35953.406627254s item 3570 delivered by sink
+35953.406627254s event #48099 m2 -> queue Accept
+35953.406627254s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3577), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+35953.406627254s event #48100 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3577
+35953.406627254s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35953.406627254s event #48101 queue -> m1 Withdraw
+35953.406627254s event #48102 queue -> m3 Withdraw
+35957.519580321s event #48088 source -> source NextArrival
+35957.519580321s item 3578 created by source
+35957.519580321s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35957.519580321s event #48104 source -> queue Offer
+35957.519580321s event #48105 queue -> source Accept
+35957.519580321s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35957.519580321s event #48106 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3578
+35957.519580321s event #48108 queue -> m1 Offer
+35957.519580321s event #48109 queue -> m2 Offer
+35957.519580321s event #48110 queue -> m3 Offer
+35958.700890593s event #48107 source -> source NextArrival
+35958.700890593s item 3579 created by source
+35958.700890593s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35958.700890593s event #48111 source -> queue Offer
+35958.700890593s event #48112 queue -> source Accept
+35958.700890593s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35958.700890593s event #48113 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
+35965.308768918s event #48114 source -> source NextArrival
+35965.308768918s item 3580 created by source
+35965.308768918s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35965.308768918s event #48115 source -> queue Offer
+35965.308768918s event #48116 queue -> source Accept
+35965.308768918s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35965.308768918s event #48117 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3580
+35965.489436255s event #48103 m2 -> m2 CycleDone { item: ItemId(3577) }
+35965.489436255s note by m2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35965.489436255s event #48119 m2 -> sink Offer
+35965.489436255s event #48120 sink -> m2 Accept
+35965.489436255s note by m2 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35965.489436255s event #48121 m2 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3577
+35965.489436255s item 3577 delivered by sink
+35965.489436255s event #48122 m2 -> queue Accept
+35965.489436255s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3578), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+35965.489436255s event #48123 queue -> m2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3578
+35965.489436255s note by m2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35965.489436255s event #48124 queue -> m2 Offer
+35965.739143305s event #48095 m3 -> m3 CycleDone { item: ItemId(3576) }
+35965.739143305s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35965.739143305s event #48126 m3 -> sink Offer
+35965.739143305s event #48127 sink -> m3 Accept
+35965.739143305s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35965.739143305s event #48128 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3576
+35965.739143305s item 3576 delivered by sink
+35965.739143305s event #48129 m3 -> queue Accept
+35965.739143305s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3579), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+35965.739143305s event #48130 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
+35965.739143305s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35965.739143305s event #48131 queue -> m3 Offer
+35972.977745106s event #48118 source -> source NextArrival
+35972.977745106s item 3581 created by source
+35972.977745106s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35972.977745106s event #48133 source -> queue Offer
+35972.977745106s event #48134 queue -> source Accept
+35972.977745106s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35972.977745106s event #48135 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3581
+35980.495219755s event #48136 source -> source NextArrival
+35980.495219755s item 3582 created by source
+35980.495219755s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35980.495219755s event #48137 source -> queue Offer
+35980.495219755s event #48138 queue -> source Accept
+35980.495219755s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35980.495219755s event #48139 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3582
+35999.553456025s event #48132 m3 -> m3 CycleDone { item: ItemId(3579) }
+35999.553456025s note by m3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35999.553456025s event #48141 m3 -> sink Offer
+35999.553456025s event #48142 sink -> m3 Accept
+35999.553456025s note by m3 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35999.553456025s event #48143 m3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
+35999.553456025s item 3579 delivered by sink
+35999.553456025s event #48144 m3 -> queue Accept
+35999.553456025s decision by queue RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3580), edge: 0, chosen: 2, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }, RouteCandidate { id: 4, room: None, key: 0 }] })
+35999.553456025s event #48145 queue -> m3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3580
+35999.553456025s note by m3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35999.553456025s event #48146 queue -> m3 Offer

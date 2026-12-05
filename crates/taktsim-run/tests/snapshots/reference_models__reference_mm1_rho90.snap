@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_mm1_rho90
+records: taktsim-core/3
+messages: taktsim-components/2
+model hash: 1e9d37762dd75da6474f3ce87e8159c365ba1be895389a16ef85628fc0f31b6f
+system hash: 01775dcdd5ebe3986200e05764f12e0820dda0cd22934a2b718cf77d6ee784d4
+seed: 1
+components: source, queue, server, sink
+records: 315153 (192589 events) in 164 chunks
+stream sha256: 75b06f416eda02094c469ff31cea78e21936e572b7bfb3c72651f41af50d4b85
+end: 2d (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+4.319136706s event #0 source -> source NextArrival
+4.319136706s item 0 created by source
+4.319136706s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+4.319136706s event #1 source -> queue Offer
+4.319136706s event #2 queue -> source Accept
+4.319136706s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+4.319136706s event #3 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s event #5 queue -> server Offer
+4.319136706s event #6 server -> queue Accept
+4.319136706s event #7 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+12.317976696s event #8 server -> server CycleDone { item: ItemId(0) }
+12.317976696s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+12.317976696s event #9 server -> sink Offer
+12.317976696s event #10 sink -> server Accept
+12.317976696s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+12.317976696s event #11 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+12.317976696s item 0 delivered by sink
+17.303764703s event #4 source -> source NextArrival
+17.303764703s item 1 created by source
+17.303764703s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+17.303764703s event #12 source -> queue Offer
+17.303764703s event #13 queue -> source Accept
+17.303764703s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+17.303764703s event #14 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s event #16 queue -> server Offer
+17.303764703s event #17 server -> queue Accept
+17.303764703s event #18 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+20.601190904s event #15 source -> source NextArrival
+20.601190904s item 2 created by source
+20.601190904s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+20.601190904s event #20 source -> queue Offer
+20.601190904s event #21 queue -> source Accept
+20.601190904s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+20.601190904s event #22 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+20.601190904s event #24 queue -> server Offer
+32.489015332s event #19 server -> server CycleDone { item: ItemId(1) }
+32.489015332s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+32.489015332s event #25 server -> sink Offer
+32.489015332s event #26 sink -> server Accept
+32.489015332s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+32.489015332s event #27 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+32.489015332s item 1 delivered by sink
+32.489015332s event #28 server -> queue Accept
+32.489015332s event #29 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+32.489015332s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+34.4599034s event #30 server -> server CycleDone { item: ItemId(2) }
+34.4599034s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+34.4599034s event #31 server -> sink Offer
+34.4599034s event #32 sink -> server Accept
+34.4599034s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+34.4599034s event #33 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+34.4599034s item 2 delivered by sink
+42.835743625s event #23 source -> source NextArrival
+42.835743625s item 3 created by source
+42.835743625s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+42.835743625s event #34 source -> queue Offer
+42.835743625s event #35 queue -> source Accept
+42.835743625s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+42.835743625s event #36 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s event #38 queue -> server Offer
+42.835743625s event #39 server -> queue Accept
+42.835743625s event #40 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+47.605926835s event #41 server -> server CycleDone { item: ItemId(3) }
+47.605926835s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+47.605926835s event #42 server -> sink Offer
+47.605926835s event #43 sink -> server Accept
+47.605926835s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+47.605926835s event #44 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+47.605926835s item 3 delivered by sink
+48.071513709s event #37 source -> source NextArrival
+48.071513709s item 4 created by source
+48.071513709s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+48.071513709s event #45 source -> queue Offer
+48.071513709s event #46 queue -> source Accept
+48.071513709s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+48.071513709s event #47 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s event #49 queue -> server Offer
+48.071513709s event #50 server -> queue Accept
+48.071513709s event #51 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+51.878465721s event #48 source -> source NextArrival
+51.878465721s item 5 created by source
+51.878465721s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+51.878465721s event #53 source -> queue Offer
+51.878465721s event #54 queue -> source Accept
+51.878465721s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+51.878465721s event #55 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s event #57 queue -> server Offer
+55.965038907s event #52 server -> server CycleDone { item: ItemId(4) }
+55.965038907s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+55.965038907s event #58 server -> sink Offer
+55.965038907s event #59 sink -> server Accept
+55.965038907s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+55.965038907s event #60 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+55.965038907s item 4 delivered by sink
+55.965038907s event #61 server -> queue Accept
+55.965038907s event #62 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+55.965038907s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+60.467595327s event #63 server -> server CycleDone { item: ItemId(5) }
+60.467595327s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+60.467595327s event #64 server -> sink Offer
+60.467595327s event #65 sink -> server Accept
+60.467595327s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+60.467595327s event #66 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+60.467595327s item 5 delivered by sink
+85.037394303s event #56 source -> source NextArrival
+85.037394303s item 6 created by source
+85.037394303s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+85.037394303s event #67 source -> queue Offer
+85.037394303s event #68 queue -> source Accept
+85.037394303s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+85.037394303s event #69 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s event #71 queue -> server Offer
+85.037394303s event #72 server -> queue Accept
+85.037394303s event #73 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+88.200062974s event #70 source -> source NextArrival
+88.200062974s item 7 created by source
+88.200062974s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+88.200062974s event #75 source -> queue Offer
+88.200062974s event #76 queue -> source Accept
+88.200062974s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+88.200062974s event #77 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+88.200062974s event #79 queue -> server Offer
+90.85798521s event #78 source -> source NextArrival
+90.85798521s item 8 created by source
+90.85798521s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+90.85798521s event #80 source -> queue Offer
+90.85798521s event #81 queue -> source Accept
+90.85798521s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+90.85798521s event #82 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+92.00045069s event #83 source -> source NextArrival
+92.00045069s item 9 created by source
+92.00045069s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+92.00045069s event #84 source -> queue Offer
+92.00045069s event #85 queue -> source Accept
+92.00045069s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+92.00045069s event #86 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+103.765317246s event #87 source -> source NextArrival
+103.765317246s item 10 created by source
+103.765317246s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+103.765317246s event #88 source -> queue Offer
+103.765317246s event #89 queue -> source Accept
+103.765317246s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+103.765317246s event #90 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+107.105068086s event #91 source -> source NextArrival
+107.105068086s item 11 created by source
+107.105068086s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+107.105068086s event #92 source -> queue Offer
+107.105068086s event #93 queue -> source Accept
+107.105068086s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+107.105068086s event #94 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+109.449447995s event #95 source -> source NextArrival
+109.449447995s item 12 created by source
+109.449447995s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+109.449447995s event #96 source -> queue Offer
+109.449447995s event #97 queue -> source Accept
+109.449447995s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+109.449447995s event #98 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+113.179758013s event #74 server -> server CycleDone { item: ItemId(6) }
+113.179758013s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+113.179758013s event #100 server -> sink Offer
+113.179758013s event #101 sink -> server Accept
+113.179758013s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+113.179758013s event #102 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+113.179758013s item 6 delivered by sink
+113.179758013s event #103 server -> queue Accept
+113.179758013s event #104 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+113.179758013s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+113.179758013s event #105 queue -> server Offer
+115.769427713s event #106 server -> server CycleDone { item: ItemId(7) }
+115.769427713s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+115.769427713s event #107 server -> sink Offer
+115.769427713s event #108 sink -> server Accept
+115.769427713s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+115.769427713s event #109 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+115.769427713s item 7 delivered by sink
+115.769427713s event #110 server -> queue Accept
+115.769427713s event #111 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+115.769427713s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+115.769427713s event #112 queue -> server Offer
+124.096877271s event #99 source -> source NextArrival
+124.096877271s item 13 created by source
+124.096877271s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+124.096877271s event #114 source -> queue Offer
+124.096877271s event #115 queue -> source Accept
+124.096877271s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+124.096877271s event #116 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+126.154698328s event #113 server -> server CycleDone { item: ItemId(8) }
+126.154698328s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+126.154698328s event #118 server -> sink Offer
+126.154698328s event #119 sink -> server Accept
+126.154698328s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+126.154698328s event #120 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+126.154698328s item 8 delivered by sink
+126.154698328s event #121 server -> queue Accept
+126.154698328s event #122 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+126.154698328s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+126.154698328s event #123 queue -> server Offer
+128.823108166s event #117 source -> source NextArrival
+128.823108166s item 14 created by source
+128.823108166s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+128.823108166s event #125 source -> queue Offer
+128.823108166s event #126 queue -> source Accept
+128.823108166s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+128.823108166s event #127 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+139.409725199s event #128 source -> source NextArrival
+139.409725199s item 15 created by source
+139.409725199s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+139.409725199s event #129 source -> queue Offer
+139.409725199s event #130 queue -> source Accept
+139.409725199s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+139.409725199s event #131 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+143.484818868s event #124 server -> server CycleDone { item: ItemId(9) }
+143.484818868s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+143.484818868s event #133 server -> sink Offer
+143.484818868s event #134 sink -> server Accept
+143.484818868s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+143.484818868s event #135 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+143.484818868s item 9 delivered by sink
+143.484818868s event #136 server -> queue Accept
+143.484818868s event #137 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+143.484818868s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+143.484818868s event #138 queue -> server Offer
+148.921205657s event #132 source -> source NextArrival
+148.921205657s item 16 created by source
+148.921205657s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+148.921205657s event #140 source -> queue Offer
+148.921205657s event #141 queue -> source Accept
+148.921205657s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+148.921205657s event #142 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+153.280947152s event #139 server -> server CycleDone { item: ItemId(10) }
+153.280947152s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+153.280947152s event #144 server -> sink Offer
+153.280947152s event #145 sink -> server Accept
+153.280947152s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+153.280947152s event #146 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+153.280947152s item 10 delivered by sink
+153.280947152s event #147 server -> queue Accept
+153.280947152s event #148 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+153.280947152s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+153.280947152s event #149 queue -> server Offer
+163.865761912s event #143 source -> source NextArrival
+163.865761912s item 17 created by source
+163.865761912s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+163.865761912s event #151 source -> queue Offer
+163.865761912s event #152 queue -> source Accept
+163.865761912s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+163.865761912s event #153 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+167.476045985s event #154 source -> source NextArrival
+167.476045985s item 18 created by source
+167.476045985s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+167.476045985s event #155 source -> queue Offer
+167.476045985s event #156 queue -> source Accept
+167.476045985s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+167.476045985s event #157 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+171.566089362s event #150 server -> server CycleDone { item: ItemId(11) }
+171.566089362s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+171.566089362s event #159 server -> sink Offer
+171.566089362s event #160 sink -> server Accept
+171.566089362s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+171.566089362s event #161 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+171.566089362s item 11 delivered by sink
+171.566089362s event #162 server -> queue Accept
+171.566089362s event #163 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+171.566089362s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+171.566089362s event #164 queue -> server Offer
+173.870214233s event #165 server -> server CycleDone { item: ItemId(12) }
+173.870214233s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+173.870214233s event #166 server -> sink Offer
+173.870214233s event #167 sink -> server Accept
+173.870214233s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+173.870214233s event #168 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+173.870214233s item 12 delivered by sink
+173.870214233s event #169 server -> queue Accept
+173.870214233s event #170 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+173.870214233s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+173.870214233s event #171 queue -> server Offer
+179.406844413s event #172 server -> server CycleDone { item: ItemId(13) }
+179.406844413s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+179.406844413s event #173 server -> sink Offer
+179.406844413s event #174 sink -> server Accept
+179.406844413s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+179.406844413s event #175 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+179.406844413s item 13 delivered by sink
+179.406844413s event #176 server -> queue Accept
+179.406844413s event #177 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+179.406844413s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+179.406844413s event #178 queue -> server Offer
+183.820993803s event #179 server -> server CycleDone { item: ItemId(14) }
+183.820993803s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+183.820993803s event #180 server -> sink Offer
+183.820993803s event #181 sink -> server Accept
+183.820993803s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+183.820993803s event #182 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+183.820993803s item 14 delivered by sink
+183.820993803s event #183 server -> queue Accept
+183.820993803s event #184 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+183.820993803s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+183.820993803s event #185 queue -> server Offer
+185.127024673s event #158 source -> source NextArrival
+185.127024673s item 19 created by source
+185.127024673s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+185.127024673s event #187 source -> queue Offer
+185.127024673s event #188 queue -> source Accept
+185.127024673s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+185.127024673s event #189 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+186.811571692s event #186 server -> server CycleDone { item: ItemId(15) }
+186.811571692s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+186.811571692s event #191 server -> sink Offer
+186.811571692s event #192 sink -> server Accept
+186.811571692s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+186.811571692s event #193 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+186.811571692s item 15 delivered by sink
+186.811571692s event #194 server -> queue Accept
+186.811571692s event #195 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+186.811571692s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+186.811571692s event #196 queue -> server Offer
+197.616086647s event #197 server -> server CycleDone { item: ItemId(16) }
+197.616086647s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+197.616086647s event #198 server -> sink Offer
+197.616086647s event #199 sink -> server Accept
+197.616086647s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+197.616086647s event #200 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+197.616086647s item 16 delivered by sink
+197.616086647s event #201 server -> queue Accept
+197.616086647s event #202 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+197.616086647s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+197.616086647s event #203 queue -> server Offer
+198.442982492s event #190 source -> source NextArrival
+198.442982492s item 20 created by source
+198.442982492s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+198.442982492s event #205 source -> queue Offer
+198.442982492s event #206 queue -> source Accept
+198.442982492s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+198.442982492s event #207 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+198.532495224s event #208 source -> source NextArrival
+198.532495224s item 21 created by source
+198.532495224s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+198.532495224s event #209 source -> queue Offer
+198.532495224s event #210 queue -> source Accept
+198.532495224s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+198.532495224s event #211 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 21
+198.851299435s event #212 source -> source NextArrival
+198.851299435s item 22 created by source
+198.851299435s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+198.851299435s event #213 source -> queue Offer
+198.851299435s event #214 queue -> source Accept
+198.851299435s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+198.851299435s event #215 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
+200.073338637s event #204 server -> server CycleDone { item: ItemId(17) }
+200.073338637s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+200.073338637s event #217 server -> sink Offer
+200.073338637s event #218 sink -> server Accept
+200.073338637s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+200.073338637s event #219 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+200.073338637s item 17 delivered by sink
+200.073338637s event #220 server -> queue Accept
+200.073338637s event #221 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+200.073338637s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+200.073338637s event #222 queue -> server Offer
+202.154908491s event #216 source -> source NextArrival
+202.154908491s item 23 created by source
+202.154908491s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+202.154908491s event #224 source -> queue Offer
+202.154908491s event #225 queue -> source Accept
+202.154908491s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+202.154908491s event #226 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 23
+208.802929226s event #223 server -> server CycleDone { item: ItemId(18) }
+208.802929226s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+208.802929226s event #228 server -> sink Offer
+208.802929226s event #229 sink -> server Accept
+208.802929226s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+208.802929226s event #230 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+208.802929226s item 18 delivered by sink
+208.802929226s event #231 server -> queue Accept
+208.802929226s event #232 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+208.802929226s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+208.802929226s event #233 queue -> server Offer
+211.911161112s event #234 server -> server CycleDone { item: ItemId(19) }
+211.911161112s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+211.911161112s event #235 server -> sink Offer
+211.911161112s event #236 sink -> server Accept
+211.911161112s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+211.911161112s event #237 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+211.911161112s item 19 delivered by sink
+211.911161112s event #238 server -> queue Accept
+211.911161112s event #239 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+211.911161112s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+211.911161112s event #240 queue -> server Offer
+212.001834554s event #241 server -> server CycleDone { item: ItemId(20) }
+212.001834554s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+212.001834554s event #242 server -> sink Offer
+212.001834554s event #243 sink -> server Accept
+... 314653 records not shown ...
+172726.059638232s item 17511 created by source
+172726.059638232s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+172726.059638232s event #192529 source -> queue Offer
+172726.059638232s event #192530 queue -> source Accept
+172726.059638232s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+172726.059638232s event #192531 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17511
+172731.758857139s event #192524 server -> server CycleDone { item: ItemId(17497) }
+172731.758857139s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+172731.758857139s event #192533 server -> sink Offer
+172731.758857139s event #192534 sink -> server Accept
+172731.758857139s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+172731.758857139s event #192535 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17497
+172731.758857139s item 17497 delivered by sink
+172731.758857139s event #192536 server -> queue Accept
+172731.758857139s event #192537 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17498
+172731.758857139s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+172731.758857139s event #192538 queue -> server Offer
+172753.888339114s event #192532 source -> source NextArrival
+172753.888339114s item 17512 created by source
+172753.888339114s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+172753.888339114s event #192540 source -> queue Offer
+172753.888339114s event #192541 queue -> source Accept
+172753.888339114s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+172753.888339114s event #192542 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17512
+172761.038138435s event #192543 source -> source NextArrival
+172761.038138435s item 17513 created by source
+172761.038138435s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+172761.038138435s event #192544 source -> queue Offer
+172761.038138435s event #192545 queue -> source Accept
+172761.038138435s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+172761.038138435s event #192546 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17513
+172761.932919629s event #192539 server -> server CycleDone { item: ItemId(17498) }
+172761.932919629s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+172761.932919629s event #192548 server -> sink Offer
+172761.932919629s event #192549 sink -> server Accept
+172761.932919629s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+172761.932919629s event #192550 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17498
+172761.932919629s item 17498 delivered by sink
+172761.932919629s event #192551 server -> queue Accept
+172761.932919629s event #192552 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17499
+172761.932919629s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+172761.932919629s event #192553 queue -> server Offer
+172763.233505036s event #192547 source -> source NextArrival
+172763.233505036s item 17514 created by source
+172763.233505036s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+172763.233505036s event #192555 source -> queue Offer
+172763.233505036s event #192556 queue -> source Accept
+172763.233505036s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+172763.233505036s event #192557 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17514
+172769.724795916s event #192554 server -> server CycleDone { item: ItemId(17499) }
+172769.724795916s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+172769.724795916s event #192559 server -> sink Offer
+172769.724795916s event #192560 sink -> server Accept
+172769.724795916s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+172769.724795916s event #192561 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17499
+172769.724795916s item 17499 delivered by sink
+172769.724795916s event #192562 server -> queue Accept
+172769.724795916s event #192563 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17500
+172769.724795916s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+172769.724795916s event #192564 queue -> server Offer
+172770.43912336s event #192565 server -> server CycleDone { item: ItemId(17500) }
+172770.43912336s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+172770.43912336s event #192566 server -> sink Offer
+172770.43912336s event #192567 sink -> server Accept
+172770.43912336s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+172770.43912336s event #192568 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17500
+172770.43912336s item 17500 delivered by sink
+172770.43912336s event #192569 server -> queue Accept
+172770.43912336s event #192570 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17501
+172770.43912336s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+172770.43912336s event #192571 queue -> server Offer
+172784.989089517s event #192572 server -> server CycleDone { item: ItemId(17501) }
+172784.989089517s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+172784.989089517s event #192573 server -> sink Offer
+172784.989089517s event #192574 sink -> server Accept
+172784.989089517s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+172784.989089517s event #192575 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17501
+172784.989089517s item 17501 delivered by sink
+172784.989089517s event #192576 server -> queue Accept
+172784.989089517s event #192577 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17502
+172784.989089517s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+172784.989089517s event #192578 queue -> server Offer
+172787.130774939s event #192579 server -> server CycleDone { item: ItemId(17502) }
+172787.130774939s note by server MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+172787.130774939s event #192580 server -> sink Offer
+172787.130774939s event #192581 sink -> server Accept
+172787.130774939s note by server MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+172787.130774939s event #192582 server -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17502
+172787.130774939s item 17502 delivered by sink
+172787.130774939s event #192583 server -> queue Accept
+172787.130774939s event #192584 queue -> server Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17503
+172787.130774939s note by server MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+172787.130774939s event #192585 queue -> server Offer
+172791.535962548s event #192558 source -> source NextArrival
+172791.535962548s item 17515 created by source
+172791.535962548s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+172791.535962548s event #192587 source -> queue Offer
+172791.535962548s event #192588 queue -> source Accept
+172791.535962548s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+172791.535962548s event #192589 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17515

@@ -1,0 +1,21 @@
+# Analytical reference (ADR-0027, A1 and A2): M/M/3 at ρ = 0.5, in steady state.
+# Parts arrive at λ = 0.1/s (exponential gaps of 10 s); one machine with three
+# places, each an exponential service of mean 15 s, so a = λ·s = 1.5 and
+# ρ = a/3 = 0.5. Units start in arrival order (ADR-0022 §7), so this is three
+# servers sharing one queue. The buffer never fills. Closed form (Erlang C):
+#   P0 = 1 / (Σ_{n<3} aⁿ/n! + a³/(3!(1 − ρ))) = 4/19
+#   Lq = P0 a³ ρ / (3!(1 − ρ)²) = 9/38
+#   throughput λ = 0.1 items/s
+#   WIP        L = Lq + a = 33/19 = 1.7368 items
+#   lead time  W = L/λ = 17.368 s (Little's law)
+#   utilization  ρ = 0.5
+format: "1.0"
+model: {name: mm3-rho50, seed: 1}
+experiment: {type: steady_state, horizon: 50min, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: server, type: Machine, capacity: 3 parts, cycle_time: {dist: exponential, mean: 15s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue, server, sink]

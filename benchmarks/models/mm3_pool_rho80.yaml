@@ -1,0 +1,24 @@
+# Analytical reference (ADR-0027, A1): M/M/3 at ρ = 0.8 as a pool of three
+# machines, in steady state: the queue offers each part to `m1`, `m2` and `m3`
+# and the first free one takes it (`first_free`, ADR-0023 §5). The same queue as
+# mm3_rho80.yaml, built from routing instead of capacity, so the same closed form
+# (Erlang C, a = 2.4, ρ = 0.8):
+#   throughput λ = 0.1 items/s
+#   WIP        L = 444/89 = 4.9888 items
+#   lead time  W = L/λ = 49.888 s (Little's law)
+#   utilization  ρ = 0.8, averaged over the three machines (the first listed
+#                works more, since it takes a part whenever several are free)
+format: "1.0"
+model: {name: mm3-pool-rho80, seed: 1}
+experiment: {type: steady_state, horizon: 10h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: m1, type: Machine, cycle_time: {dist: exponential, mean: 24s}}
+  - {id: m2, type: Machine, cycle_time: {dist: exponential, mean: 24s}}
+  - {id: m3, type: Machine, cycle_time: {dist: exponential, mean: 24s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue]
+  - {from: queue, to: [m1, m2, m3]}
+  - {from: [m1, m2, m3], to: sink}
