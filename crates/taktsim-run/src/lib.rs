@@ -367,8 +367,13 @@ fn from_run_failure(failure: RunFailure, document: &Document) -> Failure {
         ),
         RunFailure::ClockStopped { time, .. } => Failure::one(
             FailureClass::RunFailed,
-            clock_stopped(&failure).at_time(time),
+            with_fix("run.clock_stopped", &failure).at_time(time),
         ),
+        RunFailure::TooManyItems { time, items, .. } => {
+            let mut line = with_fix("run.too_many_items", &failure).at_time(time);
+            line.items_alive = Some(items);
+            Failure::one(FailureClass::RunFailed, line)
+        }
         other => Failure::one(
             FailureClass::RunFailed,
             Diagnostic::error("run.engine", other.to_string()),
@@ -376,14 +381,23 @@ fn from_run_failure(failure: RunFailure, document: &Document) -> Failure {
     }
 }
 
-/// A run whose clock stopped moving (ADR-0022 §6): exit code 2, not kept, and not
-/// a stall, which is a run with no events left. Unlike a broken invariant it has a
-/// fix in the model, a duration whose draws are not almost all 0 ns, so it carries
-/// what was found, what is allowed and one valid value, all from the failure
-/// (ADR-0024 §9).
-fn clock_stopped(failure: &RunFailure) -> Diagnostic {
-    let mut line = Diagnostic::error("run.clock_stopped", failure.to_string());
-    line.path = failure.path().map(ToString::to_string);
+/// A run the run layer ended with a fix in the model: exit code 2, not kept, and not
+/// a stall, which is a run with no events left. A clock that stopped moving
+/// (ADR-0022 §6, `run.clock_stopped`) needs durations whose draws are not almost all
+/// 0 ns; too many items alive (ADR-0028, `run.too_many_items`) need a Buffer
+/// capacity or fewer arrivals. Unlike a broken invariant such a line carries what was
+/// found, what is allowed and one valid value, all from the failure (ADR-0024 §9).
+/// The message leaves out the path the failure's text starts with, since the line
+/// carries it already.
+fn with_fix(type_name: &str, failure: &RunFailure) -> Diagnostic {
+    let text = failure.to_string();
+    let path = failure.path().map(ToString::to_string);
+    let message = path
+        .as_ref()
+        .and_then(|path| text.strip_prefix(&format!("{path}: ")))
+        .map_or_else(|| text.clone(), ToOwned::to_owned);
+    let mut line = Diagnostic::error(type_name, message);
+    line.path = path;
     line.found = failure.found();
     line.allowed = failure.allowed();
     line.example = failure.example();
