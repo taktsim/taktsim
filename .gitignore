@@ -7,6 +7,9 @@ __pycache__/
 .DS_Store
 # Worktrees of parallel agent sessions (Claude Code).
 /.claude/worktrees/
+# Personal Claude Code settings, such as permission rules (CLAUDE.md:
+# never commit settings.local.json).
+.claude/settings.local.json
 # The documentation site build (mdbook build website).
 /website/book/
 /website/mermaid.min.js
