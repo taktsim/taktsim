@@ -355,6 +355,42 @@ mod tests {
     }
 
     #[test]
+    fn a_hand_computed_series_with_spread_inside_its_batches() {
+        // Six batches whose means are 10, 6, 2, 3, 2, 3; inside each batch the values
+        // spread around the mean, which MSER-5 does not see. The search covers d ≤ 3.
+        // d = 0: mean 26/6, SSE 49.333…, /36 = 1.370…
+        // d = 1: mean 3.2, SSE 7.84 + 1.44 + 0.04 + 1.44 + 0.04 = 10.8, /25 = 0.432
+        // d = 2: mean 2.5, SSE 4 × 0.25 = 1, /16 = 0.0625
+        // d = 3: mean 8/3, SSE 2/3, /9 = 0.0741
+        // So d* = 2: the first 10 observations go.
+        let series: Vec<f64> = [10.0, 6.0, 2.0, 3.0, 2.0, 3.0]
+            .iter()
+            .flat_map(|&m| [m - 1.0, m + 1.0, m - 0.5, m + 0.5, m])
+            .collect();
+        let cut = mser5(&series).unwrap();
+        assert_eq!(cut.batches(), 6);
+        assert_eq!(cut.deleted_batches(), 2);
+        assert_eq!(cut.deleted_observations(), 10);
+        assert!(
+            (cut.statistic() - 0.0625).abs() < 1e-15,
+            "{}",
+            cut.statistic()
+        );
+        assert!(!cut.reached_search_limit());
+        // With one observation a minute, the warm-up ends at the 11th, at 10 min.
+        let timed: Vec<(SimTime, f64)> = series
+            .iter()
+            .enumerate()
+            .map(|(i, &x)| (SimTime::from_nanos(i as u64 * 60_000_000_000), x))
+            .collect();
+        let cut = mser5_timed(&timed).unwrap();
+        assert_eq!(
+            cut.warm_up_end(),
+            Some(SimTime::from_nanos(600_000_000_000))
+        );
+    }
+
+    #[test]
     fn ties_go_to_the_smallest_truncation() {
         // Batch means 1, 1, 1, 1: every MSER(d) is 0.
         let cut = mser5(&[1.0; 20]).unwrap();
