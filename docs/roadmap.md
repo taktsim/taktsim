@@ -546,6 +546,12 @@ against.
 - The tutorial: from a description of a line and a CSV of measurements to
   a model that `compare` passes, through `describe`, `schema`, `validate`,
   `render`, `run`, `trace query` and `compare`.
+- It fits the model on one part of the data and compares it on another,
+  so the check is not made on the numbers the model was built from.
+- A what-if stays with `experiment` in v0.4. Until then it is two runs
+  with the same seeds, read with the rule of concept page 14: a gap larger
+  than the two error bars combined is a difference; anything smaller is
+  "cannot tell", and more seeds narrow it. The tutorial says so.
 - A scripted walk-through on every pull request, which uses only the
   commands, flags and schemas it reads from `describe` (ADR-0019, answer
   6).
