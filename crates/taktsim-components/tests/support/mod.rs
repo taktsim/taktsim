@@ -11,7 +11,7 @@ use taktsim_components::{
     standard,
 };
 use taktsim_core::{ComponentId, Disposal, EngineConfig, ItemId};
-use taktsim_model::{Format, LoadErrors, Loader, Model};
+use taktsim_model::{Format, LoadError, LoadErrors, Loader, Model, Segment};
 use taktsim_trace::{Record, TraceReader, replay};
 use taktsim_units::{SimDuration, SimTime};
 
@@ -66,6 +66,44 @@ pub fn load(yaml: &str) -> Model {
         Ok(model) => model,
         Err(errors) => panic!("{yaml}\n{errors}"),
     }
+}
+
+/// `text`, a model written in flow style, with the example of `error` written
+/// where its path points: over a whole entry (`flow[1]`, `components[2]`), over a
+/// whole `split`, or over the id at the error's location.
+pub fn with_example(text: &str, error: &LoadError) -> String {
+    let example = error.kind().example().unwrap();
+    let at = error.location().unwrap();
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let line = &mut lines[at.line() - 1];
+    match error.path().segments() {
+        [Segment::Key(_), Segment::Index(_)] => {
+            let start = line.find("- ").unwrap() + 2;
+            line.replace_range(start.., &example);
+        }
+        [.., Segment::Key(key)] if key == "split" => {
+            let start = line.find("split: ").unwrap() + "split: ".len();
+            let end = start + line[start..].find('}').unwrap() + 1;
+            line.replace_range(start..end, &example);
+        }
+        [.., Segment::Key(key)] if key == "to" => {
+            let start = line.find("to: ").unwrap() + "to: ".len();
+            let end = if line[start..].starts_with('[') {
+                start + line[start..].find(']').unwrap() + 1
+            } else {
+                start + line[start..].find([',', '}']).unwrap()
+            };
+            line.replace_range(start..end, &example);
+        }
+        _ => {
+            let start = at.column() - 1;
+            let end = line[start..]
+                .find([',', ']', '}', ':', ' '])
+                .map_or(line.len(), |n| start + n);
+            line.replace_range(start..end, &example);
+        }
+    }
+    lines.join("\n") + "\n"
 }
 
 /// A run, with what its trace says.
