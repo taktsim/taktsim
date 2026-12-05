@@ -222,7 +222,9 @@ from every target (`TAKTSIM_TRACE_HASHES`) and fails if one differs;
      an earlier pull request, and a pull request that changes the file
      must not keep one.
   3. Add the `gate-change` label and say in the description why the cost
-     is intended; the owner reviews the entry like any gate change.
+     is intended; the independent review judges the entry, and the
+     milestone summary names it. The gate itself stays as strict, so this
+     is not loosening.
 
   The table then shows the benchmark as `accepted (limit +N %)`, with the
   reason below it. An entry applies only in the pull request that adds it
@@ -237,9 +239,11 @@ from every target (`TAKTSIM_TRACE_HASHES`) and fails if one differs;
 ## Decisions
 
 Larger choices are recorded as [ADRs](docs/adr/). Propose one in a PR with
-status `proposed`; the project owner accepts it, either explicitly or, for an
-ADR that settles a detail of the milestone in the same PR, by merging that
-PR.
+status `proposed`. An engineering decision is accepted by an independent
+review when that PR merges; a decision on a matter the project owner keeps
+(name, license, money, anything public, audience and scope, the design
+principles, loosening a gate, large dependencies) needs the owner's explicit
+answer. See [docs/adr/README.md](docs/adr/README.md).
 
 ## License
 
