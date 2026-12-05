@@ -9,6 +9,40 @@ The spec still uses the placeholder `simcode`; read it as `taktsim`
 (crates `taktsim-*`, CLI `taktsim`), and its model header `simcode: "1.0"`
 as `format: "1.0"` (ADR-0008).
 
+## Roles (owner, 2026-12-05)
+
+The owner is the **product manager and first user**; agents are the
+**engineering team**. Agents decide and build; the owner uses what they
+build and decides what the product is.
+
+- **The owner decides** (an agent asks and waits): the project's name,
+  license and anything involving money; anything public (publishing to
+  crates.io or PyPI, releases, announcements); who taktsim is for and what
+  is in or out of scope; the design principles (spec §2); loosening a gate;
+  a dependency that grows the software bill of materials substantially;
+  and these rules.
+- **Agents decide everything else**, one-way doors included: formats,
+  hashes, public interfaces, error names, internal design, spec details
+  within the principles. Each such decision is an ADR, checked by an
+  independent review (below) before it is accepted.
+- **Independent review.** An agent that did not write the change reviews
+  it, given the code and the ADR, not the author's conclusions. It checks
+  the change against the design principles, the architecture rules and
+  the ADR's one-way doors, and records its verdict in the PR. The author
+  fixes what it finds or answers why not; an unresolved disagreement goes
+  to the owner.
+- **The owner as user.** Every milestone ends with a short "try it" page
+  in `docs/`: what to install, one or two commands to run, what to look
+  for. The owner tries it; what they report (confusing, wrong, missing)
+  becomes the next issues. A milestone is done when merged; the owner's
+  verdict on the "try it" page decides whether the next one starts or the
+  last one gets more work.
+- **Reporting.** A PR description still lists its one-way doors, for the
+  record and the review, in plain words; it no longer waits on the owner
+  for them. At the end of a milestone the lead session tells the owner, in
+  a few plain sentences, what changed for a user and which decisions are
+  hard to reverse.
+
 ## Sources of truth
 
 - `docs/spec.md`: the specification. Read the relevant section before
@@ -19,21 +53,26 @@ as `format: "1.0"` (ADR-0008).
   2026-10-25). Each track has its own branch, PR and ADR number, and does
   not edit the roadmap, the ADR index or CLAUDE.md; the lead session
   integrates.
-- `docs/adr/`: decisions. Only the owner accepts an ADR, in one of two ways:
-  - **Explicitly**, by saying so. Required for an ADR that changes the spec
-    or an accepted ADR.
-  - **By merging** the milestone PR that proposes it. Allowed only for an ADR
-    that settles a spec *default* or a detail the milestone needs (e.g.
-    ADR-0012, units). The ADR says `proposed (accepted when the Mn pull
-    request is merged)`.
+- `docs/adr/`: decisions. An ADR is accepted in one of two ways:
+  - **By review**, for an engineering decision ("Roles" above): the
+    independent review passes and the PR that proposes it merges. The ADR
+    says `proposed (accepted by review when the Mn pull request merges)`,
+    and a later commit records `accepted (date, by review)`.
+  - **By the owner, explicitly**, for an ADR on a matter the owner decides
+    ("Roles"). The ADR says `proposed (needs the owner's explicit
+    acceptance)`.
 
-  Never mark an ADR `accepted` before the owner has done one of these; after
-  a merge, record the status in a later commit. A milestone does not start
-  while an ADR from an earlier milestone that it depends on is `proposed`.
+  An ADR that changes the spec or an accepted ADR names each amendment and
+  writes it where it belongs, with the acceptance. The owner may reopen any
+  accepted ADR; the ADR's one-way-doors table says what reversing costs. A
+  milestone does not start while an ADR from an earlier milestone that it
+  depends on is `proposed`.
 - A tool or library the spec marks *default* is used only once an ADR
   accepts it. A number marked *initial target* is confirmed in an ADR with
   measurements.
-- If code and spec disagree, stop and raise it; do not silently pick one.
+- If code and spec disagree, do not silently pick one: decide which is
+  right in an ADR (or the PR, for a slip), fix the other, and say so in the
+  PR. A disagreement on a matter the owner decides goes to the owner.
 
 ## Design principles (spec §2)
 
@@ -194,8 +233,9 @@ Every gate change (lints, toolchain, MSRV, `deny.toml`, workflows, `ci/`)
 carries the `gate-change` label and a reason in the PR description.
 
 - **Loosening** a gate (removing or weakening a check, allowing a lint,
-  lowering a threshold, a laxer `deny.toml`) is its own PR. Never loosen a
-  gate in the same PR as the code that would fail the old one.
+  lowering a threshold, a laxer `deny.toml`) needs the owner's go-ahead
+  ("Roles") and is its own PR. Never loosen a gate in the same PR as the
+  code that would fail the old one.
 - **Tightening** a gate (a new check, a stricter setting) may go in the PR
   with the code it checks.
 
@@ -207,9 +247,16 @@ If unsure whether a change loosens or tightens, treat it as loosening.
   `chore:`, `perf:`, `ci:`); the changelog is generated from them.
 - Every commit carries a DCO `Signed-off-by:` line (`git commit -s`).
 - A commit that touches `taktsim-core` references the test that covers it.
-- Commit or push only when asked. Never commit to `main` directly once CI
-  exists; use a branch and a PR.
-- A PR description lists any exception to the design principles above.
+- Agents commit, push their own branches and open PRs without asking.
+  Nothing lands on `main` except through a PR; never force-push `main` or
+  another session's branch.
+- A PR merges when every required check is green and the independent
+  review has passed ("Roles"), through auto-merge with rebase. No human
+  approval is required; the owner may still stop any PR.
+- One milestone PR at a time, based on `main`, merged soon: a branch that
+  waits beside another drifts, and rebasing it costs more than CI ever does.
+- A PR description lists any exception to the design principles above, and
+  its one-way doors in plain words.
 
 ## Repository layout (spec §10)
 
