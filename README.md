@@ -92,10 +92,12 @@ Check it, then run it:
 
 ```sh
 taktsim validate line-a.yaml          # mistakes reported with the field and the fix
-taktsim run line-a.yaml               # counts from one seed; throughput and WIP with intervals in M8
+taktsim run line-a.yaml               # throughput, WIP, lead time; --seed 1..20 for error bars
 ```
 
-Python and Rust get the same two calls, `validate` and `run`.
+Rust gets the same two calls, `validate` and `run`. From Python, call the
+CLI with `--format json` and read the result; Python bindings come when
+early users ask for them.
 
 ## Why taktsim
 
@@ -146,7 +148,7 @@ approach.
 
 | Release | What you get |
 | --- | --- |
-| v0.1 Engine | Machines, buffers, sources and sinks; `validate` and `run` from the CLI and Python |
+| v0.1 Engine | Machines, buffers, sources and sinks; routing; `validate` and `run` from the CLI and Rust, with error bars |
 | v0.2 Agent | The full CLI for agents, more components (assembly, inspection, shifts), live machine data, a browser viewer |
 | v0.3 Calibrate | Fit a model to observed data, with an accuracy report |
 | v0.4 Optimize | Optimization, what-if experiments, bottleneck explanation |
@@ -204,7 +206,7 @@ against seven [design principles](docs/spec.md#2-design-principles).
 | [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `validate`, `run`, `describe`, `schema` (M7) |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate |
 
-The Python bindings live in [`python/`](python) (M12). Supported
+The Python bindings will live in [`python/`](python), after v0.1. Supported
 platforms are Windows x86-64, Linux x86-64 and ARM64, and macOS ARM64
 ([ADR-0010](docs/adr/0010-platforms-and-reference-hardware.md)).
 

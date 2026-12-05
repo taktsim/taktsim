@@ -20,10 +20,10 @@ on is proposed.
 | A2 | 95 % CIs contain the true value in 93–97 % of 1,000 seeded experiments | M8, re-run in M10 |
 | A3 | Warm-up detection recovers a known transient | M9 |
 | A4 | Deterministic replay test passes on all three OSes (checked on every tier-1 target, x86-64 and ARM64) | M3 (mechanism), M7 (real models) |
-| A5 | Schema and stubs committed and fresh | M4 (schema), M12 (stubs) |
+| A5 | Schema committed and fresh (Python stubs moved to v0.2 with the bindings) | M4 |
 | A6 | 100 % branch coverage in `taktsim-core` | M0 (gate), M2 (reached) |
 | A7 | clippy pedantic clean, no `unsafe` | M0 (gate), every milestone |
-| A8 | README example runs in < 1 s from Rust and from Python | M13 |
+| A8 | README example runs in < 1 s from the CLI and from Rust | M13 |
 
 ---
 
@@ -146,9 +146,9 @@ M0 to M8 are done. In this order:
 1. **Readable text output** (issue #72), from the owner's try-it session:
    `taktsim run` printed for people, `--format json` unchanged. The try-it
    page becomes one living page, "Try it", that later milestones extend.
-2. **M9 onward**, in the order below, to the v0.1 release (M13). Parts of
-   M9 and M11 are merged (tracks A and D). Each milestone adds or updates a
-   section of the try-it page.
+2. **M9, M10, M11, then the v0.1 release (M13).** Parts of M9 and M11 are
+   merged (tracks A and D). Each milestone adds or updates a section of the
+   try-it page. M12, the Python bindings, left v0.1 (owner, 2026-12-05).
 3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
    a timed Source ends, the same way on every PC. A separate change.
 4. **The loop rule's error** (issue #71): its suggested fix names ids that
@@ -321,30 +321,25 @@ warm-up rule.
 **Proves:** CSV adapter scope. **Tests:** fixture round-trips; malformed
 rows rejected with row and column.
 
-### M12 — Python bindings for `validate` and `run`
+### M12 — moved out of v0.1
 
-- PyO3 + maturin, abi3 wheels for every tier-1 target, so
-  `pip install` never needs a compiler, API shape per ADR-0005.
-- `.pyi` stubs generated and committed; freshness check in CI; `pyright`
-  strict and `ruff` in CI.
-- `pytest` schema-contract suite: every documented example accepted, every
-  malformed example rejected with a path-level error, same results as the
-  Rust API for the same model and seed.
-
-**Proves:** A5 (stubs part). **Depends on:** ADR-0005.
+The Python bindings left v0.1 (owner, 2026-12-05): agents use the CLI, and
+anyone can call it from Python and read its JSON. They are built when early
+users ask for them; see "Later tiers". The number stays free, so the
+milestones keep their names.
 
 ### M13 — v0.1 release
 
-- README 30-second example; CI test that times it from Rust and from
-  Python (< 1 s) on the slowest tier-1 runner.
+- README 30-second example; CI test that times it from the CLI and from
+  Rust (< 1 s) on the slowest tier-1 runner.
 - Performance baseline on the reference line model (events/s with checks
   on and off, peak memory), measured on the CI proxy runner per ADR-0010,
   never on a developer Mac; ADR-0007 updated with the measurements.
 - 1,000-component model completes on a 2-core, 4 GB runner without
   swapping (ADR-0010 minimum machine).
 - `cargo-mutants` run on core as advisory (per ADR-0007).
-- Release dry run: tag → crates.io, PyPI trusted publishing, docs
-  (mdBook + rustdoc), changelog, benchmark report on the GitHub release.
+- Release dry run: tag → crates.io, docs (mdBook + rustdoc), changelog,
+  benchmark report on the GitHub release.
 - Acceptance checklist: each of A1–A8 linked to its test or report.
 
 **Proves:** A8; tier acceptance.
@@ -364,11 +359,19 @@ written at the start of the milestone that uses them:
 - YAML parser crate (M4, inside ADR-0002).
 - Component registry (`inventory`) and schema generator (`schemars`)
   (M4/M5).
-- Python stub generator (M12, inside ADR-0005).
+- Python stub generator (with the Python bindings, after v0.1, inside ADR-0005).
 
 ---
 
 ## Later tiers (outline)
+
+- **Python bindings for `validate` and `run`** (the former M12, moved out of
+  v0.1 by the owner, 2026-12-05), built when early users ask for them:
+  PyO3 and maturin, abi3 wheels for every tier-1 target so `pip install`
+  never needs a compiler, API shape per ADR-0005; `.pyi` stubs generated,
+  committed and checked; `pyright` strict and `ruff`; a `pytest`
+  schema-contract suite with the same results as the Rust API. Until then,
+  the try-it page shows how to call the CLI from Python.
 
 - **v0.2 Agent.** The rest of the CLI agent contract (ADR-0019):
   `render`, `trace query`, `compare`, listing and removing runs, progress
