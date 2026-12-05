@@ -55,7 +55,7 @@ Nothing is on crates.io yet, so install the `taktsim` command from source
 cargo install --locked --git https://github.com/taktsim/taktsim taktsim-cli
 ```
 
-Save the line above as `line-a.yaml`. The source always has a part ready,
+Then save this model as `line-a.yaml`. Its source always has a part ready,
 so the machines set the pace:
 
 ```yaml
