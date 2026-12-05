@@ -9,8 +9,9 @@
 # The runs go through the `taktsim` binary, as a user runs them, in a transient
 # systemd scope: a cgroup v2 with MemoryMax=4G and MemorySwapMax=0, so a run that
 # needed more memory is killed by the kernel instead of swapping, and fails here;
-# AllowedCPUs=0,1 and taskset give it two CPUs, so it sees two (nproc, and the
-# replications' thread pool). First one run of the model's seed, then two seeds at
+# AllowedCPUs and taskset give it two CPUs on two different cores, so it sees
+# two (nproc, and the replications' thread pool); two hyperthreads of one core
+# would be one core. First one run of the model's seed, then two seeds at
 # once (--seed 1..2), both cores busy. The table shows each run's events, wall time
 # and peak resident memory; below it, the scope's limits as the kernel reports them,
 # its peak (page cache included), its swap peak and its OOM kills.
@@ -70,10 +71,27 @@ echo "swap_peak=$(read_cg memory.swap.peak)"
 echo "oom_kills=$(awk '$1 == "oom_kill" { print $2 }' "$cg/memory.events" 2>/dev/null || echo unknown)"
 EOF
 
+# The first two CPUs on different cores (package and core id).
+picked=()
+seen=" "
+for cpu in /sys/devices/system/cpu/cpu[0-9]*; do
+  [ -r "$cpu/topology/core_id" ] || continue
+  key="$(cat "$cpu/topology/physical_package_id"):$(cat "$cpu/topology/core_id")"
+  case "$seen" in *" $key "*) continue ;; esac
+  seen+="$key "
+  picked+=("${cpu##*cpu}")
+  [ "${#picked[@]}" -eq 2 ] && break
+done
+if [ "${#picked[@]}" -ne 2 ]; then
+  echo "error: this machine has no two CPUs on different cores" >&2
+  exit 1
+fi
+cpus="${picked[0]},${picked[1]}"
+
 user=$(id -un)
 sudo systemd-run --scope --quiet --collect \
-  -p MemoryMax=4G -p MemorySwapMax=0 -p AllowedCPUs=0,1 \
-  -- sudo -u "$user" -- taskset -c 0,1 bash "$dir/inner.sh" "$dir" "$root/target/release/taktsim" \
+  -p MemoryMax=4G -p MemorySwapMax=0 -p AllowedCPUs="$cpus" \
+  -- sudo -u "$user" -- taskset -c "$cpus" bash "$dir/inner.sh" "$dir" "$root/target/release/taktsim" \
   >"$dir/scope.out"
 cat "$dir/scope.out" >&2
 
@@ -112,5 +130,5 @@ for run in one two; do
   printf '| %s | %s | %s | %s | %s |\n' "$label" "$complete" "$events" "$(field "$run" seconds)" "$(field "$run" max_rss_kib | mib)"
 done
 echo
-echo "Scope (as the kernel reports it): $(value cpus) CPUs, memory.max $(value memory_max | awk '{ printf "%.1f GiB", $1 / 1073741824 }'), memory.swap.max $(value swap_max); peak $(value memory_peak | awk '{ printf "%.1f MiB", $1 / 1048576 }') with page cache; swap peak $(value swap_peak); OOM kills $(value oom_kills). Components: $listed listed, the loader agreeing."
+echo "Scope (as the kernel reports it): $(value cpus) CPUs (numbers $cpus, on two cores), memory.max $(value memory_max | awk '{ printf "%.1f GiB", $1 / 1073741824 }'), memory.swap.max $(value swap_max); peak $(value memory_peak | awk '{ printf "%.1f MiB", $1 / 1048576 }') with page cache; swap peak $(value swap_peak); OOM kills $(value oom_kills). Components: $listed listed, the loader agreeing."
 exit "$fail"
