@@ -115,7 +115,7 @@ shifts:                                # v0.2
 - Inputs arrive from Sources (purchased parts), Stores (inventory with a replenishment policy) or upstream stations (subassemblies).
 - Every produced unit carries a lineage record of the inputs it consumed, so results report material consumption, WIP and scrap per input material, and a finished unit can be traced back to its inputs.
 
-Example (Inspection: v0.2; materials, products and Assembly: after v0.2, section 11):
+Example (Inspection: v0.2; materials, products and Assembly: later, section 11):
 
 ```yaml
 materials:
@@ -191,7 +191,7 @@ control:
   dispatch: { weld-1: earliest_due_date, weld-2: earliest_due_date }
 ```
 
-Example (after v0.2, section 11: release control and order lists):
+Example (later, section 11: release control and order lists):
 
 ```yaml
 control:
@@ -352,14 +352,14 @@ Adapters convert outside data into one internal observation format, so calibrati
 | Direction | Format or protocol | Version | Use |
 | --- | --- | --- | --- |
 | In | CSV | v0.2 | historical data exports, the default path |
-| In | Parquet | after v0.2 (section 11) | larger historical data exports |
-| In | OPC UA (read-only client) | after v0.2 (section 11) | machine states and counters from controllers |
-| In | MQTT (subscriber) | after v0.2 (section 11) | sensor and counter streams |
+| In | Parquet | later (section 11) | larger historical data exports |
+| In | OPC UA (read-only client) | later (section 11) | machine states and counters from controllers |
+| In | MQTT (subscriber) | later (section 11) | sensor and counter streams |
 | In | AutomationML | v1.0 | import of line topology from engineering tools |
 | In | Asset Administration Shell (AAS) | after v1.0 | machine master data and capabilities |
 | Out | JSON Schema | v0.1 | the model format and every tool contract |
 | Out | CSV | v0.2, if `trace query` and the JSON result leave a need | results and traces |
-| Out | Parquet | after v0.2 (section 11) | results, traces, calibration reports |
+| Out | Parquet | later (section 11) | results, traces, calibration reports |
 | Out | Mermaid, SVG | v0.1 | rendered model diagrams |
 | Out | FMI 3.0 (co-simulation) | after v1.0 | embedding the engine in other simulators |
 
@@ -432,7 +432,7 @@ Each tier is shippable on its own and is accepted only when every criterion in i
 | Tier | Scope | Acceptance criteria |
 | --- | --- | --- |
 | v0.1 Engine | units, core, model format, Source / Machine / Buffer / Sink, CLI `validate` and `run`, flow graph with conditions and resource pools, dispatching rules, terminating and steady-state experiments with warm-up and replication control, throughput, state shares, WIP and lead time (Python bindings and the CSV adapter moved out by the owner, 2026-12-05: the CSV adapter to v0.2, the bindings to the table below) | analytical reference suite passes (M/M/1, M/M/c, 3-station serial line); 95 % confidence intervals contain the true value in 93 to 97 % of 1,000 seeded experiments (for steady-state experiments: throughput and utilization on short runs, every KPI on long runs; short runs state their WIP and lead-time coverage, ADR-0027, owner, 2026-12-05); warm-up detection recovers a known transient; deterministic replay test passes on all three platforms; schema committed and fresh; 100 % branch coverage in core; clippy pedantic clean, no `unsafe`; README example runs in under 1 s from the CLI and from Rust |
-| v0.2 Agent | an agent models a real line and checks the model against measured data (slimmed by the owner, 2026-12-05; what left is in the table below): CLI agent contract (section 5) with `describe`, `schema`, `validate`, `render`, `run`, `trace query`, `compare` and the run store, with listing and removing runs; CSV input for `compare`, and CSV export of results and traces if `trace query` and the JSON result leave a need (moved from v0.1); the calendar date and time a run starts at, and ShiftCalendar; Inspection with scrap and rework; OEE, setup share, scrap and rework KPIs | an agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test, and the tutorial ends with a model that `compare` passes against a CSV of measured data; every command rejects every malformed example with a path-level JSON error; `describe` is committed and fresh; the CSV adapter passes its fixture tests; over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate, and it fails a model with one deliberately wrong parameter and names the metric; `compare` reports every observation it did not use, with the reason; a resource is unavailable exactly when its calendar says so; units inspected = units passed + units scrapped + units sent to rework, and conservation holds on a reference model with scrap and rework; every KPI matches hand-computed reference cases; the engine's performance targets (section 9) met or revised in an ADR with measurements |
+| v0.2 Agent | an agent models a real line and checks the model against measured data (slimmed by the owner, 2026-12-05; what left is in the table below): CLI agent contract (section 5) with `describe`, `schema`, `validate`, `render`, `run`, `trace query`, `compare` and the run store, with listing and removing runs; CSV input for `compare`, and CSV export of results and traces if `trace query` and the JSON result leave a need (moved from v0.1); the calendar date and time a run starts at, and ShiftCalendar; Inspection with scrap and rework; OEE, setup share, and scrap and rework rates per inspection | an agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test, and the tutorial ends with a model that `compare` passes against a CSV of measured data; every command rejects every malformed example with a path-level JSON error; `describe` is committed and fresh; the CSV adapter passes its fixture tests; over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate, and it fails a model with one deliberately wrong parameter and names the metric; `compare` reports every observation it did not use, with the reason; a resource is unavailable exactly when its calendar says so; units inspected = units passed + units scrapped + units sent to rework, and conservation holds on a reference model with scrap and rework; every KPI matches hand-computed reference cases; the engine's performance and model-size targets (section 9) met or revised in an ADR with measurements |
 | v0.3 Calibrate | observation format, metrics, `calibrate`, calibration certificate, data-quality report, sharing client with preview and withdrawal, parameter library priors | on the public benchmark set, ≥ 80 % of datasets reach `calibrated` within the published budget (initial target); held-out overfitting check implemented; the full test suite passes with network access blocked; the previewed sharing payload equals the sent payload byte for byte; library priors measurably reduce calibration runs on the benchmark set; certificate validated on every `run` |
 | v0.4 Optimize | `optimize`, `experiment`, `explain`, Operator component, common random numbers, viewer playback with scrubbing, scenario and calibration comparison views, parameter editing with write-back | optimizer recovers the known optimum on three synthetic benchmarks; `explain` names the true bottleneck on every reference model; Pareto output verified against brute force on a small grid; the viewer shows the same state as the engine at any replayed event; parameter edits round-trip to the model file without other changes |
 | v0.5 Plant | transport resources (AGV, forklift, crane), planned maintenance, tool wear and usage-based failures, energy and cost per resource state, hierarchical models and named scenarios, result charts, semantic zoom from plant to station through the model hierarchy, GOVERNANCE document | energy and cost totals reconcile with per-state sums on reference models; a line reused as a component in a plant model gives the same KPIs as when run alone, within confidence intervals; scenarios differ from their base only in declared overrides; charts are generated from traces in CI; zooming from plant to station keeps playback in sync and meets the frame-rate target |
@@ -442,7 +442,7 @@ Each tier is shippable on its own and is accepted only when every criterion in i
 
 | Group | Scope | Acceptance criteria | Placed |
 | --- | --- | --- | --- |
-| Line vocabulary | Assembly, Split, BatchProcess, Conveyor, Store, materials and BOMs with lineage, order lists, release control (push, Kanban, CONWIP), on-time delivery | WIP never exceeds a CONWIP cap; per-material conservation and lineage hold on a reference model with a three-level BOM, scrap and rework; every KPI matches hand-computed reference cases | when a user's line needs a part of it; the parts can come one at a time |
+| Line vocabulary | Assembly, Split, BatchProcess, Conveyor, Store, materials and BOMs with lineage, order lists, release control (push, Kanban, CONWIP), on-time delivery, scrap and rework rates per material | WIP never exceeds a CONWIP cap; per-material conservation and lineage hold on a reference model with a three-level BOM, scrap and rework; every KPI matches hand-computed reference cases | when a user's line needs a part of it; the parts can come one at a time |
 | Data sources beyond CSV | Parquet, OPC UA and MQTT adapters | adapters pass fixture tests | when a user's data needs one |
 | Viewer | WebAssembly engine build; viewer with line and station levels, state glow and live reload | the viewer renders every reference model with a symbol for every component type and passes visual regression tests; the smoothness targets (section 14) met or revised in an ADR with measurements on the reference machine | no later than v0.4, whose playback and comparison views build on it |
 | Python bindings | `validate` and `run` (moved from v0.1) | the same results as the Rust API in a schema-contract suite; stubs generated, committed and fresh; `pyright` strict passes; prebuilt wheels for every tier-1 target | when early users ask for them |

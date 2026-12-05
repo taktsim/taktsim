@@ -1,6 +1,7 @@
 # ADR-0010: Supported platforms and reference hardware
 
-- Status: accepted (2026-10-25); amended 2026-10-25: tier 2 dropped
+- Status: accepted (2026-10-25); amended 2026-10-25: tier 2 dropped;
+  amended 2026-12-05: the physical reference machine comes with the viewer
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)

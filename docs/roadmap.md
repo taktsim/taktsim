@@ -384,7 +384,7 @@ time, and each ends with a step on the Try it page.
 | # | Criterion (spec §11) | Proven in |
 | --- | --- | --- |
 | B1 | An agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test; the tutorial ends with a model that `compare` passes against a CSV of measured data | M19 |
-| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15, and each milestone that adds a model section |
+| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15 (commands); M15, M16, M17 (model sections) |
 | B3 | `describe` is committed and fresh | M14, M15 (the gate exists since M7) |
 | B4 | The CSV adapter passes its fixture tests | M15 |
 | B5 | Over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate; it fails a model with one deliberately wrong parameter and names the metric | M15 |
@@ -392,13 +392,15 @@ time, and each ends with a step on the Try it page.
 | B7 | A resource is unavailable exactly when its calendar says so | M16 |
 | B8 | Units inspected = units passed + units scrapped + units sent to rework; conservation holds on a reference model with scrap and rework | M17 |
 | B9 | Every KPI matches hand-computed reference cases | M17, M18 |
-| B10 | The engine's performance targets met or revised in an ADR with measurements | M20 |
+| B10 | The engine's performance and model-size targets met or revised in an ADR with measurements | M20 |
 
 ---
 
 ### M14 — Reading a run: `trace query`, `render`, listing and removing runs
 
 The part of the agent contract (ADR-0019) that needs no new modelling.
+Progress lines and interruption, which the outline of v0.2 also listed,
+came with M8 (ADR-0025).
 
 - `taktsim trace query <run-id>` with a filter, a limit and a cursor: one
   page of events and the cursor of the next, never the whole trace. The
@@ -445,11 +447,11 @@ filter can name, the cursor, the listing's result document, the diagram.
 - Not here: importers for particular systems. An agent brings a plant's
   export into the table's five columns with whatever data tool it has.
 
-**Proves:** B4, B5, B6. **Tests:** recorded CSV fixtures; the 1,000 seeded
-cases of B5, their seeds fixed when the test is written; a model with one
-wrong parameter is failed and the metric named; a result without
-provenance is refused (spec §7, layer 3); every documented example is
-accepted and every malformed one rejected.
+**Proves:** B2 and B3 for `compare`; B4, B5, B6. **Tests:** recorded CSV
+fixtures; the 1,000 seeded cases of B5, their seeds fixed when the test is
+written; a model with one wrong parameter is failed and the metric named;
+a result without provenance is refused (spec §7, layer 3); every
+documented example is accepted and every malformed one rejected.
 **Try it:** a CSV of a "measured" week of the Try it line: compare, read
 which number is off, change the model, compare again.
 **Depends on:** M14; ADR-0017, ADR-0024. **Needs an ADR,** with one-way
@@ -458,9 +460,10 @@ document, and the rule behind "agrees" and "differs".
 
 **Checkpoint after M15 (owner).** M14 and M15 are needed whoever the first
 users are. M16 to M18 are a bet on what a real line needs first. Before
-M16 starts, the owner confirms their order, or puts a part of "Moved out
-of v0.2" ahead of them, from what the first real exports showed. With no
-real export by then, the order below stands.
+M16 starts, the owner confirms what comes next, from what the first real
+exports showed: the order below, M17 before M16 (M18 needs both), or a
+part of "Moved out of v0.2" ahead of them. With no real export by then,
+the order below stands.
 
 ### M16 — Shift calendars
 
@@ -472,15 +475,19 @@ real export by then, the order below stands.
 - State shares and the other KPIs tell planned time off from idle time.
 - `compare` lines measured days up with the calendar.
 
-**Proves:** B7. **Tests:** proptest on generated calendars: a resource
-does no work outside its calendar and loses none inside it; a model
-without `shifts:` keeps its golden trace byte for byte; a reference model
-with two shifts and breaks, with a golden trace; hand-computed state
-shares over a week.
+**Proves:** B7, and B2 for `shifts:`. **Tests:** proptest on generated
+calendars: a resource does no work outside its calendar and loses none
+inside it; a model without `shifts:` keeps its golden trace byte for byte;
+a reference model with two shifts and breaks, with a golden trace;
+hand-computed state shares over a week; every malformed calendar is
+rejected with its path.
 **Try it:** the Try it line over a week of two shifts.
 **Depends on:** M15 (the start date). **Needs an ADR:** the calendar's
-form; local time and daylight saving (a time-zone database would be a new
-dependency); the rules for work under way at a shift's end.
+form; the rules for work under way at a shift's end; local time and
+daylight saving. Time zones by name were to come in v0.2 with OPC UA and
+MQTT (ADR-0017, answer 3), which moved out: this ADR decides whether a
+calendar or a CSV without offsets needs them now. A time-zone database
+would be a new dependency.
 
 ### M17 — Inspection: scrap and rework
 
@@ -489,13 +496,16 @@ dependency); the rules for work under way at a shift's end.
   read (ADR-0023 left it to v0.2).
 - Scrapped units leave the line as scrap, and the conservation check
   counts them as such.
-- Scrap and rework KPIs per inspection.
+- Scrap and rework rates per inspection. Rates per material come with
+  materials and lineage ("Later tiers").
 
-**Proves:** B8, part of B9. **Tests:** proptest: units inspected = units
-passed + units scrapped + units sent to rework, and conservation with
-scrap; scrap and rework shares converge to the declared rates; the
-Inspection example of concept page 12 loads and runs; a reference model
-with scrap and rework, with a golden trace.
+**Proves:** B8, part of B9, and B2 for Inspection. **Tests:** proptest:
+units inspected = units passed + units scrapped + units sent to rework,
+and conservation with scrap; scrap and rework shares converge to the
+declared rates; the Inspection example of concept page 12 loads and runs,
+once the page writes its shares with their unit (`2%`, ADR-0020); a
+reference model with scrap and rework, with a golden trace; every
+malformed Inspection is rejected with its path.
 **Try it:** concept page 12's line, with its scrap.
 **Depends on:** ADR-0022, ADR-0023. **Needs an ADR:** the component, its
 trace messages, and what limits a unit's rework passes.
@@ -539,10 +549,11 @@ flag it needs is missing from `describe`.
 
 ### M20 — v0.2 release
 
-- The engine's performance targets (spec §9, ADR-0007) met, or revised in
-  an ADR, with measurements from the CI proxy runner. The physical
-  reference machine comes with the viewer (ADR-0010, amendment of
-  2026-12-05).
+- The engine's two targets that ADR-0007 makes required at v0.2, events
+  per second and 1,000 components with 10 million events within 2 GB
+  (spec §9), met, or revised in an ADR, with measurements from the CI
+  proxy runner. The physical reference machine comes with the viewer
+  (ADR-0010, amendment of 2026-12-05).
 - Acceptance checklist: each of B1 to B10 linked to its test or report.
 - Publishing, as for v0.1, is the owner's call.
 
@@ -552,6 +563,9 @@ flag it needs is missing from `describe`.
 
 ## Later tiers (outline)
 
+The CSV adapter, the former M11, is no longer here: it is part of M15
+above.
+
 ### Moved out of v0.2 (owner, 2026-12-05)
 
 Spec §11 lists these with their acceptance criteria. None is needed to
@@ -559,9 +573,10 @@ check a model against measured data. The owner places each in a tier when
 a user's line or data needs it.
 
 - **Line vocabulary.** Assembly, Split, BatchProcess, Conveyor and Store;
-  materials, BOMs and lineage; order lists and on-time delivery; release
-  control (push, Kanban, CONWIP). The parts can come one at a time. With
-  them: material units (`kg`, `l`, `m`) and speeds (ADR-0012).
+  materials, BOMs and lineage, and with them scrap and rework rates per
+  material; order lists and on-time delivery; release control (push,
+  Kanban, CONWIP). The parts can come one at a time. With them: material
+  units (`kg`, `l`, `m`) and speeds (ADR-0012).
 - **Data sources beyond CSV.** Parquet, OPC UA and MQTT adapters. Need the
   async boundary ADR (spec §15) for the two network adapters, and the
   owner's go-ahead for a dependency that is large.
@@ -581,8 +596,6 @@ for one of these four, read "when it is placed".
 
 ### The tiers after v0.2
 
-- **CSV adapter** (the former M11, moved out of v0.1 by the owner,
-  2026-12-05): now part of M15 above.
 - **v0.3 Calibrate.** Observation format, metrics, `calibrate`,
   certificates, data-quality report, sharing client, parameter-library
   priors. Needs ADRs: optimizers, benchmark data, parameter library.
