@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use proptest::prelude::*;
 use taktsim_core::{
-    Component, ComponentError, Context, Delivery, Disposal, Engine, EngineConfig, ItemCounts,
-    ItemId, Ledger, Message, NoTrace, RunError, RunLimits,
+    Component, ComponentError, Context, Delivery, Disposal, Engine, EngineConfig, EngineError,
+    ItemCounts, ItemId, Ledger, Message, NoTrace, RunError, RunLimits, Violation,
 };
 use taktsim_units::{SimDuration, SimTime};
 
@@ -485,6 +485,68 @@ fn a_run_without_checks_writes_nothing_in_ledgers() {
         )
         .unwrap();
     assert_eq!(probe.listed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_component_with_a_ledger_is_added_as_any_other() {
+    // A taken id, and an addition after the start, fail as before, checked or not:
+    // looking for a ledger to close comes after both.
+    for checks in [true, false] {
+        let line = slipping(Slip::Lose);
+        let mut engine = line.engine(Mode::Ledger, checks, &Probe::default());
+        let station = || Box::new(Station::new(1, None, Mode::Ledger, None, Probe::default()));
+        assert_eq!(
+            engine.add_component("s0", station()).unwrap_err(),
+            EngineError::DuplicateComponent { name: "s0".into() }
+        );
+        engine
+            .run(RunLimits::until(SimTime::from_nanos(1)), &mut NoTrace)
+            .unwrap();
+        assert_eq!(
+            engine.add_component("late", station()).unwrap_err(),
+            EngineError::AlreadyStarted {
+                name: "late".into()
+            }
+        );
+    }
+}
+
+#[test]
+fn a_broken_invariant_is_reported_before_the_ledger_is_read() {
+    // Its invariant fails and its ledger would too: the invariant comes first, as
+    // before ADR-0029.
+    struct Broken(Ledger);
+    impl Component<Msg> for Broken {
+        fn start(&mut self, ctx: &mut Context<'_, Msg>) -> Result<(), ComponentError> {
+            let _ = ctx.create_item();
+            self.0.let_go(ItemId::from_raw(7));
+            Ok(())
+        }
+        fn handle(
+            &mut self,
+            _: Delivery<'_, Msg>,
+            _: &mut Context<'_, Msg>,
+        ) -> Result<(), ComponentError> {
+            Ok(())
+        }
+        fn check_invariants(&self) -> Result<(), Violation> {
+            Err(Violation {
+                invariant: "never",
+                detail: "broken".into(),
+            })
+        }
+        fn ledger(&mut self) -> Option<&mut Ledger> {
+            Some(&mut self.0)
+        }
+    }
+    let mut engine = Engine::new(EngineConfig::new(1));
+    engine
+        .add_component("broken", Box::new(Broken(Ledger::new())))
+        .unwrap();
+    let err = engine
+        .run(RunLimits::until(SimTime::from_nanos(1)), &mut NoTrace)
+        .unwrap_err();
+    assert!(matches!(err, RunError::Invariant { .. }), "{err}");
 }
 
 fn slip() -> impl Strategy<Value = Slip> {
