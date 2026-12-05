@@ -159,6 +159,9 @@ pub struct ResultDocument {
     pub metrics: Vec<Metric>,
     /// What the model declares that this result does not hold.
     pub unreported: Vec<Unreported>,
+    /// The warm-up the KPIs leave out: present exactly for a steady-state experiment
+    /// (ADR-0026 §5).
+    pub warm_up: Option<WarmUpReport>,
 }
 
 impl ResultDocument {
@@ -198,6 +201,7 @@ impl Encode for ResultDocument {
             .with("runs", &self.runs)
             .with("metrics", &self.metrics)
             .with("unreported", &self.unreported)
+            .with_optional("warm_up", self.warm_up.as_ref())
     }
 }
 
@@ -218,6 +222,7 @@ impl Record for ResultDocument {
         let runs = fields.required::<NonEmpty<RunEntry>>("runs");
         let metrics = fields.required("metrics");
         let unreported = fields.required("unreported");
+        let warm_up = fields.optional("warm_up");
         format?;
         Some(Self {
             complete: complete?,
@@ -227,6 +232,139 @@ impl Record for ResultDocument {
             runs: runs?.0,
             metrics: metrics?,
             unreported: unreported?,
+            warm_up: warm_up?,
+        })
+    }
+}
+
+/// The warm-up a steady-state result leaves out of its KPIs (spec §6, ADR-0026 §5):
+/// the rule, and where the KPIs' window starts. M7's counters still cover the whole
+/// run, and each metric's `over` says which window it is over.
+///
+/// ```
+/// use taktsim_model::Encode;
+/// use taktsim_run::WarmUpReport;
+///
+/// let fixed = WarmUpReport { rule: "fixed".into(), length: "2h".parse()?, mser5: None };
+/// assert_eq!(fixed.encode().to_string(), r#"{"length":"2h","rule":"fixed"}"#);
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WarmUpReport {
+    /// How the warm-up was chosen: `fixed` or `mser5`, an open set of words.
+    pub rule: String,
+    /// Its length from time zero: where every KPI's window starts. For a run too short
+    /// for MSER-5, the whole run, so no KPI has a value.
+    pub length: SimDuration,
+    /// What MSER-5 read and found, for the rule `mser5`.
+    pub mser5: Option<Mser5Report>,
+}
+
+impl Encode for WarmUpReport {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("rule", &self.rule)
+            .with("length", &self.length)
+            .with_optional("mser5", self.mser5.as_ref())
+    }
+}
+
+impl Record for WarmUpReport {
+    const EXPECTED: &'static str = "the warm-up of a steady-state result";
+    const EXAMPLE: &'static str = "{rule: fixed, length: 2h}";
+    const SCHEMA_NAME: Option<&'static str> = Some("WarmUp");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The warm-up a steady-state result leaves out of its KPIs (ADR-0026 §5): `length` is \
+         where their window starts.",
+    );
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let rule = fields.required("rule");
+        let length = fields.required("length");
+        let mser5 = fields.optional("mser5");
+        Some(Self {
+            rule: rule?,
+            length: length?,
+            mser5: mser5?,
+        })
+    }
+}
+
+/// What MSER-5 read and found (ADR-0014 §5, ADR-0026 §3): the system WIP averaged over
+/// each `interval`, the mean of that series over the first `replications` runs, and the
+/// truncation point. `deleted_batches` and `at_search_limit` are left out when the
+/// series was too short to search.
+///
+/// ```
+/// use taktsim_run::Mser5Report;
+///
+/// let found = Mser5Report {
+///     series: "wip()".into(),
+///     interval: "1.44min".parse()?,
+///     replications: 10,
+///     observations: 1000,
+///     batches: 200,
+///     deleted_batches: Some(34),
+///     at_search_limit: Some(false),
+/// };
+/// assert!(found.deleted_batches.is_some_and(|d| d <= found.batches / 2));
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mser5Report {
+    /// The series it read, as an observable: `wip()`, the system WIP.
+    pub series: String,
+    /// The length of the interval each observation averages over.
+    pub interval: SimDuration,
+    /// How many replications the series is the mean of: the first ones in seed order.
+    pub replications: u32,
+    /// The observations of the series: the complete intervals of the run.
+    pub observations: u64,
+    /// The complete batches of 5 observations.
+    pub batches: u64,
+    /// The batches the warm-up takes, d*; `None` if the series was too short.
+    pub deleted_batches: Option<u64>,
+    /// Whether d* lies at the end of the search, half the batches: the warm-up may be
+    /// longer than this run can show. `None` if the series was too short.
+    pub at_search_limit: Option<bool>,
+}
+
+impl Encode for Mser5Report {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("series", &self.series)
+            .with("interval", &self.interval)
+            .with("replications", &self.replications)
+            .with("observations", &self.observations)
+            .with("batches", &self.batches)
+            .with_optional("deleted_batches", self.deleted_batches.as_ref())
+            .with_optional("at_search_limit", self.at_search_limit.as_ref())
+    }
+}
+
+impl Record for Mser5Report {
+    const EXPECTED: &'static str = "what MSER-5 read and found";
+    const EXAMPLE: &'static str = "{series: wip(), interval: 1.44min, replications: 10}";
+    const SCHEMA_NAME: Option<&'static str> = Some("Mser5");
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let series = fields.required("series");
+        let interval = fields.required("interval");
+        let replications = fields.required("replications");
+        let observations = fields.required("observations");
+        let batches = fields.required("batches");
+        let deleted_batches = fields.optional("deleted_batches");
+        let at_search_limit = fields.optional("at_search_limit");
+        Some(Self {
+            series: series?,
+            interval: interval?,
+            replications: replications?,
+            observations: observations?,
+            batches: batches?,
+            deleted_batches: deleted_batches?,
+            at_search_limit: at_search_limit?,
         })
     }
 }

@@ -46,6 +46,7 @@ mod result;
 mod schemas;
 mod seeds;
 mod store;
+mod warm_up;
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -60,16 +61,16 @@ use taktsim_trace::{
     FORMAT_VERSION, RECORD_FORMAT, ReplayError, Summary, TraceHash, TraceMessage, TraceReader,
     WriteError,
 };
-use taktsim_units::SimDuration;
+use taktsim_units::{SimDuration, SimTime};
 
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs};
 pub use result::{
-    Accuracy, AccuracyKind, AccuracyPlan, AccuracyTarget, Metric, MetricValue, Over, Provenance,
-    RESULT_FORMAT, Replicated, ResultDocument, RunEntry, SamplingInterval, Scalar, TraceRef,
-    Unreported, VALIDATION_FORMAT, ValidationReport, diagnostic_schema, result_schema,
-    validation_schema,
+    Accuracy, AccuracyKind, AccuracyPlan, AccuracyTarget, Metric, MetricValue, Mser5Report, Over,
+    Provenance, RESULT_FORMAT, Replicated, ResultDocument, RunEntry, SamplingInterval, Scalar,
+    TraceRef, Unreported, VALIDATION_FORMAT, ValidationReport, WarmUpReport, diagnostic_schema,
+    result_schema, validation_schema,
 };
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
@@ -78,7 +79,7 @@ pub use store::Store;
 use crate::ending::Ending;
 use crate::experiment::SeedList;
 use crate::facts::Places;
-use crate::metrics::{Fold, FoldError};
+use crate::metrics::{Fold, FoldError, Window};
 use crate::seeds::Mode;
 use crate::store::{
     Commit, MODEL_FILE, RESULT_FILE, StoredResult, TRACE_FILE, TempRun, io_failure,
@@ -426,18 +427,35 @@ fn from_fold_error(
     }
 }
 
-/// Folds the trace at `path`.
-fn fold_trace<D: Domain>(path: &Path, places: &Places) -> Result<Fold, Failure> {
+/// Folds the trace at `path`, its KPIs over `window`.
+fn fold_trace<D: Domain>(path: &Path, places: &Places, window: Window) -> Result<Fold, Failure> {
     let file = File::open(path).map_err(|e| io_failure("store.read", path, &e))?;
     let unreadable = |e: &taktsim_trace::ReadError| unreadable_trace(path, e);
     let reader =
         TraceReader::<_, D::Message>::new(BufReader::new(file)).map_err(|e| unreadable(&e))?;
-    metrics::fold::<_, D>(reader, places).map_err(|e| from_fold_error(e, unreadable))
+    metrics::fold::<_, D>(reader, places, window).map_err(|e| from_fold_error(e, unreadable))
+}
+
+/// The metrics of a run's stored trace at `path`, its KPIs from `start` on: what the
+/// run's result would say with a warm-up that ends there (ADR-0026 §4).
+fn metrics_from<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    path: &Path,
+    seed: Option<u64>,
+    start: SimTime,
+) -> Result<Vec<Metric>, Failure> {
+    let places = Places::of(registry, document);
+    let fold = fold_trace::<D>(path, &places, Window::from(start))?;
+    let end = SimDuration::from_nanos(fold.end_time().as_nanos());
+    Ok(run_metrics(registry, document, &fold, seed, end))
 }
 
 /// The metrics of a trace, however it was written: the fold of a run, with no engine
 /// (ADR-0025 §1). A trace that states no seed says that the model draws nothing. The
-/// second list is what the model declares and these metrics do not answer.
+/// second list is what the model declares and these metrics do not answer. A
+/// steady-state model's KPIs leave out its warm-up, found in this trace alone for
+/// MSER-5, which reads it twice (ADR-0026 §4).
 ///
 /// # Errors
 ///
@@ -462,7 +480,7 @@ fn fold_trace<D: Domain>(path: &Path, places: &Places) -> Result<Fold, Failure> 
 /// assert!(unreported.is_empty());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub fn metrics_of_trace<D: Domain, R: Read>(
+pub fn metrics_of_trace<D: Domain, R: Read + Clone>(
     registry: &Registry<D>,
     model: &Model,
     trace: R,
@@ -474,15 +492,93 @@ pub fn metrics_of_trace<D: Domain, R: Read>(
         )
     };
     let document = model.document();
-    let reader = TraceReader::<_, D::Message>::new(trace).map_err(|e| unreadable(&e))?;
-    let seed = reader.header().seed;
     let places = Places::of(registry, document);
-    let fold =
-        metrics::fold::<_, D>(reader, &places).map_err(|e| from_fold_error(e, unreadable))?;
+    let fold_at = |trace: R, window: Window| -> Result<(Fold, Option<u64>), Failure> {
+        let reader = TraceReader::<_, D::Message>::new(trace).map_err(|e| unreadable(&e))?;
+        let seed = reader.header().seed;
+        let fold = metrics::fold::<_, D>(reader, &places, window)
+            .map_err(|e| from_fold_error(e, unreadable))?;
+        Ok((fold, seed))
+    };
+    let rule = warm_up::Rule::of(document);
+    // The end is in the trace's last record: a fixed warm-up past it takes the run.
+    let (first, seed) = match rule {
+        Some(warm_up::Rule::Fixed(_)) => {
+            let (whole, _) = fold_at(trace.clone(), Window::WHOLE)?;
+            fold_at(trace.clone(), warm_up::first_window(rule, whole.end_time()))?
+        }
+        Some(warm_up::Rule::Mser5 { .. }) | None => {
+            fold_at(trace.clone(), warm_up::first_window(rule, SimTime::START))?
+        }
+    };
+    let (fold, _) = warm_up::own_warm_up(rule, first, |start| {
+        fold_at(trace, Window::from(start)).map(|(fold, _)| fold)
+    })?;
     let end = SimDuration::from_nanos(fold.end_time().as_nanos());
     let metrics = run_metrics(registry, document, &fold, seed, end);
     let unreported = unreported(document, &metrics);
     Ok((metrics, unreported))
+}
+
+/// MSER-5 on the mean system WIP of these traces of `model`, in the order given: the
+/// warm-up a steady-state experiment whose first runs are these would state
+/// (ADR-0026 §3). The WIP is averaged over each thousandth of the model's horizon,
+/// whatever warm-up rule the model declares, so a model's runs can be read without a
+/// store, as the warm-up recovery test does.
+///
+/// # Errors
+///
+/// A [`Failure`] as for [`metrics_of_trace`], for each trace.
+///
+/// ```
+/// use taktsim_components::RunOptions;
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: steady_state, horizon: 1h, warm_up: {detect: mser5}}\n\
+///      components: [{id: source, type: Source, interarrival: {dist: exponential, mean: 1min}}, {id: sink, type: Sink}]\n\
+///      flow: [[source, sink]]\n",
+///     Format::Yaml,
+/// )?;
+/// let traces: Vec<Vec<u8>> = (1..=3)
+///     .map(|seed| Ok(registry.prepare(&model, RunOptions::new().seed(seed))?.run_traced(Vec::new())?.0))
+///     .collect::<Result<_, Box<dyn std::error::Error>>>()?;
+/// let warm_up = taktsim_run::detect_warm_up(&registry, &model, traces.iter().map(Vec::as_slice))?;
+/// let mser5 = warm_up.mser5.ok_or("detected")?;
+/// assert_eq!((mser5.replications, mser5.observations, mser5.interval.to_string()), (3, 1000, "3.6s".to_owned()));
+/// // A source straight into a sink holds no WIP, so nothing is left out.
+/// assert_eq!(warm_up.length.to_string(), "0s");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn detect_warm_up<D: Domain, R: Read>(
+    registry: &Registry<D>,
+    model: &Model,
+    traces: impl IntoIterator<Item = R>,
+) -> Result<WarmUpReport, Failure> {
+    let unreadable = |e: &taktsim_trace::ReadError| {
+        Failure::one(
+            FailureClass::Io,
+            Diagnostic::error("store.read", format!("the trace: {e}")).at("<trace>"),
+        )
+    };
+    let document = model.document();
+    let places = Places::of(registry, document);
+    let interval = taktsim_model::WarmUp::interval(document.experiment().horizon());
+    let window = Window {
+        start: SimTime::START,
+        sample: Some(interval),
+    };
+    let mut series = Vec::new();
+    let mut end = SimTime::START;
+    for trace in traces {
+        let reader = TraceReader::<_, D::Message>::new(trace).map_err(|e| unreadable(&e))?;
+        let fold = metrics::fold::<_, D>(reader, &places, window)
+            .map_err(|e| from_fold_error(e, unreadable))?;
+        end = fold.end_time();
+        series.push(fold.wip_means().unwrap_or_default());
+    }
+    warm_up::detect(&series, interval, end)
 }
 
 /// What can be said of a run with this seed (ADR-0024 §4).
@@ -581,6 +677,7 @@ struct Finished<'a> {
     report: &'a RunReport,
     written: &'a Summary,
     fold: &'a Fold,
+    warm_up: Option<&'a WarmUpReport>,
 }
 
 /// The result of a run.
@@ -597,6 +694,7 @@ fn result_document<D: Domain>(
         report,
         written,
         fold,
+        warm_up,
     } = finished;
     let document = model.document();
     let end = SimDuration::from_nanos(report.summary.now.as_nanos());
@@ -644,6 +742,7 @@ fn result_document<D: Domain>(
         }],
         unreported: unreported(document, &metrics),
         metrics,
+        warm_up: warm_up.cloned(),
     })
 }
 
@@ -852,7 +951,16 @@ fn work_one<D: Domain>(
     let (report, written) = write_trace(registry, model, options(request, seed, cancel), &temp)?;
     let trace_path = temp.file(TRACE_FILE);
     let places = Places::of(registry, document);
-    let fold = fold_trace::<D>(&trace_path, &places)?;
+    // A steady-state run's own result leaves out its own warm-up (ADR-0026 §4).
+    let rule = warm_up::Rule::of(document);
+    let first = fold_trace::<D>(
+        &trace_path,
+        &places,
+        warm_up::first_window(rule, report.summary.now),
+    )?;
+    let (fold, warm_up) = warm_up::own_warm_up(rule, first, |start| {
+        fold_trace::<D>(&trace_path, &places, Window::from(start))
+    })?;
     if let Some((what, sum, counter)) = fold.differs_from(&report.items) {
         return Err(run_failed(
             "run.metrics_differ",
@@ -888,6 +996,7 @@ fn work_one<D: Domain>(
         report: &report,
         written: &written,
         fold: &fold,
+        warm_up: warm_up.as_ref(),
     };
     if !complete {
         let result = result_document(registry, model, &finished(None))?;
@@ -1328,7 +1437,7 @@ mod tests {
         let path = dir.join(TRACE_FILE);
         std::fs::write(&path, &trace).unwrap();
         let places = Places::of(&registry, model.document());
-        let fold = fold_trace::<Flow>(&path, &places).unwrap();
+        let fold = fold_trace::<Flow>(&path, &places, Window::WHOLE).unwrap();
         assert!(check_no_draw_claim(&registry, &model, &path, &fold).is_ok());
 
         std::fs::write(&path, &trace[..trace.len() / 2]).unwrap();
