@@ -1,0 +1,19 @@
+# Reference model with a known transient (ADR-0026 §7, acceptance criterion A3).
+# Parts arrive every minute; the press takes two on average, so the buffer before
+# it fills at one part every two minutes and the Source is blocked from then on.
+# Its 120 places are full after L = 120 / (1/min - 1/2min) = 240 min = 4 h; from
+# then the line runs at the press's rate, and the queue before `pack` (busy 50 %)
+# is the only part of the WIP that still moves. MSER-5 must find the end of the
+# filling between 0.9 L and 2 L.
+format: "1.0"
+model: {name: fill-steady-state, seed: 1}
+experiment: {type: steady_state, horizon: 24h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: buffer, type: Buffer, capacity: 120 parts}
+  - {id: press, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: pack, type: Machine, cycle_time: {dist: exponential, mean: 1min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buffer, press, queue, pack, sink]

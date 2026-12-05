@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_fill_steady_state
+records: taktsim-core/3
+messages: taktsim-components/2
+model hash: 1fc6a9476eb2e0ae01fd720868c4769f42c9bdef5d7e739cb840ff9601dc5786
+system hash: 08e9c311dd21f3237c829d526b38d99a738feb64c75ead283a11c10c97a600f1
+seed: 1
+components: source, buffer, press, queue, pack, sink
+records: 21013 (13446 events) in 12 chunks
+stream sha256: 0261a232df678a378cd9f0c7da575df2d0ea672f9e1926b4de2b2bf7508b2f06
+end: 1d (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1min event #0 source -> source NextArrival
+1min item 0 created by source
+1min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1min event #1 source -> buffer Offer
+1min event #2 buffer -> source Accept
+1min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1min event #3 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+1min event #5 buffer -> press Offer
+1min event #6 press -> buffer Accept
+1min event #7 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+1min note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+2min event #4 source -> source NextArrival
+2min item 1 created by source
+2min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2min event #9 source -> buffer Offer
+2min event #10 buffer -> source Accept
+2min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2min event #11 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+2min event #13 buffer -> press Offer
+3min event #12 source -> source NextArrival
+3min item 2 created by source
+3min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3min event #14 source -> buffer Offer
+3min event #15 buffer -> source Accept
+3min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3min event #16 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+194.997938495s event #8 press -> press CycleDone { item: ItemId(0) }
+194.997938495s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+194.997938495s event #18 press -> queue Offer
+194.997938495s event #19 queue -> press Accept
+194.997938495s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+194.997938495s event #20 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+194.997938495s event #21 press -> buffer Accept
+194.997938495s event #23 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+194.997938495s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+194.997938495s event #22 queue -> pack Offer
+194.997938495s event #26 pack -> queue Accept
+194.997938495s event #27 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+194.997938495s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+194.997938495s event #24 buffer -> press Offer
+4min event #17 source -> source NextArrival
+4min item 3 created by source
+4min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+4min event #29 source -> buffer Offer
+4min event #30 buffer -> source Accept
+4min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+4min event #31 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+254.668840123s event #28 pack -> pack CycleDone { item: ItemId(0) }
+254.668840123s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+254.668840123s event #33 pack -> sink Offer
+254.668840123s event #34 sink -> pack Accept
+254.668840123s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+254.668840123s event #35 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+254.668840123s item 0 delivered by sink
+5min event #32 source -> source NextArrival
+5min item 4 created by source
+5min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+5min event #36 source -> buffer Offer
+5min event #37 buffer -> source Accept
+5min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+5min event #38 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+314.193268692s event #25 press -> press CycleDone { item: ItemId(1) }
+314.193268692s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+314.193268692s event #40 press -> queue Offer
+314.193268692s event #41 queue -> press Accept
+314.193268692s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+314.193268692s event #42 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+314.193268692s event #43 press -> buffer Accept
+314.193268692s event #45 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+314.193268692s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+314.193268692s event #44 queue -> pack Offer
+314.193268692s event #48 pack -> queue Accept
+314.193268692s event #49 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+314.193268692s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+314.193268692s event #46 buffer -> press Offer
+359.961746578s event #50 pack -> pack CycleDone { item: ItemId(1) }
+359.961746578s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+359.961746578s event #51 pack -> sink Offer
+359.961746578s event #52 sink -> pack Accept
+359.961746578s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+359.961746578s event #53 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+359.961746578s item 1 delivered by sink
+6min event #39 source -> source NextArrival
+6min item 5 created by source
+6min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+6min event #54 source -> buffer Offer
+6min event #55 buffer -> source Accept
+6min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+6min event #56 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+7min event #57 source -> source NextArrival
+7min item 6 created by source
+7min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+7min event #58 source -> buffer Offer
+7min event #59 buffer -> source Accept
+7min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+7min event #60 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+466.576033478s event #47 press -> press CycleDone { item: ItemId(2) }
+466.576033478s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+466.576033478s event #62 press -> queue Offer
+466.576033478s event #63 queue -> press Accept
+466.576033478s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+466.576033478s event #64 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+466.576033478s event #65 press -> buffer Accept
+466.576033478s event #67 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+466.576033478s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+466.576033478s event #66 queue -> pack Offer
+466.576033478s event #70 pack -> queue Accept
+466.576033478s event #71 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+466.576033478s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+466.576033478s event #68 buffer -> press Offer
+8min event #61 source -> source NextArrival
+8min item 7 created by source
+8min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+8min event #73 source -> buffer Offer
+8min event #74 buffer -> source Accept
+8min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+8min event #75 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+9min event #76 source -> source NextArrival
+9min item 8 created by source
+9min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+9min event #77 source -> buffer Offer
+9min event #78 buffer -> source Accept
+9min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+9min event #79 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+576.882865376s event #72 pack -> pack CycleDone { item: ItemId(2) }
+576.882865376s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+576.882865376s event #81 pack -> sink Offer
+576.882865376s event #82 sink -> pack Accept
+576.882865376s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+576.882865376s event #83 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+576.882865376s item 2 delivered by sink
+10min event #80 source -> source NextArrival
+10min item 9 created by source
+10min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+10min event #84 source -> buffer Offer
+10min event #85 buffer -> source Accept
+10min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+10min event #86 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+614.384495411s event #69 press -> press CycleDone { item: ItemId(3) }
+614.384495411s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+614.384495411s event #88 press -> queue Offer
+614.384495411s event #89 queue -> press Accept
+614.384495411s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+614.384495411s event #90 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+614.384495411s event #91 press -> buffer Accept
+614.384495411s event #93 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+614.384495411s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+614.384495411s event #92 queue -> pack Offer
+614.384495411s event #96 pack -> queue Accept
+614.384495411s event #97 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+614.384495411s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+614.384495411s event #94 buffer -> press Offer
+637.216172294s event #98 pack -> pack CycleDone { item: ItemId(3) }
+637.216172294s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+637.216172294s event #99 pack -> sink Offer
+637.216172294s event #100 sink -> pack Accept
+637.216172294s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+637.216172294s event #101 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+637.216172294s item 3 delivered by sink
+11min event #87 source -> source NextArrival
+11min item 10 created by source
+11min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+11min event #102 source -> buffer Offer
+11min event #103 buffer -> source Accept
+11min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+11min event #104 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+688.187149869s event #95 press -> press CycleDone { item: ItemId(4) }
+688.187149869s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+688.187149869s event #106 press -> queue Offer
+688.187149869s event #107 queue -> press Accept
+688.187149869s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+688.187149869s event #108 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+688.187149869s event #109 press -> buffer Accept
+688.187149869s event #111 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+688.187149869s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+688.187149869s event #110 queue -> pack Offer
+688.187149869s event #114 pack -> queue Accept
+688.187149869s event #115 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+688.187149869s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+688.187149869s event #112 buffer -> press Offer
+12min event #105 source -> source NextArrival
+12min item 11 created by source
+12min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+12min event #117 source -> buffer Offer
+12min event #118 buffer -> source Accept
+12min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+12min event #119 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+720.588201076s event #116 pack -> pack CycleDone { item: ItemId(4) }
+720.588201076s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+720.588201076s event #121 pack -> sink Offer
+720.588201076s event #122 sink -> pack Accept
+720.588201076s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+720.588201076s event #123 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+720.588201076s item 4 delivered by sink
+13min event #120 source -> source NextArrival
+13min item 12 created by source
+13min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+13min event #124 source -> buffer Offer
+13min event #125 buffer -> source Accept
+13min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+13min event #126 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+793.282526304s event #113 press -> press CycleDone { item: ItemId(5) }
+793.282526304s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+793.282526304s event #128 press -> queue Offer
+793.282526304s event #129 queue -> press Accept
+793.282526304s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+793.282526304s event #130 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+793.282526304s event #131 press -> buffer Accept
+793.282526304s event #133 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+793.282526304s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+793.282526304s event #132 queue -> pack Offer
+793.282526304s event #136 pack -> queue Accept
+793.282526304s event #137 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+793.282526304s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+793.282526304s event #134 buffer -> press Offer
+14min event #127 source -> source NextArrival
+14min item 13 created by source
+14min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+14min event #139 source -> buffer Offer
+14min event #140 buffer -> source Accept
+14min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+14min event #141 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+15min event #142 source -> source NextArrival
+15min item 14 created by source
+15min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+15min event #143 source -> buffer Offer
+15min event #144 buffer -> source Accept
+15min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+15min event #145 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+900.493831653s event #135 press -> press CycleDone { item: ItemId(6) }
+900.493831653s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+900.493831653s event #147 press -> queue Offer
+900.493831653s event #148 queue -> press Accept
+900.493831653s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+900.493831653s event #149 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+900.493831653s event #150 press -> buffer Accept
+900.493831653s event #152 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+900.493831653s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+900.493831653s event #151 queue -> pack Offer
+900.493831653s event #153 buffer -> press Offer
+16min event #146 source -> source NextArrival
+16min item 15 created by source
+16min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+16min event #155 source -> buffer Offer
+16min event #156 buffer -> source Accept
+16min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+16min event #157 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+17min event #158 source -> source NextArrival
+17min item 16 created by source
+17min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+17min event #159 source -> buffer Offer
+17min event #160 buffer -> source Accept
+17min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+17min event #161 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+1055.563639133s event #154 press -> press CycleDone { item: ItemId(7) }
+1055.563639133s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1055.563639133s event #163 press -> queue Offer
+1055.563639133s event #164 queue -> press Accept
+1055.563639133s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1055.563639133s event #165 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+1055.563639133s event #166 press -> buffer Accept
+1055.563639133s event #167 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+1055.563639133s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1055.563639133s event #168 buffer -> press Offer
+1061.055265653s event #138 pack -> pack CycleDone { item: ItemId(5) }
+1061.055265653s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1061.055265653s event #170 pack -> sink Offer
+1061.055265653s event #171 sink -> pack Accept
+1061.055265653s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1061.055265653s event #172 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+1061.055265653s item 5 delivered by sink
+1061.055265653s event #173 pack -> queue Accept
+1061.055265653s event #174 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+1061.055265653s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1061.055265653s event #175 queue -> pack Offer
+18min event #162 source -> source NextArrival
+18min item 17 created by source
+18min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+18min event #177 source -> buffer Offer
+18min event #178 buffer -> source Accept
+18min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+18min event #179 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+1108.013870101s event #176 pack -> pack CycleDone { item: ItemId(6) }
+1108.013870101s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1108.013870101s event #181 pack -> sink Offer
+1108.013870101s event #182 sink -> pack Accept
+1108.013870101s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1108.013870101s event #183 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+1108.013870101s item 6 delivered by sink
+1108.013870101s event #184 pack -> queue Accept
+1108.013870101s event #185 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+1108.013870101s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+19min event #180 source -> source NextArrival
+19min item 18 created by source
+19min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+19min event #187 source -> buffer Offer
+19min event #188 buffer -> source Accept
+19min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+19min event #189 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+20min event #190 source -> source NextArrival
+20min item 19 created by source
+20min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+20min event #191 source -> buffer Offer
+20min event #192 buffer -> source Accept
+20min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+20min event #193 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+1215.2465278s event #169 press -> press CycleDone { item: ItemId(8) }
+1215.2465278s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1215.2465278s event #195 press -> queue Offer
+1215.2465278s event #196 queue -> press Accept
+1215.2465278s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1215.2465278s event #197 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+1215.2465278s event #198 press -> buffer Accept
+1215.2465278s event #200 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+1215.2465278s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1215.2465278s event #199 queue -> pack Offer
+1215.2465278s event #201 buffer -> press Offer
+1257.549940261s event #186 pack -> pack CycleDone { item: ItemId(7) }
+1257.549940261s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1257.549940261s event #203 pack -> sink Offer
+1257.549940261s event #204 sink -> pack Accept
+1257.549940261s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1257.549940261s event #205 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+1257.549940261s item 7 delivered by sink
+1257.549940261s event #206 pack -> queue Accept
+1257.549940261s event #207 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+1257.549940261s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+21min event #194 source -> source NextArrival
+21min item 20 created by source
+21min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+21min event #209 source -> buffer Offer
+21min event #210 buffer -> source Accept
+21min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+21min event #211 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+1304.429580007s event #208 pack -> pack CycleDone { item: ItemId(8) }
+1304.429580007s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1304.429580007s event #213 pack -> sink Offer
+1304.429580007s event #214 sink -> pack Accept
+1304.429580007s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1304.429580007s event #215 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+1304.429580007s item 8 delivered by sink
+1311.953913185s event #202 press -> press CycleDone { item: ItemId(9) }
+1311.953913185s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1311.953913185s event #216 press -> queue Offer
+1311.953913185s event #217 queue -> press Accept
+1311.953913185s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1311.953913185s event #218 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+1311.953913185s event #219 press -> buffer Accept
+1311.953913185s event #221 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+1311.953913185s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1311.953913185s event #220 queue -> pack Offer
+1311.953913185s event #224 pack -> queue Accept
+1311.953913185s event #225 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+1311.953913185s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1311.953913185s event #222 buffer -> press Offer
+22min event #212 source -> source NextArrival
+22min item 21 created by source
+22min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+22min event #227 source -> buffer Offer
+22min event #228 buffer -> source Accept
+22min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+22min event #229 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 21
+1325.403555843s event #226 pack -> pack CycleDone { item: ItemId(9) }
+1325.403555843s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1325.403555843s event #231 pack -> sink Offer
+1325.403555843s event #232 sink -> pack Accept
+1325.403555843s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1325.403555843s event #233 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+1325.403555843s item 9 delivered by sink
+23min event #230 source -> source NextArrival
+23min item 22 created by source
+23min note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+23min event #234 source -> buffer Offer
+23min event #235 buffer -> source Accept
+23min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+23min event #236 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
+1408.258068568s event #223 press -> press CycleDone { item: ItemId(10) }
+1408.258068568s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1408.258068568s event #238 press -> queue Offer
+1408.258068568s event #239 queue -> press Accept
+1408.258068568s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1408.258068568s event #240 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+1408.258068568s event #241 press -> buffer Accept
+1408.258068568s event #243 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+1408.258068568s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1408.258068568s event #242 queue -> pack Offer
+1408.258068568s event #246 pack -> queue Accept
+1408.258068568s event #247 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+1408.258068568s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1408.258068568s event #244 buffer -> press Offer
+1416.823445788s event #248 pack -> pack CycleDone { item: ItemId(10) }
+1416.823445788s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1416.823445788s event #249 pack -> sink Offer
+1416.823445788s event #250 sink -> pack Accept
+1416.823445788s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1416.823445788s event #251 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+... 20513 records not shown ...
+86089.456761512s event #13383 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 717
+86089.456761512s event #13384 press -> buffer Accept
+86089.456761512s event #13385 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 718
+86089.456761512s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86089.456761512s event #13386 buffer -> source Accept
+86089.456761512s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+86089.456761512s event #13389 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 838
+86089.456761512s event #13387 buffer -> press Offer
+86099.624641531s event #13356 pack -> pack CycleDone { item: ItemId(714) }
+86099.624641531s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86099.624641531s event #13391 pack -> sink Offer
+86099.624641531s event #13392 sink -> pack Accept
+86099.624641531s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+86099.624641531s event #13393 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 714
+86099.624641531s item 714 delivered by sink
+86099.624641531s event #13394 pack -> queue Accept
+86099.624641531s event #13395 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 715
+86099.624641531s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86099.624641531s event #13396 queue -> pack Offer
+86143.848401502s event #13397 pack -> pack CycleDone { item: ItemId(715) }
+86143.848401502s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86143.848401502s event #13398 pack -> sink Offer
+86143.848401502s event #13399 sink -> pack Accept
+86143.848401502s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+86143.848401502s event #13400 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 715
+86143.848401502s item 715 delivered by sink
+86143.848401502s event #13401 pack -> queue Accept
+86143.848401502s event #13402 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 716
+86143.848401502s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86143.848401502s event #13403 queue -> pack Offer
+86149.456761512s event #13390 source -> source NextArrival
+86149.456761512s item 839 created by source
+86149.456761512s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+86149.456761512s event #13405 source -> buffer Offer
+86183.545159993s event #13404 pack -> pack CycleDone { item: ItemId(716) }
+86183.545159993s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86183.545159993s event #13406 pack -> sink Offer
+86183.545159993s event #13407 sink -> pack Accept
+86183.545159993s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+86183.545159993s event #13408 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 716
+86183.545159993s item 716 delivered by sink
+86183.545159993s event #13409 pack -> queue Accept
+86183.545159993s event #13410 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 717
+86183.545159993s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86201.037738709s event #13388 press -> press CycleDone { item: ItemId(718) }
+86201.037738709s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86201.037738709s event #13412 press -> queue Offer
+86201.037738709s event #13413 queue -> press Accept
+86201.037738709s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+86201.037738709s event #13414 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 718
+86201.037738709s event #13415 press -> buffer Accept
+86201.037738709s event #13417 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 719
+86201.037738709s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86201.037738709s event #13418 buffer -> source Accept
+86201.037738709s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+86201.037738709s event #13421 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 839
+86201.037738709s event #13416 queue -> pack Offer
+86201.037738709s event #13419 buffer -> press Offer
+86238.733820838s event #13411 pack -> pack CycleDone { item: ItemId(717) }
+86238.733820838s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86238.733820838s event #13423 pack -> sink Offer
+86238.733820838s event #13424 sink -> pack Accept
+86238.733820838s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+86238.733820838s event #13425 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 717
+86238.733820838s item 717 delivered by sink
+86238.733820838s event #13426 pack -> queue Accept
+86238.733820838s event #13427 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 718
+86238.733820838s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86250.193252928s event #13428 pack -> pack CycleDone { item: ItemId(718) }
+86250.193252928s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86250.193252928s event #13429 pack -> sink Offer
+86250.193252928s event #13430 sink -> pack Accept
+86250.193252928s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+86250.193252928s event #13431 pack -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 718
+86250.193252928s item 718 delivered by sink
+86261.037738709s event #13422 source -> source NextArrival
+86261.037738709s item 840 created by source
+86261.037738709s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+86261.037738709s event #13432 source -> buffer Offer
+86315.544187966s event #13420 press -> press CycleDone { item: ItemId(719) }
+86315.544187966s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+86315.544187966s event #13433 press -> queue Offer
+86315.544187966s event #13434 queue -> press Accept
+86315.544187966s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+86315.544187966s event #13435 press -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 719
+86315.544187966s event #13436 press -> buffer Accept
+86315.544187966s event #13438 buffer -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 720
+86315.544187966s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86315.544187966s event #13439 buffer -> source Accept
+86315.544187966s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+86315.544187966s event #13442 source -> buffer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 840
+86315.544187966s event #13437 queue -> pack Offer
+86315.544187966s event #13444 pack -> queue Accept
+86315.544187966s event #13445 queue -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 719
+86315.544187966s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+86315.544187966s event #13440 buffer -> press Offer
+86375.544187966s event #13443 source -> source NextArrival
+86375.544187966s item 841 created by source
+86375.544187966s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+86375.544187966s event #13447 source -> buffer Offer
