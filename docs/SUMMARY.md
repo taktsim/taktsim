@@ -4,7 +4,7 @@
 
 # Try it
 
-- [Your first lines (M5 to M8)](try-it/m5-m8.md)
+- [Try it](try-it.md)
 
 # Concepts
 
