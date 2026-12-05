@@ -1,0 +1,24 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+fill-line · 1 run · seed 1 · 24 h · complete
+
+Warm-up    4 h 5 min, found by MSER-5 in the WIP of this run; left out below
+Output     29.9 items/h
+Lead time  mean 3 h 51 min · median 4 h 1 min · 90 % within 4 h 12 min
+WIP        122 items in the system on average (buffer 120 · queue 0.12)
+
+Machine   busy  starved
+press    100 %        –
+pack      47 %     53 %
+
+source blocked 50 % of the time
+
+One run, so no error bar. For one: --seed 1..20
+Lead time leaves out the 122 items still inside at the end.
+Details: --format json · run id <run id>
+--- stderr ---
+progress[run.store]: ran in the store <tmp>/.taktsim

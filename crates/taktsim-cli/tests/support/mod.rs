@@ -242,6 +242,21 @@ flow:\n\
   - {from: qc, split: {cut: 5%, pack: 95%}}\n\
   - [paint, pack, sink]\n";
 
+/// A steady-state model whose buffer fills in 4 h: the line of
+/// `benchmarks/models/fill_steady_state.yaml`, with MSER-5 (ADR-0026).
+pub const STEADY: &str = "format: \"1.0\"\n\
+model: {name: fill-line, seed: 1}\n\
+experiment: {type: steady_state, horizon: 24h, warm_up: {detect: mser5}}\n\
+components:\n\
+  - {id: source, type: Source, interarrival: 1min}\n\
+  - {id: buffer, type: Buffer, capacity: 120 parts}\n\
+  - {id: press, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}\n\
+  - {id: queue, type: Buffer, capacity: 1000 parts}\n\
+  - {id: pack, type: Machine, cycle_time: {dist: exponential, mean: 1min}}\n\
+  - {id: sink, type: Sink}\n\
+flow:\n\
+  - [source, buffer, press, queue, pack, sink]\n";
+
 /// A model that draws and states no seed.
 pub const UNSEEDED: &str = "format: \"1.0\"\n\
 model: {name: unseeded}\n\
