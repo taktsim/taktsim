@@ -29,7 +29,7 @@ Two machines with a shelf between them. Cutting takes 42 s per part on
 average, welding 45 s, and both vary from part to part:
 
 <div class="ts-panel">
-<span class="ts-label">Model · planned for v0.1</span>
+<span class="ts-label">Model · v0.1</span>
 
 ```yaml
 format: "1.0"
@@ -71,11 +71,12 @@ it would make about 576. Page 7 of the concepts,
 
 ## Where it stands
 
-taktsim is pre-release and cannot run a model yet. The engine core, the
-statistics, the units, the expression language and a CSV reader exist and
-are tested; the model loader, the components and the `run` command are being
-built. The [roadmap](roadmap.md) tracks the way to v0.1, and the
-[README](https://github.com/taktsim/taktsim#readme) has the current status
-and how to build it.
+taktsim runs the model above today, from the command line and from Rust,
+but it is not released yet: nothing is on crates.io, so you build it from
+source. [Try it](try-it.md) walks through it in half an hour. The
+[roadmap](roadmap.md) tracks the v0.1 release, the
+[acceptance checklist](v0.1-acceptance.md) links each of its criteria to its
+test, and the [README](https://github.com/taktsim/taktsim#readme) has the
+current status and a 30-second start.
 
 <div class="ts-steprow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>

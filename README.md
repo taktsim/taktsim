@@ -13,9 +13,10 @@
 </p>
 
 > [!IMPORTANT]
-> **Early days.** taktsim is pre-release. The engine core works and is
-> tested, but it cannot run a factory model yet. See [where it
-> stands](#where-it-stands) and the [roadmap](docs/roadmap.md).
+> **Not released yet.** taktsim runs factory models today, from the
+> command line and from Rust, but nothing is on crates.io: you build it
+> from source. See [where it stands](#where-it-stands) and the
+> [roadmap](docs/roadmap.md).
 
 ## What it does
 
@@ -44,18 +45,18 @@ Use it to:
   what you see on the shop floor;
 - **search for better settings** such as buffer sizes or staffing.
 
-## What a model looks like
+## Try it in 30 seconds
 
-> [!NOTE]
-> Part of v0.1, not released yet. The format is specified in [spec
-> §4](docs/spec.md). With one seed, `run` reports counts, throughput,
-> WIP, lead time, utilization and the share of time in each state, and
-> says that one run gives no error bound. Over several seeds
-> (`--seed 1..20`), or until a declared `precision` is met within
-> `--max-runs` and `--max-seconds`, each number comes with a confidence
-> interval (milestone M8 of the [roadmap](docs/roadmap.md)).
+You need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
+Nothing is on crates.io yet, so install the `taktsim` command from source
+(a few minutes, once):
 
-The line above, as a model file:
+```sh
+cargo install --locked --git https://github.com/taktsim/taktsim taktsim-cli
+```
+
+Save the line above as `line-a.yaml`. The source always has a part ready,
+so the machines set the pace:
 
 ```yaml
 format: "1.0"
@@ -69,7 +70,6 @@ experiment:
 components:
   - id: source
     type: Source
-    interarrival: { dist: exponential, mean: 40s }
   - id: cut
     type: Machine
     cycle_time: { dist: lognormal, mean: 42s, sigma: 0.5 }
@@ -91,13 +91,97 @@ observe:
 Check it, then run it:
 
 ```sh
-taktsim validate line-a.yaml          # mistakes reported with the field and the fix
-taktsim run line-a.yaml               # throughput, WIP, lead time; --seed 1..20 for error bars
+taktsim validate line-a.yaml    # a mistake is reported with its field and the fix
+taktsim run line-a.yaml         # one shift, played out event by event
 ```
 
-Rust gets the same two calls, `validate` and `run`. From Python, call the
-CLI with `--format json` and read the result; Python bindings come when
-early users ask for them.
+`validate` says `valid`. `run` takes well under a second and prints what
+happened over the shift:
+
+```text
+line-a · 1 run · seed 42 · 8 h · complete
+
+Output     622 items delivered · 77.8 items/h
+Lead time  mean 13 min 8 s · median 15 min 5 s · 90 % within 17 min 59 s
+WIP        17.3 items in the system on average (buf1 15.3)
+
+Machine   busy  blocked  starved
+cut       92 %      8 %        –
+weld     >99 %        –     <1 %
+
+One run, so no error bar. For one: --seed 1..20
+```
+
+One run is one sample. `taktsim run line-a.yaml --seed 1..20` plays the
+shift twenty times, on all your cores, and gives every number an error
+bar: `633 ± 6 items delivered`. Add `--format json` to any command for
+the same result as JSON, the form for programs and AI agents.
+
+**From Rust**, the same two calls. Add the crates from git:
+
+```toml
+[dependencies]
+taktsim-components = { git = "https://github.com/taktsim/taktsim" }
+taktsim-run = { git = "https://github.com/taktsim/taktsim" }
+```
+
+put this in `src/main.rs`, `line-a.yaml` beside `Cargo.toml`, and
+`cargo run --release`:
+
+```rust
+//! The README's example from Rust: check the model, then run it, as
+//! `taktsim validate` and `taktsim run` do.
+
+use std::io::Write;
+use std::path::PathBuf;
+
+use taktsim_run::{ModelSource, RunRequest, Store, run, validate};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let path = std::env::args_os()
+        .nth(1)
+        .map_or_else(|| PathBuf::from("line-a.yaml"), PathBuf::from);
+    let registry = taktsim_components::standard()?;
+    let model = ModelSource::Path(&path);
+
+    // Mistakes come back as data: the field, what was found, and the fix.
+    let report = validate(&registry, model);
+    if !report.valid {
+        return Err(report.to_text().into());
+    }
+
+    // One run, kept in the nearest `.taktsim/` store, as the CLI keeps it.
+    let store = Store::discover(&std::env::current_dir()?)?;
+    let response = run(&registry, model, &RunRequest::new(), &store)?;
+
+    // What the model's `observe:` list asks for.
+    let mut out = std::io::stdout().lock();
+    for metric in &response.result.metrics {
+        if metric.observables.is_empty() {
+            continue;
+        }
+        for value in &metric.values {
+            let number = value.value.as_f64().unwrap_or(f64::NAN);
+            writeln!(out, "{}: {number:.4} {}", metric.name, metric.unit)?;
+        }
+    }
+    Ok(())
+}
+```
+
+It prints `throughput(sink): 0.0216 items/s` (77.8 an hour) and
+`wip(buf1): 15.3263 items`. In a checkout of this repository it is
+[`crates/taktsim-cli/examples/readme.rs`](crates/taktsim-cli/examples/readme.rs):
+`cargo run --release -p taktsim-cli --example readme -- line-a.yaml`.
+CI times both, the commands and this program, on every supported
+platform: each must finish in under a second
+([ADR-0031](docs/adr/0031-the-v0.1-release.md)).
+
+From Python, call the CLI with `--format json` and read the result;
+Python bindings come when users ask for them.
+
+The [try-it page](docs/try-it.md) goes further: routing, rework, warm-up,
+and a queue checked against its formula.
 
 ## Why taktsim
 
@@ -130,19 +214,36 @@ approach.
 - **Production and industrial engineers** who want answers about a line
   without buying and learning a large graphical tool.
 - **Developers** who want to embed a simulation engine in their own
-  software, through the Rust crates or the Python bindings.
+  software, through the Rust crates (Python bindings come later).
 - **AI agents** that build and test models on a person's behalf.
 
 ## Where it stands
 
-**Works today**
+**Works today** (v0.1, not released yet)
 
-- Units and their parsing (`42s`, `6h`, `20 parts`).
-- The engine core: event queue, simulation clock, reproducible random
-  numbers, duration distributions, runtime correctness checks.
-- Output statistics: confidence intervals, deciding how many runs are
-  enough, warm-up detection.
-- A small expression language and a CSV reader for observed data.
+- Lines of Sources, Machines, Buffers and Sinks; machines that break down,
+  set up between variants, or take several parts at once.
+- Routing: conditions on a part's variant, choosing the shortest queue or
+  the first free machine, splits by share, rework loops, dispatching
+  rules.
+- Experiments over a shift or in steady state, with the warm-up left out
+  (fixed, or found by MSER-5); many seeds in parallel; or as many runs as
+  a declared precision needs, within a budget.
+- Throughput, work in progress, lead time, utilization and the share of
+  time in each state, each with a 95 % confidence interval over several
+  seeds.
+- `validate` and `run` from the command line and from Rust; `describe`
+  and `schema`, so an agent learns the commands and formats from the
+  command itself; every run kept in a store and reused.
+- Checked against queues whose answers are known (M/M/1, M/M/c, a line
+  of three stations), and the same trace, byte for byte, on Windows,
+  Linux and macOS.
+
+The [acceptance checklist](docs/v0.1-acceptance.md) links each criterion
+of v0.1 to its test, with the latest result.
+
+**Not yet:** packages on crates.io, Python bindings, reading measured data
+to compare a model with (v0.2).
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
 
@@ -158,18 +259,12 @@ Also planned before v1.0, not yet in a release:
 assembly and bills of materials, order lists, pull control (Kanban,
 CONWIP), live machine data, a browser viewer and Python bindings.
 
-## Try it today
-
-You need Rust 1.97 or newer ([rustup](https://rustup.rs) installs the
-pinned toolchain automatically). Nothing is published on crates.io or
-PyPI yet, so build from source:
+To build everything and run the test suite:
 
 ```sh
 git clone https://github.com/taktsim/taktsim.git
 cd taktsim
-cargo build
-cargo test --workspace --exclude taktsim-python   # the engine's test suite
-cargo run -p taktsim-cli -- --version
+cargo test --workspace --exclude taktsim-python
 ```
 
 ## Get involved
@@ -192,8 +287,8 @@ conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
 
 ## Under the hood
 
-taktsim is a Rust library with Python bindings and a CLI, all thin layers
-over one public API. The engine knows nothing about machines: machines
+taktsim is a Rust library and a CLI, a thin layer over the library's
+public API; Python bindings will be one more. The engine knows nothing about machines: machines
 are components built on engine primitives. Every change is checked
 against seven [design principles](docs/spec.md#2-design-principles).
 
@@ -202,13 +297,13 @@ against seven [design principles](docs/spec.md#2-design-principles).
 | [`taktsim-units`](crates/taktsim-units) | Unit newtypes and parsing |
 | [`taktsim-core`](crates/taktsim-core) | Event loop, random streams, trace records and invariants; no I/O |
 | [`taktsim-stats`](crates/taktsim-stats) | Confidence intervals, replication control, warm-up detection |
-| [`taktsim-model`](crates/taktsim-model) | Model types and the expression language; loader and schema to come |
-| [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`) |
-| [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay (M3, empty) |
-| [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Sink (M5, empty) |
-| [`taktsim-run`](crates/taktsim-run) | Running a model into the run store, and the result document (M7) |
-| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `validate`, `run`, `describe`, `schema` (M7) |
-| [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate |
+| [`taktsim-model`](crates/taktsim-model) | Model types, the expression language, the loader and the JSON Schema |
+| [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`, first used in v0.2) |
+| [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |
+| [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Sink, and the routing between them |
+| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document |
+| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `validate`, `run`, `describe`, `schema` |
+| [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
 The Python bindings will live in [`python/`](python), after v0.1. Supported
 platforms are Windows x86-64, Linux x86-64 and ARM64, and macOS ARM64
