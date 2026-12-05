@@ -18,7 +18,9 @@ use taktsim_units::{Count, Ratio, SimDuration};
 
 #[derive(Debug)]
 pub struct Source {
-    pub interarrival: Distribution,
+    /// Optional, as for the real Source (ADR-0022): without it the source always
+    /// has a part ready, as in the README's line.
+    pub interarrival: Option<Distribution>,
     pub batch: Option<Count>,
 }
 
@@ -28,7 +30,7 @@ impl ComponentParams for Source {
         "{id: source, type: Source, interarrival: {dist: exponential, mean: 1min}}";
 
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let interarrival = fields.required("interarrival");
+        let interarrival = fields.optional("interarrival");
         let batch = fields.optional("batch");
         Some(Self {
             interarrival: interarrival?,
@@ -147,7 +149,7 @@ impl ComponentParams for InspectionParams {
 impl Encode for Source {
     fn encode(&self) -> Json {
         Json::object([])
-            .with("interarrival", &self.interarrival)
+            .with_optional("interarrival", self.interarrival.as_ref())
             .with_optional("batch", self.batch.as_ref())
     }
 }
