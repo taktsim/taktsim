@@ -7,7 +7,8 @@ and what to look for. It takes 20 to 30 minutes. Nothing here needs the code, on
 
 What you can do afterwards: describe a line in a text file, check it, run it, run it
 twenty times and get an error bar, send parts different ways depending on what
-they are, and leave out the hours a line takes to fill.
+they are, leave out the hours a line takes to fill, and check a run against a
+formula.
 
 ## 1. Install
 
@@ -244,7 +245,50 @@ part every two minutes? Replace `type: steady_state` by `type: terminating` and
 remove `warm_up`, to see what the empty start does to the WIP. Try `warm_up: 4h`, a
 length you choose yourself, and then no `warm_up` at all: is the message clear?
 
-## 8. Tell us
+## 8. Check it against a formula (M10)
+
+A queue whose answer is known from a textbook, so you can check taktsim yourself.
+Save this as `queue.yaml`:
+
+```yaml
+format: "1.0"
+model: {name: queue, seed: 1}
+experiment: {type: steady_state, horizon: 10h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: server, type: Machine, cycle_time: {dist: exponential, mean: 8s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue, server, sink]
+```
+
+Random arrivals every 10 seconds on average, one machine taking 8 seconds on
+average: busy ρ = 8/10 = 80 % of the time. For this queue (M/M/1) the average work
+in progress is ρ/(1 − ρ) = 4 parts, and by Little's law each part spends
+4 × 10 s = 40 s in it. Run it:
+
+```sh
+taktsim run queue.yaml --seed 1..20
+```
+
+For example:
+
+```text
+Output     360 ± 3 items/h
+Lead time  mean 40 s ± 3 s · median 28 s ± 2 s · 90 % within 1 min 31 s ± 7 s
+WIP        4.0 ± 0.3 items in the system on average (queue 3.2 ± 0.3)
+
+Machine          idle          busy
+server   19.8 ± 1.1 %  80.2 ± 1.1 %
+```
+
+**Look for:** Are 4 parts, 40 s, 80 % and 360 items/h inside the ± ranges? Change
+the machine to `mean: 9s` (ρ = 90 %): the formula now says 9 parts and 90 s. How
+much wider do the ranges get? The CI runs ten such queues, lines and machines with
+several places against their formulas (ADR-0027).
+
+## 9. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -252,5 +296,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6 or 7?
+- Did anything surprise you in steps 2, 4, 6, 7 or 8?
 - What would you ask next about a line of your own?

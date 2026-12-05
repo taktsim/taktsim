@@ -476,10 +476,10 @@ fn validated(dir: &Dir, model: &str) -> (i32, Option<String>) {
 }
 
 /// Every model on the try-it page loads and runs, so a model there that stops loading
-/// fails CI: its three whole models, and step 5's `experiment` in place of the first
+/// fails CI: its four whole models, and step 5's `experiment` in place of the first
 /// one's. The mistakes the page asks for, written as changes to a valid model, are
-/// refused as it says, and step 7's steady-state run states the warm-up the page
-/// shows.
+/// refused as it says, step 7's steady-state run states the warm-up the page shows,
+/// and step 8's queue prints the lines the page compares with the formula.
 #[test]
 fn every_model_on_the_try_it_page_runs() {
     let text = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
@@ -492,7 +492,7 @@ fn every_model_on_the_try_it_page_runs() {
     // A new block must be one of these two kinds, or this test must learn it.
     assert_eq!(
         (models.len(), experiments.len(), blocks.len()),
-        (3, 1, 4),
+        (4, 1, 5),
         "{blocks:?}"
     );
     let dir = Dir::new();
@@ -574,4 +574,34 @@ fn every_model_on_the_try_it_page_runs() {
         validated(&dir, &missing),
         (1, Some("model.warm_up_required".to_owned()))
     );
+
+    step_8_prints_what_the_page_compares(&dir, models[3], &text);
+}
+
+/// Step 8: the M/M/1 queue, twenty runs; the run prints every line the page shows,
+/// and the change the page asks for loads.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_8_prints_what_the_page_compares(dir: &Dir, queue: &str, page: &str) {
+    assert_eq!(validated(dir, queue), (0, None), "{queue}");
+    let outcome = dir.taktsim(&["run", "page.yaml", "--seed", "1..20"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let step = page.split("## 8. ").nth(1).unwrap();
+    let shown = step
+        .split("```text\n")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    assert!(shown.lines().count() >= 5, "{shown}");
+    for line in shown.lines() {
+        assert!(
+            outcome.stdout.lines().any(|l| l == line),
+            "the page shows `{line}`, the run says:\n{}",
+            outcome.stdout
+        );
+    }
+    let slower = queue.replace("mean: 8s", "mean: 9s");
+    assert_ne!(slower, queue);
+    assert_eq!(validated(dir, &slower), (0, None), "{slower}");
 }
