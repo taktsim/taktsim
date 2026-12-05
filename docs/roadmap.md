@@ -6,8 +6,8 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0024 accepted, the latest on 2026-11-30 (ADR-0023 in
-M6's pull request, #56). Each ADR's status line has its date. A milestone does not start while an ADR it depends
+Status: ADR-0001 to ADR-0024 accepted, the latest on 2026-11-30. Each ADR's
+status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
 ## v0.1 Engine
@@ -139,15 +139,16 @@ M8, M9, M6 and M11 still finish after M2b and the milestones they depend
 on: the engine-facing parts (KPIs over traces, routing with conditions,
 result and trace export) come with them.
 
-### Next steps (2026-11-30)
+### Next steps (2026-12-05)
 
-M0 to M5 and M7 are done. In this order:
+M0 to M7 are done. In this order:
 
-1. **M6**, routing and control: PR #56, rebased onto M5 and M7. ADR-0023
-   accepted by the owner (2026-11-30); its record is in that pull request.
+1. **A "try it" page for M5 to M7** (CLAUDE.md, "Roles"): the first
+   end-to-end runs, a line with routing and dispatching, written for the
+   owner to try as a user. What the owner reports becomes the next issues.
 2. **M8 onward**, in the order below, to the v0.1 release (M13). Parts of
    M8, M9 and M11 are merged (tracks A and D); the M8 branch is rebased
-   after M6.
+   onto `main` first.
 3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
    a timed Source ends, the same way on every PC. A separate change.
 
@@ -217,6 +218,9 @@ capacity`, never more than `capacity` units in process; schema contains
 every registered component.
 
 ### M6 — Routing and control
+
+Status: done (PR #56, 2026-12-05). Routing, choice and dispatching rules,
+loops and decision records: ADR-0023.
 
 - Expression language per ADR-0009 for edge conditions: parser, type
   checker, evaluator.
