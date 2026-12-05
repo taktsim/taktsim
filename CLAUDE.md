@@ -289,6 +289,7 @@ part), expressions (M6 part), benchmarks and the regression gate, CSV
 adapter (M11 part). ADR-0001 to ADR-0024 accepted. `main` is protected: PRs
 only, rebase merge, all CI jobs except mutants, benchmarks, schema freshness
 and trace hashes required, and the owner's approval for the rule files
-(CODEOWNERS). Agents work as the GitHub App `taktsim-bot`.
+(CODEOWNERS). Agents push and open PRs as the GitHub App `taktsim-bot`;
+commits stay authored and signed off by the owner, who answers for them (DCO).
 
 What to do next, and what waits for the owner: roadmap, "Next steps".
