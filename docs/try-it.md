@@ -182,9 +182,16 @@ first in the list. Is that what you would expect?
 Now change the rework to go back to `weld-1` instead of `cut`
 (`split: {weld-1: 5%, pack: 95%}`). taktsim refuses it: new parts may enter a rework
 loop only where reworked parts come back, and `weld-2` feeds the loop at `qc`. The
-rule exists so that a loop can never jam (ADR-0023, question 6), but it is easy to
-hit. **Look for:** Is the message clear? Its suggested fix names `weld`, which is not
-in your model.
+rule exists so that a loop can never jam (ADR-0023, question 6). The message names
+the edge that feeds the loop at the wrong place and suggests a fix from your own
+model, for example:
+
+```text
+error[model.not_allowed] flow[4].split["weld-1"]: new parts entering the loop of `weld-1` and `qc` at `qc` (`weld-2` -> `qc`, flow[2]), rather than at its return target `weld-1` is not allowed; [...] Every new part passes `cut`: send the way back to `cut` instead of `weld-1`
+  example: cut
+```
+
+**Look for:** Would you have known what to change from the message alone?
 
 ## 7. Tell us
 
