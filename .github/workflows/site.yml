@@ -1,7 +1,11 @@
 # The documentation site (spec §10, docs; mdBook). Builds on every pull
-# request that touches the docs and deploys to GitHub Pages from main.
-# Separate from ci.yml: it needs no Rust build and runs only when the docs
-# change. Changing this file needs the `gate-change` label (ci/check-gates.sh).
+# request and deploys to GitHub Pages from main when the docs change.
+# Separate from ci.yml: it needs no Rust build.
+# The build runs on every pull request, with no path filter, so that main
+# can require its check: a workflow that does not start reports nothing,
+# and a pull request waits forever for a required check that reports
+# nothing. It takes about half a minute.
+# Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: site
 
 on:
@@ -9,7 +13,6 @@ on:
     branches: [main]
     paths: [docs/**, website/**, .github/workflows/site.yml]
   pull_request:
-    paths: [docs/**, website/**, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:
