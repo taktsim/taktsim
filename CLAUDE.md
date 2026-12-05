@@ -28,9 +28,19 @@ build and decides what the product is.
 - **Independent review.** An agent that did not write the change reviews
   it, given the code and the ADR, not the author's conclusions. It checks
   the change against the design principles, the architecture rules and
-  the ADR's one-way doors, and records its verdict in the PR. The author
-  fixes what it finds or answers why not; an unresolved disagreement goes
-  to the owner.
+  the ADR's one-way doors, and records its verdict in the PR: `PASS` or
+  `CHANGES NEEDED`, then short findings. Its depth follows the risk:
+  - **light** for docs, roadmap and status edits: are the facts true, and
+    does the text agree with the rest of the file; one quick pass;
+  - **full** for code, tests and ADRs;
+  - **thorough** for a one-way door (a format, a hash, a public interface,
+    an error name, a determinism rule).
+
+  Only `CHANGES NEEDED` blocks. A note on a `PASS` is the author's to fix
+  when it is cheap or to leave; fixing notes needs no new review. A new
+  review is needed only after a substantial change: new behaviour, a
+  changed decision, or a rewrite. The author fixes what blocks or answers
+  why not; an unresolved disagreement goes to the owner.
 - **The owner as user.** Every milestone ends with a short "try it" page
   in `docs/`: what to install, one or two commands to run, what to look
   for. The owner tries it; what they report (confusing, wrong, missing)
