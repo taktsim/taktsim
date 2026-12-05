@@ -568,12 +568,10 @@ targets, so one snapshot file proves the bytes equal. No new job is needed.
 **After M6 landed** (rebased onto it on 2026-12-05). Done: M6's types and test types answer
 `read_message`, `STATES`, `CREATION` and `places`; a part returning on a loop (`Return`) states its
 variant as an `Arrive` does; per-variant KPIs hold across routes; a run with `choose: preferred` is
-checked by hand (`hand_derived_kpis::a_pool_with_a_choice_rule`). Still open, as written when M6 was
-ahead: pool utilisation; per-variant and per-product KPIs
-across routes, and a `Class` for items whose variant is not on the first `Arrive`; `read_message`, `STATES`,
-`CREATION` and `places` for its additions, which will not compile until answered, with `places` meeting ADR-0023's
-own count; `wip` for what its signature then accepts; `branch_merge`, `rework_loop`, `pool` in the reference
-experiments; `Domain` and `ComponentType` items on both branches.
+checked by hand (`hand_derived_kpis::a_pool_with_a_choice_rule`). Still open: pool utilisation; per-product KPIs and a
+`Class` for items whose variant is not on the first `Arrive`; `places` meeting ADR-0023's own count of places
+(`StationFacts`); `wip` for what its signature then accepts; `branch_merge`, `rework_loop` and `pool` in the
+reference experiments.
 
 ## What this leaves ready for M9
 
