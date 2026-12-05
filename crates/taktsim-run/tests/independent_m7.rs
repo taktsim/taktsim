@@ -1730,7 +1730,7 @@ fn released_and_alive_at_end(loaded: &Loaded, source: &str) -> u32 {
             Record::ItemDisposed { item, .. } => {
                 at.remove(item);
             }
-            Record::Event { .. } | Record::Note { .. } => {}
+            Record::Event { .. } | Record::Note { .. } | Record::Decision { .. } => {}
         }
     }
     u32::try_from(at.values().filter(|&&place| place != me).count()).unwrap()

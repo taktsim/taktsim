@@ -442,9 +442,15 @@ impl taktsim_components::Domain for Bare {
     fn draws_random(_: &taktsim_model::Document) -> bool {
         false
     }
+    fn read_message(_: &FlowMessage, _: &mut dyn FnMut(taktsim_components::MessageFact<'_>)) {}
 }
 
 impl ComponentType<Bare> for taktsim_components::Sink {
+    const STATES: &'static [&'static str] = &[];
+    const CREATION: Creation = Creation::Never;
+    fn places(&self) -> u32 {
+        1
+    }
     fn build(&self, _: &Wiring<'_, ()>) -> Result<Box<dyn Component<FlowMessage>>, BuildError> {
         Ok(Box::new(PassOn::default()))
     }

@@ -9,7 +9,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use support::{document, load, registry, try_load};
-use taktsim_components::{BuildError, ComponentType, Flow, FlowMessage, FlowShared, Ports, Wiring};
+use taktsim_components::{
+    BuildError, ComponentType, Creation, Flow, FlowMessage, FlowShared, Ports, Wiring,
+};
 use taktsim_core::{Component, ComponentError, Context, Delivery};
 use taktsim_model::{
     ComponentParams, Encode, Fields, Format, Json, LoadErrorKind, LoadErrors, Loader,
@@ -339,6 +341,12 @@ impl Component<FlowMessage> for Quiet {
 impl ComponentType<Flow> for Plain {
     const STATION: bool = true;
     const PORTS: Ports = Ports::Both;
+    const STATES: &'static [&'static str] = &[];
+    const CREATION: Creation = Creation::Never;
+
+    fn places(&self) -> u32 {
+        1
+    }
 
     fn build(
         &self,

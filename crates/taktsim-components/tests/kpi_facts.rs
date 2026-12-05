@@ -1,11 +1,13 @@
 //! What a domain states for the KPIs, and what its types declare (ADR-0025 §1, §2).
 
 use taktsim_components::{
-    ComponentType, Creation, Domain, Flow, FlowMessage, ItemAttrs, Kpi, MachineState,
-    MachineStateNote, MessageFact, Registry, Sink, Source, SourceState, SourceStateNote, VariantId,
-    standard,
+    ComponentType, Creation, DispatchDecision, Domain, Flow, FlowMessage, ItemAttrs, Kpi,
+    MachineState, MachineStateNote, MessageFact, OfferedUnit, Registry, RouteDecision, RouteRule,
+    Sink, Source, SourceState, SourceStateNote, TargetStatus, VariantId, standard,
 };
-use taktsim_core::ItemId;
+use taktsim_core::{ComponentId, ItemId};
+use taktsim_model::DispatchRule;
+use taktsim_units::SimTime;
 
 /// One of each message, by an exhaustive match: a new message does not compile here
 /// until this test says what it states.
@@ -37,6 +39,42 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             id: VariantId::new(4),
             name: "basic".to_owned(),
         },
+        FlowMessage::Status(Box::new(TargetStatus {
+            room: true,
+            accept_follows: false,
+            queue: 1,
+            running: 1,
+            worked: 0,
+            follows: None,
+        })),
+        FlowMessage::OfferOf(Box::new(OfferedUnit {
+            item: Some(ItemId::from_raw(2)),
+            variant: VariantId::new(4),
+            priority: 0,
+            due: None,
+            since: SimTime::from_nanos(0),
+        })),
+        FlowMessage::Return(attrs),
+        FlowMessage::RouteDecision(Box::new(RouteDecision {
+            rule: RouteRule::ShortestQueue,
+            item: ItemId::from_raw(3),
+            edge: 0,
+            chosen: 0,
+            crossed: false,
+            detail: 0,
+            candidates: Vec::new(),
+        })),
+        FlowMessage::DispatchDecision(Box::new(DispatchDecision {
+            rule: DispatchRule::Fifo,
+            taker: ComponentId::from_index(1),
+            total: 0,
+            candidates: Vec::new(),
+        })),
+        FlowMessage::EdgeCondition {
+            edge: 0,
+            text: "variant == 'basic'".to_owned(),
+        },
+        FlowMessage::Pick,
     ];
     messages
         .into_iter()
@@ -50,8 +88,17 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::Accept
                 | FlowMessage::Decline
                 | FlowMessage::Offer
-                | FlowMessage::Withdraw => vec![],
-                FlowMessage::Arrive(_) => {
+                | FlowMessage::Withdraw
+                // M6's status, offers, decisions and condition texts move no unit
+                // and state no state.
+                | FlowMessage::Status(_)
+                | FlowMessage::OfferOf(_)
+                | FlowMessage::RouteDecision(_)
+                | FlowMessage::DispatchDecision(_)
+                | FlowMessage::EdgeCondition { .. }
+                | FlowMessage::Pick => vec![],
+                // A part coming back on a loop states its variant, as an arrival does.
+                FlowMessage::Arrive(_) | FlowMessage::Return(_) => {
                     vec!["Class { dimension: \"variant\", value: 4 }".to_owned()]
                 }
                 FlowMessage::MachineState(_) => {

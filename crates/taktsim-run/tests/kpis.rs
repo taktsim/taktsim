@@ -833,6 +833,7 @@ struct Ward;
 impl Domain for Ward {
     type Message = FlowMessage;
     type Shared = ();
+    type Facts = ();
     const PACKAGE: &'static str = "ward";
     const PACKAGE_VERSION: &'static str = "1.0.0";
 
@@ -849,7 +850,7 @@ impl Domain for Ward {
     /// Two classes on each arrival, named as the Flow domain names one.
     fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
         match message {
-            FlowMessage::Arrive(attrs) => {
+            FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => {
                 facts(MessageFact::Class {
                     dimension: "product",
                     value: attrs.variant.get(),
@@ -877,7 +878,13 @@ impl Domain for Ward {
             | FlowMessage::Decline
             | FlowMessage::Offer
             | FlowMessage::Withdraw
-            | FlowMessage::SourceState(_) => {}
+            | FlowMessage::SourceState(_)
+            | FlowMessage::Status(_)
+            | FlowMessage::OfferOf(_)
+            | FlowMessage::RouteDecision(_)
+            | FlowMessage::DispatchDecision(_)
+            | FlowMessage::EdgeCondition { .. }
+            | FlowMessage::Pick => {}
         }
     }
 }

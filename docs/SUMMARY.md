@@ -50,3 +50,4 @@
   - [0022 Components: Source, Machine, Buffer, Sink](adr/0022-components-source-machine-buffer-sink.md)
   - [0023 Routing and control](adr/0023-routing-and-control.md)
   - [0024 CLI validate and run, the result document and the run store](adr/0024-cli-validate-run-and-result-format.md)
+  - [0025 KPIs and terminating experiments](adr/0025-kpis-and-terminating-experiments.md)
