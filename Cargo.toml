@@ -59,8 +59,9 @@ gungraun = "0.20.0"
 # colour crates and no `strsim`. New in the lock with it: `clap_derive`.
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Signals for `taktsim run`, in taktsim-cli only (ADR-0025 §9): SIGINT, SIGTERM,
-# Ctrl+C and Ctrl+Break set one flag. New in the lock with it: `nix` (unix) and
-# `windows-sys`, at the version already locked.
+# Ctrl+C and Ctrl+Break set one flag. New in the lock with it: `nix` (unix), and
+# `dispatch2`, `block2`, `objc2` and `objc2-encode` (macOS); `windows-sys` was
+# already locked.
 ctrlc = { version = "3.5.1", features = ["termination"] }
 # Parallel replications, in taktsim-run only (ADR-0025 §8): a thread pool with an
 # explicit size, so `RAYON_NUM_THREADS` changes nothing. New in the lock with it:

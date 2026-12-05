@@ -372,7 +372,13 @@ fn every_command_lists_the_invariant_violation_path() {
         .as_array()
         .unwrap();
     let failed = run.iter().find(|e| e["code"] == Json::from(2)).unwrap();
-    for kind in ["internal.no_trace", "internal.experiment_id"] {
+    for kind in [
+        "internal.no_trace",
+        "internal.experiment_id",
+        "internal.experiment",
+        "internal.stats",
+        "internal.sequencer",
+    ] {
         assert!(
             failed["error_types"]
                 .as_array()
