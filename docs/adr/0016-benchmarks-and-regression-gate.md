@@ -482,7 +482,7 @@ stale. The scratch change was not committed.
 **Open questions for the owner.**
 
 1. The `bench` check is not yet a required check on `main` (CLAUDE.md,
-   Status), and the owner's review of gate files relies on `CODEOWNERS`
+   "Commits and PRs"), and the owner's review of gate files relies on `CODEOWNERS`
    being enforced by the ruleset ("require review from code owners"). Both
    are ruleset settings; until they are on, an accepted entry is held back
    by the `gates` check and the label only.

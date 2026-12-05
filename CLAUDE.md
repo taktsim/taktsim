@@ -258,12 +258,11 @@ is an engineering decision for the review, named in the milestone summary.
   Nothing lands on `main` except through a PR; never force-push `main` or
   another session's branch.
 - A PR merges when every required check is green and the independent
-  review has passed ("Roles"), through auto-merge with rebase. No human
-  approval is required, except for the rule files below; the owner may
-  still stop any PR.
-- `main` takes only PRs, merged by rebase, once the required checks pass:
-  every CI job except mutants, benchmarks, schema freshness and trace
-  hashes. The `main` ruleset on GitHub is the authority on which.
+  review has passed ("Roles"), through auto-merge with rebase. The
+  required checks are every CI job except mutants, benchmarks, trace
+  memory, schema freshness and trace hashes; the `main` ruleset on GitHub
+  is the authority. No human approval is required, except for the rule
+  files below; the owner may still stop any PR.
 - **The rule files are locked.** `.github/CODEOWNERS` lists them (this
   file, CONTRIBUTING.md, the ADR guide, and the gate files), and the `main`
   ruleset requires the owner's approval for a PR that touches one, so such
