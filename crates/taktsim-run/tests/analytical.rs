@@ -743,6 +743,94 @@ fn measure_what_lowers_steady_state_coverage() {
     }
 }
 
+/// Experiments per case of the long-run A2 check.
+const LONG_RUN_EXPERIMENTS: u64 = 1_000;
+/// The first seed block of the long-run A2 check: apart from every other test's seeds
+/// (A1 below 10,100; A2 from 1,000,001 to 1,010,000; the measurement from 5,000,001
+/// to 5,020,000 and 9,000,001 to 9,020,000).
+const LONG_RUN_FIRST: u64 = 20_000_000;
+
+/// A2 for every KPI on long runs (ADR-0027 question 1, option (d), the owner's
+/// answer of 2026-12-05), checked by the nightly workflow, not on every pull request.
+///
+/// 1,000 steady-state experiments of ten runs of 800 min on each of `mm1_rho50`,
+/// `mm3_rho50` and `tandem_rho50` (3,000 in all), with taktsim's own warm-up rule
+/// (MSER-5 on the counted runs, ADR-0026); experiment `i` (0 to 999 on `mm1_rho50`,
+/// 1,000 to 1,999 on `mm3_rho50`, 2,000 to 2,999 on `tandem_rho50`) with seeds
+/// 20,000,000 + 10·i + 1 to + 10. The 95 % interval of every counted KPI
+/// (throughput, WIP, lead time, utilization of the first station) covers theory in
+/// [93 %, 97 %] of the 3,000 (2,790 to 2,910), and in at least 90 % of each case's.
+///
+/// Sizing: ADR-0027 §6 measured, on 6,000 such experiments, pooled coverage of 94.8 %
+/// (WIP) to 95.4 % (throughput). A count of 3,000 at p = 0.95 has a standard error of
+/// 0.40 points; with the measurement's own error (0.29) the nearest edge is 1.6 points
+/// (95.4 % to 97 %) or 1.8 points (94.8 % to 93 %) away, more than three standard
+/// errors. One case's 1,000 has a standard error of 0.7 points and measured 94.2 % at
+/// worst, too close to 93 % to hold each case to the window; the per-case floor of
+/// 90 % (as in [`a2_coverage_on_the_analytical_cases`]) says no case collapses.
+///
+/// The seeds, counts and window are fixed now and never change; the run is
+/// deterministic, so a failure means the code changed: a finding to report, not a
+/// reason to change a seed. Run with
+/// `cargo nextest run --release -p taktsim-run --run-ignored ignored-only -E
+/// 'test(a2_every_kpi_on_long_runs)'`.
+#[allow(clippy::unwrap_used, clippy::print_stderr)] // A test, and its report.
+#[test]
+#[ignore = "nightly: long-run A2 (ADR-0027 question 1, option d); about 25 CPU-minutes in release"]
+fn a2_every_kpi_on_long_runs() {
+    let registry = standard().unwrap();
+    let n = LONG_RUN_EXPERIMENTS;
+    let blocks = [
+        (MM1_RHO50, 0..n),
+        (MM3_RHO50, n..2 * n),
+        (TANDEM_RHO50, 2 * n..3 * n),
+    ];
+    let each: Vec<Vec<[bool; 4]>> = blocks
+        .iter()
+        .map(|(case, range)| {
+            let text = with_horizon(&text_of(case.stem), "800min");
+            coverage(
+                &registry,
+                *case,
+                &text,
+                range.clone(),
+                LONG_RUN_FIRST,
+                Rule::Detect,
+                None,
+            )
+        })
+        .collect();
+    let all: Vec<[bool; 4]> = each.concat();
+    let total = all.len();
+    assert_eq!(total, 3_000);
+    let mut report = String::from("A2 on long runs, 800 min (covered of experiments):");
+    for (j, name) in COUNTED.iter().enumerate() {
+        write!(
+            report,
+            "\n  {name}: {} of {total} (mm1_rho50 {} of {n}, mm3_rho50 {} of {n}, tandem_rho50 {} of {n})",
+            covered(&all, j),
+            covered(&each[0], j),
+            covered(&each[1], j),
+            covered(&each[2], j),
+        )
+        .unwrap();
+    }
+    eprintln!("{report}");
+    for (j, name) in COUNTED.iter().enumerate() {
+        let count = covered(&all, j);
+        assert!(
+            (93 * total..=97 * total).contains(&(100 * count)),
+            "A2 on long runs, {name}: {count} of {total} outside [93 %, 97 %]\n{report}"
+        );
+        for block in &each {
+            assert!(
+                10 * covered(block, j) >= 9 * block.len(),
+                "A2 on long runs, {name}: a case below 90 %\n{report}"
+            );
+        }
+    }
+}
+
 /// The store path, `taktsim_run::run` with a seed list, gives the numbers of the
 /// in-memory path: the same warm-up, the same per-run values, the same interval.
 #[allow(clippy::unwrap_used, clippy::panic)] // A test.
