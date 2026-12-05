@@ -1,22 +1,53 @@
-# Keeps pinned action SHAs and crate versions current. Each update is a PR
-# that runs the full gates.
+# Keeps pinned action SHAs, crate versions and Python dev tools current. Each
+# update is a PR that runs the full gates; agents review and merge them
+# (CLAUDE.md, "Roles").
+#
+# Routine updates come grouped, one PR per ecosystem; an update that may break
+# something comes on its own, so it can be judged by itself. A release is
+# proposed only after it has been public for a week (cooldown), so a
+# compromised or quickly withdrawn release is less likely to be pulled in.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      # Minor and patch releases of the actions CI uses; a major release
+      # comes on its own.
+      actions:
+        update-types: [minor, patch]
+    labels: [dependencies]
     commit-message:
       prefix: ci
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # Patch releases only: Dependabot counts 0.3 to 0.4 as minor, but for a
+      # 0.x crate that is a breaking release, so every minor or major
+      # update comes on its own.
+      crates-patch:
+        update-types: [patch]
+    labels: [dependencies]
     commit-message:
       prefix: build
   - package-ecosystem: pip
     directory: /python
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # Development tools (pytest, ruff, pyright, maturin): minor and patch
+      # together; a major release comes on its own.
+      python-dev:
+        update-types: [minor, patch]
+    labels: [dependencies]
     commit-message:
       prefix: build
