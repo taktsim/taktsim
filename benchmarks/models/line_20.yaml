@@ -1,0 +1,32 @@
+# Spec §9's reference line model: 20 components, an 8 h shift (ADR-0031).
+# A Source, nine pairs of a Buffer and a Machine, a Sink; every third machine
+# fails now and then. Written by taktsim_bench::lines::line(20, 8h), and
+# crates/taktsim-bench/tests/lines.rs checks that it still is exactly that.
+# ci/perf-baseline.sh measures events per second on it; the same line with
+# 1,000 components is the model of ci/min-machine.sh.
+format: "1.0"
+model: {name: line-20, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 48s}}
+  - {id: buffer-1, type: Buffer, capacity: 5 parts}
+  - {id: machine-1, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-2, type: Buffer, capacity: 5 parts}
+  - {id: machine-2, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-3, type: Buffer, capacity: 5 parts}
+  - {id: machine-3, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-4, type: Buffer, capacity: 5 parts}
+  - {id: machine-4, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-5, type: Buffer, capacity: 5 parts}
+  - {id: machine-5, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-6, type: Buffer, capacity: 5 parts}
+  - {id: machine-6, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-7, type: Buffer, capacity: 5 parts}
+  - {id: machine-7, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-8, type: Buffer, capacity: 5 parts}
+  - {id: machine-8, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-9, type: Buffer, capacity: 5 parts}
+  - {id: machine-9, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buffer-1, machine-1, buffer-2, machine-2, buffer-3, machine-3, buffer-4, machine-4, buffer-5, machine-5, buffer-6, machine-6, buffer-7, machine-7, buffer-8, machine-8, buffer-9, machine-9, sink]
