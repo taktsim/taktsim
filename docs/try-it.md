@@ -289,6 +289,11 @@ the machine to `mean: 9s` (ρ = 90 %) and the horizon to `48h`: the formula now 
 to settle; the CI's `mm1_rho90` runs 48 h. How much wider do the ranges get? The CI runs ten such queues, lines and machines with
 several places against their formulas (ADR-0027).
 
+How far to trust the ranges: on short steady-state runs like these, the throughput and
+utilization ranges hold the true value about 95 times in 100, as they claim, but the
+WIP range only about 93 times and the lead-time range about 92. Longer runs bring
+all four back to 95 (ADR-0027). When WIP or lead time matter, run longer.
+
 ## 9. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not

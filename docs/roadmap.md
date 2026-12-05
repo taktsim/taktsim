@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0026 accepted, the latest on 2026-12-05. Each ADR's
+Status: ADR-0001 to ADR-0027 accepted, the latest on 2026-12-05. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -17,7 +17,7 @@ on is proposed.
 | # | Criterion (spec §11) | Proven in |
 | --- | --- | --- |
 | A1 | Analytical reference suite passes (M/M/1, M/M/c, 3-station serial line) | M10 |
-| A2 | 95 % CIs contain the true value in 93–97 % of 1,000 seeded experiments | M8, re-run in M10 |
+| A2 | 95 % CIs contain the true value in 93–97 % of 1,000 seeded experiments (steady state: throughput and utilization on short runs, every KPI on long runs; ADR-0027) | M8, re-run in M10 |
 | A3 | Warm-up detection recovers a known transient | M9 |
 | A4 | Deterministic replay test passes on all three OSes (checked on every tier-1 target, x86-64 and ARM64) | M3 (mechanism), M7 (real models) |
 | A5 | Schema committed and fresh (Python stubs moved to v0.2 with the bindings) | M4 |
@@ -142,18 +142,18 @@ with them. M11, with result and trace export, left v0.1 (owner,
 
 ### Next steps (2026-12-05)
 
-M0 to M8 are done. In this order:
+M0 to M10 are done. In this order:
 
-1. **Readable text output** (issue #72), from the owner's try-it session:
-   `taktsim run` printed for people, `--format json` unchanged. The try-it
-   page becomes one living page, "Try it", that later milestones extend.
-2. **M10, then the v0.1 release (M13).** Each milestone adds or updates a
-   section of the try-it page. M11, the
-   CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
-3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
+1. **ADR-0022 question 20 (b):** how a run that grows without limit behind
    a timed Source ends, the same way on every PC. A separate change.
-4. **The loop rule's error** (issue #71): its suggested fix names ids that
-   are not in the model.
+2. **The long-run A2 check** (ADR-0027 question 1, option d): every KPI's
+   coverage on 800-minute steady-state runs, as a nightly job. A gate change
+   (tightening), so the owner approves its pull request.
+3. **Warm-up detected on runs that are not counted** (ADR-0027 §6): lifts
+   short-run WIP and lead-time coverage by about a point; changes ADR-0026's
+   pilot rule and the steady-state golden results, so its own ADR.
+4. **The v0.1 release (M13).** It adds to the try-it page as well. M11, the
+   CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -304,6 +304,9 @@ recovers its end within a declared tolerance; loader test for the missing
 warm-up rule.
 
 ### M10 — Analytical reference suite
+
+Status: done (PR #82, 2026-12-05). Cases, comparisons and what A2 claims for
+steady-state KPIs: ADR-0027.
 
 - M/M/1, M/M/c, 3-station serial line with closed-form throughput and WIP
   (rstest tables over load levels).
