@@ -24,6 +24,7 @@
 #![deny(missing_docs)]
 
 pub mod line;
+pub mod lines;
 pub mod queue;
 pub mod random;
 pub mod units;
