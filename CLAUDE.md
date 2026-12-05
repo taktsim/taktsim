@@ -72,12 +72,18 @@ build and decides what the product is.
   rules, which change rarely and only with the owner's approval.
 - `docs/adr/`: decisions. An ADR is accepted in one of two ways:
   - **By review**, for an engineering decision ("Roles" above): the
-    independent review passes and the PR that proposes it merges. The ADR
-    says `proposed (accepted by review when the Mn pull request merges)`,
-    and a later commit records `accepted (date, by review)`.
+    independent review passes and the PR that proposes it merges. While
+    open, the ADR says `proposed (accepted by review when its pull request
+    merges)`.
   - **By the owner, explicitly**, for an ADR on a matter the owner decides
-    ("Roles"). The ADR says `proposed (needs the owner's explicit
-    acceptance)`.
+    ("Roles"). While open, the ADR says `proposed (needs the owner's
+    explicit acceptance)`. The owner's approval of the PR that proposes it
+    is that acceptance, when the PR description puts the questions.
+
+  **The PR records its own outcome.** Its last commit before merging writes
+  the ADR's status as `accepted (date, PR #N)`, its row in the ADR index,
+  and the milestone's status line in the roadmap. They are true once it
+  merges; if it is closed, nothing lands. No follow-up PR for records.
 
   An ADR that changes the spec or an accepted ADR names each amendment and
   writes it where it belongs, with the acceptance. The owner may reopen any
@@ -278,7 +284,7 @@ is an engineering decision for the review, named in the milestone summary.
   is the authority. No human approval is required, except for the rule
   files below; the owner may still stop any PR.
 - **The rule files are locked.** `.github/CODEOWNERS` lists them (this
-  file, CONTRIBUTING.md, the ADR guide, and the gate files), and the `main`
+  file, CONTRIBUTING.md, and the gate files), and the `main`
   ruleset requires the owner's approval for a PR that touches one, so such
   a PR waits for the owner however green it is. Say in the PR description
   what changes in the rules and why.
