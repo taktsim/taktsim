@@ -1,6 +1,6 @@
 # ADR-0028: A limit on parts alive
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-05, PR #85), by review
 - Date: 2026-12-05
 - Resolves: ADR-0022 question 20 (b) and disagreement 13; amends ADR-0022 (§7's
   consequences, question 20, the one-way doors) and ADR-0024 §3 and §9
@@ -123,7 +123,9 @@ breaks no caller):
 
 `found`, `allowed` and `example` follow ADR-0024 §9's exception for `run.clock_stopped`: the
 failure has a fix in the model. **The example is valid at the path** (principle 2), and
-written there it lowers the items alive. Each type says what does that at one of its
+written there it lowers the items alive whenever the named component holds more than the
+example leaves it (a rare corner, many nearly full Machines fed by Sources without a
+batch, can name a Source holding one part, where it changes nothing). Each type says what does that at one of its
 components, through a new associated constant with a default,
 `ComponentType::HOLD_FEWER: Option<&'static str> = None`, so a package that adds a type
 breaks nothing. A type gives one only if it lowers the items alive, not merely moves them:

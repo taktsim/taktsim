@@ -42,6 +42,7 @@ measurements.
 | [0025](0025-kpis-and-terminating-experiments.md) | KPIs and terminating experiments | accepted | M8 |
 | [0026](0026-steady-state-experiments-and-warm-up.md) | Steady-state experiments and warm-up | accepted | M9 |
 | [0027](0027-analytical-reference-suite.md) | Analytical reference suite | accepted | M10 |
+| [0028](0028-a-limit-on-parts-alive.md) | A limit on parts alive | accepted | M13 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (v0.2), viewer rendering
