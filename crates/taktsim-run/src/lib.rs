@@ -202,6 +202,9 @@ impl Default for RunRequest<'_> {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunResponse {
+    /// The model's name, from its `model` section: what a client says ran. Not in
+    /// the result document, so naming a model differently changes no id.
+    pub model_name: String,
     /// The result.
     pub result: ResultDocument,
     /// The result as a document: the bytes in the store for a run or an experiment
@@ -674,6 +677,7 @@ fn result_document<D: Domain>(
 /// // Draws nothing, so no seed.
 /// let exact = run(&registry, source, &RunRequest::new(), &store)?;
 /// assert!(exact.result.provenance.seeds.is_empty());
+/// assert_eq!(exact.model_name, "m");
 /// assert!(exact.result.runs[0].run_id.is_some());
 ///
 /// // Stopped by a limit: partial, not kept, no id.
@@ -713,6 +717,7 @@ pub fn run<D: Domain>(
                 Some(RunOutcome::Cancelled) => Ended::Cancelled,
             };
             Ok(RunResponse {
+                model_name: document.model().name().to_owned(),
                 result: one.result,
                 text: one.text,
                 reused: one.reused,

@@ -84,6 +84,7 @@ fn a_list_is_one_document_over_its_runs() {
     let response = run(&line("", ""), &request, &dir);
     let result = &response.result;
     assert_eq!(response.ended, Ended::Complete);
+    assert_eq!(response.model_name, "test", "for a client to say what ran");
     assert!(result.complete);
     assert_eq!(result.stop_reason, "seeds_finished");
     assert_eq!(result.provenance.seeds, [1, 2, 3, 4, 5], "sorted");
@@ -493,6 +494,7 @@ fn zero_finished_replications_state_a_run() {
     };
     let response = run(&line("", ""), &request, &dir);
     assert_eq!(response.ended, Ended::EventLimit);
+    assert_eq!(response.model_name, "test");
     let result = &response.result;
     assert_eq!(result.runs.len(), 1);
     assert_eq!(result.runs[0].seed, Some(7));
