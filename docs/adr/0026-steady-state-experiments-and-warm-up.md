@@ -1,7 +1,7 @@
 # ADR-0026: Steady-state experiments and warm-up
 
-- Status: proposed (needs the owner's explicit acceptance: question 1 narrows
-  ADR-0007's A3; the rest is accepted by review when its pull request merges)
+- Status: accepted (2026-12-05, PR #80). Questions 1 (principle 4, narrows ADR-0007's
+  A3) and 2 by the owner, explicitly, with the recommendations; the rest by review
 - Date: 2026-12-05
 - Blocks: M9; used by M10 (analytical cases in steady state), and by `compare` in v0.2
   (it reads experiments)
@@ -262,8 +262,8 @@ Before v0.1 ships each costs regenerated files; the cost below is after that.
 
 ## Questions for the owner
 
-Implementation proceeds on the recommendations; each can change before the M9 pull
-request merges.
+The owner answered both with the recommendation (2026-12-05, PR #80). ADR-0007's A3
+and ADR-0025's "What this leaves ready for M9" are amended where they stand.
 
 1. **How should A3 read? (what taktsim claims, principle 4)** On the test model, MSER-5 on
    the mean of ten runs finds the end of the transient in 100 of 100 experiments. On single
