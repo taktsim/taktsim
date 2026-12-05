@@ -3,7 +3,7 @@
 <div class="ts-hero-block">
 {{#include assets/hero.svg}}
 <p class="ts-hero-tagline">Simulate a production line from a text file, before you change the real one.</p>
-<p class="ts-label">Pre-release · Rust · Python · CLI</p>
+<p class="ts-label">Pre-release · Rust · CLI</p>
 </div>
 
 taktsim is a deterministic discrete-event simulation engine for production
