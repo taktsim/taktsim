@@ -151,7 +151,7 @@ approach.
 | v0.1 Engine | Machines, buffers, sources and sinks; routing; `validate` and `run` from the CLI and Rust, with error bars |
 | v0.2 Agent | An agent models a real line, checks the model against measured data and answers a what-if about it: the rest of the CLI for agents, shifts, inspection with scrap and rework, OEE, and `compare` against a CSV of measurements or against another run |
 | v0.3 Calibrate | Fit a model to observed data, with an accuracy report |
-| v0.4 Optimize | Optimization, what-if experiments, bottleneck explanation |
+| v0.4 Optimize | Optimization, what-if experiments over many designs, bottleneck explanation |
 | v0.5 Plant | Transport, maintenance, energy and cost, whole-plant models |
 
 Also planned before v1.0, not yet in a release:
