@@ -1,0 +1,27 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+fill-line · 3 runs · seeds 1..3 · 24 h · complete
+
+Warm-up    5 h, as the model says; left out below
+Output     30.0 ± 0.9 items/h
+Lead time  mean 3 h 57 min ± 6 min 40 s · median 4 h 2 min ± 5 min · 90 % within 4 h 12 min ± 13 min 20 s
+WIP        121.7 ± 0.2 items in the system on average (buffer 119.9995 ± 0.0011 · queue 0.17 ± 0.15)
+
+Machine      busy   starved
+press       100 %         –
+pack     51 ± 9 %  49 ± 9 %
+
+source blocked 50.1 ± 1.5 % of the time
+
+± is the 95 % confidence interval over 3 runs.
+Values without ± were the same in all 3 runs.
+Lead time leaves out the items still inside at the end: 121 per run on average.
+Details: --format json · experiment <experiment id>
+--- stderr ---
+progress[run.store]: ran in the store <tmp>/.taktsim
+progress[run.threads]: 1 replications ran at once
+progress[run.ended]: 3 of 3 replications counted; complete

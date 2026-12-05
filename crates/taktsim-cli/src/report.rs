@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_run::{
     AccuracyKind, Metric, MetricValue, Over, ResultDocument, RunResponse, SamplingInterval, Scalar,
+    WarmUpReport,
 };
 use taktsim_units::{Ratio, SimDuration};
 
@@ -171,7 +172,10 @@ pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry
         )
     };
     text.push_str(&summary(response));
-    section(&mut text, &aligned(&facts(&rows, &stated)));
+    section(
+        &mut text,
+        &aligned(&facts(&rows, &stated, result.warm_up.as_ref())),
+    );
     // The tables first, then the sentences of the types with two states.
     let (tables, sentences): (Vec<&Group<'_>>, Vec<&Group<'_>>) =
         groups.iter().partition(|g| g.is_table());
@@ -259,9 +263,16 @@ fn window_text(result: &ResultDocument) -> String {
     }
 }
 
-/// The labelled lines: output, lead time, WIP and the rest.
-fn facts(rows: &[Row<'_>], stated: &[&str]) -> Vec<(String, String)> {
+/// The labelled lines: the warm-up left out, output, lead time, WIP and the rest.
+fn facts(
+    rows: &[Row<'_>],
+    stated: &[&str],
+    warm_up: Option<&WarmUpReport>,
+) -> Vec<(String, String)> {
     let mut lines = Vec::new();
+    if let Some(warm_up) = warm_up {
+        lines.push(("Warm-up".to_owned(), warm_up_text(warm_up)));
+    }
     output(rows, &mut lines);
     lost(rows, Section::Scrapped, "Scrapped", &mut lines);
     lost(rows, Section::Consumed, "Consumed", &mut lines);
@@ -271,6 +282,31 @@ fn facts(rows: &[Row<'_>], stated: &[&str]) -> Vec<(String, String)> {
     variants(rows, &mut lines);
     others(rows, &mut lines);
     lines
+}
+
+/// What a steady-state result left out (ADR-0026 §5): `2 h 27 min, found by MSER-5
+/// in the WIP of this run; left out below`.
+fn warm_up_text(warm_up: &WarmUpReport) -> String {
+    let length = duration_plain(warm_up.length);
+    let Some(mser5) = &warm_up.mser5 else {
+        return if warm_up.length == SimDuration::ZERO {
+            "none, as the model says".to_owned()
+        } else {
+            format!("{length}, as the model says; left out below")
+        };
+    };
+    let runs = match mser5.replications {
+        1 => "the WIP of this run".to_owned(),
+        n => format!("the mean WIP of the first {n} runs"),
+    };
+    match mser5.deleted_batches {
+        None => format!(
+            "the whole run: {} observations are too few for MSER-5, which needs 15",
+            mser5.observations
+        ),
+        Some(0) => format!("none found by MSER-5 in {runs}"),
+        Some(_) => format!("{length}, found by MSER-5 in {runs}; left out below"),
+    }
 }
 
 /// `label` alone, or naming its place when there are several.
@@ -316,15 +352,16 @@ fn output(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
     }
     let several = places.len() > 1;
     for place in places {
+        let rate_row = rates.iter().find(|row| row.place() == place);
+        // A count over another window than the rate, such as the whole run beside a
+        // rate after the warm-up, would mix the two (ADR-0026 §5): the rate alone.
         let count = counts
             .iter()
             .find(|row| row.place() == place)
+            .filter(|row| rate_row.is_none_or(|rate| rate.metric.over == row.metric.over))
             .and_then(|row| whole(row.metric).map(|v| (row, v)))
             .map(|(row, v)| format!("{} delivered", value_text(row.metric, v)));
-        let rate = rates
-            .iter()
-            .find(|row| row.place() == place)
-            .and_then(|row| whole(row.metric).map(|v| value_text(row.metric, v)));
+        let rate = rate_row.and_then(|row| whole(row.metric).map(|v| value_text(row.metric, v)));
         let parts: Vec<String> = [count, rate].into_iter().flatten().collect();
         if !parts.is_empty() {
             lines.push((labelled("Output", place, several), parts.join(" · ")));
@@ -731,6 +768,19 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             }
         }
     }
+    if result
+        .warm_up
+        .as_ref()
+        .and_then(|w| w.mser5.as_ref())
+        .and_then(|m| m.at_search_limit)
+        == Some(true)
+    {
+        caveats.push(
+            "MSER-5 stopped at half the run, so the warm-up may be longer than it could see: \
+             try a longer horizon."
+                .to_owned(),
+        );
+    }
     first
         .into_iter()
         .chain(same)
@@ -1093,6 +1143,48 @@ mod tests {
 
     fn share(x: f64) -> Ratio {
         Ratio::from_percent(x).unwrap()
+    }
+
+    /// Each way a warm-up is said (ADR-0026 §5).
+    #[test]
+    fn the_warm_up_line_says_how_it_was_chosen() {
+        use taktsim_run::Mser5Report;
+
+        let fixed = |length: f64| WarmUpReport {
+            rule: "fixed".to_owned(),
+            length: secs(length),
+            mser5: None,
+        };
+        assert_eq!(
+            warm_up_text(&fixed(7200.0)),
+            "2 h, as the model says; left out below"
+        );
+        assert_eq!(warm_up_text(&fixed(0.0)), "none, as the model says");
+        let mser5 = |replications: u32, deleted: Option<u64>, length: f64| WarmUpReport {
+            rule: "mser5".to_owned(),
+            length: secs(length),
+            mser5: Some(Mser5Report {
+                series: "wip()".to_owned(),
+                interval: secs(86.4),
+                replications,
+                observations: if deleted.is_some() { 1000 } else { 12 },
+                batches: if deleted.is_some() { 200 } else { 2 },
+                deleted_batches: deleted,
+                at_search_limit: deleted.map(|d| d == 100),
+            }),
+        };
+        assert_eq!(
+            warm_up_text(&mser5(1, Some(34), 14_688.0)),
+            "4 h 5 min, found by MSER-5 in the WIP of this run; left out below"
+        );
+        assert_eq!(
+            warm_up_text(&mser5(10, Some(0), 0.0)),
+            "none found by MSER-5 in the mean WIP of the first 10 runs"
+        );
+        assert_eq!(
+            warm_up_text(&mser5(1, None, 1036.8)),
+            "the whole run: 12 observations are too few for MSER-5, which needs 15"
+        );
     }
 
     #[test]
