@@ -4,7 +4,8 @@
 # the others served as a local registry (cargo's `publish --dry-run` of several
 # packages). It uploads nothing: `--dry-run` stops before the upload, and no token
 # is given or read. Then checks each package: its two licence texts are in it and
-# are the repository's. Prints a Markdown table.
+# are the repository's. Prints a Markdown table; the packages stay in
+# target/package/.
 #
 # The list below is the decision of ADR-0031 §5, in dependency order (the direction
 # ci/check-crates.sh enforces); it must match the manifests exactly: a crate with
@@ -32,6 +33,9 @@ fi
 args=()
 for c in "${crates[@]}"; do args+=(-p "$c"); done
 cargo publish --dry-run --locked "${args[@]}" >&2
+# The dry run keeps no .crate files; write the same packages again, without
+# building them a second time, to check and keep them.
+cargo package --no-verify --locked "${args[@]}" >&2
 
 fail=0
 echo "### Publish rehearsal (cargo publish --dry-run, nothing uploaded)"

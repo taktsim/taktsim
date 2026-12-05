@@ -20,6 +20,7 @@ echo 'fn main() {}' >crates/core/src/lib.rs
 echo '# Spec' >docs/spec.md
 echo '# Roadmap' >docs/roadmap.md
 echo '# Introduction' >docs/introduction.md
+echo '# Try it' >docs/try-it.md
 echo '# Page 1' >docs/concepts/01-production-line.md
 echo '# Read me' >crates/core/README.md
 echo 'root' >README.md
@@ -52,6 +53,7 @@ change false "top-level Markdown" sh -c 'echo x >CONTRIBUTING.md; echo x >CLAUDE
 change true "the README, which tests read" sh -c 'echo more >>README.md'
 change true "the spec, which tests read" sh -c 'echo more >>docs/spec.md'
 change true "the introduction, which tests read" sh -c 'echo more >>docs/introduction.md'
+change true "the try-it page, which tests read" sh -c 'echo more >>docs/try-it.md'
 change true "a concept page, which tests read" sh -c 'echo more >>docs/concepts/01-production-line.md'
 change true "ADR-0022, which tests read" sh -c 'mkdir -p docs/adr; echo x >docs/adr/0022-components-source-machine-buffer-sink.md'
 change true "a new concept page" sh -c 'echo x >docs/concepts/09-new.md'
