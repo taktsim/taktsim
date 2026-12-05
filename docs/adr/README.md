@@ -45,8 +45,10 @@ measurements.
 | [0028](0028-a-limit-on-parts-alive.md) | A limit on parts alive | accepted | M13 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
-before the tier that needs them: async boundary (v0.2), viewer rendering
-stack (v0.2), optimizers (v0.3), benchmark data (v0.3), parameter library
+before the tier that needs them: async boundary (with the network adapters
+or the viewer, which left v0.2 on 2026-12-05; roadmap, "Later tiers"),
+viewer rendering stack (with the viewer), optimizers (v0.3), benchmark
+data (v0.3), parameter library
 (v0.3).
 
 ## Template

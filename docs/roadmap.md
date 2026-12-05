@@ -370,8 +370,209 @@ written at the start of the milestone that uses them:
 
 ---
 
+## v0.2 Agent
+
+Scope (owner, 2026-12-05): **an agent models a real line and checks the
+model against measured data.** v0.2 gives the agent the rest of its
+commands, three things a real line has that v0.1 cannot say (shifts,
+scrap and rework, OEE), and `compare`, which says how far a model is from
+a CSV of measurements. What an agent does by hand here, changing the model
+and comparing again, is what `calibrate` automates in v0.3. Everything
+else the spec once put in v0.2 is under "Later tiers".
+
+The milestones continue v0.1's numbers; M11 and M12 stay free. One at a
+time, and each ends with a step on the Try it page.
+
+### v0.2 acceptance criteria → where they are proven
+
+| # | Criterion (spec §11) | Proven in |
+| --- | --- | --- |
+| B1 | An agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test; the tutorial ends with a model that `compare` passes against a CSV of measured data | M19 |
+| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15, and each milestone that adds a model section |
+| B3 | `describe` is committed and fresh | M14, M15 (the gate exists since M7) |
+| B4 | The CSV adapter passes its fixture tests | M15 |
+| B5 | Over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate; it fails a model with one deliberately wrong parameter and names the metric | M15 |
+| B6 | `compare` reports every observation it did not use, with the reason | M15 |
+| B7 | A resource is unavailable exactly when its calendar says so | M16 |
+| B8 | Units inspected = units passed + units scrapped + units sent to rework; conservation holds on a reference model with scrap and rework | M17 |
+| B9 | Every KPI matches hand-computed reference cases | M17, M18 |
+| B10 | The engine's performance targets met or revised in an ADR with measurements | M20 |
+
+---
+
+### M14 — Reading a run: `trace query`, `render`, listing and removing runs
+
+The part of the agent contract (ADR-0019) that needs no new modelling.
+
+- `taktsim trace query <run-id>` with a filter, a limit and a cursor: one
+  page of events and the cursor of the next, never the whole trace. The
+  filter is written in the expression language (ADR-0009, ADR-0015).
+- `taktsim render <model>`: the flow as a diagram in text (Mermaid), so an
+  agent can show a person the line it built, and the person can say
+  whether it is theirs. It moves into v0.1 if the owner asks for it there
+  ("Next steps").
+- Listing the runs in the store and removing one. Removing is an explicit
+  write; nothing is ever evicted on its own.
+
+**Proves:** B2 and B3 for these commands. **Tests:** proptest: for any
+limit, the pages of a query hold every matching event exactly once, in
+trace order; a filter that does not type-check is rejected with its
+position; the diagram of every reference model is a snapshot; after a run
+is removed, the same `run` computes it again with the same bytes; every
+documented example is accepted and every malformed one rejected with the
+documented exit code.
+**Try it:** ask a run which parts waited longest, and look at the line as
+a diagram.
+**Depends on:** ADR-0019, ADR-0021, ADR-0024. **Needs an ADR:** what a
+filter can name, the cursor, the listing's result document, the diagram.
+
+### M15 — `compare`: a run against measured data
+
+- CSV read into the observation table (ADR-0017), which gets its first
+  user here: the former M11. Malformed rows are rejected with row and
+  column.
+- A model states the calendar date and time its run starts at, so that
+  measured timestamps and the simulation clock line up.
+- A declared mapping from the names in the data to the model: which signal
+  of which entity is which observable of which component. It is checked
+  when it is loaded, never guessed.
+- `taktsim compare <run> <observations>`: for each metric the simulated
+  value with its interval, the measured value, the gap, and a verdict
+  against a declared threshold; exit code 5 when a threshold is missed
+  (ADR-0019). The metrics are the KPIs the engine has: throughput per
+  interval, state shares, WIP and lead time. M16 to M18 add theirs.
+- Never silent: every observation `compare` did not use (an unknown name,
+  a time outside the run, another unit) is counted and listed with the
+  reason.
+- CSV export of results and traces only if `trace query` and the JSON
+  result leave a need; decided here, with the reason.
+- Not here: importers for particular systems. An agent brings a plant's
+  export into the table's five columns with whatever data tool it has.
+
+**Proves:** B4, B5, B6. **Tests:** recorded CSV fixtures; the 1,000 seeded
+cases of B5, their seeds fixed when the test is written; a model with one
+wrong parameter is failed and the metric named; a result without
+provenance is refused (spec §7, layer 3); every documented example is
+accepted and every malformed one rejected.
+**Try it:** a CSV of a "measured" week of the Try it line: compare, read
+which number is off, change the model, compare again.
+**Depends on:** M14; ADR-0017, ADR-0024. **Needs an ADR,** with one-way
+doors: the mapping, the start date in the model, the comparison's result
+document, and the rule behind "agrees" and "differs".
+
+**Checkpoint after M15 (owner).** M14 and M15 are needed whoever the first
+users are. M16 to M18 are a bet on what a real line needs first. Before
+M16 starts, the owner confirms their order, or puts a part of "Moved out
+of v0.2" ahead of them, from what the first real exports showed. With no
+real export by then, the order below stands.
+
+### M16 — Shift calendars
+
+- `ShiftCalendar`: shift pattern, breaks and holidays; `shifts:` applies a
+  calendar to resources (spec §4).
+- What happens to a cycle, a setup or a repair that is under way when a
+  shift ends, and which clocks stand still while a resource is off, is
+  declared in the model, not assumed.
+- State shares and the other KPIs tell planned time off from idle time.
+- `compare` lines measured days up with the calendar.
+
+**Proves:** B7. **Tests:** proptest on generated calendars: a resource
+does no work outside its calendar and loses none inside it; a model
+without `shifts:` keeps its golden trace byte for byte; a reference model
+with two shifts and breaks, with a golden trace; hand-computed state
+shares over a week.
+**Try it:** the Try it line over a week of two shifts.
+**Depends on:** M15 (the start date). **Needs an ADR:** the calendar's
+form; local time and daylight saving (a time-zone database would be a new
+dependency); the rules for work under way at a shift's end.
+
+### M17 — Inspection: scrap and rework
+
+- `Inspection`: inspection time, scrap rate, rework rate and rework
+  destination (spec §4). It sets the quality state that edge conditions
+  read (ADR-0023 left it to v0.2).
+- Scrapped units leave the line as scrap, and the conservation check
+  counts them as such.
+- Scrap and rework KPIs per inspection.
+
+**Proves:** B8, part of B9. **Tests:** proptest: units inspected = units
+passed + units scrapped + units sent to rework, and conservation with
+scrap; scrap and rework shares converge to the declared rates; the
+Inspection example of concept page 12 loads and runs; a reference model
+with scrap and rework, with a golden trace.
+**Try it:** concept page 12's line, with its scrap.
+**Depends on:** ADR-0022, ADR-0023. **Needs an ADR:** the component, its
+trace messages, and what limits a unit's rework passes.
+
+### M18 — OEE and setup share
+
+- OEE per machine as availability × performance × quality (ISO 22400),
+  with planned time from the shift calendar and quality from inspection.
+  The three factors are reported beside their product.
+- Setup share: the share of available time spent in setup, and the number
+  of setups per resource and per change of variant.
+- Both are metrics for `compare`. OEE is a number a plant already
+  reports, so it is the first one to check a model against.
+
+**Proves:** B9. **Tests:** each KPI against hand-computed traces; OEE
+equals the product of its factors; every value carries its accuracy
+(ADR-0024 §4).
+**Try it:** the OEE of the Try it line, and which factor costs most.
+**Depends on:** M16, M17. **Needs an ADR:** which time counts as planned,
+available and productive, and which machine a scrapped unit counts
+against.
+
+### M19 — The agent tutorial
+
+- The tutorial: from a description of a line and a CSV of measurements to
+  a model that `compare` passes, through `describe`, `schema`, `validate`,
+  `render`, `run`, `trace query` and `compare`.
+- A scripted walk-through on every pull request, which uses only the
+  commands, flags and schemas it reads from `describe` (ADR-0019, answer
+  6).
+- The same tutorial with a real language model, nightly (ADR-0019, answer
+  6), needs a key and a budget, so it starts when the owner sets them.
+  Until then the owner's try-it session is that run: a new agent session,
+  the `taktsim` command and a CSV, nothing else.
+- The CLI reference in the docs, generated from `describe` (spec §9).
+
+**Proves:** B1. **Tests:** the walk-through, which fails when a command or
+flag it needs is missing from `describe`.
+**Try it:** give an agent the command and a CSV, and watch.
+**Depends on:** M14 to M18.
+
+### M20 — v0.2 release
+
+- The engine's performance targets (spec §9, ADR-0007) met, or revised in
+  an ADR, with measurements from the CI proxy runner. The physical
+  reference machine comes with the viewer (ADR-0010, amendment of
+  2026-12-05).
+- Acceptance checklist: each of B1 to B10 linked to its test or report.
+- Publishing, as for v0.1, is the owner's call.
+
+**Proves:** B10; tier acceptance.
+
+---
+
 ## Later tiers (outline)
 
+### Moved out of v0.2 (owner, 2026-12-05)
+
+Spec §11 lists these with their acceptance criteria. None is needed to
+check a model against measured data. The owner places each in a tier when
+a user's line or data needs it.
+
+- **Line vocabulary.** Assembly, Split, BatchProcess, Conveyor and Store;
+  materials, BOMs and lineage; order lists and on-time delivery; release
+  control (push, Kanban, CONWIP). The parts can come one at a time. With
+  them: material units (`kg`, `l`, `m`) and speeds (ADR-0012).
+- **Data sources beyond CSV.** Parquet, OPC UA and MQTT adapters. Need the
+  async boundary ADR (spec §15) for the two network adapters, and the
+  owner's go-ahead for a dependency that is large.
+- **Viewer.** WASM engine; first viewer (line and station levels, state
+  glow, live reload). No later than v0.4, whose playback builds on it.
+  Needs ADRs: viewer rendering stack, async boundary for its local
+  server; and the physical reference laptop (ADR-0010).
 - **Python bindings for `validate` and `run`** (the former M12, moved out of
   v0.1 by the owner, 2026-12-05), built when early users ask for them:
   PyO3 and maturin, abi3 wheels for every tier-1 target so `pip install`
@@ -379,21 +580,13 @@ written at the start of the milestone that uses them:
   committed and checked; `pyright` strict and `ruff`; a `pytest`
   schema-contract suite with the same results as the Rust API.
 
+Where a v0.1 section above, an ADR or a comment in the code says "v0.2"
+for one of these four, read "when it is placed".
+
+### The tiers after v0.2
+
 - **CSV adapter** (the former M11, moved out of v0.1 by the owner,
-  2026-12-05), with `compare` and `trace query` in v0.2: CSV input read into
-  the observation table for `compare` (the reader exists, track D, ADR-0017);
-  results and traces exported as CSV if `trace query` and the JSON result
-  leave a need; recorded fixtures, round-trip tests, malformed rows rejected
-  with row and column.
-- **v0.2 Agent.** The rest of the CLI agent contract (ADR-0019):
-  `render`, `trace query`, `compare`, listing and removing runs, progress
-  and interruption; the agent tutorial from the CLI alone; remaining v1
-  components;
-  materials, BOMs and lineage; order lists; release control; OEE and other
-  KPIs; Parquet, OPC UA, MQTT adapters; WASM engine; first viewer (line and
-  station levels, state glow, live reload). Needs ADRs: async boundary,
-  viewer rendering stack, performance targets confirmed on the physical
-  reference laptop (ADR-0010).
+  2026-12-05): now part of M15 above.
 - **v0.3 Calibrate.** Observation format, metrics, `calibrate`,
   certificates, data-quality report, sharing client, parameter-library
   priors. Needs ADRs: optimizers, benchmark data, parameter library.

@@ -64,8 +64,8 @@ In the model, the setup is one line:
 > leave together. The variant of each batch is drawn from the mix, so the next
 > batch can be the same variant and then costs no setup. The first part costs
 > none either. A station that collects orders until it has a full batch and lets
-> them leave together is a separate component, `BatchProcess`, which comes in
-> v0.2.
+> them leave together is a separate component, `BatchProcess`, which is planned
+> for a release after v0.2 (spec §11).
 >
 > With `batch`, the Source's `interarrival` is the time between whole batches,
 > not between parts, and the next interval starts only once the last part of
@@ -92,8 +92,8 @@ In the model, the setup is one line:
 > offered at the same moment all count as waiting: the rule picks among them, not
 > whichever happened to be handled first. A rule
 > also replaces the `discipline` of a Buffer directly upstream, while it is declared.
-> A Source sets what the rules read, until order lists arrive in v0.2: `due_in` (needs
-> `interarrival`) and `priority_mix`.
+> A Source sets what the rules read, until order lists arrive (after v0.2, spec
+> §11): `due_in` (needs `interarrival`) and `priority_mix`.
 
 ## Capacity: the smallest batch that keeps up
 
