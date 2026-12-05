@@ -476,9 +476,10 @@ fn validated(dir: &Dir, model: &str) -> (i32, Option<String>) {
 }
 
 /// Every model on the try-it page loads and runs, so a model there that stops loading
-/// fails CI: its two whole models, and step 5's `experiment` in place of the first
+/// fails CI: its three whole models, and step 5's `experiment` in place of the first
 /// one's. The mistakes the page asks for, written as changes to a valid model, are
-/// refused as it says.
+/// refused as it says, and step 7's steady-state run states the warm-up the page
+/// shows.
 #[test]
 fn every_model_on_the_try_it_page_runs() {
     let text = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
@@ -491,7 +492,7 @@ fn every_model_on_the_try_it_page_runs() {
     // A new block must be one of these two kinds, or this test must learn it.
     assert_eq!(
         (models.len(), experiments.len(), blocks.len()),
-        (2, 1, 3),
+        (3, 1, 4),
         "{blocks:?}"
     );
     let dir = Dir::new();
@@ -546,5 +547,31 @@ fn every_model_on_the_try_it_page_runs() {
     assert_eq!(
         validated(&dir, &looped),
         (1, Some("model.not_allowed".to_owned()))
+    );
+
+    // Step 7: twenty runs of the line that fills, and the warm-up the page shows.
+    let fill = models[2];
+    assert_eq!(validated(&dir, fill), (0, None), "{fill}");
+    let outcome = dir.taktsim(&["run", "page.yaml", "--seed", "1..20"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let text = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
+    let shown = text.lines().find(|l| l.starts_with("Warm-up ")).unwrap();
+    assert!(
+        outcome.stdout.lines().any(|l| l == shown),
+        "the page shows `{shown}`, the run says:\n{}",
+        outcome.stdout
+    );
+    // The changes it asks for: a terminating run, a fixed warm-up, and none.
+    let terminating = fill
+        .replace("type: steady_state", "type: terminating")
+        .replace(", warm_up: {detect: mser5}", "");
+    assert_eq!(validated(&dir, &terminating), (0, None), "{terminating}");
+    let fixed = fill.replace("warm_up: {detect: mser5}", "warm_up: 4h");
+    assert_eq!(validated(&dir, &fixed), (0, None), "{fixed}");
+    let missing = fill.replace(", warm_up: {detect: mser5}", "");
+    assert_ne!(&missing, fill);
+    assert_eq!(
+        validated(&dir, &missing),
+        (1, Some("model.warm_up_required".to_owned()))
     );
 }

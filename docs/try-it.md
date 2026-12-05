@@ -6,8 +6,8 @@ and what to look for. It takes 20 to 30 minutes. Nothing here needs the code, on
 `taktsim` command.
 
 What you can do afterwards: describe a line in a text file, check it, run it, run it
-twenty times and get an error bar, and send parts different ways depending on what
-they are.
+twenty times and get an error bar, send parts different ways depending on what
+they are, and leave out the hours a line takes to fill.
 
 ## 1. Install
 
@@ -186,7 +186,58 @@ rule exists so that a loop can never jam (ADR-0023, question 6), but it is easy 
 hit. **Look for:** Is the message clear? Its suggested fix names `weld`, which is not
 in your model.
 
-## 7. Tell us
+## 7. Leave out the start (M9)
+
+Every run so far started with an empty line, and that was right: a shift starts
+empty. A line that runs day and night is different. Its first hours, while it
+fills, are not how it usually runs, and they pull every average away from it. Save
+this as `fill.yaml`:
+
+```yaml
+format: "1.0"
+model: {name: fill-line, seed: 1}
+experiment: {type: steady_state, horizon: 24h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: buffer, type: Buffer, capacity: 120 parts}
+  - {id: press, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: pack, type: Machine, cycle_time: {dist: exponential, mean: 1min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buffer, press, queue, pack, sink]
+```
+
+A part arrives every minute and the press needs two, so the buffer of 120 fills
+by one part every two minutes: it is full after about four hours. `steady_state`
+asks for the numbers of the line once it runs as it usually does, and
+`warm_up: {detect: mser5}` lets taktsim find where that starts, from the work in
+progress over the run. Run it twenty times:
+
+```sh
+taktsim run fill.yaml --seed 1..20
+```
+
+For example:
+
+```text
+fill-line · 20 runs · seeds 1..20 · 24 h · complete
+
+Warm-up    4 h 48 min, found by MSER-5 in the mean WIP of the first 10 runs; left out below
+Output     30.03 ± 0.18 items/h
+WIP        121.66 ± 0.03 items in the system on average (buffer 119.99921 ± 0.00015 · queue 0.16 ± 0.02)
+```
+
+Every number after the `Warm-up` line leaves those hours out. With one seed, MSER-5
+reads the work in progress of one run and is less sure; with a list it reads the mean
+of the first ten runs.
+
+**Look for:** Does a warm-up near four hours fit a buffer of 120 that fills by one
+part every two minutes? Replace `type: steady_state` by `type: terminating` and
+remove `warm_up`, to see what the empty start does to the WIP. Try `warm_up: 4h`, a
+length you choose yourself, and then no `warm_up` at all: is the message clear?
+
+## 8. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -194,5 +245,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4 or 6?
+- Did anything surprise you in steps 2, 4, 6 or 7?
 - What would you ask next about a line of your own?
