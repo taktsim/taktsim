@@ -134,7 +134,8 @@ for it decides that, and until then `InSystem` starts at creation, which no v0.1
 and ρ = 0.8, M/M/2 gives `state_shares{busy}` = P(N ≥ 1) = 8/9 and `utilization` = 0.8. So both are
 listed; at capacity 1 they are equal, which a test requires. `units_in_cycle` is on the note today, 0 while
 down; `in_progress` carries it through the fold, and `places` is `capacity`. `places` is required, and is 1 for a
-type that does no work, because a wrong default would state a wrong number. Pools come after M6.
+type that does no work, because a wrong default would state a wrong number. Pools came with M6;
+a pool's own utilization is still open ("After M6 lands" below).
 
 The metrics of M7 keep their names, order and bytes, and the new ones follow `items_alive`, sorted by
 KPI name and then in model order. `items_alive` is not WIP: at the end `items_alive = wip_end + Σ held_end`.
@@ -564,7 +565,11 @@ targets, so one snapshot file proves the bytes equal. No new job is needed.
 - Not done, by intent: warm-up and steady state (M9), benchmark validation (M10), `compare` (M11), a
   histogram row, a bound on no-variation rows.
 
-**After M6 lands** (in the PR, for the lead session): pool utilisation; per-variant and per-product KPIs
+**After M6 landed** (rebased onto it on 2026-12-05). Done: M6's types and test types answer
+`read_message`, `STATES`, `CREATION` and `places`; a part returning on a loop (`Return`) states its
+variant as an `Arrive` does; per-variant KPIs hold across routes; a run with `choose: preferred` is
+checked by hand (`hand_derived_kpis::a_pool_with_a_choice_rule`). Still open, as written when M6 was
+ahead: pool utilisation; per-variant and per-product KPIs
 across routes, and a `Class` for items whose variant is not on the first `Arrive`; `read_message`, `STATES`,
 `CREATION` and `places` for its additions, which will not compile until answered, with `places` meeting ADR-0023's
 own count; `wip` for what its signature then accepts; `branch_merge`, `rework_loop`, `pool` in the reference

@@ -453,7 +453,10 @@
             "run.windows_differ",
             "run.threads",
             "internal.no_trace",
-            "internal.experiment_id"
+            "internal.experiment_id",
+            "internal.experiment",
+            "internal.stats",
+            "internal.sequencer"
           ]
         },
         {
