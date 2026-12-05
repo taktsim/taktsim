@@ -1,0 +1,251 @@
+# ADR-0028: A limit on parts alive
+
+- Status: proposed (accepted by review when its pull request merges)
+- Date: 2026-12-05
+- Resolves: ADR-0022 question 20 (b) and disagreement 13; amends ADR-0022 (§7's
+  consequences, question 20, the one-way doors) and ADR-0024 §3 and §9
+- Spec: §2 principles 2 to 4, §4, §7 Layer 3; ADR-0007, ADR-0010, ADR-0018, ADR-0021,
+  ADR-0022 §6 and §7, ADR-0024 §3, §8 and §9, ADR-0025 §8
+
+## Context
+
+A timed Source whose intervals are short against what the line can take fills a Buffer
+of 10¹² places, which loads (ADR-0022 §7: a Buffer behind a timed Source stays
+uncapped, as page 5 needs). A Source whose interval keeps drawing 0 ns does the same at
+one instant: the budget of ADR-0022 §6 counts events a component addresses to itself, and
+with a batch of 65,535 one event makes 65,535 parts. Such a run grows until memory
+decides, at a different point on every PC. Principle 3 asks that it end the same way
+everywhere.
+
+The owner accepted ADR-0022 with every recommendation, and question 20 (b)'s was "a typed
+limit on parts alive", left to a separate change. This ADR is that change. It is an
+engineering decision within that direction: it adds no dependency, needs no exception to a
+principle, and changes no format. Nothing here is the owner's to decide, so it has no
+questions for the owner (CLAUDE.md, "Roles").
+
+Measured numbers below come from a developer's machine (x86-64 Linux, release build). They
+are used for two things only: bytes per item, which follow from 64-bit data structures,
+not from the machine, and the shape of a growth curve. Neither is cited as evidence that a
+target is met (ADR-0010); the measurement for the record is M13's, on the CI proxy.
+
+Core calls a part an *item*; so do the trace, the result (`items_alive`) and this ADR's
+names. "Parts alive" in the title is ADR-0022's wording.
+
+## 1. What is counted
+
+| | C1. Items alive in the run: created minus disposed of | C2. Items in one component | C3. WIP as the KPI fold counts it, from release | C4. Bytes |
+| --- | --- | --- | --- | --- |
+| What memory holds | yes: each has an entry in core's map and a place in its holder | one component's share | leaves out a blocked Source's batch, which takes memory | yes |
+| The same on every PC | yes | yes | yes | no: allocators and platforms differ |
+| Catches many components growing together | yes | no | yes | yes |
+| Agrees with a number users see | `items_alive` in the result, core's held plus in transit | no | `wip` | no |
+
+**C1.** It is what bounds memory, and it is core's `held + in_transit`, the result's
+`items_alive` (ADR-0024 §3). C2 would cap Buffers, which page 5 needs large and the owner's
+answer keeps uncapped. C3 misses 16 Sources each holding a batch of 65,535 parts. C4 cannot
+be the same on every PC.
+
+## 2. The value
+
+`MAX_ITEMS_ALIVE` = 1,000,000, fixed, the same on every PC.
+
+**From the minimum machine up.** ADR-0010's minimum machine has 4 GB and 2 cores, so up to
+two replications at once; the spec's target for one run is 2 GB. Peak resident memory per
+item alive, measured as the growth of the process's peak over runs of 250,000 to 4,000,000
+items: about 218 bytes for an item in a Buffer (core's map, the Buffer's queue, its slack),
+about 114 bytes for an item held by a Source's batch. At 1,000,000 items that is some
+220 MB a replication: two fit beside the operating system on 4 GB, and one is a tenth of
+the 2 GB target. Four million would be about 0.9 GB each, 1.8 GB for two, too close to
+4 GB with an operating system and an office suite open. The KPI fold reads the trace after
+the engine is gone (ADR-0024 §8), so its memory comes after, not on top.
+
+**From the models down.** One `batch`, one Machine `capacity` and one on-demand fill hold at
+most 65,535 parts each (ADR-0022 §7); 1,000,000 is about 15 times that, the same reading as
+`TIMERS_PER_INSTANT`. Page 5's queue needs "far more places than the queue ever reaches":
+hundreds, and the M/M/1 reference model uses 1,000. A real line holds thousands.
+
+So the limit ends runs that grow without bound, and a model whose queues are sized for a
+real line never meets it. A model that holds more than a million items at once, which
+loads, now fails instead of running; such a model ran until now only if the PC had the
+memory, and only slowly (§6).
+
+## 3. No model key, no flag
+
+| | K1. Fixed | K2. A model key, say `experiment.max_items_alive` | K3. A flag or run option |
+| --- | --- | --- | --- |
+| Format surface | none | a key in every format reader, in the model hash | none in the format; one in every client |
+| A run fails the same way on every PC | yes | yes | only with the same flag |
+| A user who wants a smaller bound | caps a Buffer: what `capacity` is for | sets the key | sets the flag |
+| Later | raising is free; a key or flag can be added | removing breaks models | removing breaks scripts |
+
+**K1.** It has the least surface, and raising the number later is free for every model that
+runs today. A key is an optional addition later, if a real model needs more; nothing breaks
+then. Lowering the number later is what breaks models.
+
+## 4. Where and how it is checked
+
+In the run layer, beside the budget of ADR-0022 §6, and for the same reasons: core does not
+change, and the run layer already sees every record on its way to the trace.
+
+- `Prepared::drive`'s watch, which passes every record to the trace sink, counts
+  `ItemCreated` up and `ItemDisposed` down. When the count passes the limit it notes the
+  instant and the component that created the item, and sets the engine's cancel flag. Core
+  reads that flag before every event, so the run stops right after the event that created
+  the item past the limit. The count follows the records, which are the same on every
+  platform, so the run stops at the same event everywhere.
+- The engine's cancel flag is therefore the run layer's own. The caller's flag (`--max-seconds`,
+  Ctrl+C, an experiment's coordinator) is passed on to it before every step and at every
+  record, so a cancel is still noticed within one event.
+- The watch also counts, per component, the items it holds; an item in transit counts with
+  the component that sent it until its event is delivered. Only the failure reads it.
+- Always on, with checks on or off (`--fast` does not change it); counts items, never bytes
+  or wall-clock time. Code that drives an `Engine` directly, as the benchmarks do, has no
+  limit, as it has no budget.
+- If both limits are passed by the same event, `ClockStopped` is reported. Otherwise the
+  first passed ends the run, so only one can be.
+- Cost: a few integer updates per record, no allocation. The instruction-count benchmarks
+  drive the engine directly and do not see it.
+
+## 5. The failure, and what a user sees
+
+`RunFailure::TooManyItems` (`taktsim-components`, `#[non_exhaustive]` enum, so a new variant
+breaks no caller):
+
+| Field | Meaning |
+| --- | --- |
+| `path`, `component` | the entry and id of the component that holds the most items, the first in engine order of equal ones: where they pile up, and where a `capacity` goes |
+| `held` | the items it holds, counting those it sent that have not arrived yet |
+| `created_by` | the id of the component that created the item past the limit, usually the Source |
+| `time` | the instant the limit was passed |
+| `items` | items alive when the run stopped: above the limit by at most the rest of that event's creations (less than 65,535 in the standard catalog) |
+
+`found`, `allowed` and `example` follow ADR-0024 §9's exception for `run.clock_stopped`: the
+failure has a fix in the model. The example is `capacity: 100 parts`.
+
+**CLI.** `run.too_many_items`, exit 2, nothing stored, as for every failed run (ADR-0024 §8).
+The error line carries `path`, `time`, `items_alive`, `found`, `allowed` and `example`; no
+`recent`, since the last events say nothing a count does not. `describe` lists the type
+under `run`'s exit 2. It is not `run.stalled`: that run has no events left.
+
+The CLI test's model has 16 Sources that each release a batch of 65,535 at 1 h into one
+Machine, with a horizon of 2 h. Before, it reached its horizon, and the same model with a
+thousand such Sources needed some 7 GB, so it finished on one PC and not on another. After,
+both stop at the same event on every PC:
+
+```text
+$ taktsim run m.yaml
+error[run.too_many_items] components[0]: 1048560 items alive at 1h, more than the 1000000 a run allows at once; `s00` holds 65535 of them, and `s15` created the last; give the line a Buffer `capacity` it can work off, or arrivals it can take, e.g. `capacity: 100 parts`
+  found: 1048560 items alive at 1h, 65535 of them in `s00`; `s15` created the last
+  allowed: at most 1000000 items alive at once: Buffers with a capacity the line can work off, or arrivals it can take
+  example: capacity: 100 parts
+  time: 1h
+  items alive: 1048560
+$ echo $?
+2
+```
+
+The text of a line no longer repeats its path (`components[0]: components[0]: …`), for this
+type and for `run.clock_stopped`, which shares the code: a slip in M7, fixed here. The
+message field of the JSON line loses the same prefix; `path` carries it.
+
+**Experiments.** A replication that passes the limit fails like any other (ADR-0025 §8): the
+lowest failing seed is the one reported, lower seeds finish, nothing is stored for it, and
+the experiment exits 2. A steady-state pilot (ADR-0026) is the same.
+
+**The trace** stops where the run stops: every record of the event that passed the limit is
+written, then nothing, with no end marker, as for every failed run (ADR-0021). A reader
+sees it as cut off.
+
+**`validate`** does not change: no load-time rule is added, and every model that loads still
+loads.
+
+## 6. Checked runs reach the limit slowly behind one Buffer
+
+After every event core checks conservation for the component that handled it, at
+O(k log k) for k items held (ADR-0018). A single Buffer that grows makes each event at it
+cost O(k), so the run slows down as the square of its size. On the developer's machine, an
+order of magnitude only: a checked run reached 20,000 parts in one Buffer in 14 s, so a
+million would take hours, while the same run unchecked reaches the limit in about a
+second.
+
+So in the CLI, whose runs are always checked, a runaway behind one uncapped Buffer, the
+case question 20 names, slows to a crawl long before it would run out of memory, and the
+limit ends it only after hours; several Buffers growing side by side are faster, but still
+take minutes. A blocked Source holds its batch and waits (ADR-0022 §7), so without an
+uncapped Buffer a line does not run away. The limit ends promptly the runs whose items
+arrive in large batches, and every unchecked run (the Rust API's `without_checks`,
+calibration inner loops later). In no case does a run end differently on two PCs: the
+limit, `--max-events` or the user ends it.
+
+A lower limit does not solve this. A minute on that machine is about 40,000 items, below
+the 65,535 a model may legitimately fill. The fix is a conservation check that costs O(1)
+per item moved instead of O(k) per event. That is core's and ADR-0018's, a change of its
+own; it is recommended before v0.1 ships.
+
+## 7. Tests
+
+`crates/taktsim-components/tests/items_alive.rs`, with fixed seeds:
+
+- `a_line_that_grows_without_limit_ends_with_the_typed_failure`: a part a second into a
+  Buffer of 10¹² places before a Machine of an hour; ends at 1,000,278 s with 1,000,001
+  items alive, 999,999 in the Buffer (derived by hand in the test), with the exact text,
+  `found`, `allowed` and `example`; the example as the Buffer's capacity runs to its horizon.
+- `a_source_drawing_0_ns_fills_one_instant_until_the_limit`: a gamma of cv 10⁶ with a batch
+  of 65,535 ends at 0 s after the sixteenth batch, which the budget of §6 would not catch.
+- `the_most_items_the_limit_allows_run_untouched`: exactly 1,000,000 alive at once reaches
+  its horizon, checks on.
+- `one_item_past_the_limit_ends_the_run_at_its_event`: 1,000,001 fails, with the same fields
+  checked or unchecked, traced or not.
+- `the_trace_stops_after_the_event_that_passed_the_limit`: the trace holds every part of the
+  last batch and no event after it, and reads as cut off.
+- `a_cancel_flag_still_cancels`: the caller's flag still reaches the engine.
+- `the_limit_holds_for_any_batches_around_it` (property): batches released together around
+  the limit fail exactly when they pass it, at the batch that does, with the items up to
+  it; otherwise the run is untouched.
+
+`crates/taktsim-cli/tests/examples.rs`: `too_many_items_alive_exits_2_and_is_not_kept`
+(validate exit 0, run exit 2, the JSON line's fields, nothing kept, the text once).
+`describe_is_fresh` with the regenerated `schemas/cli/describe.json`. No golden trace changes:
+no reference model comes near the limit.
+
+## Consequences
+
+- Every run of a model that loads ends the same way on every PC: at its horizon, idle,
+  at an event limit, cancelled, or with a typed failure. No run is ended by memory, though
+  a checked runaway behind one Buffer takes hours to reach the limit (§6).
+- A model with more than a million items alive at once, which loads, fails at run time,
+  even where the PC had the memory to finish it.
+- `RunFailure::TooManyItems` and `MAX_ITEMS_ALIVE` are public in `taktsim-components`; the
+  run layer owns the engine's cancel flag.
+- Follow-up, recommended before v0.1: an incremental conservation check in core (§6), its own
+  ADR amending ADR-0018. M13 measures bytes per item on the CI proxy.
+
+## One-way doors
+
+Before v0.1 ships each costs a code change and regenerated files; the cost below is after.
+
+| Door | Commits to | Cost to reverse | Test that proves it |
+| --- | --- | --- | --- |
+| `RunFailure::TooManyItems` past `MAX_ITEMS_ALIVE` = 1,000,000 items alive (created minus disposed of), checked in the run layer, always on, no model key or flag | which runs end with a failure, and where the trace stops | raising the number, or adding an optional key, is free for every model that runs today; lowering it, counting differently, or a required key breaks models | `the_most_items_the_limit_allows_run_untouched`, `one_item_past_the_limit_ends_the_run_at_its_event`, `the_limit_holds_for_any_batches_around_it` |
+| The failure's fields: the fullest component's entry, its count, the creator of the last item, the instant, the count | every caller that reads them, Python in M12 | semver major for a removed or renamed field | `a_line_that_grows_without_limit_ends_with_the_typed_failure` |
+| `run.too_many_items`, exit 2, not kept, with `path`, `time`, `items_alive`, `found`, `allowed`, `example` and no `recent` | every agent's handling of such a run | an error type's use (semver major) | `too_many_items_alive_exits_2_and_is_not_kept`, `describe_is_fresh` |
+| The engine's cancel flag belongs to the run layer; the caller's is passed on at every record | how fast a cancel is noticed | free: internal | `a_cancel_flag_still_cancels`, the existing cancel tests |
+
+## Spec and code disagreements
+
+| # | What | Where | Recommendation | Blocks |
+| --- | --- | --- | --- | --- |
+| 1 | "Until memory decides": in a checked run behind one Buffer, time decides first (§6) | ADR-0022 question 20, disagreement 13, Consequences | record it there with the amendment; an incremental conservation check is the follow-up | no |
+| 2 | ADR-0025 §8 estimates 128 bytes per item alive; 114 to 218 bytes were measured, depending on where items are | ADR-0025 §8, `crates/taktsim-run/src/memory.rs` | it costs only the parallel count, never a result byte; M13 measures on the CI proxy and updates the constant then | no |
+| 3 | "None for exit 2 and 7 but `run.clock_stopped`": a second failed run now has a fix in the model | ADR-0024 §9 | amended there: `run.too_many_items` is the second exception | no |
+| 4 | The text of `run.clock_stopped` repeated its path | `taktsim-run`'s diagnostic for it | a slip, fixed here (§5) | no |
+
+## Amendments
+
+Written where they belong with this ADR's acceptance:
+
+- ADR-0022: the status line, question 20, disagreement 13 and the Consequences say that (b)
+  is resolved here; its one-way-doors row on buffer memory names this ADR.
+- ADR-0024 §3: a row in the table of how a run ends, and a paragraph beside the clock that
+  stops moving. §9: `run.too_many_items` under exit 2, and as the second exception that
+  carries `found`, `allowed` and `example`.
