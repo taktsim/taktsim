@@ -28,3 +28,4 @@ taktsim-trace = { workspace = true, features = ["golden"] }
 insta.workspace = true
 proptest.workspace = true
 regex.workspace = true
+rstest.workspace = true

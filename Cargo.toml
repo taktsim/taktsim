@@ -70,6 +70,10 @@ rayon = { version = "1.12.0", default-features = false }
 # Golden-trace snapshots (ADR-0021), tests only, without colors or extra
 # formats.
 insta = { version = "1.49.0", default-features = false }
+# Analytical reference tables (M10, ADR-0027), tests only: the spec's default for
+# them (§7). Default features off, so no async timeout and no `proc-macro-crate`.
+# New in the lock with it: `rstest_macros`, `glob`, `relative-path`.
+rstest = { version = "0.29.1", default-features = false }
 
 # Shared lints (spec §7 Layer 1). Every crate opts in with `[lints] workspace = true`;
 # ci/check-crates.sh fails if one does not. Changing this section needs the
