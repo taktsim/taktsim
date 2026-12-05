@@ -284,8 +284,9 @@ server   19.8 ± 1.1 %  80.2 ± 1.1 %
 ```
 
 **Look for:** Are 4 parts, 40 s, 80 % and 360 items/h inside the ± ranges? Change
-the machine to `mean: 9s` (ρ = 90 %): the formula now says 9 parts and 90 s. How
-much wider do the ranges get? The CI runs ten such queues, lines and machines with
+the machine to `mean: 9s` (ρ = 90 %) and the horizon to `48h`: the formula now says
+9 parts and 90 s. Near full load the queue drifts for hours, so 10 h runs are too short
+to settle; the CI's `mm1_rho90` runs 48 h. How much wider do the ranges get? The CI runs ten such queues, lines and machines with
 several places against their formulas (ADR-0027).
 
 ## 9. Tell us

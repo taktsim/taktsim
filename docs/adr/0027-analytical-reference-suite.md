@@ -12,10 +12,11 @@
 
 ## Why explicit acceptance
 
-Everything here is an engineering decision except one reading. The A2 re-run finds that
-the 95 % intervals of a steady-state experiment's WIP, lead time and utilization cover
-theory less often than the window of spec §6 asks (924, 925 and 923 of 1,000), while the
-throughput's do (934). What taktsim then claims is the owner's (principle 4, as ADR-0026
+Everything here is an engineering decision except one reading. The A2 re-run finds that,
+on short steady-state runs, the 95 % intervals of throughput and utilization cover theory
+as spec §6 asks (95.5 % and 94.4 %, pooled over 6,000 experiments), WIP sits at the lower
+edge of the window (93.4 %) and lead time below it (92.2 %), while on long runs all four
+reach 95 % (§6). What taktsim then claims is the owner's (principle 4, as ADR-0026
 question 1 was): question 1.
 
 ## Context
@@ -141,7 +142,7 @@ tests (§8). 1,000 per case would triple that; at ρ = 0.8 a run is twelve times
 Spec §6 asks for 1,000 seeded experiments "on analytical reference cases", which 1,000
 spread over three cases meets.
 
-**Measured** (`a2_coverage_on_the_analytical_cases`):
+**The CI block** (`a2_coverage_on_the_analytical_cases`, seeds from 1,000,000):
 
 | KPI | All, of 1,000 | `mm1_rho50`, of 334 | `mm3_rho50`, of 333 | `tandem_rho50`, of 333 |
 | --- | --- | --- | --- | --- |
@@ -150,12 +151,31 @@ spread over three cases meets.
 | lead time | 925 | 304 | 311 | 310 |
 | utilization, first station | 923 | 308 | 311 | 304 |
 
-Throughput is inside [930, 970]; the other three are below it. The test was written to
-hold WIP to the window, failed at 924, and was not changed by seed or horizon. It now
-holds the throughput, the KPI A2 has been proven on since M8 (ADR-0025 §7), to
-[930, 970] and to at least 90 % in each case, and holds the other three to a floor of
-900 that says coverage must not collapse. This change of the KPI held to the window is
-question 1's to confirm or overturn.
+**The finding, per KPI.** One block of 1,000 is one draw: a count's standard error is
+about 7 (throughput, utilization) to 9 (lead time), and this block runs low on every KPI.
+The finding is therefore stated from the pooled measurement below (taktsim's rule,
+50 min, the three cases, 6,000 experiments), beside the CI block and three more blocks of
+the exact CI design that the review ran (seeds from 2, 3 and 4 million):
+
+| KPI | Pooled, 6,000 | CI block | Blocks 2M / 3M / 4M | Against [93, 97] % |
+| --- | --- | --- | --- | --- |
+| throughput | 95.5 % | 934 | 948 / 953 / 950 | meets |
+| utilization, first station | 94.4 % | 923 | 943 / 946 / 941 | meets |
+| WIP | 93.4 % | 924 | 910 / 928 / 936 | marginal: at the lower edge; blocks fall either side |
+| lead time | 92.2 % (91.4 % on `mm1_rho50`) | 925 | 892 / 916 / 923 | below, about 92 % |
+
+The CI block's 934 on throughput is about 3 standard errors under its pooled value
+(expected 955 ± 7): it passes the window, and it stays the fixed test, but it is not the
+estimate.
+
+**What the test holds.** It was written to hold WIP to the window, failed at 924 on its
+block, and was not changed by seed or horizon. It now holds the throughput, the KPI A2
+has been proven on since M8 (ADR-0025 §7), to [930, 970] and to at least 90 % in each
+case, and holds the other three to a floor of 900 that says coverage must not collapse.
+For lead time that floor sits inside the normal spread between blocks (892 on one), so
+another block could fall under it; the seeds are fixed, so the test is deterministic,
+not flaky, and a count under 900 on these seeds would mean the code changed. This change
+of the KPI held to the window is question 1's to confirm or overturn.
 
 **What lowers it** (`measure_what_lowers_steady_state_coverage`, ignored in CI, minutes
 in release; 2,000 experiments per row, seeds 5,000,001 and up; warm-up from the counted
@@ -175,6 +195,8 @@ horizon). Covered, of 2,000:
 | `mm3_rho50`, 100 min | MSER-5, own / other / fixed | 1898 / 1900 / 1898 | 1846 / 1876 / 1882 | 1867 / 1887 / 1894 | 1871 / 1875 / 1891 |
 | `tandem_rho50`, 50 min | MSER-5, own / other / fixed | 1910 / 1913 / 1914 | 1881 / 1895 / 1897 | 1862 / 1869 / 1881 | 1896 / 1908 / 1903 |
 | `tandem_rho50`, 100 min | MSER-5, own / other / fixed | 1891 / 1894 / 1891 | 1868 / 1871 / 1885 | 1849 / 1859 / 1875 | 1900 / 1904 / 1909 |
+| `mm3_rho50`, 800 min | MSER-5, own | 1901 | 1883 | 1885 | 1902 |
+| `tandem_rho50`, 800 min | MSER-5, own | 1914 | 1907 | 1911 | 1900 |
 
 Two causes, each about one point of WIP coverage on these runs:
 
@@ -189,11 +211,21 @@ Two causes, each about one point of WIP coverage on these runs:
    above). It fades with run length: on `mm1_rho50` the fixed warm-up covers 94.35 %,
    95.05 % and 95.25 % of WIP at 50, 200 and 800 min.
 
-Throughput is barely touched by either (the count of departures in a window is neither
-skewed nor much moved by the cut), which is why M8's A2 and this one pass on it. The
-pilot rows put its coverage near 95.5 %; the 934 of the CI seeds is low but inside.
+Both fade together. At 800 min, sixteen times the CI horizon, taktsim's own rule
+(MSER-5 on the counted runs) covers, pooled over the three cases (6,000 experiments):
+throughput 95.4 %, utilization 95.0 %, lead time 94.9 %, WIP 94.8 %; per case every KPI
+lies between 94.2 % and 95.7 %, inside the window (a count of 2,000 has a standard error
+of about half a point).
 
-A1 is not affected: its intervals are much wider (level 0.9989), and every case passes.
+Throughput is barely touched by either (the count of departures in a window is neither
+skewed nor much moved by the cut), which is why M8's A2 and this one pass on it.
+Utilization is touched less than WIP; lead time most, since a unit's lead time carries
+the queue's skew and the cut alike.
+
+A1 is affected much less: its intervals are far wider (level 0.9989), so a bias of a
+fraction of a standard error moves little. But the skew acts most in the extreme tails
+that a t quantile at that level relies on, so A1's level is nominal rather than exact.
+Every case passes with theory well inside.
 
 ## 7. A1 results
 
@@ -272,30 +304,44 @@ known; this change touches no workflow.
 
 | # | What | Where | Recommendation | Blocks |
 | --- | --- | --- | --- | --- |
-| 1 | "95 % confidence intervals contain the true value in 93 to 97 % of 1,000 seeded experiments": steady-state WIP, lead time and utilization with MSER-5 on runs of 50 relaxation times give 924, 925, 923 | spec §6, §11 (A2); ADR-0007 | question 1 | M13's checklist |
+| 1 | "95 % confidence intervals contain the true value in 93 to 97 % of 1,000 seeded experiments": on steady-state runs of 50 relaxation times with MSER-5, WIP covers 93.4 % (at the edge) and lead time 92.2 % (below), pooled; throughput and utilization meet it | spec §6, §11 (A2); ADR-0007 | question 1 | M13's checklist |
 | 2 | "k is the number of cases": read as the number of comparisons, 46 | ADR-0007 | §4; stricter, so no claim weakens | no |
 | 3 | "tandem queues and serial lines": a finite-buffer line has no exact 3-station closed form | spec §7 | §3: the Jackson tandem; blocking stays in `analytic_smoke.rs` | no |
-| 4 | The pilot's runs are counted (P3), and that costs about a point of WIP coverage on short runs | ADR-0026 §3 | question 1 (b): an engineering follow-up, its own ADR | no |
+| 4 | The pilot's runs are counted (P3), and that costs about a point of WIP coverage on short runs | ADR-0026 §3 | question 1 (a): an engineering follow-up, its own ADR | no |
 
 ## Questions for the owner
 
-1. **What does A2 claim for a steady-state experiment's WIP, lead time and
-   utilization? (principle 4)** On the analytical cases, 95 % intervals of the
-   throughput cover theory in 934 of 1,000 experiments, inside spec §6's 93–97 %; those
-   of WIP, lead time and utilization in 924, 925 and 923, just below. Two causes, about
-   a point each (§6): MSER-5 picks the warm-up from the same runs it then counts, and
-   short runs give skewed averages. Both fade with longer runs (95 % at 800 relaxation
-   times).
-   - (a) A2 stands as proven on throughput (M8: 948; here: 934). The docs and the try-it
-     page say that a steady-state interval of WIP, lead time or utilization from short
-     runs covers about 92 to 94 % rather than 95 %, and that longer runs bring it back.
-     An engineering follow-up detects the warm-up on runs that are not counted
-     (measured: +1 point of WIP coverage) and re-runs this count.
-   - (b) As (a), but v0.1 waits for the follow-up and for WIP to come back inside the
-     window. On these short runs the skew alone still leaves WIP near 94.4 % and lead
-     time near 93.8 %, so the window may stay out of reach without longer runs.
-   - (c) A2 must hold for every KPI: not met today, by the method rather than the code.
+1. **What does A2 claim for a steady-state experiment's KPIs? (principle 4)** Spec §6
+   asks that 95 % intervals cover the true value in 93 to 97 % of experiments. On the
+   three analytical cases at ρ = 0.5, with runs of 50 min (about 50 relaxation times)
+   and the warm-up found by MSER-5 as taktsim does, 6,000 experiments cover theory in
+   95.5 % (throughput), 94.4 % (utilization), 93.4 % (WIP) and 92.2 % (lead time; 91.4 %
+   on `mm1_rho50`). Blocks of 1,000 spread around these by up to three points (WIP 910
+   to 936, lead time 892 to 925; §6). So throughput and utilization meet A2, WIP is at
+   the edge, and lead time falls short. Two causes (§6): MSER-5 picks the warm-up from
+   the runs it then counts, and short runs give skewed averages. Both fade with run
+   length: at 800 min every KPI covers 94.8 to 95.4 %, pooled.
+   - (a) A2 is claimed for throughput and utilization on short runs, from the pooled
+     measurement; CI holds throughput to the window and the other three to a floor of
+     900 on every pull request (§6). The docs and the try-it page say that, on short
+     steady-state runs, WIP intervals cover about 93 % and lead-time intervals about
+     92 %, and that longer runs bring both back to 95 %. An engineering follow-up
+     detects the warm-up on runs that are not counted (measured on these runs: WIP
+     93.4 to 94.5 %, lead time 92.2 to 93.2 %, utilization 94.4 to 95.1 %) and re-runs
+     this count.
+   - (b) As (a), but v0.1 waits until the follow-up brings WIP and lead time inside the
+     window on short runs. It may not: with the warm-up fixed, so that only the skew
+     remains, WIP covers 94.4 % but lead time only 93.8 %, close to the edge.
+   - (c) A2 is claimed for every KPI on short runs: not met (lead time about 92 %).
+   - (d) A2 is claimed for every KPI on long runs, beside (a)'s claim for short ones:
+     at 800 min all four cover 94.8 to 95.4 % pooled (94.2 to 95.7 % per case). It costs
+     sixteen times the CI test, too heavy for every pull request, so it is checked by a
+     nightly job (a gate change, the lead session's) or by hand before each release.
 
-   *Recommended:* (a). The engine matches every closed form (A1), the interval method
-   is right where its assumptions hold (throughput, and every KPI on long runs), and the
-   shortfall is measured, explained and stated rather than hidden.
+   *Recommended:* (a) and (d) together. The engine matches every closed form (A1); what
+   falls short is the interval method on short runs, not the simulation. (a) claims the
+   two KPIs that meet the window on short runs, keeps a check on every pull request, and
+   states the other two with their measured coverage. (d) gives the every-KPI claim
+   the condition under which it is true, long runs, measured on every case rather than
+   inferred, and tells a user what to do when WIP or lead time matter: run longer. (b) would hold
+   v0.1 for a fix that may not reach the window; (c) is not true.
