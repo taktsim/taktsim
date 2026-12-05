@@ -1,6 +1,7 @@
 # ADR-0018: Engine architecture
 
-- Status: accepted (2026-10-26, by the owner, explicitly, including the deviations from ADR-0001)
+- Status: accepted (2026-10-26, by the owner, explicitly, including the deviations from ADR-0001);
+  the conservation check amended by ADR-0029
 - Date: 2026-10-25
 - Blocks: M2b, and everything built on the engine (M3, M5, M6, M8)
 - Spec: §2.7 (small core), §4 (components, conservation, extensibility),
@@ -26,7 +27,8 @@ reports, so nothing is copied per event.
 **Components are trait objects.** `Box<dyn Component<M>>`, so packages
 (and later a registry) can add component types without changing the
 engine. A component has `start`, `handle(delivery, context)`,
-`held_items` and `check_invariants`. Components never call each other:
+`held_items` and `check_invariants`. *Amended by ADR-0029 (2026-12-05):* and
+`ledger`, which defaults to none. Components never call each other:
 everything goes through their `Context`, so the engine sees every change.
 
 **`Send`.** `Component` and `Message` require `Send`, so an `Engine` can
@@ -63,7 +65,12 @@ spec's `--fast`). After a component starts or handles an event, the engine
 checks that component's invariants, compares the items it reports holding
 with the engine's records (no duplicates, no foreign items, same count),
 and checks the global identity created = held + in transit + delivered +
-scrapped + consumed.
+scrapped + consumed. *Amended by ADR-0029 (2026-12-05):* a component that
+keeps a `Ledger` reports what it holds through it: what its data structures
+took in and let go of during the call, compared with the items the engine
+recorded it moving, which gives the same report at O(m log m) for m moves;
+a component without one is compared through `held_items`, as here, and
+`Engine::check_in_full` compares both.
 
 *Reading of spec §7* ("every run executes the invariant set of every
 component plus global conservation at each event"): only the component
@@ -76,6 +83,8 @@ It requires that a component's invariants depend only on its own state
 component trait documentation states this. A check costs O(k log k) for
 the handling component holding k items, instead of the sum over all
 components; it reuses one buffer and does not allocate per event.
+*Amended by ADR-0029 (2026-12-05):* through a ledger, O(m log m) for the m
+items the component moved, whatever it holds.
 
 **Run control.** `run(RunLimits { until, max_events, cancel })` processes
 events up to and including `until`, stops after `max_events`, or when the

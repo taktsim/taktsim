@@ -796,7 +796,9 @@ That an entry at a target matches its upstream's outstanding offer spans two
 components, so `check_invariants` cannot see it (ADR-0018); a property test reads
 it from the trace between instants. Global conservation stays with the engine. A check costs O(k log k) for a
 component holding k units (ADR-0018), so a very full buffer with checks on is
-slower per event, not wrong.
+slower per event, not wrong. *Amended by ADR-0029 (2026-12-05):* Source, Machine and
+Buffer keep their parts in containers that write a ledger, and the check costs
+O(m log m) for the m parts an event moves, however full the buffer.
 
 ### 11. Registry
 
