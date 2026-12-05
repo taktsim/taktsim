@@ -1,17 +1,43 @@
 # Contributing to taktsim
 
-Thanks for helping. This page is the contract every pull request is checked
-against. The rules come from [the specification](docs/spec.md) (sections 2, 7
-and 10) and the [architecture decisions](docs/adr/).
+Thanks for helping. This page says how to contribute, and is the contract
+every pull request is checked against. The rules come from [the
+specification](docs/spec.md) (sections 2, 7 and 10) and the [architecture
+decisions](docs/adr/).
 
-## Before you start
+## Issues first
+
+**Issues are the main way to contribute**, and the most useful one is a
+report of trying taktsim: what you wanted to find out, what you ran, and
+where it was unclear, wrong or missing. Use the issue templates:
+
+- **I tried it:** you used taktsim on a line, a model or an example.
+- **Bug:** something does not work as specified.
+- **Proposal:** a change or a new feature.
+- **Component** and **Adapter proposal:** a new kind of station, or a new
+  data source. A component proposal must list its invariants.
+
+**Pull requests are by invitation.** Open an issue first. Once we agree on
+the change, the issue gets the `pr-welcome` label, and a pull request for it
+is welcome. Other pull requests are closed with a link to this page, however
+good they are; please do not take it personally.
+
+Why: before v0.1 the model format and the interfaces still change from one
+milestone to the next, and the project's own code is written and reviewed by
+its agents ([CLAUDE.md](CLAUDE.md), "Roles"), so an outside change that has
+not been agreed costs more to check than it gives. This is reviewed again at
+v0.3. You can always build on taktsim in your own repository: it is MIT OR
+Apache-2.0, and new domains are meant to be separate packages.
+
+## Before you write code
+
+For an agreed issue (`pr-welcome`):
 
 - Read the design principles in [CLAUDE.md](CLAUDE.md#design-principles-spec-2).
   They apply to people and agents alike.
-- Work on something in the current milestone of the [roadmap](docs/roadmap.md),
-  or open an issue first.
-- New components and adapters start as an issue from the matching template. A
-  component proposal must list its invariants.
+- Link the issue in the pull request, and keep to what was agreed there.
+- If an agent wrote the code, you are still its author: you have read it, and
+  you sign off every commit (below).
 
 ## Setting up a machine
 
