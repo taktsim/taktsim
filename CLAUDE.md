@@ -284,11 +284,11 @@ schemas/  committed JSON Schemas, one per format version
 
 ## Status
 
-M0 to M5 and M7 done; M6 in PR #56. The four parallel tracks are merged:
-statistics (M8/M9 part), expressions (M6 part), benchmarks and the
-regression gate, CSV adapter (M11 part). ADR-0001 to ADR-0022 and ADR-0024
-accepted; ADR-0023 accepted, recorded in PR #56. `main` is protected: PRs
+M0 to M7 done; the four parallel tracks are merged: statistics (M8/M9
+part), expressions (M6 part), benchmarks and the regression gate, CSV
+adapter (M11 part). ADR-0001 to ADR-0024 accepted. `main` is protected: PRs
 only, rebase merge, all CI jobs except mutants, benchmarks, schema freshness
-and trace hashes required.
+and trace hashes required, and the owner's approval for the rule files
+(CODEOWNERS). Agents work as the GitHub App `taktsim-bot`.
 
 What to do next, and what waits for the owner: roadmap, "Next steps".
