@@ -135,9 +135,10 @@ engine's event loop:
 All four are merged: A in PR #9, B in #10, C in #12 (replacing #6), D in
 #8; ADR-0014 to ADR-0017 are accepted.
 
-M8, M9, M6 and M11 still finish after M2b and the milestones they depend
-on: the engine-facing parts (KPIs over traces, routing with conditions,
-result and trace export) come with them.
+M8, M9 and M6 still finish after M2b and the milestones they depend on:
+the engine-facing parts (KPIs over traces, routing with conditions) come
+with them. M11, with result and trace export, left v0.1 (owner,
+2026-12-05; see "Later tiers").
 
 ### Next steps (2026-12-05)
 
