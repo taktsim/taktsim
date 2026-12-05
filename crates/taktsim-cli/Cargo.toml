@@ -7,7 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-publish.workspace = true
+# Published with the v0.1 release (ADR-0031); publishing itself is the owner's step.
+publish = true
 
 [[bin]]
 name = "taktsim"
