@@ -203,6 +203,40 @@ components:\n\
 flow:\n\
   - [source, sink]\n";
 
+/// A model that draws, with a precision target it reaches in a few runs.
+pub const TARGET: &str = "format: \"1.0\"\n\
+model: {name: target-line, seed: 1}\n\
+experiment: {type: terminating, horizon: 8h, precision: {\"throughput(sink)\": 2%}}\n\
+components:\n\
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}}\n\
+  - {id: cut, type: Machine, cycle_time: 40s}\n\
+  - {id: buffer, type: Buffer, capacity: 5 parts}\n\
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min}\n\
+  - {id: sink, type: Sink}\n\
+flow:\n\
+  - [source, cut, buffer, weld, sink]\n";
+
+/// A model with variants, routing and rework.
+pub const ROUTED: &str = "format: \"1.0\"\n\
+model: {name: routed-line, seed: 1}\n\
+experiment: {type: terminating, horizon: 8h}\n\
+components:\n\
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, variants: {basic: 80%, premium: 20%}}\n\
+  - {id: cut, type: Machine, cycle_time: 40s}\n\
+  - {id: weld-1, type: Machine, cycle_time: 70s}\n\
+  - {id: weld-2, type: Machine, cycle_time: 70s}\n\
+  - {id: qc, type: Machine, cycle_time: 20s}\n\
+  - {id: paint, type: Machine, cycle_time: 3min}\n\
+  - {id: pack, type: Machine, cycle_time: 30s}\n\
+  - {id: sink, type: Sink}\n\
+flow:\n\
+  - [source, cut]\n\
+  - {from: cut, to: [weld-1, weld-2], choose: shortest_queue}\n\
+  - {from: [weld-1, weld-2], to: qc}\n\
+  - {from: qc, to: paint, when: \"variant == 'premium'\"}\n\
+  - {from: qc, split: {cut: 5%, pack: 95%}}\n\
+  - [paint, pack, sink]\n";
+
 /// A model that draws and states no seed.
 pub const UNSEEDED: &str = "format: \"1.0\"\n\
 model: {name: unseeded}\n\
