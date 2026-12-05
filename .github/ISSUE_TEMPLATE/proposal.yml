@@ -1,0 +1,29 @@
+name: Proposal
+description: Suggest a change or a new feature. For a new component or adapter, use its own template.
+labels: [proposal]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: The situation and the question you could not answer, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you suggest?
+      description: The change as you imagine it. A sketch of a model file or a command is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today instead?
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Code
+      description: Pull requests are welcome once an issue is agreed and labelled `pr-welcome` (CONTRIBUTING.md).
+      options:
+        - label: I would like to write the code for this, once it is agreed.

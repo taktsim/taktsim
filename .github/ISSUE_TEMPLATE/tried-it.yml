@@ -1,0 +1,48 @@
+name: I tried it
+description: You used taktsim on a line, a model or an example. Tell us what happened, good or bad.
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most useful thing you can send. What confused you, what was
+        missing and what worked all shape the next milestone. Nothing here needs
+        to be a bug.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What were you trying to find out?
+      description: The question about your line or system, in your own words.
+      placeholder: "Would a second welding station shorten lead time?"
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do?
+      description: The commands you ran, and the model file if you can share it. Runs are deterministic, so a seed makes them reproducible.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Output, errors, or where you got stuck. Say which parts were clear and which were not.
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Did you use data from a real system?
+      options:
+        - "No, an example or a made-up line"
+        - "Yes, and I could share an anonymised export"
+        - "Yes, but I cannot share it"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: taktsim version and platform
+      placeholder: "taktsim 0.1.0, Windows 11 x86-64"

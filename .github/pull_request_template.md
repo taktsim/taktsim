@@ -1,6 +1,8 @@
 ## What and why
 
-<!-- Roadmap milestone or issue this belongs to. -->
+<!-- Roadmap milestone or issue this belongs to. A pull request from outside
+the project needs an agreed issue labelled `pr-welcome` (CONTRIBUTING.md,
+"Issues first"); without one it is closed. -->
 
 ## How it is tested
 

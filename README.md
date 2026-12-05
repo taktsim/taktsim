@@ -166,20 +166,20 @@ cargo run -p taktsim-cli -- --version
 
 ## Get involved
 
-taktsim is early enough that a contribution shapes it. Help is welcome
-with:
+taktsim is early enough that feedback shapes it. **Issues are the way in:**
 
-- **components** (new kinds of stations) and **data adapters**, each
-  proposed through an issue template;
-- **reference models** with known analytical answers, which the engine is
-  tested against;
-- **feedback from practice:** which questions do you ask about your
-  lines, and which tools fall short?
+- **"I tried it":** you ran taktsim on a line, a model or an example. What
+  you wanted to find out, and where it was unclear, wrong or missing, is the
+  most useful thing you can send.
+- **feedback from practice:** which questions do you ask about your lines,
+  and which tools fall short?
+- **proposals** for components (new kinds of stations), data adapters and
+  reference models with known analytical answers, each through its issue
+  template.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first. In short: open an issue or
-pick something from the current milestone, add tests with every change,
-use [Conventional Commits](https://www.conventionalcommits.org/), and
-sign off every commit (`git commit -s`). See also the [code of
+Pull requests are by invitation: open an issue first, and once the change is
+agreed it is labelled `pr-welcome`. [CONTRIBUTING.md](CONTRIBUTING.md) says
+why, and what a pull request then needs. See also the [code of
 conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
 
 ## Under the hood
