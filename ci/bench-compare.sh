@@ -9,9 +9,10 @@
 # instruction of the benchmark function, issue #91), and a fall of more than
 # 50 % fails unless a new entry `-<N>%` accepts it, because a measurement
 # that lost its work looks like a large improvement. A base count of 0 is no
-# valid base: the benchmark is reported, not compared, and passes. A
-# benchmark only in the head is reported as new and passes. A benchmark only
-# in the base fails unless the removed list names it.
+# valid base: the benchmark is not compared and fails, whatever the head
+# measured, and no entry accepts it. A benchmark only in the head is
+# reported as new and passes. A benchmark only in the base fails unless the
+# removed list names it.
 #
 # Usage: ci/bench-compare.sh [--removed <file>]
 #          [--accepted <file> [--accepted-base <file>]] <base-dir> <head-dir>
@@ -33,13 +34,13 @@
 # Output: a Markdown table on stdout (benchmark, base, head, change,
 #   result), sorted by benchmark; errors on stderr.
 # Exit: 0 passed; 1 a regression (above 10 %, or above the limit of the
-#   benchmark's new accepted entry), a head count of 0, a fall of more than
-#   50 % (or more than the limit of the benchmark's new `-<N>%` entry), a
-#   new accepted entry that was not needed, or an unlisted removal; 2 the
-#   input cannot be trusted: an unreadable, unsupported or incomplete
-#   summary, a benchmark measured twice, no benchmark in the head, a base
-#   with benchmarks of which none is in the head, a listed removal that the
-#   head still measures, a malformed
+#   benchmark's new accepted entry), a head or base count of 0, a fall of
+#   more than 50 % (or more than the limit of the benchmark's new `-<N>%`
+#   entry), a new accepted entry that was not needed, or an unlisted
+#   removal; 2 the input cannot be trusted: an unreadable, unsupported or
+#   incomplete summary, a benchmark measured twice, no benchmark in the
+#   head, a base with benchmarks of which none is in the head, a listed
+#   removal that the head still measures, a malformed
 #   or duplicate accepted entry, a new entry naming a benchmark that is not
 #   measured in both runs, or stale entries left in an accepted list that
 #   differs from the base's. The gate never passes on input it cannot read.
@@ -253,7 +254,7 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
   def entries: map("`\(.name)` (line \(.n))") | join(", ");
   # An entry'"'"'s limit as written in the table: "+60 %" or "-70 %".
   def limit: "\(if .drop then "-" else "+" end)\(.limit) %";
-  def failed: .kind as $k | ["regression", "above", "unneeded", "gone", "zero", "drop", "below"] | any(. == $k);
+  def failed: .kind as $k | ["regression", "above", "unneeded", "gone", "zero", "drop", "below", "nobase"] | any(. == $k);
 
   if ($head | length) == 0 then
     "error: no benchmark summaries in the head run; it must have at least one instruction-count benchmark\n" | halt_error(2)
@@ -296,10 +297,9 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
          # benchmark function; no entry accepts it.
          + (if $new == 0 then {kind: "zero", result: "measured nothing (0 instructions)"}
             # A base of 0 measured nothing: there is no valid base to compare
-            # with, and nothing for an entry to accept.
-            elif $old == 0 then
-              (if $e != null then {kind: "unneeded", result: "accepted entry not needed"}
-               else {kind: "nobase", result: "no valid base (base 0)"} end)
+            # with. It fails, as any rise from 0 always has, and no entry
+            # accepts it.
+            elif $old == 0 then {kind: "nobase", result: "no valid base (base 0)"}
             elif $new * 100 > $old * (100 + $max) then
               (if $e == null or $e.drop then {kind: "regression", result: "regression"}
                elif $new * 100 > $old * (100 + $e.limit) then
@@ -352,6 +352,9 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
     (if ($zero | length) > 0 then
        "**Failed:** \($zero | length) benchmark(s) measured 0 instructions, so Callgrind counted nothing of the benchmark function and the benchmark no longer measures its work (issue #91); find out why (run it under Callgrind, see CONTRIBUTING.md) and fix the measurement, an entry cannot accept it: \($zero | names)."
      else empty end),
+    (if ($nobase | length) > 0 then
+       "**Failed:** \($nobase | length) benchmark(s) have no valid base: the base measured 0 instructions, so nothing was compared, and no entry accepts it (issue #91); fix the base, or land the fix that makes it measure: \($nobase | names)."
+     else empty end),
     (if ($bad | length) > 0 then
        "**Failed:** \($bad | length) benchmark(s) rose by more than \($max) % (ADR-0007): \($bad | names)."
      else empty end),
@@ -384,9 +387,6 @@ jq -n -r --argjson base "$base" --argjson head "$head" --argjson removed "$remov
        "",
        ($ok_fallen[] | "- `\(.name)`: \(.change), limit -\(.entry.limit) % (line \(.entry.n)). Reason: \(.entry.reason)"),
        ""
-     else empty end),
-    (if ($nobase | length) > 0 then
-       "**No valid base:** \($nobase | length) benchmark(s) measured 0 instructions in the base, so they were not compared; their head counts are the base once merged: \($nobase | names)."
      else empty end),
     (if ($accepted.stale | length) > 0 then
        "**Stale:** \($accepted.stale | length) entr(ies) in \($accepted_file) also in the base'"'"'s list, so already merged and not applied: \($accepted.stale | entries); delete them when the list next changes (ADR-0016)."

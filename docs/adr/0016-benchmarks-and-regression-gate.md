@@ -529,7 +529,10 @@ the same in both executables (gungraun already marks them
 the cause, and `#[inline(never)]` would not have helped. Any change that
 moves the section sizes can hit this, in any benchmark executable.
 Valgrind 3.24 reads the symbols of the same executable; which change
-fixed it was not traced.
+fixed it was not traced. It is not KDE bug 478837 ("valgrind fails to
+read debug info for rust binaries", fixed in 3.23): that one is about
+non-contiguous `.rodata` sections from mold and prints a "Serious error"
+warning, where this case prints none.
 
 **Fix: a robust measurement.** `crates/taktsim-bench/build.rs` links the
 benchmark executables (only those) with `-z norelro` on Linux, so each
@@ -548,15 +551,17 @@ silent cause.
 | Head count 0 (compared, new or both 0) | exit 1, `measured nothing (0 instructions)`; no entry accepts it |
 | Fall of more than 50 % (`head × 100 < base × 50`; exactly -50 % passes) | exit 1, `fell by more than 50 %`, telling the author to confirm the benchmark still measures its work |
 | Fall accepted by a new entry `<benchmark> -<N>% <reason>` in `ci/bench-accepted.txt`, N from 51 to 99 | `accepted (limit -N %)`; below the limit, exit 1; the entry rules above apply (new only, needed, one per benchmark, stale after the merge) |
-| Base count 0, head above 0 | `no valid base (base 0)`, passes, not counted as compared; an entry for it is not needed (exit 1) |
+| Base count 0, head above 0 | exit 1, `no valid base (base 0)`, not counted as compared; no entry accepts it. Before, this failed as a regression that no entry could accept; passing it would loosen the gate, so it still fails, with a message that says why: fix the base, or land the fix that makes it measure |
 
 A `+` entry accepts only a rise and a `-` entry only a fall. A base of
 all zeros is not "nothing compared" (exit 2): its benchmarks are in the
-head. Exit codes keep their meaning.
+head, so it is a verdict (exit 1). Exit codes keep their meaning.
 
 **The pull request that brings this** is judged by `main`'s gate (step 2
 of the Decision), which reads its base count of 0 as a regression: the
 `bench` check fails on the three `instructions_line` rows (`n/a (base
-0)`) and no entry can accept that. The other counts are unchanged. From
-the next pull request on, `main` measures the line again and the new
-rules apply.
+0)`) and no entry can accept that. The new gate would fail them too, as
+`no valid base`. The other counts are unchanged. Since `bench` is not yet
+a required check, the pull request merges past that failure under the
+owner's review; from the next pull request on, `main` measures the line
+again and the new rules apply.

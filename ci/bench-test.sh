@@ -207,7 +207,7 @@ check regression_and_unlisted_removal 1 \
 # ---- measured nothing (issue #91) ---------------------------------------
 # A head count of 0 means Callgrind counted nothing of the benchmark
 # function: it fails, whatever the base. A fall of more than 50 % fails as
-# suspicious. A base of 0 is no valid base: reported, not compared.
+# suspicious. A base of 0 is no valid base: not compared, and it fails.
 
 # Issue #91 as it happened: 18,220,367 on the base, 0 on the head.
 start head_zero_fails
@@ -240,22 +240,23 @@ put head f::g::x 1
 check head_one_instruction_is_compared 0 '| `f::g::x` | 1 | 1 | 0.00 % | ok |'
 
 # The pull request that fixes issue #91: the base measured 0, the head the
-# work again. Not a regression: there is nothing to compare with.
-start zero_base_is_no_valid_base
+# work again. Nothing to compare with, so it fails, as a rise from 0
+# always has: passing it would loosen the gate.
+start zero_base_fails
 put base f::g::more 0
 put head f::g::more 18220367
 put base f::g::x 1000
 put head f::g::x 1000
-check zero_base_is_no_valid_base 0 '| `f::g::more` | 0 | 18,220,367 | n/a (base 0) | no valid base (base 0) |' \
-  '**No valid base:** 1 benchmark(s) measured 0 instructions in the base, so they were not compared; their head counts are the base once merged: `f::g::more`.' \
-  '**Passed:**' '2 benchmark(s): 1 compared, 0 new, 0 removed.'
+check zero_base_fails 1 '| `f::g::more` | 0 | 18,220,367 | n/a (base 0) | **no valid base (base 0)** |' \
+  '**Failed:** 1 benchmark(s) have no valid base: the base measured 0 instructions, so nothing was compared, and no entry accepts it (issue #91); fix the base, or land the fix that makes it measure: `f::g::more`.' \
+  '!**Passed:**' '2 benchmark(s): 1 compared, 0 new, 0 removed.'
 
 # A base whose every count is 0 still shares its benchmarks with the head:
-# not "nothing compared" (exit 2).
+# a verdict (exit 1), not "nothing compared" (exit 2).
 start zero_base_only
 put base f::g::x 0
 put head f::g::x 5
-check zero_base_only 0 '| `f::g::x` | 0 | 5 | n/a (base 0) | no valid base (base 0) |' \
+check zero_base_only 1 '| `f::g::x` | 0 | 5 | n/a (base 0) | **no valid base (base 0)** |' \
   '1 benchmark(s): 0 compared, 0 new, 0 removed.'
 
 # 1000 × 0.5 = 500 exactly passes (an improvement); one fewer fails.
@@ -549,12 +550,18 @@ put head f::g::x 500
 accept 'f::g::x +60% reason'
 check accepted_not_needed_on_improvement 1 '| `f::g::x` | 1,000 | 500 | -50.00 % | **accepted entry not needed** |'
 
-# A base of 0 is no valid base: there is no change for an entry to accept.
+# A base of 0 is no valid base: no entry accepts it, a rise or a fall one.
 start accepted_zero_base_fails
 put base f::g::x 0
 put head f::g::x 1
 accept 'f::g::x +1000% reason'
-check accepted_zero_base_fails 1 '| `f::g::x` | 0 | 1 | n/a (base 0) | **accepted entry not needed** |' '!**No valid base:**'
+check accepted_zero_base_fails 1 '| `f::g::x` | 0 | 1 | n/a (base 0) | **no valid base (base 0)** |' '!**Accepted:**'
+
+start accepted_fall_zero_base_fails
+put base f::g::x 0
+put head f::g::x 1
+accept 'f::g::x -99% reason'
+check accepted_fall_zero_base_fails 1 '| `f::g::x` | 0 | 1 | n/a (base 0) | **no valid base (base 0)** |' '!**Accepted:**'
 
 start accepted_highest_limit
 put base f::g::x 1000
