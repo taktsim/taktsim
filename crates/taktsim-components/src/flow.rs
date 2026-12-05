@@ -1091,6 +1091,20 @@ fn report_no_exit(
                 part's attributes never change, and a first-free edge back could leave a part \
                 circling for ever";
     let Some(ending) = fixes::ending(document, part, (from, edge), end, facts) else {
+        // No candidate fix: the loop is still rejected, so a loop without an exit can
+        // never load because no example was found for it.
+        if let Some(at) = edge.from().first() {
+            not_allowed(
+                findings,
+                (at.place(), &entry_path(at)),
+                found,
+                &format!(
+                    "{rule}. No one change found ends this loop; send part of what leaves \
+                     `{from}` out of it"
+                ),
+                &format!("{{from: {from}, to: {end}}}"),
+            );
+        }
         return;
     };
     let to_add = if added {
