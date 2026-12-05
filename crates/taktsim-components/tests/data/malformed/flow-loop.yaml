@@ -10,4 +10,4 @@ flow:
   - {from: source, to: m}
   - {from: m, to: back}
   - {from: back, to: [m, sink]}
-# expect: flow[2].to[0] @ 12:23 NotAllowed
+# expect: flow[2] @ 12:23 NotAllowed

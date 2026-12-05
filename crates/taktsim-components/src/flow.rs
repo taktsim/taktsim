@@ -21,6 +21,8 @@ use crate::run::{BuildError, Domain, Kpi, MessageFact, Ports, Registry};
 use crate::sink::Sink;
 use crate::source::Source;
 
+mod fixes;
+
 /// `Roles` of this domain.
 type Roles = crate::run::Roles<StationFacts>;
 
@@ -672,6 +674,23 @@ fn lacks_fact(
     fact: &str,
     rule: &str,
 ) {
+    lacks_fact_with(
+        findings,
+        at,
+        (id, type_name),
+        (fact, rule),
+        "{id: weld, type: Machine, cycle_time: 45s}",
+    );
+}
+
+/// A rule on a type lacking a fact, with an example of its own.
+fn lacks_fact_with(
+    findings: &mut Findings,
+    at: (&Place, &FieldPath),
+    (id, type_name): (&str, &str),
+    (fact, rule): (&str, &str),
+    example: &str,
+) {
     not_allowed(
         findings,
         at,
@@ -680,7 +699,7 @@ fn lacks_fact(
             "`{rule}` on a component whose type states `{fact}`; a type that needs it states it \
              in `ComponentType::facts`"
         ),
-        "{id: weld, type: Machine, cycle_time: 45s}",
+        example,
     );
 }
 
@@ -891,20 +910,52 @@ impl<'a> LoopPart<'a> {
         Self { members, gates }
     }
 
-    /// The edges from gates back into the part: the references naming their targets.
-    fn back_edges(&self, document: &'a Document) -> Vec<&'a ComponentRef> {
+    /// The edges from gates back into the part, each with the reference naming its
+    /// target.
+    fn back_edges(&self, document: &'a Document) -> Vec<(&'a Edge, &'a ComponentRef)> {
+        self.reaching_part(document, |f| self.gates.contains(f))
+    }
+
+    /// The edges from outside into the part, each with the reference naming its
+    /// target in the part.
+    fn entries(&self, document: &'a Document) -> Vec<(&'a Edge, &'a ComponentRef)> {
+        self.reaching_part(document, |f| !self.members.contains(f))
+    }
+
+    /// The edges with a source that `starts` admits, each with the reference naming
+    /// its target in the part.
+    fn reaching_part(
+        &self,
+        document: &'a Document,
+        starts: impl Fn(&str) -> bool,
+    ) -> Vec<(&'a Edge, &'a ComponentRef)> {
         document
             .flow()
             .iter()
-            .filter(|edge| edge.from().iter().any(|f| self.gates.contains(f.id())))
-            .flat_map(Edge::to)
-            .filter(|to| self.members.contains(to.id()))
+            .filter(|edge| edge.from().iter().any(|f| starts(f.id())))
+            .flat_map(|edge| edge.to().iter().map(move |to| (edge, to)))
+            .filter(|(_, to)| self.members.contains(to.id()))
             .collect()
     }
 
-    /// The return target: where the edges from gates come back.
+    /// The sources of `edge` outside the part.
+    fn sources_outside<'e>(&self, edge: &'e Edge) -> Vec<&'e str> {
+        edge.from()
+            .iter()
+            .map(ComponentRef::id)
+            .filter(|f| !self.members.contains(f))
+            .collect()
+    }
+
+    /// The return target: where the edges from gates come back. Of several, the
+    /// first where new parts enter too, so that the errors are at the others.
     fn return_target(&self, document: &'a Document) -> Option<&'a str> {
-        self.back_edges(document).first().map(|to| to.id())
+        let back = self.back_edges(document);
+        let entries = self.entries(document);
+        back.iter()
+            .map(|(_, to)| to.id())
+            .find(|id| entries.iter().any(|(_, to)| to.id() == *id))
+            .or_else(|| back.first().map(|(_, to)| to.id()))
     }
 }
 
@@ -922,13 +973,13 @@ fn check_cycles_pass_a_gate(
         Done,
     }
     // The example at the reference that closes a loop: an id that ends a path
-    // there, like a Sink, so it closes none.
-    let end = document
+    // there, like a Sink, so it closes none. A model without one is told to add one.
+    let found_end = document
         .components()
         .iter()
         .map(Entry::id)
-        .find(|id| graph.targets(id).next().is_none())
-        .unwrap_or("sink");
+        .find(|id| graph.entered.contains(id) && graph.targets(id).next().is_none());
+    let end = found_end.map_or_else(|| fixes::unused_id(document, "sink"), str::to_owned);
     let mut ok = true;
     let mut marks: BTreeMap<&str, Mark> = BTreeMap::new();
     let members = document
@@ -969,15 +1020,14 @@ fn check_cycles_pass_a_gate(
                         .chain([target.id()])
                         .collect();
                     ok = false;
-                    not_allowed(
+                    let cycle = names.join(" -> ");
+                    report_no_exit(
+                        document,
+                        part,
+                        (id, target),
+                        &cycle,
+                        (&end, found_end.is_none()),
                         findings,
-                        (target.place(), target.path()),
-                        format!("a loop without an exit: {}", names.join(" -> ")),
-                        "every loop through a gate: a component whose leaving edges all leave the \
-                         loop, or are a `split` with a target outside it. A `when` alone is no \
-                         exit, since a part's attributes never change, and a first-free edge back \
-                         could leave a part circling for ever",
-                        end,
                     );
                 }
                 Some(Mark::Done) => {}
@@ -991,10 +1041,68 @@ fn check_cycles_pass_a_gate(
     ok
 }
 
+/// A cycle of `part` that passes no gate, closed by the reference `target` on an
+/// edge from `from`. The example ends the loop there with `end`, an id that ends a
+/// path, to be added if `added`; or, if that edge leaves the loop too, turns it into
+/// a split, which keeps the way back.
+fn report_no_exit(
+    document: &Document,
+    part: &LoopPart<'_>,
+    (from, target): (&str, &ComponentRef),
+    cycle: &str,
+    (end, added): (&str, bool),
+    findings: &mut Findings,
+) {
+    let found = format!("a loop without an exit: {cycle}");
+    let rule = "every loop through a gate: a component whose leaving edges all leave the loop, \
+                or are a `split` with a target outside it. A `when` alone is no exit, since a \
+                part's attributes never change, and a first-free edge back could leave a part \
+                circling for ever";
+    let back = target.id();
+    let leaving = document.flow().iter().find(|edge| {
+        edge.to().iter().any(|to| std::ptr::eq(to, target))
+            && edge.to().iter().any(|to| !part.members.contains(to.id()))
+    });
+    if let Some(edge) = leaving {
+        not_allowed(
+            findings,
+            (target.place(), &entry_path(target)),
+            found,
+            &format!(
+                "{rule}. Here the edge from `{from}` becomes a split, keeping its way back to \
+                 `{back}`"
+            ),
+            &fixes::as_split(edge, &part.members),
+        );
+        return;
+    }
+    let to_add = if added {
+        format!(
+            "; this model has no component that ends a path, so add one, such as `{{id: {end}, \
+             type: Sink}}`"
+        )
+    } else {
+        String::new()
+    };
+    let allowed = format!(
+        "{rule}. Here `{end}` in place of `{back}` ends the loop; to keep a way back, leave \
+         `{from}` by a split instead, such as `{{from: {from}, split: {{{back}: 5%, {end}: \
+         95%}}}}`{to_add}"
+    );
+    not_allowed(
+        findings,
+        (target.place(), target.path()),
+        found,
+        &allowed,
+        end,
+    );
+}
+
 /// The rules of ADR-0023 §8, over the parts of the graph where every component
 /// reaches every other: every cycle passes a gate, all edges from gates back go to
 /// one station that takes returns, every edge from outside enters there, and C, the
-/// sum of the places of the part, fits a count.
+/// sum of the places of the part, fits a count. Each error's example is built from
+/// the model's own ids, and following it fixes that error.
 fn check_loops(
     document: &Document,
     graph: &Graph<'_>,
@@ -1009,85 +1117,269 @@ fn check_loops(
         let Some(target) = part.return_target(document) else {
             continue;
         };
-        let example = "{from: qc, split: {weld: 5%, pack: 95%}}";
-        for back in part.back_edges(document) {
-            if back.id() != target {
-                not_allowed(
-                    findings,
-                    (back.place(), back.path()),
-                    format!("a way back to `{}`, after one to `{target}`", back.id()),
-                    "all ways back into a loop going to one station, the return target; nested \
-                     loops with two return targets are not allowed yet",
-                    example,
-                );
-            }
+        check_one_return_target(document, &part, target, findings);
+        check_entries(document, &part, target, facts, findings);
+        check_takes_returns(document, &part, target, facts, findings);
+        check_loop_places(document, &part, target, facts, findings);
+    }
+}
+
+/// All edges from gates back go to the return target.
+fn check_one_return_target(
+    document: &Document,
+    part: &LoopPart<'_>,
+    target: &str,
+    findings: &mut Findings,
+) {
+    let named = fixes::members_named(document, part);
+    for (edge, back) in part.back_edges(document) {
+        if back.id() == target {
+            continue;
         }
-        for edge in document.flow() {
-            let from_outside = edge.from().iter().any(|f| !part.members.contains(f.id()));
-            if !from_outside {
-                continue;
-            }
-            for to in edge.to() {
-                if part.members.contains(to.id()) && to.id() != target {
-                    not_allowed(
-                        findings,
-                        (to.place(), to.path()),
-                        format!("an edge entering a loop at `{}`", to.id()),
-                        &format!(
-                            "new parts entering a loop at its return target, here `{target}`, so a \
-                             part coming back always finds its lane ahead of them"
-                        ),
-                        example,
-                    );
-                }
-            }
+        let gates: Vec<&str> = edge
+            .from()
+            .iter()
+            .map(ComponentRef::id)
+            .filter(|f| part.gates.contains(f))
+            .collect();
+        let found = format!(
+            "a way back from {} to `{}` in the loop of {named}, whose return target is `{target}`",
+            fixes::names(&gates),
+            back.id()
+        );
+        let allowed = format!(
+            "all ways back into a loop going to one station, the return target; nested loops \
+             with two return targets are not allowed yet: send this one to `{target}` too"
+        );
+        // A split that goes to the return target already: the two shares become one.
+        let merged = edge
+            .to()
+            .iter()
+            .any(|to| to.id() == target)
+            .then(|| fixes::merged(edge, &[back.id()], target))
+            .flatten();
+        match merged {
+            Some(shares) => not_allowed(
+                findings,
+                (back.place(), &parent(back.path())),
+                found,
+                &allowed,
+                &shares,
+            ),
+            None => not_allowed(
+                findings,
+                (back.place(), back.path()),
+                found,
+                &allowed,
+                target,
+            ),
         }
-        if let Some((type_name, stated)) = facts.get(target)
-            && !stated.takes_returns
-            && let Some(back) = part.back_edges(document).first()
-        {
+    }
+}
+
+/// Every edge from outside enters at the return target. The fix is whichever holds
+/// for the model: the way back sent to a station before the loop that every new part
+/// passes, or the edges feeding the loop sent to the return target.
+fn check_entries(
+    document: &Document,
+    part: &LoopPart<'_>,
+    target: &str,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    let entries: Vec<(&Edge, &ComponentRef)> = part
+        .entries(document)
+        .into_iter()
+        .filter(|(_, to)| to.id() != target)
+        .collect();
+    if entries.is_empty() {
+        return;
+    }
+    let named = fixes::members_named(document, part);
+    let rule = "new parts entering a loop only at its return target, so a part coming back \
+                always finds its lane ahead of them";
+    let backs: Vec<&ComponentRef> = part
+        .back_edges(document)
+        .into_iter()
+        .map(|(_, back)| back)
+        .filter(|back| back.id() == target)
+        .collect();
+    if let Some(before) = fixes::return_target_before(document, part, &backs, facts) {
+        let at: Vec<String> = entries
+            .iter()
+            .map(|(edge, to)| {
+                let from = fixes::names(&part.sources_outside(edge));
+                format!("`{0}` ({from} -> `{0}`, {1})", to.id(), entry_path(to))
+            })
+            .collect();
+        let found = format!(
+            "new parts entering the loop of {named} at {}, rather than at its return target \
+             `{target}`",
+            at.join(" and ")
+        );
+        let allowed = format!(
+            "{rule}. Every new part passes `{before}`: send the way back to `{before}` instead \
+             of `{target}`"
+        );
+        for back in &backs {
             not_allowed(
                 findings,
                 (back.place(), back.path()),
-                format!(
-                    "a loop returning to `{target}`, whose type `{type_name}` does not state \
-                     `takes_returns`"
-                ),
-                "a return target with a return lane; for a Buffer, send the way back to the \
-                 machine after the buffer, since a Buffer's fill must stay what its events say",
-                example,
+                found.clone(),
+                &allowed,
+                before,
             );
         }
-        let mut total: Option<u64> = Some(0);
-        for id in &part.members {
-            if let Some((type_name, stated)) = facts.get(id) {
-                match stated.places {
-                    Some(places) => total = total.and_then(|t| t.checked_add(places)),
-                    None => {
-                        if let Some(c) = document.components().iter().find(|c| c.id() == *id) {
-                            lacks_fact(
-                                findings,
-                                (c.place(), c.path()),
-                                (id, type_name),
-                                "places",
-                                "a loop",
-                            );
-                        }
+        return;
+    }
+    // Each feeding reference names the return target instead or, on an edge that goes
+    // there already, is left out.
+    let goes_there = |edge: &Edge| edge.to().iter().any(|t| t.id() == target);
+    let moves: Vec<fixes::Move<'_, '_>> = entries
+        .iter()
+        .map(|(edge, to)| (*to, (!goes_there(edge)).then_some(target)))
+        .collect();
+    let fit = fixes::entries_fit(document, &moves, target, facts);
+    for (edge, to) in &entries {
+        let found = format!(
+            "an edge from {} entering the loop of {named} at `{}`, rather than at its return \
+             target `{target}`",
+            fixes::names(&part.sources_outside(edge)),
+            to.id()
+        );
+        let at = (to.place(), to.path());
+        if !fit {
+            let allowed = format!(
+                "{rule}. No one change found does it: send new parts to `{target}`, or the way \
+                 back to a station before the loop that every new part passes"
+            );
+            not_allowed(findings, at, found, &allowed, target);
+            continue;
+        }
+        if !goes_there(edge) {
+            let allowed = format!(
+                "{rule}: send this edge to `{target}` instead of `{}`",
+                to.id()
+            );
+            not_allowed(findings, at, found, &allowed, target);
+            continue;
+        }
+        // The edge goes to the return target too: what it sends beside it goes there.
+        let left_out: Vec<&str> = entries
+            .iter()
+            .filter(|(other, _)| std::ptr::eq(*other, *edge))
+            .map(|(_, to)| to.id())
+            .collect();
+        let allowed = format!(
+            "{rule}: leave {} out of this edge, which goes to `{target}` already",
+            fixes::names(&left_out)
+        );
+        let example = fixes::merged(edge, &left_out, target)
+            .unwrap_or_else(|| fixes::targets_without(edge, &left_out));
+        not_allowed(
+            findings,
+            (to.place(), &parent(to.path())),
+            found,
+            &allowed,
+            &example,
+        );
+    }
+}
+
+/// The return target takes returns. For a Buffer, the fix sends the ways back to a
+/// station after it.
+fn check_takes_returns(
+    document: &Document,
+    part: &LoopPart<'_>,
+    target: &str,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    let Some((type_name, stated)) = facts.get(target) else {
+        return;
+    };
+    if stated.takes_returns {
+        return;
+    }
+    let backs: Vec<(&Edge, &ComponentRef)> = part
+        .back_edges(document)
+        .into_iter()
+        .filter(|(_, back)| back.id() == target)
+        .collect();
+    let refs: Vec<&ComponentRef> = backs.iter().map(|(_, back)| *back).collect();
+    let found = format!(
+        "a loop returning to `{target}`, whose type `{type_name}` does not state `takes_returns`"
+    );
+    let rule = "a return target with a return lane; for a Buffer, send the way back to the \
+                machine after the buffer, since a Buffer's fill must stay what its events say";
+    if let Some(after) = fixes::return_target_after(document, part, target, &refs, facts) {
+        let allowed = format!("{rule}: here `{after}`");
+        for back in &refs {
+            not_allowed(
+                findings,
+                (back.place(), back.path()),
+                found.clone(),
+                &allowed,
+                after,
+            );
+        }
+    } else if let Some((edge, back)) = backs.first() {
+        let allowed = format!(
+            "{rule}; no station after `{target}` in the loop of {} takes its returns, so leave \
+             the way back out",
+            fixes::members_named(document, part)
+        );
+        not_allowed(
+            findings,
+            (back.place(), &entry_path(back)),
+            found,
+            &allowed,
+            &fixes::without_way_back(edge, &part.members),
+        );
+    }
+}
+
+/// Every component of the loop states its places, and C, their sum, fits a count.
+fn check_loop_places(
+    document: &Document,
+    part: &LoopPart<'_>,
+    target: &str,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    let mut total: Option<u64> = Some(0);
+    for id in &part.members {
+        if let Some((type_name, stated)) = facts.get(id) {
+            match stated.places {
+                Some(places) => total = total.and_then(|t| t.checked_add(places)),
+                None => {
+                    if let Some(c) = document.components().iter().find(|c| c.id() == *id) {
+                        lacks_fact_with(
+                            findings,
+                            (c.place(), c.path()),
+                            (id, type_name),
+                            ("places", "a loop"),
+                            &format!("{{id: {id}, type: Machine, cycle_time: 45s}}"),
+                        );
                     }
                 }
             }
         }
-        if total.is_none()
-            && let Some(back) = part.back_edges(document).first()
-        {
-            not_allowed(
-                findings,
-                (back.place(), back.path()),
-                format!("a loop returning to `{target}` whose places do not fit a count"),
-                "a loop whose capacities sum to at most 2^64 - 1, the bound on its return lane",
-                example,
-            );
-        }
+    }
+    if total.is_none()
+        && let Some((edge, back)) = part.back_edges(document).first()
+    {
+        not_allowed(
+            findings,
+            (back.place(), &entry_path(back)),
+            format!("a loop returning to `{target}` whose places do not fit a count"),
+            &format!(
+                "a loop whose capacities sum to at most 2^64 - 1, the bound on its return lane: \
+                 fewer places in the loop of {}, or no way back, as here",
+                fixes::members_named(document, part)
+            ),
+            &fixes::without_way_back(edge, &part.members),
+        );
     }
 }
 
