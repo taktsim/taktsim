@@ -394,19 +394,21 @@ impl Record for ModelInfo {
 
 /// The type of an experiment (spec §6, "Output analysis").
 ///
-/// Only `terminating` exists in this format version: `steady_state` needs a
-/// warm-up rule, which arrives with steady-state experiments (roadmap M9),
-/// so the loader rejects it with that reason.
+/// A steady-state experiment needs a warm-up rule ([`WarmUp`]), and a terminating one
+/// has none (ADR-0026 §1).
 ///
 /// ```
 /// use taktsim_model::ExperimentKind;
 ///
 /// assert_eq!(ExperimentKind::Terminating.as_str(), "terminating");
+/// assert_eq!(ExperimentKind::SteadyState.as_str(), "steady_state");
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ExperimentKind {
     /// A run with a natural end, such as one shift.
     Terminating,
+    /// Long-run behaviour: the statistics leave out a warm-up.
+    SteadyState,
 }
 
 impl ExperimentKind {
@@ -419,31 +421,190 @@ impl ExperimentKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Terminating => "terminating",
+            Self::SteadyState => "steady_state",
         }
     }
 }
 
 impl Decode for ExperimentKind {
-    const EXPECTED: &'static str = "an experiment type: terminating";
+    const EXPECTED: &'static str = "an experiment type: terminating or steady_state";
     const EXAMPLE: &'static str = "terminating";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        if let Value::Str(text) = node.value()
-            && text == "steady_state"
-        {
-            cx.error(node.start(), LoadErrorKind::SteadyStateUnsupported);
-            return None;
-        }
         one_of(
             node,
             cx,
             "experiment type",
-            &[("terminating", Self::Terminating)],
+            &[
+                ("terminating", Self::Terminating),
+                ("steady_state", Self::SteadyState),
+            ],
         )
     }
 
     fn schema(_: &mut Schemas) -> Json {
-        Json::object([("const", Json::from(Self::Terminating.as_str()))])
+        Json::object([(
+            "enum",
+            Json::Array(vec![
+                Json::from(Self::Terminating.as_str()),
+                Json::from(Self::SteadyState.as_str()),
+            ]),
+        )])
+    }
+}
+
+/// How a steady-state experiment finds the end of its warm-up (spec §6, ADR-0026 §1):
+/// a fixed length, `warm_up: 2h`, or detection, `warm_up: {detect: mser5}`.
+///
+/// ```
+/// use taktsim_model::WarmUp;
+///
+/// fn rule(doc: &taktsim_model::Document) -> &'static str {
+///     match doc.experiment().warm_up() {
+///         Some(WarmUp::Fixed(_)) => "fixed",
+///         Some(WarmUp::Mser5) => "mser5",
+///         None => "terminating",
+///     }
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WarmUp {
+    /// The first part of every replication, of this length, is left out; shorter
+    /// than the horizon, and `0s` for a model that starts in its steady state.
+    Fixed(SimDuration),
+    /// MSER-5 finds the end in the system WIP (ADR-0014 §5, ADR-0026 §3).
+    Mser5,
+}
+
+/// The number of observations MSER-5 reads from one horizon: the system WIP averaged
+/// over each thousandth of it (ADR-0026 §3).
+///
+/// ```
+/// assert_eq!(taktsim_model::WARM_UP_OBSERVATIONS, 1000);
+/// ```
+pub const WARM_UP_OBSERVATIONS: u64 = 1000;
+
+impl WarmUp {
+    /// The word of the rule in a result: `fixed` or `mser5`.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_model::WarmUp::Mser5.rule(), "mser5");
+    /// ```
+    #[must_use]
+    pub const fn rule(self) -> &'static str {
+        match self {
+            Self::Fixed(_) => "fixed",
+            Self::Mser5 => "mser5",
+        }
+    }
+
+    /// The interval MSER-5 averages the system WIP over, for this horizon: a
+    /// thousandth of it, rounded down to the nanosecond.
+    ///
+    /// ```
+    /// use taktsim_model::WarmUp;
+    ///
+    /// assert_eq!(WarmUp::interval("24h".parse()?).to_string(), "86.4s");
+    /// # Ok::<(), taktsim_units::UnitError>(())
+    /// ```
+    #[must_use]
+    pub const fn interval(horizon: SimDuration) -> SimDuration {
+        SimDuration::from_nanos(horizon.as_nanos() / WARM_UP_OBSERVATIONS)
+    }
+
+    /// What is wrong with this rule over `horizon`, if anything, as what was found
+    /// and what is allowed: a fixed warm-up must end before the horizon, and MSER-5
+    /// needs a horizon of at least one nanosecond per observation.
+    fn problem(self, horizon: SimDuration) -> Option<(String, String)> {
+        match self {
+            Self::Fixed(length) if length >= horizon => Some((
+                format!("a warm-up of {length} in a horizon of {horizon}"),
+                format!("a warm-up shorter than the horizon, {horizon}"),
+            )),
+            Self::Mser5 if horizon.as_nanos() < WARM_UP_OBSERVATIONS => Some((
+                format!("{{detect: mser5}} over a horizon of {horizon}"),
+                format!(
+                    "a horizon of at least {}, since MSER-5 reads {WARM_UP_OBSERVATIONS} \
+                     observations of it",
+                    SimDuration::from_nanos(WARM_UP_OBSERVATIONS)
+                ),
+            )),
+            Self::Fixed(_) | Self::Mser5 => None,
+        }
+    }
+}
+
+impl Encode for WarmUp {
+    /// A fixed length as a duration, detection as `{detect: mser5}`.
+    fn encode(&self) -> Json {
+        match self {
+            Self::Fixed(length) => length.encode(),
+            Self::Mser5 => Json::object([("detect", Json::from("mser5"))]),
+        }
+    }
+}
+
+/// The detection methods: MSER-5 only (ADR-0026 §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Detector;
+
+impl Decode for Detector {
+    const EXPECTED: &'static str = "a warm-up detection method: mser5";
+    const EXAMPLE: &'static str = "mser5";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        one_of(node, cx, "warm-up detection method", &[("mser5", Self)])
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([("const", Json::from("mser5"))])
+    }
+}
+
+/// `{detect: mser5}`.
+struct Detection;
+
+impl Record for Detection {
+    const EXPECTED: &'static str = "a warm-up detection: `{detect: mser5}`";
+    const EXAMPLE: &'static str = "{detect: mser5}";
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        fields.required::<Detector>("detect")?;
+        Some(Self)
+    }
+}
+
+impl Decode for WarmUp {
+    const EXPECTED: &'static str = "a warm-up rule: a duration such as `2h`, or `{detect: mser5}`";
+    const EXAMPLE: &'static str = "{detect: mser5}";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        match node.value() {
+            Value::Map(_) => Detection::decode(node, cx).map(|_| Self::Mser5),
+            Value::Str(_) | Value::Int(_) | Value::Float(_) => {
+                SimDuration::decode(node, cx).map(Self::Fixed)
+            }
+            Value::Null | Value::Bool(_) | Value::List(_) => {
+                cx.wrong_type::<Self>(node);
+                None
+            }
+        }
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        Json::object([
+            (
+                "description",
+                Json::from(
+                    "The warm-up a steady-state experiment leaves out of its statistics: a \
+                     fixed length shorter than the horizon, or `{detect: mser5}` (ADR-0026).",
+                ),
+            ),
+            (
+                "oneOf",
+                Json::Array(vec![schemas.of::<SimDuration>(), schemas.of::<Detection>()]),
+            ),
+        ])
     }
 }
 
@@ -458,15 +619,17 @@ impl Decode for ExperimentKind {
 pub struct Experiment {
     kind: ExperimentKind,
     horizon: SimDuration,
+    warm_up: Option<WarmUp>,
     precision: Vec<Precision>,
 }
 
 impl Encode for Experiment {
-    /// `{type, horizon, precision?}`, precision as a mapping from
+    /// `{type, horizon, warm_up?, precision?}`, precision as a mapping from
     /// observable to target, left out when there is none.
     fn encode(&self) -> Json {
-        let value =
-            Json::object([("type", Json::from(self.kind.as_str()))]).with("horizon", &self.horizon);
+        let value = Json::object([("type", Json::from(self.kind.as_str()))])
+            .with("horizon", &self.horizon)
+            .with_optional("warm_up", self.warm_up.as_ref());
         if self.precision.is_empty() {
             return value;
         }
@@ -509,6 +672,18 @@ impl Experiment {
     #[must_use]
     pub const fn horizon(&self) -> SimDuration {
         self.horizon
+    }
+
+    /// The warm-up rule: present exactly for a steady-state experiment (ADR-0026 §1).
+    ///
+    /// ```
+    /// fn has_warm_up(doc: &taktsim_model::Document) -> bool {
+    ///     doc.experiment().warm_up().is_some()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn warm_up(&self) -> Option<WarmUp> {
+        self.warm_up
     }
 
     /// The precision targets: replications continue until each KPI's
@@ -1073,6 +1248,7 @@ pub(crate) struct RawPrecision {
 pub(crate) struct RawExperiment {
     pub(crate) kind: ExperimentKind,
     pub(crate) horizon: SimDuration,
+    pub(crate) warm_up: Option<WarmUp>,
     pub(crate) precision: Vec<RawPrecision>,
 }
 
@@ -1081,6 +1257,7 @@ impl RawExperiment {
         Experiment {
             kind: self.kind,
             horizon: self.horizon,
+            warm_up: self.warm_up,
             precision,
         }
     }
@@ -1118,20 +1295,93 @@ impl Record for RawExperiment {
     const EXAMPLE: &'static str = "{type: terminating, horizon: 8h}";
     const SCHEMA_NAME: Option<&'static str> = Some("Experiment");
     const DESCRIPTION: Option<&'static str> = Some(
-        "How the model is run: a terminating experiment over `horizon`, with optional \
-         relative precision targets per observable (ADR-0014).",
+        "How the model is run: a terminating or a steady-state experiment over `horizon`, \
+         a steady-state one with its warm-up rule (ADR-0026), with optional relative \
+         precision targets per observable (ADR-0014).",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let kind = fields.required::<ExperimentKind>("type");
         let horizon = fields.required::<Horizon>("horizon");
+        let warm_up = fields.optional::<WarmUp>("warm_up");
         let precision = fields.optional::<Targets>("precision");
+        let required = || Json::object([("required", Json::Array(vec![Json::from("warm_up")]))]);
+        fields.rule(Json::object([
+            ("if", type_is(ExperimentKind::SteadyState)),
+            ("then", required()),
+        ]));
+        fields.rule(Json::object([
+            ("if", type_is(ExperimentKind::Terminating)),
+            ("then", Json::object([("not", required())])),
+        ]));
+        let (kind, horizon, warm_up) = (kind?, horizon?.0, warm_up?);
+        if !warm_up_fits(fields, kind, horizon, warm_up) {
+            return None;
+        }
         Some(Self {
-            kind: kind?,
-            horizon: horizon?.0,
+            kind,
+            horizon,
+            warm_up,
             precision: precision?.map(|t| t.0).unwrap_or_default(),
         })
     }
+}
+
+/// The schema condition "`type` is `kind`".
+fn type_is(kind: ExperimentKind) -> Json {
+    Json::object([
+        (
+            "properties",
+            Json::object([("type", Json::object([("const", Json::from(kind.as_str()))]))]),
+        ),
+        ("required", Json::Array(vec![Json::from("type")])),
+    ])
+}
+
+/// Checks the rules between the type, the horizon and the warm-up (ADR-0026 §1, §6):
+/// a steady-state experiment has a warm-up rule, a terminating one has none, a fixed
+/// warm-up ends before the horizon and MSER-5 has its observations. Records the
+/// error at `experiment.warm_up` and returns `false` on a broken rule.
+fn warm_up_fits(
+    fields: &mut Fields<'_, '_>,
+    kind: ExperimentKind,
+    horizon: SimDuration,
+    warm_up: Option<WarmUp>,
+) -> bool {
+    let at = fields
+        .entry("warm_up")
+        .map(|entry| entry.value().start())
+        .or_else(|| fields.node().map(Node::start))
+        .unwrap_or(Location::new(1, 1));
+    let error = match (kind, warm_up) {
+        (ExperimentKind::SteadyState, None) => LoadErrorKind::WarmUpRequired,
+        (ExperimentKind::Terminating, Some(rule)) => LoadErrorKind::NotAllowed {
+            found: format!("warm_up: {}", rule.encode()),
+            allowed: "no `warm_up` in a terminating experiment, whose start is part of what \
+                      it asks; a warm-up belongs to `type: steady_state`"
+                .to_owned(),
+            example: "type: steady_state".to_owned(),
+        },
+        (ExperimentKind::SteadyState, Some(rule)) => {
+            let Some((found, allowed)) = rule.problem(horizon) else {
+                return true;
+            };
+            let example = match rule {
+                WarmUp::Fixed(_) => SimDuration::from_nanos(horizon.as_nanos() / 10).to_string(),
+                WarmUp::Mser5 => "horizon: 8h".to_owned(),
+            };
+            LoadErrorKind::NotAllowed {
+                found,
+                allowed,
+                example,
+            }
+        }
+        (ExperimentKind::Terminating, None) => return true,
+    };
+    fields
+        .decoder()
+        .within(Segment::Key("warm_up".to_owned()), |cx| cx.error(at, error));
+    false
 }
 
 /// A relative precision: above 0 %, at most 100 %.

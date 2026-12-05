@@ -521,7 +521,7 @@ fn document_kinds() -> Vec<LoadErrorKind> {
             first: place.clone(),
         },
         LoadErrorKind::NotAnObservable { text: "1".into() },
-        LoadErrorKind::SteadyStateUnsupported,
+        LoadErrorKind::WarmUpRequired,
     ]
 }
 
@@ -610,7 +610,7 @@ fn listed(kind: &LoadErrorKind) {
         | LoadErrorKind::DuplicateEdge { .. }
         | LoadErrorKind::DuplicateObservable { .. }
         | LoadErrorKind::NotAnObservable { .. }
-        | LoadErrorKind::SteadyStateUnsupported
+        | LoadErrorKind::WarmUpRequired
         | LoadErrorKind::IncludePath { .. }
         | LoadErrorKind::IncludeUnavailable
         | LoadErrorKind::NestedInclude

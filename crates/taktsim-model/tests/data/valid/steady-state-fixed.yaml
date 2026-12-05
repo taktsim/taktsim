@@ -1,0 +1,15 @@
+# A steady-state experiment with a fixed warm-up (ADR-0026 §1): the first
+# two hours of every replication are left out of the statistics.
+format: "1.0"
+model: {name: steady-fixed, seed: 7}
+experiment:
+  type: steady_state
+  horizon: 2d
+  warm_up: 2h
+  precision: { throughput(sink): 1% }
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 1min}}
+  - {id: cut, type: Machine, cycle_time: 50s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]

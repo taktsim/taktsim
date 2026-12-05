@@ -1,4 +1,4 @@
-# Steady state needs a warm-up rule.
+# A steady-state experiment needs a warm-up rule (spec §6).
 format: "1.0"
 model: {name: m}
 experiment: {type: steady_state, horizon: 8h}
@@ -10,4 +10,4 @@ flow:
   - [source, cut, sink]
 observe:
   - throughput(sink)
-# expect: experiment.type @ 4:20 SteadyStateUnsupported
+# expect: experiment.warm_up @ 4:13 WarmUpRequired

@@ -1,0 +1,11 @@
+# MSER-5 reads 1000 observations of the horizon, so it needs at least 1 microsecond.
+format: "1.0"
+model: {name: m}
+experiment: {type: steady_state, horizon: 0.0005ms, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: cut, type: Machine, cycle_time: 42s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]
+# expect: experiment.warm_up @ 4:62 NotAllowed

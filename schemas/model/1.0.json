@@ -530,7 +530,45 @@
     },
     "Experiment": {
       "additionalProperties": false,
-      "description": "How the model is run: a terminating experiment over `horizon`, with optional relative precision targets per observable (ADR-0014).",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "steady_state"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "warm_up"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "terminating"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "warm_up"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "How the model is run: a terminating or a steady-state experiment over `horizon`, a steady-state one with its warm-up rule (ADR-0026), with optional relative precision targets per observable (ADR-0014).",
       "properties": {
         "horizon": {
           "$ref": "#/$defs/Duration"
@@ -545,7 +583,30 @@
           "type": "object"
         },
         "type": {
-          "const": "terminating"
+          "enum": [
+            "terminating",
+            "steady_state"
+          ]
+        },
+        "warm_up": {
+          "description": "The warm-up a steady-state experiment leaves out of its statistics: a fixed length shorter than the horizon, or `{detect: mser5}` (ADR-0026).",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "detect": {
+                  "const": "mser5"
+                }
+              },
+              "required": [
+                "detect"
+              ],
+              "type": "object"
+            }
+          ]
         }
       },
       "required": [

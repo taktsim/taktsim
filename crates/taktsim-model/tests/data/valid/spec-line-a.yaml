@@ -9,7 +9,7 @@ model:
   time_unit: s
   seed: 42
 experiment:
-  type: terminating        # steady_state needs a warm-up rule (M9)
+  type: terminating        # or steady_state, which requires a warm-up rule
   horizon: 8h
   precision: { throughput(sink): 2% }   # replications until the CI half-width is within 2 %
 components:
