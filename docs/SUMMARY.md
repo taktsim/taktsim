@@ -2,6 +2,10 @@
 
 [Welcome](introduction.md)
 
+# Try it
+
+- [Your first lines (M5 to M8)](try-it/m5-m8.md)
+
 # Concepts
 
 - [Learning path](concepts/index.md)
