@@ -56,3 +56,4 @@
   - [0024 CLI validate and run, the result document and the run store](adr/0024-cli-validate-run-and-result-format.md)
   - [0025 KPIs and terminating experiments](adr/0025-kpis-and-terminating-experiments.md)
   - [0026 Steady-state experiments and warm-up](adr/0026-steady-state-experiments-and-warm-up.md)
+  - [0027 Analytical reference suite](adr/0027-analytical-reference-suite.md)
