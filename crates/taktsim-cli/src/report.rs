@@ -996,7 +996,7 @@ fn step_of(decimals: i32) -> u64 {
 /// A time already rounded to `step` nanoseconds: `1 h 5 min`, `2 min 30 s`, `35 s`,
 /// `1.3 s`.
 fn compound(n: u64, step: u64) -> String {
-    if n >= HOUR {
+    if n >= HOUR && step >= MINUTE {
         let minutes = round_to(n, MINUTE) / MINUTE;
         let (hours, minutes) = (minutes / 60, minutes % 60);
         return if minutes == 0 {
@@ -1016,6 +1016,20 @@ fn compound(n: u64, step: u64) -> String {
         let fraction = format!("{:09}", n % SECOND);
         format!("{whole}.{}", fraction.get(..places).unwrap_or(&fraction))
     };
+    // From an hour with a step under a minute, such as `1 h 0 min 30 s ± 2 s`: the
+    // value keeps the seconds its error bar asks for, so the printed interval holds
+    // the value the JSON states.
+    if n >= HOUR {
+        let (hours, rest) = (n / HOUR, n % HOUR);
+        let (minutes, rest) = (rest / MINUTE, rest % MINUTE);
+        return if rest == 0 && minutes == 0 {
+            format!("{hours} h")
+        } else if rest == 0 {
+            format!("{hours} h {minutes} min")
+        } else {
+            format!("{hours} h {minutes} min {} s", seconds(rest))
+        };
+    }
     if n >= MINUTE {
         let rest = n % MINUTE;
         if rest == 0 {
@@ -1144,6 +1158,21 @@ mod tests {
         );
         assert_eq!(duration(secs(12.34), Some(secs(0.5))), "12.3 s ± 0.5 s");
         assert_eq!(duration(secs(12.34), Some(SimDuration::ZERO)), "12 s");
+        // From an hour, a value keeps the seconds its error bar asks for, so the
+        // printed interval holds it: 3630 s is not shown as `1 h 1 min ± 2 s`.
+        assert_eq!(
+            duration(secs(3630.0), Some(secs(2.0))),
+            "1 h 0 min 30 s ± 2 s"
+        );
+        assert_eq!(
+            duration(secs(4360.0), Some(secs(20.0))),
+            "1 h 12 min 40 s ± 20 s"
+        );
+        assert_eq!(duration(secs(7200.0), Some(secs(5.0))), "2 h ± 5 s");
+        assert_eq!(
+            duration(secs(3900.0), Some(secs(90.0))),
+            "1 h 5 min ± 1 min 30 s"
+        );
     }
 
     #[test]
