@@ -71,7 +71,8 @@ CI runs these gates; all must be green:
 | Gate | What it checks |
 | --- | --- |
 | lint | `rustfmt`, `clippy` (pedantic, `-D warnings`, no `unwrap`/`expect`/`panic!` in library code, no wildcard arms on enums), `cargo-deny` (licenses, advisories, duplicates), crate rules (`forbid(unsafe_code)`, `deny(missing_docs)`) |
-| test | unit, property, golden-trace and doc tests on Windows x86-64, Linux x86-64 and ARM64, macOS ARM64 |
+| test | unit, property, golden-trace and doc tests on Windows x86-64, Linux x86-64 and ARM64, macOS ARM64; every test except the statistical ones |
+| statistics | the statistical tests (A1 analytical suite, A2 coverage, A3 warm-up recovery), which run thousands of seeded experiments: once, in a release build on Linux x86-64; `ci/statistics-filter.sh` lists them |
 | trace hashes | every golden-trace case has the same stream and file SHA-256 on all four targets (ADR-0021) |
 | msrv | the workspace builds with the minimum supported Rust version |
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas` and `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, and commit them with the types) |
@@ -86,10 +87,10 @@ CI runs these gates; all must be green:
 
 A pull request that changes only files no build or test reads (`docs/`,
 `website/`, the top-level Markdown files, licences, the site and PR
-workflows) skips lint, test, msrv, coverage, python, docs, mutants and
-benchmarks; the `changes` job says why, and the skipped checks count as
-passed. Any other file runs them all. The list is in `ci/changes.sh`, its
-tests in `ci/changes-test.sh`.
+workflows) skips lint, test, statistics, msrv, coverage, python, docs,
+mutants and benchmarks; the `changes` job says why, and the skipped checks
+count as passed. Any other file runs them all. The list is in
+`ci/changes.sh`, its tests in `ci/changes-test.sh`.
 
 The site gate is the other way round: it builds only for a pull request
 that changes `docs/`, `website/` or the site workflow. For any other it
@@ -105,12 +106,21 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo deny check
 ci/check-crates.sh
 ci/check-schemas.sh
-cargo nextest run --workspace --exclude taktsim-python --all-features
+# every test but the statistical ones, then those in release with the
+# checks of a debug build, as CI splits them (a plain `cargo nextest run`
+# runs both, the statistical ones slowly):
+cargo nextest run --workspace --exclude taktsim-python --all-features \
+  -E "$(ci/statistics-filter.sh --others)"
+CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true \
+  CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+  cargo nextest run --workspace --exclude taktsim-python --all-features --release \
+  -E "$(ci/statistics-filter.sh)"
 cargo test --workspace --exclude taktsim-python --all-features --doc
 # coverage (needs the pinned nightly from .github/workflows/ci.yml):
 cargo +nightly-2026-10-24 llvm-cov nextest --workspace --exclude taktsim-python \
   --all-features --branch \
-  --json --summary-only --output-path target/coverage.json
+  --json --summary-only --output-path target/coverage.json \
+  -E "$(ci/statistics-filter.sh --others)"
 ci/coverage-gate.sh target/coverage.json
 # compile_fail doc tests with their error codes checked (nightly only):
 cargo +nightly-2026-10-24 test --workspace --exclude taktsim-python --all-features --doc

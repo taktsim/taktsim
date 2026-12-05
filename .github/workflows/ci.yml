@@ -90,8 +90,12 @@ jobs:
         with:
           tool: cargo-nextest@0.9.149
       # The Python binding crate is tested by pytest (job python). Golden-trace
-      # cases also write their hashes, for job trace-hashes (ADR-0021).
-      - run: cargo nextest run --workspace --exclude taktsim-python --all-features --locked
+      # cases also write their hashes, for job trace-hashes (ADR-0021). The
+      # statistical tests run in job statistics instead (ci/statistics-filter.sh).
+      - shell: bash
+        run: |
+          filter=$(ci/statistics-filter.sh --others)
+          cargo nextest run --workspace --exclude taktsim-python --all-features --locked -E "$filter"
         env:
           TAKTSIM_TRACE_HASHES: ${{ runner.temp }}/trace-hashes
       - run: cargo test --workspace --exclude taktsim-python --all-features --doc --locked
@@ -146,6 +150,37 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
 
+  statistics:
+    # A1, A2 and A3 (ADR-0025 §7, ADR-0027 §8): the tests that run thousands
+    # of seeded experiments, which made the test and coverage jobs slow. They
+    # run here once, in a release build on the ADR-0010 proxy, with the same
+    # seeds, windows and counts; their seeds are fixed, so their counts are the
+    # same on every target (ADR-0025 §11). The test and coverage jobs run every
+    # other test: both read the one list in ci/statistics-filter.sh.
+    name: statistics (A1, A2, A3; release)
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-nextest@0.9.149
+      - run: |
+          filter=$(ci/statistics-filter.sh)
+          cargo nextest run --workspace --exclude taktsim-python --all-features --locked --release -E "$filter"
+        env:
+          # Overflow checks and debug assertions stay on, as in the debug build
+          # the tests left.
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+          # Without the shipped profile's thin LTO and single codegen unit,
+          # which made the build much slower and change no result: Rust never
+          # reorders or fuses floating-point operations.
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+
   msrv:
     name: msrv
     needs: lint
@@ -186,9 +221,12 @@ jobs:
       - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
           tool: cargo-llvm-cov@0.9.1,cargo-nextest@0.9.149
-      - run: >-
-          cargo +"$NIGHTLY" llvm-cov nextest --workspace --exclude taktsim-python --all-features --locked
-          --branch --json --summary-only --output-path coverage.json
+      # Without the statistical tests (job statistics, ci/statistics-filter.sh):
+      # they cover no line that the other tests leave uncovered.
+      - run: |
+          filter=$(ci/statistics-filter.sh --others)
+          cargo +"$NIGHTLY" llvm-cov nextest --workspace --exclude taktsim-python --all-features --locked \
+            --branch --json --summary-only --output-path coverage.json -E "$filter"
       - run: ci/coverage-gate.sh coverage.json
 
   python:

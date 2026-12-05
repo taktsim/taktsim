@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The statistical tests: A1 (the analytical suite), A2 (coverage of the
+# confidence intervals) and A3 (warm-up recovery), each of which runs
+# thousands of seeded experiments. ADR-0025 §7 and ADR-0027 §8 planned a
+# separate required job for them once they made the test jobs too slow; the
+# owner approved it on 2026-12-05.
+#
+# Prints a nextest filterset (https://nexte.st/docs/filtersets/). The
+# statistics job of ci.yml runs the set in a release build on ubuntu-24.04;
+# the test and coverage jobs run its complement. Both sides read this one
+# list, so every test runs in exactly one of them: a test that is renamed
+# and no longer matches here falls back to the test jobs, on every target,
+# and is never dropped.
+#
+# Their seeds are fixed, so their counts are the same on every target
+# (ADR-0025 §11); the trace-hashes job checks that the engine gives the
+# same bytes on every target.
+#
+# Usage: ci/statistics-filter.sh            the statistical tests
+#        ci/statistics-filter.sh --others   every other test
+set -euo pipefail
+
+filter=$(tr -s ' \n' ' ' <<'EOF'
+(binary_id(taktsim-run::analytical) & (
+  test(/^a1_theory_lies_in_the_simulated_interval::/)
+  | test(=a2_coverage_on_the_analytical_cases)
+))
+| (binary_id(taktsim-run::coverage) & (
+  test(=a2_fixed_n_coverage_on_mm1) | test(=sequential_coverage_on_mm1)
+))
+| (binary_id(taktsim-run::warm_up_recovery)
+  & test(=a3_mser5_recovers_the_end_of_a_known_transient))
+EOF
+)
+filter=${filter% }
+
+case "${1:-}" in
+  "") echo "$filter" ;;
+  --others) echo "not ($filter)" ;;
+  *)
+    echo "usage: ci/statistics-filter.sh [--others]" >&2
+    exit 2
+    ;;
+esac
