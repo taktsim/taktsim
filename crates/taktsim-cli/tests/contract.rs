@@ -291,10 +291,10 @@ fn documented_exit_codes() {
         assert_eq!(outcome.code, want, "{args:?}: {}", outcome.stderr);
         reached.insert((name, i128::from(want)));
     }
-    // The invariant-violation path, which no input reaches: the `test-panic`
+    // The invariant-violation path, which no input reaches: the `__test-panic`
     // feature, which `--all-features` and CI turn on, asks for it.
     let commands = ["describe", "schema", "validate", "run"];
-    if cfg!(feature = "test-panic") {
+    if cfg!(feature = "__test-panic") {
         let asked: [&[&str]; 4] = [
             &["describe"],
             &["schema", "model"],
@@ -321,7 +321,7 @@ fn documented_exit_codes() {
     // Windows the library's flag is tested instead, and the gap is stated in the PR.
     let mut elsewhere: BTreeSet<(&str, i128)> =
         BTreeSet::from([("describe", 7), ("schema", 7), ("run", 4)]);
-    if !cfg!(feature = "test-panic") {
+    if !cfg!(feature = "__test-panic") {
         elsewhere.extend(commands.map(|name| (name, 101)));
     }
     let not_reached: BTreeSet<_> = documented.difference(&reached).copied().collect();
@@ -387,7 +387,7 @@ fn every_command_lists_the_invariant_violation_path() {
             "{kind}"
         );
     }
-    if cfg!(feature = "test-panic") {
+    if cfg!(feature = "__test-panic") {
         let dir = Dir::new().with_line();
         for args in [
             &["describe"][..],

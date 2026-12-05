@@ -134,9 +134,9 @@ fn a_stdout_that_cannot_be_written_is_exit_7_with_io_stdout() {
 
 /// The invariant-violation path through the real binary (ADR-0024 §9): exit 101, and
 /// with `--format json` one JSON line of type `internal.panic` on stderr and nothing
-/// else, not Rust's text. Needs the `test-panic` feature, which `--all-features` and CI
+/// else, not Rust's text. Needs the `__test-panic` feature, which `--all-features` and CI
 /// turn on.
-#[cfg(feature = "test-panic")]
+#[cfg(feature = "__test-panic")]
 #[test]
 fn a_panic_is_exit_101_and_one_json_line_with_format_json() {
     let dir = Dir::new();

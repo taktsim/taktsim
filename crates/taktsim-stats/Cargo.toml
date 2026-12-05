@@ -9,6 +9,7 @@ repository.workspace = true
 authors.workspace = true
 # Published with the v0.1 release (ADR-0031); publishing itself is the owner's step.
 publish = true
+readme = "README.md"
 
 [lints]
 workspace = true
