@@ -7,7 +7,7 @@
 //! They give no mutable access to what carries the item: reading goes through
 //! `Deref`, changing through the methods here, each of which writes the ledger.
 
-use std::collections::btree_map::{IterMut, ValuesMut};
+use std::collections::btree_map::{self, IterMut, ValuesMut};
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::Deref;
 
@@ -83,13 +83,18 @@ impl<K, V> Deref for KeptMap<K, V> {
 }
 
 impl<K: Ord, V: Entry<K>> KeptMap<K, V> {
-    /// Adds the entry; one already at `key` leaves.
+    /// Adds the entry; one already at `key` leaves. One search of the map.
     pub(crate) fn insert(&mut self, key: K, value: V, ledger: &mut Ledger) {
-        if let Some(old) = self.0.remove(&key) {
-            ledger.let_go(V::item(&key, &old));
-        }
         ledger.took(V::item(&key, &value));
-        self.0.insert(key, value);
+        match self.0.entry(key) {
+            btree_map::Entry::Vacant(place) => {
+                place.insert(value);
+            }
+            btree_map::Entry::Occupied(mut place) => {
+                let old = place.insert(value);
+                ledger.let_go(V::item(place.key(), &old));
+            }
+        }
     }
 
     pub(crate) fn pop_first(&mut self, ledger: &mut Ledger) -> Option<(K, V)> {
