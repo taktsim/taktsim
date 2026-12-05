@@ -124,3 +124,16 @@ the expected users needs them yet. The three CI jobs are removed. A target
 comes back as tier 1, with a must-pass CI job and wheels, as soon as a user
 needs it. Cross-architecture determinism stays covered: x86-64 (Linux,
 Windows) against ARM64 (Linux, macOS).
+
+## Amendment (2026-12-05)
+
+The owner slimmed v0.2 to what an agent needs to check a model against
+measured data, and the viewer left it (spec §11, "Moved out of v0.2"). The
+physical reference machine is therefore needed from the tier that brings
+the viewer, not from v0.2: the viewer cannot be checked without it (spec
+§14), while the engine's numbers have a stand-in. Until the machine exists
+they stay "CI proxy": v0.2 confirms or revises the engine's targets
+(ADR-0007) on that runner, labelled as such, and they are measured again on
+the physical machine once there is one. "From v0.2 on" under "Measurement",
+and "by v0.2" under "Trade-offs" and in question 3, now read "from the tier
+that brings the viewer".
