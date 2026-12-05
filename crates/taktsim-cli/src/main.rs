@@ -38,7 +38,7 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().collect();
     let format = parse_error::format_in(&args);
     install_panic_hook(format);
-    #[cfg(feature = "test-panic")]
+    #[cfg(feature = "__test-panic")]
     panic_if_asked();
     let code = match Cli::try_parse_from(parse_error::attach_hyphen_values(&args)) {
         Ok(cli) => run_command(&cli),
@@ -58,9 +58,9 @@ fn install_panic_hook(format: Format) {
     }
 }
 
-/// With the `test-panic` feature only: no input reaches a panic, so the test of the
+/// With the `__test-panic` feature only: no input reaches a panic, so the test of the
 /// hook asks for one.
-#[cfg(feature = "test-panic")]
+#[cfg(feature = "__test-panic")]
 fn panic_if_asked() {
     assert!(
         std::env::var_os("TAKTSIM_TEST_PANIC").is_none(),
