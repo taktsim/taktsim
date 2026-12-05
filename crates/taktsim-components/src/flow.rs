@@ -882,6 +882,13 @@ fn strongly_connected<'a>(document: &'a Document, graph: &Graph<'a>) -> Vec<BTre
     parts
 }
 
+/// Whether `edge` leaves the part of `members`: all its targets outside, or a split
+/// with a target outside.
+fn leaves_part(members: &BTreeSet<&str>, edge: &Edge) -> bool {
+    let outside = |to: &ComponentRef| !members.contains(to.id());
+    edge.to().iter().all(outside) || (edge.split().is_some() && edge.to().iter().any(outside))
+}
+
 /// One loop of a flow: its components, its gates and its return target (ADR-0023
 /// §8).
 struct LoopPart<'a> {
@@ -892,11 +899,6 @@ struct LoopPart<'a> {
 
 impl<'a> LoopPart<'a> {
     fn new(document: &'a Document, members: BTreeSet<&'a str>) -> Self {
-        let is_exit = |edge: &Edge| {
-            let outside = |to: &ComponentRef| !members.contains(to.id());
-            edge.to().iter().all(outside)
-                || (edge.split().is_some() && edge.to().iter().any(outside))
-        };
         let leaving = leaving_edges(document);
         let gates = members
             .iter()
@@ -904,10 +906,16 @@ impl<'a> LoopPart<'a> {
             .filter(|id| {
                 leaving
                     .get(id)
-                    .is_some_and(|edges| edges.iter().all(|(edge, _)| is_exit(edge)))
+                    .is_some_and(|edges| edges.iter().all(|(edge, _)| leaves_part(&members, edge)))
             })
             .collect();
         Self { members, gates }
+    }
+
+    /// Whether `edge` is an exit edge: all its targets outside the part, or a split
+    /// with a target outside.
+    fn is_exit(&self, edge: &Edge) -> bool {
+        leaves_part(&self.members, edge)
     }
 
     /// The edges from gates back into the part, each with the reference naming its
@@ -965,6 +973,7 @@ fn check_cycles_pass_a_gate(
     document: &Document,
     graph: &Graph<'_>,
     part: &LoopPart<'_>,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
     findings: &mut Findings,
 ) -> bool {
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -980,6 +989,7 @@ fn check_cycles_pass_a_gate(
         .map(Entry::id)
         .find(|id| graph.entered.contains(id) && graph.targets(id).next().is_none());
     let end = found_end.map_or_else(|| fixes::unused_id(document, "sink"), str::to_owned);
+    let mut blamed: BTreeSet<usize> = BTreeSet::new();
     let mut ok = true;
     let mut marks: BTreeMap<&str, Mark> = BTreeMap::new();
     let members = document
@@ -1020,15 +1030,37 @@ fn check_cycles_pass_a_gate(
                         .chain([target.id()])
                         .collect();
                     ok = false;
-                    let cycle = names.join(" -> ");
-                    report_no_exit(
-                        document,
-                        part,
-                        (id, target),
-                        &cycle,
-                        (&end, found_end.is_none()),
-                        findings,
-                    );
+                    // The edge that keeps the loop closed: the one closing this cycle,
+                    // unless it leaves the loop already; then one from `id` that does
+                    // not, for that is why `id` is no gate. Each edge is blamed once.
+                    let flow = document.flow();
+                    let closing = flow
+                        .iter()
+                        .position(|e| e.to().iter().any(|to| std::ptr::eq(to, target)));
+                    let culprit = closing.and_then(|i| {
+                        if flow.get(i).is_some_and(|e| part.is_exit(e)) {
+                            flow.iter().position(|e| {
+                                e.from().iter().any(|f| f.id() == id) && !part.is_exit(e)
+                            })
+                        } else {
+                            Some(i)
+                        }
+                    });
+                    if let Some(i) = culprit
+                        && blamed.insert(i)
+                        && let Some(edge) = flow.get(i)
+                    {
+                        let cycle = names.join(" -> ");
+                        report_no_exit(
+                            document,
+                            part,
+                            (id, edge),
+                            &cycle,
+                            (&end, found_end.is_none()),
+                            facts,
+                            findings,
+                        );
+                    }
                 }
                 Some(Mark::Done) => {}
                 None => {
@@ -1041,16 +1073,16 @@ fn check_cycles_pass_a_gate(
     ok
 }
 
-/// A cycle of `part` that passes no gate, closed by the reference `target` on an
-/// edge from `from`. The example ends the loop there with `end`, an id that ends a
-/// path, to be added if `added`; or, if that edge leaves the loop too, turns it into
-/// a split, which keeps the way back.
+/// A cycle of `part` that passes no gate, kept closed by `edge`, from `from`. The
+/// example ends the loop there: a reference named `end` instead, an id that ends a
+/// path, to be added if `added`; or the edge as a split, which keeps a way back.
 fn report_no_exit(
     document: &Document,
     part: &LoopPart<'_>,
-    (from, target): (&str, &ComponentRef),
+    (from, edge): (&str, &Edge),
     cycle: &str,
     (end, added): (&str, bool),
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
     findings: &mut Findings,
 ) {
     let found = format!("a loop without an exit: {cycle}");
@@ -1058,24 +1090,9 @@ fn report_no_exit(
                 or are a `split` with a target outside it. A `when` alone is no exit, since a \
                 part's attributes never change, and a first-free edge back could leave a part \
                 circling for ever";
-    let back = target.id();
-    let leaving = document.flow().iter().find(|edge| {
-        edge.to().iter().any(|to| std::ptr::eq(to, target))
-            && edge.to().iter().any(|to| !part.members.contains(to.id()))
-    });
-    if let Some(edge) = leaving {
-        not_allowed(
-            findings,
-            (target.place(), &entry_path(target)),
-            found,
-            &format!(
-                "{rule}. Here the edge from `{from}` becomes a split, keeping its way back to \
-                 `{back}`"
-            ),
-            &fixes::as_split(edge, &part.members),
-        );
+    let Some(ending) = fixes::ending(document, part, (from, edge), end, facts) else {
         return;
-    }
+    };
     let to_add = if added {
         format!(
             "; this model has no component that ends a path, so add one, such as `{{id: {end}, \
@@ -1084,18 +1101,39 @@ fn report_no_exit(
     } else {
         String::new()
     };
-    let allowed = format!(
-        "{rule}. Here `{end}` in place of `{back}` ends the loop; to keep a way back, leave \
-         `{from}` by a split instead, such as `{{from: {from}, split: {{{back}: 5%, {end}: \
-         95%}}}}`{to_add}"
-    );
-    not_allowed(
-        findings,
-        (target.place(), target.path()),
-        found,
-        &allowed,
-        end,
-    );
+    match ending {
+        fixes::Ending::Split(back, example) => {
+            let id = back.id();
+            not_allowed(
+                findings,
+                (back.place(), &entry_path(back)),
+                found,
+                &format!(
+                    "{rule}. Here the edge from `{from}` becomes a split, keeping its way back to \
+                     `{id}`{to_add}"
+                ),
+                &example,
+            );
+        }
+        fixes::Ending::Replace(back) => {
+            let id = back.id();
+            let keep = if edge.split().is_some() {
+                format!("so the split from `{from}` has a target outside the loop")
+            } else {
+                format!(
+                    "to keep a way back, leave `{from}` by a split instead, such as `{{from: \
+                     {from}, split: {{{id}: 5%, {end}: 95%}}}}`"
+                )
+            };
+            not_allowed(
+                findings,
+                (back.place(), back.path()),
+                found,
+                &format!("{rule}. Here `{end}` in place of `{id}` ends the loop; {keep}{to_add}"),
+                end,
+            );
+        }
+    }
 }
 
 /// The rules of ADR-0023 §8, over the parts of the graph where every component
@@ -1111,7 +1149,7 @@ fn check_loops(
 ) {
     for members in strongly_connected(document, graph) {
         let part = LoopPart::new(document, members);
-        if !check_cycles_pass_a_gate(document, graph, &part, findings) {
+        if !check_cycles_pass_a_gate(document, graph, &part, facts, findings) {
             continue;
         }
         let Some(target) = part.return_target(document) else {

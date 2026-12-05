@@ -501,10 +501,152 @@ fn the_fixes_the_rule_names_load() {
     assert!(try_load(ISSUE_71).is_err());
 }
 
+/// An edge that leaves the loop already is not blamed for it: the edge that keeps
+/// the loop closed is, and its fix is no split it already is.
+#[test]
+fn the_edge_that_keeps_a_loop_closed_is_blamed() {
+    let registry = registry();
+    let loader = Loader::new(registry.catalog());
+    let yaml = document(
+        "1h",
+        "  - {id: source, type: Source, interarrival: 1min, variants: {red: 50%, blue: 50%}}\n  \
+         - {id: m, type: Machine, cycle_time: 1min}\n  \
+         - {id: q, type: Machine, cycle_time: 1min}\n  - {id: a, type: Sink}",
+        "  - [source, m, q]\n  \
+         - {from: q, split: {m: 5%, a: 95%}, when: \"variant == 'red'\"}\n  \
+         - {from: q, to: m}",
+    );
+    let error = loop_error(&loader, &yaml);
+    assert_eq!(error.path().to_string(), "flow[2].to");
+    assert_eq!(error.kind().example().as_deref(), Some("a"));
+    assert_eq!(
+        error.kind().found().unwrap(),
+        "a loop without an exit: m -> q -> m"
+    );
+    fixed(&loader, &yaml, &error);
+}
+
+/// A first-free edge with two ways back into the loop: the split keeps one, the
+/// one with which the loop keeps every rule, and the edge is blamed once.
+#[test]
+fn an_edge_with_two_ways_back_becomes_a_split_with_one() {
+    let registry = registry();
+    let loader = Loader::new(registry.catalog());
+    let yaml = document(
+        "1h",
+        "  - {id: source, type: Source, interarrival: 1min}\n  \
+         - {id: m, type: Machine, cycle_time: 1min}\n  \
+         - {id: r, type: Machine, cycle_time: 1min}\n  \
+         - {id: c, type: Machine, cycle_time: 1min}\n  \
+         - {id: q, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}",
+        "  - [source, m, r, c, q]\n  - {from: q, to: [m, r, c, sink]}",
+    );
+    let error = loop_error(&loader, &yaml);
+    assert_eq!(error.path().to_string(), "flow[1]");
+    assert_eq!(
+        error.kind().example().as_deref(),
+        Some("{from: q, split: {m: 5%, sink: 95%}}")
+    );
+    fixed(&loader, &yaml, &error);
+}
+
+/// A split that stays in the loop gets a target outside in place of the way back
+/// that would leave the loop with a second return target. Here `r` is then entered
+/// by nothing, which the model is told next; no loop rule is broken.
+#[test]
+fn a_split_that_stays_in_the_loop_gets_a_target_outside() {
+    let registry = registry();
+    let loader = Loader::new(registry.catalog());
+    let yaml = document(
+        "1h",
+        "  - {id: source, type: Source, interarrival: 1min}\n  \
+         - {id: m, type: Machine, cycle_time: 1min}\n  \
+         - {id: q, type: Machine, cycle_time: 1min}\n  \
+         - {id: r, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}",
+        "  - [source, m, q]\n  - {from: q, split: {m: 5%, r: 95%}}\n  \
+         - {from: r, split: {m: 5%, sink: 95%}}",
+    );
+    let error = loop_error(&loader, &yaml);
+    assert_eq!(error.path().to_string(), "flow[1].split.r");
+    assert_eq!(error.kind().example().as_deref(), Some("sink"));
+    assert!(
+        error
+            .kind()
+            .allowed()
+            .unwrap()
+            .contains("so the split from `q` has a target outside the loop"),
+        "{error}"
+    );
+    let left = loader
+        .load_str(&with_example(&yaml, &error), Format::Yaml)
+        .unwrap_err();
+    assert!(!left.iter().any(is_loop_error), "{left}");
+}
+
+/// The kind of a loop error, by what it found.
+fn kind_of(error: &LoadError) -> &'static str {
+    let found = error.kind().found().unwrap_or_default();
+    if found.starts_with("a loop without an exit") {
+        "no exit"
+    } else if found.starts_with("a way back from") {
+        "two return targets"
+    } else if found.starts_with("new parts entering") || found.starts_with("an edge from") {
+        "entered beside"
+    } else if found.starts_with("a loop returning to") {
+        "return target"
+    } else {
+        "other"
+    }
+}
+
+/// The `flow` entry, or component, an error is about: the first two segments of its
+/// path.
+fn entry_of(error: &LoadError) -> Vec<String> {
+    error
+        .path()
+        .segments()
+        .iter()
+        .take(2)
+        .map(|s| format!("{s:?}"))
+        .collect()
+}
+
+/// How the gate of [`line`] leaves: 0, a split back; 1, that split behind a `when`
+/// and an edge back after it; 2, a first-free edge back and out; 3, an edge back
+/// behind a `when` and one out; 4, a split back to two stations.
+fn gate_edges(gate: usize, back: usize, kind: u8) -> Vec<String> {
+    let g = format!("m{gate}");
+    let b = format!("m{back}");
+    match kind {
+        1 => vec![
+            format!("  - {{from: {g}, split: {{{b}: 10%, sink: 90%}}, when: \"priority > 0\"}}"),
+            format!("  - {{from: {g}, to: {b}}}"),
+        ],
+        2 => vec![format!("  - {{from: {g}, to: [{b}, sink]}}")],
+        3 => vec![
+            format!("  - {{from: {g}, to: {b}, when: \"priority > 0\"}}"),
+            format!("  - {{from: {g}, to: sink}}"),
+        ],
+        4 if gate > 1 => {
+            let other = (back + 1) % gate;
+            vec![format!(
+                "  - {{from: {g}, split: {{{b}: 5%, m{other}: 5%, sink: 90%}}}}"
+            )]
+        }
+        _ => vec![format!("  - {{from: {g}, split: {{{b}: 10%, sink: 90%}}}}")],
+    }
+}
+
 /// A line of machines `m0`..: each leaves by one first-free edge to later machines
-/// or the Sink, but the gate, which sends a share back to `m<back>`. A second Source
-/// may feed any machine, which can enter the loop beside its return target.
-fn line(targets: &[u16], gate: usize, back: usize, other: Option<usize>) -> String {
+/// or the Sink, but the gate, which goes back to `m<back>` as `kind` says
+/// ([`gate_edges`]). `m<back>` may be a Buffer, and a second Source may feed any
+/// machine, which can enter the loop beside its return target.
+fn line(
+    targets: &[u16],
+    (gate, back, kind): (usize, usize, u8),
+    buffer: bool,
+    other: Option<usize>,
+) -> String {
     let n = targets.len();
     let mut components = vec!["  - {id: source, type: Source, interarrival: 1min}".to_owned()];
     let mut flow = vec!["  - [source, m0]".to_owned()];
@@ -515,12 +657,15 @@ fn line(targets: &[u16], gate: usize, back: usize, other: Option<usize>) -> Stri
     let mut leaving: Vec<Vec<String>> = vec![Vec::new(); n];
     let mut entered = vec![false; n];
     entered[0] = true;
-    entered[back] = true;
     if let Some(k) = other {
         entered[k] = true;
     }
     for (i, mask) in targets.iter().enumerate() {
-        components.push(format!("  - {{id: m{i}, type: Machine, cycle_time: 1min}}"));
+        if buffer && i == back {
+            components.push(format!("  - {{id: m{i}, type: Buffer, capacity: 2 parts}}"));
+        } else {
+            components.push(format!("  - {{id: m{i}, type: Machine, cycle_time: 1min}}"));
+        }
         if i == gate {
             continue;
         }
@@ -539,9 +684,7 @@ fn line(targets: &[u16], gate: usize, back: usize, other: Option<usize>) -> Stri
     components.push("  - {id: sink, type: Sink}".to_owned());
     for (i, targets) in leaving.iter().enumerate() {
         if i == gate {
-            flow.push(format!(
-                "  - {{from: m{i}, split: {{m{back}: 10%, sink: 90%}}}}"
-            ));
+            flow.extend(gate_edges(gate, back, kind));
         } else if targets.is_empty() {
             flow.push(format!("  - {{from: m{i}, to: [sink]}}"));
         } else {
@@ -553,18 +696,23 @@ fn line(targets: &[u16], gate: usize, back: usize, other: Option<usize>) -> Stri
 
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig {
-        cases: 256,
+        cases: 512,
         rng_seed: proptest::test_runner::RngSeed::Fixed(71),
         ..proptest::prelude::ProptestConfig::default()
     })]
 
-    /// Each loop error's example, unless it says no one change does it, makes that
-    /// error go away; the only one, it makes the model load.
+    /// Each loop error's example, unless it says no one change was found, leaves no
+    /// error of its kind at its entry; the only error, but a loop without an exit, it
+    /// makes the model load. The
+    /// gate breaks every loop rule in turn: no exit, two return targets, a Buffer as
+    /// return target, and new parts entering beside it.
     #[test]
     fn a_loop_error_is_fixed_by_its_example(
         targets in proptest::collection::vec(0_u16..u16::MAX, 2..7),
         gate in 0_usize..64,
         back in 0_usize..64,
+        kind in 0_u8..5,
+        buffer in proptest::bool::weighted(0.2),
         other in proptest::option::of(0_usize..64),
     ) {
         // Each index taken into its range: the gate after `m0`, the way back before it.
@@ -572,7 +720,7 @@ proptest::proptest! {
         let gate = 1 + gate % (n - 1);
         let back = back % gate;
         let other = other.map(|k| 1 + k % (n - 1));
-        let yaml = line(&targets, gate, back, other);
+        let yaml = line(&targets, (gate, back, kind), buffer, other);
         let registry = registry();
         let loader = Loader::new(registry.catalog());
         let Err(errors) = loader.load_str(&yaml, Format::Yaml) else {
@@ -587,9 +735,12 @@ proptest::proptest! {
             match loader.load_str(&after, Format::Yaml) {
                 Ok(_) => {}
                 Err(left) => {
-                    proptest::prop_assert!(errors.len() > 1, "{error}\n{after}\n{left}");
+                    // A loop without an exit hides the loop's other rules until it has
+                    // one, so only its fix may bring an error of another kind to light.
+                    let alone = errors.len() == 1 && kind_of(error) != "no exit";
+                    proptest::prop_assert!(!alone, "{error}\n{after}\n{left}");
                     let same = left.iter().any(|e| {
-                        e.path() == error.path() && e.kind().found() == error.kind().found()
+                        kind_of(e) == kind_of(error) && entry_of(e) == entry_of(error)
                     });
                     proptest::prop_assert!(!same, "{error}\n{after}\n{left}");
                 }
