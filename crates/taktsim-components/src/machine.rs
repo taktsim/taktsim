@@ -1,10 +1,12 @@
 //! Machine: a station that works, fails and changes over (spec §4,
 //! ADR-0022 §5, §6, §7).
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 use taktsim_core::random::{DurationDistribution, Stream};
-use taktsim_core::{Component, ComponentError, Context, Delivery, EventId, ItemId, Violation};
+use taktsim_core::{
+    Component, ComponentError, Context, Delivery, EventId, ItemId, Ledger, Violation,
+};
 use taktsim_model::{
     ComponentParams, ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json,
     LoadErrorKind, Node, Record, Schemas, Segment, Value,
@@ -13,6 +15,7 @@ use taktsim_units::{Count, SimDuration, SimTime};
 
 use crate::clock;
 use crate::flow::{Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id};
+use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
 use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, VariantId};
 use crate::params::{
     CycleTime, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE, VariantRef, draws, is_variant_name,
@@ -564,12 +567,12 @@ impl ComponentType<Flow> for Machine {
             clock_end: wiring.clock_end().clone(),
             inlet: Inlet::new(shared.taker(wiring.id()), shared.subscribers(wiring.id())),
             outlet: Outlet::new(shared.route_table(wiring.id())),
-            lane: VecDeque::new(),
+            lane: KeptQueue::default(),
             lane_bound: shared.return_bound(wiring.id()).unwrap_or(0),
-            waiting: VecDeque::new(),
-            cycles: BTreeMap::new(),
+            waiting: KeptQueue::default(),
+            cycles: KeptMap::default(),
             started: 0,
-            finished: VecDeque::new(),
+            finished: KeptQueue::default(),
             changeover: None,
             ready_for: None,
             down: false,
@@ -578,6 +581,7 @@ impl ComponentType<Flow> for Machine {
             worked_at: SimTime::START,
             noted: None,
             bad_transition: None,
+            ledger: Ledger::new(),
         }))
     }
 }
@@ -702,18 +706,18 @@ struct MachineBehaviour {
     outlet: Outlet,
     /// Parts come back from a gate of a loop, ahead of new parts: not places, so
     /// they never wait for one (ADR-0023 §8).
-    lane: VecDeque<(ItemId, ItemAttrs)>,
+    lane: KeptQueue<(ItemId, ItemAttrs)>,
     /// C: the places of the loop this machine is the return target of.
     lane_bound: u64,
     /// Arrived and not started, in arrival order.
-    waiting: VecDeque<(ItemId, ItemAttrs)>,
+    waiting: KeptQueue<(ItemId, ItemAttrs)>,
     /// Each unit in its cycle, found by id for its timer only: no order a part
     /// sees follows from this id. The number is when its cycle started.
-    cycles: BTreeMap<ItemId, (ItemAttrs, Timer, u64)>,
+    cycles: KeptMap<ItemId, (ItemAttrs, Timer, u64)>,
     /// Cycles started so far, which numbers the next one.
     started: u64,
     /// Finished, in the order they finished; they keep their places.
-    finished: VecDeque<Part>,
+    finished: KeptQueue<Part>,
     changeover: Option<Changeover>,
     /// The variant it is set up for; `None` until the first unit, which costs
     /// no setup.
@@ -728,6 +732,22 @@ struct MachineBehaviour {
     noted: Option<MachineStateNote>,
     /// A change of state the table of ADR-0022 §5 does not allow.
     bad_transition: Option<(MachineState, MachineState)>,
+    /// What `lane`, `waiting`, `cycles` and `finished` took in and let go of, for
+    /// the engine's check (ADR-0029). A part moving between them is written out
+    /// of one and into the next.
+    ledger: Ledger,
+}
+
+impl Carries for (ItemId, ItemAttrs) {
+    fn item(&self) -> ItemId {
+        self.0
+    }
+}
+
+impl Entry<ItemId> for (ItemAttrs, Timer, u64) {
+    fn item(key: &ItemId, _: &Self) -> ItemId {
+        *key
+    }
 }
 
 impl MachineBehaviour {
@@ -789,7 +809,7 @@ impl MachineBehaviour {
                 break;
             }
             self.ready_for = Some(variant);
-            self.waiting.pop_front();
+            self.waiting.pop_front(&mut self.ledger);
             let Some(stream) = self.cycle_stream.as_mut() else {
                 return Err(ComponentError::Unexpected {
                     state: "a cycle before the machine started",
@@ -799,7 +819,8 @@ impl MachineBehaviour {
             let distribution = self.cycle_times.get(&variant).unwrap_or(&self.cycle_time);
             let after = clock::draw(distribution, stream)?;
             let timer = Timer::start(after, FlowMessage::CycleDone { item }, &self.clock_end, ctx)?;
-            self.cycles.insert(item, (attrs, timer, self.started));
+            self.cycles
+                .insert(item, (attrs, timer, self.started), &mut self.ledger);
             self.started += 1;
         }
         Ok(())
@@ -816,10 +837,10 @@ impl MachineBehaviour {
         if !self.down {
             // The lane fills free places first, before any offer (ADR-0023 §8).
             while self.taken() < self.capacity {
-                let Some(unit) = self.lane.pop_front() else {
+                let Some(unit) = self.lane.pop_front(&mut self.ledger) else {
                     break;
                 };
-                self.waiting.push_back(unit);
+                self.waiting.push_back(unit, &mut self.ledger);
             }
             self.start_units(ctx)?;
             let free = self.capacity.saturating_sub(self.taken());
@@ -996,21 +1017,22 @@ impl Component<FlowMessage> for MachineBehaviour {
             FlowMessage::Failure => self.fail(ctx)?,
             FlowMessage::Repaired => self.repaired(ctx)?,
             FlowMessage::CycleDone { item } => {
-                let Some((attrs, _, _)) = self.cycles.remove(item) else {
+                let Some((attrs, _, _)) = self.cycles.remove(item, &mut self.ledger) else {
                     return Err(self.unexpected(d.message));
                 };
                 let route = self.outlet.route(attrs)?;
-                self.finished.push_back(Part {
+                let part = Part {
                     item: *item,
                     attrs,
                     since: ctx.now(),
                     route,
-                });
+                };
+                self.finished.push_back(part, &mut self.ledger);
                 if let Some((position, to)) = self.outlet.returns_to(route) {
                     // A way back into a loop never waits. A finished unit still
                     // passes through `blocked`, for zero time (ADR-0022 §5).
                     self.write_note(ctx);
-                    self.finished.pop_back();
+                    self.finished.pop_back(&mut self.ledger);
                     self.outlet.leaving(route, position, *item, ctx);
                     ctx.transfer(*item, to, FlowMessage::Return(attrs))?;
                 }
@@ -1034,14 +1056,14 @@ impl Component<FlowMessage> for MachineBehaviour {
                 };
                 self.inlet.confirm_pick(d.from, item, *attrs, ctx);
                 ctx.receive(item)?;
-                self.waiting.push_back((item, *attrs));
+                self.waiting.push_back((item, *attrs), &mut self.ledger);
             }
             FlowMessage::Return(attrs) => {
                 let Some(item) = d.item else {
                     return Err(self.unexpected(d.message));
                 };
                 ctx.receive(item)?;
-                self.lane.push_back((item, *attrs));
+                self.lane.push_back((item, *attrs), &mut self.ledger);
             }
             FlowMessage::Accept => {
                 let position = self.outlet.accepted(d.from, ctx)?;
@@ -1066,18 +1088,22 @@ impl Component<FlowMessage> for MachineBehaviour {
     }
 
     fn held_items(&self, visit: &mut dyn FnMut(ItemId)) {
-        for (item, _) in &self.waiting {
+        for (item, _) in self.waiting.iter() {
             visit(*item);
         }
         for item in self.cycles.keys() {
             visit(*item);
         }
-        for part in &self.finished {
+        for part in self.finished.iter() {
             visit(part.item);
         }
-        for (item, _) in &self.lane {
+        for (item, _) in self.lane.iter() {
             visit(*item);
         }
+    }
+
+    fn ledger(&mut self) -> Option<&mut Ledger> {
+        Some(&mut self.ledger)
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
@@ -1153,7 +1179,7 @@ impl MachineBehaviour {
             return None;
         }
         if !self.outlet.is_routed() {
-            return self.finished.pop_front();
+            return self.finished.pop_front(&mut self.ledger);
         }
         let at = match self.outlet.answered(position) {
             Some(token) => self.finished.iter().position(|p| p.item.as_u64() == token),
@@ -1162,7 +1188,7 @@ impl MachineBehaviour {
                 .iter()
                 .position(|p| self.outlet.meant_for(p.route, position, now)),
         }?;
-        self.finished.remove(at)
+        self.finished.remove(at, &mut self.ledger)
     }
 
     fn unexpected(&self, message: &FlowMessage) -> ComponentError {
@@ -1195,12 +1221,12 @@ mod tests {
             clock_end: ClockEnd::default(),
             inlet: Inlet::default(),
             outlet: Outlet::default(),
-            lane: VecDeque::new(),
+            lane: KeptQueue::default(),
             lane_bound: 0,
-            waiting: VecDeque::new(),
-            cycles: BTreeMap::new(),
+            waiting: KeptQueue::default(),
+            cycles: KeptMap::default(),
             started: 0,
-            finished: VecDeque::new(),
+            finished: KeptQueue::default(),
             changeover: None,
             ready_for: None,
             down: false,
@@ -1209,6 +1235,7 @@ mod tests {
             worked_at: SimTime::START,
             noted: None,
             bad_transition: None,
+            ledger: Ledger::new(),
         };
         note(&mut m);
         m
@@ -1232,7 +1259,7 @@ mod tests {
         let timer = Timer::Paused {
             remaining: SimDuration::ZERO,
         };
-        m.cycles.insert(item, (attrs, timer, n));
+        m.cycles.insert(item, (attrs, timer, n), &mut m.ledger);
     }
 
     fn done(n: u64) -> Part {
@@ -1254,8 +1281,8 @@ mod tests {
         assert!(machine(1).check_invariants().is_ok());
 
         let mut m = machine(1);
-        m.finished.push_back(done(0));
-        m.finished.push_back(done(1));
+        m.finished.push_back(done(0), &mut m.ledger);
+        m.finished.push_back(done(1), &mut m.ledger);
         note(&mut m);
         assert_eq!(
             violated(&m),
@@ -1302,7 +1329,7 @@ mod tests {
         assert!(m.check_invariants().is_ok());
 
         let mut m = machine(1);
-        m.finished.push_back(done(0));
+        m.finished.push_back(done(0), &mut m.ledger);
         m.outlet = Outlet::with_unoffered_target();
         note(&mut m);
         assert_eq!(
@@ -1311,7 +1338,7 @@ mod tests {
         );
 
         let mut m = machine(1);
-        m.waiting.push_back(unit(0));
+        m.waiting.push_back(unit(0), &mut m.ledger);
         note(&mut m);
         assert_eq!(
             violated(&m),
@@ -1319,12 +1346,12 @@ mod tests {
         );
 
         let mut m = machine(1);
-        m.lane.push_back(unit(0));
+        m.lane.push_back(unit(0), &mut m.ledger);
         assert_eq!(violated(&m), "lane <= C");
 
         let mut m = machine(1);
         m.lane_bound = 3;
-        m.lane.push_back(unit(0));
+        m.lane.push_back(unit(0), &mut m.ledger);
         assert_eq!(
             violated(&m),
             "unless down, a free place and a non-empty lane never coexist"
@@ -1341,13 +1368,14 @@ mod tests {
         let mut m = machine(1);
         running(&mut m, 0);
         assert_eq!(m.next_note().map(|n| n.state), Some(MachineState::Busy));
-        let (item, (attrs, _, _)) = m.cycles.pop_first().unwrap();
-        m.finished.push_back(Part {
+        let (item, (attrs, _, _)) = m.cycles.pop_first(&mut m.ledger).unwrap();
+        let part = Part {
             item,
             attrs,
             since: SimTime::START,
             route: crate::route::Route::default(),
-        });
+        };
+        m.finished.push_back(part, &mut m.ledger);
         assert_eq!(m.next_note().map(|n| n.state), Some(MachineState::Blocked));
         assert_eq!(m.next_note(), None);
         assert!(m.bad_transition.is_none());
@@ -1356,7 +1384,7 @@ mod tests {
         let mut m = machine(1);
         running(&mut m, 0);
         m.next_note();
-        m.cycles.clear();
+        m.cycles.pop_first(&mut m.ledger);
         assert_eq!(m.next_note().map(|n| n.state), Some(MachineState::Idle));
         assert_eq!(
             m.bad_transition,
@@ -1374,7 +1402,7 @@ mod tests {
         assert_eq!(m.state(), MachineState::Idle);
         m.source_near = false;
         assert_eq!(m.state(), MachineState::Starved);
-        m.finished.push_back(done(0));
+        m.finished.push_back(done(0), &mut m.ledger);
         assert_eq!(m.state(), MachineState::Blocked);
         running(&mut m, 1);
         assert_eq!(m.state(), MachineState::Busy);
