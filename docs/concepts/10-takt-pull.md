@@ -69,7 +69,7 @@ Both pull systems are WIP limits. In taktsim, a CONWIP cap is one line of
 the model:
 
 <div class="ts-panel">
-<span class="ts-label">Model change · planned, after v0.2</span>
+<span class="ts-label">Model change · planned for a later release</span>
 
 ```yaml
 control:
@@ -78,9 +78,9 @@ control:
 
 </div>
 
-> **In taktsim.** Release control is planned for a release after v0.2 (spec
-> §11, "Moved out of v0.2"). The spec (§4) names Kanban card counts but does
-> not give them a syntax yet.
+> **In taktsim.** Release control is planned for a later release (spec §11,
+> "Moved out of v0.2"). The spec (§4) names Kanban card counts but does not
+> give them a syntax yet.
 
 ## The numbers
 

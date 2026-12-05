@@ -19,7 +19,7 @@ line.
 <div class="ts-cards">
 <a class="ts-card" href="concepts/index.html"><span class="ts-label">01 · Learn</span><strong>Concepts</strong><span class="ts-card-text">How production lines behave, in 14 short pages: from stations and buffers to simulation results you can trust.</span></a>
 <a class="ts-card" href="spec.html"><span class="ts-label">02 · Reference</span><strong>Specification</strong><span class="ts-card-text">What taktsim will do: the model format, the command line, calibration and verification.</span></a>
-<a class="ts-card" href="roadmap.html"><span class="ts-label">03 · Plan</span><strong>Roadmap</strong><span class="ts-card-text">The milestones toward v0.1, and what each one proves.</span></a>
+<a class="ts-card" href="roadmap.html"><span class="ts-label">03 · Plan</span><strong>Roadmap</strong><span class="ts-card-text">The milestones toward v0.1 and v0.2, and what each one proves.</span></a>
 <a class="ts-card" href="adr/index.html"><span class="ts-label">04 · Decisions</span><strong>Architecture decisions</strong><span class="ts-card-text">Every choice the specification leaves open, with its trade-offs.</span></a>
 </div>
 
