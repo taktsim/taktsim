@@ -579,7 +579,9 @@ ADR-0014 leaves open which series MSER-5 reads, and its answer 3 prefers trying 
 replications first. Then the warm-up end w is known only after several runs, and can move as seeds join. M8 does
 not decide this, and does not close it off:
 
-- **A run's document stays immutable, and over `[0, end]`.** It is a cache for w = 0 only. For w > 0 the experiment
+- **A run's document stays immutable, and over `[0, end]`.** It is a cache for w = 0 only.
+  *Amended by ADR-0026 §4 (2026-12-05):* a steady-state run's stored result is over the time
+  after its own warm-up; a terminating run's is unchanged. For w > 0 the experiment
   gets its values by running the fold over the stored trace with `KpiFold::new(places, w)`, which
   `fold_from_start_equals_the_cut_window` proves on hand-written traces.
 - **The stop decision is a function of the value matrix** (§8). When w moves, M9 replaces the matrix and calls

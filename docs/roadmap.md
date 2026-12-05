@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0025 accepted, the latest on 2026-12-05. Each ADR's
+Status: ADR-0001 to ADR-0026 accepted, the latest on 2026-12-05. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -147,8 +147,8 @@ M0 to M8 are done. In this order:
 1. **Readable text output** (issue #72), from the owner's try-it session:
    `taktsim run` printed for people, `--format json` unchanged. The try-it
    page becomes one living page, "Try it", that later milestones extend.
-2. **M9, M10, then the v0.1 release (M13).** Part of M9 is merged (track
-   A). Each milestone adds or updates a section of the try-it page. M11, the
+2. **M10, then the v0.1 release (M13).** Each milestone adds or updates a
+   section of the try-it page. M11, the
    CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
 3. **ADR-0022 question 20 (b):** how a run that grows without limit behind
    a timed Source ends, the same way on every PC. A separate change.
@@ -290,11 +290,14 @@ are fixed, this test is deterministic, not flaky.
 
 ### M9 — Steady-state experiments and warm-up
 
+Status: done (PR #80, 2026-12-05). Warm-up rule, MSER-5 and what the KPIs leave
+out: ADR-0026.
+
 - Loader rejects steady-state experiments without a warm-up rule.
 - Fixed warm-up and MSER-5 detection; detected length reported; statistics
   exclude it.
-- Batch means with the autocorrelation check: deferred unless you want it
-  in v0.1 (the spec allows, not requires, it).
+- Batch means with the autocorrelation check: after v0.1 (owner,
+  2026-12-05; the spec allows, not requires, it).
 
 **Proves:** A3. **Tests:** a model with a known injected transient; MSER-5
 recovers its end within a declared tolerance; loader test for the missing
