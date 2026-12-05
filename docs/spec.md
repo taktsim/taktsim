@@ -374,7 +374,7 @@ Adapters convert outside data into one internal observation format, so calibrati
 
 | Area | Requirement |
 | --- | --- |
-| Performance | Initial targets: ≥ 1 million events per second per core on the reference line model (20 components, 8 h horizon) with invariant checks off, ≥ 200,000 with checks on. Replications run in parallel across cores (default: `rayon`); a single replication stays single-threaded for determinism. |
+| Performance | Initial targets: ≥ 1 million events per second per core on the reference line model (20 components, 8 h horizon; `benchmarks/models/line_20.yaml`, ADR-0031 §2) with invariant checks off, ≥ 200,000 with checks on. Replications run in parallel across cores (default: `rayon`); a single replication stays single-threaded for determinism. |
 | Reproducibility | Identical trace for identical model hash, seed and engine version on every supported platform. The RNG is counter-based (default: Philox or PCG64), one stream per component, so adding a component does not shift the others. No floating-point operation whose result depends on platform or thread scheduling. |
 | Model size | 1,000 components and 10 million events in a run within 2 GB of memory (initial target). Traces stream to disk, never fully in memory. |
 | Observability | Structured logs and spans (default: `tracing` with an OpenTelemetry exporter) for runs and tool calls; a progress stream for long calibrations. |
@@ -416,7 +416,7 @@ simcode/
 - Shared `Cargo.lock`; workspace-level lint configuration so every crate runs the same `clippy` rules. Python wheels built with maturin as abi3 wheels for Linux, macOS and Windows (default).
 - Conventional Commits; changelog generated from them (default: `git-cliff`). A commit that touches `simcode-core` must reference a test.
 - CI pipeline order: rustfmt → clippy → cargo-deny → unit and property tests → analytical and golden tests → schema and stub freshness → coverage gate → Python binding tests → WebAssembly build → viewer type check and tests → mutation (core only) → engine and frame-time benchmarks → docs build. Every step is a required check on `main`.
-- Releases are cut by tag: crates to crates.io, wheels to PyPI with trusted publishing, docs deployed (default: mdBook plus rustdoc), benchmark report attached to the GitHub release.
+- Releases are cut by tag: crates to crates.io, wheels to PyPI with trusted publishing, docs deployed (default: mdBook plus rustdoc), benchmark report attached to the GitHub release. For v0.1 (ADR-0031, question 1): the tag runs the rehearsal and drafts the GitHub release with the changelog and the benchmark report; the owner publishes the crates by hand and then the draft; no wheels; the docs deploy from `main` and docs.rs.
 - Nightly jobs: fuzzing, the full calibration benchmark set, `cargo audit`.
 
 **Open-source hygiene**

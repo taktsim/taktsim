@@ -1,6 +1,6 @@
 # ADR-0007: Initial targets and gate levels for v0.1
 
-- Status: accepted (2026-10-25)
+- Status: accepted (2026-10-25); amended by ADR-0031: the measurements of M13
 - Date: 2026-10-25
 - Blocks: M0 (CI gate configuration), M13 (release acceptance)
 - Spec: §15 "Initial targets", §7 Layer 2, §9, §10, §11
@@ -92,3 +92,7 @@ Appended as the recommendation above requires; details in the ADR named.
 | Target | Measured | Machine and commit | Result | Details |
 | --- | --- | --- | --- | --- |
 | 1,000 components, 10 M events, ≤ 2 GB (trace part, M3) | 2026-10-27 | CI proxy (GitHub `ubuntu-24.04`, x86-64, 4 CPUs), PR #21 head `655ead5` | peak 3.4 MiB with the trace streaming to disk (3.3 MiB without); trace file 381.6 MiB, 40.0 bytes per record; median of 10 runs | ADR-0021 |
+| Throughput ≥ 200 k events/s/core, checks on (M13) | 2026-12-05 | CI proxy (GitHub `ubuntu-24.04`, x86-64, 4 CPUs), PR #96: R1 Xeon 6975P-C, `78821aa`, run 47575406205; R2 Xeon Platinum 8370C, `1437069`, run 47575882420 | reference line (20 components, 8 h), 200 replications on one thread, no trace: median 7,988,460 (R1) and 6,004,211 (R2) events/s; peak 4.2 MiB; median of 10 | ADR-0031 §2 |
+| Throughput ≥ 1 M events/s/core, checks off (M13) | 2026-12-05 | as above | median 9,148,310 (R1) and 7,142,321 (R2) events/s; peak 4.2 MiB; median of 10 | ADR-0031 §2 |
+| 1,000 components, 10 M events, ≤ 2 GB (full run, M13) | 2026-12-05 | as above, in a scope of 2 CPUs, 4 GiB, no swap (ADR-0010's minimum machine) | `taktsim run` of a 1,000-component line, 50 h: 10,676,386 events in 4.7 s, peak 25.8 MiB resident with the trace streaming to the store; no swap, no OOM kill; both runs | ADR-0031 §3 |
+| README example < 1 s (A8, M13) | 2026-12-05 | GitHub-hosted runners of the four tier-1 targets, runs as above | release build, median of 10, slowest Windows x86-64: 28.9 ms CLI (`validate` + `run`), 20.6 ms Rust | ADR-0031 §1 |
