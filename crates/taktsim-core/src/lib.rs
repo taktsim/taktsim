@@ -58,6 +58,7 @@
 
 mod engine;
 mod error;
+mod ledger;
 mod queue;
 pub mod random;
 mod trace;
@@ -69,6 +70,7 @@ pub use engine::{
 pub use error::{
     ComponentError, ConservationProblem, EngineError, RecentEvent, RunError, Violation,
 };
+pub use ledger::Ledger;
 pub use trace::{NoTrace, TraceRecord, TraceSink};
 
 /// The engine version, part of every run's provenance (spec §7 Layer 3):

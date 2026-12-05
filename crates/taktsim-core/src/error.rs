@@ -284,7 +284,10 @@ pub enum RunError {
 }
 
 /// How conservation failed: the items a component reports holding differ
-/// from the engine's records, or the engine's own totals do not balance.
+/// from the engine's records, or the engine's own totals do not balance. A
+/// component with a [`Ledger`](crate::Ledger) reports what it holds through
+/// it: what it held after its previous event, changed by what the ledger
+/// says (ADR-0029).
 ///
 /// ```
 /// use taktsim_core::{ConservationProblem, ItemId};
@@ -314,6 +317,15 @@ pub enum ConservationProblem {
         reported: Count,
         /// How many the engine has recorded for it.
         recorded: Count,
+    },
+    /// The component's [`Ledger`](crate::Ledger) lets go of an item more
+    /// often than its data structures took it in (ADR-0029): no list of what
+    /// it holds can show this, so the ledger is not written where its
+    /// structures change.
+    #[error("its ledger lets go of {item}, which it does not hold")]
+    LetGoUnheld {
+        /// The item.
+        item: ItemId,
     },
     /// Created items do not equal held + in transit + disposed of; only an
     /// engine bug can cause this.
