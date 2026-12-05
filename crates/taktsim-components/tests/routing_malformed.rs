@@ -190,19 +190,27 @@ fn loop_without_an_exit_is_rejected() {
     let body = "  - {id: source, type: Source, interarrival: 1min}\n  \
                 - {id: m, type: Machine, cycle_time: 1min}\n  \
                 - {id: q, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}";
-    for flow in [
+    // An edge that also leaves the loop becomes a split, which keeps the way back.
+    let split = "{from: q, split: {m: 5%, sink: 95%}}";
+    for (flow, example) in [
         // A condition is no exit: a matching part would circle for ever.
-        "  - [source, m, q]\n  - {from: q, to: m, when: \"priority > 0\"}\n  - {from: q, to: sink}",
+        (
+            "  - [source, m, q]\n  - {from: q, to: m, when: \"priority > 0\"}\n  - {from: q, to: sink}",
+            "sink",
+        ),
         // Nor is a first-free edge back.
-        "  - [source, m, q]\n  - {from: q, to: [m, sink]}",
+        ("  - [source, m, q]\n  - {from: q, to: [m, sink]}", split),
         // Nor a preferred one.
-        "  - [source, m, q]\n  - {from: q, to: [m, sink], choose: preferred}",
+        (
+            "  - [source, m, q]\n  - {from: q, to: [m, sink], choose: preferred}",
+            split,
+        ),
     ] {
         let errors = try_load(&document("1h", body, flow)).unwrap_err();
         assert_eq!(errors.len(), 1, "{errors}");
         assert_eq!(
             errors.first().kind().example().as_deref(),
-            Some("sink"),
+            Some(example),
             "{errors}"
         );
     }

@@ -10,5 +10,4 @@ components:
 flow:
   - [source, m, k, q]
   - {from: q, split: {m: 5%, k: 5%, a: 90%}}
-# expect: flow[0][1] @ 11:14 NotAllowed
-# expect: flow[1].split.m @ 12:23 NotAllowed
+# expect: flow[1].split @ 12:30 NotAllowed

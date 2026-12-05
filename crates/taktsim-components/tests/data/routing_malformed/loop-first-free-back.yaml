@@ -9,4 +9,4 @@ components:
 flow:
   - [source, m, q]
   - {from: q, to: [m, a]}
-# expect: flow[1].to[0] @ 11:20 NotAllowed
+# expect: flow[1] @ 11:20 NotAllowed
