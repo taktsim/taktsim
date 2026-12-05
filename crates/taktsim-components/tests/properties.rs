@@ -9,7 +9,8 @@ use std::fmt::Write as _;
 use proptest::prelude::*;
 use support::{load, run_model};
 use taktsim_components::{FlowMessage, MachineState};
-use taktsim_core::{Disposal, EngineConfig, RunOutcome};
+use taktsim_core::{Disposal, EngineConfig, NoTrace, RunLimits, RunOutcome};
+use taktsim_model::Model;
 use taktsim_trace::Record;
 
 /// A station or a buffer of a generated model.
@@ -344,6 +345,28 @@ fn check_trace(shape: &Shape, r: &support::Run) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// Runs `model` checked through every component's ledger, then also in full
+/// (ADR-0029): the same run passing both shows that the ledger of every Buffer,
+/// Machine and Source agrees with its own list of what it holds, at every event.
+fn agrees_in_full(model: &Model, seed: u64) -> Result<(), TestCaseError> {
+    let registry = support::registry();
+    let run = |in_full: bool| {
+        let mut engine = registry
+            .build(model.document(), EngineConfig::new(seed))
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+        if in_full {
+            engine.check_in_full();
+        }
+        let limits = RunLimits::until(support::t("20min")).max_events(20_000_000);
+        let summary = engine.run(limits, &mut NoTrace).map_err(|e| e.to_string());
+        Ok::<_, TestCaseError>((summary, engine.item_counts()))
+    };
+    let ledger = run(false)?;
+    prop_assert!(ledger.0.is_ok(), "{:?}", ledger.0);
+    prop_assert_eq!(ledger, run(true)?);
+    Ok(())
+}
+
 fn check(shape: &Shape) -> Result<(), TestCaseError> {
     let text = yaml(shape);
     // A model that loads with the standard catalog always builds.
@@ -359,6 +382,7 @@ fn check(shape: &Shape) -> Result<(), TestCaseError> {
     // No deadlock: something is still to come at the horizon.
     prop_assert_eq!(r.report.summary.outcome, RunOutcome::Horizon);
     check_trace(shape, &r)?;
+    agrees_in_full(&model, shape.seed)?;
     // Determinism: the same run, byte for byte.
     let again = run_model(&model, shape.seed);
     prop_assert!(r.bytes == again.bytes);
@@ -980,6 +1004,7 @@ fn check_routed(shape: &Routed) -> Result<(), TestCaseError> {
         books.check_instant(&model, shape.on_demand, last)?;
     }
     prop_assert!(model.machines.contains("guard"));
+    agrees_in_full(&loaded, shape.seed)?;
     // Determinism: the same run, byte for byte.
     let again = run_model(&loaded, shape.seed);
     prop_assert!(r.bytes == again.bytes);

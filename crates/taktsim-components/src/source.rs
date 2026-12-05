@@ -1,9 +1,11 @@
 //! Source: where parts come from (spec §4, ADR-0022 §7).
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 use taktsim_core::random::{DurationDistribution, Stream};
-use taktsim_core::{Component, ComponentError, ComponentId, Context, Delivery, ItemId, Violation};
+use taktsim_core::{
+    Component, ComponentError, ComponentId, Context, Delivery, ItemId, Ledger, Violation,
+};
 use taktsim_model::{
     ComponentParams, Decode, Decoder, Distribution, Encode, Fields, Json, LoadErrorKind, Location,
     Node, Record, Schemas, Segment, Value,
@@ -12,6 +14,7 @@ use taktsim_units::{Count, Ratio, SimTime};
 
 use crate::clock;
 use crate::flow::{Flow, FlowShared, StationFacts, variant_id};
+use crate::kept::KeptQueue;
 use crate::message::{FlowMessage, ItemAttrs, OfferedUnit, SourceStateNote, VariantId};
 use crate::params::{Interarrival, MAX_NAME, Units, VARIANT_NAME_RULE, draws, is_variant_name};
 use crate::port::Outlet;
@@ -581,12 +584,13 @@ impl ComponentType<Flow> for Source {
             downstream: wiring.downstream().to_vec(),
             clock_end: wiring.clock_end().clone(),
             outlet: Outlet::new(shared.route_table(wiring.id())),
-            held: VecDeque::new(),
+            held: KeptQueue::default(),
             next: None,
             drawn: 0,
             created: 0,
             emitted: 0,
             noted: None,
+            ledger: Ledger::new(),
         }))
     }
 }
@@ -637,7 +641,7 @@ struct SourceBehaviour {
     clock_end: ClockEnd,
     outlet: Outlet,
     /// Created and not yet released, in creation order.
-    held: VecDeque<Part>,
+    held: KeptQueue<Part>,
     /// The next part of an on-demand Source whose route or rule needs to be known
     /// before the part exists: drawn ahead, created when accepted (ADR-0023 §6).
     next: Option<NextPart>,
@@ -646,6 +650,8 @@ struct SourceBehaviour {
     created: u64,
     emitted: u64,
     noted: Option<SourceStateNote>,
+    /// What `held` took in and let go of, for the engine's check (ADR-0029).
+    ledger: Ledger,
 }
 
 impl SourceBehaviour {
@@ -753,7 +759,7 @@ impl SourceBehaviour {
     /// it was told of has gone (ADR-0023 §6).
     fn give(&mut self, position: usize, now: SimTime) -> Option<Part> {
         if !self.outlet.is_routed() {
-            return self.held.pop_front();
+            return self.held.pop_front(&mut self.ledger);
         }
         let held = &self.held;
         let gone = self.outlet.answers_a_unit_gone(position, |token| {
@@ -765,7 +771,7 @@ impl SourceBehaviour {
         let at = held
             .iter()
             .position(|p| self.outlet.meant_for(p.route, position, now))?;
-        self.held.remove(at)
+        self.held.remove(at, &mut self.ledger)
     }
 
     /// An `Accept` at an on-demand Source with routes: the part drawn ahead is created
@@ -839,12 +845,13 @@ impl Component<FlowMessage> for SourceBehaviour {
                     let item = ctx.create_item();
                     self.created += 1;
                     let route = self.outlet.route(attrs)?;
-                    self.held.push_back(Part {
+                    let part = Part {
                         item,
                         attrs,
                         since: now,
                         route,
-                    });
+                    };
+                    self.held.push_back(part, &mut self.ledger);
                 }
             }
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
@@ -904,9 +911,13 @@ impl Component<FlowMessage> for SourceBehaviour {
     }
 
     fn held_items(&self, visit: &mut dyn FnMut(ItemId)) {
-        for part in &self.held {
+        for part in self.held.iter() {
             visit(part.item);
         }
+    }
+
+    fn ledger(&mut self) -> Option<&mut Ledger> {
+        Some(&mut self.ledger)
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
@@ -975,23 +986,25 @@ mod tests {
             downstream: Vec::new(),
             clock_end: ClockEnd::default(),
             outlet: Outlet::default(),
-            held: VecDeque::new(),
+            held: KeptQueue::default(),
             next: None,
             drawn: 0,
             created: 0,
             emitted: 0,
             noted: None,
+            ledger: Ledger::new(),
         }
     }
 
     fn hold(s: &mut SourceBehaviour, n: u64) {
         let attrs = ItemAttrs::new(VariantId::new(0), 0);
-        s.held.push_back(Part {
+        let part = Part {
             item: ItemId::from_raw(n),
             attrs,
             since: SimTime::START,
             route: Route::default(),
-        });
+        };
+        s.held.push_back(part, &mut s.ledger);
     }
 
     #[test]

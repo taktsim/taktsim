@@ -108,6 +108,12 @@ pub(crate) struct Part {
     pub(crate) route: Route,
 }
 
+impl crate::kept::Carries for Part {
+    fn item(&self) -> ItemId {
+        self.item
+    }
+}
+
 impl Part {
     /// The part as an offer to a station with a rule describes it.
     pub(crate) const fn offered(&self) -> OfferedUnit {

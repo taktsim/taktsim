@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use taktsim_core::{Component, ComponentError, ComponentId, Context, Delivery, ItemId, Violation};
+use taktsim_core::{
+    Component, ComponentError, ComponentId, Context, Delivery, ItemId, Ledger, Violation,
+};
 use taktsim_model::{
     ComponentParams, Decode, Decoder, Encode, Fields, Json, LoadErrorKind, Location, Node, Schemas,
 };
@@ -10,6 +12,7 @@ use taktsim_units::{Count, SimTime};
 
 use crate::dispatch::MAX_LISTED;
 use crate::flow::{Flow, FlowShared, StationFacts, StatusFact};
+use crate::kept::{Entry, KeptMap};
 use crate::message::{DispatchCandidate, DispatchDecision, FlowMessage, ItemAttrs};
 use crate::params::Places;
 use crate::port::{Asking, Inlet, Outlet, TargetView};
@@ -194,8 +197,9 @@ impl ComponentType<Flow> for Buffer {
             downstream: wiring.downstream().to_vec(),
             inlet: Inlet::new(None, shared.subscribers(wiring.id())),
             outlet: Outlet::new(shared.route_table(wiring.id())),
-            parts: BTreeMap::new(),
+            parts: KeptMap::default(),
             entered: 0,
+            ledger: Ledger::new(),
         }))
     }
 }
@@ -209,9 +213,17 @@ struct BufferBehaviour {
     inlet: Inlet,
     outlet: Outlet,
     /// The parts, in the order they leave, each with its number in entry order.
-    parts: BTreeMap<(u16, u64), (Part, u64)>,
+    parts: KeptMap<(u16, u64), (Part, u64)>,
     /// How many parts entered: the entry order.
     entered: u64,
+    /// What `parts` took in and let go of, for the engine's check (ADR-0029).
+    ledger: Ledger,
+}
+
+impl Entry<(u16, u64)> for (Part, u64) {
+    fn item(_: &(u16, u64), (part, _): &Self) -> ItemId {
+        part.item
+    }
 }
 
 impl BufferBehaviour {
@@ -272,7 +284,10 @@ impl BufferBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Option<Part> {
         if !self.outlet.is_routed() {
-            return self.parts.pop_first().map(|(_, (part, _))| part);
+            return self
+                .parts
+                .pop_first(&mut self.ledger)
+                .map(|(_, (part, _))| part);
         }
         let parts = &self.parts;
         let gone = self.outlet.answers_a_unit_gone(position, |token| {
@@ -327,7 +342,7 @@ impl BufferBehaviour {
                 .find(|(_, (part, _))| meant(part))
                 .map(|(key, _)| *key)
         };
-        key.and_then(|key| self.parts.remove(&key))
+        key.and_then(|key| self.parts.remove(&key, &mut self.ledger))
             .map(|(part, _)| part)
     }
 }
@@ -394,7 +409,8 @@ impl Component<FlowMessage> for BufferBehaviour {
                         since: ctx.now(),
                         route,
                     };
-                    self.parts.insert(order, (part, self.entered));
+                    self.parts
+                        .insert(order, (part, self.entered), &mut self.ledger);
                     self.entered += 1;
                 }
             }
@@ -430,6 +446,10 @@ impl Component<FlowMessage> for BufferBehaviour {
         for (part, _) in self.parts.values() {
             visit(part.item);
         }
+    }
+
+    fn ledger(&mut self) -> Option<&mut Ledger> {
+        Some(&mut self.ledger)
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
@@ -481,8 +501,9 @@ mod tests {
             downstream: Vec::new(),
             inlet: Inlet::default(),
             outlet: Outlet::default(),
-            parts: BTreeMap::new(),
+            parts: KeptMap::default(),
             entered: 0,
+            ledger: Ledger::new(),
         }
     }
 
@@ -494,7 +515,7 @@ mod tests {
             since: SimTime::START,
             route: crate::route::Route::default(),
         };
-        buffer.parts.insert((0, n), (part, n));
+        buffer.parts.insert((0, n), (part, n), &mut buffer.ledger);
     }
 
     #[test]

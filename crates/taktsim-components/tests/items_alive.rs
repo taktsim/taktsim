@@ -78,9 +78,9 @@ fn into_a_huge_buffer(interarrival: &str, batch: &str) -> Model {
 }
 
 /// The question's first case: a part a second into a Buffer of 10¹² places, in
-/// front of a Machine of an hour a part. Checks are off, as where runs grow fast:
-/// they cost O(k) per event at a component holding k parts (ADR-0018), so a
-/// checked run of this line slows down long before the limit (ADR-0028 §6).
+/// front of a Machine of an hour a part. Checks are off, as calibration inner
+/// loops will run; `a_checked_line_that_grows_without_limit_ends_the_same_way`
+/// runs it checked, as the CLI does.
 ///
 /// Part n is created at n s, and the Machine finishes its k-th part at
 /// 1 s + k h. At 1,000,278 s, 1,000,278 parts were created and 277 finished:
@@ -145,6 +145,31 @@ fn a_line_that_grows_without_limit_ends_with_the_typed_failure() {
         .run(&mut NoTrace)
         .unwrap();
     assert_eq!(report.summary.outcome, RunOutcome::Horizon);
+}
+
+/// The same line checked, as every CLI run is. Conservation is checked through
+/// each component's ledger, at a cost per part moved (ADR-0029), so the run
+/// reaches the limit at the same event as unchecked, instead of slowing down as
+/// the square of what the Buffer holds (ADR-0028 §6), which took hours.
+#[test]
+fn a_checked_line_that_grows_without_limit_ends_the_same_way() {
+    let model = into_a_huge_buffer("1s", "");
+    let failure = registry()
+        .prepare(&model, RunOptions::new().seed(1))
+        .unwrap()
+        .run(&mut NoTrace)
+        .unwrap_err();
+    // What `a_line_that_grows_without_limit_ends_with_the_typed_failure` finds
+    // without checks.
+    assert_eq!(
+        too_many(&failure),
+        Some(fields(
+            ("components[1]", "queue", 999_999, "capacity: 100 parts"),
+            "source",
+            "1000278s",
+            MAX_ITEMS_ALIVE + 1
+        ))
+    );
 }
 
 /// The question's second case: a Source whose interval draws 0 ns, here with a
