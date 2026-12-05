@@ -5,7 +5,7 @@ mod support;
 
 use std::process::{Command, Stdio};
 
-use support::{Dir, EXACT, PRECISE, UNSEEDED};
+use support::{Dir, EXACT, PRECISE, ROUTED, TARGET, UNSEEDED};
 
 fn taktsim(args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new(env!("CARGO_BIN_EXE_taktsim"))
@@ -179,6 +179,8 @@ fn snapshot(name: &str, args: &[&str]) {
     dir.write("unseeded.yaml", UNSEEDED);
     dir.write("exact.yaml", EXACT);
     dir.write("precise.yaml", PRECISE);
+    dir.write("target.yaml", TARGET);
+    dir.write("routed.yaml", ROUTED);
     dir.write(
         "broken.yaml",
         "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 8h}\n\
@@ -293,6 +295,31 @@ fn experiment_snapshots() {
     snapshot(
         "run_no_draw_list",
         &["run", "exact.yaml", "--seed", "1..5", "--max-runs", "5"],
+    );
+}
+
+/// The JSON of a model with variants and of an experiment that reaches its precision
+/// target: the agent contract, pinned byte for byte, whatever the text view does.
+#[test]
+fn json_snapshots_of_variants_and_a_reached_target() {
+    snapshot(
+        "run_variants_json",
+        &["run", "routed.yaml", "--format", "json"],
+    );
+    snapshot(
+        "run_target_json",
+        &[
+            "run",
+            "target.yaml",
+            "--max-runs",
+            "200",
+            "--max-seconds",
+            "600",
+            "--format",
+            "json",
+            "--threads",
+            "1",
+        ],
     );
 }
 
