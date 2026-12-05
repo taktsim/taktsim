@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use taktsim_model::{Component as Entry, ComponentRef, Document, Edge, Json};
+use taktsim_model::{Component as Entry, ComponentRef, Document, Edge, Json, Segment};
 
 use super::{LoopPart, StationFacts};
 
@@ -27,6 +27,19 @@ struct Sketch<'a> {
     edges: Vec<(Vec<&'a str>, Vec<&'a str>, bool)>,
 }
 
+/// The targets of an edge in a sketch, `None` if they cannot be written so: an id
+/// twice, or where the edge starts.
+fn written<'a>(from: &[&str], to: Vec<&'a str>) -> Option<Vec<&'a str>> {
+    let mut seen: Vec<&str> = Vec::with_capacity(to.len());
+    for id in to {
+        if seen.contains(&id) || from.contains(&id) {
+            return None;
+        }
+        seen.push(id);
+    }
+    Some(seen)
+}
+
 impl<'a> Sketch<'a> {
     /// The flow of `document`, each reference in `moves` naming its new id, or left
     /// out for `None`. `None` if a move cannot be written so: it names a target twice
@@ -36,30 +49,22 @@ impl<'a> Sketch<'a> {
         let mut edges = Vec::with_capacity(document.flow().len());
         for edge in document.flow() {
             let from: Vec<&str> = edge.from().iter().map(ComponentRef::id).collect();
-            let starts_moved = edge
-                .from()
-                .iter()
-                .any(|f| moves.iter().any(|(at, _)| at.path() == f.path()));
-            if starts_moved {
+            if starts_where_moved(edge, moves.iter().map(|(at, _)| *at)) {
                 return None;
             }
             let mut to: Vec<&str> = Vec::with_capacity(edge.to().len());
             let mut left_out = false;
             for target in edge.to() {
-                let id = match moves.iter().find(|(at, _)| std::ptr::eq(*at, target)) {
-                    Some((_, None)) => {
-                        left_out = true;
-                        continue;
-                    }
-                    Some((_, Some(id))) if from.contains(id) => return None,
-                    Some((_, Some(id))) => *id,
-                    None => target.id(),
-                };
-                if to.contains(&id) {
-                    return None;
+                match moves.iter().find(|(at, _)| std::ptr::eq(*at, target)) {
+                    Some((_, None)) => left_out = true,
+                    Some((_, Some(id))) => to.push(*id),
+                    None => to.push(target.id()),
                 }
-                to.push(id);
             }
+            let changed = moves
+                .iter()
+                .any(|(at, _)| edge.to().iter().any(|t| std::ptr::eq(*at, t)));
+            let to = if changed { written(&from, to)? } else { to };
             let ruled = edge.split().is_some() || edge.choose().is_some();
             if left_out && (to.is_empty() || (ruled && to.len() < 2)) {
                 return None;
@@ -69,10 +74,33 @@ impl<'a> Sketch<'a> {
         Some(Self { edges })
     }
 
-    /// Whether the loop through `target` keeps the rules `check_loops` reads: every
-    /// cycle passes a gate, every way back and every new part enters at `target`,
-    /// which takes returns, and every component states its places, which fit a count.
-    fn loop_holds(&self, target: &str, facts: &Facts<'_>) -> bool {
+    /// The flow of `document` with `edge` going to `to` instead, as a split if
+    /// `split`; `None` if those targets cannot be written so.
+    fn rewritten(
+        document: &'a Document,
+        edge: &Edge,
+        to: Vec<&'a str>,
+        split: bool,
+    ) -> Option<Self> {
+        let mut to = Some(to);
+        let mut edges = Vec::with_capacity(document.flow().len());
+        for each in document.flow() {
+            let from: Vec<&str> = each.from().iter().map(ComponentRef::id).collect();
+            let (targets, is_split) = match to.take_if(|_| std::ptr::eq(each, edge)) {
+                Some(new) => (written(&from, new)?, split),
+                None => (
+                    each.to().iter().map(ComponentRef::id).collect(),
+                    each.split().is_some(),
+                ),
+            };
+            edges.push((from, targets, is_split));
+        }
+        Some(Self { edges })
+    }
+
+    /// The part `id` is in, where every component reaches every other, with the
+    /// targets of each component; no members if `id` is in no loop.
+    fn part_of(&self, id: &'a str) -> (BTreeMap<&'a str, Vec<&'a str>>, BTreeSet<&'a str>) {
         let mut down: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         let mut up: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (from, to, _) in &self.edges {
@@ -83,12 +111,13 @@ impl<'a> Sketch<'a> {
                 }
             }
         }
-        let ahead = reached(&down, target);
-        let members: BTreeSet<&str> = reached(&up, target).intersection(&ahead).copied().collect();
-        if !members.contains(target) {
-            return false;
-        }
-        // A gate: a member whose leaving edges are all exit edges.
+        let ahead = reached(&down, id);
+        let members: BTreeSet<&str> = reached(&up, id).intersection(&ahead).copied().collect();
+        (down, members)
+    }
+
+    /// The gates of a part: members whose leaving edges are all exit edges.
+    fn gates_of(&self, members: &BTreeSet<&'a str>) -> BTreeSet<&'a str> {
         let outside = |id: &&str| !members.contains(id);
         let mut gates: BTreeSet<&str> = members.clone();
         for (from, to, split) in &self.edges {
@@ -99,6 +128,18 @@ impl<'a> Sketch<'a> {
                 }
             }
         }
+        gates
+    }
+
+    /// Whether the loop through `target` keeps the rules `check_loops` reads: every
+    /// cycle passes a gate, every way back and every new part enters at `target`,
+    /// which takes returns, and every component states its places, which fit a count.
+    fn loop_holds(&self, target: &'a str, facts: &Facts<'_>) -> bool {
+        let (down, members) = self.part_of(target);
+        if !members.contains(target) {
+            return false;
+        }
+        let gates = self.gates_of(&members);
         for (from, to, _) in &self.edges {
             let back_or_new = from
                 .iter()
@@ -118,6 +159,142 @@ impl<'a> Sketch<'a> {
             .is_some_and(|(_, stated)| stated.takes_returns);
         takes_returns && places.is_some() && acyclic(&down, &members, &gates)
     }
+
+    /// How a change at `id` leaves its loop: [`Grade::Holds`] if `id` is in no loop or
+    /// its loop keeps every rule, [`Grade::Gate`] if `id` is a gate of it, else
+    /// [`Grade::Closed`].
+    fn grade_around(&self, id: &'a str, facts: &Facts<'_>) -> Grade {
+        let (_, members) = self.part_of(id);
+        if !members.contains(id) {
+            return Grade::Holds;
+        }
+        let gates = self.gates_of(&members);
+        let mut back: BTreeSet<&str> = BTreeSet::new();
+        for (from, to, _) in &self.edges {
+            if from.iter().any(|f| gates.contains(f)) {
+                back.extend(to.iter().copied().filter(|t| members.contains(t)));
+            }
+        }
+        match back.iter().next() {
+            Some(target) if back.len() == 1 && self.loop_holds(target, facts) => Grade::Holds,
+            Some(_) | None if gates.contains(id) => Grade::Gate,
+            Some(_) | None => Grade::Closed,
+        }
+    }
+}
+
+/// How well a fix for a loop without an exit leaves the loop, worst first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Grade {
+    /// The component still closes a cycle without a gate.
+    Closed,
+    /// The component is a gate, though the loop may break another rule.
+    Gate,
+    /// The loop keeps every rule, or there is none.
+    Holds,
+}
+
+/// Whether `edge` starts at a reference in `moved`: an inner id of a chain, so moving
+/// it would move the start of the next edge too.
+fn starts_where_moved<'r>(edge: &Edge, mut moved: impl Iterator<Item = &'r ComponentRef>) -> bool {
+    moved.any(|at| edge.from().iter().any(|f| at.path() == f.path()))
+}
+
+/// How a loop without an exit ends, at the edge that keeps it closed.
+pub(super) enum Ending<'a> {
+    /// This reference names an id that ends a path instead.
+    Replace(&'a ComponentRef),
+    /// The edge becomes a split back to this reference, the rest leaving the loop.
+    Split(&'a ComponentRef, String),
+}
+
+/// The fix for a loop without an exit that `edge`, from `from`, keeps closed: a
+/// reference of it named `end` instead, or the edge as a split with one way back.
+/// Each is tried on the flow, and the first that leaves the loop best is chosen.
+pub(super) fn ending<'a>(
+    document: &'a Document,
+    part: &LoopPart<'_>,
+    (from, edge): (&'a str, &'a Edge),
+    end: &'a str,
+    facts: &Facts<'_>,
+) -> Option<Ending<'a>> {
+    let inside: Vec<&ComponentRef> = edge
+        .to()
+        .iter()
+        .filter(|to| part.members.contains(to.id()))
+        .collect();
+    let outside: Vec<&str> = edge
+        .to()
+        .iter()
+        .map(ComponentRef::id)
+        .filter(|id| !part.members.contains(id))
+        .collect();
+    // A chain is one entry for several edges: a split cannot replace one of them.
+    let chain = edge
+        .to()
+        .first()
+        .is_some_and(|to| matches!(to.path().segments(), [_, _, Segment::Index(_)]));
+    let replace = |r: &'a ComponentRef| {
+        let to: Vec<&str> = edge
+            .to()
+            .iter()
+            .map(|t| if std::ptr::eq(t, r) { end } else { t.id() })
+            .collect();
+        let inner = document
+            .flow()
+            .iter()
+            .any(|e| starts_where_moved(e, std::iter::once(r)));
+        let sketch = (!inner)
+            .then(|| Sketch::rewritten(document, edge, to, edge.split().is_some()))
+            .flatten();
+        (Ending::Replace(r), sketch)
+    };
+    let split = |r: &'a ComponentRef| {
+        let outs: Vec<&str> = if outside.is_empty() {
+            vec![end]
+        } else {
+            outside.clone()
+        };
+        let to: Vec<&str> = std::iter::once(r.id())
+            .chain(outs.iter().copied())
+            .collect();
+        let text = split_back(edge, r.id(), &outs);
+        (
+            Ending::Split(r, text),
+            Sketch::rewritten(document, edge, to, true),
+        )
+    };
+    let mut candidates: Vec<(Ending<'a>, Option<Sketch<'a>>)> = Vec::new();
+    if edge.split().is_some() {
+        candidates.extend(inside.iter().map(|r| replace(r)));
+    } else {
+        if let ([only], []) = (inside.as_slice(), outside.as_slice()) {
+            candidates.push(replace(only));
+        }
+        if !chain {
+            candidates.extend(inside.iter().map(|r| split(r)));
+        }
+    }
+    let grade = |sketch: &Option<Sketch<'_>>| {
+        sketch
+            .as_ref()
+            .map_or(Grade::Closed, |s| s.grade_around(from, facts))
+    };
+    let best = candidates.iter().map(|(_, s)| grade(s)).max()?;
+    candidates
+        .into_iter()
+        .find(|(_, s)| grade(s) == best)
+        .map(|(ending, _)| ending)
+}
+
+/// The edge as a split: 5 % back to `back`, the rest shared among `outs`.
+fn split_back(edge: &Edge, back: &str, outs: &[&str]) -> String {
+    // Counts of targets, at most 1,024 (ADR-0023 §1): exact in an f64.
+    let out = 95.0 / count(outs.len());
+    let shares: Vec<(&str, f64)> = std::iter::once((back, 5.0))
+        .chain(outs.iter().map(|id| (*id, out)))
+        .collect();
+    edge_text(edge, &format!("split: {}", shares_text(&shares)))
 }
 
 /// Everything `next` reaches from `start`; `start` only if a path comes back to it.
@@ -362,28 +539,6 @@ fn edge_text(edge: &Edge, rest: &str) -> String {
         format!(", when: {}", Json::from(text))
     });
     format!("{{from: {from}, {rest}{when}}}")
-}
-
-/// The edge as a split: a small share back into the loop and the rest out of it, so
-/// that its source is a gate.
-pub(super) fn as_split(edge: &Edge, members: &BTreeSet<&str>) -> String {
-    let inside = edge
-        .to()
-        .iter()
-        .filter(|to| members.contains(to.id()))
-        .count();
-    let outside = edge.to().len() - inside;
-    // Counts of targets, at most 1,024 (ADR-0023 §1): exact in an f64.
-    let (back, out) = (5.0 / count(inside), 95.0 / count(outside));
-    let shares: Vec<(&str, f64)> = edge
-        .to()
-        .iter()
-        .map(|to| {
-            let share = if members.contains(to.id()) { back } else { out };
-            (to.id(), share)
-        })
-        .collect();
-    edge_text(edge, &format!("split: {}", shares_text(&shares)))
 }
 
 /// A count of targets as an `f64`, at least 1.
