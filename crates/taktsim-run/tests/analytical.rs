@@ -11,8 +11,9 @@
 //!
 //! **A2.** 1,000 experiments of ten runs each on the three cases at ρ = 0.5: the 95 %
 //! interval of the throughput covers theory in 930 to 970 of them (ADR-0007,
-//! ADR-0025 §7). WIP, lead time and utilization measured below that window, the
-//! finding of ADR-0027 §6, and are held to a floor.
+//! ADR-0025 §7). WIP, lead time and utilization are held to a floor of 900: on these
+//! short runs their pooled coverage is 94.4 % (utilization), 93.4 % (WIP) and 92.2 %
+//! (lead time), the finding of ADR-0027 §6.
 //!
 //! The models, seeds, counts and windows are fixed in ADR-0027 and never change. A
 //! result outside its window is a finding to report, not a reason to change a seed.
@@ -632,9 +633,10 @@ fn covered(each: &[[bool; 4]], j: usize) -> usize {
 /// with seeds 1,000,000 + 10·i + 1 to 1,000,000 + 10·i + 10. The 95 % interval of
 /// the throughput, the KPI of A2 since M8 (ADR-0025 §7), covers theory in
 /// [930, 970] of them, and in at least 90 % of each case's. WIP, lead time and
-/// utilization are counted too: ADR-0027 measured them below the window (§6, the
-/// finding), so they are held to a floor of 900, which says that coverage must not
-/// collapse; a count above it is no A2 claim.
+/// utilization are counted too and held to a floor of 900, which says that coverage
+/// must not collapse; a count above it is no A2 claim (ADR-0027 §6: pooled over
+/// 6,000 experiments, lead time covers about 92 %, so a block can fall near the
+/// floor; the seeds are fixed, so a count under it means the code changed).
 #[allow(clippy::unwrap_used, clippy::print_stderr)] // A test, and its report.
 #[test]
 fn a2_coverage_on_the_analytical_cases() {
@@ -694,7 +696,8 @@ fn a2_coverage_on_the_analytical_cases() {
 /// each case at ρ = 0.5, 2,000 experiments of ten runs with seeds 5,000,000 +
 /// 10·i + 1 to + 10, for each horizon, with the warm-up found by MSER-5 on the
 /// counted runs (as taktsim does), on ten other runs from 9,000,000 + 10·i + 1, or
-/// fixed at a tenth of the horizon (or 0 s). Not in CI: minutes even in release.
+/// fixed at a tenth of the horizon (or 0 s); and every case at 800 min with
+/// MSER-5, the long runs of ADR-0027 question 1 (d). Not in CI: minutes even in release.
 /// Run with `cargo test --release -p taktsim-run --test analytical -- --ignored`.
 #[allow(clippy::unwrap_used, clippy::print_stderr)] // A measurement, and its report.
 #[test]
@@ -716,6 +719,9 @@ fn measure_what_lowers_steady_state_coverage() {
         }
     }
     grid.push((MM1_RHO50, "50min", "0s"));
+    for case in [MM3_RHO50, TANDEM_RHO50] {
+        grid.push((case, "800min", "mser5"));
+    }
     for (case, horizon, rule) in grid {
         let text = with_horizon(&text_of(case.stem), horizon);
         let tenth = minutes(horizon.trim_end_matches("min").parse::<u64>().unwrap() / 10);

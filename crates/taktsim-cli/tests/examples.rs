@@ -579,7 +579,7 @@ fn every_model_on_the_try_it_page_runs() {
 }
 
 /// Step 8: the M/M/1 queue, twenty runs; the run prints every line the page shows,
-/// and the change the page asks for loads.
+/// and the change the page asks for (slower machine, longer horizon) loads.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn step_8_prints_what_the_page_compares(dir: &Dir, queue: &str, page: &str) {
     assert_eq!(validated(dir, queue), (0, None), "{queue}");
@@ -601,7 +601,12 @@ fn step_8_prints_what_the_page_compares(dir: &Dir, queue: &str, page: &str) {
             outcome.stdout
         );
     }
-    let slower = queue.replace("mean: 8s", "mean: 9s");
-    assert_ne!(slower, queue);
+    let slower = queue
+        .replace("mean: 8s", "mean: 9s")
+        .replace("horizon: 10h", "horizon: 48h");
+    assert!(
+        slower.contains("mean: 9s") && slower.contains("horizon: 48h"),
+        "{slower}"
+    );
     assert_eq!(validated(dir, &slower), (0, None), "{slower}");
 }
