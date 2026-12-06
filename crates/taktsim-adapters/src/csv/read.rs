@@ -515,6 +515,7 @@ impl Default for ReadOptions {
 /// assert_eq!((import.flags[0].row, import.flags[0].issue), (2, QualityIssue::MissingValue));
 /// assert_eq!(import.flags[0].table_index, None);
 /// assert_eq!(import.flags[1].table_index, Some(0));
+/// assert_eq!(import.rows, [3]);
 /// # Ok::<(), taktsim_adapters::csv::ReadError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -525,6 +526,10 @@ pub struct Import {
     /// Missing and implausible values, in row order. These rows are not
     /// errors: the data-quality report (v0.3) weighs them.
     pub flags: Vec<QualityFlag>,
+    /// The 1-based row (line) of the input each row of [`Import::table`] came
+    /// from, by its index in the table: a comparison names the rows it did not
+    /// use by their lines (ADR-0036 §9).
+    pub rows: Vec<u64>,
 }
 
 /// A data-quality flag on one row of the CSV (spec §8): which row, the
@@ -687,6 +692,7 @@ pub fn read_observations<R: BufRead>(input: R, options: &ReadOptions) -> Result<
         naive: options.naive_timestamps,
         builder: TableBuilder::default(),
         flags: Vec::new(),
+        lines: Vec::new(),
         errors: Vec::new(),
     };
     let mut stopped = None;
@@ -720,6 +726,10 @@ pub fn read_observations<R: BufRead>(input: R, options: &ReadOptions) -> Result<
     }
     let (table, order) = rows.builder.finish();
     let mut flags = rows.flags;
+    let lines = order
+        .iter()
+        .map(|&added| rows.lines.get(added).copied().unwrap_or_default())
+        .collect();
     if flags.iter().any(|flag| flag.table_index.is_some()) {
         // Flags hold the order rows were added in; the table is sorted.
         let mut position = vec![0; order.len()];
@@ -730,7 +740,11 @@ pub fn read_observations<R: BufRead>(input: R, options: &ReadOptions) -> Result<
             flag.table_index = flag.table_index.map(|added| position[added]);
         }
     }
-    Ok(Import { table, flags })
+    Ok(Import {
+        table,
+        flags,
+        rows: lines,
+    })
 }
 
 fn too_long(record: &Record, limit: usize) -> FieldError {
@@ -882,6 +896,8 @@ struct Rows {
     builder: TableBuilder,
     /// Flags, with the index each row was added to the builder at.
     flags: Vec<QualityFlag>,
+    /// The line of each row, in the order rows were added.
+    lines: Vec<u64>,
     errors: Vec<FieldError>,
 }
 
@@ -967,6 +983,7 @@ impl Rows {
         let added = self
             .builder
             .push(timestamp, source_offset, entity, signal, measurement);
+        self.lines.push(row);
         if let Some(implausibility) = measurement.implausibility() {
             let issue = QualityIssue::Implausible {
                 measurement,
@@ -1495,6 +1512,8 @@ mod tests {
         // The table is sorted, so row 4 comes first.
         let index: Vec<Option<usize>> = import.flags.iter().map(|f| f.table_index).collect();
         assert_eq!(index, [None, Some(1), Some(0)]);
+        // Each table row keeps its line: row 4 sorts first, the missing row 2 is not in it.
+        assert_eq!(import.rows, [4, 3]);
         for flag in &import.flags[1..] {
             let row = import.table.get(flag.table_index.unwrap()).unwrap();
             assert_eq!((row.entity, row.timestamp), (&flag.entity, flag.timestamp));
