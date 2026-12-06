@@ -150,10 +150,12 @@ what each needs is already accepted:
 | A, the main line | M14 (M14a, then M14b), M15a, M15b | 0033 for M14; M15a's ADR is written while M14 is built |
 | B | M15c; then M16, once M15a's ADR has settled the start date | 0034 for M15c |
 | C | M17 | 0035 |
+| M20's measurement (owner, 2026-12-06) | the engine's performance targets on the CI proxy runner | 0040, being written |
 
 M18 joins B and C (it needs M16 and M17); M19 and M20 come after all
 three, except M20's performance measurement, which runs as a track of its
-own from 2026-12-06 (owner, 2026-12-06; ADR-0040). The rule of 2026-10-25 holds: a track does not edit the roadmap,
+own from 2026-12-06 (owner, 2026-12-06; ADR-0040, being written). The
+rule of 2026-10-25 holds: a track does not edit the roadmap,
 the ADR index or CLAUDE.md, and the lead session integrates. A Try it step
 that needs another track's milestone (M15c's comparison needs M15b) is
 done when that milestone lands.
@@ -170,7 +172,7 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
    M16 are accepted (0036, 0038, 0037); M18's (0039) is in review. M15a's
    code comes next; M15b's and M16's code follow it, side by side, and M18's
    follows M16 and M17. M20's performance measurement runs beside them
-   (ADR-0040). Each ADR is reviewed before its code. The owner's release steps are done
+   (ADR-0040, being written). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -748,7 +750,7 @@ flag it needs is missing from `describe`.
 ### M20 — v0.2 release
 
 Status: the performance measurement started as a track of its own (owner,
-2026-12-06): ADR-0040, with its numbers from the CI proxy runner.
+2026-12-06): ADR-0040, being written, with its numbers from the CI proxy runner.
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
