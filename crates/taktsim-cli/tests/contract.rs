@@ -70,6 +70,7 @@ fn describe_carries_its_format_version_and_schema() {
     assert_eq!(
         names,
         BTreeSet::from([
+            "compare",
             "describe",
             "render",
             "run",

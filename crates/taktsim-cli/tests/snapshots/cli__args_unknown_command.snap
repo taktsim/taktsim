@@ -7,5 +7,5 @@ exit: 1
 --- stderr ---
 error[args.unknown_command] <command>: no command `simulate`
   found: simulate
-  allowed: describe, schema, validate, run, render, trace query, store list, store show, store remove
+  allowed: describe, schema, validate, run, render, compare, trace query, store list, store show, store remove
   example: taktsim describe

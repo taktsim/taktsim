@@ -6,8 +6,8 @@
 use clap::CommandFactory;
 use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
 use taktsim_run::{
-    diagnostic_schema, diagram_schema, removal_schema, result_schema, store_listing_schema,
-    trace_page_schema, validation_schema,
+    comparison_schema, diagnostic_schema, diagram_schema, removal_schema, result_schema,
+    store_listing_schema, trace_page_schema, validation_schema,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand};
@@ -56,8 +56,13 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
         }),
         b"PATH" => Some(ValueType {
             word: "path",
-            allowed: "a directory",
+            allowed: "a path: the run store's directory for `--store`, a file for `--checks`",
             example: ".taktsim",
+        }),
+        b"OBSERVATIONS" => Some(ValueType {
+            word: "path",
+            allowed: "an observation CSV: the columns timestamp, entity, signal, value and unit (`taktsim schema observations`)",
+            example: "measured.csv",
         }),
         b"MODEL" => Some(ValueType {
             word: "path",
@@ -96,7 +101,7 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -260,6 +265,38 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
 ];
 
 /// The exit codes of `trace query`, with the error types of each.
+/// The exit codes of `compare`, with the error types of each (ADR-0036 §11).
+const COMPARE_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &[
+            "args.*",
+            "store.unknown_id",
+            "checks.*",
+            "observations.*",
+            "compare.no_start",
+            "compare.provenance",
+            "compare.unit_mismatch",
+            "compare.unmapped_state",
+        ],
+    ),
+    (2, &["run.stored_run_differs", "internal.compare"]),
+    (5, &[]),
+    (
+        7,
+        &[
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result",
+            "checks.io",
+            "observations.io",
+        ],
+    ),
+    INTERNAL,
+];
+
 const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
     (
@@ -359,6 +396,19 @@ fn facts(command: &Command) -> Facts {
             example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
         },
         Command::Store { command } => store_facts(command),
+        Command::Compare(_) => Facts {
+            writes: "nothing",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[
+                ("<observations>", "taktsim schema observations"),
+                ("--checks", "taktsim schema checks"),
+            ],
+            result_schema: comparison_schema(),
+            exits: COMPARE_EXITS,
+            example: "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
+        },
         Command::Describe => Facts {
             writes: "nothing",
             long_running: false,
@@ -499,6 +549,14 @@ pub(crate) fn every_command() -> Vec<Command> {
             model: std::path::PathBuf::new(),
         },
     ];
+    if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
+        commands.push(Command::Compare(crate::args::CompareArgs {
+            id,
+            observations: std::path::PathBuf::new(),
+            checks: std::path::PathBuf::new(),
+            store: None,
+        }));
+    }
     // The example id parses; if it did not, `every_command_has_its_facts` would say so.
     if let Ok(run_id) = <taktsim_run::RunId as Decode>::EXAMPLE.parse() {
         commands.push(Command::Trace {
@@ -541,6 +599,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::Validate { .. } => "validate",
         Command::Run(_) => "run",
         Command::Render { .. } => "render",
+        Command::Compare(_) => "compare",
         Command::Trace {
             command: TraceCommand::Query(_),
         } => "trace query",

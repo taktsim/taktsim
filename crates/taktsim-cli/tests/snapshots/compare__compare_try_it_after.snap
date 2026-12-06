@@ -1,0 +1,37 @@
+---
+source: crates/taktsim-cli/tests/compare.rs
+expression: dir.masked(&after)
+---
+exit: 0
+--- stdout ---
+passed, but 5 of 7 values could not be shown within their thresholds
+compared <experiment id> (10 replications) with 10746 rows over 5 periods
+  throughput(sink): simulated 0.014760, measured 0.014847 items/s, gap -0.000087 ± 0.001662: agrees, but these data cannot show it is within 5 % (0.000742 items/s): a gap up to 0.002405 items/s would not show
+  state_shares(weld) code 1 (busy): simulated 0.812858, measured 0.817521 share, gap -0.004663 ± 0.089729: agrees, but these data cannot show it is within 0.05 share: a gap up to 0.139729 share would not show
+  state_shares(weld) code 2 (idle): simulated 0.000000, measured 0.000000 share, gap 0.000000: agrees (shown within 0.05 share)
+  state_shares(weld) code 3 (starved): simulated 0.107976, measured 0.086646 share, gap 0.021329 ± 0.043548: agrees, but these data cannot show it is within 0.05 share: a gap up to 0.093548 share would not show
+  state_shares(weld) code 4 (blocked): simulated 0.000000, measured 0.000000 share, gap 0.000000: agrees (shown within 0.05 share)
+  state_shares(weld) code 5 (down): simulated 0.079167, measured 0.095833 share, gap -0.016667 ± 0.080186: agrees, but these data cannot show it is within 0.05 share: a gap up to 0.130186 share would not show
+  lead_time(sink) mean: simulated 218.635156, measured 248.427679 s, gap -29.792523 ± 68.484450: agrees, but these data cannot show it is within 20 % (49.685536 s): a gap up to 118.169986 s would not show
+rows: 10746 used, 0 unused of 10746
+--- stderr ---
+warning[compare.not_shown_within] checks[0]: throughput(sink) agrees, but these data cannot show it is within its threshold of 5 % (0.000742 items/s): a gap up to 0.002405 items/s would not show; run more seeds or compare more periods
+  found: differs_beyond 0.002405 items/s
+  allowed: a gap shown within 5 % (0.000742 items/s)
+  example: more seeds (--seed 1..30) or more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 1 (busy) agrees, but these data cannot show it is within its threshold of 0.05 share: a gap up to 0.139729 share would not show; run more seeds or compare more periods
+  found: differs_beyond 0.139729 share
+  allowed: a gap shown within 0.05 share
+  example: more seeds (--seed 1..30) or more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 3 (starved) agrees, but these data cannot show it is within its threshold of 0.05 share: a gap up to 0.093548 share would not show; run more seeds or compare more periods
+  found: differs_beyond 0.093548 share
+  allowed: a gap shown within 0.05 share
+  example: more seeds (--seed 1..30) or more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 5 (down) agrees, but these data cannot show it is within its threshold of 0.05 share: a gap up to 0.130186 share would not show; run more seeds or compare more periods
+  found: differs_beyond 0.130186 share
+  allowed: a gap shown within 0.05 share
+  example: more seeds (--seed 1..30) or more periods
+warning[compare.not_shown_within] checks[2]: lead_time(sink) mean agrees, but these data cannot show it is within its threshold of 20 % (49.685536 s): a gap up to 118.169986 s would not show; run more seeds or compare more periods
+  found: differs_beyond 118.169986 s
+  allowed: a gap shown within 20 % (49.685536 s)
+  example: more seeds (--seed 1..30) or more periods

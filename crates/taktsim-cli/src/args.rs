@@ -37,7 +37,7 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Print every command with its inputs, outputs and errors, as one JSON document.
     Describe,
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -58,6 +58,8 @@ pub(crate) enum Command {
         model: PathBuf,
     },
     /// Read a stored run's trace.
+    /// Compare a stored run or experiment with measured data, check by check.
+    Compare(CompareArgs),
     #[command(subcommand_required = true)]
     Trace {
         /// What to do with it.
@@ -151,6 +153,25 @@ pub(crate) struct TraceQueryArgs {
 }
 
 /// The arguments of `run`.
+/// The arguments of `compare`.
+#[derive(Debug, Args)]
+pub(crate) struct CompareArgs {
+    /// The run or experiment in the store: a result's `runs[].run_id` or its
+    /// `experiment_id`.
+    #[arg(value_name = "ID")]
+    pub(crate) id: StoredId,
+    /// The measured data: an observation CSV (`taktsim schema observations`).
+    #[arg(value_name = "OBSERVATIONS")]
+    pub(crate) observations: PathBuf,
+    /// The checks file: which data are which metric, the periods and the thresholds
+    /// (`taktsim schema checks`).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) checks: PathBuf,
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
+}
+
 #[derive(Debug, Args)]
 pub(crate) struct RunArgs {
     /// The model file, `.yaml`, `.yml` or `.json`.

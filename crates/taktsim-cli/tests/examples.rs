@@ -3,6 +3,7 @@
 
 mod support;
 
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use support::{Dir, parse, repo};
@@ -47,7 +48,7 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 9);
+    assert_eq!(commands.len(), 10);
     // A run id and an experiment id are known only after the run: the examples'
     // stand for these.
     let ran = dir
@@ -59,12 +60,46 @@ fn every_example_in_describe_runs() {
         .json();
     let experiment = experiment["experiment_id"].as_str().unwrap().to_owned();
     let placeholder = format!("taktsim-core-{}", "0".repeat(64));
+    // `compare`'s example: an experiment of a model with a start, three measured shifts
+    // and a checks file whose threshold they meet.
+    dir.write(
+        "compare.yaml",
+        "format: \"1.0\"\nmodel: {name: compare}\n\
+         experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+         components: [{id: source, type: Source}, \
+         {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 1min, sigma: 0.2}}, {id: sink, type: Sink}]\n\
+         flow: [[source, cut, sink]]\n",
+    );
+    let compared = dir
+        .taktsim(&["run", "compare.yaml", "--seed", "1..10", "--format", "json"])
+        .json();
+    let compared = compared["experiment_id"].as_str().unwrap().to_owned();
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    for (day, count) in [(2, 470), (3, 480), (4, 490)] {
+        writeln!(
+            csv,
+            "2026-03-{day:02}T14:00:00+01:00,Line,good,{count},parts"
+        )
+        .unwrap();
+    }
+    dir.write("measured.csv", &csv);
+    dir.write(
+        "line.checks.yaml",
+        "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\n\
+         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 50%}}]\n",
+    );
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
     for command in commands {
         let example = command["example"].as_str().unwrap();
+        // `store remove` may come before `compare`: each has its own experiment.
+        let stands_for = if example.starts_with("taktsim compare") {
+            &compared
+        } else {
+            &experiment
+        };
         let example = example
             .replace(&placeholder, &id)
-            .replace(&experiment_placeholder, &experiment);
+            .replace(&experiment_placeholder, stands_for);
         let words = words(&example);
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let outcome = dir.taktsim(&words);
@@ -633,7 +668,7 @@ fn every_model_on_the_try_it_page_runs() {
     // A new block must be one of these three kinds, or this test must learn it.
     assert_eq!(
         (models.len(), experiments.len(), sources.len(), blocks.len()),
-        (5, 1, 1, 7),
+        (5, 2, 1, 8),
         "{blocks:?}"
     );
     let dir = Dir::new();
@@ -776,6 +811,30 @@ fn sh_commands(step: &str) -> Vec<String> {
         .flat_map(str::lines)
         .map(str::to_owned)
         .collect()
+}
+
+/// Step 14: step 2's line with the start it adds is the one its recorded week was made
+/// for, `benchmarks/compare/try-it/line.yaml`.
+#[test]
+fn step_14s_line_is_the_recorded_one() {
+    let page = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
+    let blocks: Vec<String> = yaml_blocks(&page).into_iter().map(|(_, b)| b).collect();
+    let line = blocks.iter().find(|b| b.starts_with("format:")).unwrap();
+    let start = blocks
+        .iter()
+        .filter(|b| b.starts_with("experiment:"))
+        .nth(1)
+        .unwrap();
+    let one_line = line.lines().find(|l| l.starts_with("experiment:")).unwrap();
+    let started = line.replace(&format!("{one_line}\n"), start);
+    let recorded = std::fs::read_to_string(repo(&["benchmarks", "compare", "try-it", "line.yaml"]))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let recorded = recorded.split_once('\n').unwrap().1;
+    assert_eq!(
+        started, recorded,
+        "step 14's line and benchmarks/compare/try-it/line.yaml"
+    );
 }
 
 /// Steps 11 and 13, run as a reader who followed the page in order gets to them:
