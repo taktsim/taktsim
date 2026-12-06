@@ -227,10 +227,12 @@ window: a cycle's quality counts in the window its cycle ended in, though its ve
 come later (in the next shift, or after the window). Undefined when no cycle in the window
 is judged.
 
-**A cycle nothing can judge is good at once.** From a station from which no component
-that decides outcomes can be reached along the flow (a Machine after the last Inspection,
-and every Machine of a model without one), no unit can be found bad, so its cycles are
-good when they end: quality is exact, with no censoring entry. The run layer computes this
+**A cycle nothing can judge is good at once.** At a station from which no component that
+decides outcomes can be reached along the flow (a Machine after the last Inspection, and
+every Machine of a model without one), no unit can be found bad, so its cycles are good
+when they end: quality is exact, with no censoring entry. Every edge counts for this,
+whatever its routing condition: a safe over-approximation, since a station it keeps is
+only censored, never judged wrongly. The run layer computes this
 per station from the flow graph at build, and gives it to the fold as
 `PlaceSpec::judged_later: bool`; the fold learns no flow word. This keeps a v0.1 line's
 OEE from carrying a note about units that nothing could ever judge.
@@ -274,8 +276,11 @@ the `oee` row is the mean of the runs' OEE, an interval for the expected OEE of 
 is not the product of the three means, and the experiment document does not claim it is;
 the identity holds per run and per shift, where the test checks it. A run in which a row
 is undefined gives it `null` in `per_replication`; the mean is over the runs that define
-it, and the row carries ADR-0025 §5's `{kind: partly_undefined, undefined, of, detail}`,
-since that mean is conditional on the runs that made something, as lead time's is.
+it, and the row carries ADR-0025 §5's `{kind: partly_undefined, undefined, of, detail}`.
+For `performance` and `quality` that mean is conditional on the runs that made (or
+judged) something, as lead time's is on the runs that delivered. `oee` is 0, not undefined,
+in a run that made nothing, so its mean leaves out only runs whose ended cycles were all
+censored.
 
 ### 6. Accuracy
 
@@ -486,7 +491,7 @@ B9 for M18: each KPI against hand-computed traces.
 | `nothing_made_is_oee_zero` | unit, windows with planned time: never `busy`; `busy` with a cycle under way at the window's end and none ended | `oee` 0 in each, quality undefined; and a window whose ended cycles are all censored has `oee` undefined |
 | `a_machine_after_the_last_inspection_is_exact` | unit, `weld → qc → pack`, units inside `pack` at the end | `pack`'s quality exact, no `censored` entry; `weld`'s censored entry counts units |
 | `a_default_ideal_time_is_marked` | unit | `ideal_time_not_stated` on `performance` and `oee` without the key, absent with it |
-| `partly_undefined_oee` | experiment, a seed whose run makes nothing | `null` in `per_replication`, the mean over the others, `partly_undefined` |
+| `partly_undefined_oee` | experiment, a seed whose run makes nothing and one whose ended cycles are all censored | the first: `null` for `quality` (and `performance` if never `busy`), `oee` 0; the second: `null` for `quality` and `oee`; each mean over the runs that define it, with `partly_undefined` |
 | `a_reported_oee_is_compared_per_shift` | integration | measured mean over whole shifts, simulated mean per replication; a `whole: false` shift not compared |
 | `reported_rows_are_placed_by_their_span` | integration, `every` equal to the horizon, `stamped: start` and `stamped: end` | each day's figure compared with its own day; the last period defined; no row `no_rows` or misplaced |
 | `a_span_that_is_no_window_is_unused`, `two_reports_for_one_span_are_refused` | integration | `span_mismatch`; `compare.repeated_report` with both rows |
@@ -519,9 +524,10 @@ commit that regenerates them says so.
   message format's name does, but under the same id a result now has the new metrics,
   and a trace with setups has tag-28 records. A store written by a build before this
   change serves the old documents: reusing returns results without `oee`, one experiment
-  could mix old and fresh runs, and `--no-reuse` reports `run.store_differs`, which says
-  the engine changed (ADR-0024 §6, ADR-0033 §4). Nothing has been released, so no store
-  needs migrating: run with `--no-reuse`, or delete a development store, as ADR-0030 did.
+  could mix old and fresh runs, and `--no-reuse` only detects a stale run: it exits 2,
+  `run.store_differs`, which says the engine changed (ADR-0024 §6, ADR-0033 §4). Nothing
+  has been released, so no store needs migrating: delete a development store, or use a
+  fresh `--store`, as ADR-0030 said.
 
 ## One-way doors
 
@@ -537,7 +543,7 @@ None ships before the v0.2 release; the cost below is after it.
 | `oee` rows `availability`, `performance`, `quality`, `oee`, label `factor`; the product of the rounded factors; `oee` 0 when nothing was made | every reader of results, every checks file with `factor` | a result format change | `oee_is_the_product_of_its_factors` |
 | `setup_share` over planned time; `setups` rows per change made, from the runs, labels `{resource, from, to}` with variant names | every reader | every such result | `setups_count_by_change_of_variant`, `setup_rows_come_from_every_run` |
 | `oee` 0 when nothing was made; a cycle nothing can judge good at once; `ideal_time_not_stated` | every OEE | every such result | `nothing_made_is_oee_zero`, `a_machine_after_the_last_inspection_is_exact`, `a_default_ideal_time_is_marked` |
-| Semver: `Kpi`, `MessageFact`, `Fact` gain variants; `PlaceSpec`, `ComponentType` gain members | every user of the published 0.1.0 crates | a major version, taken once with v0.2's others | the crates' semver check before release (ADR-0031) |
+| Semver: `Kpi`, `MessageFact`, `Fact` gain variants; `PlaceSpec`, `ComponentType` gain members | every user of the published 0.1.0 crates | a major version, taken once with v0.2's others | no automatic check yet; the release checklist (ADR-0031) |
 | Tag 28 `Changeover`, its fields and name | every trace with setups | a new message format | `tag_28_round_trips`, golden trace |
 | `reported` kind, exact span, a row placed by its span, `compare.repeated_report`, `span_mismatch`, `no_reported_value`; `factor`; the `assumes` lines | every checks file and comparison with them | a checks or comparison format change | §10's tests |
 | `oee` and `setup_share` target rows | precision rules, the what-if's default k | which rows a rule runs on | `precision_on_oee` in the experiment tests |
@@ -584,8 +590,8 @@ None ships before the v0.2 release; the cost below is after it.
 The thorough review (CHANGES NEEDED) found, and this revision answers:
 
 1. Results and traces change under unchanged run ids, so a development store could serve
-   or mix old documents. Consequences now has "Stores of earlier builds" (`--no-reuse`, or
-   delete the store) and names the one-time change to golden traces and pinned stream
+   or mix old documents. Consequences now has "Stores of earlier builds" (delete the store
+   or use a fresh `--store`; `--no-reuse` only detects it) and names the one-time change to golden traces and pinned stream
    hashes of models with setups.
 2. §5's zero rule disagreed with itself. Now any window with planned time and no cycle
    ended (Σ PRI = 0) has `oee` 0, whatever quality is. A window whose cycles ended but are
