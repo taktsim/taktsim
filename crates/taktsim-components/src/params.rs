@@ -138,7 +138,7 @@ duration_parameter!(
     "{dist: exponential, mean: 6h}",
     "The up time from the end of a repair (or time zero) to the next failure, in calendar time: \
      it counts all the time the machine is up, whatever it does, so a failure can strike while \
-     it works, waits, is blocked or changes over, and it never counts time down. A bare \
+     it works, waits, is blocked or changes over, and it never counts the time it is down. A bare \
      duration is a constant: the machine fails on a fixed schedule, so name a distribution \
      unless regular failures are meant. Comes with `mttr`."
 );
@@ -146,8 +146,8 @@ duration_parameter!(
     /// A Machine's `mttr`.
     Mttr,
     "{dist: exponential, mean: 12min}",
-    "The time a repair takes, drawn at each failure. While down the machine starts nothing and \
-     passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time \
+    "The time a repair takes, drawn at each failure. While down the machine starts nothing, \
+     takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time \
      it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with \
      `mtbf`."
 );
