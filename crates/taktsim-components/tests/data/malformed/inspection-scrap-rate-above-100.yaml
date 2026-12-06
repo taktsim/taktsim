@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: weld, type: Machine, cycle_time: 1min}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 101%}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+# expect: components[2].scrap_rate @ 7:66 NotAllowed

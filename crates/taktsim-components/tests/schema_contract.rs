@@ -59,7 +59,7 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     );
     let schema = schema();
     let entries = schema["$defs"]["Component"]["oneOf"].as_array().unwrap();
-    assert_eq!(entries.len(), 4);
+    assert_eq!(entries.len(), 5);
     for entry in entries {
         assert_eq!(entry["additionalProperties"], false);
     }
@@ -177,6 +177,30 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
         "the quantity's value",
     ),
     ("source-sequence-pass-too-long.yaml", "a sum of counts"),
+    // An Inspection (ADR-0035 §9): its loop and its `rework_to` are the flow's; the
+    // rest, the value of a share or a sum of them, and a rate of 100 % that needs
+    // `max_reworks` beside it.
+    ("inspection-loop-edge-stays.yaml", "the flow"),
+    ("inspection-loop-entered-beside-the-target.yaml", "the flow"),
+    ("inspection-loop-two-return-targets.yaml", "the flow"),
+    ("inspection-rework-to-buffer.yaml", "the flow"),
+    ("inspection-rework-to-downstream.yaml", "the flow"),
+    ("inspection-rework-to-itself.yaml", "the flow"),
+    ("inspection-rework-to-sink.yaml", "the flow"),
+    ("inspection-rework-to-source.yaml", "the flow"),
+    ("inspection-rework-to-unknown.yaml", "the flow"),
+    ("inspection-rates-above-100.yaml", "a sum of shares"),
+    ("inspection-retest-above-100.yaml", "a sum of shares"),
+    (
+        "inspection-scrap-rate-above-100.yaml",
+        "the quantity's value",
+    ),
+    ("inspection-time-zero.yaml", "the quantity's value"),
+    ("inspection-rework-endless.yaml", "two values compared"),
+    (
+        "inspection-retest-rework-endless.yaml",
+        "two values compared",
+    ),
     // A schema could state these, and the generator does not yet: one key or the
     // other (as `priority_mix` with `priority` in the routed corpus).
     ("source-sequence-with-batch.yaml", "not stated yet"),
@@ -213,9 +237,10 @@ fn the_schema_rejects_every_malformed_model_it_can() {
         assert!(dir.join(name).is_file(), "{name}");
     }
     // The corpus files whose rule a schema can state, all rejected; among them
-    // rules between keys (`mtbf` with `mttr`, `batch` with `interarrival`) and
-    // the length of a variant name.
-    assert_eq!((files, rejected), (61, 26));
+    // rules between keys (`mtbf` with `mttr`, `batch` with `interarrival`, an
+    // Inspection's `retest` and `max_reworks` with `rework_rate`) and the length of a
+    // variant name.
+    assert_eq!((files, rejected), (91, 41));
 }
 
 #[test]
@@ -385,6 +410,15 @@ const ROUTED_BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("when-observable.yaml", "the expression's type"),
     ("when-unknown-path.yaml", "the expression's type"),
     ("when-unknown-variant.yaml", "the expression's type"),
+    // `quality` and `reworks` need an Inspection: the whole document (ADR-0035 §9).
+    (
+        "when-quality-without-inspection.yaml",
+        "the expression's type",
+    ),
+    (
+        "when-reworks-without-inspection.yaml",
+        "the expression's type",
+    ),
     // Two entries of a list compared.
     ("priority-mix-twice.yaml", "two entries compared"),
     // The value of a quantity written in a string, or a sum of shares.
@@ -433,7 +467,7 @@ fn the_schema_rejects_every_malformed_routed_model_it_can() {
     }
     // The corpus files whose rule a schema can state, all rejected; among them
     // rules between keys (`to` or `split`, `due_in` with `interarrival`).
-    assert_eq!((files, rejected), (41, 10));
+    assert_eq!((files, rejected), (43, 10));
 }
 
 #[test]

@@ -125,8 +125,9 @@ common, long ones rare, CV exactly 1. [Page 4](04-variability.md),
 ### Gate
 
 A component of a loop whose edges all leave the loop or are a split with a target
-outside it. Every cycle passes one, and that is what lets a part out.
-[Page 12](12-scrap-rework.md).
+outside it. Every cycle passes one, and that is what lets a part out. An
+`Inspection` whose flow edges leave the loop is one, with `rework_to` as its way
+back. [Page 12](12-scrap-rework.md).
 
 ### Half-width
 
@@ -148,7 +149,8 @@ about the line. A first station is idle; in a single line, a later one is
 
 ### Inspection
 
-A step that checks parts and sorts them into good, rework and scrap.
+A step that checks parts and sorts them into good, rework and scrap. In a model, the
+component type `Inspection`, with its `scrap_rate`, `rework_rate` and `rework_to`.
 [Page 12](12-scrap-rework.md).
 
 ### Kanban
@@ -246,12 +248,15 @@ loop cannot lock up. [Page 12](12-scrap-rework.md).
 ### Rework
 
 A faulty part that goes back to an earlier station to be fixed, using its
-capacity a second time. [Page 12](12-scrap-rework.md).
+capacity a second time. In a model, an `Inspection` sends it to the station its
+`rework_to` names, and the part counts it in its `reworks`.
+[Page 12](12-scrap-rework.md).
 
 ### Scrap
 
-A faulty part that cannot be saved and leaves the line.
-[Page 12](12-scrap-rework.md).
+A faulty part that cannot be saved and leaves the line. In a model, an
+`Inspection` scraps a share of what it inspects, its `scrap_rate`, counted in
+`scrapped`. [Page 12](12-scrap-rework.md).
 
 ### Sample
 

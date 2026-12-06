@@ -1156,7 +1156,7 @@ exit: 0
       "stop_reason": "horizon",
       "trace": {
         "bytes": 760739,
-        "message_format": "taktsim-components/2",
+        "message_format": "taktsim-components/3",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "5bbf595b64b8174b3dc6faa859635dfa14baaa0ebb9ca053bd1f1b765c88d79d",

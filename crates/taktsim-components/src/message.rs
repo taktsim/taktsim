@@ -1,11 +1,14 @@
 //! The messages of a flow model: what components say to each other, and what
 //! they write in the trace (ADR-0022 §4, §8, §9; ADR-0023 §9, §10).
 
+use std::fmt;
+
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
 use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
 use taktsim_units::SimTime;
 
+use crate::quality::{Outcome, OutcomeBounds, Quality, QualityState};
 use crate::state::{MachineState, SourceState};
 
 /// An index into a model's sorted variant names, `default` included if some
@@ -56,8 +59,11 @@ impl VariantId {
 ///
 /// let attrs = ItemAttrs::new(VariantId::new(1), 5);
 /// assert_eq!((attrs.variant.get(), attrs.priority, attrs.due), (1, 5, None));
+/// assert_eq!(attrs.quality, taktsim_components::Quality::UNCHECKED);
+/// // A part never inspected reads as it did before the quality state existed.
+/// assert_eq!(format!("{attrs:?}"), "ItemAttrs { variant: VariantId(1), priority: 5, due: None }");
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ItemAttrs {
     /// The variant.
@@ -68,6 +74,24 @@ pub struct ItemAttrs {
     /// The due date: when a Source with `due_in` says so, and the date is not
     /// past the end of the clock.
     pub due: Option<SimTime>,
+    /// The quality state and the reworks of its life: only an Inspection changes it
+    /// (ADR-0035 §2).
+    pub quality: Quality,
+}
+
+impl fmt::Debug for ItemAttrs {
+    /// As derived, without the quality of a part never inspected, so a record of a
+    /// model without an Inspection reads as it did (ADR-0035 §6).
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut out = f.debug_struct("ItemAttrs");
+        out.field("variant", &self.variant)
+            .field("priority", &self.priority)
+            .field("due", &self.due);
+        if self.quality != Quality::UNCHECKED {
+            out.field("quality", &self.quality);
+        }
+        out.finish()
+    }
 }
 
 impl ItemAttrs {
@@ -84,6 +108,7 @@ impl ItemAttrs {
             variant,
             priority,
             due: None,
+            quality: Quality::UNCHECKED,
         }
     }
 }
@@ -355,6 +380,96 @@ pub struct DispatchDecision {
     pub candidates: Vec<DispatchCandidate>,
 }
 
+/// An inspection's outcome, written when it is decided, before the part leaves or is
+/// scrapped (ADR-0035 §6). It explains itself: with `draw` the outcome is the bounds'
+/// outcome of it, without one their certain outcome, then scrap if `limited`.
+///
+/// ```
+/// use taktsim_components::{InspectionDecision, Outcome, OutcomeBounds};
+/// use taktsim_core::ItemId;
+///
+/// let record = InspectionDecision {
+///     item: ItemId::from_raw(3),
+///     outcome: Outcome::Rework,
+///     retest: false,
+///     limited: false,
+///     reworks: 0,
+///     bounds: OutcomeBounds::new(0.02, 0.07).ok_or("bounds")?,
+///     draw: Some(0.05),
+/// };
+/// assert_eq!(record.recomputed(), Some(Outcome::Rework));
+/// # Ok::<(), &str>(())
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub struct InspectionDecision {
+    /// The part.
+    pub item: ItemId,
+    /// What was decided.
+    pub outcome: Outcome,
+    /// `retest`'s rates applied: the part came back from rework.
+    pub retest: bool,
+    /// `max_reworks` turned a rework into scrap.
+    pub limited: bool,
+    /// The part's reworks before this inspection.
+    pub reworks: u32,
+    /// The bounds of the rates that applied.
+    pub bounds: OutcomeBounds,
+    /// The draw from the `outcome` stream; `None` if the bounds left no doubt.
+    pub draw: Option<f64>,
+}
+
+impl PartialEq for InspectionDecision {
+    /// Field by field, the draw by its bits, as the trace holds it.
+    fn eq(&self, other: &Self) -> bool {
+        self.item == other.item
+            && self.outcome == other.outcome
+            && self.retest == other.retest
+            && self.limited == other.limited
+            && self.reworks == other.reworks
+            && self.bounds == other.bounds
+            && self.draw.map(f64::to_bits) == other.draw.map(f64::to_bits)
+    }
+}
+
+impl Eq for InspectionDecision {}
+
+impl InspectionDecision {
+    /// The outcome its own fields give, if they agree with each other: from the draw
+    /// if one was made and the bounds leave doubt, otherwise the certain one; then
+    /// scrap if `limited`, which needs a rework to turn.
+    ///
+    /// ```
+    /// use taktsim_components::{InspectionDecision, Outcome, OutcomeBounds};
+    /// use taktsim_core::ItemId;
+    ///
+    /// // `max_reworks` turns a certain rework into scrap.
+    /// let record = InspectionDecision {
+    ///     item: ItemId::from_raw(0),
+    ///     outcome: Outcome::Scrap,
+    ///     retest: false,
+    ///     limited: true,
+    ///     reworks: 2,
+    ///     bounds: OutcomeBounds::new(0.0, 1.0).ok_or("bounds")?,
+    ///     draw: None,
+    /// };
+    /// assert_eq!(record.recomputed(), Some(Outcome::Scrap));
+    /// # Ok::<(), &str>(())
+    /// ```
+    #[must_use]
+    pub fn recomputed(&self) -> Option<Outcome> {
+        let drawn = match (self.draw, self.bounds.certain()) {
+            (Some(u), None) if u > 0.0 && u < 1.0 => self.bounds.of(u),
+            (None, Some(certain)) => certain,
+            (Some(_), Some(_) | None) | (None, None) => return None,
+        };
+        match (self.limited, drawn) {
+            (false, outcome) => Some(outcome),
+            (true, Outcome::Rework) => Some(Outcome::Scrap),
+            (true, Outcome::Pass | Outcome::Scrap) => None,
+        }
+    }
+}
+
 /// The messages of a flow model. Timers and protocol messages are delivered;
 /// the notes only go to the trace. The enum is closed: a new one changes this
 /// crate and its [`FORMAT`](TraceMessage::FORMAT) (ADR-0022 §11).
@@ -437,6 +552,8 @@ pub enum FlowMessage {
     /// the instant, so the rule, not the order of delivery, decides between units
     /// offered together (ADR-0023 §6).
     Pick,
+    /// Decision: an inspection's outcome (ADR-0035 §6).
+    InspectionDecision(Box<InspectionDecision>),
 }
 
 impl Message for FlowMessage {
@@ -459,6 +576,7 @@ impl Message for FlowMessage {
             | Self::VariantName { .. }
             | Self::RouteDecision(_)
             | Self::DispatchDecision(_)
+            | Self::InspectionDecision(_)
             | Self::EdgeCondition { .. } => 8,
         }
     }
@@ -484,6 +602,9 @@ const ROUTE_DECISION: u8 = 16;
 const DISPATCH_DECISION: u8 = 17;
 const EDGE_CONDITION: u8 = 18;
 const PICK: u8 = 19;
+const ARRIVE_QUALITY: u8 = 20;
+const RETURN_QUALITY: u8 = 21;
+const INSPECTION_DECISION: u8 = 22;
 
 /// The code of a dispatching rule in the trace (ADR-0023 §9). Codes 128 to 255 stay
 /// reserved for package rules.
@@ -536,7 +657,145 @@ fn decode_attrs(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
         variant,
         priority,
         due,
+        quality: Quality::UNCHECKED,
     })
+}
+
+/// The tag of an `Arrive` or a `Return`: the plain one for a part never inspected, so
+/// its bytes stay, the one with the quality otherwise (ADR-0035 §6).
+fn encode_carried(plain: u8, with_quality: u8, attrs: &ItemAttrs, out: &mut Encoder<'_>) {
+    if attrs.quality == Quality::UNCHECKED {
+        out.u8(plain);
+        encode_attrs(attrs, out);
+    } else {
+        out.u8(with_quality);
+        encode_attrs(attrs, out);
+        out.u8(attrs.quality.state().code());
+        out.u32(attrs.quality.reworks());
+    }
+}
+
+/// The attributes of tag 20 or 21: the plain tag's, then a quality that is not the
+/// initial one and that a part can have.
+fn decode_with_quality(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
+    let mut attrs = decode_attrs(input)?;
+    let code = input.u8()?;
+    let Some(state) = QualityState::from_code(code) else {
+        return Err(input.invalid("quality state", code.into(), "0 to 2"));
+    };
+    let reworks = input.u32()?;
+    if state == QualityState::Unchecked && reworks == 0 {
+        return Err(input.invalid(
+            "quality of a part never inspected, under the tag with a quality",
+            0,
+            "a part inspected at least once; tags 5 and 15 carry the initial quality",
+        ));
+    }
+    let Some(quality) = Quality::new(state, reworks) else {
+        return Err(input.invalid(
+            "reworks of this quality state",
+            reworks.into(),
+            "0 if unchecked, at least 1 if rework, at most 2^30 - 1",
+        ));
+    };
+    attrs.quality = quality;
+    Ok(attrs)
+}
+
+fn encode_inspection(record: &InspectionDecision, out: &mut Encoder<'_>) {
+    out.item(record.item);
+    out.u8(record.outcome.code());
+    out.u8(u8::from(record.retest));
+    out.u8(u8::from(record.limited));
+    out.u8(u8::from(record.draw.is_some()));
+    out.u32(record.reworks);
+    out.f64(record.bounds.scrap());
+    out.f64(record.bounds.rework());
+    out.f64(record.draw.unwrap_or(0.0));
+}
+
+/// A flag of tag 22: 0 or 1.
+fn flag(input: &mut Decoder<'_>, what: &'static str) -> Result<bool, DecodeError> {
+    match input.u8()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        other => Err(input.invalid(what, other.into(), "0 or 1")),
+    }
+}
+
+/// Tag 22, refusing every combination of fields that disagree, so each meaning has
+/// one encoding (ADR-0035 §6).
+fn decode_inspection(input: &mut Decoder<'_>) -> Result<InspectionDecision, DecodeError> {
+    let item = input.item()?;
+    let code = input.u8()?;
+    let Some(outcome) = Outcome::from_code(code) else {
+        return Err(input.invalid("inspection outcome", code.into(), "0 to 2"));
+    };
+    let retest = flag(input, "retest flag")?;
+    let limited = flag(input, "limited flag")?;
+    let drawn = flag(input, "drawn flag")?;
+    let reworks = input.u32()?;
+    if retest && reworks == 0 {
+        return Err(input.invalid(
+            "reworks of a retest",
+            0,
+            "at least 1: a retest is of a part back from rework",
+        ));
+    }
+    if reworks > Quality::MAX_REWORKS {
+        return Err(input.invalid("reworks", reworks.into(), "at most 2^30 - 1"));
+    }
+    let (c1, c2) = (input.f64()?, input.f64()?);
+    let Some(bounds) = OutcomeBounds::new(c1, c2) else {
+        return Err(input.invalid("outcome bounds", c2.to_bits(), "0 <= c1 <= c2 <= 1"));
+    };
+    let raw = input.f64()?;
+    let draw = match (drawn, bounds.certain()) {
+        (false, Some(_)) if raw.to_bits() == 0 => None,
+        (false, Some(_)) => {
+            return Err(input.invalid("draw of an outcome not drawn", raw.to_bits(), 0));
+        }
+        (false, None) => {
+            return Err(input.invalid(
+                "drawn flag of uncertain bounds",
+                0,
+                "1: bounds that leave doubt are drawn against",
+            ));
+        }
+        (true, Some(_)) => {
+            return Err(input.invalid(
+                "drawn flag of certain bounds",
+                1,
+                "0: bounds that leave no doubt draw nothing",
+            ));
+        }
+        (true, None) if raw > 0.0 && raw < 1.0 => Some(raw),
+        (true, None) => {
+            return Err(input.invalid("draw", raw.to_bits(), "a number in (0, 1)"));
+        }
+    };
+    let record = InspectionDecision {
+        item,
+        outcome,
+        retest,
+        limited,
+        reworks,
+        bounds,
+        draw,
+    };
+    match record.recomputed() {
+        Some(recomputed) if recomputed == outcome => Ok(record),
+        Some(recomputed) => Err(input.invalid(
+            "inspection outcome its fields do not give",
+            outcome.code().into(),
+            recomputed.code(),
+        )),
+        None => Err(input.invalid(
+            "limited flag of an outcome that was no rework",
+            1,
+            "0: `max_reworks` turns only a rework into scrap",
+        )),
+    }
 }
 
 fn encode_status(status: &TargetStatus, out: &mut Encoder<'_>) {
@@ -725,7 +984,7 @@ fn decode_dispatch(input: &mut Decoder<'_>) -> Result<DispatchDecision, DecodeEr
 
 impl TraceMessage for FlowMessage {
     /// The encoding of ADR-0022 §9 and ADR-0023 §10: a tag `u8`, then its fields.
-    const FORMAT: &'static str = "taktsim-components/2";
+    const FORMAT: &'static str = "taktsim-components/3";
 
     fn encode(&self, out: &mut Encoder<'_>) {
         match self {
@@ -737,10 +996,7 @@ impl TraceMessage for FlowMessage {
             }
             Self::SetupDone => out.u8(SETUP_DONE),
             Self::NextArrival => out.u8(NEXT_ARRIVAL),
-            Self::Arrive(attrs) => {
-                out.u8(ARRIVE);
-                encode_attrs(attrs, out);
-            }
+            Self::Arrive(attrs) => encode_carried(ARRIVE, ARRIVE_QUALITY, attrs, out),
             Self::Accept => out.u8(ACCEPT),
             Self::Decline => out.u8(DECLINE),
             Self::Offer => out.u8(OFFER),
@@ -770,10 +1026,7 @@ impl TraceMessage for FlowMessage {
                 out.u8(OFFER_OF);
                 encode_offered(unit, out);
             }
-            Self::Return(attrs) => {
-                out.u8(RETURN);
-                encode_attrs(attrs, out);
-            }
+            Self::Return(attrs) => encode_carried(RETURN, RETURN_QUALITY, attrs, out),
             Self::RouteDecision(record) => {
                 out.u8(ROUTE_DECISION);
                 encode_route(record, out);
@@ -788,6 +1041,10 @@ impl TraceMessage for FlowMessage {
                 out.str(text);
             }
             Self::Pick => out.u8(PICK),
+            Self::InspectionDecision(record) => {
+                out.u8(INSPECTION_DECISION);
+                encode_inspection(record, out);
+            }
         }
     }
 
@@ -855,7 +1112,10 @@ impl TraceMessage for FlowMessage {
                 text: input.str()?.to_owned(),
             },
             PICK => Self::Pick,
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 19")),
+            ARRIVE_QUALITY => Self::Arrive(decode_with_quality(input)?),
+            RETURN_QUALITY => Self::Return(decode_with_quality(input)?),
+            INSPECTION_DECISION => Self::InspectionDecision(Box::new(decode_inspection(input)?)),
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 22")),
         })
     }
 }

@@ -1,0 +1,726 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+{
+  "complete": true,
+  "experiment_id": "<experiment id>",
+  "format": "taktsim-result/1",
+  "metrics": [
+    {
+      "name": "created(source)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 610
+        }
+      ]
+    },
+    {
+      "name": "scrapped(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 12
+        }
+      ]
+    },
+    {
+      "name": "delivered(sink)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 596
+        }
+      ]
+    },
+    {
+      "name": "items_alive",
+      "over": {
+        "at": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "held(source)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "inspected(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "outcomes",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 639
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "outcome": "passed"
+          },
+          "value": 596
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "outcome": "rework"
+          },
+          "value": 31
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "outcome": "scrap"
+          },
+          "value": 12
+        }
+      ]
+    },
+    {
+      "name": "lead_time(sink)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "s",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "mean"
+          },
+          "value": 89.68120805369126
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "min"
+          },
+          "value": 85
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "p50"
+          },
+          "value": 85
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "p90"
+          },
+          "value": 85
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "p95"
+          },
+          "value": 175
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "p99"
+          },
+          "value": 175
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+              "kind": "censored",
+              "units_inside": 2.0
+            }
+          ],
+          "labels": {
+            "statistic": "max"
+          },
+          "value": 175
+        }
+      ]
+    },
+    {
+      "name": "outcome_shares(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "outcome": "passed",
+            "resource": "qc"
+          },
+          "value": 0.9327073552425665
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "outcome": "rework",
+            "resource": "qc"
+          },
+          "value": 0.048513302034428794
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "outcome": "scrap",
+            "resource": "qc"
+          },
+          "value": 0.018779342723004695
+        }
+      ]
+    },
+    {
+      "name": "state_shares(source)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "source",
+            "state": "waiting"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "source",
+            "state": "blocked"
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "state_shares(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "weld",
+            "state": "idle"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "weld",
+            "state": "busy"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "weld",
+            "state": "blocked"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "weld",
+            "state": "starved"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "weld",
+            "state": "down"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "weld",
+            "state": "setup"
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "state_shares(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "qc",
+            "state": "idle"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "qc",
+            "state": "busy"
+          },
+          "value": 0.8875
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "qc",
+            "state": "blocked"
+          },
+          "value": 0
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "qc",
+            "state": "starved"
+          },
+          "value": 0.1125
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "resource": "qc",
+            "state": "down"
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "throughput(sink)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items/s",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0.020694444444444446
+        }
+      ]
+    },
+    {
+      "name": "utilization(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "utilization(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0.8875
+        }
+      ]
+    },
+    {
+      "name": "wip()",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 1.8928819444444445
+        }
+      ]
+    },
+    {
+      "name": "wip(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 1.0053819444444445
+        }
+      ]
+    },
+    {
+      "name": "wip(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "items",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0.8875
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "engine": "taktsim-core",
+    "engine_version": "<version>",
+    "model_hash": "599af9b4e6cd1a6c3bac35014a708ab113720bee8d754434dc9ec2d953c1a059",
+    "package": "taktsim-components",
+    "package_version": "<version>",
+    "platform": "<platform>",
+    "seeds": [
+      42
+    ],
+    "system_hash": "5328c3366969bccba4c4ea7f049f9c9d3461e8cfebb6ee54b0271c41ca2dfb62"
+  },
+  "runs": [
+    {
+      "complete": true,
+      "end_time": "8h",
+      "events": 6849,
+      "records": 12518,
+      "run_id": "<run id>",
+      "seed": 42,
+      "stop_reason": "horizon",
+      "trace": {
+        "bytes": 445787,
+        "message_format": "taktsim-components/3",
+        "path": "runs/<run id>/trace.takt",
+        "record_format": "taktsim-core/3",
+        "stream_hash": "408d0347ed302cbd6c5798fdcedb9a0fc458bb3eac0dc12e7b259e2084edff62",
+        "trace_format": 3
+      }
+    }
+  ],
+  "stop_reason": "horizon",
+  "unreported": []
+}
+--- stderr ---
+{"kind":"progress","message":"ran in the store <tmp>/.taktsim","reused":false,"store":"<tmp>/.taktsim","type":"run.store"}

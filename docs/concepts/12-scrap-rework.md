@@ -51,25 +51,7 @@ waits in a queue of its own that welding serves before new parts.
 </figure>
 
 <div class="ts-panel">
-<span class="ts-label">Model change · planned for v0.2</span>
-
-```yaml
-  - id: qc
-    type: Inspection
-    inspection_time: 40s
-    scrap_rate: 0.02
-    rework_rate: 0.05
-    rework_to: weld
-```
-
-</div>
-
-> **In taktsim.** This is the spec's Inspection component (§4), which comes
-> with the v0.2 tier. Scrap comes with it. The loop itself is there already: a
-> `split` sends a share of what leaves a station back to welding.
-
-<div class="ts-panel">
-<span class="ts-label">Model · v0.1, a loop without scrap</span>
+<span class="ts-label">Model · line C with an inspection</span>
 
 ```yaml
 format: "1.0"
@@ -78,28 +60,47 @@ experiment: {type: terminating, horizon: 8h}
 components:
   - {id: source, type: Source}
   - {id: weld, type: Machine, cycle_time: 45s}
-  - {id: qc, type: Machine, cycle_time: 40s}
+  - id: qc
+    type: Inspection
+    inspection_time: 40s
+    scrap_rate: 2%
+    rework_rate: 5%
+    rework_to: weld
   - {id: sink, type: Sink}
 flow:
-  - [source, weld, qc]
-  - {from: qc, split: {weld: 5%, sink: 95%}}
+  - [source, weld, qc, sink]
 ```
 
 </div>
 
-A loop is allowed only through a *gate*, a component whose edges all leave the
-loop or are a split with a target outside it. A condition alone is no exit, since a
-part's attributes never change, and a matching part would circle for ever. New parts
-enter a loop only at the station it returns to.
+> **In taktsim.** An `Inspection` works like a machine, with `inspection_time` for
+> its cycle, and then decides each part's outcome. A scrapped part leaves the line and
+> counts in `scrapped(qc)`; a reworked part goes back to the station that `rework_to`
+> names. The flow needs no edge back: `rework_to` is the way back. The rates are
+> shares with their unit, `2%` rather than `0.02`. Two more keys say how the loop
+> ends: `retest` gives the rates for a part back from rework (`{scrap_rate: 0%,
+> rework_rate: 0%}`: a repaired part always passes), and `max_reworks: 2` scraps a part
+> that would be sent back a third time.
+
+A part carries its history with it: its *quality* (`unchecked`, `passed` or `rework`)
+and how many times it was sent to rework, `reworks`. Only an Inspection changes them,
+and a condition can read both, such as `when: "reworks > 0"` to send repaired parts
+their own way.
+
+A loop is allowed only through a *gate*, a component whose edges all leave the loop or
+are a split with a target outside it. An Inspection with `rework_to` is a gate when its
+flow edges leave the loop. A condition alone is no exit: nothing in a loop without a
+gate changes a part's attributes, so a part the condition sends back would be sent back
+every round, for ever. New parts enter a loop only at the station it returns to.
 
 A part coming back never waits for a place. It joins that station's *return lane*,
 which is served before any new part, like the queue in the text above. So a loop with
 finite places cannot lock up, and the lane never holds more than the loop has places.
 
-From Rust, the same model runs like every other, and its trace states each choice:
+From Rust, the same model runs like every other, and its trace states each outcome:
 
 ```rust
-use taktsim_components::{FlowMessage, RunOptions, standard};
+use taktsim_components::{FlowMessage, Outcome, RunOptions, standard};
 use taktsim_model::{Format, Loader};
 use taktsim_trace::{Record, TraceReader};
 
@@ -112,11 +113,10 @@ experiment: {type: terminating, horizon: 8h}
 components:
   - {id: source, type: Source}
   - {id: weld, type: Machine, cycle_time: 45s}
-  - {id: qc, type: Machine, cycle_time: 40s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}
   - {id: sink, type: Sink}
 flow:
-  - [source, weld, qc]
-  - {from: qc, split: {weld: 5%, sink: 95%}}
+  - [source, weld, qc, sink]
 "#,
     Format::Yaml,
 )?;
@@ -124,18 +124,26 @@ let (trace, report) = registry
     .prepare(&model, RunOptions::new())?
     .run_traced(Vec::new())?;
 assert!(report.items.delivered.get() > 500);
+assert!(report.items.scrapped.get() > 0);
 
 let mut reader = TraceReader::<_, FlowMessage>::new(trace.as_slice())?;
-let mut splits = 0;
+let (mut inspected, mut reworked) = (0, 0);
 while let Some(record) = reader.next_record()? {
-    if matches!(record, Record::Decision { .. }) {
-        splits += 1;
+    if let Record::Decision { message: FlowMessage::InspectionDecision(outcome), .. } = record {
+        inspected += 1;
+        if outcome.outcome == Outcome::Rework {
+            reworked += 1;
+        }
     }
 }
-// One record per part leaving `qc`, for ever more than the parts delivered.
-assert!(splits > report.items.delivered.get());
+// One outcome per inspection: a reworked part is inspected again.
+assert!(reworked > 0);
+assert!(inspected > report.items.delivered.get());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+The result counts the outcomes too: `inspected(qc)` in all and per outcome, and
+`outcome_shares(qc)`, the share of each. A part inspected twice counts twice.
 
 ## The numbers
 

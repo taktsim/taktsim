@@ -78,7 +78,7 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
 /// let model = taktsim_components::standard_schema()?;
 /// let names = taktsim_run::schema_names(&model);
 /// assert_eq!(names[..7], taktsim_run::SCHEMA_NAMES);
-/// assert_eq!(names[7..], ["Buffer", "Machine", "Sink", "Source"]);
+/// assert_eq!(names[7..], ["Buffer", "Inspection", "Machine", "Sink", "Source"]);
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
 #[must_use]

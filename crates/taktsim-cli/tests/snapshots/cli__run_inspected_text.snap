@@ -1,0 +1,25 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+line-c · 1 run · seed 42 · 8 h · complete
+
+Output     596 items delivered · 74.5 items/h
+Scrapped   qc 12 items
+Inspected  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
+Lead time  mean 1 min 30 s · median 1 min 25 s · 90 % within 1 min 25 s
+WIP        1.9 items in the system on average
+
+Machine   busy
+weld     100 %
+
+Inspection  busy  starved
+qc          89 %     11 %
+
+One run, so no error bar. For one: --seed 1..20
+Lead time leaves out the 2 items still inside at the end.
+Details: --format json · run id <run id>
+--- stderr ---
+progress[run.store]: ran in the store <tmp>/.taktsim

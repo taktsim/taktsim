@@ -77,7 +77,7 @@ fn the_model_hashes_are_in_the_header() {
         model.system_hash().as_bytes()
     );
     assert_eq!(header.components, ["source", "sink"]);
-    assert_eq!(header.message_format, "taktsim-components/2");
+    assert_eq!(header.message_format, "taktsim-components/3");
 }
 
 #[test]

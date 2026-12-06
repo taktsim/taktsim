@@ -437,6 +437,7 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::Return(_)
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::Pick) => return Err(unexpected(message)),
         }

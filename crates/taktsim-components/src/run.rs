@@ -148,6 +148,15 @@ pub enum MessageFact<'a> {
         /// Its name.
         name: &'a str,
     },
+    /// The resource decided this outcome for `item`. The name is one of its type's
+    /// [`OUTCOMES`](ComponentType::OUTCOMES). A decision record carries no item of its
+    /// own, so the message names it (ADR-0035 §8).
+    Outcome {
+        /// The outcome.
+        name: &'static str,
+        /// The item it was decided for.
+        item: u64,
+    },
 }
 
 /// When an item a component creates counts as work in progress (ADR-0025 §1).
@@ -197,6 +206,12 @@ pub enum Kpi {
     AwaitingRelease,
     /// Release to delivery, as a distribution.
     Transit,
+    /// Outcomes it decided in the window, in all and per name of its type's
+    /// [`OUTCOMES`](ComponentType::OUTCOMES) (ADR-0035 §8).
+    Outcomes,
+    /// Each outcome's count over all it decided in the window; none if it decided
+    /// none.
+    OutcomeShares,
 }
 
 /// Which edges a component type may have (ADR-0022 §3). A type with inlets or
@@ -329,6 +344,17 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     /// ```
     const SUMMARY: &'static [&'static str] = &[];
 
+    /// The outcomes it decides, in the order of their positions, as `STATES` names its
+    /// states (ADR-0035 §8). By default none: it writes no outcome.
+    ///
+    /// ```
+    /// use taktsim_components::{ComponentType, Flow, Inspection, Machine};
+    ///
+    /// assert_eq!(<Inspection as ComponentType<Flow>>::OUTCOMES, ["passed", "rework", "scrap"]);
+    /// assert!(<Machine as ComponentType<Flow>>::OUTCOMES.is_empty());
+    /// ```
+    const OUTCOMES: &'static [&'static str] = &[];
+
     /// The units it can hold in progress: what `utilization` divides by. 1 for a type
     /// that does no work. Required, because a wrong default would state a wrong number
     /// (ADR-0025 §2).
@@ -387,6 +413,7 @@ struct Role<F> {
     creation: Creation,
     hold_fewer: Option<&'static str>,
     summary: &'static [&'static str],
+    outcomes: &'static [&'static str],
 }
 
 impl<F> Clone for Role<F> {
@@ -399,6 +426,7 @@ impl<F> Clone for Role<F> {
             creation: self.creation,
             hold_fewer: self.hold_fewer,
             summary: self.summary,
+            outcomes: self.outcomes,
         }
     }
 }
@@ -524,6 +552,35 @@ impl<F> Roles<F> {
             .flat_map(|role| role.states.iter().copied())
             .collect();
         states.into_iter().collect()
+    }
+
+    /// The outcomes type `name` decides ([`ComponentType::OUTCOMES`]); none if it is
+    /// not registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().outcomes("Inspection"), ["passed", "rework", "scrap"]);
+    /// assert!(registry.roles().outcomes("Machine").is_empty());
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn outcomes(&self, name: &str) -> &'static [&'static str] {
+        self.types.get(name).map_or(&[], |role| role.outcomes)
+    }
+
+    /// The registered types that decide outcomes, sorted: in the standard catalog,
+    /// the ones that set the quality state, which a condition's fix names.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().deciding().collect::<Vec<_>>(), ["Inspection"]);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    pub fn deciding(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.types
+            .iter()
+            .filter(|(_, role)| !role.outcomes.is_empty())
+            .map(|(name, _)| *name)
     }
 }
 
@@ -840,6 +897,7 @@ impl<D: Domain> Registry<D> {
                 creation: T::CREATION,
                 hold_fewer: T::HOLD_FEWER,
                 summary: T::SUMMARY,
+                outcomes: T::OUTCOMES,
             },
         );
         self.builders.insert(T::TYPE, build_entry::<D, T>);
@@ -889,7 +947,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// let registry = taktsim_components::standard()?;
     /// let names: Vec<_> = registry.kpis().map(|(name, _, _)| name).collect();
-    /// assert_eq!(names, ["held", "lead_time", "state_shares", "throughput", "utilization", "wip"]);
+    /// assert_eq!(names, ["held", "inspected", "lead_time", "outcome_shares", "state_shares", "throughput", "utilization", "wip"]);
     /// assert!(registry.kpis().any(|(_, _, kpi)| kpi == Kpi::Transit));
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
@@ -926,7 +984,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Machine", "Sink", "Source"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Inspection", "Machine", "Sink", "Source"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]

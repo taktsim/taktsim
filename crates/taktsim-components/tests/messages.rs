@@ -2,17 +2,42 @@
 //! (ADR-0022 §8, §9).
 
 use taktsim_components::{
-    DispatchCandidate, DispatchDecision, FlowMessage, ItemAttrs, MachineState, MachineStateNote,
-    OfferedUnit, RouteCandidate, RouteDecision, RouteRule, SourceState, SourceStateNote,
-    TargetStatus, VariantId,
+    DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision, ItemAttrs, MachineState,
+    MachineStateNote, OfferedUnit, Outcome, OutcomeBounds, Quality, QualityState, RouteCandidate,
+    RouteDecision, RouteRule, SourceState, SourceStateNote, TargetStatus, VariantId,
 };
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
-use taktsim_trace::{TraceMessage, decode_message, encode_message};
+use taktsim_trace::{
+    DecodeError, Decoder, Encoder, Header, ModelHash, SystemHash, TraceMessage, TraceReader,
+    TraceWriter, decode_message, encode_message,
+};
 use taktsim_units::SimTime;
 
 fn attrs() -> ItemAttrs {
     ItemAttrs::new(VariantId::new(3), 9)
+}
+
+/// A part back from its second rework.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn reworked() -> ItemAttrs {
+    let mut attrs = attrs();
+    attrs.quality = Quality::new(QualityState::Rework, 2).unwrap();
+    attrs
+}
+
+/// A retest that drew 0.375 between 0.25 and 0.5: a rework.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn decision() -> InspectionDecision {
+    InspectionDecision {
+        item: ItemId::from_raw(12),
+        outcome: Outcome::Rework,
+        retest: true,
+        limited: false,
+        reworks: 1,
+        bounds: OutcomeBounds::new(0.25, 0.5).unwrap(),
+        draw: Some(0.375),
+    }
 }
 
 /// One of every message, with its priority and tag.
@@ -67,6 +92,9 @@ fn every_message() -> Vec<(FlowMessage, u8, u8)> {
             18,
         ),
         (FlowMessage::Pick, 8, 19),
+        (FlowMessage::Arrive(reworked()), 4, 20),
+        (FlowMessage::Return(reworked()), 4, 21),
+        (FlowMessage::InspectionDecision(Box::new(decision())), 8, 22),
     ]
 }
 
@@ -150,7 +178,7 @@ fn priorities_are_pinned() {
 
 #[test]
 fn messages_round_trip() {
-    assert_eq!(FlowMessage::FORMAT, "taktsim-components/2");
+    assert_eq!(FlowMessage::FORMAT, "taktsim-components/3");
     for (message, _, tag) in every_message() {
         let bytes = encode_message(&message).unwrap();
         assert_eq!(bytes[0], tag, "{message:?}");
@@ -370,7 +398,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[20], "FlowMessage tag");
+    reject(&[23], "FlowMessage tag");
     reject(&[9, 6, 0, 0, 0, 0, 0, 0, 0], "machine state");
     reject(&[10, 2, 0, 0, 0, 0], "source state");
     // A due date on a part that has none, a variant on a note that has none.
@@ -439,4 +467,261 @@ fn state_codes_are_pinned_and_the_table_is_ads_table() {
     );
     assert_eq!(SourceState::Waiting.as_str(), "waiting");
     assert_eq!(SourceState::from_code(2), None);
+}
+
+/// Tags 20 to 22 (ADR-0035 §6): a part with a quality other than the initial one is
+/// tag 5 or 15 with its quality u8 and reworks u32 after; an outcome is item u64,
+/// outcome, retest, limited and drawn u8, reworks u32, c1, c2 and the draw f64.
+#[test]
+fn the_byte_layout_of_tags_20_to_22_is_pinned() {
+    let quality = [2, 2, 0, 0, 0];
+    let part = [3, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (message, tag) in [
+        (FlowMessage::Arrive(reworked()), 20),
+        (FlowMessage::Return(reworked()), 21),
+    ] {
+        let mut expected = vec![tag];
+        expected.extend_from_slice(&part);
+        expected.extend_from_slice(&quality);
+        assert_eq!(encode_message(&message).unwrap(), expected, "{message:?}");
+    }
+    // A part with the initial quality keeps the bytes of tags 5 and 15.
+    assert_eq!(
+        encode_message(&FlowMessage::Arrive(attrs())).unwrap(),
+        [5, 3, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    let mut expected = vec![22, 12, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0];
+    for x in [0.25_f64, 0.5, 0.375] {
+        expected.extend_from_slice(&x.to_bits().to_le_bytes());
+    }
+    let bytes = encode_message(&FlowMessage::InspectionDecision(Box::new(decision()))).unwrap();
+    assert_eq!(bytes, expected);
+    assert_eq!(bytes.len(), 41);
+}
+
+/// The other values a part's quality and an outcome can hold round trip.
+#[test]
+fn tags_20_to_22_round_trip() {
+    let round = |message: FlowMessage| {
+        let bytes = encode_message(&message).unwrap();
+        assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
+        bytes[0]
+    };
+    for (state, reworks) in [
+        (QualityState::Passed, 0),
+        (QualityState::Passed, 3),
+        (QualityState::Rework, 1),
+        (QualityState::Rework, Quality::MAX_REWORKS),
+    ] {
+        let mut part = attrs();
+        part.quality = Quality::new(state, reworks).unwrap();
+        assert_eq!(round(FlowMessage::Arrive(part)), 20);
+        assert_eq!(round(FlowMessage::Return(part)), 21);
+    }
+    let certain = |scrap, rework| OutcomeBounds::new(scrap, rework).unwrap();
+    for record in [
+        // Each certain outcome, drawing nothing.
+        InspectionDecision {
+            outcome: Outcome::Pass,
+            retest: false,
+            reworks: 0,
+            bounds: certain(0.0, 0.0),
+            draw: None,
+            ..decision()
+        },
+        InspectionDecision {
+            outcome: Outcome::Scrap,
+            bounds: certain(1.0, 1.0),
+            draw: None,
+            ..decision()
+        },
+        // A certain rework that `max_reworks` turned into scrap: B9's third inspection.
+        InspectionDecision {
+            outcome: Outcome::Scrap,
+            limited: true,
+            reworks: 2,
+            bounds: certain(0.0, 1.0),
+            draw: None,
+            ..decision()
+        },
+        // A drawn rework turned into scrap.
+        InspectionDecision {
+            outcome: Outcome::Scrap,
+            limited: true,
+            ..decision()
+        },
+        // Each drawn outcome.
+        InspectionDecision {
+            outcome: Outcome::Scrap,
+            draw: Some(0.1),
+            ..decision()
+        },
+        InspectionDecision {
+            outcome: Outcome::Pass,
+            draw: Some(0.5),
+            ..decision()
+        },
+    ] {
+        assert_eq!(record.recomputed(), Some(record.outcome), "{record:?}");
+        assert_eq!(round(FlowMessage::InspectionDecision(Box::new(record))), 22);
+    }
+}
+
+/// Tags 20 and 21 are refused with the initial quality, which tags 5 and 15 carry, and
+/// with a quality no part can have.
+#[test]
+fn a_part_s_quality_has_one_encoding() {
+    let reject = |bytes: &[u8], text: &str| {
+        let e = decode_message::<FlowMessage>(bytes).unwrap_err();
+        assert!(e.to_string().contains(text), "{e} for {bytes:?}");
+    };
+    for tag in [20, 21] {
+        let mut bytes = encode_message(&FlowMessage::Arrive(reworked())).unwrap();
+        bytes[0] = tag;
+        assert!(decode_message::<FlowMessage>(&bytes).is_ok());
+        let at = bytes.len() - 5;
+        // The initial quality.
+        bytes[at..].copy_from_slice(&[0, 0, 0, 0, 0]);
+        reject(&bytes, "never inspected");
+        // No such state.
+        bytes[at..].copy_from_slice(&[3, 0, 0, 0, 0]);
+        reject(&bytes, "quality state");
+        // Unchecked with a rework; rework with none; a count past its most.
+        for quality in [[0, 1, 0, 0, 0], [2, 0, 0, 0, 0], [1, 0, 0, 0, 0x40]] {
+            bytes[at..].copy_from_slice(&quality);
+            reject(&bytes, "reworks of this quality state");
+        }
+    }
+}
+
+/// The decoder refuses every combination of tag 22's fields that disagree, so each
+/// meaning has one encoding (ADR-0035 §6).
+#[test]
+fn tag_22_has_one_encoding_per_meaning() {
+    let encode = |record: InspectionDecision| {
+        encode_message(&FlowMessage::InspectionDecision(Box::new(record))).unwrap()
+    };
+    let reject = |bytes: &[u8], text: &str| {
+        let e = decode_message::<FlowMessage>(bytes).unwrap_err();
+        assert!(e.to_string().contains(text), "{e} for {bytes:?}");
+    };
+    let f64_at = |bytes: &mut Vec<u8>, at: usize, x: f64| {
+        bytes[at..at + 8].copy_from_slice(&x.to_bits().to_le_bytes());
+    };
+    let (outcome, retest, limited, drawn, reworks, c1, c2, draw) = (9, 10, 11, 12, 13, 17, 25, 33);
+    let good = encode(decision());
+    // A flag other than 0 or 1; an outcome code past 2.
+    for at in [retest, limited, drawn] {
+        let mut bytes = good.clone();
+        bytes[at] = 2;
+        reject(&bytes, "flag");
+    }
+    let mut bytes = good.clone();
+    bytes[outcome] = 3;
+    reject(&bytes, "inspection outcome");
+    // Not drawn, with a draw other than 0 or with bounds that leave doubt.
+    let certain = encode(InspectionDecision {
+        outcome: Outcome::Pass,
+        bounds: OutcomeBounds::new(0.0, 0.0).unwrap(),
+        draw: None,
+        ..decision()
+    });
+    let mut bytes = certain.clone();
+    f64_at(&mut bytes, draw, 0.5);
+    reject(&bytes, "draw of an outcome not drawn");
+    let mut bytes = good.clone();
+    bytes[drawn] = 0;
+    f64_at(&mut bytes, draw, 0.0);
+    reject(&bytes, "drawn flag of uncertain bounds");
+    // Drawn, with a draw outside (0, 1) or with certain bounds.
+    for x in [0.0, 1.0, -0.5, f64::NAN] {
+        let mut bytes = good.clone();
+        f64_at(&mut bytes, draw, x);
+        reject(&bytes, "draw");
+    }
+    let mut bytes = certain.clone();
+    bytes[drawn] = 1;
+    f64_at(&mut bytes, draw, 0.5);
+    reject(&bytes, "drawn flag of certain bounds");
+    // Bounds that are not 0 <= c1 <= c2 <= 1, or a negative zero.
+    for (a, b) in [
+        (0.6, 0.5),
+        (0.25, 1.5),
+        (-0.1, 0.5),
+        (-0.0, 0.5),
+        (f64::NAN, 0.5),
+    ] {
+        let mut bytes = good.clone();
+        f64_at(&mut bytes, c1, a);
+        f64_at(&mut bytes, c2, b);
+        reject(&bytes, "outcome bounds");
+    }
+    // An outcome the fields do not give.
+    let mut bytes = good.clone();
+    bytes[outcome] = Outcome::Pass.code();
+    reject(&bytes, "inspection outcome its fields do not give");
+    // Limited, with an outcome other than scrap, or with a draw that gave no rework.
+    let mut bytes = good.clone();
+    bytes[limited] = 1;
+    reject(&bytes, "inspection outcome its fields do not give");
+    let mut bytes = encode(InspectionDecision {
+        outcome: Outcome::Pass,
+        draw: Some(0.75),
+        ..decision()
+    });
+    bytes[limited] = 1;
+    bytes[outcome] = Outcome::Scrap.code();
+    reject(&bytes, "limited flag");
+    // A retest of a part never reworked; a count past its most.
+    let mut bytes = good.clone();
+    bytes[reworks..reworks + 4].copy_from_slice(&0_u32.to_le_bytes());
+    reject(&bytes, "reworks of a retest");
+    let mut bytes = good.clone();
+    bytes[reworks..reworks + 4].copy_from_slice(&(Quality::MAX_REWORKS + 1).to_le_bytes());
+    reject(&bytes, "reworks");
+    // And what is valid decodes: a certain rework turned into scrap.
+    let mut bytes = encode(InspectionDecision {
+        outcome: Outcome::Scrap,
+        limited: true,
+        bounds: OutcomeBounds::new(0.0, 1.0).unwrap(),
+        draw: None,
+        ..decision()
+    });
+    assert!(decode_message::<FlowMessage>(&bytes).is_ok());
+    bytes[limited] = 0;
+    reject(&bytes, "inspection outcome its fields do not give");
+}
+
+/// Messages under the format v0.1.0 released, for a trace of it.
+#[derive(Debug)]
+struct Released;
+impl Message for Released {}
+impl TraceMessage for Released {
+    const FORMAT: &'static str = "taktsim-components/2";
+    fn encode(&self, _: &mut Encoder<'_>) {}
+    fn decode(_: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Self)
+    }
+}
+
+/// A trace written under `taktsim-components/2` is refused at its header, naming both
+/// formats (ADR-0035 §6): this build reads `/3` only.
+#[test]
+fn a_trace_of_another_message_format_is_refused() {
+    let header = Header::new::<Released>(
+        ModelHash::sha256(b"model"),
+        SystemHash::sha256(b"system"),
+        Some(1),
+        vec!["source".to_owned()],
+    );
+    let writer = TraceWriter::<_, Released>::new(Vec::new(), &header).unwrap();
+    let (bytes, _) = writer.finish().unwrap();
+    let Err(e) = TraceReader::<_, FlowMessage>::new(bytes.as_slice()) else {
+        panic!("a /2 trace was read");
+    };
+    let text = e.to_string();
+    assert!(
+        text.contains("taktsim-components/2") && text.contains("taktsim-components/3"),
+        "{text}"
+    );
 }

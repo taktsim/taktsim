@@ -59,7 +59,7 @@ fn store_layout_is_pinned() {
     );
     assert_eq!(trace.trace_format, 3);
     assert_eq!(trace.record_format, "taktsim-core/3");
-    assert_eq!(trace.message_format, "taktsim-components/2");
+    assert_eq!(trace.message_format, "taktsim-components/3");
     // The document printed and the document stored are the same bytes.
     assert_eq!(
         std::fs::read_to_string(run_dir.join("result.json")).unwrap(),
