@@ -152,7 +152,8 @@ what each needs is already accepted:
 | C | M17 | 0035 |
 
 M18 joins B and C (it needs M16 and M17); M19 and M20 come after all
-three. The rule of 2026-10-25 holds: a track does not edit the roadmap,
+three, except M20's performance measurement, which runs as a track of its
+own from 2026-12-06 (owner, 2026-12-06; ADR-0040). The rule of 2026-10-25 holds: a track does not edit the roadmap,
 the ADR index or CLAUDE.md, and the lead session integrates. A Try it step
 that needs another track's milestone (M15c's comparison needs M15b) is
 done when that milestone lands.
@@ -164,10 +165,12 @@ v0.1.0 is released (2026-12-06): the eight crates and the placeholder
 M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05). In this order:
 
-1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): A, M14
-   (ADR-0033, done in PRs #105 and #108), then M15a, M15b; B, M15c (ADR-0034, done in
-   PR #104), then M16 (its ADR can start: ADR-0036 is accepted); C, M17
-   (ADR-0035, done in PR #106). Each ADR is reviewed before its code. The owner's release steps are done
+1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): M14, M15c and
+   M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b and
+   M16 are accepted (0036, 0038, 0037); M18's (0039) is in review. M15a's
+   code comes next; M15b's and M16's code follow it, side by side, and M18's
+   follows M16 and M17. M20's performance measurement runs beside them
+   (ADR-0040). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -700,6 +703,8 @@ trace messages, and what limits a unit's rework passes. Among its cases
 
 ### M18 — OEE and setup share
 
+Status: ADR-0039 in review (PR #114); its code comes after M16's.
+
 - OEE per machine as availability × performance × quality (ISO 22400),
   with planned time from the shift calendar and quality from inspection.
   The three factors are reported beside their product.
@@ -741,6 +746,9 @@ flag it needs is missing from `describe`.
 **Depends on:** M14 to M18.
 
 ### M20 — v0.2 release
+
+Status: the performance measurement started as a track of its own (owner,
+2026-12-06): ADR-0040, with its numbers from the CI proxy runner.
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
