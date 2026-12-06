@@ -1,7 +1,8 @@
 # ADR-0032: Publishing from GitHub
 
-- Status: proposed (needs the owner's explicit acceptance for question 1; the rest
-  by review)
+- Status: accepted (2026-12-06, PR #98). Question 1 by the owner, explicitly: asked
+  for on 2026-12-06 ("i dont want to put publishing stuff on my dev machine") and
+  accepted by approving the pull request; the rest by review
 - Date: 2026-12-06
 - Blocks: the v0.1.0 release (ADR-0031 §4 and §7; roadmap, Next steps)
 - Amends: ADR-0031 §4, §7 and question 1; spec §10 (releases)
