@@ -2,7 +2,19 @@
 //!
 //! Parsing and formatting are exact integer arithmetic on the proleptic
 //! Gregorian calendar, with no time-zone database and no platform calls, so
-//! the same text gives the same instant on every platform (ADR-0017).
+//! the same text gives the same instant on every platform (ADR-0017). Here
+//! since ADR-0036 §2, so that a model can state the instant its run starts
+//! at; `taktsim_adapters::observation` re-exports these types.
+//!
+//! ```
+//! use taktsim_units::instant::{SourceOffset, Timestamp, UtcOffset};
+//!
+//! let (start, offset) = Timestamp::parse_rfc3339("2026-03-02T06:00:00+01:00")?;
+//! assert_eq!(start.to_string(), "2026-03-02T05:00:00Z");
+//! assert_eq!(offset, SourceOffset::Known(UtcOffset::from_minutes(60).unwrap()));
+//! assert_eq!(start.rfc3339(offset).to_string(), "2026-03-02T06:00:00+01:00");
+//! # Ok::<(), taktsim_units::instant::TimestampError>(())
+//! ```
 
 use std::fmt;
 use std::str::FromStr;
@@ -25,12 +37,12 @@ const MAX_OFFSET_MINUTES: i16 = 23 * 60 + 59;
 /// (use [`Timestamp::parse_rfc3339`] to keep it).
 ///
 /// ```
-/// use taktsim_adapters::observation::Timestamp;
+/// use taktsim_units::instant::Timestamp;
 ///
 /// let t: Timestamp = "2026-03-02T06:00:00.25+01:00".parse()?;
 /// assert_eq!(t.as_unix_nanos(), 1_772_427_600_250_000_000);
 /// assert_eq!(t.to_string(), "2026-03-02T05:00:00.250Z");
-/// # Ok::<(), taktsim_adapters::observation::TimestampError>(())
+/// # Ok::<(), taktsim_units::instant::TimestampError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Timestamp(i64);
@@ -39,7 +51,7 @@ impl Timestamp {
     /// 1970-01-01T00:00:00Z.
     ///
     /// ```
-    /// use taktsim_adapters::observation::Timestamp;
+    /// use taktsim_units::instant::Timestamp;
     ///
     /// assert_eq!(Timestamp::UNIX_EPOCH.to_string(), "1970-01-01T00:00:00Z");
     /// ```
@@ -48,7 +60,7 @@ impl Timestamp {
     /// The earliest instant, 1677-09-21T00:12:43.145224192Z.
     ///
     /// ```
-    /// use taktsim_adapters::observation::Timestamp;
+    /// use taktsim_units::instant::Timestamp;
     ///
     /// assert_eq!(Timestamp::MIN.to_string(), "1677-09-21T00:12:43.145224192Z");
     /// ```
@@ -57,7 +69,7 @@ impl Timestamp {
     /// The latest instant, 2262-04-11T23:47:16.854775807Z.
     ///
     /// ```
-    /// use taktsim_adapters::observation::Timestamp;
+    /// use taktsim_units::instant::Timestamp;
     ///
     /// assert_eq!(Timestamp::MAX.to_string(), "2262-04-11T23:47:16.854775807Z");
     /// ```
@@ -67,7 +79,7 @@ impl Timestamp {
     /// negative).
     ///
     /// ```
-    /// use taktsim_adapters::observation::Timestamp;
+    /// use taktsim_units::instant::Timestamp;
     ///
     /// let t = Timestamp::from_unix_nanos(-1_000_000_000);
     /// assert_eq!(t.to_string(), "1969-12-31T23:59:59Z");
@@ -80,7 +92,7 @@ impl Timestamp {
     /// Nanoseconds since the Unix epoch.
     ///
     /// ```
-    /// use taktsim_adapters::observation::Timestamp;
+    /// use taktsim_units::instant::Timestamp;
     ///
     /// assert_eq!(Timestamp::from_unix_nanos(42).as_unix_nanos(), 42);
     /// ```
@@ -105,7 +117,7 @@ impl Timestamp {
     /// [`Timestamp::MAX`].
     ///
     /// ```
-    /// use taktsim_adapters::observation::{SourceOffset, Timestamp, TimestampError, UtcOffset};
+    /// use taktsim_units::instant::{SourceOffset, Timestamp, TimestampError, UtcOffset};
     ///
     /// let (t, offset) = Timestamp::parse_rfc3339("2026-10-25T02:30:00+01:00")?;
     /// assert_eq!(t.to_string(), "2026-10-25T01:30:00Z");
@@ -130,7 +142,7 @@ impl Timestamp {
     /// only with [`NaiveTimestamps::Reject`].
     ///
     /// ```
-    /// use taktsim_adapters::observation::{NaiveTimestamps, SourceOffset, Timestamp, UtcOffset};
+    /// use taktsim_units::instant::{NaiveTimestamps, SourceOffset, Timestamp, UtcOffset};
     ///
     /// let utc_plus_one = UtcOffset::from_minutes(60).unwrap();
     /// let naive = NaiveTimestamps::AtOffset(utc_plus_one);
@@ -140,7 +152,7 @@ impl Timestamp {
     /// // An explicit offset in the text always wins.
     /// let (t, _) = Timestamp::parse("2026-03-02T06:00:00Z", naive)?;
     /// assert_eq!(t.to_string(), "2026-03-02T06:00:00Z");
-    /// # Ok::<(), taktsim_adapters::observation::TimestampError>(())
+    /// # Ok::<(), taktsim_units::instant::TimestampError>(())
     /// ```
     pub fn parse(
         text: &str,
@@ -170,14 +182,14 @@ impl Timestamp {
     /// back to the same instant and offset.
     ///
     /// ```
-    /// use taktsim_adapters::observation::{SourceOffset, Timestamp, UtcOffset};
+    /// use taktsim_units::instant::{SourceOffset, Timestamp, UtcOffset};
     ///
     /// let t = Timestamp::from_unix_nanos(1_792_891_800_000_000_000);
     /// let cet = SourceOffset::Known(UtcOffset::from_minutes(60).unwrap());
     /// assert_eq!(t.rfc3339(cet).to_string(), "2026-10-25T02:30:00+01:00");
     /// assert_eq!(t.rfc3339(SourceOffset::Unknown).to_string(), "2026-10-25T01:30:00-00:00");
     /// assert_eq!(Timestamp::parse_rfc3339("2026-10-25T02:30:00+01:00")?, (t, cet));
-    /// # Ok::<(), taktsim_adapters::observation::TimestampError>(())
+    /// # Ok::<(), taktsim_units::instant::TimestampError>(())
     /// ```
     #[must_use]
     pub const fn rfc3339(self, offset: SourceOffset) -> Rfc3339 {
@@ -208,7 +220,7 @@ impl fmt::Display for Timestamp {
 /// [`Timestamp::rfc3339`].
 ///
 /// ```
-/// use taktsim_adapters::observation::{SourceOffset, Timestamp, UtcOffset};
+/// use taktsim_units::instant::{SourceOffset, Timestamp, UtcOffset};
 ///
 /// let ist = SourceOffset::Known(UtcOffset::from_minutes(330).unwrap());
 /// let text = Timestamp::UNIX_EPOCH.rfc3339(ist).to_string();
@@ -256,7 +268,7 @@ impl fmt::Display for Rfc3339 {
 /// `-23:59` to `+23:59` (RFC 3339 `time-numoffset`).
 ///
 /// ```
-/// use taktsim_adapters::observation::UtcOffset;
+/// use taktsim_units::instant::UtcOffset;
 ///
 /// let new_york_winter = UtcOffset::from_minutes(-300).unwrap();
 /// assert_eq!(new_york_winter.to_string(), "-05:00");
@@ -270,7 +282,7 @@ impl UtcOffset {
     /// UTC itself, `+00:00`.
     ///
     /// ```
-    /// use taktsim_adapters::observation::UtcOffset;
+    /// use taktsim_units::instant::UtcOffset;
     ///
     /// assert_eq!(UtcOffset::UTC.to_string(), "+00:00");
     /// ```
@@ -279,7 +291,7 @@ impl UtcOffset {
     /// The offset of `minutes` east of UTC, or `None` beyond ±23:59.
     ///
     /// ```
-    /// use taktsim_adapters::observation::UtcOffset;
+    /// use taktsim_units::instant::UtcOffset;
     ///
     /// assert_eq!(UtcOffset::from_minutes(120).unwrap().to_string(), "+02:00");
     /// assert!(UtcOffset::from_minutes(-1440).is_none());
@@ -296,7 +308,7 @@ impl UtcOffset {
     /// Minutes east of UTC; negative west of it.
     ///
     /// ```
-    /// use taktsim_adapters::observation::UtcOffset;
+    /// use taktsim_units::instant::UtcOffset;
     ///
     /// assert_eq!(UtcOffset::from_minutes(-210).unwrap().minutes(), -210);
     /// ```
@@ -319,7 +331,7 @@ impl fmt::Display for UtcOffset {
 /// with every observation (spec §8).
 ///
 /// ```
-/// use taktsim_adapters::observation::{SourceOffset, UtcOffset};
+/// use taktsim_units::instant::{SourceOffset, UtcOffset};
 ///
 /// assert_eq!(SourceOffset::Known(UtcOffset::UTC).to_string(), "+00:00");
 /// assert_eq!(SourceOffset::Unknown.to_string(), "-00:00");
@@ -365,7 +377,7 @@ impl fmt::Display for SourceOffset {
 /// source (ADR-0017).
 ///
 /// ```
-/// use taktsim_adapters::observation::{NaiveTimestamps, UtcOffset};
+/// use taktsim_units::instant::{NaiveTimestamps, UtcOffset};
 ///
 /// assert_eq!(NaiveTimestamps::default(), NaiveTimestamps::Reject);
 /// let utc = NaiveTimestamps::AtOffset(UtcOffset::UTC);
@@ -386,7 +398,7 @@ pub enum NaiveTimestamps {
 /// and [`TimestampError::EXAMPLE`] say what is accepted.
 ///
 /// ```
-/// use taktsim_adapters::observation::{Timestamp, TimestampError};
+/// use taktsim_units::instant::{Timestamp, TimestampError};
 ///
 /// let err = "2026-02-29T06:00:00Z".parse::<Timestamp>().unwrap_err();
 /// assert_eq!(err, TimestampError::OutOfRange { field: "day", value: 29, min: 1, max: 28 });
@@ -447,7 +459,7 @@ impl TimestampError {
     /// What a timestamp may look like.
     ///
     /// ```
-    /// use taktsim_adapters::observation::TimestampError;
+    /// use taktsim_units::instant::TimestampError;
     ///
     /// assert!(TimestampError::ALLOWED.starts_with("an RFC 3339 date-time"));
     /// ```
@@ -457,7 +469,7 @@ impl TimestampError {
     /// One valid timestamp.
     ///
     /// ```
-    /// use taktsim_adapters::observation::{Timestamp, TimestampError};
+    /// use taktsim_units::instant::{Timestamp, TimestampError};
     ///
     /// assert!(TimestampError::EXAMPLE.parse::<Timestamp>().is_ok());
     /// ```
