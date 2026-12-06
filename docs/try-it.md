@@ -389,7 +389,7 @@ weld                –  68.2 ± 1.1 %            –  22.4 ± 1.4 %  8 ± 2 %  
 ```
 
 Same shares, three orders, very different times in setup. Evenly spaced is the
-worst here: a change after almost every part, 6 in every 10. Random shares change
+worst here: a change after more than half the parts, 6 in every 10. Random shares change
 about 4.2 times in 10, and the campaign only twice in 100. A mistake is caught
 with the fix, for example `sequence: {large: 3, small: 7}` is refused: counts are
 not spread for you, so write the order out.

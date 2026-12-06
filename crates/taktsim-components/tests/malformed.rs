@@ -375,6 +375,27 @@ fn too_many_variant_names_are_reported_at_the_source_that_passes_the_limit() {
             "65536 variant names in the model, counting `default` for this Source, which declares none"
         )
     );
+
+    // 65,535 names, then a Source whose `sequence` adds one more: reported at its
+    // `sequence`, with a sequence as the example (ADR-0034 §6).
+    let doc = many_variants(65_535).replace(
+        "  - {id: sink, type: Sink}",
+        "  - {id: ordered, type: Source, interarrival: 1min, sequence: [extra]}\n  \
+         - {id: sink, type: Sink}",
+    );
+    let doc = doc.replace(
+        "  - [source, sink]",
+        "  - [source, sink]\n  - [ordered, sink]",
+    );
+    let errors = try_load(&doc).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors}");
+    let e = errors.first();
+    assert_eq!(e.path().to_string(), "components[1].sequence");
+    assert_eq!(
+        e.kind().found().as_deref(),
+        Some("65536 variant names in the model")
+    );
+    assert_eq!(e.kind().example().as_deref(), Some("[large, small, small]"));
 }
 
 /// The shape of a flow-style YAML value from its first character: a list, a
