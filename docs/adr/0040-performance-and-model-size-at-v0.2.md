@@ -50,8 +50,8 @@ M13 left five things open, which this ADR settles:
 1. **Not binding.** The numbers were recorded. A release could miss a target and
    still be drafted.
 2. **"Within 2 GB" was not measured as such.** The 1,000-component run went in a
-   4 GiB scope, the minimum machine's (ADR-0010), whose peak was 1.7 GB with the
-   page cache of two traces. That shows the run fits in 4 GiB. It does not show it
+   4 GiB scope, the minimum machine's (ADR-0010), whose peak was 1,699.8 MiB
+   (1.78 GB) with the page cache of two traces. That shows the run fits in 4 GiB. It does not show it
    fits in 2 GB.
 3. **One run.** The 1,000-component run was measured once per run of the workflow,
    with no spread.
@@ -71,6 +71,12 @@ component**. `Engine::run` counts it in `RunSummary::events`. The trace writes o
 (ADR-0024). A replication's count is fixed by model, seed and engine version, so
 every repetition of a measurement must process the same number; the scripts check
 this.
+
+A message one component sends another without delay (`Context::send`) is a queue
+entry too, so it counts. On the reference line that gives about 63 events per part
+(37,846 per 8 h replication, for about 600 parts). A tool that counts only timed
+events would report fewer for the same work. Even at half the count, the margins
+below are 16 times with checks on and 3.9 times with checks off.
 
 These are not events: the start of each component, an item created or disposed of,
 a note and a decision. They are trace records or work done inside an event. So one
@@ -170,6 +176,12 @@ of one mode that differ (in events, or, for `cli`, in trace stream hash and size
 model and seed); a peak RSS over 2 GB; a kernel limit other than 2 GB rounded down to
 a page, or a swap limit other than 0; any swap; any OOM kill.
 
+**The 10 million floor has a margin of 6.8 %** (10,676,386 events). If a later change
+to how components exchange messages cut the events per part by more than that, the
+gate would fail on a sound engine. The fix is a longer horizon for the model: that
+is a two-way change to `ci/model-size.sh` (a gate file, so a gate change), and the
+target stays as it is.
+
 `ci/min-machine.sh` stays as it is. It answers ADR-0010's other question: does the
 model complete on 2 CPUs and 4 GiB, also with two replications at once?
 
@@ -197,6 +209,12 @@ rehearsal fails and a tag's run drafts no release. Both jobs keep their artifact
 a target is missed, so the numbers can be read. They are not required status checks
 on `main`: a target binds a release, not each change, and the regression gate
 guards each change on the way.
+
+**A known limit.** `publish.yml`, which publishes the crates when the owner starts it
+on a tag and approves it (ADR-0032), does not check that `release.yml` passed on that
+tag. So "binding" rests on two things: a missed target leaves no draft release, and
+the owner approves the publishing run. A check in `publish.yml` would close the gap;
+publishing is the owner's matter, so it is raised with the owner and not decided here.
 
 **Reproducing it.**
 
@@ -318,9 +336,10 @@ numbers of the same order. Nothing above relies on them.
 Written where they stand, with this ADR's acceptance:
 
 1. **Spec §9, Performance**: "Initial targets" becomes "Targets (confirmed on the CI
-   proxy runner in ADR-0040; measured again on the reference machine when there is
-   one)". **Model size**: "(initial target)" becomes "(confirmed in ADR-0040: the
-   run completes in a 2 GB memory limit, page cache included, without swap)".
+   proxy runner in ADR-0040, which every release rehearsal checks; measured again on
+   the reference machine when there is one)". **Model size**: "(initial target)"
+   becomes "(confirmed on the CI proxy runner in ADR-0040: the run completes in a
+   2 GB memory limit, page cache included, without swap)".
 2. **ADR-0007**: its status line names this ADR. Its table's two rows say the
    targets are required from v0.2: the release rehearsal fails on a miss. The
    "Measurements" section gains the rows of the run above.
@@ -339,3 +358,12 @@ Two-way, free to change by review: the number of repetitions, the replications p
 measurement, the orientation table, and whether the measurement also runs nightly.
 Taking the targets out of the release rehearsal again would loosen a gate: the
 owner's.
+
+## Review of PR #118, and what changed
+
+Thorough review: PASS. Its notes are folded in: zero-delay messages count as events
+(§1, with the margins at half the count); M13's scope peak written as 1,699.8 MiB
+(1.78 GB); the spec's Model size row names the CI proxy runner, as the Performance
+row does; the 6.8 % margin of the 10 million floor and its fix (§4); the
+`publish.yml` gap as a known limit (§5). The review of PR #117 (full, PASS) led to
+one change there: `ci/model-size.sh` prints what a failed scope wrote.
