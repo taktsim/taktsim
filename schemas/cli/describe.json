@@ -106,7 +106,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram` or `describe`",
       "result_schema": {
         "description": "A JSON Schema, draft 2020-12.",
         "type": "object"
@@ -712,6 +712,9 @@
                 },
                 "type": "object"
               },
+              "per_replication": {
+                "$ref": "#/$defs/PerReplication"
+              },
               "value": {
                 "anyOf": [
                   {
@@ -810,6 +813,38 @@
                 "type": "object"
               }
             ]
+          },
+          "PerReplication": {
+            "properties": {
+              "accuracy": {
+                "items": {
+                  "$ref": "#/$defs/Accuracy"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "values": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "values",
+              "accuracy"
+            ],
+            "type": "object"
           },
           "Provenance": {
             "properties": {
@@ -1059,6 +1094,348 @@
         "type": "object"
       },
       "writes": "a run in the run store"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`",
+          "name": "<model>",
+          "positional": true,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "name": "--format",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim render line.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "internal.render"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        }
+      ],
+      "long_running": false,
+      "name": "render",
+      "needs_person": false,
+      "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check that it is their line",
+      "result_schema": {
+        "$defs": {
+          "Sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The flow of a model as a diagram (ADR-0033 §5): `text` is Mermaid, a `flowchart LR`. Readers ignore unknown keys.",
+        "properties": {
+          "format": {
+            "const": "taktsim-diagram/1"
+          },
+          "language": {
+            "const": "mermaid"
+          },
+          "system_hash": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "language",
+          "system_hash",
+          "text"
+        ],
+        "title": "taktsim-diagram/1",
+        "type": "object"
+      },
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run, a `runs[].run_id` of its result",
+          "name": "<run-id>",
+          "positional": true,
+          "required": true,
+          "takes_value": true,
+          "type": "run_id"
+        },
+        {
+          "allowed": [],
+          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message and state, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note. Every record without it",
+          "name": "--filter",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "filter"
+        },
+        {
+          "allowed": [],
+          "default": "100",
+          "help": "The most records on the page",
+          "name": "--limit",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The previous page's `next_cursor`, passed back as given, for the next page",
+          "name": "--cursor",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "cursor"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "name": "--format",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "trace.filter",
+            "trace.cursor",
+            "trace.not_kept",
+            "store.unknown_id"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.stored_run_differs",
+            "internal.trace_query"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result",
+            "trace.format",
+            "trace.read"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "trace query",
+      "needs_person": false,
+      "purpose": "Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page",
+      "result_schema": {
+        "$defs": {
+          "Duration": {
+            "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+            "examples": [
+              "42s",
+              "12min",
+              "0.5h",
+              "8h"
+            ],
+            "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+            "type": "string"
+          },
+          "PageRecord": {
+            "properties": {
+              "age": {
+                "$ref": "#/$defs/Duration"
+              },
+              "component": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "how": {
+                "type": "string"
+              },
+              "index": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "item": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "seq": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "state": {
+                "type": "string"
+              },
+              "time": {
+                "$ref": "#/$defs/Duration"
+              }
+            },
+            "required": [
+              "index",
+              "kind",
+              "time",
+              "component"
+            ],
+            "type": "object"
+          },
+          "Scanned": {
+            "properties": {
+              "from": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "to": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "One page of `taktsim trace query` (ADR-0033 §3): the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
+        "properties": {
+          "filter": {
+            "type": "string"
+          },
+          "format": {
+            "const": "taktsim-trace-page/1"
+          },
+          "limit": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/$defs/PageRecord"
+            },
+            "type": "array"
+          },
+          "run_id": {
+            "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "scanned": {
+            "$ref": "#/$defs/Scanned"
+          },
+          "trace_records": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "run_id",
+          "limit",
+          "records",
+          "scanned",
+          "trace_records"
+        ],
+        "title": "taktsim-trace-page/1",
+        "type": "object"
+      },
+      "writes": "nothing"
     }
   ],
   "error_schema": {

@@ -2039,7 +2039,54 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: true,
         long_running: true,
     },
+    // M14a (ADR-0033 §1, §8): two commands that read, one of them nested.
+    CommandRow {
+        name: "render",
+        flags: &["<model>", "--format"],
+        codes: &[0, 1, 2, 7, 101],
+        writes: false,
+        long_running: false,
+    },
+    CommandRow {
+        name: "trace query",
+        flags: &[
+            "<run-id>", "--filter", "--limit", "--cursor", "--store", "--format",
+        ],
+        codes: &[0, 1, 2, 7, 101],
+        writes: false,
+        long_running: false,
+    },
 ];
+
+/// The words of an example as a shell gives them: split at spaces, except inside
+/// double quotes, which are taken away.
+fn shell_words(example: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let (mut quoted, mut started) = (false, false);
+    for c in example.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            ' ' if !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            _ => {
+                word.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        words.push(word);
+    }
+    words
+}
 
 /// §10's table: the four commands and their flags. §9: per command only the codes it can give: `run`
 /// has 0, 1, 2, 3, 7; `validate` 0, 1, 7; and every command 101, the invariant-violation path. Codes
@@ -2110,8 +2157,25 @@ fn describe_states_the_table_of_commands() {
         assert_eq!(entry["writes"] != "nothing", *writes, "{name}");
 
         let example = entry["example"].as_str().unwrap();
-        let words: Vec<&str> = example.split(' ').collect();
+        // A run id cannot be known before the run: the example's stands for the one
+        // the model in this directory gives.
+        let placeholder = format!("taktsim-core-{}", "0".repeat(64));
+        let example = if example.contains(&placeholder) {
+            let ran = taktsim(
+                &dir,
+                &["run", "line.yaml", "--seed", "1", "--format", "json"],
+            );
+            let id = json(&ran.stdout)["runs"][0]["run_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            example.replace(&placeholder, &id)
+        } else {
+            example.to_owned()
+        };
+        let words = shell_words(&example);
         assert_eq!(words[0], "taktsim", "{name}");
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let out = taktsim(&dir, &words[1..]);
         assert_eq!(out.code, 0, "{example}: {}", out.stderr);
     }

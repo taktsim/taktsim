@@ -80,13 +80,18 @@ fn context(error: &clap::Error, kind: ContextKind) -> Vec<String> {
     }
 }
 
-/// The subcommand the raw arguments name, if they name one.
+/// The subcommand the raw arguments name, if they name one: the deepest, so
+/// `trace query` gives `query`, and `trace` alone the group.
 fn subcommand_in(args: &[OsString]) -> Option<clap::Command> {
-    let parser = built_parser();
-    let words: Vec<&str> = args.iter().filter_map(|w| w.to_str()).collect();
-    words
-        .iter()
-        .find_map(|word| parser.find_subcommand(word).cloned())
+    let mut command = built_parser();
+    let mut found = None;
+    for word in args.iter().skip(1).filter_map(|w| w.to_str()) {
+        if let Some(sub) = command.find_subcommand(word).cloned() {
+            found = Some(sub.clone());
+            command = sub;
+        }
+    }
+    found
 }
 
 /// The flags of a command, for what is allowed.
@@ -142,13 +147,13 @@ fn extra_positional(found: &str, command: &clap::Command, example: String) -> Di
         .example(example)
 }
 
-/// `--horizon <DURATION>` as `--horizon`, `<MODEL>` as `<model>`.
+/// `--horizon <DURATION>` as `--horizon`, `<MODEL>` as `<model>`, `<RUN_ID>` as `<run-id>`.
 fn path_of(argument: &str) -> String {
     let word = argument.split_whitespace().next().unwrap_or(argument);
     if word.starts_with('-') {
         word.to_owned()
     } else {
-        word.to_lowercase()
+        word.to_lowercase().replace('_', "-")
     }
 }
 
@@ -166,17 +171,64 @@ fn example_for(command: Option<&clap::Command>) -> String {
         "run" => "taktsim run line.yaml --seed 42".to_owned(),
         "validate" => "taktsim validate line.yaml".to_owned(),
         "schema" => "taktsim schema Machine".to_owned(),
+        "render" => "taktsim render line.yaml".to_owned(),
+        "query" | "trace" => format!(
+            "taktsim trace query {} --filter \"kind == 'item_disposed'\"",
+            <taktsim_run::RunId as taktsim_model::Decode>::EXAMPLE
+        ),
         other => format!("taktsim {other}"),
     }
 }
 
 /// The commands, for what is allowed.
 fn commands() -> String {
-    built_parser()
-        .get_subcommands()
-        .map(clap::Command::get_name)
+    crate::describe::leaves(&built_parser())
+        .into_iter()
+        .map(|(name, _)| name)
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// A command that is missing or unknown; in a group such as `trace`, the commands
+/// allowed are its own (ADR-0033 §1).
+fn command_error(
+    error: &clap::Error,
+    no_command: bool,
+    command: Option<&clap::Command>,
+    example: String,
+) -> Diagnostic {
+    let kind = error.kind();
+    // With no command, clap's context holds the binary's own name, which the
+    // user did not type as a command.
+    let words = context(error, ContextKind::InvalidSubcommand);
+    let found = if no_command {
+        "nothing"
+    } else {
+        words.first().map_or("nothing", String::as_str)
+    };
+    let (type_name, message) = if kind == ErrorKind::InvalidSubcommand {
+        ("args.unknown_command", format!("no command `{found}`"))
+    } else {
+        ("args.missing_command", "a command is missing".to_owned())
+    };
+    // In a group such as `trace`, the commands are its own (ADR-0033 §1).
+    if let Some(group) = command.filter(|c| c.has_subcommands()) {
+        let leaves = group
+            .get_subcommands()
+            .map(|leaf| format!("{} {}", group.get_name(), leaf.get_name()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Diagnostic::error(type_name, message)
+            .at("<command>")
+            .found(found)
+            .allowed(leaves)
+            .example(example);
+    }
+    Diagnostic::error(type_name, message)
+        .at("<command>")
+        .found(found)
+        .allowed(commands())
+        .example("taktsim describe")
 }
 
 /// The typed line of a parse error.
@@ -192,24 +244,7 @@ fn diagnostic(error: &clap::Error, args: &[OsString]) -> Diagnostic {
     let no_command = kind == ErrorKind::MissingSubcommand
         || kind == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
     if kind == ErrorKind::InvalidSubcommand || no_command {
-        // With no command, clap's context holds the binary's own name, which the
-        // user did not type as a command.
-        let words = context(error, ContextKind::InvalidSubcommand);
-        let found = if no_command {
-            "nothing"
-        } else {
-            words.first().map_or("nothing", String::as_str)
-        };
-        let (type_name, message) = if kind == ErrorKind::InvalidSubcommand {
-            ("args.unknown_command", format!("no command `{found}`"))
-        } else {
-            ("args.missing_command", "a command is missing".to_owned())
-        };
-        return Diagnostic::error(type_name, message)
-            .at("<command>")
-            .found(found)
-            .allowed(commands())
-            .example("taktsim describe");
+        return command_error(error, no_command, command.as_ref(), example);
     }
     if kind == ErrorKind::UnknownArgument {
         let found = argument.unwrap_or("an unknown argument");
