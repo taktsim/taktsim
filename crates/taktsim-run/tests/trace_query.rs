@@ -303,8 +303,35 @@ fn a_filter_is_checked_before_the_trace_is_opened() {
     assert_eq!(type_of(&good), "trace.not_kept");
     assert_eq!(good.class, FailureClass::Invalid);
     let example = good.diagnostics[0].example.clone().unwrap();
-    assert!(example.contains("--no-reuse"), "{example}");
     assert!(example.contains("--seed 42"), "{example}");
+    assert!(example.ends_with(" --store fresh-store"), "{example}");
+    // The fix holds: the stored model, run into a fresh store, is the same run there,
+    // with its trace.
+    let model = stored
+        .store
+        .root()
+        .join("runs")
+        .join(stored.id.as_str())
+        .join("model.json");
+    let dir = TempDir::new();
+    let fresh = dir.store();
+    let again = run(
+        &stored.registry,
+        ModelSource::Path(&model),
+        &RunRequest {
+            seeds: &[42],
+            ..RunRequest::new()
+        },
+        &fresh,
+    )
+    .unwrap();
+    assert_eq!(again.result.runs[0].run_id.as_ref(), Some(&stored.id));
+    let query = TraceQuery {
+        filter: Some("kind == 'event'"),
+        limit: NonZeroU32::new(10).unwrap(),
+        cursor: None,
+    };
+    assert!(query_trace(&stored.registry, &fresh, &stored.id, &query).is_ok());
 }
 
 /// A field a record lacks is unknown, in three-valued logic (ADR-0033 §2, U2).

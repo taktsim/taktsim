@@ -419,7 +419,7 @@ taktsim trace query <id> --filter "kind == 'item_disposed' and age > 10min" --li
 #1043 2925.08232538s item_disposed sink, item 37, age 661.920117689s, how delivered
 #1068 2968.905340993s item_disposed sink, item 38, age 694.869035378s, how delivered
 #1089 3011.028035895s item_disposed sink, item 39, age 694.035445673s, how delivered
-3 records matched in records 0 to 1090 of 10970
+3 records matched in records 0 to before 1090 of 10970
 next page: --cursor 1.1090.f64cd37ebb3b5015
 ```
 

@@ -897,7 +897,7 @@ fn malformed_reading_invocations_exit_at_their_path() {
     let taktsim_model::Json::Integer(records) = ran["runs"][0]["records"] else {
         panic!("a count")
     };
-    let words = [
+    let found = [
         ("{id}", id.clone()),
         ("{filter}", filter.to_owned()),
         ("{cursor}", cursor.clone()),
@@ -918,7 +918,7 @@ fn malformed_reading_invocations_exit_at_their_path() {
                 }
             })
             .map(|w| {
-                words
+                found
                     .iter()
                     .find(|(k, _)| *k == w)
                     .map_or_else(|| (*w).to_owned(), |(_, v)| v.clone())
@@ -935,7 +935,7 @@ fn malformed_reading_invocations_exit_at_their_path() {
         assert!(line["example"].as_str().is_some(), "{args:?}: {line}");
     }
     // A run kept without its trace is exit 1 at the id, with the command that gives
-    // it back.
+    // it back: run there, it is the same run, whose trace the fresh store holds.
     let trace = dir
         .path()
         .join(".taktsim")
@@ -948,6 +948,13 @@ fn malformed_reading_invocations_exit_at_their_path() {
     assert_eq!(gone.lines()[0]["type"], "trace.not_kept");
     let example = gone.lines()[0]["example"].as_str().unwrap().to_owned();
     assert!(example.starts_with("taktsim run "), "{example}");
+    let fix = words(&example);
+    let fix: Vec<&str> = fix.iter().map(String::as_str).collect();
+    let again = dir.taktsim(&fix);
+    assert_eq!(again.code, 0, "{example}: {}", again.stderr);
+    let store = fix[fix.len() - 1];
+    let page = dir.taktsim(&["trace", "query", &id, "--store", store, "--format", "json"]);
+    assert_eq!(page.code, 0, "{}", page.stderr);
 }
 
 const FILTER_FLAG: &str = "--filter";

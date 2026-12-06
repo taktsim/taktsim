@@ -96,7 +96,7 @@ pub(crate) fn trace_page_text(page: &TracePage) -> String {
     }
     let _ = writeln!(
         text,
-        "{} records matched in records {} to {} of {}",
+        "{} records matched in records {} to before {} of {}",
         page.records.len(),
         page.scanned.from,
         page.scanned.to,
