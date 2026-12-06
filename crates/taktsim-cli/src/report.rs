@@ -884,29 +884,29 @@ fn censored_note(name: &str, units_inside: f64, runs: usize) -> String {
     }
 }
 
-/// Where the full numbers are, and the result's id, shortened.
+/// Where the full numbers are, and the result's id in full on a line of its own, so
+/// a reader can copy it into `trace query` or `store show`: a run's when there is
+/// one, else the experiment's.
 fn details(result: &ResultDocument) -> String {
     let run = match result.runs.as_slice() {
-        [one] => one
-            .run_id
-            .as_ref()
-            .map(|id| format!("run id {}", short(&id.to_string()))),
+        [one] => one.run_id.as_ref().map(|id| format!("Run id: {id}")),
         _ => None,
     };
     let id = run.or_else(|| {
         result
             .experiment_id
             .as_ref()
-            .map(|id| format!("experiment {}", short(&id.to_string())))
+            .map(|id| format!("Experiment id: {id}"))
     });
     match id {
-        Some(id) => format!("Details: --format json · {id}\n"),
+        Some(id) => format!("Details: --format json\n{id}\n"),
         None => "Details: --format json\n".to_owned(),
     }
 }
 
-/// An id or a hash with its first eight hex digits and `…`; a prefix such as
-/// `exp-` is kept. The full one is in the JSON.
+/// A hash with its first eight hex digits and `…`; a prefix such as `exp-` is kept.
+/// For a fingerprint the reader compares, never for an id they pass on: those are
+/// printed in full.
 pub(crate) fn short(id: &str) -> String {
     let start = id.rfind('-').map_or(0, |dash| dash + 1);
     match id.get(..start + 8) {

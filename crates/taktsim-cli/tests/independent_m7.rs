@@ -447,11 +447,17 @@ fn stdout_is_one_document_with_the_stored_bytes() {
     let text = taktsim(&dir, &["run", "m.yaml"]);
     assert_eq!(text.code, 0);
     assert_eq!(sorted_dir(&dir.join(".taktsim").join("runs")).len(), 1);
-    // Rounded for a person, the id shortened (#72); the full values are the JSON's.
-    let short_id = format!("{}…", &id[..id.len() - 56]);
-    for word in ["3 items delivered", short_id.as_str(), "2 min 5 s"] {
+    // Rounded for a person (#72); the full values are the JSON's. The run id is printed
+    // in full on the last line, since a reader passes it on to `trace query` (ADR-0033).
+    for word in ["3 items delivered", "2 min 5 s"] {
         assert!(text.stdout.contains(word), "{word} in\n{}", text.stdout);
     }
+    assert_eq!(
+        text.stdout.lines().last(),
+        Some(format!("Run id: {id}").as_str()),
+        "{}",
+        text.stdout
+    );
 }
 
 /// ADR-0024 §3: "One document for every run, stored and printed byte for byte the same", and the

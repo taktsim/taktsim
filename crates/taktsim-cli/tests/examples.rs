@@ -606,8 +606,9 @@ fn validated(dir: &Dir, model: &str) -> (i32, Option<String>) {
 /// fails CI: its five whole models, and step 5's `experiment` in place of the first
 /// one's. The mistakes the page asks for, written as changes to a valid model, are
 /// refused as it says, step 7's steady-state run states the warm-up the page shows,
-/// step 8's queue prints the lines the page compares with the formula, and step 12's
-/// Inspection the lines the page shows.
+/// step 8's queue prints the lines the page compares with the formula, step 11's
+/// query takes the run id as the text output prints it, and step 12's Inspection
+/// prints the lines the page shows.
 #[test]
 fn every_model_on_the_try_it_page_runs() {
     let text = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
@@ -709,7 +710,42 @@ fn every_model_on_the_try_it_page_runs() {
 
     step_8_prints_what_the_page_compares(&dir, models[3], &text);
     step_10_prints_what_the_page_shows_for_each_order(&dir, line, sources[0], &text);
+    step_11_queries_the_id_the_text_prints(&dir, line, &text);
     step_12_prints_what_the_page_shows(&dir, models[4], &text);
+}
+
+/// The run id as `run`'s text output prints it, on its last line, in full: what a
+/// reader copies into `trace query`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn run_id_in_the_text(stdout: &str) -> String {
+    let last = stdout.lines().last().unwrap();
+    let id = last.strip_prefix("Run id: ").unwrap();
+    assert!(id.starts_with("taktsim-core-") && id.len() == 77, "{last}");
+    id.to_owned()
+}
+
+/// Step 11: the run id copied from the last line of the text output, as the page
+/// says, opens the trace, and the query the page shows matches records (ADR-0033).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_11_queries_the_id_the_text_prints(dir: &Dir, line: &str, page: &str) {
+    let step = page.split("## 11. ").nth(1).unwrap();
+    assert!(step.contains("`Run id: taktsim-core-…`"), "{step}");
+    let filter = "kind == 'item_disposed' and age > 10min";
+    assert!(step.contains(&format!("--filter \"{filter}\" --limit 3")));
+    assert_eq!(validated(dir, line), (0, None), "{line}");
+    let outcome = dir.taktsim(&["run", "page.yaml"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let id = run_id_in_the_text(&outcome.stdout);
+    let json = dir.taktsim(&["run", "page.yaml", "--format", "json"]);
+    assert_eq!(json.json()["runs"][0]["run_id"], id.as_str());
+    let outcome = dir.taktsim(&["trace", "query", &id, "--filter", filter, "--limit", "3"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let found = outcome
+        .stdout
+        .lines()
+        .filter(|l| l.contains(" item_disposed sink"))
+        .count();
+    assert_eq!(found, 3, "{}", outcome.stdout);
 }
 
 /// Step 12: line C prints the lines the page shows, its trace query finds the
@@ -736,12 +772,8 @@ fn step_12_prints_what_the_page_shows(dir: &Dir, model: &str, page: &str) {
             outcome.stdout
         );
     }
-    // The query and the diagram the step asks for.
-    let outcome = dir.taktsim(&["run", "page.yaml", "--format", "json"]);
-    let id = outcome.json()["runs"][0]["run_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    // The query and the diagram the step asks for, with the id the text printed.
+    let id = run_id_in_the_text(&outcome.stdout);
     let filter = "message == 'inspection_decision'";
     assert!(step.contains(&format!("--filter \"{filter}\" --limit 3")));
     let outcome = dir.taktsim(&["trace", "query", &id, "--filter", filter, "--limit", "3"]);

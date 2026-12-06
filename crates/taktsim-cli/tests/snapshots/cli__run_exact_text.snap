@@ -15,6 +15,7 @@ cut      100 %
 
 Exact: the model draws no random numbers, so every seed gives these numbers.
 Lead time leaves out the 1 item still inside at the end.
-Details: --format json · run id <run id>
+Details: --format json
+Run id: <run id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim

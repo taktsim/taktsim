@@ -20,7 +20,8 @@ source blocked 22.4 ± 0.9 % of the time
 Values without ± were the same in all 10 runs.
 Target: throughput(sink) to ± 2 %, reached with 10 runs.
 Lead time leaves out the items still inside at the end: 2 per run on average.
-Details: --format json · experiment <experiment id>
+Details: --format json
+Experiment id: <experiment id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim
 progress[run.threads]: 1 replications ran at once
