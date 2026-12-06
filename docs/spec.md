@@ -242,10 +242,11 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | `schema` | component type or `all` | JSON Schema | lets an agent discover parameters without reading docs |
 | `validate` | model document | list of errors with path, message, fix hint | always run before `run` |
 | `render` | model document | Mermaid or SVG of the flow | agents show the model to people; Mermaid first, SVG later (amended by ADR-0033 §5) |
-| `run` | model, seed(s), horizon, observables | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel |
+| `run` | model, seed(s), horizon, observables, overrides (`--set <path>=<value>`) | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel; an override runs a new version of the model, with its own hash (amended by ADR-0038 §7) |
 | `trace query` | run id, filter, limit, cursor | one page of records and the next cursor | never the whole trace at once; the filter names record fields, the cursor is opaque (amended by ADR-0033 §2, §3) |
 | `store list`, `store show`, `store remove` | none, or a run or experiment id | the runs and experiments in the run store; one stored result; what was removed | removing is an explicit write; nothing is evicted on its own (amended by ADR-0033 §6) |
-| `compare` | run or experiment id, a CSV of observations, a checks file (the mapping from the data's names to the model, and a threshold per metric) | per value: the simulated value with its interval, the measured value, the gap with its interval, the threshold and the verdict; every unused observation with its reason | the accuracy report; exit 5 when a value differs or cannot be judged (amended by ADR-0036 §3, §7 to §11) |
+| `compare` | run or experiment id, a CSV of observations, a checks file (the mapping from the data's names to the model, and a threshold per metric) | per value: the simulated value with its interval, the measured value, the gap with its interval, the threshold and the verdict; every unused observation with its reason | the accuracy report; exit 5 when a value differs or cannot be judged (amended by ADR-0036 §3, §7 to §11); a run against another run is `what-if` (amended by ADR-0038 §1) |
+| `what-if` | two run or experiment ids, or one with a target; the values to judge, targets | the changes between the two models; per value: each side with its interval, the difference with its 95 % interval, and a verdict (higher, lower, no significant difference), corrected for the values judged at once; per target, the share of replications that reach it, with its interval | paired by seed (common random numbers); one comparison at a time; writes nothing (amended by ADR-0038) |
 | `calibrate` | model, observed data, free parameters, budget | fitted model, accuracy report, change log | see section 6 |
 | `optimize` | model, decision variables, objective, constraints, budget | Pareto set or best design, run ids for evidence | see section 6 |
 | `experiment` | model, factor grid, budget | results table | design of experiments for what-if questions |
@@ -255,7 +256,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 
 **Contracts**
 
-- Idempotent reads, explicit writes: only `calibrate` and `optimize` produce new model versions, and they write them as new files rather than overwriting the input.
+- Idempotent reads, explicit writes: only `calibrate` and `optimize` produce new model versions, and they write them as new files rather than overwriting the input. *Amended by ADR-0038 §7:* `run` with `--horizon` or `--set` also runs a new version of its model, with its own hash, which the run store keeps beside the run and `validate --set` returns; no command overwrites an input.
 - Every output that contains a number states its accuracy: a confidence interval with its replications and seed list, or that it has no error bound and why (ADR-0024 §4).
 - Every error message is actionable: field path, what was found, what is allowed, one example of a valid value. A failed run or an I/O failure (exit codes 2 and 7) has no valid value to show: it states where, the simulation time and the last events instead (ADR-0024 §9). With `--format json`, errors go to stderr as JSON; exit codes are documented in `describe` and stable.
 - Non-interactive: no prompts, except the confirmation that sharing needs. Budgets are mandatory on long-running commands (wall-clock seconds and maximum simulated runs) so an agent cannot start an unbounded loop; they report progress on stderr and, when interrupted, stop with a partial result and a stop reason.
@@ -296,7 +297,7 @@ Most wrong simulation results come from bad statistics, not bad models. The engi
 - **Warm-up** is a fixed period or detected automatically (default: MSER-5); the detected length is reported, and statistics exclude it.
 - **Replications** are chosen to reach a declared relative precision for each target KPI with a sequential procedure, within the budget. The report states the achieved confidence interval half-width and whether the precision was reached.
 - Confidence intervals come from independent replications; batch means are allowed for single long steady-state runs only after an autocorrelation check passes.
-- Design comparisons use paired differences with common random numbers and correct for multiple comparisons (default: Bonferroni). When the interval of a difference contains zero, the result says "no significant difference" instead of ranking noise.
+- Design comparisons use paired differences with common random numbers and correct for multiple comparisons (default: Bonferroni). When the interval of a difference contains zero, the result says "no significant difference" instead of ranking noise. *Amended by ADR-0038 §5, §9:* each difference states its 95 % interval; the verdict uses the interval corrected for the values judged at once, the same when one value is asked. The share of replications in which a metric reaches a stated value states a Clopper–Pearson 95 % interval.
 - The method is itself tested: on analytical reference cases, 95 % confidence intervals must contain the true value in 93 to 97 % of 1,000 seeded experiments, and warm-up detection must recover a known transient.
 
 ## 7. Verification and quality

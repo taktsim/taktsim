@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
-  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036
+  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036; §3 and §10 amended by ADR-0038
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -272,7 +272,9 @@ before hashing, as ADR-0022 §2 says, so the stored model, its hash and the head
 all describe the run. A later `--observe` follows the same rule with a
 `Model::with_observe`, so two runs with different observables cannot share a run
 id. M7 has no `--observe`, because it computes no observable; adding a flag breaks
-nothing.
+nothing. (*Amended by ADR-0038 §7:* `--set <path>=<value>` follows the same rule,
+applied to the document before it is decoded and hashed, so an override and the same
+edit in the file give one model hash and one run id.)
 
 ### What M7 reports
 
@@ -597,7 +599,8 @@ values. What clap does not hold comes from one function with an exhaustive `matc
 the `Command` enum: purpose, what it writes, `long_running`, `needs_person`, input
 schemas, result schema, exit codes, one example. Adding a command does not compile
 until it has these. A closed table over clap's `value_name` gives each argument a type
-(`DURATION`, `SEED`, `PATH`, …), and a test fails on an unknown one.
+(`DURATION`, `SEED`, `PATH`, …), and a test fails on an unknown one. (*Amended by
+ADR-0038 §12:* each argument also states `repeatable`, from clap's `ArgAction::Append`.)
 
 The document carries `format` (`taktsim-describe/1`), `package_version`, the exit code
 table, the JSON Schema of an error line, and its own schema. It is committed as
