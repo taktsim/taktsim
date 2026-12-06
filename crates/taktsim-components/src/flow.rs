@@ -1745,6 +1745,55 @@ impl Domain for Flow {
             | FlowMessage::Pick => {}
         }
     }
+
+    const MESSAGES: &'static [&'static str] = &[
+        "failure",
+        "repaired",
+        "cycle_done",
+        "setup_done",
+        "next_arrival",
+        "arrive",
+        "accept",
+        "decline",
+        "offer",
+        "withdraw",
+        "machine_state",
+        "source_state",
+        "variant_name",
+        "status",
+        "offer_of",
+        "return",
+        "route_decision",
+        "dispatch_decision",
+        "edge_condition",
+        "pick",
+    ];
+
+    /// The variant's name in snake case (ADR-0033 §1).
+    fn message_name(message: &FlowMessage) -> &'static str {
+        match message {
+            FlowMessage::Failure => "failure",
+            FlowMessage::Repaired => "repaired",
+            FlowMessage::CycleDone { .. } => "cycle_done",
+            FlowMessage::SetupDone => "setup_done",
+            FlowMessage::NextArrival => "next_arrival",
+            FlowMessage::Arrive(_) => "arrive",
+            FlowMessage::Accept => "accept",
+            FlowMessage::Decline => "decline",
+            FlowMessage::Offer => "offer",
+            FlowMessage::Withdraw => "withdraw",
+            FlowMessage::MachineState(_) => "machine_state",
+            FlowMessage::SourceState(_) => "source_state",
+            FlowMessage::VariantName { .. } => "variant_name",
+            FlowMessage::Status(_) => "status",
+            FlowMessage::OfferOf(_) => "offer_of",
+            FlowMessage::Return(_) => "return",
+            FlowMessage::RouteDecision(_) => "route_decision",
+            FlowMessage::DispatchDecision(_) => "dispatch_decision",
+            FlowMessage::EdgeCondition { .. } => "edge_condition",
+            FlowMessage::Pick => "pick",
+        }
+    }
 }
 
 /// The position of `name` in the sorted variant names.

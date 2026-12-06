@@ -47,6 +47,8 @@ use taktsim_units::SimTime;
 ///     fn prepare(_: &Document, _: &Roles) -> Result<(), BuildError> { Ok(()) }
 ///     fn draws_random(_: &Document) -> bool { false }
 ///     fn read_message(_: &Self::Message, _: &mut dyn FnMut(MessageFact<'_>)) {}
+///     const MESSAGES: &'static [&'static str] = Flow::MESSAGES;
+///     fn message_name(message: &Self::Message) -> &'static str { Flow::message_name(message) }
 /// }
 ///
 /// let _ = taktsim_components::Registry::<Lax>::new();
@@ -96,6 +98,15 @@ pub trait Domain: 'static {
     /// material at once. Required, and a domain should match every message without
     /// `_`, so a new message does not compile until it answers.
     fn read_message(message: &Self::Message, facts: &mut dyn FnMut(MessageFact<'_>));
+
+    /// Every name [`message_name`](Self::message_name) can give, so a trace
+    /// query's filter can be checked before a trace is read (ADR-0033 §2).
+    const MESSAGES: &'static [&'static str];
+
+    /// A message's name in a trace query, one of [`MESSAGES`](Self::MESSAGES).
+    /// Required, and a domain should match every message without `_`, so a new
+    /// message does not compile until it is named.
+    fn message_name(message: &Self::Message) -> &'static str;
 }
 
 /// What a message states for the KPIs: the domain's words, which `taktsim-run` maps to
@@ -306,6 +317,17 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     /// assert_eq!(<Sink as ComponentType<Flow>>::HOLD_FEWER, None);
     /// ```
     const HOLD_FEWER: Option<&'static str> = None;
+    /// The parameters `taktsim render` shows on a component of this type, in
+    /// this order (ADR-0033 §5). By default none: an empty list shows less,
+    /// never something wrong.
+    ///
+    /// ```
+    /// use taktsim_components::{Buffer, ComponentType, Flow, Sink};
+    ///
+    /// assert_eq!(<Buffer as ComponentType<Flow>>::SUMMARY, ["capacity", "discipline"]);
+    /// assert!(<Sink as ComponentType<Flow>>::SUMMARY.is_empty());
+    /// ```
+    const SUMMARY: &'static [&'static str] = &[];
 
     /// The units it can hold in progress: what `utilization` divides by. 1 for a type
     /// that does no work. Required, because a wrong default would state a wrong number
@@ -364,6 +386,7 @@ struct Role<F> {
     states: &'static [&'static str],
     creation: Creation,
     hold_fewer: Option<&'static str>,
+    summary: &'static [&'static str],
 }
 
 impl<F> Clone for Role<F> {
@@ -375,6 +398,7 @@ impl<F> Clone for Role<F> {
             states: self.states,
             creation: self.creation,
             hold_fewer: self.hold_fewer,
+            summary: self.summary,
         }
     }
 }
@@ -467,6 +491,39 @@ impl<F> Roles<F> {
     #[must_use]
     pub fn hold_fewer(&self, name: &str) -> Option<&'static str> {
         self.types.get(name).and_then(|role| role.hold_fewer)
+    }
+
+    /// The parameters a diagram shows on a component of type `name`
+    /// ([`ComponentType::SUMMARY`]); none if it is not registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().summary("Buffer"), ["capacity", "discipline"]);
+    /// assert!(registry.roles().summary("Nothing").is_empty());
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn summary(&self, name: &str) -> &'static [&'static str] {
+        self.types.get(name).map_or(&[], |role| role.summary)
+    }
+
+    /// Every state any registered type declares, sorted, without duplicates:
+    /// what a trace query's `state` may name (ADR-0033 §2).
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// let states = registry.roles().all_states();
+    /// assert!(states.contains(&"blocked") && states.windows(2).all(|w| w[0] < w[1]));
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn all_states(&self) -> Vec<&'static str> {
+        let states: std::collections::BTreeSet<&'static str> = self
+            .types
+            .values()
+            .flat_map(|role| role.states.iter().copied())
+            .collect();
+        states.into_iter().collect()
     }
 }
 
@@ -782,6 +839,7 @@ impl<D: Domain> Registry<D> {
                 states: T::STATES,
                 creation: T::CREATION,
                 hold_fewer: T::HOLD_FEWER,
+                summary: T::SUMMARY,
             },
         );
         self.builders.insert(T::TYPE, build_entry::<D, T>);

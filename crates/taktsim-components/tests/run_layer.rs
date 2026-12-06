@@ -234,6 +234,11 @@ fn parameters_of_another_type_are_refused_by_name() {
     struct Open;
     impl taktsim_components::Domain for Open {
         const PACKAGE: &'static str = "open";
+        const MESSAGES: &'static [&'static str] =
+            <taktsim_components::Flow as taktsim_components::Domain>::MESSAGES;
+        fn message_name(message: &taktsim_components::FlowMessage) -> &'static str {
+            <taktsim_components::Flow as taktsim_components::Domain>::message_name(message)
+        }
         const PACKAGE_VERSION: &'static str = "1.0.0";
         fn draws_random(_: &taktsim_model::Document) -> bool {
             false
