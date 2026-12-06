@@ -51,6 +51,7 @@ measurements.
 | [0034](0034-a-planned-order-of-variants.md) | A planned order of variants | accepted | M15c |
 | [0035](0035-inspection-scrap-and-rework.md) | Inspection: scrap and rework | accepted | M17 |
 | [0036](0036-comparing-a-run-with-measured-data.md) | Comparing a run with measured data | accepted | M15a |
+| [0037](0037-shift-calendars.md) | Shift calendars | accepted | M16 |
 | [0038](0038-comparing-two-runs-the-what-if.md) | Comparing two runs: the what-if | accepted | M15b |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
