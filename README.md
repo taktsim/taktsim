@@ -12,11 +12,10 @@
   <a href="Cargo.toml"><img alt="MSRV: Rust 1.97" src="https://img.shields.io/badge/MSRV-1.97-0A0A0A"></a>
 </p>
 
-> [!IMPORTANT]
-> **Not released yet.** taktsim runs factory models today, from the
-> command line and from Rust, but nothing is on crates.io: you build it
-> from source. See [where it stands](#where-it-stands) and the
-> [roadmap](docs/roadmap.md).
+> [!NOTE]
+> **Version 0.1.0.** taktsim runs factory models from the command line
+> and from Rust, installed with cargo. See [where it stands](#where-it-stands)
+> and the [roadmap](docs/roadmap.md).
 
 ## What it does
 
@@ -48,11 +47,10 @@ Use it to:
 ## Try it in 30 seconds
 
 You need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
-Nothing is on crates.io yet, so install the `taktsim` command from source
-(a few minutes, once):
+Install the `taktsim` command (a few minutes, once):
 
 ```sh
-cargo install --locked --git https://github.com/taktsim/taktsim taktsim-cli
+cargo install taktsim-cli
 ```
 
 Then save this model as `line-a.yaml`. Its source always has a part ready,
@@ -117,12 +115,12 @@ shift twenty times, on all your cores, and gives every number an error
 bar: `633 ± 6 items delivered`. Add `--format json` to any command for
 the same result as JSON, the form for programs and AI agents.
 
-**From Rust**, the same two calls. Add the crates from git:
+**From Rust**, the same two calls. Add the two crates:
 
 ```toml
 [dependencies]
-taktsim-components = { git = "https://github.com/taktsim/taktsim" }
-taktsim-run = { git = "https://github.com/taktsim/taktsim" }
+taktsim-components = "0.1.0"
+taktsim-run = "0.1.0"
 ```
 
 put this in `src/main.rs`, `line-a.yaml` beside `Cargo.toml`, and
@@ -219,7 +217,7 @@ approach.
 
 ## Where it stands
 
-**Works today** (v0.1, not released yet)
+**Works today** (v0.1.0)
 
 - Lines of Sources, Machines, Buffers and Sinks; machines that break down,
   set up between variants, or take several parts at once.
@@ -242,8 +240,8 @@ approach.
 The [acceptance checklist](docs/v0.1-acceptance.md) links each criterion
 of v0.1 to its test, with the latest result.
 
-**Not yet:** packages on crates.io, Python bindings, reading measured data
-to compare a model with (v0.2).
+**Not yet:** Python bindings, reading measured data to compare a model
+with (v0.2).
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
 
