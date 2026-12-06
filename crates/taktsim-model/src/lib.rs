@@ -70,6 +70,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod changes;
 mod component;
 mod decode;
 mod distribution;
@@ -81,10 +82,12 @@ mod include;
 pub mod jcs;
 mod json;
 mod load;
+mod overrides;
 mod schema;
 mod shifts;
 mod syntax;
 
+pub use changes::{Change, ChangeKind, ModelSide, changes, changes_of};
 pub use component::{
     Catalog, CatalogError, Component, ComponentParams, ComponentRef, DocumentCheck, Findings,
     RESERVED_KEYS, RESERVED_PREFIX, RoutingWords, is_reserved_key,
@@ -103,6 +106,7 @@ pub use hash::{ModelHash, ParseHashError, SYSTEM_SECTIONS, SystemHash};
 pub use include::{DirResolver, Included, Resolver};
 pub use json::{Encode, Json};
 pub use load::{Loader, Model, decode_str, parse};
+pub use overrides::{Override, OverrideProblem, parse_overrides};
 pub use schema::{model_schema, record_schema};
 pub use shifts::{ClockRule, OffsetChange, ShiftRule, WorkRule};
 pub use syntax::{Entry, Format, MAX_NESTING, Node, Value};

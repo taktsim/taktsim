@@ -917,6 +917,15 @@ pub enum LoadErrorKind {
         /// What went wrong.
         problem: NormalizeProblem,
     },
+    /// An override (`--set`) that cannot apply (ADR-0038 §7): its type is in the
+    /// `set.*` namespace, and its place is the flag, `--set[index]`.
+    #[error("{problem}")]
+    Override {
+        /// Its position among the overrides given.
+        index: usize,
+        /// What is wrong.
+        problem: crate::overrides::OverrideProblem,
+    },
 }
 
 impl LoadErrorKind {
@@ -982,6 +991,7 @@ impl LoadErrorKind {
             | Self::InvalidOffsetChange { found, .. } => Some(found.clone()),
             Self::Overlap { found, other, .. } => Some(format!("{found}, overlapping {other}")),
             Self::TooManyShifts { count, .. } => Some(format!("{count} shifts")),
+            Self::Override { problem, .. } => problem.found(),
         }
     }
 
@@ -1075,6 +1085,7 @@ impl LoadErrorKind {
             Self::TooManyShifts { limit, .. } => {
                 return Some(format!("at most {limit} shifts of one calendar in a run"));
             }
+            Self::Override { problem, .. } => return problem.allowed(),
         };
         Some(text.to_owned())
     }
@@ -1169,6 +1180,7 @@ impl LoadErrorKind {
             Self::IncludeHash { actual, path, .. } => {
                 return Some(format!("{{path: {path}, sha256: {actual}}}"));
             }
+            Self::Override { problem, .. } => return problem.example(),
         };
         Some(text.to_owned())
     }
@@ -1239,6 +1251,7 @@ impl LoadErrorKind {
             Self::Overlap { .. } => "model.overlap",
             Self::InvalidOffsetChange { .. } => "model.invalid_offset_change",
             Self::TooManyShifts { .. } => "model.too_many_shifts",
+            Self::Override { problem, .. } => problem.name(),
         }
     }
 
@@ -1391,6 +1404,26 @@ impl LoadError {
     /// first.
     pub(crate) const fn sort_key(&self) -> Option<Location> {
         self.location
+    }
+
+    /// Names the override that put the value there as the error's file (ADR-0038 §7).
+    pub(crate) fn set_file(&mut self, file: String) {
+        self.file = Some(file);
+    }
+
+    /// The position of the override this error is about, for a `set.*` error.
+    ///
+    /// ```
+    /// let errors = taktsim_model::parse_overrides(&["flow=[]"]).unwrap_err();
+    /// assert_eq!(errors.first().override_index(), Some(0));
+    /// ```
+    #[must_use]
+    pub const fn override_index(&self) -> Option<usize> {
+        if let LoadErrorKind::Override { index, .. } = *self.kind {
+            Some(index)
+        } else {
+            None
+        }
     }
 }
 
@@ -1735,11 +1768,17 @@ mod tests {
                 limit: 10_000,
                 longest: "5000d".into(),
             },
+            LoadErrorKind::Override {
+                index: 0,
+                problem: crate::overrides::OverrideProblem::NotSettable {
+                    path: "flow".into(),
+                },
+            },
         ]
     }
 
-    /// The position of each kind, 0 to 52. The match is exhaustive, so a new kind
-    /// does not compile without a position; it takes 53, and raises the bound in
+    /// The position of each kind, 0 to 53. The match is exhaustive, so a new kind
+    /// does not compile without a position; it takes 54, and raises the bound in
     /// `every_kind`, which then fails until a value of it is in a list.
     fn position(kind: &LoadErrorKind) -> usize {
         match kind {
@@ -1796,6 +1835,7 @@ mod tests {
             LoadErrorKind::Overlap { .. } => 50,
             LoadErrorKind::InvalidOffsetChange { .. } => 51,
             LoadErrorKind::TooManyShifts { .. } => 52,
+            LoadErrorKind::Override { .. } => 53,
         }
     }
 
@@ -1805,13 +1845,13 @@ mod tests {
         let positions: Vec<usize> = kinds.iter().map(position).collect();
         let mut sorted = positions.clone();
         sorted.sort_unstable();
-        assert_eq!(sorted, (0..53).collect::<Vec<_>>(), "{positions:?}");
+        assert_eq!(sorted, (0..54).collect::<Vec<_>>(), "{positions:?}");
         kinds
     }
 
-    /// Every word is in the namespace and none is used twice. The match in
-    /// `name` is exhaustive, so a new kind cannot go without a word; `every_kind`
-    /// holds each kind, so each word is checked.
+    /// Every word is in its namespace (`model.*`, or `set.*` for an override) and none
+    /// is used twice. The match in `name` is exhaustive, so a new kind cannot go
+    /// without a word; `every_kind` holds each kind, so each word is checked.
     #[test]
     fn error_names_are_unique_words_in_the_model_namespace() {
         let kinds = every_kind();
@@ -1819,7 +1859,10 @@ mod tests {
             kinds.iter().map(LoadErrorKind::name).collect();
         assert_eq!(names.len(), kinds.len());
         for name in names {
-            let word = name.strip_prefix("model.").unwrap();
+            let word = name
+                .strip_prefix("model.")
+                .or_else(|| name.strip_prefix("set."))
+                .unwrap();
             assert!(
                 word.chars()
                     .all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit()),

@@ -139,6 +139,11 @@ impl Node {
         self.start
     }
 
+    /// The value, to change in place (an override, ADR-0038 §7).
+    pub(crate) const fn value_mut(&mut self) -> &mut Value {
+        &mut self.value
+    }
+
     /// Where the value ends: the position after its last character.
     ///
     /// ```
@@ -305,6 +310,11 @@ impl Entry {
     #[must_use]
     pub const fn value(&self) -> &Node {
         &self.value
+    }
+
+    /// The value, to change in place (an override, ADR-0038 §7).
+    pub(crate) const fn value_mut(&mut self) -> &mut Node {
+        &mut self.value
     }
 }
 
