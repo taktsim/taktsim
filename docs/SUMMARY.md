@@ -66,3 +66,4 @@
   - [0032 Publishing from GitHub](adr/0032-publishing-from-github.md)
   - [0033 Reading a run](adr/0033-reading-a-run.md)
   - [0034 A planned order of variants](adr/0034-a-planned-order-of-variants.md)
+  - [0035 Inspection: scrap and rework](adr/0035-inspection-scrap-and-rework.md)
