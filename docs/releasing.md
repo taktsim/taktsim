@@ -1,0 +1,118 @@
+# Releasing
+
+How a version of taktsim reaches crates.io (ADR-0031 §4, ADR-0032). No token
+and no publishing touch your machine: apart from pushing the tag with `git`,
+every step is in a browser (or with `gh`, if you prefer). The crates are published by the workflow `publish.yml`
+on GitHub, and only after you approve it.
+
+Each release publishes the eight crates `taktsim-units`, `-core`, `-stats`,
+`-model`, `-trace`, `-components`, `-run` and `-cli` at the tag's version, and
+the placeholder crate `taktsim` (`packaging/taktsim/`), which reserves the
+project's name. The placeholder stays at 0.0.0, so it is published once, with
+0.1.0, and every later run skips it.
+
+## Once, before 0.1.0
+
+### 1. The GitHub environment `crates-io`
+
+On GitHub, in the repository `taktsim/taktsim`:
+
+1. **Settings → Environments → New environment.** Name: `crates-io`. Click
+   **Configure environment**.
+2. Under **Deployment protection rules**, tick **Required reviewers** and add
+   yourself. Leave **Prevent self-review** unticked: you start the run and
+   approve it yourself. Click **Save protection rules**.
+3. Untick **Allow administrators to bypass configured protection rules**, so the
+   rules hold for admins too.
+4. Under **Deployment branches and tags**, choose **Selected branches and tags**,
+   then **Add deployment branch or tag rule**: **Ref type: Tag**, **Name
+   pattern: `v*`**. Click **Add rule**.
+
+### 2. The crates.io token, for 0.1.0 only
+
+crates.io lets trusted publishing (no token at all) only publish a crate that
+already exists, so the first version needs a token. It lives only in the
+environment above, for a week at most.
+
+On crates.io, signed in with GitHub:
+
+1. **Account Settings**: check that your email address is verified. crates.io
+   refuses to publish without one.
+2. **Account Settings → API Tokens → New Token.**
+   - Name: `taktsim 0.1.0 from GitHub`.
+   - Expiration: the shortest that covers the release; a custom date one week
+     ahead.
+   - Scopes: tick **publish-new** and **publish-update**, nothing else.
+   - Crates: add the pattern `taktsim*`.
+3. Click **Generate Token** and copy it. crates.io shows it only once.
+
+### 3. The token as the environment's secret
+
+On GitHub: **Settings → Environments → crates-io → Environment secrets → Add
+environment secret.** Name: `CRATES_IO_TOKEN`. Value: the token. Click **Add
+secret**. Do not add it as a repository secret: then any workflow on any branch
+could read it.
+
+### 4. Recommended: only you create release tags
+
+On GitHub: **Settings → Rules → Rulesets → New ruleset → New tag ruleset.**
+Name: `release tags`. Enforcement status: **Active**. Under **Bypass list**,
+add **Repository admin**. Under **Target tags**, **Add target → Include by
+pattern**: `v*`. Under **Rules**, tick **Restrict creations**, **Restrict
+updates** and **Restrict deletions**. Click **Create**. Then a tag `v*` can
+only come from you, so no one else can start a run that asks for your
+approval.
+
+## Each release
+
+1. **The release pull request** sets every crate to the new version (ADR-0031
+   §7) and merges. For 0.1.0 that is done already: `main` is at 0.1.0.
+2. **Tag its merge commit on `main`.** In a terminal:
+   `git fetch origin && git tag v0.1.0 origin/main && git push origin v0.1.0`.
+   A tag needs no token and publishes nothing. It must point at a commit on
+   `main` that already has `publish.yml`, since a run uses the workflow as it is
+   at the tag.
+3. **Wait for the release rehearsal.** The tag starts the workflow `release`
+   (**Actions → release**). When it is green, a draft release with the
+   changelog and the benchmark report appears under **Releases**. Check it.
+4. **Start the publishing workflow.** **Actions → publish → Run workflow.**
+   Under **Use workflow from**, pick **Tags → v0.1.0**. For **auth**, pick
+   **token** for 0.1.0 and **trusted** (the default) for every later release.
+   Click **Run workflow**. Or in a terminal:
+   `gh workflow run publish.yml --ref v0.1.0 -f auth=token`.
+5. **Approve it.** The job `verify` runs first, without any token: it checks
+   that the tag is on `main` and matches every crate's version, and builds every
+   package. Then the job `publish` shows **Waiting for review**. Click **Review
+   deployments**, tick **crates-io**, then **Approve and deploy**.
+6. **Watch it publish.** It publishes one crate at a time. crates.io lets an
+   account create only a few new crates at once, then about one every ten
+   minutes, so 0.1.0, with nine new crates, can take 40 minutes or more; the
+   job waits by itself, up to an hour in all. Its summary lists each crate as
+   published, already on crates.io, or not published. If it fails, fix the
+   cause and run it again the same way: it skips what is already published.
+7. **Publish the draft release.** **Releases → the draft → Edit → Publish
+   release.**
+
+## Once, after 0.1.0: trusted publishing, then no token
+
+For each of the nine crates (`taktsim-units`, `taktsim-core`, `taktsim-stats`,
+`taktsim-model`, `taktsim-trace`, `taktsim-components`, `taktsim-run`,
+`taktsim-cli`, `taktsim`), on crates.io: open the crate's page → **Settings →
+Trusted Publishing → Add** → **GitHub**, and fill in:
+
+- Repository owner: `taktsim`
+- Repository name: `taktsim`
+- Workflow filename: `publish.yml`
+- Environment: `crates-io`
+
+Fill in the environment: without it, any job of `publish.yml` on any branch or
+tag could get a token, not only the approved one.
+
+Then delete the token, in both places:
+
+1. crates.io: **Account Settings → API Tokens →** the token **→ Revoke**.
+2. GitHub: **Settings → Environments → crates-io →** `CRATES_IO_TOKEN` **→
+   delete**.
+
+From then on, each run gets a token from crates.io that lasts 30 minutes and is
+revoked when the job ends; start later releases with **auth: trusted**.
