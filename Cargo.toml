@@ -34,8 +34,11 @@ taktsim-components = { path = "crates/taktsim-components", version = "0.1.0" }
 taktsim-stats = { path = "crates/taktsim-stats", version = "0.1.0" }
 taktsim-run = { path = "crates/taktsim-run", version = "0.1.0" }
 # Pure-Rust math, so sampling is identical on every platform (ADR-0013).
-# Default features off: no hardware code paths at all.
-libm = { version = "0.2.16", default-features = false }
+# Default features off: no hardware code paths at all. Pinned exactly: users
+# who build from crates.io get no Cargo.lock, and another libm could change a
+# trace under the same engine version (principle 3); a libm update is an
+# engine change, with its trace hashes checked.
+libm = { version = "=0.2.16", default-features = false }
 thiserror = "2.0.21"
 proptest = "1.12.0"
 # Tests only: the schema's patterns (taktsim-model), checked against the
