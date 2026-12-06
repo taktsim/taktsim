@@ -566,8 +566,9 @@ the machine is off: `failures: pause` stops the up-time clock while it is `off` 
 is then time of planned operation), `continue` lets it run; `repairs` says the same of a
 repair under way. A cycle or changeover under way when working time ends pauses as at a
 failure (`work: pause`) or runs to its end (`work: finish`); outside working time nothing
-new starts and no part moves but a promised one, so a part finished in overtime waits for
-working time. Without a calendar nothing changes.
+new starts and no part moves but a promised one or one that needs no handshake (a return,
+scrap, rework, which leave at once), so a part finished in overtime that needs an `Accept`
+waits for working time. Without a calendar nothing changes.
 
 ### 7. Setup, batch, capacity, Source, attributes
 

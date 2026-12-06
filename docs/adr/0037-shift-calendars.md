@@ -276,7 +276,10 @@ this rule admits. Canonical text as `start`'s; in the model hash,
 not the system hash (it sits in `experiment`, ADR-0020 §8), so the same calendar placed in
 another year or country is the same system. Without `start` it is
 `model.missing_field` at `experiment.start`. Absent, it is left out, and local time is the
-start's offset for the whole run, which is Z1 for a run that crosses no change.
+start's offset for the whole run, which is Z1 for a run that crosses no change. The
+start's offset also holds before `start`: a shift already running at time zero (a night
+shift begun the evening before) is placed with it, and so is G1's first occurrence of a
+time read before the first change.
 
 Why not a database now: Z3 is exact, adds nothing to the build, and keeps a model's meaning
 in its own text. A zone by name is a convenience over it: a later `zone:` key that the
@@ -379,10 +382,18 @@ and the calendar's own, `state == 'break'` the calendar's breaks.
 a resource accepts no new part, offers none and states no room. At `OffBegins` it withdraws
 a standing offer (`Withdraw`), and an `Accept` that crosses it is answered with `Decline`,
 as when it has nothing to give. It starts nothing new; in overtime it only runs the work
-already under way. Promises already made are kept: a
-part it has accepted lands and waits, and a part returning on a loop lands in its return
-lane, which never waits (ADR-0023 §8). A routing rule sees an off target as having no room,
-as a down one (ADR-0023 §5). When working time begins it settles again, as after a repair.
+already under way. Promises already made are kept: a part it has accepted lands and waits.
+**A part that moves without a handshake moves at once, outside working time as inside
+it.** A part returning on a loop lands in an off resource's return lane and waits there
+for working time; a part a Machine finishes in overtime whose route goes back into a loop
+leaves at once; a part an Inspection scraps or sends to rework in overtime leaves as its
+inspection ends (`leave_at_once`: disposed, or returned with no offer). The resource it
+leaves passes through `blocked` for zero time, as now. Only a part that
+needs an `Accept` waits for working time. Why: a return never waits (ADR-0023 §8), and the
+argument that a loop cannot deadlock rests on it; the return lane already holds parts at a
+resource that starts nothing for a while, a down one; and scrap and rework need no
+neighbour's consent. A routing rule sees an off target as having no room, as a down one
+(ADR-0023 §5). When working time begins it settles again, as after a repair.
 The protocol of ADR-0022 §4 gains no message for this; its argument that nothing deadlocks
 holds, since a resource off for a while is like one that takes no part for a while.
 
@@ -401,12 +412,12 @@ instant): the roadmap asks that the model declare it.
 changeover also stops in the middle of a cycle. With `finish`, every cycle and changeover
 under way runs on (each of several units at capacity above one); none starts; the resource
 goes `off` when the last ends, unless working time has begun again, in which case it simply
-goes on. **A part finished in overtime stays in the resource until working time begins**,
-with the parts that were finished before the end: the resource is `busy` while other work
-runs, `off` once the last ends, and offers them all when working time begins. Why this and
-not "offered until it leaves": one rule moves parts outside working time for both values of
-`work` (none moves, beyond promises already made), so `work` only decides what the clock of
-the work does; a furnace batch finished at 22:20 is unloaded by the morning shift; and the
+goes on. **A part finished in overtime that needs an `Accept` stays in the resource until
+working time begins**, with the parts that were finished before the end: the resource is
+`busy` while other work runs, `off` once the last ends, and offers them all when working
+time begins. Why this and not "offered until it leaves": one rule moves parts outside
+working time for both values of `work` (none moves, beyond promises already made and moves
+without a handshake), so `work` only decides what the clock of the work does; a furnace batch finished at 22:20 is unloaded by the morning shift; and the
 other rule would keep a resource out of `off` until a neighbour took the part, all night
 when the neighbour is off too, so its `off` share would depend on its neighbour.
 
@@ -522,7 +533,7 @@ Added to ADR-0022 §10 (on own state, first violation returned):
 
 | Component | Invariants |
 | --- | --- |
-| Machine, Inspection, on a calendar | outside working time (`off` or in overtime), no unit has started since working time ended, it has no standing offer of its own and has sent no `Accept` since; while `off`, no cycle or changeover timer runs; a free place and a waiting offer, or a finished part and no offer, may coexist only while down or outside working time (ADR-0022's rules, widened) |
+| Machine, Inspection, on a calendar | outside working time (`off` or in overtime), no unit has started since working time ended, it has no standing offer of its own and has sent no `Accept` since, and no part has entered it since but by an `Accept` sent before or a return; while `off`, no cycle or changeover timer runs; a free place and a waiting offer, or a finished part and no offer, may coexist only while down or outside working time (ADR-0022's rules, widened) |
 | Source, on a calendar | while `off`, its interval does not run and `created` has not moved since working time ended |
 | ShiftCalendar | its state is the one its expansion gives at the current time; its next boundary is after now; it has told each follower the state it is in |
 
@@ -789,7 +800,7 @@ Written where they belong, each marked "Amended by ADR-0037", in this pull reque
 
 | Test | Kind | What it proves |
 | --- | --- | --- |
-| `a_resource_is_off_exactly_when_its_calendar_says` | proptest over generated calendars (1 to 4 entries, random days, times on a 5-minute grid, 0 to 2 breaks, holidays), starts on any weekday and offset, 0 to 2 offset changes drawn only as §3's order rule admits, horizons of 1 to 21 days, Machines, Inspections and Sources, all three keys in every combination | **B7**, from the trace alone: under `work: pause` a follower's `off` intervals equal its calendar's `break` and `off` intervals, instant for instant; under `finish` they lie inside them, begin at the calendar's time off or when the last work under way ends, and end when working time begins; no cycle, changeover or interval starts outside working time; no part enters or leaves a follower outside working time except one whose `Accept` it sent before; `OffBegins` and `OffEnds` alternate |
+| `a_resource_is_off_exactly_when_its_calendar_says` | proptest over generated calendars (1 to 4 entries, random days, times on a 5-minute grid, 0 to 2 breaks, holidays), starts on any weekday and offset, 0 to 2 offset changes drawn only as §3's order rule admits, horizons of 1 to 21 days, Machines, Inspections and Sources, all three keys in every combination | **B7**, from the trace alone: under `work: pause` a follower's `off` intervals equal its calendar's `break` and `off` intervals, instant for instant; under `finish` they lie inside them, begin at the calendar's time off or when the last work under way ends, and end when working time begins; no cycle, changeover or interval starts outside working time; no part enters a follower outside working time except by an `Accept` it sent before or a return, and none leaves it then except at once without a handshake (scrap, rework, a return into a loop); `OffBegins` and `OffEnds` alternate |
 | `no_work_is_lost_inside_working_time` | the same generator | for each finished cycle, the time it ran, summed over its pieces between pauses, equals the time drawn for it from its stream; no cycle is shortened, repeated or lost |
 | `the_calendar_follows_its_pattern` | proptest, against an expansion written in the test with no shared code | the calendar's notes give the pattern's shifts, breaks and holidays, local dates and weekdays, and the G1 rule on change days |
 | `models_without_shifts_keep_their_bytes` | every golden case and reference model | canonical text, both hashes, run ids, record lines, stream hashes and result documents unchanged (§6) |
@@ -798,7 +809,8 @@ Written where they belong, each marked "Amended by ADR-0037", in this pull reque
 | `a_week_of_state_shares_by_hand` | unit, constant times | over Monday 00:00 to Monday 00:00 with the vocabulary's calendar and no holiday, the calendar's shares are 73.75 h working, 6.25 h break and 88 h off of 168 h (0.438988…, 0.037202…, 0.523810…); a saturated machine on it under `pause` is `busy` 73.75/168 and `off` 94.25/168 |
 | `kpis_per_shift_by_hand` | unit, constant times | throughput, state shares and WIP of each shift of a two-day run, worked by hand in the test's doc comment; deliveries in shift windows equal the shifts' `delivered` |
 | `a_line_left_overnight_starts_where_it_stopped` | unit | the WIP, the blocked part and the paused cycle at 22:00 are the same at 06:00, and the first part of the morning finishes after its remaining time |
-| `finish_runs_into_the_night` | unit, constant times, capacity 1 and 2 | the cycles under way at 22:00 end in overtime at their hand-worked times; nothing starts; the parts finished then, and the last above all, stay in the machine, which declines an `Accept`, and leave after 06:00; the machine is `busy` until the last ends, then `off` |
+| `finish_runs_into_the_night` | unit, constant times, capacity 1 and 2, a Machine and an Inspection | the cycles under way at 22:00 end in overtime at their hand-worked times; nothing starts; the parts finished then, and the last above all, stay in the machine, which declines an `Accept`, and leave after 06:00; the machine is `busy` until the last ends, then `off`; an Inspection whose inspection ends in overtime scraps or returns that part at once, through `blocked` for zero time, and keeps a passed one |
+| `a_return_lands_in_an_off_lane` | unit, a loop whose return target is off | a part sent back at 23:00 moves at once, lands in the off target's return lane, waits there, and starts at 06:00 ahead of new parts (ADR-0023 §8); a Machine finishing in overtime whose route goes back into the loop sends its part at once |
 | `repairs_continue_at_night`, `failures_continue_at_night`, `a_source_on_a_calendar_holds_its_interval` | unit, constant times | each key's meaning, against hand-worked times |
 | `close_offset_changes_are_refused`, `every_real_schedule_loads` | unit | §3's order rule: the review's example is refused; the EU rule (1996 on) and the US rule (2007 on), each to 2040, and Samoa's 2011 change load |
 | `a_span_the_change_removes_is_dropped` | unit | §3, §8: no number, no note |
@@ -859,7 +871,7 @@ None ships before the v0.2 release; the cost below is after it.
 | No zone database | | none: zone names can come as an expansion into `offset_changes` | |
 | The state `off`, its place first in the rule, its codes (6 for a machine, 2 for a Source), its transitions; the calendar's states `working`, `break`, `off` | every trace and result of a model with shifts; every saved `state == 'off'` filter | a new message format; every such result | B7 proptest, golden trace |
 | `off` rows only for a component on a calendar | every reader of `state_shares` | every result | `models_without_shifts_keep_their_bytes` |
-| Outside working time (`off`, and overtime under `finish`): nothing new starts, no part moves but a promised one, `room` false; a part finished in overtime waits for working time | every result of a model with shifts | every such result | B7 proptest, `finish_runs_into_the_night`, `routing_skips_an_off_target` |
+| Outside working time (`off`, and overtime under `finish`): nothing new starts, no part moves but a promised one or one that needs no handshake (a return, scrap, rework), which moves at once, `room` false; a part finished in overtime that needs an `Accept` waits for working time | every result of a model with shifts | every such result | B7 proptest, `finish_runs_into_the_night`, `a_return_lands_in_an_off_lane`, `routing_skips_an_off_target` |
 | `pause` and `finish`, `pause` and `continue`; clocks stand still exactly while `off`; no draw moves | every result of a model with shifts | every such result | the key tests, `no_work_is_lost_inside_working_time` |
 | The calendar's priority between repairs and completions | every same-instant order with shifts | every such trace | golden trace, `priorities_keep_their_order` |
 | Tags 23 to 27, their fields and names | every trace and query with shifts | a new message format | golden trace, decoder tests, `every_message_name_is_listed` |
@@ -942,3 +954,14 @@ The thorough review (CHANGES NEEDED) found, and this revision answers:
    `no_follower_sleeps_through_working_time` standing in (§5).
 9. A shift wholly inside the warm-up is not listed, and numbers count from time zero (§8);
    the decoder refuses an `off` machine note with units in cycle or a setup variant (§6).
+
+The second pass (CHANGES NEEDED) found, and this revision answers:
+
+1. Parts that move without a handshake were left out of the overtime rule: a return into
+   an off resource's lane, and scrap or rework from an Inspection in overtime. Now they
+   move at once, outside working time as inside it, so a return never waits (§5); B7, §7
+   and the doors row say "no part enters outside working time but by a promised `Accept`
+   or a return"; `finish_runs_into_the_night` gains an Inspection, and
+   `a_return_lands_in_an_off_lane` is new.
+2. The start's offset also holds before `start`, for a shift already running at time
+   zero (§3).
