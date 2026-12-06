@@ -6,9 +6,15 @@
   amended by ADR-0037 (shift calendars); §3, §5 and §9 amended by ADR-0039 (OEE and
   setup share)
 - Date: 2026-12-06, revised the same day after the review of PR #107
-- Amended: §14 by the pull request of the M15a code (accepted by review when it
-  merges): the counts of B5 as measured, and the wrong-parameter test over 20
-  measured periods instead of 5, since 5 found the wrong parameter in 65 of 100
+- Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review when
+  it merges): the counts of B5 as measured, and the wrong-parameter test over 20
+  measured periods instead of 5, since 5 found the wrong parameter in 65 of 100. Slips
+  settled by the code in PR #116, written in §2, §3, §5, §7 and §11: the
+  value name `OBSERVATIONS`, lowercase argument paths, `checks.unknown_field`,
+  `checks.not_allowed` and `checks.missing_field`, `no_events` and `empty_window`,
+  `internal.compare` at exit 2, `judge` returning a `Result`, `basis`,
+  `Method::SimulatedOnly`, `observations.invalid`, `wip(a, b)` refused, and a code's
+  path as `states["2"]`
 - Blocks: M15a; M16 (it builds on the start date, §1 and §13); used by M15b (the
   comparison document, §8), M18 (OEE joins the comparable KPIs), M19 (the tutorial ends
   with `compare`), the reality check after M15c
@@ -137,6 +143,13 @@ pub fn judge(simulated: Side<'_>, measured: Side<'_>, threshold: f64, alpha: Pro
              judged: u32) -> Judgement;
 ```
 
+*Slip settled by the code in PR #116:* `judge` returns `Result<Judgement, StatsError>`: a
+value that is not finite, or a threshold that is negative or not finite, is an error, not
+a verdict (`StatsError::NotFinite`, `StatsError::InvalidThreshold`); `compare` never
+passes either, so for it the error is `internal.compare` (§11). `basis(simulated,
+measured)` tells, without a threshold, whether an interval exists and by which method, or
+whether every value is the same; `compare` counts k with it before judging (§7).
+
 `passed` is typed, so the CLI never parses a word to choose exit 5. `Failure` keeps its
 classes: invalid input (exit 1) and I/O (exit 7).
 
@@ -264,6 +277,9 @@ keys are errors, as in a model:
   (`held`, `utilization`, M7's counters) is `checks.not_comparable`, listing those that
   are; a component that is not in the model, or not accepted, is `checks.unknown_component`
   or `checks.not_accepted`. Several components (`wip(a, b)`) are one check each.
+  (*Slip settled by the code in PR #116:* a metric naming two components is
+  `checks.not_comparable`, "each check is one metric of one component"; write one check
+  per component.)
 - `data.entity`, `data.signal`: names as ADR-0017's `Name` allows (1 to 256 bytes of
   UTF-8, no control characters, no surrounding spaces). They are compared byte for byte:
   nothing is matched by similarity, case or trimming. Never guessed.
@@ -387,10 +403,15 @@ to the horizon) counts in the earlier one.
 
 | Kind | A row means | Value of one period | Undefined when |
 | --- | --- | --- | --- |
-| `events` | something happened at its timestamp: so many units left (a count), or one unit left with this lead time (a duration) | throughput: the sum of counts in the window ÷ its length; lead time: the `statistic` of the durations stamped in the window, nearest rank as ADR-0025 §3 | lead time: no row in the window |
+| `events` | something happened at its timestamp: so many units left (a count), or one unit left with this lead time (a duration) | throughput: the sum of counts in the window ÷ its length; lead time: the `statistic` of the durations stamped in the window, nearest rank as ADR-0025 §3 | lead time: no row in the window (`no_events`) |
 | `interval_counts` | so many units in the interval of length `interval` that ends (or starts) at its timestamp | the sum over intervals inside the window ÷ the window's length | the intervals inside do not cover the window exactly (`gap`) |
 | `counter` | a cumulative count read at its timestamp | (reading at the window's end − reading at its start) ÷ the window's length | no reading exactly at a bound (`no_reading_at_bound`); a reading in the window lower than the one before (`counter_decreased`) |
 | `held` | a value that holds from its timestamp until the next row of the same entity and signal: a state code, or a level | state shares: the time in each code's states ÷ the window's time not in an ignored code; WIP: the time-weighted mean of the level | no row at or before the window's start (`unknown_at_start`); every moment in an ignored code (`all_ignored`) |
+
+*Slip settled by the code in PR #116:* the reason words of an undefined period are
+`no_rows` (no mapped row in the period, above), `no_events`, `gap`, `no_reading_at_bound`,
+`counter_decreased`, `unknown_at_start`, `all_ignored`, and `empty_window`: the metric's
+window has no length (a warm-up as long as the horizon), so no rate or share exists.
 
 **Ignored codes** (§3) are what a plant records and the model cannot yet say. Leaving
 their time out of the measured shares compares the model with the plant's time outside
@@ -477,6 +498,7 @@ standard errors instead of half-widths:
 | 2 or more | 1 | s_x · √(1 + 1/n) | n − 1 | `prediction_from_simulated` |
 | 1 | 2 or more | s_y · √(1 + 1/p) | p − 1 | `prediction_from_measured` |
 | exact (draws nothing) | 2 or more | s_y / √p | p − 1 | `measured_only` |
+| 2 or more | exact | s_x / √n | n − 1 | `simulated_only` (*slip settled by the code in PR #116:* `judge` keeps the rule symmetric; `compare` never measures an exact value, so it never shows) |
 
 With one measured period, the measured value is one more draw of what the replications
 show, so their spread is its spread when the model is right: a prediction interval, exact
@@ -714,7 +736,11 @@ taktsim compare <ID> <OBSERVATIONS> --checks <PATH> [--store <DIR>] [--format te
 
 - `<ID>`: a run id or an experiment id (ADR-0033's value name `ID`; if M14b has not landed
   when M15a's code does, M15a adds it with that meaning).
-- `<OBSERVATIONS>`: the CSV file (§4), value name `PATH`.
+- `<OBSERVATIONS>`: the CSV file (§4), value name `PATH`. *Slip settled by the code in PR
+  #116:* the value name is `OBSERVATIONS`, so `describe` and `--help` tell it from
+  `--checks <PATH>`; with `PATH` both showed as `<path>`. An error about an argument is
+  at its name in lowercase, as `args.*` and `store.*` already write it: `<id>`,
+  `<observations>`, `--checks`.
 - `--checks <PATH>`: the checks file (§3), required. A later default, such as a file
   beside the model, breaks nothing.
 - No other flag. The level α is fixed in M15a; a key for it can join the checks file later.
@@ -723,7 +749,7 @@ taktsim compare <ID> <OBSERVATIONS> --checks <PATH> [--store <DIR>] [--format te
 | --- | --- |
 | 0 | the comparison passed |
 | 1 | `args.*`; `store.unknown_id`; `checks.*`; `observations.*`; `compare.no_start`, `compare.provenance`, `compare.unit_mismatch`, `compare.unmapped_state` |
-| 2 | `run.stored_run_differs`: the stored result is not its run's (§10) |
+| 2 | `run.stored_run_differs`: the stored result is not its run's (§10); `internal.compare` (below) |
 | 5 | a value differs or a check could not be judged; the complete document is on stdout |
 | 7 | `io.stdout`; `store.format`, `store.read`, `store.result`; `checks.io` and `observations.io` for a file that cannot be read |
 | 101 | `internal.*` (ADR-0007) |
@@ -731,7 +757,22 @@ taktsim compare <ID> <OBSERVATIONS> --checks <PATH> [--store <DIR>] [--format te
 `checks.*` takes the loader's error names under its own namespace (`checks.unknown_key`,
 `checks.wrong_type`, `checks.syntax`, as `model.*` has them) and adds `checks.format`,
 `checks.not_comparable`, `checks.unknown_component`, `checks.not_accepted`,
-`checks.unknown_state`, `checks.duplicate` and `checks.periods`. One warning type:
+`checks.unknown_state`, `checks.duplicate` and `checks.periods`. *Slip settled by the
+code in PR #116:* "as `model.*` has them" decides: an unknown key is
+`checks.unknown_field`, as `model.unknown_field`, and a YAML error `checks.yaml`. The
+list is not closed: `checks.not_allowed` is a value or key the check does not take (a
+kind of data the KPI does not read, `interval` or `stamped` where the kind has none,
+`statistic` off a lead time, `states` or `ignore_codes` off state shares, a threshold
+with both keys or neither, or not in the metric's dimension), and
+`checks.missing_field` a key the check needs (`interval` and `stamped` of
+`interval_counts`, `states` of state shares, `threshold`); `checks.io` is the file that
+cannot be read (exit 7). A path to a state code is written as the loader writes a key
+that is not a name: `checks[0].states["2"]`. `observations.*` are ADR-0017's problem
+words, `observations.io`, and `observations.invalid` for a reader's error this build does
+not know (ADR-0017's `ReadError` is non-exhaustive). An error of the comparison's own
+arithmetic that the checks rule out (a value `judge` refuses) is `internal.compare`,
+exit 2, as `run` reports its own `internal.*` failures; 101 stays the panic path of
+ADR-0007. One warning type:
 `compare.not_shown_within` (§7), a `warning` line, not an error. Every exit-1 line has
 `path`, `found`, `allowed` and `example`; a checks error also `file`, `line` and `column`,
 a CSV error `file` and `line` (§4). Errors are collected per stage (the id, the checks
@@ -834,8 +875,8 @@ OPC UA and MQTT moved out of v0.2):
 
 | Test | Where |
 | --- | --- |
-| **B5, the error rate:** 1,000 seeded cases on `benchmarks/compare/line.yaml` (the chain with failures of `chain_failures.yaml`, with a start), its checks file over throughput, both machines' state shares, the buffer's WIP and the mean lead time, every threshold 0, the strictest case. The simulated side is an experiment of 10 seeds; the "measured" side is p runs of other seeds made into a CSV by the helper of §12, period j at `start + j × 24h`. Two blocks of 500: p = 5 (Welch) and p = 1 (prediction). Seeds fixed here: case i simulates seeds 4,000,000 + 100·i + 1 to + 10 and measures seeds 5,000,000 + 10·i + 1 to + p. **Every failed comparison counts** (`passed: false`, whether a value differs or a check was not judged) against the limits: each block passes with at most 39 failed of 500 (5 % plus three standard errors, 25 + 3 × 4.87), the whole with at most 70 of 1,000 (50 + 3 × 6.89). So the test shows that the failure rate is not detectably above 5 %; it cannot show it is at most 5 % exactly. The `not_judged` failures are also reported in a count of their own (expected 0 on this model, whose machines both fail within a shift). Measured (M15a): p = 5, 13 of 500 failed; p = 1, 22 of 500; 35 of 1,000 in all; none of them `not_judged`. Runs in the `statistics` job, beside A2. | `taktsim-run/tests/compare_coverage.rs` |
-| **B5, the wrong parameter:** the same, with the model's `weld` cycle time 20 % longer than the one the data come from, 100 cases with p = 20 (four weeks of shifts); case i simulates seeds 6,000,000 + 100·i + 1 to + 10 and measures seeds 6,000,000 + 100·i + 51 to + 70: at least 95 fail, and each names `throughput(sink)` or a state share of `weld` among the values that differ. *Amended by the M15a code:* this row first said p = 5, which measured 65 of 100. Measured over the same seeds: p = 5, 65 of 100; p = 10, 97; p = 20, 100; and at p = 5 a cycle time 30 % longer, 86, 40 % longer, 95. The rule is working as written: `weld` is the bottleneck, so the error shows mostly in throughput (about 15 %), which `weld`'s breakdowns make noisy from shift to shift, and Bonferroni over k = 9 judged values with Welch's few degrees of freedom gives t near 4. In plain words: **with one week of data at threshold 0, a 20 % slower bottleneck is found about 2 times in 3.** p = 10 passes at 97 with these seeds but would fail on a small change to the random streams; p = 20 does not. | the same |
+| **B5, the error rate:** 1,000 seeded cases on `benchmarks/compare/line.yaml` (the chain with failures of `chain_failures.yaml`, with a start), its checks file over throughput, both machines' state shares, the buffer's WIP and the mean lead time, every threshold 0, the strictest case. The simulated side is an experiment of 10 seeds; the "measured" side is p runs of other seeds made into a CSV by the helper of §12, period j at `start + j × 24h`. Two blocks of 500: p = 5 (Welch) and p = 1 (prediction). Seeds fixed here: case i simulates seeds 4,000,000 + 100·i + 1 to + 10 and measures seeds 5,000,000 + 10·i + 1 to + p. **Every failed comparison counts** (`passed: false`, whether a value differs or a check was not judged) against the limits: each block passes with at most 39 failed of 500 (5 % plus three standard errors, 25 + 3 × 4.87), the whole with at most 70 of 1,000 (50 + 3 × 6.89). So the test shows that the failure rate is not detectably above 5 %; it cannot show it is at most 5 % exactly. The `not_judged` failures are also reported in a count of their own (expected 0 on this model, whose machines both fail within a shift). Measured (M15a): p = 5, 13 of 500 failed; p = 1, 22 of 500; 35 of 1,000 in all; none of them `not_judged`. The two blocks are not independent: case i of the p = 1 block reuses the simulated seeds of case i of the p = 5 block and its first measured seed, so the bound of 70 of 1,000, which assumes independent cases, is a little optimistic; 35 is far inside it. Runs in the `statistics` job, beside A2. | `taktsim-run/tests/compare_coverage.rs` |
+| **B5, the wrong parameter:** the same, with the model's `weld` cycle time 20 % longer than the one the data come from, 100 cases with p = 20 (four weeks of shifts); case i simulates seeds 6,000,000 + 100·i + 1 to + 10 and measures seeds 6,000,000 + 100·i + 51 to + 70: at least 95 fail, and each names `throughput(sink)` or a state share of `weld` among the values that differ. *Amended by the M15a code:* this row first said p = 5, which measured 65 of 100. Measured over the same seeds: p = 5, 65 of 100; p = 10, 97; p = 20, 100; and at p = 5 a cycle time 30 % longer, 86, 40 % longer, 95. The rule is working as written: `weld` is the bottleneck, so the error shows mostly in throughput (about 15 %), which `weld`'s breakdowns make noisy from shift to shift, and Bonferroni over k = 9 judged values with Welch's few degrees of freedom gives t near 4. In plain words: **with one week of data at threshold 0, a 20 % slower bottleneck is found about 2 times in 3.** p = 10 passes at 97 with these seeds but could fail on a small change to the random streams; p = 20 leaves more room. | the same |
 | `the_rule_on_page_14`: the table of §7 from the page's numbers, gap, h, degrees of freedom and verdicts; `prediction_interval_is_exact_on_normal_values` (proptest over seeded normal samples); `welch_df_is_rounded_down`; `zero_spread_is_not_judged`; `same_everywhere_agrees_without_an_interval`; `bonferroni_over_judged_values_only` | `taktsim-stats` |
 | Each kind of §5 against values worked out by hand from rows written in the test: events, interval counts (with a gap and a straddling interval), a counter (a missing bound, a decrease), held states and levels (unknown at start, rows at one instant), a period with no rows | `taktsim-run/tests/compare.rs` |
 | `every_row_is_used_or_listed_once` (proptest over generated tables, checks files and periods: `rows = used + Σ count`, and each group's key selects exactly its rows); one fixture per reason of §9 | the same |
