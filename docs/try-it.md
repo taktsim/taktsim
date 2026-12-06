@@ -7,8 +7,8 @@ and what to look for. It takes 20 to 30 minutes. Nothing here needs the code, on
 
 What you can do afterwards: describe a line in a text file, check it, run it, run it
 twenty times and get an error bar, send parts different ways depending on what
-they are, leave out the hours a line takes to fill, and check a run against a
-formula.
+they are, leave out the hours a line takes to fill, check a run against a
+formula, and run variants in a planned order.
 
 ## 1. Install
 
@@ -333,7 +333,73 @@ down? (Concept pages 8 and 9.) Then read the
 that proves it. Is any promise missing that you would want before telling
 someone about taktsim?
 
-## 10. Tell us
+## 10. Variants in a planned order (M15c)
+
+So far a Source picks each part's variant at random from its shares. A real line
+often runs to a plan instead, such as "3 large in every 10, evenly spaced", and
+with changeovers the order decides how many there are. Now you can write the order
+down.
+
+Copy `line.yaml` from step 2 three times, as `even.yaml`, `campaign.yaml` and
+`shares.yaml`. In all three, give `weld` a changeover of 30 seconds whenever the
+variant changes, by adding `setup: {per_variant: 30s}` to its line. Then give each
+Source the same shares, 30 % large, in a different way:
+
+```yaml
+# even.yaml: 3 large in every 10, evenly spaced, written out
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [large, small, small, large, small, small, large, small, small, small]}
+# campaign.yaml: 30 large, then 70 small
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [{variant: large, count: 30 parts}, {variant: small, count: 70 parts}]}
+# shares.yaml: drawn at random, as before
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, variants: {large: 30%, small: 70%}}
+```
+
+The Source releases its parts in exactly the order you wrote, starting again
+after the last entry. Every run starts at the first entry, and nothing about the
+order is random. Run each with twenty seeds:
+
+```sh
+taktsim run even.yaml --seed 1..20
+taktsim run campaign.yaml --seed 1..20
+taktsim run shares.yaml --seed 1..20
+```
+
+Look at the output and at the `setup` column of `weld`. For `even.yaml`:
+
+```text
+Output      404 ± 10 items delivered · 50.5 ± 1.3 items/h
+Machine          idle          busy   blocked      starved     down         setup
+weld                –  63.2 ± 1.6 %         –  3.1 ± 0.7 %  8 ± 2 %  25.3 ± 0.6 %
+```
+
+For `shares.yaml`:
+
+```text
+Output      420 ± 10 items delivered · 52.5 ± 1.2 items/h
+Machine          idle          busy  blocked      starved     down         setup
+weld                –  65.6 ± 1.5 %        –  7.5 ± 0.8 %  8 ± 2 %  18.4 ± 0.6 %
+```
+
+For `campaign.yaml`:
+
+```text
+Output      436 ± 7 items delivered · 54.6 ± 0.9 items/h
+Machine          idle          busy      blocked       starved     down          setup
+weld                –  68.2 ± 1.1 %            –  22.4 ± 1.4 %  8 ± 2 %  0.91 ± 0.02 %
+```
+
+Same shares, three orders, very different times in setup. Evenly spaced is the
+worst here: a change after almost every part, 6 in every 10. Random shares change
+about 4.2 times in 10, and the campaign only twice in 100. A mistake is caught
+with the fix, for example `sequence: {large: 3, small: 7}` is refused: counts are
+not spread for you, so write the order out.
+
+**Look for:** Does the order of the setup shares match the changes you count by
+hand? Is the gap between `even` and `shares` more than noise? For now you have to
+judge that from the two intervals. Comparing two runs properly, as a difference
+with its own interval, comes with M15b.
+
+## 11. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -341,5 +407,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8 or 9?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9 or 10?
 - What would you ask next about a line of your own?
