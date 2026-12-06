@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
-  9, and ADR-0021)
+  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -188,8 +188,8 @@ Every number above is illustrative, none a measurement.
 | `metrics[].name`, `unit` | Open strings. `unit` is required: ADR-0014 §6's one declared unit per KPI. |
 | `metrics[].over` | `{from, to}` for a window, `{at}` for a reading at one time, as duration strings. M9's warm-up is a `from` above `0s`. |
 | `metrics[].observables` | Optional, left out when empty: every declared text this metric answers, sorted, such as `state_shares(cut)` and `state_shares(cut, weld)`. Several metrics may carry the same text. M7 writes none. (Amended by ADR-0025 §2, from a single `observable`: one metric can answer several declarations.) |
-| `metrics[].values` | A list, each with its own accuracy. One entry for a scalar. `state_shares` and a lead-time distribution (M8) are several entries, told apart by an optional `labels` mapping, such as `{resource: cut, state: busy}`, so no reader splits a string. `value` is a number or a boolean, since ADR-0015 lets an observable be declared yes or no; M7 writes numbers only and no `labels`. |
-| `runs` | At least one. `seed` absent if the run has none. `run_id` and `trace` absent if the run was not kept (§8). |
+| `metrics[].values` | A list, each with its own accuracy. One entry for a scalar. `state_shares` and a lead-time distribution (M8) are several entries, told apart by an optional `labels` mapping, such as `{resource: cut, state: busy}`, so no reader splits a string. `value` is a number or a boolean, since ADR-0015 lets an observable be declared yes or no; M7 writes numbers only and no `labels`. *Amended by ADR-0033 §4:* a value of a document asked for as an experiment carries `per_replication`, `{accuracy, values}`, with one value per entry of `runs` in its order, `null` where undefined. |
+| `runs` | At least one. `seed` absent if the run has none. `run_id` and `trace` absent if the run was not kept (§8). *Amended by ADR-0033 §7:* `trace` describes the run's trace whether or not the store holds its file, so a run kept with `run --no-traces` has the same bytes as one kept with its trace. |
 | `experiment_id` | Present exactly when every entry of `runs` has a `run_id` (§8). |
 | `complete`, `runs[].complete` | Required booleans, and **the only field a reader uses to decide.** `true`: the run, or the experiment, finished what was asked. `false`: it was cut short, the numbers hold only for the stated `over`, and they must not be compared with a complete result. |
 | `provenance.seeds` | The seeds used, empty allowed (§5). |
@@ -475,7 +475,8 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
   runs/<run_id>/
     model.json           the canonical normalized model: SHA-256 is the model hash
     result.json          the result document, same bytes as `run --format json`
-    trace.takt           the trace, streamed (ADR-0004)
+    trace.takt           the trace, streamed (ADR-0004); absent for a run kept with
+                         `run --no-traces` (amended by ADR-0033 §7)
   tmp/<pid>-<n>/         a run in progress
 ```
 
@@ -492,7 +493,9 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
   difference means the engine changed or determinism broke, then every field of the
   result but `provenance.platform`, where a difference means the stored numbers are not
   what this run gives. Either is exit 2, `run.store_differs`; on a match the stored bytes
-  are printed, as on reuse. This also matters while the
+  are printed, as on reuse. *Amended by ADR-0033 §7:* reuse runs nothing whether or not
+  the stored run kept its trace; on a match, `--no-reuse` puts back a trace the store
+  lacks, unless `--no-traces` is given too, and that is how a trace is restored. This also matters while the
   version stays `0.0.0`. A `--no-reuse` run stopped by a limit compares nothing, since a
   shorter stream says nothing about the engine, and is exit 3.
 - **Partial runs are not kept and have no id.** The run id does not cover the limit, and
@@ -616,6 +619,11 @@ stdout that cannot take either is exit 7 with `io.stdout`, as for any command.
 | `schema <type\|all>` | `--format` |
 | `validate <model>` | `--format` |
 | `run <model>` | `--format`, `--seed <n>`, `--horizon <duration>`, `--store <dir>`, `--max-events <n>`, `--no-reuse` |
+
+*Amended by ADR-0033 §1 and §8:* v0.2 adds `render`, and commands in groups, `trace query`,
+`store list`, `store show` and `store remove`, which `describe` lists by their full name,
+words separated by one space; `schema` also prints `trace-page`, `diagram`,
+`store-listing` and `removal`.
 
 Not in M7: `--fast`, because spec §7 allows it only after one checked run for
 calibration loops, and `render`, which waits for the owner.
