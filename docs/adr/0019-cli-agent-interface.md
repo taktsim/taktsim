@@ -163,8 +163,8 @@ without its trace with `run --no-traces`, and `run --no-reuse` gives it back.)
 returns at most `n` events and a cursor for the next page, never the
 whole trace. The filter uses the expression language (ADR-0009,
 ADR-0015). (Amended by ADR-0033 §2 and §3: the filter names the fields of a trace
-record, a page holds records of every kind, and the cursor is opaque, bound to the run
-and the filter.)
+record, a missing field is unknown in three-valued logic, a page holds records of every
+kind, and the cursor is opaque, bound to the run, the filter and its index.)
 
 ### 7. The former MCP tools
 

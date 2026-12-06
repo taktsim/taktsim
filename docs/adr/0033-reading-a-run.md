@@ -1,13 +1,14 @@
 # ADR-0033: Reading a run
 
 - Status: proposed (accepted by review when its pull request merges)
-- Date: 2026-12-06
+- Date: 2026-12-06, revised the same day after the review of PR #105
 - Blocks: M14 (M14a and M14b); used by M15a and M15b (each replication's value),
   M19 (the tutorial reads runs with these commands)
 - Amends: spec §5 (command table, run store contract) and §10 (the CLI's commands);
   ADR-0019 items 5 and 6; ADR-0024 §3 (`runs[].trace`, `metrics[].values`), §8 (a run
-  kept without its trace) and §10 (nested commands in `describe`, `schema` names);
-  ADR-0025 §5 (each replication's value)
+  kept without its trace, its fold files, an experiment document from before this ADR)
+  and §10 (nested commands in `describe`, `schema` names, `render`); ADR-0025 §5 (each
+  replication's value); ADR-0026 §4 (refolding a run without its trace)
 - Spec: §2 principles 1 to 4 and 7, §4 (routing), §5, §11 (v0.2: B2, B3); ADR-0009,
   ADR-0015, ADR-0019, ADR-0021, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026,
   ADR-0028, ADR-0030
@@ -30,16 +31,17 @@ new modelling:
   without keeping them; this ADR picks one (owner, 2026-12-06).
 
 Every decision here is an engineering decision (CLAUDE.md, "Roles"): commands, flags,
-result documents, error names, and three additions to `taktsim-components`' public traits.
-None changes a principle, the scope or anything public beyond the CLI's own contract, and
-none adds a dependency. This ADR has no questions for the owner.
+result documents, store files, error names, and additions to the public traits of
+`taktsim-components` and to `taktsim-model`'s evaluator. None changes a principle, the
+scope or anything public beyond the CLI's own contract; none adds a dependency or touches
+a locked file. This ADR has no questions for the owner.
 
 **Delivery.** One ADR for all of M14; the code comes in two pull requests:
 
 | Pull request | Sections | Commands and changes |
 | --- | --- | --- |
 | **M14a** | §1 to §5, §8, §9 | `trace query`, each replication's value in an experiment's result, `render`, nested commands in `describe` |
-| **M14b** | §6, §7, and their rows of §8 and §9 | `store list`, `store show`, `store remove`, `run --no-traces` |
+| **M14b** | §6, §7, and their rows of §8 and §9 | `store list`, `store show`, `store remove`, `run --no-traces` and the fold files |
 
 M14a merges first and ends with its step on the Try it page ("ask a run which parts
 waited longest, and look at the line as a diagram"); M14b follows, based on `main` after
@@ -83,6 +85,11 @@ name `message_name` returns to be in `MESSAGES`, and every entry to be distinct.
 `taktsim-components` 0.1.0 is published, so the two required items are a breaking change of
 that crate; v0.2 releases it as 0.2.0 (ADR-0031 §7).
 
+`taktsim-model` gains `Condition::eval_known(&self, values) -> Result<Option<bool>,
+EvalError>`: the same checked condition evaluated in three-valued logic, where an input
+`values` does not hold is unknown (§2). `eval` and every rule of ADR-0015 for models stay
+as they are.
+
 **Nested commands.** `trace query`, `store list`, `store show` and `store remove` are
 subcommands of a group (`trace`, `store`), as ADR-0019 item 6 already writes `trace
 query`. A group has no facts and is not a command. `describe` lists each leaf with its full
@@ -97,8 +104,9 @@ unknown command, which it can skip.
 
 The filter is a condition in the expression language (ADR-0009, ADR-0015), with
 `Expected::Bool`, over the fields of one trace record. It is parsed and type-checked
-before the trace is opened, so a filter that does not type-check is refused with its
-position and nothing is read.
+before the trace is opened: the type environment comes from the registry and from the
+run's stored `model.json`, which gives the component ids in model order, so a filter that
+does not type-check is refused with its position whether or not the trace is kept (§7).
 
 | | F1. The record's own fields, as the trace stores them (`target`, `by`, raw ids) | F2. One word per idea, the domain's names for messages | F3. F2 and every field of every message |
 | --- | --- | --- | --- |
@@ -113,7 +121,7 @@ position and nothing is read.
 | `index` | int | all | the record's position in the trace, from 0 |
 | `kind` | enum: `event`, `item_created`, `item_disposed`, `note`, `decision` | all | the record kind (ADR-0021, ADR-0022 §9, ADR-0023 §9) |
 | `time` | duration | all | the simulation time |
-| `component` | enum of the trace header's component ids | all | an event's target; the `by` of every other record |
+| `component` | enum of the model's component ids | all | an event's target; the `by` of every other record |
 | `from` | enum of the component ids | events | the sender; the component itself for a timer |
 | `seq` | int | events | the event's sequence number |
 | `item` | int | events that carry an item, `item_created`, `item_disposed` | the item's number |
@@ -128,15 +136,27 @@ failed. `age` counts from creation, so it includes time a blocked Source held th
 is not `lead_time` (ADR-0025 §2), which counts from release. Component ids, kinds, states
 and messages are string literals checked against their enumeration, with ADR-0015's "did
 you mean"; a component id with a hyphen is a plain string here (`component == 'weld-1'`).
+The trace header lists the same ids in the same order (ADR-0021); a trace whose header
+differs from its model is damaged, `trace.read`.
 
-**A record that lacks a field the filter names does not match.** ADR-0015 §4 reads every
-input on every evaluation and makes a missing one an evaluation error. A trace query is not
-a model: a note has no `item`, and that is no error. So the query evaluates the filter only
-on a record that has every field it names, and every other record is skipped. The price is
-one surprise, stated in the field's description in `describe`: `not (item == 5)` does not
-match a note either, because a note has no `item` at all. A third truth value would explain
-this better and costs a change to the evaluator; skipping costs nothing and can become that
-later, since it only ever matches fewer records.
+**A field a record lacks is unknown, and the filter is evaluated in three-valued logic**
+(Kleene's, as SQL's `NULL`): a comparison or arithmetic with an unknown operand is unknown,
+`not` of unknown is unknown, `and` is false if either side is false, `or` is true if either
+side is true, and otherwise unknown. A record matches when the filter is true.
+
+| | U1. Skip a record that lacks a named field | U2. Three-valued logic |
+| --- | --- | --- |
+| `kind == 'note' or item == 5` | matches no note: every note lacks `item` | every note, and the records of item 5 |
+| `component == 'cut' or item == 5` | skips `cut`'s notes | `cut`'s notes too |
+| `not (item == 5)` | records with an item other than 5 | the same |
+| Cost | none | `eval_known` beside `eval` in `taktsim-model` |
+
+**U2.** ADR-0015 §4 makes a missing input an evaluation error, which is right for a model,
+where every input is always supplied. A trace query is not a model: a note has no `item`,
+and that is no error. The two rules give different answers for `or`, so whichever is chosen
+is a one-way door, listed below: changing it later changes what saved filters match. U2 is
+the one a reader expects. `describe` states the rule in the help of `--filter`, with the
+`or` and the `not` cases above.
 
 **Not in M14**, each a later field that breaks no filter: a class dimension such as
 `variant` (its names come from the trace's own notes, which the type check would have to
@@ -170,7 +190,7 @@ ADR-0019 item 6 asks. Without `--filter` every record matches.
   "filter": "kind == 'item_disposed' and age > 20min",
   "format": "taktsim-trace-page/1",
   "limit": 2,
-  "next_cursor": "1.48113.9f2c4e1ab0d377e5",
+  "next_cursor": "1.48113.3ac90e2b51f7d604",
   "records": [
     {"age": "1410s", "component": "sink", "how": "delivered", "index": 40210,
      "item": 611, "kind": "item_disposed", "time": "26100s"},
@@ -186,15 +206,15 @@ ADR-0019 item 6 asks. Without `--filter` every record matches.
 | Field | Rule |
 | --- | --- |
 | `filter` | the filter's canonical text (ADR-0015 §5), absent without one, so a reader sees how it was read |
-| `records` | at most `limit`, in trace order; each holds `index`, `kind`, `time` and `component`, and the fields of §2 that the record has, under the same names, present exactly when the filter could name them |
+| `records` | at most `limit`, in trace order; each holds `index`, `kind`, `time` and `component`, and every other field of §2 that the record has, under the same name; `age` only when the filter names it (below) |
 | `next_cursor` | present exactly when the scan stopped before the end of the trace |
 | `scanned` | the record indices the page tested against the filter: from the cursor's index (0 without one), inclusive, to where it stopped, exclusive; the next cursor starts at `to` |
 | `trace_records` | the trace's record count, from the run's result (`runs[].records`) |
 
 Times and ages are duration strings, as everywhere in a result (ADR-0024 §3): the
 largest unit that gives a whole number, else seconds with a fraction (`21min`, `1410s`,
-`0.25s`), and they parse back exactly. A page holds no time of day and no absolute path, so the same store, run and
-arguments give the same bytes on every target.
+`0.25s`), and they parse back exactly. A page holds no time of day and no absolute path,
+so the same store, run and arguments give the same bytes on every target.
 
 **Rules of a page.** It returns the matching records with index ≥ the cursor's (0 without
 one), in order, until it holds `limit` or the trace ends. Read one after another, the pages
@@ -205,33 +225,47 @@ earlier would cost a scan to the end.
 
 **The cursor.**
 
-| | K1. A record index in plain text | K2. Opaque: index plus a check of run and filter | K3. Opaque, state included (live items, position in bytes) |
+| | K1. A record index in plain text | K2. Opaque: index plus a check of run, filter and index | K3. Opaque, state included (live items, position in bytes) |
 | --- | --- | --- | --- |
-| A cursor used with another run or filter | silently returns a different set | refused | refused |
+| A cursor used with another run or filter, or edited | silently returns a different set | refused | refused |
 | Size | a number | about 30 characters | unbounded: up to 1,000,000 items alive (ADR-0028) |
 | Readers depend on its content | yes | no | no |
-| Lets a page start mid-file | no | no | yes |
+| Lets a page with `age` start mid-file | no | no | yes |
 
 **K2.** The cursor is `1.<next index>.<check>`, where `1` is the cursor's format and
 `check` the first 16 hex digits of SHA-256 over JCS of `{"cursor_format": 1, "filter":
-<canonical text or null>, "run_id": <id>}`. It is **opaque**: `describe` says to pass back
-`next_cursor` as given, and its content is not part of the contract; only its validity is.
-The limit is not in it, so a reader can change the page size. A cursor is valid for the run
-and the filter it was issued for, by any build that reads its format. It does not depend on
-the engine version: it points into a stored trace, whose bytes never change. A cursor that
-does not read, carries another format, does not match the run and filter, or points past the
-trace's end is exit 1, type `trace.cursor`, path `--cursor`, with the fix to start again
-without it.
+<canonical text or null>, "index": <next index>, "run_id": <id>}`. It is **opaque**:
+`describe` says to pass back `next_cursor` as given, and its content is not part of the
+contract; only its validity is. The limit is not in it, so a reader can change the page
+size. A cursor is valid for the run and the filter it was issued for, by any build that
+reads its format. It does not depend on the engine version: the run id fixes the trace,
+whose bytes never change, and a change in a filter's canonical text only makes old cursors
+fail safe. A cursor that does not read, carries another format, does not match its run,
+filter and index, or points past the trace's end is exit 1, type `trace.cursor`, path
+`--cursor`, with the fix to start again without it.
 
-**How a page reads.** `age` needs each item's creation time, and items created before the
-cursor matter, so every page reads the trace from its first record, holding only one chunk
-and a map of the items alive at the scan point (bounded by ADR-0028's 1,000,000; tens of
-MiB at worst, an estimate). A page costs time linear in how far it reads, not in what it
-returns. That is the price of K2's small cursor; skipping chunks by their header (ADR-0021)
-when nothing before the cursor is needed is an optimization the cursor already allows. Every
-record returned comes from a chunk whose CRC was checked; a page that reaches the end also
-checks the end marker and the stream hash. The measurements go in the M14a pull request,
-from the CI proxy runner (ADR-0010).
+**How a page reads, and what it costs.** A page that does not ask for `age` starts at the
+cursor: chunk headers carry the index of their first record (ADR-0021), so it skips whole
+chunks before the cursor's without reading their payload, and then reads forward. Its cost
+is the chunk headers before the cursor plus the records it tests. `age` needs every item's
+creation time, including items created before the cursor, so a page whose filter names
+`age` reads from the trace's first record, holding one chunk and a map of the items alive
+at the scan point (bounded by ADR-0028's 1,000,000; tens of MiB at worst, an estimate).
+That is why `age` is printed only when the filter names it: printed always, it would make
+every page read from the start, and paging through a whole trace would cost time quadratic
+in its length. A reader that wants each item record's age writes `age >= 0s` into its filter.
+
+The bound, which M14a measures: a page costs at most one read of the trace from its start
+to where the page stops, and paging through a whole trace costs at most one such read per
+page with `age` and about one read in all without it. The M14a pull request measures, on the
+CI proxy runner (ADR-0010), paging at the default limit through the trace of the largest
+reference model in `benchmarks/models/`, with and without `age` in the filter, and states
+the time of the first page, the deepest page and the whole walk. If paging with `age` proves
+too slow there, a later reader can carry creation times in a side index; the cursor and the
+page do not change.
+
+Every record returned comes from a chunk whose CRC was checked; a page that reaches the end
+also checks the end marker and the stream hash.
 
 **Which runs can be read.** The query decodes records with the registry's domain, because
 `message` and `state` need the message. A trace whose record format or message format is
@@ -279,10 +313,12 @@ written.
   order, ADR-0025 §5), so `values[i]` is the run `runs[i]` names. An entry is a number or
   a boolean, as a `value` is (ADR-0024 §3), or `null` where the row is undefined in that
   run (a lead time with no delivery); a count missing from a run is its true 0, as in the
-  mean.
-- `per_replication.accuracy` says once what each entry is: one replication's value, with
-  no interval. So the numbers state their accuracy, as spec §5 and principle 4 require,
-  without an entry per number.
+  mean. A pilot's runs (ADR-0030) are not counted, so they have no entry.
+- `per_replication.accuracy` says what each entry is: first one replication's value, with
+  no interval; then every entry of the value's own `accuracy` after its first, so a lead
+  time's `censored` (ADR-0025 §3) and a `partly_undefined` hold for the list too. So the
+  numbers state their accuracy, as spec §5 and principle 4 require, without an entry per
+  number.
 - **Present on every value of a document asked for as an experiment** (a seed list or a
   precision target), whatever the number of counted runs, including a partial one
   (`budget_exhausted`, 14 of 20). Absent on one run's document and on a model that draws
@@ -292,10 +328,30 @@ written.
   `taktsim_stats`, bit for bit. For a terminating experiment each entry equals that run's
   own `result.json`; for a steady-state experiment, its refold over the experiment's window.
 - The format stays `taktsim-result/1`: results are open records (ADR-0024 §2), and a new
-  optional key breaks no reader. An experiment document stored by v0.1.0 has none; its runs'
-  ids carry the 0.1.0 package version, so the 0.2.0 release never reuses it. Until that
-  version bump, a development build can reuse such a document without the key; the
-  golden experiment results gain it in M14a, and the commit says why.
+  optional key breaks no reader.
+
+**A stored document from before this ADR.** The workspace stays at version 0.1.0 until the
+v0.2 release, so a development build computes the same run and experiment ids as v0.1.0,
+and finds experiment documents v0.1.0 stored, which lack `per_replication`. Bumping to a
+pre-release version would avoid that, but the version is in the root `Cargo.toml`, a
+locked file, and the bump belongs to the release (ADR-0031 §7). Instead:
+
+| | O1. Return it as stored | O2. Bump the version in M14a | O3. Treat it as written by an older build: compare, then replace |
+| --- | --- | --- | --- |
+| "Present on every experiment value" holds | no | yes | yes |
+| `--no-reuse` on it | exit 2, "determinism broke", falsely | | compares what both compute |
+| Locked file | no | yes, the owner approves | no |
+
+**O3.** Every experiment invocation already rebuilds its document from its runs before it
+looks in the store (ADR-0025 §10). A stored document that lacks `per_replication` on a
+value is compared with the one this build computed, apart from that key and
+`provenance.platform`. On a match, the stored one is renamed into `tmp/` and the new one
+renamed into its place, and the new bytes are printed; on a difference, exit 2,
+`run.store_differs`, as for any document that is not what its runs give. This is the one
+case where an experiment document is replaced, and it replaces it with the same numbers.
+Between the two renames a reader finds no document, which ADR-0025 §10 already reads as "run
+it again". `store show` prints an old document as stored, without the key. After the 0.2.0
+release the ids differ and the rule is never used; it stays, since it costs nothing.
 
 The document grows with rows times runs. It already grows with runs, one `runs` entry
 each; at 20 seeds and 60 rows that adds 1,200 numbers. The text view does not print the
@@ -326,8 +382,8 @@ flag breaks nothing.
   type, then one line `key: value` per key of its type's `SUMMARY` that the normalized
   document holds, and `dispatch: <rule>` when `control.dispatch` names one. A value is its
   normalized form in YAML flow style with sorted keys (`{dist: lognormal, mean: 42s, sigma:
-  0.08}`). `Flow` names: Source `interarrival`, `variants`, `batch`; Machine `cycle_time`, `capacity`,
-  `mtbf`, `mttr`, `setup`; Buffer `capacity`, `discipline`; Sink none.
+  0.08}`). `Flow` names: Source `interarrival`, `variants`, `batch`; Machine `cycle_time`,
+  `capacity`, `mtbf`, `mttr`, `setup`; Buffer `capacity`, `discipline`; Sink none.
 - **Shapes** come from the type's `Ports` (ADR-0022 §3), not its name: a stadium `([…])`
   for a type with only an outlet or only an inlet, where units enter or leave; a rectangle
   for both; a hexagon for `Ports::None`, which is in no edge.
@@ -359,6 +415,11 @@ removing is an explicit write.
 `<ID>` is a run id or an experiment id; both have a form that tells them apart (ADR-0024
 §6). A store that does not exist lists as empty and is not made.
 
+**An experiment's runs** are the runs its document counts (`runs[].run_id`) and, for an
+MSER-5 warm-up, the ten runs of its pilot (`warm_up.mser5.pilot_seeds`, ADR-0030), whose ids
+follow from the document's provenance and those seeds (ADR-0024 §6). A run **belongs to** an
+experiment when it is one of these. Listing, removal and `bytes` below use this.
+
 **`store show`** prints the stored `result.json` of a run or an experiment byte for byte,
 as `run` prints a reused one (ADR-0024 §8). It is how an agent reads an earlier result,
 each replication's value included (§4), from an id alone, without the model file and the
@@ -370,14 +431,15 @@ document, one cut short (ADR-0025 §10), is `store.unknown_id` with that reason.
 ```json
 {
   "experiments": [
-    {"bytes": 10412991, "complete": true, "experiment_id": "exp-1f…", "model_hash": "56d6…",
-     "model_name": "line-a", "runs": 20, "stop_reason": "seeds_finished", "traces_kept": 20}
+    {"bytes": 10412991, "complete": true, "engine_version": "0.1.0",
+     "experiment_id": "exp-1f…", "model_hash": "56d6…", "model_name": "line-a",
+     "pilot_runs": 0, "runs": 20, "stop_reason": "seeds_finished", "traces_kept": 20}
   ],
   "format": "taktsim-store-listing/1",
   "runs": [
-    {"bytes": 498001, "end_time": "8h", "events": 9585, "model_hash": "56d6…",
-     "model_name": "line-a", "run_id": "taktsim-core-9a…", "seed": 42, "stop_reason": "horizon",
-     "trace_kept": true}
+    {"bytes": 498001, "end_time": "8h", "engine_version": "0.1.0", "events": 9585,
+     "model_hash": "56d6…", "model_name": "line-a", "run_id": "taktsim-core-9a…",
+     "seed": 42, "stop_reason": "horizon", "trace_kept": true}
   ],
   "store_format": 1,
   "tmp": {"bytes": 0, "entries": 0},
@@ -385,49 +447,63 @@ document, one cut short (ADR-0025 §10), is `store.unknown_id` with that reason.
 }
 ```
 
-- `experiments` lists every experiment document. `runs` lists the runs **no experiment
-  refers to**; an experiment's own runs are counted on its entry, and `store show <exp-id>`
-  lists them. So a store with one experiment of 100,000 seeds lists in one line, not
-  100,000.
-- `bytes` is the size of the files an entry would free if removed (an experiment: its
-  document and the runs no other experiment refers to). `trace_kept` and `traces_kept`
-  say which traces are in the store (§7).
-- Order: by `model_name`, then `model_hash`, then seed or id. No time of any kind: the
-  store keeps none, and a file's modification time would make the listing differ between
-  two copies of one store.
+- `experiments` lists every experiment document. `runs` lists the runs that **belong to no
+  experiment**; an experiment's own runs, its pilot's included, are counted on its entry
+  (`runs`, `pilot_runs`), and `store show <exp-id>` lists those it counts. So a store with
+  one experiment of 100,000 seeds lists in one line, not 100,000.
+- `bytes` is the size of the files an entry would free if removed: a run's directory; an
+  experiment's document and the runs that belong to it and to no other experiment.
+  `trace_kept` and `traces_kept` say which traces are in the store (§7).
+- `engine_version` is the result's `provenance.engine_version`, so an agent can find and
+  remove what an older engine computed.
+- Order: by `model_name`, then `model_hash`, then seed (runs), then id, which is unique, so
+  no two entries tie. No time of any kind: the store keeps none, and a file's modification
+  time would make the listing differ between two copies of one store.
 - `model_name` is `model.name` from the run's `model.json`; an experiment's from its first
-  run's.
+  counted run's.
 - `unreadable` lists, with `path` and `reason`, an entry whose files do not read, without
   failing the listing. `store remove` takes its id like any other; an unreadable experiment
-  document names no runs, so removing it removes only the document, and it refuses no run.
-- `tmp` counts what interrupted runs left (ADR-0025 §9). M14 does not remove it: a `tmp/`
-  entry may belong to a process still running, and the store has no lock to tell
-  (ADR-0024 §8, B1).
+  document names no runs, so removing it removes only the document, and it keeps no run
+  from being removed.
+- `tmp` counts what interrupted runs and removals left (ADR-0025 §9). M14 does not remove
+  it: a `tmp/` entry may belong to a process still running, and the store has no lock to
+  tell (ADR-0024 §8, B1).
 
 **Removing.**
 
-| | R1. Remove what is named; refuse a run an experiment refers to | R2. Remove what is named; leave experiments pointing at nothing | R3. Remove what is named and every experiment that refers to it |
+| | R1. Remove what is named; refuse a run that belongs to an experiment | R2. Remove what is named; leave experiments pointing at nothing | R3. Remove what is named and every experiment that refers to it |
 | --- | --- | --- | --- |
 | A stored experiment always has its runs | yes | no | yes |
 | An agent can lose an experiment it did not name | no | no | yes |
 | Frees an experiment's space in one call | yes, by its id | no | yes |
 
-**R1.** `store remove <run-id>` removes `runs/<id>/`. A run that a stored experiment
-document refers to is refused, exit 1, `store.run_in_experiment`, naming the experiments,
-with the example `taktsim store remove <experiment-id>`. `store remove <exp-id>` removes
-`experiments/<id>/` and each of its runs that no other stored experiment refers to; the
-result says which stayed and why. Experiments that share runs (ADR-0025 §4, S1) keep them.
+**R1.** `store remove <run-id>` removes `runs/<id>/`. A run that belongs to a stored
+experiment is refused, exit 1, `store.run_in_experiment`, naming the experiments, with the
+example `taktsim store remove <experiment-id>`. `store remove <exp-id>` removes
+`experiments/<id>/` and each run that belongs to it and to no other stored experiment; the
+result says which stayed and why. Experiments that share runs (ADR-0025 §4, S1) or a pilot
+(the same first seed) keep them.
 
-- Several ids in one call are checked first; if any is unknown or refused, nothing is
-  removed.
-- **All or nothing per entry.** An entry is renamed into `tmp/` first, then deleted, so no
-  reader sees half a run, and a removal that fails leaves the entry in place. On Windows a
-  rename fails while another process holds a file of the entry open: exit 7, `store.write`,
-  nothing removed.
+**In three steps, all or nothing for the whole call:**
+
+1. **Check.** Every id is resolved and every refusal decided, from the store as it is,
+   before anything moves. If any id is unknown or refused, nothing is removed.
+2. **Move.** Every entry is renamed into one new directory `tmp/<pid>-<n>/`, **experiment
+   documents first, then runs**, so at no moment does a document in `experiments/` refer to
+   a run that is gone. A rename within the store is atomic, also on NTFS. If one fails (on
+   Windows, while another process holds a file of that entry open), the entries already
+   moved are renamed back in the reverse order, runs first, and the call is exit 7,
+   `store.write`, with nothing removed. If a rename back fails too, which needs the store to
+   change under the call, the error line lists, in `found`, exactly which entries are now
+   below `tmp/` and where, and nothing is deleted.
+3. **Delete** the directory below `tmp/`. A failure here removes nothing more from the
+   store's view, since every entry has left `runs/` and `experiments/`; the debris is counted
+   in `tmp` and a `warning` line says so. The call is exit 0.
+
 - It removes nothing outside `runs/` and `experiments/`, takes ids only, never paths, and
   never touches a model: runs are a cache (ADR-0024 §8's `.gitignore`).
 - The result, format `taktsim-removal/1`: `{format, removed: {experiments, runs}, kept:
-  [{run_id, reason: "in_experiment", experiments}], bytes}`.
+  [{run_id, reason: "belongs_to_experiment", experiments}], bytes}`.
 - An unknown id is exit 1, `store.unknown_id` (ADR-0019 item 3: an unknown run id is
   invalid input). Removing twice is therefore exit 1 the second time.
 - Limit: the store has no lock (ADR-0024 §8). An experiment written while one of its runs is
@@ -447,7 +523,7 @@ horizon or a larger line multiplies it. The owner gave two ways out:
 
 | | T1. Remove an experiment's traces afterwards, results stay | T2. Run without keeping traces |
 | --- | --- | --- |
-| Peak disk use | every trace, until removed | one trace per thread in `tmp/` |
+| Peak disk use | every trace, until removed | one trace per thread in `tmp/`, and a pilot's ten |
 | Works on a store that is already full | yes | no: remove whole runs (§6) |
 | Second deletion path beside `store remove` | yes | no |
 | Steps for an agent | two | one flag |
@@ -456,40 +532,94 @@ horizon or a larger line multiplies it. The owner gave two ways out:
 wrote, and because T1 would add a second way to delete. A store that is already full is
 handled by `store remove` of whole runs or experiments, which §6 provides anyway.
 
+**Where an experiment reads stored traces.** "Reuse never opens a trace" (ADR-0024 §8)
+holds for one run, not for an experiment: every invocation rebuilds the experiment from its
+runs (ADR-0025 §5, §10), and four paths in `taktsim-run`'s `experiment.rs` fold a stored
+`runs/<id>/trace.takt`:
+
+| Path | What it reads from a trace | When |
+| --- | --- | --- |
+| `pilot_warm_up` | each pilot run's WIP series on the model's grid, for MSER-5 (ADR-0026 §3, ADR-0030) | an MSER-5 experiment, after its pilot is committed |
+| `detected` | the same series of the runs a pilot finished, then each of them refolded over the warm-up found | an MSER-5 experiment that ended inside its pilot |
+| the rewindow of a counted run (`Rewindow`) | the run's KPIs over the experiment's window when its own warm-up differs (ADR-0026 §4) | an MSER-5 experiment, for every counted run, fresh or reused |
+| `units_inside` | the units in the line at the end, for the `censored` entry (ADR-0025 §3) | a run with no lead-time row and items alive at its end |
+
+So `--no-traces` must keep what these read, or a fresh MSER-5 experiment would fail at its
+pilot, and running one again would rerun most of its replications.
+
+**What a run kept without its trace keeps instead.**
+
+- **The pilot keeps its traces.** The ten runs of an MSER-5 pilot keep `trace.takt` even
+  under `--no-traces`, so `pilot_warm_up` and `detected` read them as today. That is at most
+  ten traces per first seed (ADR-0030), shared by every experiment with that first seed.
+- **Fold files.** Every other run committed without its trace keeps, in its directory, one
+  file per window it was folded over while its trace was still in `tmp/`:
+  `runs/<id>/fold-<from>.json`, where `<from>` is the window's start in whole nanoseconds.
+  A file holds `{format: "taktsim-fold/1", from, metrics, units_inside}`: the run's metrics
+  over `[from, end]`, exactly what the rewindow computes, and the units in the line at its
+  end, what `units_inside` computes. A run always gets the file of its own window (0 for a
+  terminating run, its own warm-up for a steady-state run); a counted run of an MSER-5
+  experiment also gets the file of the experiment's window, which is known before any
+  counted run starts, since the pilot runs first (ADR-0030). These files are written in the
+  run's `tmp/` directory and renamed into `runs/` with it, so they are part of the atomic
+  commit (ADR-0024 §8). A few KiB each, beside a trace of hundreds.
+- **Reading.** Where a path above needs a run's trace and the store has none, it reads the
+  fold file of the window it needs: the rewindow its `metrics`, `units_inside` its
+  `units_inside`. A fold file is a cache of a fold of a trace the result's `stream_hash`
+  names; a test requires it to equal that fold. A fold file that does not read counts as
+  absent.
+- **Neither trace nor fold file.** A run without its trace is needed over a window it was
+  never folded over, when an experiment with another first seed, and so another pilot and
+  warm-up, counts it; or a run that was kept without its trace is later needed as a pilot
+  run, whose series only a trace holds (possible only if it was once run on its own with a
+  pilot's seed). Then that replication runs again, is compared as `--no-reuse` compares
+  it (the stream hash, then the result), and its new fold file is renamed into its directory,
+  written once like everything in a run's directory; its trace is kept unless the invocation
+  says `--no-traces`. This is the one case in which a stored run reruns, and a `progress`
+  line counts such runs.
+
+So **running the same experiment again never reruns a replication**, with or without
+`--no-traces`: the same first seed gives the same pilot, the same warm-up and the same
+windows, and every counted run has its trace or its fold file. A test runs an MSER-5
+experiment with `--no-traces`, then again, and requires that the second runs nothing.
+
+**The rest of T2.**
+
 - **`run --no-traces`**: each run this invocation computes is folded from its trace in
   `tmp/` as today (ADR-0024 §3), checked as today (the no-draw check run, ADR-0024 §5), and
-  then committed without `trace.takt`. A steady-state experiment knows its window before
-  its counted runs, since its pilot runs first (ADR-0030), so it folds each run over its own
-  warm-up and over the experiment's window while the trace is still in `tmp/` (ADR-0026 §3).
-  `--no-traces` never removes a trace already in the store; only `store remove` removes.
+  then committed without `trace.takt`, with its fold files. `--no-traces` never removes a
+  trace already in the store; only `store remove` removes.
 - **The result does not depend on it.** `runs[].trace` describes the run's trace, its bytes,
   formats and stream hash, whether or not the store holds the file; whether
   `runs/<id>/trace.takt` exists is a fact of the store, not of the result. So the run id, the
   experiment id and every byte of `result.json` are the same with and without the flag, and
   ADR-0025 §10's "the same id, the same bytes" holds. This amends ADR-0024 §3, which made
   `trace` absent only for a run that was not kept at all.
-- **Reuse (ADR-0024 §8)** returns a stored result as before, whether or not its trace is
-  kept, and runs nothing. One exception: a steady-state experiment that needs to refold a
-  stored run over a window other than its own (ADR-0026 §4) and finds no trace runs that
-  replication again, compares it as `--no-reuse` does, and uses the new trace.
 - **Getting a trace back** is `--no-reuse`, which already reruns and compares, never
   overwriting (ADR-0024 §8): the new trace's stream hash must equal the stored result's
-  `trace.stream_hash`, and the rest of the result must match, or exit 2, `run.store_differs`.
-  On a match the trace is put in place by rename, unless `--no-traces` is given too. Nothing
-  else restores a trace on its own, so a reused experiment of 1,000 runs never reruns 1,000
-  replications without being asked.
-- **`trace query` on a run without its trace** is exit 1, `trace.not_kept`. Its example is
-  the command that gives the trace back from the store alone: `taktsim run <store>/runs/<id>/
-  model.json --seed <seed> --no-reuse` (no `--seed` for a run without one). The stored model
-  hashes to the model hash, so it runs to the same id (`the_stored_model_reproduces_the_run`
-  already pins it). `trace query` itself never runs anything: it is a read (spec §5,
-  "idempotent reads, explicit writes").
-- `store_format` stays 1. Reuse never opens a trace (ADR-0024 §8), so a run without one
-  harms no earlier build that reads the store, and the layout needs no new number.
+  `trace.stream_hash`, and the rest of the result and every fold file present must match, or
+  exit 2, `run.store_differs`. On a match the trace is put in place by rename, unless
+  `--no-traces` is given too. Nothing else restores a trace, so a reused experiment of 1,000
+  runs never reruns 1,000 replications without being asked.
+- **`trace query` on a run without its trace** is exit 1, `trace.not_kept`, after the
+  filter is checked (§2). Its example is the command that gives the trace back from the store
+  alone: `taktsim run <store>/runs/<id>/model.json --seed <seed> --no-reuse` (no `--seed` for
+  a run without one). The stored model hashes to the model hash, so it runs to the same id
+  (`the_stored_model_reproduces_the_run` already pins it). `trace query` itself never runs
+  anything: it is a read (spec §5, "idempotent reads, explicit writes"). `replay_stored`
+  gives the same error.
+- `store_format` stays 1. A build that does not know fold files reuses a single run without
+  opening its trace (ADR-0024 §8), and from the 0.2.0 release on its run ids differ, so it
+  never meets a run without a trace. One case remains, between M14b and that release: the
+  v0.1.0 binary, on a store where a development build kept a run without its trace (same
+  ids), fails an experiment that counts that run with `store.read`, exit 7, and stores
+  nothing wrong. That is a developer's store, and running the development build, or
+  `--no-reuse`, repairs it; a new `store_format` would instead lock v0.1.0 out of every such
+  store.
 
-What the owner asked for holds: a result stays reproducible from model, seed and
-engine version, and the stream hash in the result proves that a regenerated trace is the
-one the numbers came from.
+What the owner asked for holds: a result stays reproducible from model, seed and engine
+version, and the stream hash in the result proves that a regenerated trace is the one the
+numbers came from.
 
 ## 8. Errors, exit codes and `describe`
 
@@ -499,26 +629,37 @@ New error types, each with `path`, `found`, `allowed` and, for exit 1, `example`
 | Type | Exit | Command | When |
 | --- | --- | --- | --- |
 | `trace.filter` | 1 | `trace query` | the filter does not parse or type-check (§2); with `line` and `column` |
-| `trace.cursor` | 1 | `trace query` | a cursor that does not read, of another format, run or filter, or past the end (§3) |
-| `trace.unknown_run` | 1 | `trace query` | no run with this id in the store; an experiment id says to take one of its `runs[].run_id` |
-| `trace.not_kept` | 1 | `trace query` | the run is stored without its trace (§7); from M14a for a store edited by hand |
+| `trace.cursor` | 1 | `trace query` | a cursor that does not read, of another format, run, filter or index, or past the end (§3) |
+| `trace.not_kept` | 1 | `trace query`, and `replay_stored` | the run is stored without its trace (§7); from M14a for a store edited by hand |
 | `trace.format` | 7 | `trace query` | the stored trace's record or message format is not this build's (§3) |
-| `trace.read` | 7 | `trace query` | the stored trace is damaged: the block, the byte offset, what was found (ADR-0021) |
-| `store.unknown_id` | 1 | `store show`, `store remove` | no run or experiment document with this id |
+| `trace.read` | 7 | `trace query` | the stored trace is damaged: the block, the byte offset, what was found (ADR-0021), or a header whose component ids differ from its model's |
+| `store.unknown_id` | 1 | `trace query`, `store show`, `store remove` | no run or experiment document with this id; for `trace query`, also an experiment id, with the fix to take one of its `runs[].run_id` |
 | `store.run_in_experiment` | 1 | `store remove` | the run belongs to a stored experiment (§6) |
 
-`trace.read` and `trace.format` are exit 7, not 2: nothing ran, and the stored file cannot
-be read (ADR-0019 item 3). A malformed id is `args.invalid_value` at `<run-id>` or `<id>`.
-A trace query also gives `store.format` and `store.read` (exit 7) as `run` does.
+One type for an unknown id serves every command that takes one, so an agent handles it
+once. `trace.read` and `trace.format` are exit 7, not 2: nothing ran, and the stored file
+cannot be read (ADR-0019 item 3). A malformed id is `args.invalid_value` at `<run-id>` or
+`<id>`. A stored `model.json` that does not load is `store.read`, as for `replay_stored`
+(ADR-0024). Existing `store.*` types keep their meaning: `store.format` (an unknown
+`store_format`), `store.read`, `store.result` (a stored result that does not read),
+`store.write`, `store.not_a_store` (ADR-0024 §8).
 
 | Command | Writes | Exit codes and error types |
 | --- | --- | --- |
 | `render <MODEL>` | nothing | 0; 1 `args.*`, `model.*`; 7 `io.stdout`, `model.io`; 101 `internal.*` |
-| `trace query <RUN_ID>` | nothing | 0; 1 `args.*`, `trace.filter`, `trace.cursor`, `trace.unknown_run`, `trace.not_kept`; 7 `io.stdout`, `store.format`, `store.read`, `trace.format`, `trace.read`; 101 `internal.*` |
-| `store list` | nothing | 0; 1 `args.*`; 7 `io.stdout`, `store.format`, `store.read`; 101 |
-| `store show <ID>` | nothing | 0; 1 `args.*`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`; 101 |
-| `store remove <ID>…` | removes runs and experiment documents from the run store | 0; 1 `args.*`, `store.unknown_id`, `store.run_in_experiment`; 7 `io.stdout`, `store.format`, `store.read`, `store.write`; 101 |
-| `run` | unchanged, plus `--no-traces` | unchanged: getting a trace back that differs is the existing `run.store_differs` |
+| `trace query <RUN_ID>` | nothing | 0; 1 `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`; 101 `internal.*` |
+| `store list` | nothing | 0; 1 `args.*`; 7 `io.stdout`, `store.format`, `store.read`; 101 `internal.*` |
+| `store show <ID>` | nothing | 0; 1 `args.*`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`; 101 `internal.*` |
+| `store remove <ID>…` | removes runs and experiment documents from the run store | 0; 1 `args.*`, `store.unknown_id`, `store.run_in_experiment`; 7 `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`; 101 `internal.*` |
+| `run` | unchanged, plus `--no-traces` and fold files | unchanged: a trace or fold file given back that differs, and an old experiment document that differs (§4), are the existing `run.store_differs` |
+
+`store.result`, a stored result that does not read, is given where a command needs that
+one result: `trace query` (the run's `result.json` gives its record count and stream
+hash) and `store show`. `store list` and `store remove` give it nowhere: the listing reports
+such an entry under `unreadable` (§6), and removal takes it by id, an unreadable experiment
+document naming no runs. `store.not_a_store` is given by `store remove` when `--store`
+names a directory that is not a store, since moving entries needs the store's `tmp/`
+(ADR-0024 §8).
 
 None is long-running: a trace query reads at most one trace, a listing one store. None
 needs a person. Each has one example in `describe`, such as `taktsim trace query
@@ -526,18 +667,19 @@ taktsim-core-… --filter "kind == 'item_disposed' and age > 20min" --format jso
 
 **`describe` (B3).** The leaves of §1, with the arguments and flags the parser holds. New
 value names join ADR-0024 §10's closed table: `RUN_ID` (a run id), `ID` (a run or
-experiment id), `FILTER` (a condition over the fields of §2, which the help text lists),
-`LIMIT` (1 to 10,000), `CURSOR` (the page's `next_cursor`, as given). The result schemas of
-the new documents sit in `describe`, as `result` does, and `taktsim schema` gains the names
-`trace-page`, `diagram`, `store-listing` and `removal`. `describe.json` is regenerated and
-committed in each pull request.
+experiment id), `FILTER` (a condition over the fields of §2, which the help text lists,
+with the three-valued rule and its `or` and `not` cases), `LIMIT` (1 to 10,000), `CURSOR`
+(the page's `next_cursor`, as given). The result schemas of the new documents sit in
+`describe`, as `result` does, and `taktsim schema` gains the names `trace-page`, `diagram`,
+`store-listing` and `removal`. `describe.json` is regenerated and committed in each pull
+request.
 
 **B2.** Each new command has a table of malformed invocations in
 `crates/taktsim-cli/tests/`, each with a path-level JSON error and its documented exit
 code: a filter with a syntax error, a type error, an unknown field, an unknown component and
 a wrong case keyword; a limit of 0 and of 10,001; a cursor that is garbage, for another
-filter, for another run, and past the end; an unknown and a malformed id; an invalid model
-for `render`.
+filter, for another run, with an edited index, and past the end; an unknown and a malformed
+id; an invalid model for `render`.
 
 ## 9. Tests
 
@@ -545,17 +687,17 @@ From the roadmap, with where each runs:
 
 | Test | Where |
 | --- | --- |
-| `pages_hold_every_match_once_in_order`: proptest over generated filters and limits on stored reference runs, the limit varying between pages | `taktsim-run/tests/trace_query.rs` |
-| `a_filter_that_does_not_type_check_gives_its_position`, `the_example_of_a_filter_error_type_checks` | the same |
-| `a_record_without_a_named_field_does_not_match` | the same |
-| `a_cursor_is_bound_to_its_run_and_filter`, `the_limit_may_change_between_pages`, `a_cursor_past_the_end_is_refused` | the same |
-| `age_is_the_time_since_creation`, against a fold of item records written by hand | the same |
+| `pages_hold_every_match_once_in_order`: proptest over generated filters and limits on stored reference runs, the limit varying between pages, with and without `age` | `taktsim-run/tests/trace_query.rs` |
+| `a_filter_that_does_not_type_check_gives_its_position`, `the_example_of_a_filter_error_type_checks`, `a_filter_is_checked_before_the_trace_is_opened` (also on a run without its trace) | the same |
+| `a_missing_field_is_unknown`: the `or`, `and` and `not` cases of §2; `eval_known_agrees_with_eval_when_every_input_is_given` (proptest) | the same; `taktsim-model/tests/expr_eval.rs` |
+| `a_cursor_is_bound_to_its_run_filter_and_index`, `the_limit_may_change_between_pages`, `a_cursor_past_the_end_is_refused` | `trace_query.rs` |
+| `age_is_the_time_since_creation`, against a fold of item records written by hand; `age_is_printed_only_when_named`; `a_page_without_age_skips_chunks` | the same |
 | `every_message_name_is_listed`, over every `FlowMessage` | `taktsim-components` |
 | a page of each reference model, as an `insta` snapshot | `taktsim-run/tests/reference_models.rs` |
 | `every_reference_diagram_is_a_snapshot`, `the_diagram_is_a_function_of_the_system`, `yaml_and_json_give_one_diagram`, `labels_are_escaped` (proptest over ids and conditions with `"`, `#`, `<`, backtick) | `taktsim-run/tests/render.rs` |
-| `per_replication_follows_runs`, `per_replication_gives_the_value_and_interval` (bit for bit), `each_replication_equals_its_run` (terminating), `each_replication_equals_its_refold` (steady state), `one_run_has_no_per_replication` | `taktsim-run/tests/experiments.rs`, `steady_state.rs` |
-| `a_removed_run_runs_again_to_the_same_bytes`, `a_run_in_an_experiment_is_not_removed`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_listing_has_no_time` (M14b) | `taktsim-run/tests/store.rs` |
-| `no_traces_gives_the_same_result_bytes`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash`, `no_traces_never_removes_a_kept_trace`, `a_steady_state_refold_without_a_trace_reruns` (M14b) | the same |
+| `per_replication_follows_runs`, `per_replication_gives_the_value_and_interval` (bit for bit), `per_replication_keeps_censored`, `each_replication_equals_its_run` (terminating), `each_replication_equals_its_refold` (steady state), `one_run_has_no_per_replication`, `an_older_experiment_document_is_compared_then_replaced`, `an_older_document_that_differs_is_refused` | `taktsim-run/tests/experiments.rs`, `steady_state.rs` |
+| `a_removed_run_runs_again_to_the_same_bytes`, `a_run_in_an_experiment_is_not_removed`, `a_pilot_run_belongs_to_its_experiment`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_failed_move_is_rolled_back` (a rename made to fail midway), `documents_move_before_their_runs`, `a_listing_has_no_time`, `listing_order_ends_with_the_id` (M14b) | `taktsim-run/tests/store.rs` |
+| `no_traces_gives_the_same_result_bytes`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash`, `no_traces_never_removes_a_kept_trace`, `a_fold_file_equals_the_fold_of_its_trace`, `pilot_runs_keep_their_traces`, `an_mser5_experiment_without_traces_runs_again_without_rerunning`, `a_new_window_reruns_only_runs_without_trace_or_fold`, `units_inside_comes_from_a_fold_file` (M14b) | the same, `steady_state.rs` |
 | every documented example accepted, every malformed invocation refused with its exit code (B2); `describe_is_fresh` and the walk-through over two-word commands (B3) | `taktsim-cli/tests/` |
 
 ## Consequences
@@ -568,13 +710,18 @@ From the roadmap, with where each runs:
   M17 adds needs a name: `message_name` matches without `_`, so the branch that merges
   second does not compile until it adds one. Their new types get `SUMMARY` entries in the
   same way; without them the diagram shows the id and type only.
+- `taktsim-model` gains `Condition::eval_known`; the language and its rules for models do
+  not change.
 - `taktsim-run` gains §1's functions; `RunRequest` gains `keep_traces` in M14b. Its fields
   are public, so a caller that builds it without `..RunRequest::new()` must add the field.
-- The CLI gains five commands, four of them in two groups; `describe.json` and the error table grow. No
-  existing flag, field or exit code changes meaning.
-- No new dependency: SHA-256 for the cursor is the `sha2` already in the tree (ADR-0021).
-- A trace query on a long trace costs a scan from the start per page (§3). If that matters,
-  skipping chunks is open, and the cursor need not change.
+  M14b changes the four paths of §7 in `experiment.rs` to read fold files where a trace is
+  absent, and the worker to write them.
+- The CLI gains five commands, four of them in two groups; `describe.json` and the error
+  table grow. No existing flag, field or exit code changes meaning.
+- The golden experiment results gain `per_replication` in M14a; the commit says why (CLAUDE.md:
+  a golden output changes only with an intended change).
+- No new dependency: SHA-256 for the cursor is the `sha2` already in the tree (ADR-0021). No
+  locked file changes.
 - The Try it page gains a step in each pull request (CLAUDE.md, "The owner as user").
 
 ## Amendments
@@ -590,9 +737,12 @@ Written where they belong, marked "Amended by ADR-0033", in this pull request:
    the page and the cursor of §3.
 4. **ADR-0024 §3**: the `runs` row: `trace` describes the trace whether or not the store
    holds its file; the `metrics[].values` row: `per_replication` on an experiment's values.
-   **§8**: `trace.takt` may be absent for a run kept with `--no-traces`, and `--no-reuse`
-   puts it back. **§10**: two-word command names in `describe`, and the new `schema` names.
+   **§8**: `trace.takt` may be absent for a run kept with `--no-traces`, which keeps fold
+   files instead and a pilot's traces; `--no-reuse` puts a trace back; an experiment document
+   from before this ADR is compared, then replaced. **§10**: two-word command names in
+   `describe`, the new `schema` names, and `render`, which no longer waits.
 5. **ADR-0025 §5**: each replication's value is kept in the document (§4).
+6. **ADR-0026 §4**: a run without its trace is refolded from its fold file (§7).
 
 ## One-way doors
 
@@ -602,31 +752,59 @@ None ships before the v0.2 release; the cost below is after it.
 | --- | --- | --- | --- |
 | Commands `render`, `trace query`, `store list`, `store show`, `store remove`; flags `--filter`, `--limit` (default 100, at most 10,000), `--cursor`, `--no-traces` | every script and agent | semver major (ADR-0019) | `describe_is_fresh`, the walk-through, CLI snapshots |
 | Two-word command names in `describe` | every reader of `describe` | a format change of `taktsim-describe/1` | `every_command_has_its_facts`, the walk-through |
-| The filter's fields, their types and the records each is on (§2), including `component` and `age`; a record without a named field does not match | every saved filter | semver major; adding a field is free | `pages_hold_every_match_once_in_order`, `a_record_without_a_named_field_does_not_match`, `age_is_the_time_since_creation` |
+| The filter's fields, their types and the records each is on (§2), including `component` and `age` | every saved filter | semver major; adding a field is free | `pages_hold_every_match_once_in_order`, `age_is_the_time_since_creation` |
+| A missing field is unknown, in three-valued logic | what every saved filter matches | semver major: either change alters matches silently | `a_missing_field_is_unknown`, `eval_known_agrees_with_eval_when_every_input_is_given` |
 | `Flow`'s message names and the `kind` and `how` words | every saved filter on `Flow` | a package major version | `every_message_name_is_listed`, page snapshots |
-| `taktsim-trace-page/1`: fields, records in trace order, `next_cursor` present exactly when the scan stopped early | every reader of a page | a new format | `pages_hold_every_match_once_in_order`, page snapshots, schema freshness |
-| The cursor is opaque and bound to run and filter, not to the limit or the engine version | every reader that pages | only loosening is free | `a_cursor_is_bound_to_its_run_and_filter`, `the_limit_may_change_between_pages` |
-| `per_replication`: `values` aligned with `runs`, `null` for undefined, one accuracy entry for the list, present on every experiment value and absent on one run | M15b, every reader of experiments | a format change; every stored experiment | `per_replication_follows_runs`, `per_replication_gives_the_value_and_interval`, `one_run_has_no_per_replication` |
+| `taktsim-trace-page/1`: fields, records in trace order, `age` only when named, `next_cursor` present exactly when the scan stopped early | every reader of a page | a new format | `pages_hold_every_match_once_in_order`, `age_is_printed_only_when_named`, page snapshots, schema freshness |
+| The cursor is opaque and bound to run, filter and index, not to the limit or the engine version | every reader that pages | only loosening is free | `a_cursor_is_bound_to_its_run_filter_and_index`, `the_limit_may_change_between_pages` |
+| `per_replication`: `values` aligned with `runs`, `null` for undefined, its accuracy entries, present on every experiment value and absent on one run; an older document compared, then replaced | M15b, every reader of experiments | a format change; every stored experiment | `per_replication_follows_runs`, `per_replication_gives_the_value_and_interval`, `per_replication_keeps_censored`, `one_run_has_no_per_replication`, `an_older_experiment_document_is_compared_then_replaced` |
 | `taktsim-diagram/1` and the diagram's shape: nodes `c<i>` in model order, shapes from `Ports`, `SUMMARY` lines, numbered leaving edges, the escaping | every saved diagram, the reference snapshots | a new format; snapshots change | `every_reference_diagram_is_a_snapshot`, `labels_are_escaped` |
-| `taktsim-store-listing/1` and `taktsim-removal/1`; experiments' runs folded into their entry; no time in a listing | scripts that clean stores | a new format | `a_listing_has_no_time`, schema freshness |
-| Removal rules R1: a run in an experiment is refused, an experiment removes its unshared runs, all or nothing | what an agent may lose | semver major | `a_run_in_an_experiment_is_not_removed`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused` |
-| T2: a run kept without its trace; `runs[].trace` independent of it; `--no-reuse` gives it back; `store_format` stays 1 | every store and reader of `trace` | a store rule; a result rule | `no_traces_gives_the_same_result_bytes`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash` |
-| Error types of §8 and their exit codes | every agent's error handling | semver major | B2 tables, `documented_exit_codes` |
-| `Domain::MESSAGES`, `Domain::message_name`, `ComponentType::SUMMARY`, and §1's `taktsim-run` API | every package, every client | every package and client | doc tests, `every_message_name_is_listed` |
+| `taktsim-store-listing/1` and `taktsim-removal/1`; an experiment's runs, its pilot's included, folded into its entry; the order; no time in a listing | scripts that clean stores | a new format | `a_listing_has_no_time`, `listing_order_ends_with_the_id`, schema freshness |
+| Removal rules R1: a run that belongs to an experiment is refused, an experiment removes its unshared runs, check-move-delete with documents first and rollback | what an agent may lose | semver major | `a_run_in_an_experiment_is_not_removed`, `a_pilot_run_belongs_to_its_experiment`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_failed_move_is_rolled_back`, `documents_move_before_their_runs` |
+| T2: a run kept without its trace; `runs[].trace` independent of it; a pilot keeps its traces; `fold-<from>.json` (`taktsim-fold/1`) as what such a run keeps; `--no-reuse` gives a trace back; `store_format` stays 1 | every store and reader of `trace`; every later path that reads a stored trace | a store rule; a result rule; every store with fold files | `no_traces_gives_the_same_result_bytes`, `a_fold_file_equals_the_fold_of_its_trace`, `an_mser5_experiment_without_traces_runs_again_without_rerunning`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash` |
+| Error types of §8 and their exit codes, `store.unknown_id` for every unknown id | every agent's error handling | semver major | B2 tables, `documented_exit_codes` |
+| `Domain::MESSAGES`, `Domain::message_name`, `ComponentType::SUMMARY`, `Condition::eval_known`, and §1's `taktsim-run` API | every package, every client | every package and client | doc tests, `every_message_name_is_listed` |
 
 ## Spec and code disagreements
 
 | # | What | Where | Resolution |
 | --- | --- | --- | --- |
 | 1 | "One page of events"; a trace also holds item, note and decision records, which "which parts waited longest" needs | roadmap M14, spec §5 | a page holds records of every kind; `kind == 'event'` gives events alone (§2) |
-| 2 | `render` gives "Mermaid or SVG" | spec §5 | Mermaid now; SVG needs a layout engine and can come as a flag (§5); amendment 1 |
+| 2 | `render` gives "Mermaid or SVG", and ADR-0024 §10 says it "waits for the owner" | spec §5, ADR-0024 §10 | Mermaid now; SVG needs a layout engine and can come as a flag (§5); amendments 1 and 4 |
 | 3 | `trace` is absent "if the run was not kept"; a run kept without its trace had no place | ADR-0024 §3 | §7: `trace` describes the trace either way; amendment 4 |
-| 4 | ADR-0015 §4 makes a missing input an evaluation error; a note has no `item` | ADR-0015 §4 | the query evaluates only records that have every named field (§2); the expression language does not change |
+| 4 | ADR-0015 §4 makes a missing input an evaluation error; a note has no `item` | ADR-0015 §4 | a query evaluates in three-valued logic with `eval_known` (§2); models keep ADR-0015's rule, and the language does not change |
 | 5 | ADR-0021: "a reader that only frames, such as `trace query`, can skip" unknown kinds; the query decodes, since `message` and `state` need the message | ADR-0021 | the record format must match, so there are no unknown kinds (§3) |
 | 6 | `describe` walks one level of subcommands; ADR-0019 item 6 names `trace query` | `crates/taktsim-cli/src/describe.rs`, ADR-0024 §10 | leaves with two-word names (§1); amendment 4 |
 | 7 | ADR-0025 §5 reads each counted run's metrics back from its `result.json`; for a steady-state experiment that is not the value the row uses | ADR-0025 §5, ADR-0026 §4 | each replication's value is the column after the window moved, kept in the document (§4); amendment 5 |
+| 8 | ADR-0024 §8: reuse "returns it without running"; an experiment rebuilds from its runs and four paths read their traces (§7) | ADR-0024 §8, ADR-0025 §5, ADR-0026 §3 and §4, `crates/taktsim-run/src/experiment.rs` | a run without its trace keeps fold files, a pilot keeps its traces (§7); amendments 4 and 6 |
+| 9 | An experiment document is never overwritten (ADR-0025 §10); one stored by v0.1.0 lacks `per_replication`, and development builds compute v0.1.0's ids | ADR-0025 §10, ADR-0031 §7 | compared, then replaced on a match (§4, O3); no locked file; amendment 4 |
 
 ## Questions for the owner
 
 None. The owner asked that the ADR pick one of the two ways for an experiment's traces;
-§7 picks running without keeping them, and the rest is engineering under "Roles".
+§7 picks running without keeping them, and the rest is engineering under "Roles". The
+version bump that would have avoided §4's older documents touches a locked file and is the
+release's, so this ADR does without it.
+
+## Review of PR #105, and what changed
+
+The thorough review (CHANGES NEEDED) found, and this revision answers:
+
+1. Four paths read stored traces in an experiment (§7): named; a pilot keeps its traces;
+   other runs keep fold files; the same experiment never reruns; the one rerun case is
+   stated and counted.
+2. Older experiment documents (§4): compared, then replaced (O3), with no locked file.
+3. Removal across entries (§6): check, move with documents first and rollback, delete.
+4. Pilot runs belong to their experiment (§6).
+5. Component ids come from `model.json`, so the filter is checked before the trace opens (§2).
+6. The third truth value: now chosen (U2), with the `or` case shown in `describe` (§2).
+7. The cursor's check covers the index (§3).
+8. `age` printed only when named, so pages without it skip chunks; the cost bound M14a
+   measures (§3).
+9. Exit tables completed: `store.result` where a command reads one result (`trace query`,
+   `store show`; the listing and removal report or take an unreadable entry instead, so
+   they do not give it), `store.not_a_store` for `store remove`; `trace.unknown_run` merged
+   into `store.unknown_id`; `replay_stored` gives `trace.not_kept` (§8).
+10. The listing's order ends with the id; `engine_version` per entry (§6).
+11. `per_replication.accuracy` keeps the value's further entries, `censored` included (§4).
+12. ADR-0024 §10's `render` line amended.

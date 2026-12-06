@@ -476,7 +476,10 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
     model.json           the canonical normalized model: SHA-256 is the model hash
     result.json          the result document, same bytes as `run --format json`
     trace.takt           the trace, streamed (ADR-0004); absent for a run kept with
-                         `run --no-traces` (amended by ADR-0033 §7)
+                         `run --no-traces`, except a pilot's (amended by ADR-0033 §7)
+    fold-<from>.json     for a run kept without its trace: its metrics over
+                         [from, end] and the units inside at its end, one file per
+                         window it was folded over (amended by ADR-0033 §7)
   tmp/<pid>-<n>/         a run in progress
 ```
 
@@ -495,7 +498,11 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
   what this run gives. Either is exit 2, `run.store_differs`; on a match the stored bytes
   are printed, as on reuse. *Amended by ADR-0033 §7:* reuse runs nothing whether or not
   the stored run kept its trace; on a match, `--no-reuse` puts back a trace the store
-  lacks, unless `--no-traces` is given too, and that is how a trace is restored. This also matters while the
+  lacks, unless `--no-traces` is given too, and that is how a trace is restored. An
+  experiment rebuilt from its runs reads a run's fold file where its trace is absent. An
+  experiment document that lacks `per_replication`, stored before ADR-0033, is compared
+  with the one this build computes apart from that key and `provenance.platform`, and
+  replaced on a match (ADR-0033 §4). This also matters while the
   version stays `0.0.0`. A `--no-reuse` run stopped by a limit compares nothing, since a
   shorter stream says nothing about the engine, and is exit 3.
 - **Partial runs are not kept and have no id.** The run id does not cover the limit, and
@@ -626,7 +633,8 @@ words separated by one space; `schema` also prints `trace-page`, `diagram`,
 `store-listing` and `removal`.
 
 Not in M7: `--fast`, because spec §7 allows it only after one checked run for
-calibration loops, and `render`, which waits for the owner.
+calibration loops, and `render`, which waits for the owner. (*Amended by ADR-0033 §5:*
+`render` no longer waits; it comes in v0.2 as a Mermaid diagram.)
 
 ## 11. Reference models and the harness
 
