@@ -397,7 +397,8 @@ again, is what `calibrate` automates in v0.3. Everything else the spec
 once put in v0.2 is under "Later tiers".
 
 The milestones continue v0.1's numbers; M11 and M12 stay free. One at a
-time, and each ends with a step on the Try it page.
+time within a track ("Parallel tracks in v0.2"), and each ends with a step
+on the Try it page.
 
 **Eight limits of v0.1.0 (owner, 2026-12-06).** On 2026-12-06 agents
 answered what-if questions about two invented lines (4 and 8 machines)
@@ -468,7 +469,7 @@ run whose trace is gone gives the same trace again; each replication's
 value read from an experiment equals that run's own result; every
 documented example is accepted and every malformed one rejected with the
 documented exit code.
-**Delivered** in two pull requests under one ADR (ADR-0033): M14a,
+**Planned** in two pull requests under one ADR (ADR-0033): M14a,
 `trace query`, each replication's value and `render`; M14b, listing and
 removing runs, and traces at the scale of an experiment.
 **Try it:** ask a run which parts waited longest, and look at the line as
