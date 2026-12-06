@@ -10,6 +10,10 @@
 # The list below is the decision of ADR-0031 §5, in dependency order (the direction
 # ci/check-crates.sh enforces); it must match the manifests exactly: a crate with
 # `publish = true` that is not listed, or a listed one that is not, fails.
+#
+# Then the same for the placeholder crate `taktsim` in packaging/taktsim/, a
+# workspace of its own (ADR-0032 §6), whose rust-version, licence and repository
+# must be the workspace's.
 # Needs jq.
 # Usage: ci/publish-dry-run.sh
 set -euo pipefail
@@ -37,13 +41,27 @@ cargo publish --dry-run --locked "${args[@]}" >&2
 # building them a second time, to check and keep them.
 cargo package --no-verify --locked "${args[@]}" >&2
 
+placeholder=packaging/taktsim/Cargo.toml
+placeholder_metadata=$(cargo metadata --no-deps --format-version 1 --locked --manifest-path "$placeholder")
+for field in rust_version license repository; do
+  want=$(jq -r --arg f "$field" '.packages[] | select(.name == "taktsim-units") | .[$f]' <<<"$metadata")
+  got=$(jq -r --arg f "$field" '.packages[0][$f]' <<<"$placeholder_metadata")
+  if [ "$got" != "$want" ]; then
+    echo "error: $placeholder: $field is '$got', the workspace's is '$want'" >&2
+    exit 1
+  fi
+done
+cargo publish --dry-run --locked --manifest-path "$placeholder" --target-dir target >&2
+cargo package --no-verify --locked --manifest-path "$placeholder" --target-dir target >&2
+
 fail=0
 echo "### Publish rehearsal (cargo publish --dry-run, nothing uploaded)"
 echo
 echo "| crate | version | files | packaged size | licence texts |"
 echo "| --- | --- | --- | --- | --- |"
-for c in "${crates[@]}"; do
-  version=$(jq -r --arg c "$c" '.packages[] | select(.name == $c) | .version' <<<"$metadata")
+for c in "${crates[@]}" taktsim; do
+  version=$(jq -rs --arg c "$c" '[.[].packages[] | select(.name == $c) | .version][0]' \
+    <<<"$metadata$placeholder_metadata")
   crate=target/package/$c-$version.crate
   if [ ! -f "$crate" ]; then
     echo "error: $crate was not written" >&2
