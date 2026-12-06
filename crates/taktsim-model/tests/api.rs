@@ -584,6 +584,43 @@ fn include_kinds() -> Vec<LoadErrorKind> {
     ]
 }
 
+/// One `set.*` error of each problem (ADR-0038 §12).
+fn override_kinds() -> Vec<LoadErrorKind> {
+    use taktsim_model::OverrideProblem;
+    [
+        OverrideProblem::Syntax {
+            found: "experiment.horizon".into(),
+            reason: "no `=`".into(),
+        },
+        OverrideProblem::NotSettable {
+            path: "flow".into(),
+        },
+        OverrideProblem::UnknownComponent {
+            id: "press".into(),
+            ids: vec!["source".into(), "sink".into()],
+        },
+        OverrideProblem::AmbiguousComponent { id: "weld".into() },
+        OverrideProblem::NoSuchKey {
+            key: "warm_up".into(),
+            at: "experiment".into(),
+            keys: vec!["type".into(), "horizon".into()],
+            fix: "experiment.warm_up={detect: mser5}".into(),
+        },
+        OverrideProblem::NotAMapping {
+            key: "mean".into(),
+            at: "components.weld.cycle_time".into(),
+            found: "the text `42s`".into(),
+        },
+        OverrideProblem::Overlap {
+            path: "experiment.horizon".into(),
+            other: "--horizon".into(),
+        },
+    ]
+    .into_iter()
+    .map(|problem| LoadErrorKind::Override { index: 0, problem })
+    .collect()
+}
+
 /// One value of every variant: adding a variant fails to compile until it
 /// is listed in `listed`, and the test below fails until it is in one of
 /// the lists.
@@ -592,6 +629,7 @@ fn every_kind() -> Vec<LoadErrorKind> {
         .into_iter()
         .chain(document_kinds())
         .chain(include_kinds())
+        .chain(override_kinds())
         .collect();
     for kind in &kinds {
         listed(kind);
@@ -654,7 +692,8 @@ fn listed(kind: &LoadErrorKind) {
         | LoadErrorKind::InvalidDate { .. }
         | LoadErrorKind::Overlap { .. }
         | LoadErrorKind::InvalidOffsetChange { .. }
-        | LoadErrorKind::TooManyShifts { .. } => {}
+        | LoadErrorKind::TooManyShifts { .. }
+        | LoadErrorKind::Override { .. } => {}
     }
 }
 

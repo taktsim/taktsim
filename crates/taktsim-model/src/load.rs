@@ -30,6 +30,7 @@ use crate::hash::{ModelHash, SYSTEM_SECTIONS, SystemHash};
 use crate::include::{DirResolver, Included, Resolver};
 use crate::jcs::canonicalize;
 use crate::json::Json;
+use crate::overrides::{Override, Pending};
 use crate::syntax::{self, Format, Node};
 
 /// The longest condition on an edge in bytes (ADR-0023 §1), so its note always
@@ -137,6 +138,20 @@ impl Model {
     #[must_use]
     pub fn canonical_json(&self) -> &str {
         &self.canonical
+    }
+
+    /// The normalized form as a value: [`canonical_json`](Self::canonical_json) read
+    /// back. It is itself a valid model with the same hash (ADR-0020 §7).
+    ///
+    /// ```
+    /// fn name(model: &taktsim_model::Model) -> Option<String> {
+    ///     model.normalized_json()["model"]["name"].as_str().map(str::to_owned)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn normalized_json(&self) -> Json {
+        // The canonical text is JSON this crate wrote; it always reads back.
+        syntax::parse(&self.canonical, Format::Json).map_or(Json::Null, |node| node.to_json())
     }
 
     /// A new version of this model with another horizon (ADR-0022 §2): the
@@ -300,6 +315,7 @@ impl Model {
 pub struct Loader<'a> {
     catalog: &'a Catalog,
     resolver: Option<&'a dyn Resolver>,
+    overrides: &'a [Override],
 }
 
 impl std::fmt::Debug for Loader<'_> {
@@ -307,6 +323,7 @@ impl std::fmt::Debug for Loader<'_> {
         f.debug_struct("Loader")
             .field("catalog", self.catalog)
             .field("resolver", &self.resolver.is_some())
+            .field("overrides", &self.overrides.len())
             .finish()
     }
 }
@@ -330,6 +347,7 @@ impl<'a> Loader<'a> {
         Self {
             catalog,
             resolver: None,
+            overrides: &[],
         }
     }
 
@@ -348,6 +366,45 @@ impl<'a> Loader<'a> {
     #[must_use]
     pub const fn with_resolver(mut self, resolver: &'a dyn Resolver) -> Self {
         self.resolver = Some(resolver);
+        self
+    }
+
+    /// Applies `overrides` (`--set`, ADR-0038 §7) to each file's parsed tree before
+    /// that file is decoded: `model.*` and `experiment.*` to the model file, and
+    /// `components.<id>.*` to the file whose `components` list holds that id (ignoring
+    /// case), the model file first, then each include as it is read. The model that
+    /// loads is a new version with its own hashes, the same as the same edit in the
+    /// file; an include's own hash, of its bytes, does not change. A value the rules
+    /// refuse is the usual `model.*` error at the usual path, with the override,
+    /// `--set[i]`, as its file.
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, ComponentParams, Encode, Fields, Format, Json, Loader, parse_overrides};
+    ///
+    /// #[derive(Debug)]
+    /// struct Station {}
+    /// impl Encode for Station {
+    ///     fn encode(&self) -> Json { Json::object([]) }
+    /// }
+    /// impl ComponentParams for Station {
+    ///     const TYPE: &'static str = "Station";
+    ///     const EXAMPLE: &'static str = "{id: a, type: Station}";
+    ///     fn decode(_: &mut Fields<'_, '_>) -> Option<Self> { Some(Self {}) }
+    /// }
+    ///
+    /// let catalog = Catalog::new().with::<Station>()?;
+    /// let text = |horizon: &str| format!("format: \"1.0\"\nmodel: {{name: m}}\n\
+    ///     experiment: {{type: terminating, horizon: {horizon}}}\n\
+    ///     components: [{{id: a, type: Station}}, {{id: b, type: Station}}]\nflow: [[a, b]]\n");
+    /// let sets = parse_overrides(&["experiment.horizon=2h"])?;
+    /// let set = Loader::new(&catalog).with_overrides(&sets).load_str(&text("1h"), Format::Yaml)?;
+    /// let edited = Loader::new(&catalog).load_str(&text("2h"), Format::Yaml)?;
+    /// assert_eq!(set.hash(), edited.hash());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn with_overrides(mut self, overrides: &'a [Override]) -> Self {
+        self.overrides = overrides;
         self
     }
 
@@ -434,13 +491,29 @@ impl<'a> Loader<'a> {
             catalog: self.catalog,
             sources: vec![],
             errors: vec![],
+            pending: Pending::new(self.overrides),
         };
         let result = run.load(main, format, resolver, own_name);
         let Run {
             sources,
             mut errors,
+            pending,
             ..
         } = run;
+        // An error at or below a value an override put there is the override's: its
+        // file is the flag, and its location is inside the value (ADR-0038 §7).
+        for error in &mut errors {
+            if error.override_index().is_some() {
+                continue;
+            }
+            let by = pending.applied.iter().find(|applied| {
+                applied.file.as_deref() == error.file()
+                    && error.path().segments().starts_with(applied.path.segments())
+            });
+            if let Some(applied) = by {
+                error.set_file(format!("--set[{}]", applied.index));
+            }
+        }
         // Reading order: by file (the model, then its includes), then by
         // location; errors without one first. The sort is stable, so ties
         // keep the order they were found in.
@@ -478,6 +551,7 @@ struct Run<'a> {
     catalog: &'a Catalog,
     sources: Vec<Source>,
     errors: Vec<LoadError>,
+    pending: Pending<'a>,
 }
 
 impl Run<'_> {
@@ -516,7 +590,9 @@ impl Run<'_> {
     ) -> Option<Model> {
         let name = main.name.clone();
         self.sources.push(main);
-        let root = self.parse(0, format)?;
+        let mut root = self.parse(0, format)?;
+        let found = self.pending.apply(&mut root, name.as_deref(), true);
+        self.errors.extend(found);
         let mut cx = Decoder::new(name);
         let main = read_main(&root, &mut cx, self.catalog);
         self.errors.extend(cx.into_errors());
@@ -553,6 +629,10 @@ impl Run<'_> {
         }
         // If a file could not be included, the checks across files would
         // report what it may have held as missing.
+        if included.len() == specs.len() {
+            let unknown = self.pending.unknown();
+            self.errors.extend(unknown);
+        }
         if included.len() != specs.len() {
             return None;
         }
@@ -694,7 +774,9 @@ impl Run<'_> {
             }
         };
         self.sources[index].text = text;
-        let root = self.parse(index, spec.format())?;
+        let mut root = self.parse(index, spec.format())?;
+        let found = self.pending.apply(&mut root, name.as_deref(), false);
+        self.errors.extend(found);
         let mut cx = Decoder::new(name);
         let parts = read_fragment(&root, &mut cx, self.catalog);
         self.errors.extend(cx.into_errors());
