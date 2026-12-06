@@ -11,7 +11,9 @@
 #
 # There is no crates.io token, no `cargo publish` without `--dry-run`, no
 # PyPI upload and no release that is not a draft: ci/release-guard.sh, the
-# first job, fails if any of them appears in a workflow or a CI script.
+# first job, fails if any of them appears in a workflow or a CI script. The
+# one exception is publish.yml, which the owner starts and approves, and
+# which the guard allows only under the conditions of ADR-0032.
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: release
 
@@ -19,10 +21,12 @@ on:
   push:
     tags: ["v[0-9]*"]
   workflow_dispatch:
-  # A pull request that changes the rehearsal runs it.
+  # A pull request that changes the rehearsal runs it; one that changes the
+  # publishing workflow runs it too, for its guard (ADR-0032).
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - .github/workflows/publish.yml
       - ci/release-guard.sh
       - ci/release-guard-test.sh
       - ci/publish-dry-run.sh

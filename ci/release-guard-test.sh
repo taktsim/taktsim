@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests of ci/release-guard.sh: a clean tree passes, and each way to publish fails.
+# Tests of ci/release-guard.sh: a clean tree passes, each way to publish fails,
+# and the one publishing workflow (ADR-0032) passes only with every condition.
 # Usage: ci/release-guard-test.sh
 set -euo pipefail
 guard="$(cd "$(dirname "$0")" && pwd)/release-guard.sh"
@@ -19,6 +20,54 @@ jobs:
       - run: gh release create "$TAG" --draft --verify-tag --notes-file CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}'
+
+# The shape of .github/workflows/publish.yml that the guard allows (ADR-0032 §2).
+sha=0123456789abcdef0123456789abcdef01234567
+publish_clean="name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      auth:
+        type: choice
+        options: [trusted, token]
+        default: trusted
+permissions:
+  contents: read
+concurrency:
+  group: publish
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@$sha # v7.0.1
+      - run: ci/publish-dry-run.sh
+  publish:
+    name: publish to crates.io
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    environment: crates-io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@$sha # v7.0.1
+      - name: token (trusted publishing)
+        if: inputs.auth == 'trusted'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@$sha # v1.0.6
+      - name: publish
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: \${{ inputs.auth == 'token' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}
+        run: |
+          for c in \$CRATES; do
+            # one at a time, without building: the verify job built them
+            cargo publish --locked --no-verify -p \"\$c\"
+          done"
 
 tree() {
   rm -rf "$tmp/root"
@@ -46,6 +95,25 @@ case_line() {
   expect "$want" "$line ($file)"
 }
 
+# Writes publish.yml with <old> replaced by <new> (the first occurrence; an
+# empty <old> appends <new>), then expects <want>. Fails the test if <old> is
+# not in the clean workflow, so a case cannot pass by testing nothing.
+case_publish() {
+  local want=$1 label=$2 old=$3 new=$4 text=$publish_clean
+  tree
+  if [ -z "$old" ]; then
+    text+=$'\n'"$new"
+  elif [[ $text == *"$old"* ]]; then
+    text=${text/"$old"/"$new"}
+  else
+    echo "FAIL: $label: '$old' is not in the clean publish workflow" >&2
+    failed=$((failed + 1))
+    return
+  fi
+  printf '%s\n' "$text" >"$tmp/root/.github/workflows/publish.yml"
+  expect "$want" "publish.yml: $label"
+}
+
 tree
 expect pass "the clean workflow"
 
@@ -71,6 +139,92 @@ case_line pass '          GH_TOKEN: ${{ secrets.OTHER }}' .github/workflows/othe
 tree
 rm "$tmp/root/.github/workflows/release.yml"
 expect fail "no release workflow"
+
+# Publishing is allowed in publish.yml only; the same lines elsewhere still fail.
+case_publish pass "the clean publishing workflow" "" ""
+case_publish pass "the token from the secret only" \
+  "\${{ inputs.auth == 'token' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}" \
+  "\${{ secrets.CRATES_IO_TOKEN }}"
+case_publish pass "the environment as a block" "    environment: crates-io" \
+  $'    environment:\n      name: crates-io\n      url: https://crates.io/crates/taktsim-cli'
+case_publish pass "the tag condition in \${{ }}" "    if: startsWith(github.ref, 'refs/tags/v')" \
+  "    if: \${{ startsWith(github.ref, 'refs/tags/v') }}"
+case_publish pass "the trigger on one line" \
+  $'  workflow_dispatch:\n    inputs:\n      auth:\n        type: choice\n        options: [trusted, token]\n        default: trusted' \
+  "  workflow_dispatch:"
+case_line fail '        run: cargo publish --locked --no-verify -p taktsim-units' .github/workflows/other.yml
+case_line fail 'cargo publish --no-verify -p taktsim-units' ci/publish.sh
+
+# Its trigger: workflow_dispatch only.
+case_publish fail "a push trigger" "  workflow_dispatch:" $'  push:\n    tags: ["v*"]\n  workflow_dispatch:'
+case_publish fail "a pull_request trigger" "  workflow_dispatch:" $'  workflow_dispatch:\n  pull_request:'
+case_publish fail "a schedule" "  workflow_dispatch:" $'  schedule:\n    - cron: "0 0 * * *"\n  workflow_dispatch:'
+case_publish fail "callable from another workflow" "  workflow_dispatch:" $'  workflow_call:\n  workflow_dispatch:'
+case_publish fail "pull_request_target" "  workflow_dispatch:" $'  workflow_dispatch:\n  pull_request_target:'
+case_publish fail "the trigger as a list" \
+  $'on:\n  workflow_dispatch:' $'on: [push, workflow_dispatch]\nx:\n  workflow_dispatch:'
+case_publish fail "no trigger" $'on:\n  workflow_dispatch:' $'x:\n  workflow_dispatch:'
+
+# The environment.
+case_publish fail "no environment" "    environment: crates-io" ""
+case_publish fail "another environment" "    environment: crates-io" "    environment: staging"
+case_publish fail "the environment from an expression" "    environment: crates-io" \
+  "    environment: \${{ inputs.env }}"
+case_publish fail "the environment on a step, not the job" "    environment: crates-io" "      environment: crates-io"
+
+# The tag condition.
+case_publish fail "no tag condition" "    if: startsWith(github.ref, 'refs/tags/v')" ""
+case_publish fail "a weakened tag condition" "    if: startsWith(github.ref, 'refs/tags/v')" \
+  "    if: always() || startsWith(github.ref, 'refs/tags/v')"
+case_publish fail "a branch condition" "    if: startsWith(github.ref, 'refs/tags/v')" \
+  "    if: startsWith(github.ref, 'refs/heads/')"
+
+# The permissions.
+case_publish fail "id-token at the top" $'permissions:\n  contents: read' \
+  $'permissions:\n  contents: read\n  id-token: write'
+case_publish fail "write at the top" $'permissions:\n  contents: read' $'permissions:\n  contents: write'
+case_publish fail "write-all at the top" $'permissions:\n  contents: read' 'permissions: write-all'
+case_publish fail "no top-level permissions" $'permissions:\n  contents: read\n' ''
+case_publish fail "id-token on another job" "      - run: ci/publish-dry-run.sh" \
+  $'      - run: ci/publish-dry-run.sh\n    permissions:\n      id-token: write'
+case_publish fail "a job permission to write" "      id-token: write" $'      id-token: write\n      contents: write'
+case_publish fail "write-all on the job" $'    permissions:\n      contents: read\n      id-token: write' \
+  "    permissions: write-all"
+
+# The token.
+case_publish fail "another secret" "secrets.CRATES_IO_TOKEN" "secrets.OTHER_TOKEN"
+case_publish fail "every secret" "secrets.CRATES_IO_TOKEN" "toJSON(secrets)"
+case_publish fail "a token in plain text" \
+  "\${{ inputs.auth == 'token' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}" "cio_abc"
+case_publish fail "a token from an input" "steps.auth.outputs.token" "inputs.token"
+case_publish fail "a token from the workflow env" "  CARGO_TERM_COLOR: always" \
+  $'  CARGO_TERM_COLOR: always\n  CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}'
+case_publish fail "the token in another job" "      - run: ci/publish-dry-run.sh" \
+  $'      - run: ci/publish-dry-run.sh\n        env:\n          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}'
+case_publish fail "the token echoed" "          done" $'          done\n          echo "$CARGO_REGISTRY_TOKEN"'
+case_publish fail "secrets: inherit" "    needs: verify" $'    needs: verify\n    secrets: inherit'
+
+# The publishing job itself.
+case_publish fail "cargo publish that builds" "--locked --no-verify" "--locked"
+case_publish fail "cargo publish in another job" "      - run: ci/publish-dry-run.sh" \
+  "      - run: cargo publish --no-verify -p taktsim-units"
+case_publish fail "a self-hosted runner" "    runs-on: ubuntu-24.04
+    timeout-minutes" "    runs-on: self-hosted
+    timeout-minutes"
+case_publish fail "a container" "    timeout-minutes: 120" $'    timeout-minutes: 120\n    container: rust:latest'
+case_publish fail "a reusable workflow" "    timeout-minutes: 120" \
+  $'    timeout-minutes: 120\n    uses: ./.github/workflows/other.yml'
+case_publish fail "a flow-style job" "" "  sneak: { runs-on: ubuntu-24.04, steps: [{ run: cargo publish --no-verify }] }"
+case_publish fail "an action pinned by tag" "rust-lang/crates-io-auth-action@$sha" \
+  "rust-lang/crates-io-auth-action@v1"
+case_publish fail "a local action" "rust-lang/crates-io-auth-action@$sha" "./auth"
+case_publish fail "a YAML anchor" "    steps:
+      - uses: actions/checkout@$sha # v7.0.1
+      - name: token" "    steps: &steps
+      - uses: actions/checkout@$sha # v7.0.1
+      - name: token"
+case_publish fail "a YAML alias" "      - run: ci/publish-dry-run.sh" \
+  $'      - run: ci/publish-dry-run.sh\n    permissions: *perms'
 
 echo "release-guard tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
