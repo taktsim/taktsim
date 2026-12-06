@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
-  the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033
+  the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033;
+  §2 amended by ADR-0035 (Inspection KPIs)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -129,6 +130,13 @@ for it decides that, and until then `InSystem` starts at creation, which no v0.1
 | `wip()` | `items` | window | one | time-weighted mean of released and not yet disposed |
 | `held(<id>)` | `items` | window | one, 0 if nothing was created | time-weighted mean of items created, not yet released. ADR-0022 §7's "reported apart" |
 | `lead_time(<id>)` | `s` | window | §3 | release to `ItemDisposed` delivered |
+
+*Amended by ADR-0035 §8:* `inspected(<id>)` (`items`, one row plus one per outcome
+`{outcome: passed | rework | scrap}`) counts the inspections decided in the window, and
+`outcome_shares(<id>)` (`share`, one row per outcome, labels `{resource, outcome}`) divides
+each outcome's count by them, undefined when there are none. Both come from
+`InspectionDecision` records, as `Kpi::Inspections` and `Kpi::OutcomeShares`.
+`state_shares`, `utilization` and `wip` also accept an Inspection.
 
 **`busy` is not utilization.** ADR-0022 §5: any unit in a cycle makes a machine `busy`. At capacity 2
 and ρ = 0.8, M/M/2 gives `state_shares{busy}` = P(N ≥ 1) = 8/9 and `utilization` = 0.8. So both are
