@@ -70,6 +70,14 @@ pub enum StatsError {
         /// One valid value.
         example: &'static str,
     },
+    /// A comparison's threshold below zero or not finite (ADR-0036 §7).
+    #[error(
+        "the threshold is {found}; allowed: a finite number of at least 0, in the value's unit; example: 0.5"
+    )]
+    InvalidThreshold {
+        /// The threshold found.
+        found: f64,
+    },
     /// An input value is NaN or infinite.
     #[error("{what}: value {index} is {found}; only finite numbers are allowed")]
     NotFinite {
