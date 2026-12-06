@@ -19,6 +19,10 @@
 use std::fmt;
 use std::str::FromStr;
 
+mod local;
+
+pub use local::{Date, LocalReading, LocalTime, LocalTimeError, TimeOfDay, Weekday};
+
 const NANOS_PER_SEC: i64 = 1_000_000_000;
 const SECS_PER_DAY: i64 = 86_400;
 /// Days from 0000-03-01 to 1970-01-01, proleptic Gregorian.
