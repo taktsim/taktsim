@@ -5,9 +5,11 @@
 
 use clap::CommandFactory;
 use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
-use taktsim_run::{diagnostic_schema, result_schema, validation_schema};
+use taktsim_run::{
+    diagnostic_schema, diagram_schema, result_schema, trace_page_schema, validation_schema,
+};
 
-use crate::args::{Cli, Command};
+use crate::args::{Cli, Command, TraceCommand};
 
 /// The format of the document.
 pub(crate) const DESCRIBE_FORMAT: &str = "taktsim-describe/1";
@@ -66,9 +68,29 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
             allowed: "`text` or `json`",
             example: "json",
         }),
+        b"RUN_ID" => Some(ValueType {
+            word: "run_id",
+            allowed: "a run id, as a result's `runs[].run_id` gives it: a name, `-` and 64 lowercase hex digits",
+            example: "taktsim-core-0000000000000000000000000000000000000000000000000000000000000000",
+        }),
+        b"FILTER" => Some(ValueType {
+            word: "filter",
+            allowed: "a condition in the expression language over the fields of a trace record: index (int), kind (event, item_created, item_disposed, note, decision), time (duration), component and from (component ids), seq (int), item (int), age (duration since the item was created), how (delivered, scrapped, consumed), message (the domain's message names) and state (a state of a component type); a field a record lacks is unknown, in three-valued logic: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note",
+            example: "kind == 'item_disposed' and age > 20min",
+        }),
+        b"LIMIT" => Some(ValueType {
+            word: "integer",
+            allowed: "a whole number from 1 to 10000",
+            example: "100",
+        }),
+        b"CURSOR" => Some(ValueType {
+            word: "cursor",
+            allowed: "the `next_cursor` of the previous page of the same run and filter, passed back as given; its content is not part of the contract",
+            example: "1.48113.3ac90e2b51f7d604",
+        }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -230,10 +252,66 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `trace query`, with the error types of each.
+const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &[
+            "args.*",
+            "trace.filter",
+            "trace.cursor",
+            "trace.not_kept",
+            "store.unknown_id",
+        ],
+    ),
+    (2, &["run.stored_run_differs", "internal.trace_query"]),
+    (
+        7,
+        &[
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result",
+            "trace.format",
+            "trace.read",
+        ],
+    ),
+    INTERNAL,
+];
+
 /// The facts of a command. Exhaustive, so adding a command does not compile until
 /// it has them.
 fn facts(command: &Command) -> Facts {
     match command {
+        Command::Render { .. } => Facts {
+            writes: "nothing",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[("<model>", "taktsim schema model")],
+            result_schema: diagram_schema(),
+            exits: &[
+                (0, &[]),
+                (1, &["args.*", "model.*"]),
+                (2, &["internal.render"]),
+                (7, &["io.stdout", "model.io"]),
+                INTERNAL,
+            ],
+            example: "taktsim render line.yaml --format json",
+        },
+        Command::Trace {
+            command: TraceCommand::Query(_),
+        } => Facts {
+            writes: "nothing",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[],
+            result_schema: trace_page_schema(),
+            exits: TRACE_QUERY_EXITS,
+            example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
+        },
         Command::Describe => Facts {
             writes: "nothing",
             long_running: false,
@@ -313,7 +391,7 @@ fn run_budget() -> Json {
 /// One value of each command, to take the facts of each. A command the parser has
 /// and this list does not fails `every_command_has_its_facts`.
 pub(crate) fn every_command() -> Vec<Command> {
-    vec![
+    let mut commands = vec![
         Command::Describe,
         Command::Schema {
             name: String::new(),
@@ -333,17 +411,54 @@ pub(crate) fn every_command() -> Vec<Command> {
             max_memory_mib: None,
             no_reuse: false,
         }),
-    ]
+        Command::Render {
+            model: std::path::PathBuf::new(),
+        },
+    ];
+    // The example id parses; if it did not, `every_command_has_its_facts` would say so.
+    if let Ok(run_id) = <taktsim_run::RunId as Decode>::EXAMPLE.parse() {
+        commands.push(Command::Trace {
+            command: TraceCommand::Query(crate::args::TraceQueryArgs {
+                run_id,
+                filter: None,
+                limit: 100,
+                cursor: None,
+                store: None,
+            }),
+        });
+    }
+    commands
 }
 
-/// The word the parser knows a command by. Exhaustive, as `facts`.
+/// The words the parser knows a command by, separated by one space: `trace query`
+/// (ADR-0033 §1). Exhaustive, as `facts`.
 pub(crate) const fn command_name(command: &Command) -> &'static str {
     match command {
         Command::Describe => "describe",
         Command::Schema { .. } => "schema",
         Command::Validate { .. } => "validate",
         Command::Run(_) => "run",
+        Command::Render { .. } => "render",
+        Command::Trace {
+            command: TraceCommand::Query(_),
+        } => "trace query",
     }
+}
+
+/// Every command the parser holds, by its full name, groups left out: a group has
+/// no facts and is not a command (ADR-0033 §1).
+pub(crate) fn leaves(parser: &clap::Command) -> Vec<(String, &clap::Command)> {
+    let mut leaves = Vec::new();
+    for sub in parser.get_subcommands() {
+        if sub.has_subcommands() {
+            for leaf in sub.get_subcommands() {
+                leaves.push((format!("{} {}", sub.get_name(), leaf.get_name()), leaf));
+            }
+        } else {
+            leaves.push((sub.get_name().to_owned(), sub));
+        }
+    }
+    leaves
 }
 
 /// Any JSON value.
@@ -616,7 +731,7 @@ fn argument_info(arg: &clap::Arg) -> ArgumentInfo {
     let positional = arg.is_positional();
     let name = match (arg.get_long(), &value_name, positional) {
         (Some(long), _, _) => format!("--{long}"),
-        (None, Some(value), _) => format!("<{}>", value.to_lowercase()),
+        (None, Some(value), _) => format!("<{}>", value.to_lowercase().replace('_', "-")),
         (None, None, _) => arg.get_id().to_string(),
     };
     let value_type = if takes_value {
@@ -660,13 +775,13 @@ pub(crate) fn built_parser() -> clap::Command {
 pub(crate) fn describe() -> Describe {
     let parser = built_parser();
     let known = every_command();
-    let commands = parser
-        .get_subcommands()
-        .filter_map(|sub| {
-            let command = known.iter().find(|c| command_name(c) == sub.get_name())?;
+    let commands = leaves(&parser)
+        .into_iter()
+        .filter_map(|(name, sub)| {
+            let command = known.iter().find(|c| command_name(c) == name)?;
             let facts = facts(command);
             Some(CommandInfo {
-                name: sub.get_name().to_owned(),
+                name,
                 purpose: sub
                     .get_about()
                     .map_or_else(String::new, ToString::to_string),
@@ -733,27 +848,27 @@ mod tests {
     #[test]
     fn every_command_has_its_facts() {
         let parser = built_parser();
-        let known: BTreeSet<&str> = every_command().iter().map(command_name).collect();
-        let parsed: BTreeSet<&str> = parser
-            .get_subcommands()
-            .map(clap::Command::get_name)
+        let known: BTreeSet<String> = every_command()
+            .iter()
+            .map(|c| command_name(c).to_owned())
             .collect();
+        let parsed: BTreeSet<String> = leaves(&parser).into_iter().map(|(n, _)| n).collect();
         assert_eq!(known, parsed);
         assert_eq!(describe().commands.len(), parsed.len());
     }
 
     #[test]
     fn every_value_name_has_a_type() {
-        for sub in built_parser().get_subcommands() {
+        let parser = built_parser();
+        for (name, sub) in leaves(&parser) {
             for arg in sub.get_arguments() {
                 if !arg.get_action().takes_values() {
                     continue;
                 }
-                for name in arg.get_value_names().into_iter().flatten() {
+                for value_name in arg.get_value_names().into_iter().flatten() {
                     assert!(
-                        value_type(name.as_str()).is_some(),
-                        "{} {name}: add it to the table",
-                        sub.get_name()
+                        value_type(value_name.as_str()).is_some(),
+                        "{name} {value_name}: add it to the table"
                     );
                 }
             }

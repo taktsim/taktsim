@@ -5,7 +5,9 @@
 use std::fmt::Write as _;
 
 use taktsim_model::Encode;
-use taktsim_run::{Diagnostic, Ended, FailureClass, Progress, Spent, ValidationReport};
+use taktsim_run::{
+    Diagnostic, Ended, FailureClass, PageRecord, Progress, Spent, TracePage, ValidationReport,
+};
 
 use crate::args::Format;
 use crate::report::short;
@@ -54,6 +56,59 @@ pub(crate) fn ended_line(runs: usize, ended: Ended, progress: Option<Progress>) 
         ),
         None => format!("{runs} replications counted; {}", ended_text(ended, None)),
     }
+}
+
+/// One record of a page as a line for a person: index, time, kind, component, then
+/// every other field it has.
+fn record_line(record: &PageRecord) -> String {
+    let mut line = format!(
+        "#{} {} {} {}",
+        record.index, record.time, record.kind, record.component
+    );
+    let fields: [(&str, Option<String>); 7] = [
+        ("from", record.from.clone()),
+        ("seq", record.seq.map(|n| n.to_string())),
+        ("item", record.item.map(|n| n.to_string())),
+        ("age", record.age.map(|d| d.to_string())),
+        ("how", record.how.clone()),
+        ("message", record.message.clone()),
+        ("state", record.state.clone()),
+    ];
+    for (name, value) in fields {
+        if let Some(value) = value {
+            let _ = write!(line, ", {name} {value}");
+        }
+    }
+    line
+}
+
+/// A page of a trace for a person: one line per record, then what was scanned and
+/// how to get the next page.
+pub(crate) fn trace_page_text(page: &TracePage) -> String {
+    let mut text = format!("run {}", page.run_id);
+    if let Some(filter) = &page.filter {
+        let _ = write!(text, ", records where {filter}");
+    }
+    text.push('\n');
+    for record in &page.records {
+        text.push_str(&record_line(record));
+        text.push('\n');
+    }
+    let _ = writeln!(
+        text,
+        "{} records matched in records {} to {} of {}",
+        page.records.len(),
+        page.scanned.from,
+        page.scanned.to,
+        page.trace_records
+    );
+    match &page.next_cursor {
+        Some(cursor) => {
+            let _ = writeln!(text, "next page: --cursor {cursor}");
+        }
+        None => text.push_str("the end of the trace\n"),
+    }
+    text
 }
 
 /// A line of stderr in `format`.

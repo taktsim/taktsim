@@ -4,7 +4,7 @@ use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use taktsim_run::SeedSpec;
+use taktsim_run::{RunId, SeedSpec};
 use taktsim_units::SimDuration;
 
 /// Simulate production systems from models in text files.
@@ -37,7 +37,7 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Print every command with its inputs, outputs and errors, as one JSON document.
     Describe,
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -51,6 +51,54 @@ pub(crate) enum Command {
     },
     /// Run a model and keep the run in the run store.
     Run(RunArgs),
+    /// Draw a model's flow as a Mermaid diagram, for a person to check that it is their line.
+    Render {
+        /// The model file, `.yaml`, `.yml` or `.json`.
+        #[arg(value_name = "MODEL")]
+        model: PathBuf,
+    },
+    /// Read a stored run's trace.
+    #[command(subcommand_required = true)]
+    Trace {
+        /// What to do with it.
+        #[command(subcommand)]
+        command: TraceCommand,
+    },
+}
+
+/// The commands of `trace`.
+#[derive(Debug, Subcommand)]
+pub(crate) enum TraceCommand {
+    /// Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page.
+    Query(TraceQueryArgs),
+}
+
+/// The arguments of `trace query`.
+#[derive(Debug, Args)]
+pub(crate) struct TraceQueryArgs {
+    /// The run, a `runs[].run_id` of its result.
+    #[arg(value_name = "RUN_ID")]
+    pub(crate) run_id: RunId,
+    /// Which records: a condition over index, kind, time, component, from, seq, item,
+    /// age, how, message and state, such as `kind == 'item_disposed' and age > 20min`.
+    /// A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every
+    /// note, `not (item == 5)` for no note. Every record without it.
+    #[arg(long, value_name = "FILTER")]
+    pub(crate) filter: Option<String>,
+    /// The most records on the page.
+    #[arg(
+        long,
+        value_name = "LIMIT",
+        default_value = "100",
+        value_parser = clap::value_parser!(u32).range(1..=10_000)
+    )]
+    pub(crate) limit: u32,
+    /// The previous page's `next_cursor`, passed back as given, for the next page.
+    #[arg(long, value_name = "CURSOR")]
+    pub(crate) cursor: Option<String>,
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
 }
 
 /// The arguments of `run`.
