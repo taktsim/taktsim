@@ -787,7 +787,7 @@ returned.
 
 | Component | Invariants |
 | --- | --- |
-| Source | `created = emitted + held`; `held ≤ batch`; `held > 0` or on demand ⇒ offer outstanding; on demand ⇒ `held = 0` |
+| Source | `created = emitted + held`; `held ≤ batch`; `held > 0` or on demand ⇒ offer outstanding; on demand ⇒ `held = 0`; *amended by ADR-0034:* with `sequence`, the cursor lies inside the list and its position in the pass equals the parts taken modulo the length of a pass |
 | Machine | units in cycle + waiting to start + finished + reserved places ≤ `capacity`; last state change allowed by §5's table; state equals what it holds implies; no changeover running while a unit is in its cycle; unless down, a free place and a waiting offer never coexist, nor a finished unit and no outstanding offer |
 | Buffer | `fill + reserved ≤ capacity` (so `0 ≤ fill ≤ capacity`, `fill` being unsigned); a free place and a waiting offer never coexist; a unit to give and no outstanding offer never coexist |
 | Sink | units received = units delivered; holds nothing |
