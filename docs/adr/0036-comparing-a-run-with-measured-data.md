@@ -6,8 +6,8 @@
   amended by ADR-0037 (shift calendars); §3, §5 and §9 amended by ADR-0039 (OEE and
   setup share)
 - Date: 2026-12-06, revised the same day after the review of PR #107
-- Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review when
-  it merges): the counts of B5 as measured, and the wrong-parameter test over 20
+- Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
+  2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
   measured periods instead of 5, since 5 found the wrong parameter in 65 of 100. Slips
   settled by the code in PR #116, written in §2, §3, §5, §7 and §11: the
   value name `OBSERVATIONS`, lowercase argument paths, `checks.unknown_field`,
