@@ -794,7 +794,10 @@ checks file with an unknown key, a wrong format, an uncomparable metric, an unkn
 component, a state not of the type, a code twice, a missing threshold, an `interval` on
 `events`, a period shorter than the horizon, an `except` out of range; a row in the wrong
 unit; an unmapped code; an id that is unknown, malformed, or of a run without a start; a
-result without provenance.
+result without provenance. (*Slip settled by the code in PR #116:* the ADR-0017 fixtures and every
+`checks.*` error are tested through `compare` in `crates/taktsim-run/tests/compare.rs`,
+where each is one call; the binary's table in `crates/taktsim-cli/tests/compare.rs`
+covers the rest, a result without provenance included.)
 
 ## 12. CSV export of results and traces: not now
 
