@@ -860,6 +860,55 @@ pub enum LoadErrorKind {
         /// The horizon.
         horizon: String,
     },
+    /// A time of day that is not `"HH:MM"` from 00:00 to 23:59 (ADR-0037 §2); `"24:00"`
+    /// is written `"00:00"`.
+    #[error("`{found}` is not a time of day")]
+    InvalidTime {
+        /// The text.
+        found: String,
+    },
+    /// A date that is not `"YYYY-MM-DD"`, or no real date (ADR-0037 §2).
+    #[error("`{found}` is not a date")]
+    InvalidDate {
+        /// The text.
+        found: String,
+    },
+    /// Two spans that may touch but not overlap: two breaks of a shift, or two shifts
+    /// of a calendar on some day of the week (ADR-0037 §2).
+    #[error("{found} overlaps {other}")]
+    Overlap {
+        /// The span, as written.
+        found: String,
+        /// The span it overlaps, and where.
+        other: String,
+        /// A span that does not overlap.
+        example: String,
+    },
+    /// An `experiment.offset_changes` entry that is not an RFC 3339 date-time with a
+    /// known offset (ADR-0037 §3).
+    #[error("`{found}` is not an offset change: {reason}")]
+    InvalidOffsetChange {
+        /// The text.
+        found: String,
+        /// Why not.
+        reason: crate::document::StartError,
+    },
+    /// More shifts of one calendar meet the run than a result lists (ADR-0037 §8).
+    #[error(
+        "{count} shifts of calendar `{calendar}` meet the run over {horizon}, more than {limit}"
+    )]
+    TooManyShifts {
+        /// The calendar.
+        calendar: String,
+        /// The horizon.
+        horizon: String,
+        /// How many shifts meet the run, counted up to one past the limit.
+        count: u64,
+        /// The most a result lists.
+        limit: u64,
+        /// The longest horizon that fits.
+        longest: String,
+    },
     /// A component type's parameters have no normalized form.
     #[error("the parameters of component type `{type_name}` cannot be normalized: {problem}")]
     Normalize {
@@ -926,9 +975,13 @@ impl LoadErrorKind {
             Self::IncludeUnavailable | Self::NestedInclude => Some("include".to_owned()),
             Self::IncludeHash { actual, .. } => Some(actual.clone()),
             Self::Normalize { problem, .. } => Some(problem.to_string()),
-            Self::InvalidStart { found, .. } | Self::StartOutOfRange { found, .. } => {
-                Some(found.clone())
-            }
+            Self::InvalidStart { found, .. }
+            | Self::StartOutOfRange { found, .. }
+            | Self::InvalidTime { found }
+            | Self::InvalidDate { found }
+            | Self::InvalidOffsetChange { found, .. } => Some(found.clone()),
+            Self::Overlap { found, other, .. } => Some(format!("{found}, overlapping {other}")),
+            Self::TooManyShifts { count, .. } => Some(format!("{count} shifts")),
         }
     }
 
@@ -1009,6 +1062,19 @@ impl LoadErrorKind {
                      and that is after 1677-09-21T00:12:43.145224192Z"
                 ));
             }
+            Self::InvalidTime { .. } => {
+                "a time of day `\"HH:MM\"`, quoted, from 00:00 to 23:59; midnight at a \
+                 shift's end is `\"00:00\"`, never `\"24:00\"`"
+            }
+            Self::InvalidDate { .. } => "a real date `\"YYYY-MM-DD\"`, quoted",
+            Self::Overlap { .. } => "spans that touch at most",
+            Self::InvalidOffsetChange { .. } => {
+                "an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm` (not `-00:00`): the \
+                 instant from which local time has that offset, quoted"
+            }
+            Self::TooManyShifts { limit, .. } => {
+                return Some(format!("at most {limit} shifts of one calendar in a run"));
+            }
         };
         Some(text.to_owned())
     }
@@ -1043,6 +1109,11 @@ impl LoadErrorKind {
             Self::InvalidStart { .. } | Self::StartOutOfRange { .. } => {
                 "start: \"2026-03-02T06:00:00+01:00\""
             }
+            Self::InvalidTime { found } if found.starts_with("24:") => "\"00:00\"",
+            Self::InvalidTime { .. } => "\"06:00\"",
+            Self::InvalidDate { .. } => "\"2026-04-03\"",
+            Self::InvalidOffsetChange { .. } => "\"2026-03-29T03:00:00+02:00\"",
+            Self::TooManyShifts { longest, .. } => return Some(format!("horizon: {longest}")),
             Self::Empty | Self::UnsupportedFormat { .. } => "format: \"1.0\"",
             Self::Tag { .. } => "cycle_time: 42s",
             Self::NonStringKey { .. } => "\"1\": value",
@@ -1088,7 +1159,9 @@ impl LoadErrorKind {
             Self::Distribution(_) => "{dist: lognormal, mean: 42s, sigma: 0.08}",
             Self::Expression { .. } | Self::NotAnObservable { .. } => "throughput(sink)",
             Self::Condition { .. } => "variant == 'premium'",
-            Self::NotAllowed { example, .. } => return Some(example.clone()),
+            Self::NotAllowed { example, .. } | Self::Overlap { example, .. } => {
+                return Some(example.clone());
+            }
             Self::BareShare { fix, .. } => return Some(fix.clone()),
             Self::InvalidId { .. } => "weld-1",
             Self::WarmUpRequired => "warm_up: {detect: mser5}",
@@ -1161,6 +1234,11 @@ impl LoadErrorKind {
             Self::Normalize { .. } => "model.normalize",
             Self::InvalidStart { .. } => "model.invalid_start",
             Self::StartOutOfRange { .. } => "model.start_out_of_range",
+            Self::InvalidTime { .. } => "model.invalid_time",
+            Self::InvalidDate { .. } => "model.invalid_date",
+            Self::Overlap { .. } => "model.overlap",
+            Self::InvalidOffsetChange { .. } => "model.invalid_offset_change",
+            Self::TooManyShifts { .. } => "model.too_many_shifts",
         }
     }
 
@@ -1635,11 +1713,33 @@ mod tests {
                 found: "2262-04-01T00:00:00Z".into(),
                 horizon: "30d".into(),
             },
+            LoadErrorKind::InvalidTime {
+                found: "24:00".into(),
+            },
+            LoadErrorKind::InvalidDate {
+                found: "2026-02-30".into(),
+            },
+            LoadErrorKind::Overlap {
+                found: "early on mon".into(),
+                other: "late on mon".into(),
+                example: "from: \"14:00\"".into(),
+            },
+            LoadErrorKind::InvalidOffsetChange {
+                found: "2026-03-29T03:00:00-00:00".into(),
+                reason: crate::document::StartError::UnknownOffset,
+            },
+            LoadErrorKind::TooManyShifts {
+                calendar: "two-shift".into(),
+                horizon: "100000d".into(),
+                count: 10_001,
+                limit: 10_000,
+                longest: "5000d".into(),
+            },
         ]
     }
 
-    /// The position of each kind, 0 to 47. The match is exhaustive, so a new kind
-    /// does not compile without a position; it takes 48, and raises the bound in
+    /// The position of each kind, 0 to 52. The match is exhaustive, so a new kind
+    /// does not compile without a position; it takes 53, and raises the bound in
     /// `every_kind`, which then fails until a value of it is in a list.
     fn position(kind: &LoadErrorKind) -> usize {
         match kind {
@@ -1691,6 +1791,11 @@ mod tests {
             LoadErrorKind::Condition { .. } => 45,
             LoadErrorKind::InvalidStart { .. } => 46,
             LoadErrorKind::StartOutOfRange { .. } => 47,
+            LoadErrorKind::InvalidTime { .. } => 48,
+            LoadErrorKind::InvalidDate { .. } => 49,
+            LoadErrorKind::Overlap { .. } => 50,
+            LoadErrorKind::InvalidOffsetChange { .. } => 51,
+            LoadErrorKind::TooManyShifts { .. } => 52,
         }
     }
 
@@ -1700,7 +1805,7 @@ mod tests {
         let positions: Vec<usize> = kinds.iter().map(position).collect();
         let mut sorted = positions.clone();
         sorted.sort_unstable();
-        assert_eq!(sorted, (0..48).collect::<Vec<_>>(), "{positions:?}");
+        assert_eq!(sorted, (0..53).collect::<Vec<_>>(), "{positions:?}");
         kinds
     }
 

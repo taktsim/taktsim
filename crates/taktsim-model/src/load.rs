@@ -560,6 +560,7 @@ impl Run<'_> {
             model,
             experiment,
             control,
+            shifts,
             parts: own,
             start,
             ..
@@ -574,8 +575,9 @@ impl Run<'_> {
         } = self.merge(parts, &main_place)?;
 
         let control = control.unwrap_or_default();
+        let shifts = shifts.unwrap_or_default();
         self.check_ids(&components);
-        self.check_references(&components, &flow, &control);
+        self.check_references(&components, &flow, &control, &shifts);
         self.check_flow(&flow, &flow_places);
         self.parse_conditions(&mut flow);
         let env = self.environment(&components);
@@ -604,6 +606,7 @@ impl Run<'_> {
             flow,
             observe,
             control,
+            shifts,
         };
         self.finish(document, included, &main_place)
     }
@@ -793,13 +796,24 @@ impl Run<'_> {
     }
 
     /// Every reference names a component.
-    fn check_references(&mut self, components: &[Component], flow: &[Edge], control: &Control) {
+    fn check_references(
+        &mut self,
+        components: &[Component],
+        flow: &[Edge],
+        control: &Control,
+        shifts: &[crate::shifts::ShiftRule],
+    ) {
         let known: Vec<&str> = components.iter().map(Component::id).collect();
         let references = flow
             .iter()
             .flat_map(|e| e.from().iter().chain(e.to()))
             .chain(components.iter().flat_map(Component::references))
-            .chain(control.dispatch().iter().map(|(station, _)| station));
+            .chain(control.dispatch().iter().map(|(station, _)| station))
+            .chain(
+                shifts
+                    .iter()
+                    .flat_map(|s| std::iter::once(s.calendar()).chain(s.applies_to())),
+            );
         // A chain's inner ids belong to two edges: report each place once.
         let mut unknown: Vec<crate::component::ComponentRef> = Vec::new();
         for r in references {
