@@ -8,7 +8,8 @@ and what to look for. It takes 20 to 30 minutes. Nothing here needs the code, on
 What you can do afterwards: describe a line in a text file, check it, run it, run it
 twenty times and get an error bar, send parts different ways depending on what
 they are, leave out the hours a line takes to fill, check a run against a
-formula, and run variants in a planned order.
+formula, run variants in a planned order, ask a run what happened inside it, and
+draw the line as a diagram.
 
 ## 1. Install
 
@@ -399,7 +400,57 @@ hand? Is the gap between `even` and `shares` more than noise? For now you have t
 judge that from the two intervals. Comparing two runs properly, as a difference
 with its own interval, comes with M15b.
 
-## 11. Tell us
+## 11. Ask a run what happened inside it (M14a)
+
+Every run keeps its trace: each part created, each arrival, each breakdown, in the
+order it happened. `trace query` reads it a page at a time, picking the records a
+filter matches. Which parts of the shift in step 2 waited longest? First the run's
+id: `taktsim run line.yaml --format json` prints it as `"run_id": "taktsim-core-…"`
+near the end (the run is reused, not repeated). Then, with your id in place of
+`<id>`:
+
+```sh
+taktsim trace query <id> --filter "kind == 'item_disposed' and age > 10min" --limit 3
+```
+
+`age` is how long a part had been in the line. For example:
+
+```text
+#1043 2925.08232538s item_disposed sink, item 37, age 661.920117689s, how delivered
+#1068 2968.905340993s item_disposed sink, item 38, age 694.869035378s, how delivered
+#1089 3011.028035895s item_disposed sink, item 39, age 694.035445673s, how delivered
+3 records matched in records 0 to 1090 of 10970
+next page: --cursor 1.1090.f64cd37ebb3b5015
+```
+
+Run it again with the `--cursor` it printed for the next three. To follow one part
+from start to end, filter on its number (`--filter "item == 37"`); to see when
+`weld` broke down, `--filter "component == 'weld' and state == 'down'"`. Misspell a
+word in the filter and the error points at it, as for a model. `--format json` gives
+each page as one document, for programs and agents.
+
+Then look at the line itself:
+
+```sh
+taktsim render line.yaml
+```
+
+It prints the flow as a [Mermaid](https://mermaid.js.org) diagram: paste the text
+into <https://mermaid.live>, or into a Markdown file on GitHub between
+` ```mermaid ` fences, to see boxes and arrows, with each machine's cycle time and
+breakdowns written in its box. `render routed.yaml` (step 6) shows the routing
+words on its arrows.
+
+A run of several seeds also lists each seed's own number now, beside the mean and
+its error bar: in `taktsim run line.yaml --seed 1..20 --format json`, every value
+has a `per_replication` list, in the order of `runs`.
+
+**Look for:** Do the parts that waited longest pass `weld` just after it broke
+down? Can you tell from the diagram alone that it is your line? Are the times
+(seconds since the start of the shift) readable enough, and was copying the run's
+id from the JSON in the way?
+
+## 12. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -407,5 +458,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9 or 10?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10 or 11?
 - What would you ask next about a line of your own?
