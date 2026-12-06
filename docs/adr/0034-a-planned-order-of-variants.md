@@ -270,6 +270,9 @@ ids, as before (`with_optional` leaves the key out).
   by v0.1.0 as an unknown key, with its path.
 - `schemas/model/1.0.json` regenerates in the same change as the types;
   `schemas/cli/describe.json` holds no component parameters and does not change.
+  The schema leaves out the entry limit (`maxItems`, which the repository's schema
+  checker does not support) and the two rules between keys, and the loader enforces
+  all three, as it does for `priority_mix` with `priority`.
 
 ## 10. Acceptance B13 and the tests
 
