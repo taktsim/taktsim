@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
-  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036; §3 and §10 amended by ADR-0038
+  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036; §3, §9 and §10 amended by ADR-0038
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -587,7 +587,8 @@ An error line on stderr, with `--format json`, is one JSON object per line:
 
 **`validate`.** Its result is a report, as ADR-0005 wants: `{format:
 "taktsim-validation/1", valid, errors, model_hash, system_hash}`, the hashes present
-only when valid. On an invalid model the report goes to stdout and each error also
+only when valid. (*Amended by ADR-0038 §7:* with `--set`, a valid report also holds
+`model`, the new version's normalized form.) On an invalid model the report goes to stdout and each error also
 to stderr, then exit 1: ADR-0019 item 2 asks for one result document on stdout, and
 item 3 for errors on stderr. `validate` reads only. Other commands that fail print
 nothing on stdout.

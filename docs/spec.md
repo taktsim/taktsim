@@ -240,8 +240,8 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | --- | --- | --- | --- |
 | `describe` | none | the CLI's self-description | the starting point for an agent |
 | `schema` | component type or `all` | JSON Schema | lets an agent discover parameters without reading docs |
-| `validate` | model document | list of errors with path, message, fix hint | always run before `run` |
-| `render` | model document | Mermaid or SVG of the flow | agents show the model to people; Mermaid first, SVG later (amended by ADR-0033 §5) |
+| `validate` | model document, overrides (`--set <path>=<value>`) | list of errors with path, message, fix hint; with overrides, the new version of the model | always run before `run` (amended by ADR-0038 §7) |
+| `render` | model document, overrides (`--set <path>=<value>`) | Mermaid or SVG of the flow | agents show the model to people; Mermaid first, SVG later (amended by ADR-0033 §5; overrides by ADR-0038 §7) |
 | `run` | model, seed(s), horizon, observables, overrides (`--set <path>=<value>`) | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel; an override runs a new version of the model, with its own hash (amended by ADR-0038 §7) |
 | `trace query` | run id, filter, limit, cursor | one page of records and the next cursor | never the whole trace at once; the filter names record fields, the cursor is opaque (amended by ADR-0033 §2, §3) |
 | `store list`, `store show`, `store remove` | none, or a run or experiment id | the runs and experiments in the run store; one stored result; what was removed | removing is an explicit write; nothing is evicted on its own (amended by ADR-0033 §6) |
