@@ -4,7 +4,8 @@
   #23, 2026-11-04, and #24, 2026-11-05);
   section 8's SHA-256 source amended by ADR-0021 (owner, 2026-11-05:
   `sha2` stays, `taktsim_core::digest` is withdrawn); section 10 amended by
-  ADR-0036 (`experiment.start`); section 5 amended by ADR-0038 (overrides)
+  ADR-0036 (`experiment.start`); section 5 amended by ADR-0038 (overrides);
+  sections 8 and 10 amended by ADR-0037 (`shifts`, `experiment.offset_changes`)
 - Date: 2026-10-26
 - Blocks: M4; used by M5 (component entries), M6 (edges), M7 (`validate`,
   errors), M8 (observables), M12 (Python errors)
@@ -269,6 +270,11 @@ changing one does not change the system hash. (Added by ADR-0022 §12.)
 absent, since a dispatching rule is part of what the system is. A document
 without `control` keeps its system hash.)
 
+(Amended by ADR-0037 §1: `shifts` joins `SYSTEM_SECTIONS`, left out when
+absent, since a shift calendar changes what a line produces, as a dispatching
+rule does. A document without `shifts` keeps its system hash.
+`experiment.offset_changes` sits in `experiment`, outside the system hash.)
+
 ### 9. `include:` (detail of spec §4 and ADR-0002)
 
 ```yaml
@@ -307,6 +313,10 @@ include:
   required; making it optional later breaks no model. (Amended by ADR-0036 §1:
   `experiment.start`, the instant the run starts at, an RFC 3339 date-time with
   its offset, is optional too; absent, it is left out of the normalized form.)
+  (Amended by ADR-0037 §1 and §3: `shifts`, where the catalog honours it, and
+  `experiment.offset_changes`, the instants local time changes its offset, are
+  optional and left out when absent; `experiment.start` is required in a model
+  with a component whose type is a calendar.)
 - `type: steady_state` is rejected with the reason: spec §6 requires a
   warm-up rule for it, and that rule's format belongs to M9.
 - An edge has only `from` and `to`; `when`, `choose` and split ratios

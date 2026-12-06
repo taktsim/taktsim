@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-05, PR #80). Questions 1 (principle 4, narrows ADR-0007's
   A3) and 2 by the owner, explicitly, with the recommendations; the rest by review; §4
-  amended by ADR-0033
+  amended by ADR-0033; §2 amended by ADR-0037 (MSER-5 with a calendar)
 - Date: 2026-12-05
 - Blocks: M9; used by M10 (analytical cases in steady state), and by `compare` in v0.2
   (it reads experiments)
@@ -60,6 +60,7 @@ All at `experiment.warm_up`, each with what was found, what is allowed and an ex
 | `warm_up` in a terminating experiment | `model.not_allowed`: its start is part of what it asks; example `type: steady_state` |
 | a fixed warm-up not shorter than the horizon | `model.not_allowed`; example a tenth of the horizon |
 | `{detect: mser5}` with a horizon under 1 µs | `model.not_allowed`: MSER-5 reads 1,000 observations of the horizon (§3) |
+| `{detect: mser5}` in a model with a shift calendar (*amended by ADR-0037 §9*) | `model.not_allowed`: a series that stops every night does not settle as MSER-5 assumes; example a fixed warm-up of whole weeks |
 | `{detect: welch}`, an unknown key, a bare number, a list | `model.unknown_value`, `model.unknown_field`, `model.wrong_type` as elsewhere |
 
 `--horizon` makes a new version of the model (ADR-0022 §2), and the same rules hold for

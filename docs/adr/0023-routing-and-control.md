@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §4, ADR-0020 §8 and ADR-0022); §2, §3, §8 and §13
-  amended by ADR-0035 (Inspection)
+  amended by ADR-0035 (Inspection); §5 amended by ADR-0037 (shift calendars)
 - Date: 2026-11-08
 - Blocks: M6; used by M7 (`taktsim run`), M8 (KPIs from traces), the later
   `explain` command, and every later component package with an outlet
@@ -246,6 +246,8 @@ target to each upstream that uses a rule on it, or to each upstream if the targe
 rule is `minimum_setup` (§6), at the end of any event that changed it:
 
 - **`room`:** a place is free, the target is not down and its return lane is empty.
+  (*Amended by ADR-0037 §5:* and the target is not `off`, outside its shift calendar's
+  working time.)
 - **`queue`:** units at the target (waiting to start, in cycle, finished, returning,
   or in a Buffer's places), reserved places, and waiting offers, **other than an offer
   from the upstream receiving this `Status`.** So each receiver gets its own value, and
