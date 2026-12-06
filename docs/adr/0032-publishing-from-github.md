@@ -174,12 +174,15 @@ which will become the crate that gathers taktsim's crates; for now, use
 `taktsim-cli` for the command and `taktsim-run` for the library; and a link to the
 repository.
 
-- It lives in `packaging/taktsim/`, excluded from the workspace (`exclude` in the
-  root `Cargo.toml`), not in `crates/`. ADR-0031 §5's eight stay exactly the
-  workspace's publishable crates, which `ci/publish-dry-run.sh` checks; the
-  placeholder is not built, linted or tested with the workspace, and has nothing
-  to build, lint or test: a crate doc comment, `#![forbid(unsafe_code)]`,
-  `#![deny(missing_docs)]`, no items and no dependencies.
+- It lives in `packaging/taktsim/`, not in `crates/`, as a workspace of its own:
+  an empty `[workspace]` table in its manifest, where cargo stops looking for a
+  workspace (an `exclude` in the root manifest leaves cargo looking further up,
+  which fails when the checkout sits inside another workspace). ADR-0031 §5's
+  eight stay exactly the workspace's publishable crates, which
+  `ci/publish-dry-run.sh` checks. The placeholder is not built, linted or tested
+  with the workspace, and has nothing to build, lint or test: a crate doc
+  comment, `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]`, no items and no
+  dependencies.
 - Version **0.0.0**, apart from the workspace's version: it promises no interface,
   and the crate that gathers the others will be its first real version. The
   workflow's version check covers the eight, not it; once 0.0.0 is on crates.io,
