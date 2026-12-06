@@ -17,13 +17,24 @@
 # (ADR-0032 §2); any one missing fails:
 # - its only trigger is `workflow_dispatch` (no push, pull request or schedule);
 # - its top-level permissions are exactly `contents: read`;
+# - its top-level keys are only name, run-name, on, permissions, concurrency, env
+#   and jobs (so no `defaults`);
 # - a job that publishes (one that mentions `cargo publish`, CARGO_REGISTRY_TOKEN,
 #   a secret, `id-token` or the crates.io auth action) has `environment: crates-io`,
-#   `if: startsWith(github.ref, 'refs/tags/v')`, a GitHub-hosted `ubuntu-*`
-#   runner, job permissions of `contents: read` and `id-token: write` only, and
-#   no other job keys than name, if, needs, environment, runs-on, timeout-minutes,
-#   permissions, concurrency, env and steps (so no container, no services, no
-#   reusable workflow);
+#   `if: startsWith(github.ref, 'refs/tags/v')`, `needs: verify`, a GitHub-hosted
+#   `ubuntu-*` runner, job permissions of `contents: read` and `id-token: write`
+#   only, and no other job keys than name, if, needs, environment, runs-on,
+#   timeout-minutes, permissions, concurrency, env and steps (so no container, no
+#   services, no reusable workflow);
+# - in such a job, every step is limited, because in trusted mode any step can
+#   ask GitHub for the token (`id-token: write` covers the whole job), and in
+#   token mode an earlier step could plant a program the publish step runs:
+#   actions only from `actions/checkout` (with `persist-credentials: false`) and
+#   `rust-lang/crates-io-auth-action`, so no cache; cargo only as `cargo publish
+#   --locked --no-verify` and `cargo metadata --no-deps` (reads the manifests,
+#   builds and runs nothing), so nothing compiles; and no script from ci/;
+# - a job `verify`, which does not publish, runs ci/publish-dry-run.sh and
+#   ci/release-guard.sh;
 # - nothing that publishes appears outside such a job;
 # - the token is `secrets.CRATES_IO_TOKEN` (the environment's secret) or
 #   `steps.auth.outputs.token` (the auth action's), and no other secret is named;
@@ -122,6 +133,13 @@ re_pinned='^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$'
 re_token='^[[:space:]]+CARGO_REGISTRY_TOKEN:[[:space:]]+\$\{\{(.*)\}\}[[:space:]]*$'
 re_inherit='secrets:[[:space:]]*inherit'
 re_runner='^ubuntu-([0-9]+\.[0-9]+|latest)$'
+re_step='^      - '
+re_job_action='^(actions/checkout|rust-lang/crates-io-auth-action)@[0-9a-f]{40}$'
+re_checkout='^actions/checkout@'
+re_no_credentials='^[[:space:]]+persist-credentials:[[:space:]]*false[[:space:]]*(#.*)?$'
+re_cargo='(^|[^A-Za-z0-9_./-])cargo[[:space:]]+(\+[^[:space:]]+[[:space:]]+)?([^[:space:]"'\'';|&)]+)'
+re_ci_script='(^|[^A-Za-z0-9_.-])(\./)?ci/[A-Za-z0-9_.-]+'
+re_needs_verify='^(verify|\[(.*,[[:space:]]*)?verify([[:space:]]*,.*)?\])$'
 tag_if="startsWith(github.ref, 'refs/tags/v')"
 
 # The parts of a CARGO_REGISTRY_TOKEN expression that may appear: the two token
@@ -138,10 +156,51 @@ token_expr_ok() {
   [ -z "$e" ]
 }
 
+# A finding about a step, reported only if its job turns out to publish.
+step_finding() { job_findings+=("$1:$2"); }
+
+# The cargo commands on one line of a job's steps.
+check_cargo() {
+  local text=$1 sub
+  while [[ $text =~ $re_cargo ]]; do
+    sub=${BASH_REMATCH[3]}
+    case "$sub" in
+      publish)
+        [[ $line == *--locked* && $line == *--no-verify* && $line != *--dry-run* ]] ||
+          step_finding "$n" "cargo publish other than 'cargo publish --locked --no-verify'" ;;
+      metadata)
+        [[ $line == *--no-deps* ]] ||
+          step_finding "$n" "cargo metadata without --no-deps" ;;
+      *)
+        step_finding "$n" "'cargo $sub': only 'cargo publish --locked --no-verify' and 'cargo metadata --no-deps' may run beside the token" ;;
+    esac
+    text=${text#*"${BASH_REMATCH[0]}"}
+  done
+}
+
+# A checkout whose step ended without `persist-credentials: false`.
+end_step() {
+  if [ -n "$checkout_line" ]; then
+    step_finding "$checkout_line" "actions/checkout without 'persist-credentials: false'"
+    checkout_line=""
+  fi
+}
+
 # What one publishing job must have; called when the job ends.
 check_job() {
   [ -n "$job" ] || return 0
+  end_step
+  if [ "$job" = verify ]; then
+    verify_seen=yes verify_publishes=$job_publishes
+  fi
   [ "$job_publishes" = yes ] || return 0
+  publishing_jobs=$((publishing_jobs + 1))
+  local f
+  for f in "${job_findings[@]}"; do
+    err "$publish_name" "${f%%:*}" "job '$job' publishes, and has ${f#*:}"
+  done
+  [ "$job_needs" = yes ] ||
+    err "$publish_name" "$job_line" "job '$job' publishes but lacks 'needs: verify'"
   [ "$job_env" = yes ] ||
     err "$publish_name" "$job_line" "job '$job' publishes but is not in 'environment: crates-io'"
   [ "$job_if" = yes ] ||
@@ -158,7 +217,9 @@ if [ -f "$publish" ]; then
   on_value="" on_keys="" # the trigger, on one line or as keys under `on:`
   perms_seen=no perms="" # the top-level permissions
   job="" job_line=0 job_publishes=no job_env=no job_if=no job_runner=no job_bad_key=""
+  job_needs=no job_findings=() checkout_line=""
   in_job_perms=no in_job_env=no
+  publishing_jobs=0 verify_seen=no verify_publishes=no verify_dry_run=no verify_guard=no
   n=0
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
@@ -206,11 +267,13 @@ if [ -f "$publish" ]; then
         top=${BASH_REMATCH[1]}
         value=${BASH_REMATCH[2]}
         case "$top" in
+          name | run-name | concurrency | env | jobs) ;;
           on) on_value=$value ;;
           permissions)
             perms_seen=yes
             [ -z "$value" ] ||
               err "$publish_name" "$n" "top-level permissions must be the block 'contents: read', not '$value'" ;;
+          *) err "$publish_name" "$n" "a top-level key other than name, run-name, on, permissions, concurrency, env and jobs: '$top'" ;;
         esac
       else
         top=""
@@ -247,6 +310,7 @@ if [ -f "$publish" ]; then
       if [[ $line =~ $re_key2 ]]; then
         job=${BASH_REMATCH[1]} job_line=$n
         job_publishes=no job_env=no job_if=no job_runner=no job_bad_key=""
+        job_needs=no job_findings=() checkout_line=""
       else
         job=""
         err "$publish_name" "$n" "a job the guard does not recognise (write it as a block)"
@@ -259,7 +323,31 @@ if [ -f "$publish" ]; then
     fi
     [ "$marks" = no ] || job_publishes=yes
 
+    # What the steps do; kept, and reported only if the job publishes.
+    if [ "$job" = verify ]; then
+      [[ $line != *ci/publish-dry-run.sh* ]] || verify_dry_run=yes
+      [[ $line != *ci/release-guard.sh* ]] || verify_guard=yes
+    fi
+    if [[ $line =~ $re_step ]]; then
+      end_step
+    fi
+    if [[ $line =~ $re_uses ]]; then
+      ref=${BASH_REMATCH[2]}
+      if [[ $ref == *cache* ]]; then
+        step_finding "$n" "a cache ($ref): a restored file could run beside the token"
+      elif ! [[ $ref =~ $re_job_action ]]; then
+        step_finding "$n" "an action other than actions/checkout and rust-lang/crates-io-auth-action: $ref"
+      fi
+      if [[ $ref =~ $re_checkout ]]; then checkout_line=$n; fi
+    fi
+    if [[ $line =~ $re_no_credentials ]]; then checkout_line=""; fi
+    check_cargo "$line"
+    if [[ $line =~ $re_ci_script ]]; then
+      step_finding "$n" "a script from ci/: it may build or run code beside the token"
+    fi
+
     if [[ $line =~ $re_indent4 ]]; then
+      end_step
       in_job_perms=no in_job_env=no
       key="?" value=""
       if [[ $line =~ $re_key4 ]]; then
@@ -282,7 +370,9 @@ if [ -f "$publish" ]; then
           else
             err "$publish_name" "$n" "job permissions must be a block of 'contents: read' and 'id-token: write'"
           fi ;;
-        name | needs | timeout-minutes | concurrency | env | steps) ;;
+        needs)
+          if [[ $value =~ $re_needs_verify ]]; then job_needs=yes; fi ;;
+        name | timeout-minutes | concurrency | env | steps) ;;
         *) [ -n "$job_bad_key" ] || job_bad_key=$key ;;
       esac
       continue
@@ -305,6 +395,16 @@ if [ -f "$publish" ]; then
     err "$publish_name" 0 "its only trigger must be workflow_dispatch (found: '$on_value$on_keys')"
   if [ "$perms_seen" != yes ] || [ "$perms" != "contents: read;" ]; then
     err "$publish_name" 0 "top-level permissions must be exactly 'contents: read'"
+  fi
+  if [ "$publishing_jobs" -gt 0 ]; then
+    if [ "$verify_seen" != yes ] || [ "$verify_publishes" = yes ]; then
+      err "$publish_name" 0 "a job 'verify' that does not publish must come before the publishing job"
+    else
+      [ "$verify_dry_run" = yes ] ||
+        err "$publish_name" 0 "the job 'verify' must run ci/publish-dry-run.sh (the packages are built there, not beside the token)"
+      [ "$verify_guard" = yes ] ||
+        err "$publish_name" 0 "the job 'verify' must run ci/release-guard.sh"
+    fi
   fi
 fi
 

@@ -50,7 +50,7 @@ env:
 
 jobs:
   guard:
-    name: guard (no path publishes anything)
+    name: guard (only publish.yml publishes, on the conditions of ADR-0032)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
