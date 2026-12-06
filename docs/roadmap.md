@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0032 and ADR-0034 accepted, the latest on 2026-12-06. Each ADR's
+Status: ADR-0001 to ADR-0034 accepted, the latest on 2026-12-06. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -165,7 +165,7 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05). In this order:
 
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): A, M14
-   (ADR-0033); B, M15c (ADR-0034, done in PR #104), then M16; C, M17
+   (ADR-0033; M14a done in PR #105, M14b next); B, M15c (ADR-0034, done in PR #104), then M16; C, M17
    (ADR-0035). Each ADR is reviewed
    before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
@@ -439,6 +439,10 @@ placed each:
 ---
 
 ### M14 — Reading a run: `trace query`, `render`, listing and removing runs
+
+Status: M14a done (PR #105, 2026-12-06): `trace query`, `render` and each
+replication's value. M14b, listing and removing runs and running without
+traces, is next. Reading a run: ADR-0033.
 
 The part of the agent contract (ADR-0019) that needs no new modelling.
 Progress lines and interruption, which the outline of v0.2 also listed,
