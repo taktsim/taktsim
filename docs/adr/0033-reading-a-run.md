@@ -271,8 +271,9 @@ page do not change.
 
 Every record returned comes from a chunk whose CRC was checked. The stream hash covers
 every record, so only a page that read from the first record to the end checks it, with
-the end marker; a page that skipped chunks checks the end marker's counts when it reaches
-the end, and not the hash.
+the end marker; a page that skipped chunks checks the end marker's record and chunk counts
+when it reaches the end (it did not decode the skipped events, so it takes their count from
+the marker), and not the hash.
 
 **Which runs can be read.** The query decodes records with the registry's domain, because
 `message` and `state` need the message. A trace whose record format or message format is
@@ -656,8 +657,8 @@ cannot be read (ADR-0019 item 3). A malformed id is `args.invalid_value` at `<ru
 
 | Command | Writes | Exit codes and error types |
 | --- | --- | --- |
-| `render <MODEL>` | nothing | 0; 1 `args.*`, `model.*`; 7 `io.stdout`, `model.io`; 101 `internal.*` |
-| `trace query <RUN_ID>` | nothing | 0; 1 `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`; 101 `internal.*` |
+| `render <MODEL>` | nothing | 0; 1 `args.*`, `model.*`; 2 `internal.render`; 7 `io.stdout`, `model.io`; 101 `internal.*` |
+| `trace query <RUN_ID>` | nothing | 0; 1 `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`; 2 `run.stored_run_differs`, `internal.trace_query`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`; 101 `internal.*` |
 | `store list` | nothing | 0; 1 `args.*`; 7 `io.stdout`, `store.format`, `store.read`; 101 `internal.*` |
 | `store show <ID>` | nothing | 0; 1 `args.*`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`; 101 `internal.*` |
 | `store remove <ID>…` | removes runs and experiment documents from the run store | 0; 1 `args.*`, `store.unknown_id`, `store.run_in_experiment`; 7 `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`; 101 `internal.*` |
