@@ -3,7 +3,8 @@
 - Status: accepted (2026-11-05, by the owner, by merging the M4 pull requests
   #23, 2026-11-04, and #24, 2026-11-05);
   section 8's SHA-256 source amended by ADR-0021 (owner, 2026-11-05:
-  `sha2` stays, `taktsim_core::digest` is withdrawn)
+  `sha2` stays, `taktsim_core::digest` is withdrawn); section 10 amended by
+  ADR-0036 (`experiment.start`)
 - Date: 2026-10-26
 - Blocks: M4; used by M5 (component entries), M6 (edges), M7 (`validate`,
   errors), M8 (observables), M12 (Python errors)
@@ -300,7 +301,9 @@ include:
   takes it as its unit), `model.seed` (0 to
   2^53 − 1), `experiment.precision` (observable → ratio above 0 % and at
   most 100 %, ADR-0014), `observe`, `include`. When in doubt a field is
-  required; making it optional later breaks no model.
+  required; making it optional later breaks no model. (Amended by ADR-0036 §1:
+  `experiment.start`, the instant the run starts at, an RFC 3339 date-time with
+  its offset, is optional too; absent, it is left out of the normalized form.)
 - `type: steady_state` is rejected with the reason: spec §6 requires a
   warm-up rule for it, and that rule's format belongs to M9.
 - An edge has only `from` and `to`; `when`, `choose` and split ratios

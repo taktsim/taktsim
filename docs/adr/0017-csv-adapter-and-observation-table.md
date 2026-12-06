@@ -1,6 +1,7 @@
 # ADR-0017: CSV adapter and the observation table
 
-- Status: accepted (2026-10-26, by the owner, by merging the Track D pull request #8)
+- Status: accepted (2026-10-26, by the owner, by merging the Track D pull request #8);
+  answer 3 amended by ADR-0036
 - Date: 2026-10-25
 - Blocks: M11
 - Spec: §8 (internal observation format, rules), §2 principles 2, 3 and 6,
@@ -243,3 +244,6 @@ The owner took the recommendations:
 1. A sixth physical column for the source offset is acceptable.
 2. Keep `1` as the dimensionless unit.
 3. Yes: IANA time zones come in v0.2, together with OPC UA and MQTT.
+   (Amended by ADR-0036 §13: OPC UA and MQTT moved out of v0.2, and `compare`
+   needs no zone names, since each row keeps its offset; M16's ADR decides whether
+   shift calendars, or a CSV without offsets, need them.)
