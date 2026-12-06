@@ -85,9 +85,9 @@ can state several facts: a v0.2 item has a variant, a product and a material at 
 
 *Amended by ADR-0035 §8:* an outcome travels the same way, in neutral words.
 `ComponentType::OUTCOMES` names the outcomes a type decides, as `STATES` names its states;
-`MessageFact::Outcome { name }` says that the message's `by` decided one; the bridge maps the
-name to its position, and `Fact::Outcome { time, item, resource, outcome: u16 }` carries it to
-the fold. `PlaceSpec` gains `outcomes: u16`, the count its type declares. An Inspection's
+`MessageFact::Outcome { name, item }` says that the message's `by` decided one, for `item`,
+since a decision record carries no item of its own; the bridge maps the name to its position,
+and `Fact::Outcome { time, item, resource, outcome: u16 }` carries it to the fold. `PlaceSpec` gains `outcomes: u16`, the count its type declares. An Inspection's
 outcomes are `passed`, `rework` and `scrap`; the fold knows none of these words.
 
 **The fold learns its end last.** A stored trace states its end in the last record, and a live

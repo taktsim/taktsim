@@ -4,7 +4,7 @@
 - Date: 2026-12-06; revised 2026-12-06 after the first review (CHANGES NEEDED, PR #106)
 - Blocks: M17; used by M18 (OEE quality), M19 (the tutorial)
 - Amends: spec §4 (the Inspection row, conditions on unit attributes), ADR-0022 §5, §7,
-  §8, §9 and §10, ADR-0023 §2, §3, §8 and §13, ADR-0025 §2
+  §8, §9 and §10, ADR-0023 §2, §3, §8 and §13, ADR-0025 §1 and §2
 - Spec: §2 principles 2, 3, 4 and 7, §4 (Inspection, conservation, routing), §11 (B2, B8,
   B9); roadmap M17; ADR-0009, ADR-0013, ADR-0015, ADR-0018, ADR-0020, ADR-0021, ADR-0022,
   ADR-0023, ADR-0024, ADR-0025, ADR-0029; `docs/concepts` page 12
@@ -240,9 +240,12 @@ anyway, for routing by history.
    `outcome` stream (`next_open01`), against two bounds worked out once at build, c₁ = s/100
    and c₂ = c₁ + rr/100 in binary64; scrap if u < c₁, rework if u < c₂, pass otherwise.
    When s + rr is 100 % within 10⁻⁹ percentage points, the tolerance `variants` and `split`
-   use, c₂ is 1 exactly: nothing passes, and rework takes what rounding leaves, as the last
-   variant does (ADR-0022 §8). Otherwise 30 % and 70 % could leave a pass possible at about
-   10⁻¹⁶. With s or rr at 100 %, or both at 0 %, nothing is drawn and the outcome is the
+   use (`SHARE_TOLERANCE`), nothing passes, and the last outcome that can happen takes what
+   rounding leaves, as the last variant does (ADR-0022 §8): with rr above 0 %, c₂ is 1
+   exactly, so rework takes it; with rr at 0 %, c₁ is 1 exactly (and so c₂), so scrap takes
+   it, and a rework, which would have no `rework_to` to go to, cannot happen. Otherwise
+   30 % and 70 % could leave a pass possible at about 10⁻¹⁶, and 99.9999999995 % with 0 %
+   could give a rework at about 5 · 10⁻¹². With s or rr at 100 %, or both at 0 %, nothing is drawn and the outcome is the
    certain one.
 3. **The limit:** a rework when r ≥ `max_reworks` becomes a scrap, and the record says so.
 
@@ -390,8 +393,11 @@ the certain one (scrap if c₁ = 1, rework if c₁ = 0 and c₂ = 1, pass if c�
 combination that disagrees, with a typed `DecodeError`: a flag other than 0 or 1; `drawn` 0
 with a draw other than 0, or with bounds that leave the outcome uncertain; `drawn` 1 with a
 draw outside (0, 1) or with certain bounds; bounds that are not 0 ≤ c₁ ≤ c₂ ≤ 1; an `outcome`
-that the fields do not recompute; `limited` 1 with an outcome other than scrap or a draw that
-did not give rework; `retest` 1 with `reworks` 0. In Rust the variant is boxed,
+that the fields do not recompute; `limited` 1 with an outcome other than scrap, or with a
+draw that gave no rework; `retest` 1 with `reworks` 0. `limited` 1 with nothing drawn and
+certain bounds that give rework (c₁ = 0, c₂ = 1) is valid: it is the B9 case
+`rework_rate: 100%` with `max_reworks: 2`, whose third inspection turns a certain rework into
+scrap. In Rust the variant is boxed,
 `InspectionDecision(Box<InspectionDecision>)`, like `RouteDecision`: its fields are larger than
 the 24 bytes `ItemAttrs` takes, and `FlowMessage` keeps its size.
 A part leaving an Inspection on an edge with a rule also writes ADR-0023's route record when it
@@ -476,13 +482,14 @@ here; ADR-0025 §2's table gains:
 | Piece | Where | What |
 | --- | --- | --- |
 | `ComponentType::OUTCOMES: &'static [&'static str]`, default empty | `taktsim-components` | the names of the outcomes a type decides, as `STATES` names its states. An Inspection's are `passed`, `rework`, `scrap`, in that order, the order of tag 22's `outcome` |
-| `MessageFact::Outcome { name: &'static str }` | `taktsim-components` | what `Domain::read_message` gives for an `InspectionDecision`: the record's `by` decided this outcome. `name` is one of its type's `OUTCOMES` |
-| `Fact::Outcome { time, item, resource, outcome }` | `taktsim-stats` | `resource` decided `outcome`, a position in what its type declares, for `item`. The bridge maps the name to its position, as it does for `Fact::State` |
+| `MessageFact::Outcome { name: &'static str, item: u64 }` | `taktsim-components` | what `Domain::read_message` gives for an `InspectionDecision`: the record's `by` decided this outcome, for `item`. `name` is one of its type's `OUTCOMES`. A decision record carries no item of its own (the bridge reads it as a note, with none), so the message fact gives the one tag 22 names |
+| `Fact::Outcome { time, item, resource, outcome }` | `taktsim-stats` | `resource` decided `outcome`, a position in what its type declares, for `item`. The bridge maps the name to its position, as it does for `Fact::State`, and takes `item` from the message fact |
 | `PlaceSpec::outcomes: u16` | `taktsim-stats` | how many outcomes its type declares; with none it writes no `Fact::Outcome`, and the fold refuses a position past the count |
 | `Kpi::Outcomes`, `Kpi::OutcomeShares` | `taktsim-components` | the computations: outcomes decided in the window, in all and per name; each name's count over the total. They name computations, as `Deliveries` and `Occupancy` do; the words `inspected` and `outcome_shares` are the package's, given to `with_kpi` |
 
-`item` is carried so that M18 can say which machine a scrapped part counts against; the M17
-KPIs do not read it. `outcomes` is the unit the run layer gives `Kpi::Outcomes`, a neutral
+`item` is carried so that M18 can say which unit a scrap counts against, and so which machine;
+the M17 KPIs do not read it. Leaving it out until M18 would change both types then, at the
+cost of a second semver break. `outcomes` is the unit the run layer gives `Kpi::Outcomes`, a neutral
 word for what it counts. Both `Kpi` variants are matched exhaustively in `taktsim-stats` and
 the run layer (ADR-0025 §2). The accuracy of a replicated value is ADR-0024 §4's. The shares are ISO 22400's scrap ratio and rework ratio read with the
 inspections as the produced quantity; M18 settles OEE's quality factor and which machine a
@@ -571,7 +578,8 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
   `blocked` note, as a Machine's returning part does.
 - **Tag 22:** the decoder refuses each disagreeing combination of §6;
   `rework_takes_what_rounding_leaves` with 30 % and 70 %, and with shares whose binary64 sum
-  falls short of 1.
+  falls short of 1; `scrap_takes_what_rounding_leaves` with 99.9999999995 % and 0 %, which
+  never gives a rework; a `limited` record with a certain rework decodes.
 - **Conditions:** `quality` and `reworks` route as written; `reworks > 0` on an Inspection's
   edge sends exactly the repaired parts; an unknown path without an Inspection.
 - **Determinism and streams:** `stream_purposes_are_pinned` gains `inspection_time` and
@@ -606,12 +614,12 @@ The cost below is after v0.2 ships; before that each costs a code change and reg
 | `rework_to` as an edge for the loop rule: re-inspected, a return target, the Inspection a gate | which rework models load | relaxing is free; tightening breaks models | `rework_to_must_lead_back`, `rework_to_is_the_return_target`, loop corpus |
 | Condition paths `quality` (enum `unchecked`, `passed`, `rework`) and `reworks` (int, the part's life), only with an Inspection | every condition on history | a format migration | `conditions_read_the_quality_state`, `reworks_counts_every_rework` |
 | Inspection states: Machine's `MachineState` and table, never `setup`; a part that leaves at once passes through `blocked` for zero time; `STATES` of five | state shares, M18 | every state share of an inspection | `inspection_transitions_are_in_its_table`, `inspection_never_enters_setup` |
-| The outcome bounds c₁, c₂ in binary64, c₂ = 1 when the shares sum to 100 % within 10⁻⁹ pp | every outcome drawn | every result with an inspection | `rework_takes_what_rounding_leaves`, `shares_converge_to_the_declared_rates` |
+| The outcome bounds c₁, c₂ in binary64; when the shares sum to 100 % within 10⁻⁹ pp, c₂ = 1 with a rework rate above 0 %, else c₁ = 1 | every outcome drawn | every result with an inspection | `rework_takes_what_rounding_leaves`, `scrap_takes_what_rounding_leaves`, `shares_converge_to_the_declared_rates` |
 | Streams `inspection_time` and `outcome`; a draw only for an uncertain outcome; one per inspection in end order | common random numbers, exact models | every draw of every model with an inspection | `stream_purposes_are_pinned`, `certain_outcomes_draw_nothing` |
 | Tags 20 and 21: the quality only for a part whose quality is not the initial one; tag 22 `InspectionDecision`, its fields and the combinations the decoder refuses | trace contract, M18, `explain` | a new `FORMAT`, every trace with an inspection | `messages_round_trip`, `the_byte_layout_is_pinned`, `every_record_recomputes_its_own_choice`, `tag_22_has_one_encoding_per_meaning` |
 | Format `taktsim-components/3`: changes the header, each result's `runs[].trace.message_format` and every run id once, for every model; records, stream hashes and metrics of a model without an Inspection stay; `trace query` refuses `/2` | every stored run, every run id, every reader | a new `FORMAT` again; reading `/2` can be added later | `models_without_inspection_keep_their_records`, `ids.rs`, CLI snapshots, `a_trace_of_another_message_format_is_refused` |
 | KPIs `inspected` (unit `outcomes`) and `outcome_shares`, their rows, labels and units; `Kpi::Outcomes`, `Kpi::OutcomeShares` | scripts and `compare` reading results | a deprecation | `kpis_match_hand_counts`, CLI snapshots |
-| The neutral path of an outcome: `ComponentType::OUTCOMES`, `MessageFact::Outcome { name }`, `Fact::Outcome { time, item, resource, outcome }`, `PlaceSpec::outcomes` | every later package that decides outcomes; the fold | every package (semver major) | doc tests, `flow_reads_every_message`, `outcome_facts_count_by_position` |
+| The neutral path of an outcome: `ComponentType::OUTCOMES`, `MessageFact::Outcome { name, item }`, `Fact::Outcome { time, item, resource, outcome }`, `PlaceSpec::outcomes` | every later package that decides outcomes; the fold | every package (semver major) | doc tests, `flow_reads_every_message`, `outcome_facts_count_by_position` |
 | Facts `rework_to` and `sets_quality` on `StationFacts`; `ItemAttrs::quality` | later packages and stations | every package | doc tests, `a_rule_on_a_type_without_the_facts_is_rejected` |
 | No core change, no new external crate | the small core, the bill of materials | none | `ci/check-crates.sh`, `cargo deny check`, `Cargo.lock` diff |
 
