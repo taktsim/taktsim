@@ -624,7 +624,7 @@ fn spread(simulated: Side<'_>, measured: Side<'_>) -> Result<Formed, NotJudged> 
 /// Welch–Satterthwaite's degrees of freedom for the variances `a` and `b` of the two
 /// means, over `n` and `p` values, rounded down, since [`StudentT`] takes whole numbers
 /// (ADR-0036 §7); at least 1. A side with no spread leaves the other side's count − 1.
-fn welch_df(a: f64, b: f64, n: u32, p: u32) -> u32 {
+pub(crate) fn welch_df(a: f64, b: f64, n: u32, p: u32) -> u32 {
     let denominator = a * a / f64::from(n - 1) + b * b / f64::from(p - 1);
     if denominator <= 0.0 {
         // Both variances zero: the standard error is zero, which is no spread.
