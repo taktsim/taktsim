@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0030 accepted, the latest on 2026-12-05. Each ADR's
+Status: ADR-0001 to ADR-0031 accepted, the latest on 2026-12-06. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -140,16 +140,21 @@ the engine-facing parts (KPIs over traces, routing with conditions) come
 with them. M11, with result and trace export, left v0.1 (owner,
 2026-12-05; see "Later tiers").
 
-### Next steps (2026-12-05)
+### Next steps (2026-12-06)
 
-M0 to M10 are done. In this order:
+M0 to M10 and M13 are done; M11, the CSV adapter, and M12, the Python
+bindings, left v0.1 (owner, 2026-12-05). In this order:
 
-1. **The v0.1 release (M13).** It adds to the try-it page as well. M11, the
-   CSV adapter, and M12, the Python bindings, left v0.1 (owner, 2026-12-05).
+1. **Release v0.1.0** (ADR-0031 §4 and §7): a release pull request sets
+   every crate to 0.1.0, and the release rehearsal is dispatched by hand on
+   its branch. After it merges, the owner pushes the tag `v0.1.0`, publishes
+   the eight crates with their own crates.io token, reserves `taktsim`, and
+   publishes the drafted release.
+2. **v0.2** (M14 on), as planned below.
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
-check in the `main` ruleset; reserving the names on crates.io and PyPI;
+check in the `main` ruleset; reserving the names on PyPI;
 trademark search; legal entity; whether `taktsim render` (Mermaid) comes
 before v0.1 (M7 shipped without it; the roadmap has it in v0.2).
 
@@ -325,8 +330,9 @@ milestones keep their names.
 
 ### M13 — v0.1 release
 
-Status: in progress (PR #96): rehearsed, waiting for the owner's answers in
-ADR-0031 (`proposed`). Release: ADR-0031; checklist: `docs/v0.1-acceptance.md`.
+Status: done (2026-12-06, PR #96). Release: ADR-0031; checklist:
+`docs/v0.1-acceptance.md`. The release itself (version 0.1.0, the tag,
+publishing) follows ADR-0031 §4 (Next steps).
 
 - README 30-second example; CI test that times it from the CLI and from
   Rust (< 1 s) on the slowest tier-1 runner.
