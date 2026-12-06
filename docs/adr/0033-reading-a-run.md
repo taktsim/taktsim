@@ -6,9 +6,10 @@
   M19 (the tutorial reads runs with these commands)
 - Amends: spec §5 (command table, run store contract) and §10 (the CLI's commands);
   ADR-0019 items 5 and 6; ADR-0024 §3 (`runs[].trace`, `metrics[].values`), §8 (a run
-  kept without its trace, its fold files, an experiment document from before this ADR)
+  kept without its trace, an experiment document from before this ADR)
   and §10 (nested commands in `describe`, `schema` names, `render`); ADR-0025 §5 (each
-  replication's value); ADR-0026 §4 (refolding a run without its trace)
+  replication's value) and §10 (an older document compared, then replaced); ADR-0026 §4
+  (a refold always finds its trace)
 - Spec: §2 principles 1 to 4 and 7, §4 (routing), §5, §11 (v0.2: B2, B3); ADR-0009,
   ADR-0015, ADR-0019, ADR-0021, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026,
   ADR-0028, ADR-0030
@@ -41,7 +42,7 @@ a locked file. This ADR has no questions for the owner.
 | Pull request | Sections | Commands and changes |
 | --- | --- | --- |
 | **M14a** | §1 to §5, §8, §9 | `trace query`, each replication's value in an experiment's result, `render`, nested commands in `describe` |
-| **M14b** | §6, §7, and their rows of §8 and §9 | `store list`, `store show`, `store remove`, `run --no-traces` and the fold files |
+| **M14b** | §6, §7, and their rows of §8 and §9 | `store list`, `store show`, `store remove`, `run --no-traces` |
 
 M14a merges first and ends with its step on the Try it page ("ask a run which parts
 waited longest, and look at the line as a diagram"); M14b follows, based on `main` after
@@ -87,8 +88,9 @@ that crate; v0.2 releases it as 0.2.0 (ADR-0031 §7).
 
 `taktsim-model` gains `Condition::eval_known(&self, values) -> Result<Option<bool>,
 EvalError>`: the same checked condition evaluated in three-valued logic, where an input
-`values` does not hold is unknown (§2). `eval` and every rule of ADR-0015 for models stay
-as they are.
+`values` does not hold is unknown (§2). Like `eval`, it reads every input on every
+evaluation, with no short-circuit (ADR-0015 §4), so a value of the wrong type is still
+always reported. `eval` and every rule of ADR-0015 for models stay as they are.
 
 **Nested commands.** `trace query`, `store list`, `store show` and `store remove` are
 subcommands of a group (`trace`, `store`), as ADR-0019 item 6 already writes `trace
@@ -140,9 +142,12 @@ The trace header lists the same ids in the same order (ADR-0021); a trace whose 
 differs from its model is damaged, `trace.read`.
 
 **A field a record lacks is unknown, and the filter is evaluated in three-valued logic**
-(Kleene's, as SQL's `NULL`): a comparison or arithmetic with an unknown operand is unknown,
-`not` of unknown is unknown, `and` is false if either side is false, `or` is true if either
-side is true, and otherwise unknown. A record matches when the filter is true.
+(Kleene's, as SQL's `NULL`): an unknown passes through arithmetic (`+`, `-`, `*`, `/`),
+unary `-`, every comparison and `in`, whose result is then unknown; `not` of unknown is
+unknown; `and` is false if either side is false, `or` is true if either side is true, and
+otherwise unknown. A record matches when the filter is true. ADR-0015's only evaluation
+errors concern inputs, and a divisor is always a literal, so "missing becomes unknown" is
+the whole change, and the outcome does not depend on the order of evaluation.
 
 | | U1. Skip a record that lacks a named field | U2. Three-valued logic |
 | --- | --- | --- |
@@ -264,8 +269,10 @@ the time of the first page, the deepest page and the whole walk. If paging with 
 too slow there, a later reader can carry creation times in a side index; the cursor and the
 page do not change.
 
-Every record returned comes from a chunk whose CRC was checked; a page that reaches the end
-also checks the end marker and the stream hash.
+Every record returned comes from a chunk whose CRC was checked. The stream hash covers
+every record, so only a page that read from the first record to the end checks it, with
+the end marker; a page that skipped chunks checks the end marker's counts when it reaches
+the end, and not the hash.
 
 **Which runs can be read.** The query decodes records with the registry's domain, because
 `message` and `state` need the message. A trace whose record format or message format is
@@ -347,7 +354,10 @@ looks in the store (ADR-0025 §10). A stored document that lacks `per_replicatio
 value is compared with the one this build computed, apart from that key and
 `provenance.platform`. On a match, the stored one is renamed into `tmp/` and the new one
 renamed into its place, and the new bytes are printed; on a difference, exit 2,
-`run.store_differs`, as for any document that is not what its runs give. This is the one
+`run.store_differs`, as for any document that is not what its runs give. If the first
+rename fails (on Windows, while another process has the document open), the call is exit 7,
+`store.write`, and nothing has changed; if the second fails, the old document is renamed
+back, and it is exit 7 too. This is the one
 case where an experiment document is replaced, and it replaces it with the same numbers.
 Between the two renames a reader finds no document, which ADR-0025 §10 already reads as "run
 it again". `store show` prints an old document as stored, without the key. After the 0.2.0
@@ -523,7 +533,7 @@ horizon or a larger line multiplies it. The owner gave two ways out:
 
 | | T1. Remove an experiment's traces afterwards, results stay | T2. Run without keeping traces |
 | --- | --- | --- |
-| Peak disk use | every trace, until removed | one trace per thread in `tmp/`, and a pilot's ten |
+| Peak disk use | every trace, until removed | one trace per thread in `tmp/` |
 | Works on a store that is already full | yes | no: remove whole runs (§6) |
 | Second deletion path beside `store remove` | yes | no |
 | Steps for an agent | two | one flag |
@@ -542,53 +552,53 @@ runs (ADR-0025 §5, §10), and four paths in `taktsim-run`'s `experiment.rs` fol
 | `pilot_warm_up` | each pilot run's WIP series on the model's grid, for MSER-5 (ADR-0026 §3, ADR-0030) | an MSER-5 experiment, after its pilot is committed |
 | `detected` | the same series of the runs a pilot finished, then each of them refolded over the warm-up found | an MSER-5 experiment that ended inside its pilot |
 | the rewindow of a counted run (`Rewindow`) | the run's KPIs over the experiment's window when its own warm-up differs (ADR-0026 §4) | an MSER-5 experiment, for every counted run, fresh or reused |
-| `units_inside` | the units in the line at the end, for the `censored` entry (ADR-0025 §3) | a run with no lead-time row and items alive at its end |
+| `units_inside` | the units in the line at the end, for the `censored` entry (ADR-0025 §3) | a run of a model with a lead-time KPI that has no lead-time row (it delivered nothing) and items alive at its end |
 
-So `--no-traces` must keep what these read, or a fresh MSER-5 experiment would fail at its
-pilot, and running one again would rerun most of its replications.
+Three of the four exist only for a warm-up that MSER-5 detects. So:
 
-**What a run kept without its trace keeps instead.**
+| | W1. Restrict: `--no-traces` refused for an MSER-5 warm-up; a run whose result cannot state its units inside keeps its trace | W2. Fold files: a run without its trace keeps `fold-<from>.json`, its metrics over each window it was folded over and its units inside; a pilot keeps its traces |
+| --- | --- | --- |
+| A new store file and format | none | `fold-<from>.json`, `taktsim-fold/1`, from day one |
+| An MSER-5 experiment without traces | one more step: set `warm_up` to the length a first run detected | works |
+| Running the same experiment again reruns nothing | yes | yes |
+| A stored run reruns when another experiment needs it | never | when another first seed gives a window it was not folded over |
+| Lifting it later | free: refusing less breaks nothing, and W2 can follow | removing fold files is a store migration |
 
-- **The pilot keeps its traces.** The ten runs of an MSER-5 pilot keep `trace.takt` even
-  under `--no-traces`, so `pilot_warm_up` and `detected` read them as today. That is at most
-  ten traces per first seed (ADR-0030), shared by every experiment with that first seed.
-- **Fold files.** Every other run committed without its trace keeps, in its directory, one
-  file per window it was folded over while its trace was still in `tmp/`:
-  `runs/<id>/fold-<from>.json`, where `<from>` is the window's start in whole nanoseconds.
-  A file holds `{format: "taktsim-fold/1", from, metrics, units_inside}`: the run's metrics
-  over `[from, end]`, exactly what the rewindow computes, and the units in the line at its
-  end, what `units_inside` computes. A run always gets the file of its own window (0 for a
-  terminating run, its own warm-up for a steady-state run); a counted run of an MSER-5
-  experiment also gets the file of the experiment's window, which is known before any
-  counted run starts, since the pilot runs first (ADR-0030). These files are written in the
-  run's `tmp/` directory and renamed into `runs/` with it, so they are part of the atomic
-  commit (ADR-0024 §8). A few KiB each, beside a trace of hundreds.
-- **Reading.** Where a path above needs a run's trace and the store has none, it reads the
-  fold file of the window it needs: the rewindow its `metrics`, `units_inside` its
-  `units_inside`. A fold file is a cache of a fold of a trace the result's `stream_hash`
-  names; a test requires it to equal that fold. A fold file that does not read counts as
-  absent.
-- **Neither trace nor fold file.** A run without its trace is needed over a window it was
-  never folded over, when an experiment with another first seed, and so another pilot and
-  warm-up, counts it; or a run that was kept without its trace is later needed as a pilot
-  run, whose series only a trace holds (possible only if it was once run on its own with a
-  pilot's seed). Then that replication runs again, is compared as `--no-reuse` compares
-  it (the stream hash, then the result), and its new fold file is renamed into its directory,
-  written once like everything in a run's directory; its trace is kept unless the invocation
-  says `--no-traces`. This is the one case in which a stored run reruns, and a `progress`
-  line counts such runs.
+**W1.** The fold files of W2 were checked correct by the second pass of the review of PR
+#105, but they commit
+the store to a file format before anyone needs it, against one extra step for an agent, and
+only for experiments that detect their warm-up. W2 stays the way to lift the restriction if
+that step proves a burden; nothing in W1 stands in its way.
 
-So **running the same experiment again never reruns a replication**, with or without
-`--no-traces`: the same first seed gives the same pilot, the same warm-up and the same
-windows, and every counted run has its trace or its fold file. A test runs an MSER-5
-experiment with `--no-traces`, then again, and requires that the second runs nothing.
+- **An MSER-5 warm-up is refused.** `run --no-traces` on a model whose
+  `experiment.warm_up` is `{detect: mser5}` is exit 1, `run.no_traces_with_detected_warm_up`,
+  at `--no-traces`, nothing run, for one run and for an experiment alike, so no run of such a
+  model is ever stored without its trace. `found` names the rule, `allowed` says "a
+  terminating experiment, or a fixed warm-up such as `warm_up: 2h`", and the message says how
+  to get the length: run the experiment once with its traces, and copy its `warm_up.length`
+  (ADR-0026 §5) into the model, `warm_up: 288min`. `example` is `warm_up: 2h`. A fixed warm-up
+  is a different model, with its own hash and runs (ADR-0026 §1); that is the step's price.
+- **Terminating and fixed-warm-up experiments work.** Neither has a rewindow (a fixed
+  warm-up is every run's own window, ADR-0026 §3) nor a pilot, so the only path left is
+  `units_inside`.
+- **A run whose result cannot state its units inside keeps its trace.** A result states the
+  units inside at its end on every lead-time row (`censored`, ADR-0025 §3). A run of a model
+  with a lead-time KPI that has no such row, because it delivered nothing, and ended with
+  items alive is the one case where `units_inside` reads the trace. The worker knows it from
+  its own fold, before commit, and keeps that run's trace even under `--no-traces`; a
+  `progress` line counts such runs. It is rare: a run that delivered nothing in its horizon.
+- **Running the same experiment again never reruns a replication**, with or without
+  `--no-traces`: every run stored without its trace is of a model with no detected warm-up,
+  and has a lead-time row or nothing for `units_inside` to read. A test runs a terminating
+  and a fixed-warm-up experiment with `--no-traces`, then again, and requires that the
+  second runs nothing, and that the first kept the trace of a run that delivered nothing.
 
 **The rest of T2.**
 
 - **`run --no-traces`**: each run this invocation computes is folded from its trace in
   `tmp/` as today (ADR-0024 §3), checked as today (the no-draw check run, ADR-0024 §5), and
-  then committed without `trace.takt`, with its fold files. `--no-traces` never removes a
-  trace already in the store; only `store remove` removes.
+  then committed without `trace.takt`, except as above. `--no-traces` never removes a trace
+  already in the store; only `store remove` removes.
 - **The result does not depend on it.** `runs[].trace` describes the run's trace, its bytes,
   formats and stream hash, whether or not the store holds the file; whether
   `runs/<id>/trace.takt` exists is a fact of the store, not of the result. So the run id, the
@@ -597,10 +607,10 @@ experiment with `--no-traces`, then again, and requires that the second runs not
   `trace` absent only for a run that was not kept at all.
 - **Getting a trace back** is `--no-reuse`, which already reruns and compares, never
   overwriting (ADR-0024 §8): the new trace's stream hash must equal the stored result's
-  `trace.stream_hash`, and the rest of the result and every fold file present must match, or
-  exit 2, `run.store_differs`. On a match the trace is put in place by rename, unless
-  `--no-traces` is given too. Nothing else restores a trace, so a reused experiment of 1,000
-  runs never reruns 1,000 replications without being asked.
+  `trace.stream_hash`, and the rest of the result must match, or exit 2, `run.store_differs`.
+  On a match the trace is put in place by rename, unless `--no-traces` is given too. Nothing
+  else restores a trace, so a reused experiment of 1,000 runs never reruns 1,000
+  replications without being asked.
 - **`trace query` on a run without its trace** is exit 1, `trace.not_kept`, after the
   filter is checked (§2). Its example is the command that gives the trace back from the store
   alone: `taktsim run <store>/runs/<id>/model.json --seed <seed> --no-reuse` (no `--seed` for
@@ -608,14 +618,13 @@ experiment with `--no-traces`, then again, and requires that the second runs not
   (`the_stored_model_reproduces_the_run` already pins it). `trace query` itself never runs
   anything: it is a read (spec §5, "idempotent reads, explicit writes"). `replay_stored`
   gives the same error.
-- `store_format` stays 1. A build that does not know fold files reuses a single run without
-  opening its trace (ADR-0024 §8), and from the 0.2.0 release on its run ids differ, so it
-  never meets a run without a trace. One case remains, between M14b and that release: the
-  v0.1.0 binary, on a store where a development build kept a run without its trace (same
-  ids), fails an experiment that counts that run with `store.read`, exit 7, and stores
-  nothing wrong. That is a developer's store, and running the development build, or
-  `--no-reuse`, repairs it; a new `store_format` would instead lock v0.1.0 out of every such
-  store.
+- `store_format` stays 1, and no file is added to a run's directory. A build that does not
+  know `--no-traces` reuses a single run without opening its trace (ADR-0024 §8), and from
+  the 0.2.0 release on its run ids differ. One case remains, between M14b and that release:
+  the v0.1.0 binary, on a store where a development build kept a run without its trace (same
+  ids), fails an experiment that needs that run's trace with `store.read`, exit 7, and stores
+  nothing wrong. That is a developer's store, and `--no-reuse` repairs it; a new
+  `store_format` would instead lock v0.1.0 out of every such store.
 
 What the owner asked for holds: a result stays reproducible from model, seed and engine
 version, and the stream hash in the result proves that a regenerated trace is the one the
@@ -631,6 +640,7 @@ New error types, each with `path`, `found`, `allowed` and, for exit 1, `example`
 | `trace.filter` | 1 | `trace query` | the filter does not parse or type-check (§2); with `line` and `column` |
 | `trace.cursor` | 1 | `trace query` | a cursor that does not read, of another format, run, filter or index, or past the end (§3) |
 | `trace.not_kept` | 1 | `trace query`, and `replay_stored` | the run is stored without its trace (§7); from M14a for a store edited by hand |
+| `run.no_traces_with_detected_warm_up` | 1 | `run` (M14b) | `--no-traces` on a model whose warm-up MSER-5 detects (§7) |
 | `trace.format` | 7 | `trace query` | the stored trace's record or message format is not this build's (§3) |
 | `trace.read` | 7 | `trace query` | the stored trace is damaged: the block, the byte offset, what was found (ADR-0021), or a header whose component ids differ from its model's |
 | `store.unknown_id` | 1 | `trace query`, `store show`, `store remove` | no run or experiment document with this id; for `trace query`, also an experiment id, with the fix to take one of its `runs[].run_id` |
@@ -651,7 +661,7 @@ cannot be read (ADR-0019 item 3). A malformed id is `args.invalid_value` at `<ru
 | `store list` | nothing | 0; 1 `args.*`; 7 `io.stdout`, `store.format`, `store.read`; 101 `internal.*` |
 | `store show <ID>` | nothing | 0; 1 `args.*`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`; 101 `internal.*` |
 | `store remove <ID>…` | removes runs and experiment documents from the run store | 0; 1 `args.*`, `store.unknown_id`, `store.run_in_experiment`; 7 `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`; 101 `internal.*` |
-| `run` | unchanged, plus `--no-traces` and fold files | unchanged: a trace or fold file given back that differs, and an old experiment document that differs (§4), are the existing `run.store_differs` |
+| `run` | unchanged, plus `--no-traces` | 1 gains `run.no_traces_with_detected_warm_up`; a trace given back that differs, and an old experiment document that differs (§4), are the existing `run.store_differs`; a replacement that cannot rename is the existing `store.write` |
 
 `store.result`, a stored result that does not read, is given where a command needs that
 one result: `trace query` (the run's `result.json` gives its record count and stream
@@ -697,7 +707,7 @@ From the roadmap, with where each runs:
 | `every_reference_diagram_is_a_snapshot`, `the_diagram_is_a_function_of_the_system`, `yaml_and_json_give_one_diagram`, `labels_are_escaped` (proptest over ids and conditions with `"`, `#`, `<`, backtick) | `taktsim-run/tests/render.rs` |
 | `per_replication_follows_runs`, `per_replication_gives_the_value_and_interval` (bit for bit), `per_replication_keeps_censored`, `each_replication_equals_its_run` (terminating), `each_replication_equals_its_refold` (steady state), `one_run_has_no_per_replication`, `an_older_experiment_document_is_compared_then_replaced`, `an_older_document_that_differs_is_refused` | `taktsim-run/tests/experiments.rs`, `steady_state.rs` |
 | `a_removed_run_runs_again_to_the_same_bytes`, `a_run_in_an_experiment_is_not_removed`, `a_pilot_run_belongs_to_its_experiment`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_failed_move_is_rolled_back` (a rename made to fail midway), `documents_move_before_their_runs`, `a_listing_has_no_time`, `listing_order_ends_with_the_id` (M14b) | `taktsim-run/tests/store.rs` |
-| `no_traces_gives_the_same_result_bytes`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash`, `no_traces_never_removes_a_kept_trace`, `a_fold_file_equals_the_fold_of_its_trace`, `pilot_runs_keep_their_traces`, `an_mser5_experiment_without_traces_runs_again_without_rerunning`, `a_new_window_reruns_only_runs_without_trace_or_fold`, `units_inside_comes_from_a_fold_file` (M14b) | the same, `steady_state.rs` |
+| `no_traces_gives_the_same_result_bytes` (one run, a terminating and a fixed-warm-up experiment), `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash`, `no_traces_never_removes_a_kept_trace`, `no_traces_with_a_detected_warm_up_is_refused`, `an_experiment_without_traces_runs_again_without_rerunning`, `a_run_that_delivered_nothing_keeps_its_trace` (M14b) | the same, `steady_state.rs` |
 | every documented example accepted, every malformed invocation refused with its exit code (B2); `describe_is_fresh` and the walk-through over two-word commands (B3) | `taktsim-cli/tests/` |
 
 ## Consequences
@@ -714,8 +724,8 @@ From the roadmap, with where each runs:
   not change.
 - `taktsim-run` gains §1's functions; `RunRequest` gains `keep_traces` in M14b. Its fields
   are public, so a caller that builds it without `..RunRequest::new()` must add the field.
-  M14b changes the four paths of §7 in `experiment.rs` to read fold files where a trace is
-  absent, and the worker to write them.
+  M14b changes none of the four paths of §7: it refuses `--no-traces` where three of them
+  would need a trace, and keeps the trace where the fourth would.
 - The CLI gains five commands, four of them in two groups; `describe.json` and the error
   table grow. No existing flag, field or exit code changes meaning.
 - The golden experiment results gain `per_replication` in M14a; the commit says why (CLAUDE.md:
@@ -737,12 +747,16 @@ Written where they belong, marked "Amended by ADR-0033", in this pull request:
    the page and the cursor of §3.
 4. **ADR-0024 §3**: the `runs` row: `trace` describes the trace whether or not the store
    holds its file; the `metrics[].values` row: `per_replication` on an experiment's values.
-   **§8**: `trace.takt` may be absent for a run kept with `--no-traces`, which keeps fold
-   files instead and a pilot's traces; `--no-reuse` puts a trace back; an experiment document
+   **§8**: `trace.takt` may be absent for a run kept with `--no-traces`, which is refused
+   for a detected warm-up, and a run that delivered nothing with items alive keeps its
+   trace; `--no-reuse` puts a trace back; an experiment document
    from before this ADR is compared, then replaced. **§10**: two-word command names in
    `describe`, the new `schema` names, and `render`, which no longer waits.
 5. **ADR-0025 §5**: each replication's value is kept in the document (§4).
-6. **ADR-0026 §4**: a run without its trace is refolded from its fold file (§7).
+6. **ADR-0026 §4**: a run of a model with a detected warm-up is never stored without its
+   trace, so its refold always finds it (§7).
+7. **ADR-0025 §10**: an experiment document stored before this ADR is compared, then
+   replaced (§4, O3); every other document is still never overwritten.
 
 ## One-way doors
 
@@ -761,7 +775,8 @@ None ships before the v0.2 release; the cost below is after it.
 | `taktsim-diagram/1` and the diagram's shape: nodes `c<i>` in model order, shapes from `Ports`, `SUMMARY` lines, numbered leaving edges, the escaping | every saved diagram, the reference snapshots | a new format; snapshots change | `every_reference_diagram_is_a_snapshot`, `labels_are_escaped` |
 | `taktsim-store-listing/1` and `taktsim-removal/1`; an experiment's runs, its pilot's included, folded into its entry; the order; no time in a listing | scripts that clean stores | a new format | `a_listing_has_no_time`, `listing_order_ends_with_the_id`, schema freshness |
 | Removal rules R1: a run that belongs to an experiment is refused, an experiment removes its unshared runs, check-move-delete with documents first and rollback | what an agent may lose | semver major | `a_run_in_an_experiment_is_not_removed`, `a_pilot_run_belongs_to_its_experiment`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_failed_move_is_rolled_back`, `documents_move_before_their_runs` |
-| T2: a run kept without its trace; `runs[].trace` independent of it; a pilot keeps its traces; `fold-<from>.json` (`taktsim-fold/1`) as what such a run keeps; `--no-reuse` gives a trace back; `store_format` stays 1 | every store and reader of `trace`; every later path that reads a stored trace | a store rule; a result rule; every store with fold files | `no_traces_gives_the_same_result_bytes`, `a_fold_file_equals_the_fold_of_its_trace`, `an_mser5_experiment_without_traces_runs_again_without_rerunning`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash` |
+| T2: a run kept without its trace; `runs[].trace` independent of it; `--no-reuse` gives a trace back; `store_format` stays 1 and no file is added | every store and reader of `trace` | a store rule; a result rule | `no_traces_gives_the_same_result_bytes`, `an_experiment_without_traces_runs_again_without_rerunning`, `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash` |
+| W1: `--no-traces` refused for a detected warm-up; a run that delivered nothing with items alive keeps its trace | what an agent can run without traces | none to loosen: refusing less is free, W2 can follow | `no_traces_with_a_detected_warm_up_is_refused`, `a_run_that_delivered_nothing_keeps_its_trace` |
 | Error types of §8 and their exit codes, `store.unknown_id` for every unknown id | every agent's error handling | semver major | B2 tables, `documented_exit_codes` |
 | `Domain::MESSAGES`, `Domain::message_name`, `ComponentType::SUMMARY`, `Condition::eval_known`, and §1's `taktsim-run` API | every package, every client | every package and client | doc tests, `every_message_name_is_listed` |
 
@@ -776,8 +791,8 @@ None ships before the v0.2 release; the cost below is after it.
 | 5 | ADR-0021: "a reader that only frames, such as `trace query`, can skip" unknown kinds; the query decodes, since `message` and `state` need the message | ADR-0021 | the record format must match, so there are no unknown kinds (§3) |
 | 6 | `describe` walks one level of subcommands; ADR-0019 item 6 names `trace query` | `crates/taktsim-cli/src/describe.rs`, ADR-0024 §10 | leaves with two-word names (§1); amendment 4 |
 | 7 | ADR-0025 §5 reads each counted run's metrics back from its `result.json`; for a steady-state experiment that is not the value the row uses | ADR-0025 §5, ADR-0026 §4 | each replication's value is the column after the window moved, kept in the document (§4); amendment 5 |
-| 8 | ADR-0024 §8: reuse "returns it without running"; an experiment rebuilds from its runs and four paths read their traces (§7) | ADR-0024 §8, ADR-0025 §5, ADR-0026 §3 and §4, `crates/taktsim-run/src/experiment.rs` | a run without its trace keeps fold files, a pilot keeps its traces (§7); amendments 4 and 6 |
-| 9 | An experiment document is never overwritten (ADR-0025 §10); one stored by v0.1.0 lacks `per_replication`, and development builds compute v0.1.0's ids | ADR-0025 §10, ADR-0031 §7 | compared, then replaced on a match (§4, O3); no locked file; amendment 4 |
+| 8 | ADR-0024 §8: reuse "returns it without running"; an experiment rebuilds from its runs and four paths read their traces (§7) | ADR-0024 §8, ADR-0025 §5, ADR-0026 §3 and §4, `crates/taktsim-run/src/experiment.rs` | `--no-traces` refused for a detected warm-up, and a run that delivered nothing keeps its trace (§7, W1); amendments 4 and 6 |
+| 9 | An experiment document is never overwritten (ADR-0025 §10); one stored by v0.1.0 lacks `per_replication`, and development builds compute v0.1.0's ids | ADR-0025 §10, ADR-0031 §7 | compared, then replaced on a match (§4, O3); no locked file; amendments 4 and 7 |
 
 ## Questions for the owner
 
@@ -790,9 +805,11 @@ release's, so this ADR does without it.
 
 The thorough review (CHANGES NEEDED) found, and this revision answers:
 
-1. Four paths read stored traces in an experiment (§7): named; a pilot keeps its traces;
-   other runs keep fold files; the same experiment never reruns; the one rerun case is
-   stated and counted.
+1. Four paths read stored traces in an experiment (§7): named. The first revision kept a
+   pilot's traces and fold files for other runs; the second pass passed it and suggested
+   the simpler W1, which the lead chose: `--no-traces` refused for a detected warm-up, and a
+   run that delivered nothing keeps its trace. Fold files stay as W2, deferred. The same
+   experiment never reruns, and under W1 no stored run reruns at all.
 2. Older experiment documents (§4): compared, then replaced (O3), with no locked file.
 3. Removal across entries (§6): check, move with documents first and rollback, delete.
 4. Pilot runs belong to their experiment (§6).
@@ -808,3 +825,8 @@ The thorough review (CHANGES NEEDED) found, and this revision answers:
 10. The listing's order ends with the id; `engine_version` per entry (§6).
 11. `per_replication.accuracy` keeps the value's further entries, `censored` included (§4).
 12. ADR-0024 §10's `render` line amended.
+
+The second pass (PASS) added notes, answered here: `eval_known` reads every input, and an
+unknown passes through `in` and unary `-` (§1, §2); the stream hash is checked only by a
+page that read from the first record (§3); ADR-0025 §10 is marked amended (amendment 7);
+a replacement whose first rename fails is exit 7 with nothing changed (§4).

@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
-  the M8 pull request (#70); the rest by review when it merged; §5 amended by ADR-0033
+  the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -512,7 +512,10 @@ twenty (`complete: false`).
 `tmp/` and renamed, `store_format` stays 1 (ADR-0024 reserved the name). A cancelled document still
 carries `experiment_id`, which names the set, and every run in it is in the store. Later commands
 treat "no document here" as "run it again, cheaply". If the document exists it is never overwritten;
-with `--no-reuse`, bytes other than `provenance.platform` must match, or exit 2.
+with `--no-reuse`, bytes other than `provenance.platform` must match, or exit 2. *Amended by
+ADR-0033 §4:* one exception, a document stored before ADR-0033, which lacks `per_replication`,
+is compared with the one this build computes apart from that key and `provenance.platform`,
+and replaced on a match; a difference is exit 2.
 
 `RunRequest` stays `Copy`: `seeds: &'a [u64]`, empty for the model's, expanded only after §4's length check.
 
