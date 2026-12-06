@@ -1,0 +1,13 @@
+# The line of ADR-0036's tests: the chain with failures of
+# benchmarks/models/chain_failures.yaml, with the start date a comparison needs.
+format: "1.0"
+model: {name: compare-line}
+experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00+01:00"}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 30s, sigma: 0.2}, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buf1, type: Buffer, capacity: 3 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: lognormal, mean: 45s, sigma: 0.2}, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 8min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buf1, weld, sink]
