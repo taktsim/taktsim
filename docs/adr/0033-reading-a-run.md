@@ -1,6 +1,7 @@
 # ADR-0033: Reading a run
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #105), by review; M14a in that pull request, M14b
+  in the next
 - Date: 2026-12-06, revised the same day after the review of PR #105
 - Blocks: M14 (M14a and M14b); used by M15a and M15b (each replication's value),
   M19 (the tutorial reads runs with these commands)
