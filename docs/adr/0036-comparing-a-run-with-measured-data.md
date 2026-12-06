@@ -1,7 +1,8 @@
 # ADR-0036: Comparing a run with measured data
 
-- Status: proposed (needs the owner's explicit acceptance for questions 1 and 2; the rest
-  by review)
+- Status: accepted (2026-12-06, PR #107). Questions 1 and 2 by the owner, explicitly:
+  answered in the lead session on 2026-12-06 ("A", "Warning is enough", "Yes"); the rest
+  by review
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Blocks: M15a; M16 (it builds on the start date, §1 and §13); used by M15b (the
   comparison document, §8), M18 (OEE joins the comparable KPIs), M19 (the tutorial ends
@@ -12,7 +13,7 @@
 - Spec: §2 principles 1 to 4 and 7, §4, §5, §6 (output analysis, calibration's
   thresholds), §7 layer 3 (provenance), §8, §11 (v0.2: B2 to B6); ADR-0013, ADR-0014,
   ADR-0017, ADR-0019, ADR-0020, ADR-0024, ADR-0025, ADR-0026, ADR-0027, ADR-0030; ADR-0033
-  (proposed, passed review: each replication's value, `store.unknown_id`)
+  (accepted, PR #105: each replication's value, `store.unknown_id`)
 
 ## Why the owner's acceptance, for two questions
 
@@ -40,7 +41,7 @@ data". What exists:
   values flagged. Nothing reads it yet.
 - **Results with intervals** (ADR-0024, ADR-0025, ADR-0026): every KPI value with its
   accuracy, experiments over seed lists, steady state after a warm-up. ADR-0033 (M14a,
-  being built) adds each replication's value beside the mean (`per_replication`).
+  done in PR #105) adds each replication's value beside the mean (`per_replication`).
 - **A rule the owner has already read.** Concept page 14 ("From model to reality")
   compares a model with 20 observed shifts: a gap is what chance alone could explain when
   it is within $\sqrt{h_\text{model}^2 + h_\text{observed}^2}$, so "differs means the gap
@@ -507,8 +508,8 @@ still meets it, an agreement not shown within its threshold is made visible in t
 places: `counts.agree_not_shown` in the document; a `warning` line on stderr per such value
 (`compare.not_shown_within`, with the value, `differs_beyond` and the fix: more seeds or
 more periods); and the text view's first line ("passed, but 2 of 8 values could not be
-shown within their thresholds"). Whether it should fail the comparison instead is question
-1's option C.
+shown within their thresholds"). It does not fail the comparison: the owner chose the
+warning over option C (question 1, answered 2026-12-06).
 
 **How the interval's own uncertainty enters.** Through both standard errors and the t
 quantile at the corrected level. The simulated value's 95 % interval in the result is
@@ -831,10 +832,9 @@ gains them, a tightened gate (`gate-change`).
   call; `ci/publish-dry-run.sh`'s list gains it then.
 - M15a's code depends on M14a (ADR-0033 §4, `per_replication`); it needs nothing from M14b
   but the value name `ID` (§11).
-- Rebasing after #105 (ADR-0033): it edits the same status lines of ADR-0019 and ADR-0024
-  and the spec §5 rows beside `compare`. Whichever merges second rebases and checks the
-  ADR-0033 section numbers cited here (§1, §4, §6, §8). #106 (M17) touches other lines of
-  spec.md only.
+- Rebased after #105 (ADR-0033) merged: the status lines of ADR-0019 and ADR-0024 carry
+  both ADRs' amendments, the spec §5 rows both, and the ADR-0033 section numbers cited here
+  (§1, §4, §6, §8) are those of the accepted text.
 - Concept page 14 gets one sentence when the code lands: taktsim combines the two standard
   errors at a level corrected for the number of values, which gives about the page's
   numbers.
@@ -900,6 +900,10 @@ None ships before the v0.2 release; the cost below is after it.
 
 1. **When should taktsim say a model "agrees" with a plant's numbers?** (§7)
 
+   **Answered by the owner, 2026-12-06: A** ("A: clearly beyond"), and on the
+   sub-question, **"Warning is enough"**: a pass not shown within its threshold passes,
+   with the flag of §7, and does not fail.
+
    The model gives a number, say 618 parts a shift, with some uncertainty, because each
    simulated shift comes out a little different. The plant gives a number too, say 623,
    with its own uncertainty, because its shifts differ as well. You declare how close is
@@ -947,6 +951,10 @@ None ships before the v0.2 release; the cost below is after it.
 
 2. **May the comparison code use the CSV crate, which the v0.2 release must then publish?**
    (§2)
+
+   **Answered by the owner, 2026-12-06: "Yes."** `taktsim-run` may use
+   `taktsim-adapters`, with the tightening checks of §2, and v0.2 publishes
+   `taktsim-adapters`; when to publish stays the owner's call at the release.
 
    `compare` reads a CSV file, and the code that reads CSV lives in the crate
    `taktsim-adapters`. The comparison itself lives in `taktsim-run`, where every command's
