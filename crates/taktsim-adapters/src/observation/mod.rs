@@ -39,14 +39,17 @@
 mod measurement;
 mod name;
 mod table;
-mod time;
 
 pub use measurement::{
     Dimension, Implausibility, Measurement, Quantity, Unit, UnknownUnit, ValueError,
 };
 pub use name::{Name, NameError};
 pub use table::{Iter, Observation, ObservationTable};
-pub use time::{NaiveTimestamps, Rfc3339, SourceOffset, Timestamp, TimestampError, UtcOffset};
+// The time types live in `taktsim-units` since ADR-0036 §2, so the model loader can
+// read a start date; re-exported here at their old path.
+pub use taktsim_units::instant::{
+    NaiveTimestamps, Rfc3339, SourceOffset, Timestamp, TimestampError, UtcOffset,
+};
 
 pub(crate) use measurement::{Shortest, parse_value};
 pub(crate) use name::validate as validate_name;

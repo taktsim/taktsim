@@ -1,5 +1,5 @@
 //! Quantities with units for taktsim: simulation time, counts, rates and
-//! percentages.
+//! percentages, and the calendar instants of [`instant`].
 //!
 //! Every quantity in a model carries a unit (spec §4), and units are types
 //! (spec §7): a [`SimDuration`] cannot be passed where a [`Rate`] is
@@ -24,6 +24,7 @@
 mod count;
 mod decimal;
 mod error;
+pub mod instant;
 mod ratio;
 mod time;
 
