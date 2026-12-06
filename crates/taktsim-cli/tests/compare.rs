@@ -171,7 +171,7 @@ const CASES: &[Case] = &[
         files: &[("line.checks.yaml", "\"2\": idle", "\"2\": asleep")],
         args: &["{id}", "week.csv", "--checks", "line.checks.yaml"],
         error: "checks.unknown_state",
-        path: "checks[1].states.2",
+        path: "checks[1].states[\"2\"]",
         exit: 1,
     },
     Case {
@@ -345,4 +345,47 @@ fn every_malformed_input_names_its_field() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// B2 through the binary: a stored result without its provenance is refused, exit 1,
+/// `compare.provenance` at `<id>` (ADR-0036 §10).
+#[test]
+fn a_result_without_provenance_exits_1() {
+    let dir = folder();
+    let outcome = dir.taktsim(&["run", "line.yaml", "--format", "json"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let id = outcome.json()["runs"][0]["run_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = dir
+        .path()
+        .join(".taktsim")
+        .join("runs")
+        .join(&id)
+        .join("result.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\"provenance\":"));
+    std::fs::write(
+        &path,
+        text.replacen("\"provenance\":", "\"provenance_was\":", 1),
+    )
+    .unwrap();
+    let json = dir.taktsim(&[
+        "compare",
+        &id,
+        "week.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(json.code, 1, "{}", json.stderr);
+    assert_eq!(json.stdout, "");
+    let line = &json.lines()[0];
+    assert_eq!(line["type"], "compare.provenance");
+    assert_eq!(line["path"], "<id>");
+    for key in ["found", "allowed", "example"] {
+        assert!(line[key].as_str().is_some(), "{key}: {}", json.stderr);
+    }
 }

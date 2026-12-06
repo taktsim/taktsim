@@ -1141,7 +1141,7 @@ fn resolve_check<D: Domain>(
                 let mut named: BTreeMap<&str, u64> = BTreeMap::new();
                 for entry in entries {
                     for state in &entry.value {
-                        let state_path = path(&format!("states.{}", entry.code));
+                        let state_path = path(&format!("states[\"{}\"]", entry.code));
                         if !type_states.contains(&state.as_str()) {
                             errors.push(
                                 place
@@ -1196,7 +1196,7 @@ fn resolve_check<D: Domain>(
                                     "code {} is under both `states` and `ignore_codes`",
                                     entry.code
                                 ),
-                                &path(&format!("ignore_codes.{}", entry.code)),
+                                &path(&format!("ignore_codes[\"{}\"]", entry.code)),
                                 Some(entry.at),
                             )
                             .found(entry.code.to_string())
