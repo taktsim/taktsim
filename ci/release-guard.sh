@@ -29,12 +29,19 @@
 # - in such a job, every step is limited, because in trusted mode any step can
 #   ask GitHub for the token (`id-token: write` covers the whole job), and in
 #   token mode an earlier step could plant a program the publish step runs:
-#   actions only from `actions/checkout` (with `persist-credentials: false`) and
-#   `rust-lang/crates-io-auth-action`, so no cache; cargo only as `cargo publish
-#   --locked --no-verify` and `cargo metadata --no-deps` (reads the manifests,
-#   builds and runs nothing), so nothing compiles; and no script from ci/;
-# - a job `verify`, which does not publish, runs ci/publish-dry-run.sh and
-#   ci/release-guard.sh;
+#   actions only from `actions/checkout` and `rust-lang/crates-io-auth-action`,
+#   so no cache; the checkout's only inputs `persist-credentials: false` and
+#   `fetch-depth`, and the auth action's none, so the job checks out the commit
+#   verify built and asks crates.io itself; cargo only as `cargo publish --locked
+#   --no-verify` and `cargo metadata --no-deps` (reads the manifests, builds and
+#   runs nothing), so nothing compiles; no git command, so nothing else is
+#   checked out; and no script from ci/. Cargo and git are matched also after
+#   `;`, `&&`, `|`, `env` or `$(`, quoted, or by path (`~/.cargo/bin/cargo`).
+#   Any other program a step runs (`curl | sh`, `python3`, `make`, `./x`,
+#   `bash -c` with something else) is not matched: review catches it;
+# - a job `verify`, which does not publish, checks that the tagged commit is on
+#   main (`git merge-base --is-ancestor ... origin/main`), and runs
+#   ci/publish-dry-run.sh and ci/release-guard.sh;
 # - nothing that publishes appears outside such a job;
 # - the token is `secrets.CRATES_IO_TOKEN` (the environment's secret) or
 #   `steps.auth.outputs.token` (the auth action's), and no other secret is named;
@@ -136,8 +143,15 @@ re_runner='^ubuntu-([0-9]+\.[0-9]+|latest)$'
 re_step='^      - '
 re_job_action='^(actions/checkout|rust-lang/crates-io-auth-action)@[0-9a-f]{40}$'
 re_checkout='^actions/checkout@'
+re_with='^      (- |  )with:[[:space:]]*(#.*)?$'
+re_with_inline='^      (- |  )with:[[:space:]]*[^#[:space:]]'
+re_checkout_input='^[[:space:]]+(persist-credentials:[[:space:]]*false|fetch-depth:[[:space:]]*[0-9]+)[[:space:]]*(#.*)?$'
 re_no_credentials='^[[:space:]]+persist-credentials:[[:space:]]*false[[:space:]]*(#.*)?$'
-re_cargo='(^|[^A-Za-z0-9_./-])cargo[[:space:]]+(\+[^[:space:]]+[[:space:]]+)?([^[:space:]"'\'';|&)]+)'
+# A command word, after the start of the line, a space, `;`, `&`, `|`, `(`, `{`,
+# a backtick or `!`, maybe quoted, maybe with a path.
+re_cmd='(^|[[:space:];&|({`!])["'\'']?([^[:space:]"'\'';&|(){}`]*/)?'
+re_cargo="${re_cmd}cargo[\"']?[[:space:]]+(\\+[^[:space:]]+[[:space:]]+)?([^[:space:]\"';|&)]+)"
+re_git="${re_cmd}git[\"']?([[:space:]]|$)"
 re_ci_script='(^|[^A-Za-z0-9_.-])(\./)?ci/[A-Za-z0-9_.-]+'
 re_needs_verify='^(verify|\[(.*,[[:space:]]*)?verify([[:space:]]*,.*)?\])$'
 tag_if="startsWith(github.ref, 'refs/tags/v')"
@@ -163,7 +177,7 @@ step_finding() { job_findings+=("$1:$2"); }
 check_cargo() {
   local text=$1 sub
   while [[ $text =~ $re_cargo ]]; do
-    sub=${BASH_REMATCH[3]}
+    sub=${BASH_REMATCH[4]}
     case "$sub" in
       publish)
         [[ $line == *--locked* && $line == *--no-verify* && $line != *--dry-run* ]] ||
@@ -178,12 +192,19 @@ check_cargo() {
   done
 }
 
-# A checkout whose step ended without `persist-credentials: false`.
+# What a step of a publishing job may not have; called when the step ends.
 end_step() {
-  if [ -n "$checkout_line" ]; then
-    step_finding "$checkout_line" "actions/checkout without 'persist-credentials: false'"
-    checkout_line=""
-  fi
+  case "$step_action" in
+    checkout)
+      [ "$step_creds" = yes ] ||
+        step_finding "$step_line" "actions/checkout without 'persist-credentials: false'"
+      [ -z "$step_with_bad" ] ||
+        step_finding "$step_with_bad" "a checkout input other than 'persist-credentials: false' and 'fetch-depth': it could check out another commit than verify built" ;;
+    auth)
+      [ -z "$step_with_bad$step_with_any" ] ||
+        step_finding "${step_with_bad:-$step_with_any}" "an input to the auth action: it would ask somewhere else than crates.io" ;;
+  esac
+  step_action="" step_line=0 step_creds=no step_with_bad="" step_with_any="" in_with=no
 }
 
 # What one publishing job must have; called when the job ends.
@@ -217,9 +238,11 @@ if [ -f "$publish" ]; then
   on_value="" on_keys="" # the trigger, on one line or as keys under `on:`
   perms_seen=no perms="" # the top-level permissions
   job="" job_line=0 job_publishes=no job_env=no job_if=no job_runner=no job_bad_key=""
-  job_needs=no job_findings=() checkout_line=""
+  job_needs=no job_findings=()
+  step_action="" step_line=0 step_creds=no step_with_bad="" step_with_any="" in_with=no
   in_job_perms=no in_job_env=no
   publishing_jobs=0 verify_seen=no verify_publishes=no verify_dry_run=no verify_guard=no
+  verify_main=no
   n=0
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
@@ -310,7 +333,8 @@ if [ -f "$publish" ]; then
       if [[ $line =~ $re_key2 ]]; then
         job=${BASH_REMATCH[1]} job_line=$n
         job_publishes=no job_env=no job_if=no job_runner=no job_bad_key=""
-        job_needs=no job_findings=() checkout_line=""
+        job_needs=no job_findings=()
+        step_action="" step_line=0 step_creds=no step_with_bad="" step_with_any="" in_with=no
       else
         job=""
         err "$publish_name" "$n" "a job the guard does not recognise (write it as a block)"
@@ -327,9 +351,28 @@ if [ -f "$publish" ]; then
     if [ "$job" = verify ]; then
       [[ $line != *ci/publish-dry-run.sh* ]] || verify_dry_run=yes
       [[ $line != *ci/release-guard.sh* ]] || verify_guard=yes
+      [[ $line != *"merge-base --is-ancestor"* || $line != *origin/main* ]] || verify_main=yes
     fi
     if [[ $line =~ $re_step ]]; then
       end_step
+      step_line=$n
+    fi
+    # The inputs under a step's `with:`, until a line indented no deeper than
+    # the step's keys.
+    indent=${line%%[! ]*}
+    if [ "$in_with" = yes ]; then
+      if [ "${#indent}" -le 8 ]; then
+        in_with=no
+      else
+        [ -n "$step_with_any" ] || step_with_any=$n
+        if [[ $line =~ $re_no_credentials ]]; then step_creds=yes; fi
+        if ! [[ $line =~ $re_checkout_input ]] && [ -z "$step_with_bad" ]; then step_with_bad=$n; fi
+      fi
+    fi
+    if [[ $line =~ $re_with ]]; then
+      in_with=yes
+    elif [[ $line =~ $re_with_inline ]]; then
+      step_with_any=$n step_with_bad=$n
     fi
     if [[ $line =~ $re_uses ]]; then
       ref=${BASH_REMATCH[2]}
@@ -338,10 +381,16 @@ if [ -f "$publish" ]; then
       elif ! [[ $ref =~ $re_job_action ]]; then
         step_finding "$n" "an action other than actions/checkout and rust-lang/crates-io-auth-action: $ref"
       fi
-      if [[ $ref =~ $re_checkout ]]; then checkout_line=$n; fi
+      if [[ $ref =~ $re_checkout ]]; then
+        step_action=checkout
+      elif [[ $ref == rust-lang/crates-io-auth-action@* ]]; then
+        step_action=auth
+      fi
     fi
-    if [[ $line =~ $re_no_credentials ]]; then checkout_line=""; fi
     check_cargo "$line"
+    if [[ $line =~ $re_git ]]; then
+      step_finding "$n" "a git command: the job publishes the commit verify built, as checked out"
+    fi
     if [[ $line =~ $re_ci_script ]]; then
       step_finding "$n" "a script from ci/: it may build or run code beside the token"
     fi
@@ -404,6 +453,8 @@ if [ -f "$publish" ]; then
         err "$publish_name" 0 "the job 'verify' must run ci/publish-dry-run.sh (the packages are built there, not beside the token)"
       [ "$verify_guard" = yes ] ||
         err "$publish_name" 0 "the job 'verify' must run ci/release-guard.sh"
+      [ "$verify_main" = yes ] ||
+        err "$publish_name" 0 "the job 'verify' must check that the tagged commit is on main (git merge-base --is-ancestor ... origin/main)"
     fi
   fi
 fi

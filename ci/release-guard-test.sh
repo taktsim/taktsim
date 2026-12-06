@@ -43,6 +43,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@$sha # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main
       - run: ci/release-guard.sh
       - run: ci/publish-dry-run.sh
   publish:
@@ -155,6 +158,8 @@ case_publish pass "the environment as a block" "    environment: crates-io" \
 case_publish pass "the tag condition in \${{ }}" "    if: startsWith(github.ref, 'refs/tags/v')" \
   "    if: \${{ startsWith(github.ref, 'refs/tags/v') }}"
 case_publish pass "needs as a list" "    needs: verify" "    needs: [verify]"
+case_publish pass "a checkout with fetch-depth" "          persist-credentials: false" \
+  $'          fetch-depth: 1\n          persist-credentials: false'
 case_publish pass "a run name" "name: publish" $'name: publish\nrun-name: publish ${{ github.ref_name }}'
 case_publish pass "the trigger on one line" \
   $'  workflow_dispatch:\n    inputs:\n      auth:\n        type: choice\n        options: [trusted, token]\n        default: trusted' \
@@ -227,9 +232,11 @@ case_publish fail "an action pinned by tag" "rust-lang/crates-io-auth-action@$sh
 case_publish fail "a local action" "rust-lang/crates-io-auth-action@$sha" "./auth"
 case_publish fail "a YAML anchor" "    steps:
       - uses: actions/checkout@$sha # v7.0.1
-        with:" "    steps: &steps
+        with:
+          persist-credentials" "    steps: &steps
       - uses: actions/checkout@$sha # v7.0.1
-        with:"
+        with:
+          persist-credentials"
 # The top-level keys.
 case_publish fail "a top-level defaults" "concurrency:" $'defaults:\n  run:\n    shell: sh\nconcurrency:'
 case_publish fail "an unknown top-level key" "concurrency:" $'x-extra: 1\nconcurrency:'
@@ -240,6 +247,8 @@ case_publish fail "needs another job" "    needs: verify" "    needs: other"
 case_publish fail "no job verify" $'  verify:\n    runs-on' $'  check:\n    runs-on'
 case_publish fail "verify without the rehearsal" "      - run: ci/publish-dry-run.sh" "      - run: true"
 case_publish fail "verify without the guard" "      - run: ci/release-guard.sh" "      - run: true"
+case_publish fail "verify without the check that the commit is on main" \
+  "      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main" "      - run: true"
 
 # The steps of the publishing job: in trusted mode any of them could take the
 # token, so only checkout, the auth action and cargo publish --no-verify run.
@@ -275,6 +284,37 @@ case_publish fail "a checkout that keeps its credentials" "          persist-cre
   "          persist-credentials: true"
 case_publish fail "a checkout without with:" $'        with:\n          persist-credentials: false\n' ""
 case_line pass '      - run: cargo build && ci/publish-dry-run.sh' .github/workflows/other.yml
+# The publish job publishes the commit verify built: no other checkout input,
+# no git command, and the auth action asks crates.io.
+case_publish fail "a checkout of main" "          persist-credentials: false" \
+  $'          persist-credentials: false\n          ref: main'
+case_publish fail "a checkout of another repository" "          persist-credentials: false" \
+  $'          repository: evil/x\n          persist-credentials: false'
+case_publish fail "a checkout into another path" "          persist-credentials: false" \
+  $'          persist-credentials: false\n          path: elsewhere'
+case_publish fail "a checkout input indented deeper" "          persist-credentials: false" \
+  $'            persist-credentials: false\n            ref: main'
+case_publish fail "a checkout with inputs on one line" $'        with:\n          persist-credentials: false\n' \
+  $'        with: { persist-credentials: false, ref: main }\n'
+case_publish fail "an input to the auth action" "        uses: rust-lang/crates-io-auth-action@$sha # v1.0.6" \
+  $'        uses: rust-lang/crates-io-auth-action@'"$sha"$' # v1.0.6\n        with:\n          url: https://example.invalid'
+case_publish fail "git fetch and checkout" "          for c in" \
+  $'          git fetch origin main && git checkout FETCH_HEAD\n          for c in'
+case_publish fail "git switch" "          for c in" $'          git switch main\n          for c in'
+case_publish fail "git pull" "          for c in" $'          git pull\n          for c in'
+case_publish fail "git reset" "          for c in" $'          git reset --hard origin/main\n          for c in'
+case_publish fail "git worktree" "          for c in" $'          git worktree add ../w main\n          for c in'
+case_publish fail "git restore" "          for c in" $'          git restore --source main .\n          for c in'
+case_publish fail "git after ;" "          for c in" $'          true; git checkout main\n          for c in'
+case_publish fail "git through env" "          for c in" $'          env git checkout main\n          for c in'
+case_publish fail "git quoted" "          for c in" $'          "git" checkout main\n          for c in'
+case_publish fail "git by path" "          for c in" $'          /usr/bin/git checkout main\n          for c in'
+case_publish fail "git in a step of its own" "      - name: token (trusted publishing)" \
+  $'      - run: git checkout main\n      - name: token (trusted publishing)'
+case_publish fail "cargo by path" "          for c in" $'          ~/.cargo/bin/cargo build\n          for c in'
+case_publish fail "cargo quoted" "          for c in" $'          "cargo" build\n          for c in'
+case_publish fail "cargo in bash -c" "          for c in" $'          bash -c \'cargo build\'\n          for c in'
+case_publish fail "cargo in \$( )" "          for c in" $'          x=$(cargo build)\n          for c in'
 case_publish fail "a YAML alias" "      - run: ci/publish-dry-run.sh" \
   $'      - run: ci/publish-dry-run.sh\n    permissions: *perms'
 
