@@ -130,7 +130,11 @@ missing:
     owner and repository both checked, so no cache action;
   - the checkout's only inputs are `persist-credentials: false` (required) and
     `fetch-depth`, so no `ref`, `repository` or `path`; the auth action has no
-    input, so it asks crates.io and nothing else;
+    input, so it asks crates.io and nothing else; and no variable anywhere in
+    the file is named `INPUT_*`, which would reach an action as an input
+    through `env:`;
+  - no YAML flow collection (`{ … }` or `[ … ]` as a value, `needs: [verify]`
+    included), so every key is on a line of its own;
   - cargo only as `cargo publish --locked --no-verify` and `cargo metadata
     --no-deps`, so no build, check, test, run, install, clippy, doc, bench,
     package or `publish --dry-run`;
@@ -138,22 +142,27 @@ missing:
   - no script from `ci/`;
   - cargo and git are recognised after `;`, `&&`, `|`, `env` or `$(`, inside
     `bash -c '…'`, quoted (`"cargo"`) or by path (`~/.cargo/bin/cargo`);
-- a job `verify`, which does not publish, checks that the tagged commit is on
-  `main` (`git merge-base --is-ancestor … origin/main`), and runs
-  `ci/publish-dry-run.sh` and `ci/release-guard.sh`;
+- a job `verify`, which does not publish, has a line that runs `git merge-base
+  --is-ancestor … origin/main` (as a command or in an `if`, not in an `echo` or
+  a comment), and runs `ci/publish-dry-run.sh` and `ci/release-guard.sh`;
 - nothing that publishes stands outside such a job (in the workflow's `env`, for
   example), so `id-token: write` is only on the publishing job;
 - `CARGO_REGISTRY_TOKEN` is set from `secrets.CRATES_IO_TOKEN` or
   `steps.auth.outputs.token` (and the input that chooses between them), and no
   other secret is named, nor `secrets: inherit`;
-- every action is pinned by a full commit SHA, and the file has no YAML anchors,
+- every action is pinned by a full commit SHA, and a line with `uses:` that the
+  guard cannot read fails;
+- anywhere in the file: no step written in flow style (`- { uses: … }`), no
+  quoted key below the top level (`"uses":`, `"with":`), and no YAML anchors,
   aliases or merge keys, which would let a job take its keys from elsewhere.
 
-It still matches text: a second line of defence, as ADR-0031 §4 says. Anything in
-`publish.yml` it does not recognise fails, so a rewrite it cannot read fails
-instead of passing. Its test, `ci/release-guard-test.sh`, has 121 cases: the
-20 of ADR-0031, a clean publishing workflow and seven allowed variants, and at
-least one failing case for each condition above. A pull request that changes
+It still matches text: a second line of defence, as ADR-0031 §4 says. The
+structure it reads, it reads strictly: a trigger, top-level key, job, job key,
+step, `uses:`, checkout input or permission written in a form it does not
+recognise fails, so a rewrite it cannot read fails instead of passing. Its test,
+`ci/release-guard-test.sh`, has 134 cases: the 20 of ADR-0031, a clean
+publishing workflow and seven allowed variants, and at least one failing case
+for each condition above. A pull request that changes
 `publish.yml` runs the release workflow, whose first job is the guard.
 
 **What the guard does not catch.** It knows actions, cargo, git, `ci/` scripts,
