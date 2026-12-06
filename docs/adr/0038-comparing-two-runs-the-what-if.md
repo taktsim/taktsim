@@ -1,6 +1,6 @@
 # ADR-0038: Comparing two runs: the what-if
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #112), by review
 - Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)

@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0036 accepted, the latest on 2026-12-06. Each ADR's
+Status: ADR-0001 to ADR-0036 and ADR-0038 accepted, the latest on 2026-12-06. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -488,7 +488,8 @@ result whose trace is gone.
 ### M15 — `compare`: a run against measured data, and against another run
 
 Status: M15a: ADR-0036 accepted (PR #107, 2026-12-06); its code comes in its
-own pull request after the gate change.
+own pull request after the gate change. M15b: ADR-0038 accepted (PR #112,
+2026-12-06); its code comes after M15a's.
 
 Delivered in two pull requests, as M2 was.
 
