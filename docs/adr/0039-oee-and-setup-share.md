@@ -209,8 +209,8 @@ them, and clears the list:
 
 - `passed`: each cycle on the list is good;
 - `rework` or `scrap`: each is not good. A unit sent back and made again at `rework_to`
-  has a second cycle there, judged by its next inspection, so a rework pass counts as a
-  second unit produced, as ISO counts it;
+  has a second cycle there, judged by its next inspection. Performance credits that pass
+  and quality fails the first, so the product counts the unit's good ideal time once;
 - the unit leaves the system without another inspection (delivered, or consumed by an
   assembly in a later tier): each is good, since no inspection found it bad;
 - a disposal as scrapped without an outcome (no v0.2 component does it; the match is
@@ -224,14 +224,24 @@ is checked, never where its defect arose, and charging one station would invent 
 
 **Quality of a Machine = good cycles ÷ judged cycles**, among the cycles ended in the
 window: a cycle's quality counts in the window its cycle ended in, though its verdict may
-come later (in the next shift, or after the window). A cycle not judged by the run's end
-(its unit still inside) is left out of both counts, and when there is any, the value
-carries ADR-0025 §3's entry `{kind: censored, units_inside: <count>, detail}`, with the
-count of such cycles. Undefined when no cycle in the window is judged.
+come later (in the next shift, or after the window). Undefined when no cycle in the window
+is judged.
 
-**A model without an Inspection** decides no outcome, so no unit can be found bad: every
-Machine's quality is exactly 1, with no censoring entry. This keeps a v0.1 line's OEE
-from carrying a note about units that nothing could ever judge.
+**A cycle nothing can judge is good at once.** From a station from which no component
+that decides outcomes can be reached along the flow (a Machine after the last Inspection,
+and every Machine of a model without one), no unit can be found bad, so its cycles are
+good when they end: quality is exact, with no censoring entry. The run layer computes this
+per station from the flow graph at build, and gives it to the fold as
+`PlaceSpec::judged_later: bool`; the fold learns no flow word. This keeps a v0.1 line's
+OEE from carrying a note about units that nothing could ever judge.
+
+**Censored cycles.** At any other station, a cycle not judged by the run's end (its unit
+still inside, ahead of an Inspection it may reach) is left out of both counts, and when
+there is any, the value carries ADR-0025 §3's entry `{kind: censored, units_inside:
+<count>, detail}`. `units_inside` counts units, as ADR-0025 §3 does: the units still inside
+with at least one unjudged cycle of that station in the window. `detail` also gives the
+number of such cycles, larger only when a unit passed the station twice without an
+inspection between.
 
 ### 5. OEE: the product, and when a factor is undefined
 
@@ -241,16 +251,31 @@ computed as the state shares are; the `oee` row is the product of the three roun
 in that order, so in every run and every shift it equals their product exactly as an `f64`,
 which a property test requires.
 
-- If the resource was never `busy` in the window though it had planned time (availability
-  0), performance is undefined and `oee` is 0, ISO's PRI × GQ ÷ PBT with nothing made.
-- Otherwise, if any factor is undefined, `oee` is undefined. An undefined row is left out
-  of that run's document, as `lead_time` is (ADR-0025 §2).
+- **Nothing made: `oee` is 0.** With planned time above zero and no cycle ended in the
+  window (Σ PRI = 0), `oee` is 0, whatever the other factors are: availability may be 0
+  (never `busy`, so performance is undefined) or above it (a cycle under way at the
+  window's end, so performance is 0), and quality is then undefined (no cycle ended, so
+  none judged). It is ISO's PRI × GQ ÷ PBT with nothing made.
+- **Otherwise**, if any factor is undefined, `oee` is undefined; with no planned time
+  every row is. So a window whose cycles ended but are all censored has `oee` undefined:
+  something was made, and whether it was good is not known; its `censored` entry says how
+  much. An undefined row is left out of that run's document, as `lead_time` is (ADR-0025
+  §2).
+
+**The identity, and the usual formula.** A × P × Q is the `oee` row by construction. It
+equals the usual Σ PRI(good) ÷ (capacity × planned time) only when the resource has one
+ideal time (or every variant the same quality) and no cycle is censored: with several
+ideal times, Q weighs units by count and P by ideal time, and censored cycles are in P's
+count but not Q's. ISO's formulas for a mix of products have the same property. The
+document reports the product of the factors, and says nothing about the other form.
 
 **Across replications** each row has its own interval, as every row does (ADR-0025 §5):
 the `oee` row is the mean of the runs' OEE, an interval for the expected OEE of a run. It
 is not the product of the three means, and the experiment document does not claim it is;
-the identity holds per run and per shift, where the test checks it. Plants average daily
-OEE the same way, a mean of products.
+the identity holds per run and per shift, where the test checks it. A run in which a row
+is undefined gives it `null` in `per_replication`; the mean is over the runs that define
+it, and the row carries ADR-0025 §5's `{kind: partly_undefined, undefined, of, detail}`,
+since that mean is conditional on the runs that made something, as lead time's is.
 
 ### 6. Accuracy
 
@@ -259,6 +284,13 @@ over replications, `no_random_draws` for a model that draws nothing. Quality, an
 that multiplies it, carry `censored` as §4 says, the count averaged over replications as
 lead time's is. Per shift, the values of one run carry `single_replication`, and no
 interval is formed from the shifts of one run (ADR-0037 §8).
+
+**A default ideal time is marked.** When a resource's ideal time is the mean cycle time
+for some variant (no key states it, §3), its `performance` and `oee` rows carry a further
+entry `{kind: ideal_time_not_stated, detail}`: performance is then about 1 by
+construction, above 1 in about half the runs, and says nothing about speed losses. A
+reader that does not know the kind reads it as no statement (ADR-0024 §4); the text view
+prints it beside the value.
 
 **OEE is a target row** (ADR-0025 §5): `precision: {oee(weld): 2%}` asks for the `oee`
 row's half-width within 2 % of its mean; the factors are reported with their own intervals
@@ -278,10 +310,11 @@ the name says "share" so as not to be mistaken for it.
 **`setups(<id>)`: the changeovers begun in the window**, unit `setups`, one total row, and
 one row per change of variant `{from, to}` that some counted run made, in the order of
 the variants' ids (from, then to); a run that made none of that change counts 0, a true
-value. This is the precedent of ADR-0025 §5 for scrapped and class rows: rows of the
-changes that happened, not all n × (n − 1) pairs of up to 65,535 variants. A change priced
-`0s` is no changeover (ADR-0022 §7) and is not counted; a drawn time of zero is a
-changeover that took no time, and is.
+value. Labels are `{resource, from, to}`, with the variants' names, as class rows name
+theirs (ADR-0025 §2). This is the precedent of ADR-0025 §5 for scrapped and class rows:
+rows of the changes that happened, not all n × (n − 1) pairs of up to 65,535 variants. A
+change priced `0s` is no changeover (ADR-0022 §7) and is not counted; a drawn time of zero
+is a changeover that took no time, and is.
 
 **The trace does not yet say which variant a changeover leaves.** The `setup` note (tag
 9) names the variant set up for, and the variant before cannot be read back from earlier
@@ -314,7 +347,7 @@ to §7 need, as ADR-0035 §8 did for outcomes:
 | `MessageFact::Finished { item }` | `taktsim-components` | what `read_message` gives for a `CycleDone` delivered: the receiver ended a cycle of `item`. One delivered per finished cycle, a paused cycle's cancelled timer never is |
 | `MessageFact::Change { dimension, from, to }` | `taktsim-components` | what it gives for tag 28 |
 | `Fact::Finished { time, item, resource }`, `Fact::Change { time, resource, dimension, from, to }` | `taktsim-stats` | the same, in positions |
-| `PlaceSpec` gains `roles`, `ideal` (integer nanoseconds per class, and a default), `decides: bool` (from `outcomes > 0`) | `taktsim-stats` | what the fold divides by and whom a verdict charges |
+| `PlaceSpec` gains `roles`, `ideal` (integer nanoseconds per class, and a default), `decides: bool` (from `outcomes > 0`), `judged_later: bool` (§4) | `taktsim-stats` | what the fold divides by and whom a verdict charges |
 | `Kpi::Oee`, `Kpi::ChangeoverShare`, `Kpi::Changeovers` | `taktsim-components` | the computations; `oee`, `setup_share` and `setups` are the package's words, given to `with_kpi` |
 
 The fold keeps, per living item, its class and the list of its cycles awaiting a verdict
@@ -365,11 +398,20 @@ number, as `compare.unmapped_state` is an error and not an unused row (ADR-0036 
 
 - **The window must be whole.** With `periods: {every, count}`, the window is the metric's
   window moved to the period's start (ADR-0036 §5), so a plant's daily figure meets a run
-  of 24 h without a warm-up. With `periods: {calendar, …}` (ADR-0037 §10), it is the
-  shift's window, and only whole shifts are compared: a shift the run's window cut
-  (`whole: false`) has no window a plant reported, and is undefined, `no_reported_value`.
+  of 24 h without a warm-up. With `periods: {calendar, …}`, it is the shift's window; a
+  shift the run's window cut (`whole: false`) is not compared at all, as ADR-0037 §10
+  already says for every kind.
+- **A `reported` row is placed by its span, not its timestamp.** ADR-0036 §5 counts a row
+  on the boundary of two adjacent periods in the earlier one; a row stamped at the start
+  of a day, with `every` equal to the horizon, would then fall in the day before. So a
+  `reported` row belongs to the window that is its span, for the period's value, for
+  `no_rows` and for the unused reasons: a span that is the window of a period `except`
+  leaves out is `excepted_period`; of a period undefined for every check,
+  `period_undefined`; of a shift not compared, `outside_shifts`; a span that is no
+  period's window, `span_mismatch`. Its timestamp places it in no period.
 - **Units**: a share, `%` or `1`, converted exactly; another unit is
-  `compare.unit_mismatch`.
+  `compare.unit_mismatch`. A `threshold` of `{absolute: …}` is a share, `2%` two points,
+  as for a state share (ADR-0036 §3).
 - **Which factor.** A check of `oee(<id>)` takes the optional key `factor`:
   `availability`, `performance`, `quality` or `oee` (the default), so a plant that reports
   its three factors gives four checks. `factor` is refused for any other metric. The same
@@ -388,9 +430,16 @@ as any kind a KPI does not take.
 
 The rule behind "agrees" and "differs" does not change (ADR-0036 §7): each period, or the
 mean over compared shifts, is compared against the simulated values of the same window per
-replication. The comparison's `assumes` gains a line for each `oee` check: "planned time
-is time not off: breaks and time between shifts are outside it, overtime inside it
-(ADR-0039 §1); compare with a plant that counts them the same way".
+replication. The comparison's `assumes` gains, for each `oee` check, the conventions a
+plant's figure must share to be compared:
+
+- "planned time is time not off: breaks and time between shifts are outside it, overtime
+  inside it (ADR-0039 §1)";
+- "a scrap or rework counts against every station that worked on the unit since its
+  last inspection (ADR-0039 §4)", when the factor is `quality` or `oee`;
+- "the ideal time of <id> is its mean cycle time, so performance is about 1 by
+  construction (ADR-0039 §3)", when no key states it and the factor is `performance` or
+  `oee`.
 
 ## Amendments
 
@@ -418,8 +467,8 @@ B9 for M18: each KPI against hand-computed traces.
 | Test | Kind | What it requires |
 | --- | --- | --- |
 | `oee_by_hand_on_a_two_shift_week` | analytical (`rstest`), constant times, a calendar with a 30-minute break, failures at fixed times | each factor and the product equal fractions worked by hand in the test: planned time, `busy` time, Σ PRI, good and judged cycles |
-| `oee_is_the_product_of_its_factors` | proptest over generated lines (capacity 1 to 3, variants, setups, failures, an Inspection, a calendar or none, warm-up) | the `oee` row equals availability × performance × quality bit for bit, in the run and in every shift; availability and quality in [0, 1] |
-| `availability_reads_from_state_shares` | proptest | availability = `busy` ÷ (1 − `off`) from the same document's `state_shares`, exactly; setup share = `setup` ÷ (1 − `off`) |
+| `oee_is_the_product_of_its_factors` | proptest over generated lines (capacity 1 to 3, variants, setups, failures, an Inspection, a calendar or none, warm-up) | where all three factors are defined, the `oee` row equals availability × performance × quality bit for bit, in the run and in every shift (it is computed so); each factor equals its integer ratio within 1 ulp; availability and quality in [0, 1] |
+| `availability_reads_from_state_shares` | proptest | from the fold's integers, availability = busy ns ÷ planned ns and setup share = setup ns ÷ planned ns, exactly; against the document's rounded `state_shares`, `busy` ÷ (1 − `off`) within 4 ulps |
 | `overtime_is_planned_time` | unit, `work: finish` into the night | the overtime's `busy` time is in the run's planned time; availability ≤ 1; a failure in overtime is a loss |
 | `a_machine_on_no_calendar_is_planned_all_window` | unit | planned time = the window |
 | `mm1_oee_is_rho` | analytical, M/M/1 at ρ = 0.8, no ideal key, 50 replications | the interval of availability covers 0.8, of performance 1, quality is exactly 1 |
@@ -433,8 +482,13 @@ B9 for M18: each KPI against hand-computed traces.
 | `setups_count_by_change_of_variant` | unit, a `matrix`, a `per_variant` entry, a `0s` entry and a drawn zero | the rows of the changes made, by hand; the `0s` change neither counted nor listed; the drawn zero counted |
 | `setup_rows_come_from_every_run` | unit, an experiment where one seed makes a change no other does | the row is present, 0 in the other runs |
 | `tag_28_round_trips`, `tag_28_refuses_from_equal_to` | unit | the decoder |
-| `an_undefined_factor_leaves_oee_out`, `nothing_made_is_oee_zero` | unit | §5's two rules |
-| `a_reported_oee_is_compared_per_shift` | integration | measured mean over whole shifts, simulated mean per replication; the cut first shift undefined |
+| `an_undefined_factor_leaves_oee_out` | unit | §5's second rule |
+| `nothing_made_is_oee_zero` | unit, windows with planned time: never `busy`; `busy` with a cycle under way at the window's end and none ended | `oee` 0 in each, quality undefined; and a window whose ended cycles are all censored has `oee` undefined |
+| `a_machine_after_the_last_inspection_is_exact` | unit, `weld → qc → pack`, units inside `pack` at the end | `pack`'s quality exact, no `censored` entry; `weld`'s censored entry counts units |
+| `a_default_ideal_time_is_marked` | unit | `ideal_time_not_stated` on `performance` and `oee` without the key, absent with it |
+| `partly_undefined_oee` | experiment, a seed whose run makes nothing | `null` in `per_replication`, the mean over the others, `partly_undefined` |
+| `a_reported_oee_is_compared_per_shift` | integration | measured mean over whole shifts, simulated mean per replication; a `whole: false` shift not compared |
+| `reported_rows_are_placed_by_their_span` | integration, `every` equal to the horizon, `stamped: start` and `stamped: end` | each day's figure compared with its own day; the last period defined; no row `no_rows` or misplaced |
 | `a_span_that_is_no_window_is_unused`, `two_reports_for_one_span_are_refused` | integration | `span_mismatch`; `compare.repeated_report` with both rows |
 | `factor_only_for_oee` | schema contract | `factor` on another metric refused with its path |
 | malformed corpus | schema contract | every row of §9's table, each with path and example |
@@ -454,10 +508,20 @@ commit that regenerates them says so.
   golden results change once. Run ids do not, since models do not change.
 - A what-if without `--metric` judges one or two more rows per station, so its correction
   is a little wider; `--metric` remains the sharp question (ADR-0038 §6).
-- Traces with setups gain a record per changeover, and the published 0.1.0 crates' types
-  change: `MessageFact` and `Fact` gain variants, `PlaceSpec` and `ComponentType` gain
-  members. Both enums are matched exhaustively by design, so this is a semver break,
-  taken with v0.2's others (ADR-0035, ADR-0037).
+- Traces with setups gain a record per changeover, so the golden traces and the pinned
+  stream hashes (`ci/trace-hashes.sh`) of models with setups change once; the commit that
+  regenerates them says so. Traces without setups keep their bytes.
+- The published 0.1.0 crates' types change: `Kpi`, `MessageFact` and `Fact` gain variants
+  and are matched exhaustively by design, not `non_exhaustive`; `PlaceSpec` and
+  `ComponentType` gain members. This is a semver break, taken with v0.2's others
+  (ADR-0035, ADR-0037).
+- **Stores of earlier builds.** Run ids do not change, since neither the model nor the
+  message format's name does, but under the same id a result now has the new metrics,
+  and a trace with setups has tag-28 records. A store written by a build before this
+  change serves the old documents: reusing returns results without `oee`, one experiment
+  could mix old and fresh runs, and `--no-reuse` reports `run.store_differs`, which says
+  the engine changed (ADR-0024 §6, ADR-0033 §4). Nothing has been released, so no store
+  needs migrating: run with `--no-reuse`, or delete a development store, as ADR-0030 did.
 
 ## One-way doors
 
@@ -469,11 +533,13 @@ None ships before the v0.2 release; the cost below is after it.
 | Availability = `busy` ÷ planned; every other state a loss | every OEE | every such result | the same |
 | Performance = Σ PRI ÷ (capacity × `busy`), counted at a cycle's end, not clipped | every OEE | every such result | `performance_counts_part_load`, `mm1_oee_is_rho` |
 | `ideal_cycle_time`, `ideal_cycle_time_by_variant`, `ideal_inspection_time`; absent, the mean; above the mean refused | every model that states them | a format change; relaxing the refusal is free | malformed corpus |
-| Quality: a Machine's cycle judged by the unit's next inspection, every station since the last one charged; unjudged cycles censored; no Inspection, quality 1 | every Machine's OEE | every such result | §4's tests |
+| Quality: a Machine's cycle judged by the unit's next inspection, every station since the last one charged; unjudged cycles censored, `units_inside` counting units; a cycle at a station that reaches no Inspection good at once | every Machine's OEE | every such result | §4's tests |
 | `oee` rows `availability`, `performance`, `quality`, `oee`, label `factor`; the product of the rounded factors; `oee` 0 when nothing was made | every reader of results, every checks file with `factor` | a result format change | `oee_is_the_product_of_its_factors` |
-| `setup_share` over planned time; `setups` rows per change made, from the runs | every reader | every such result | `setups_count_by_change_of_variant` |
+| `setup_share` over planned time; `setups` rows per change made, from the runs, labels `{resource, from, to}` with variant names | every reader | every such result | `setups_count_by_change_of_variant`, `setup_rows_come_from_every_run` |
+| `oee` 0 when nothing was made; a cycle nothing can judge good at once; `ideal_time_not_stated` | every OEE | every such result | `nothing_made_is_oee_zero`, `a_machine_after_the_last_inspection_is_exact`, `a_default_ideal_time_is_marked` |
+| Semver: `Kpi`, `MessageFact`, `Fact` gain variants; `PlaceSpec`, `ComponentType` gain members | every user of the published 0.1.0 crates | a major version, taken once with v0.2's others | the crates' semver check before release (ADR-0031) |
 | Tag 28 `Changeover`, its fields and name | every trace with setups | a new message format | `tag_28_round_trips`, golden trace |
-| `reported` kind, exact span, `compare.repeated_report`, `span_mismatch`, `no_reported_value`; `factor` | every checks file and comparison with them | a checks or comparison format change | §10's tests |
+| `reported` kind, exact span, a row placed by its span, `compare.repeated_report`, `span_mismatch`, `no_reported_value`; `factor`; the `assumes` lines | every checks file and comparison with them | a checks or comparison format change | §10's tests |
 | `oee` and `setup_share` target rows | precision rules, the what-if's default k | which rows a rule runs on | `precision_on_oee` in the experiment tests |
 | Error and reason names: `compare.repeated_report`, `span_mismatch`, `no_reported_value` | agents that match on them | a rename breaks them | malformed corpus |
 
@@ -483,10 +549,13 @@ None ships before the v0.2 release; the cost below is after it.
    planned downtime; T1 reaches the same planned busy time without reporting planned
    operation time. Plants differ (some count breaks as loss), so the comparison states the
    convention it assumes (§10).
-2. **Starving and blocking** are availability losses here, as ISO's APT ÷ PBT makes them.
-   Some plants exclude "no material" or "no order" from planned time. A model shows these
-   states apart in `state_shares`, so a reader can recompute that convention by hand; a
-   key for it can come later.
+2. **Starving and blocking** are availability losses here, as ISO's APT ÷ PBT makes them,
+   when the whole resource waits. At capacity above one, a resource with some places
+   empty or holding finished parts while another works is `busy`, so that partial
+   starving or blocking lands in performance, with part load (§2, §3). Some plants
+   exclude "no material" or "no order" from planned time. A model shows these states
+   apart in `state_shares`, so a reader can recompute that convention by hand; a key for
+   it can come later.
 3. **Part load as a performance loss.** ISO speaks of a work unit; for a machine with
    several places this ADR puts unused places in performance. Putting them in availability
    instead would make availability disagree with `state_shares{busy}`, which a reader
@@ -509,3 +578,31 @@ None ships before the v0.2 release; the cost below is after it.
 - **Conventions as keys**: breaks as loss, starving as planned. Each additive.
 - **TEEP** (OEE over all time, not planned time) is availability × the planned share; it
   can come as a row if asked.
+
+## Review of PR #114, and what changed
+
+The thorough review (CHANGES NEEDED) found, and this revision answers:
+
+1. Results and traces change under unchanged run ids, so a development store could serve
+   or mix old documents. Consequences now has "Stores of earlier builds" (`--no-reuse`, or
+   delete the store) and names the one-time change to golden traces and pinned stream
+   hashes of models with setups.
+2. §5's zero rule disagreed with itself. Now any window with planned time and no cycle
+   ended (Σ PRI = 0) has `oee` 0, whatever quality is. A window whose cycles ended but are
+   all censored made something of unknown quality, so its `oee` is undefined, and §5 says
+   so; `nothing_made_is_oee_zero` covers the cases.
+3. A `reported` row stamped at a day's start would fall in the day before under ADR-0036
+   §5. Now a `reported` row is placed by its span, for the value, `no_rows` and the unused
+   reasons (§10); `reported_rows_are_placed_by_their_span`.
+4. §5 says when A × P × Q equals the usual formula: one ideal time, no censoring.
+5. The tests compare integers exactly and rounded shares within a few ulps.
+6. Readings 2 says where partial starving and blocking go at capacity above one.
+7. A default ideal time is marked on the value (`ideal_time_not_stated`, §6), and
+   `compare`'s `assumes` names the ideal time and the scrap rule (§10).
+8. A cycle at a station that reaches no Inspection is good at once, so a Machine after the
+   last Inspection has no `censored` entry; `units_inside` counts units (§4).
+9. "As ISO counts it" is gone; §4 says why a rework pass is not counted twice.
+10. Cut shifts are left out as ADR-0037 §10 says; ADR-0036 §3's threshold line covers the
+    two shares; §5 says what an undefined row does across replications.
+11. `Kpi` is in the semver list; the doors table has a semver row and the `setups` labels
+    (`{resource, from, to}`, variant names).

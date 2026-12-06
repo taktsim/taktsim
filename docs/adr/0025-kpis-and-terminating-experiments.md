@@ -102,7 +102,7 @@ windows, a calendar's shifts, in the same pass.
 productive, a changeover and planned time off; `ComponentType::ideal_time` gives the ideal
 time per unit by variant. `MessageFact::Finished { item }` (a `CycleDone` delivered) and
 `MessageFact::Change { dimension, from, to }` (tag 28) reach the fold as `Fact::Finished`
-and `Fact::Change`. `PlaceSpec` gains `roles`, `ideal` and `decides`. The fold keeps, per
+and `Fact::Change`. `PlaceSpec` gains `roles`, `ideal`, `decides` and `judged_later`. The fold keeps, per
 living item, its class and its cycles awaiting a verdict.
 
 **The fold learns its end last.** A stored trace states its end in the last record, and a live

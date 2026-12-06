@@ -305,7 +305,8 @@ keys are errors, as in a model:
 - *Amended by ADR-0039 §10:* `data.kind` may be `reported`, with `interval` and `stamped`
   as for `interval_counts`, for `oee` and `setup_share` only; a check of `oee(<id>)` takes
   `factor` (`availability`, `performance`, `quality`, `oee` by default), refused for any
-  other metric.
+  other metric; a `threshold` of `{absolute: …}` for `oee` and `setup_share` is a share
+  (`2%`, two points).
 
 **Which data each comparable KPI takes:**
 
@@ -423,8 +424,9 @@ shift are unused, `outside_shifts`.
 
 *Amended by ADR-0039 §10:* the kind `reported`: a row is a value the plant computed over
 its span; a period's value is the one row whose span is exactly the period's window
-(whole shifts only, with calendar periods), undefined `no_reported_value` without one;
-two rows with one span are `compare.repeated_report`, exit 1.
+(cut shifts are not compared, as for every kind), undefined `no_reported_value` without
+one; the row is placed by its span, not its timestamp, for `no_rows` and the unused
+reasons; two rows with one span are `compare.repeated_report`, exit 1.
 
 The measured values of a check are y₁ … y_p, one per defined period, `p` at most the number
 of periods.
