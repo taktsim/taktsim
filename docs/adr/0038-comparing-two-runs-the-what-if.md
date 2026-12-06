@@ -298,9 +298,11 @@ steady-state run is long enough for its line (ADR-0027 measured 800 min, about 8
 relaxation times, on its cases), so every value of a steady-state experiment other than
 throughput and utilization is marked `claim: nominal`, with the reason and the fix (a
 longer horizon, as ADR-0027's answer (d) says). They are still judged and still count in k,
-so the correction stays at least as strict for the covered ones. A terminating experiment
-has no warm-up cut, the first of ADR-0027 §6's two causes; its values are covered, and
-the familywise test of §14 runs on one. Throughput and utilization are, in the result,
+so the correction stays at least as strict for the covered ones. For a terminating
+experiment the claim is no wider than what each of its intervals already states (ADR-0024
+§4, ADR-0025): ADR-0027 question 1 was about steady state, and short skewed runs, its §6's
+second cause, can still lower a terminating interval's coverage; the evidence for the
+claim there is the familywise test of §14 on `mm1.yaml` at 600 s. Throughput and utilization are, in the result,
 the rows of the `Kpi` variants `Deliveries` and `InProgress` (ADR-0025 §2), so the rule
 names no KPI (principle 7); M7's counters are not KPIs, and in a steady-state experiment
 they are nominal too. Widening the scope is a new claim,
@@ -430,15 +432,20 @@ to **each file's parsed tree, before that file is decoded**:
 - `model.*` and `experiment.*` apply to the model file's tree, the only file that holds
   those sections.
 - `components.<id>.*` applies to the tree of the file whose `components` list has the
-  entry with that id, read from each entry's `id` scalar as written. The model file is
+  entry with that id, read from each entry's `id` scalar as written and matched ignoring
+  case, as `model.duplicate_id` compares ids (ADR-0020 §6), so an override never finds a
+  different component than the loader would call a duplicate. The model file is
   searched first, then each include as it is read; a component in an include is changed
   before that include is decoded, so its errors and its include hash (ADR-0020 §9, the
   hash of the file's bytes, unchanged by an override) stay as they are, while both model
   hashes, over the resolved content, change.
-- An id written twice (ignoring case, ADR-0020 §6) is already `model.duplicate_id`; an
-  override that names it applies to neither entry and is `set.ambiguous_component`, so
-  the model's own error is not hidden behind a guess. An id in no file is `set.unknown_component`, reported once every file has been
-  read, listing the ids.
+- An id written twice (ignoring case, ADR-0020 §6) is already `model.duplicate_id`, and
+  the load fails. Within one file the override applies to neither entry and is
+  `set.ambiguous_component`. Between the model file and an include, the model file's entry
+  has already been changed and decoded when the include is read, so the load fails with
+  both errors, `model.duplicate_id` and `set.ambiguous_component`; nothing runs either way,
+  and the model's own error is never hidden behind a guess. An id in no file is
+  `set.unknown_component`, reported once every file has been read, listing the ids.
 - Within a tree, the node at the path is replaced, or added when only its last key is
   absent and its parent is a mapping. An absent key on the way is not created:
   `set.no_such_key`, listing the keys there, with the fix to set the whole mapping
@@ -827,7 +834,7 @@ checks them against this table.
 
 | Test | Where |
 | --- | --- |
-| **B11, short runs, every pull request** (`b11_paired_coverage_on_the_analytical_cases`): 1,000 experiments, a third on each case (334, 333, 333, as A2), each three designs of ten seeds, all three with seeds 30,000,000 + 10·i + 1 to + 10 (paired), steady state with taktsim's warm-up rule (the pilot, ADR-0030), horizons of ADR-0027 (50 min). Counted: the throughput difference of the arrival pair and the utilization difference (the bottleneck's) of the service pair, the KPIs and run lengths for which A2 holds (ADR-0027, answer (a)). Each count's 95 % interval of the difference covers the true one in [930, 970] of 1,000, and in at least 90 % of each case's. **Also counted, on the paired path: wrong calls on the service pair's throughput**, whose true difference is 0 (the same Source): with `--metric throughput(sink)` (k = 1), at most 70 of the 1,000 experiments call it higher or lower (5 % plus three standard errors, 50 + 3 × 6.89); a pair whose differences are all 0 (`no_variation_observed`) makes no call. Runs in the `statistics` job beside A2. | `taktsim-run/tests/what_if_coverage.rs` |
+| **B11, short runs, every pull request** (`b11_paired_coverage_on_the_analytical_cases`): 1,000 experiments, a third on each case (334, 333, 333, as A2), each three designs of ten seeds, all three with seeds 30,000,000 + 10·i + 1 to + 10 (paired), steady state with taktsim's warm-up rule (the pilot, ADR-0030), horizons of ADR-0027 (50 min). Counted: the throughput difference of the arrival pair and the utilization difference (the bottleneck's) of the service pair, the KPIs and run lengths for which A2 holds (ADR-0027, answer (a)). Each count's 95 % interval of the difference covers the true one in [930, 970] of 1,000, and in at least 90 % of each case's. **Also counted, on the paired path: wrong calls on the service pair's throughput**, whose true difference is 0 (the same Source): with `--metric throughput(sink)` (k = 1), at most 70 of the 1,000 experiments call it higher or lower (5 % plus three standard errors, 50 + 3 × 6.89); a pair whose differences are all 0 (`no_variation_observed`) makes no call. A risk known beforehand: with common arrivals each seed's throughput difference is a small difference of counts over the window, often 0, so a t interval over ten such discrete values may cover more or less than 95 %; a count past 70 is a finding under the same pre-commitment, never a seed change. Runs in the `statistics` job beside A2. | `taktsim-run/tests/what_if_coverage.rs` |
 | **B11, long runs, nightly** (`b11_every_kpi_on_long_runs`): 1,000 experiments per case (3,000), 800 min, seeds 40,000,000 + 10·i + 1 to + 10; counted: throughput, WIP and lead time of the arrival pair, utilization, WIP and lead time of the service pair. Each count in [2,790, 2,910] of 3,000 (93 to 97 %), each case at least 90 %; wrong calls on the service pair's throughput at most 185 of 3,000 (150 + 3 × 11.9). Beside the long-run A2 in `nightly.yml` (ADR-0027, answer (d)), which opens an issue on failure. | the same |
 | **B12** (`b12_share_coverage_on_a_poisson_count`): `benchmarks/models/poisson_hour.yaml`, a Source with exponential gaps of 1 min straight into a Sink, terminating, horizon 1 h; the first part comes after the first gap (ADR-0022), so `delivered(sink)` is Poisson with mean 60 (up to the rounding of each gap to a nanosecond). Targets `delivered(sink) >= 62 parts` (true share 1 − P(N ≤ 61) = 0.415149) and `delivered(sink) >= 70 parts` (0.111790). 1,000 experiments of 20 seeds, 50,000,000 + 100·i + 1 to + 20. Each target's 95 % interval contains its true share in at least 930 of 1,000. Clopper–Pearson's exact coverage at n = 20 is 97.9 % and 98.1 % for these shares (computed for this ADR), so the expected counts are about 979 and 981. | the same |
 | **The claim of §5** (`a_model_against_itself_is_rarely_called_different`): `benchmarks/models/mm1.yaml` (terminating, 600 s) against itself with disjoint seeds (Welch), no `--metric` (every target row, k as it comes), 400 cases, base seeds 60,000,000 + 100·i + 1 to + 10, other + 11 to + 20: at most 33 of 400 cases call any value higher or lower (5 % plus three standard errors, 20 + 3 × 4.36). Bonferroni is conservative for correlated rows, so far fewer are expected. | the same |
@@ -854,7 +861,8 @@ for it, as ADR-0027 §6 did for A2. The fixed block stays the test.
 statistics-job time (an estimate; measured in the implementing pull request). If that
 takes the `statistics` job past its 30-minute limit, B11 and B12 move to a required job of
 their own on the same runner, as ADR-0025 §7 planned for A2, with no count, seed or window
-changed. The nightly block is about three times the long-run A2's, which ADR-0030 §5
+changed. That job is itself a change to `ci.yml` and to the `main` ruleset's required
+checks, so it too goes to the owner, as a gate change of its own. The nightly block is about three times the long-run A2's, which ADR-0030 §5
 measured at 1,875 CPU-seconds in release (an estimated 8 to 16 minutes on the 4-vCPU
 runner), so an estimated 25 to 50 minutes: a job of its own in `nightly.yml`, with its own
 timeout (90 minutes for the job, 80 for the step, so a slow run fails the step and the
@@ -864,8 +872,17 @@ runs of about 60 parts, seconds.
 **The gate change is its own pull request.** `ci/statistics-filter.sh` gains B11's short
 block and B12, and `nightly.yml` the long block. Both are tightened gates (`gate-change`),
 but `ci/` and `.github/` are locked (CODEOWNERS), so they go in a small pull request of
-their own, before the code, which waits for the owner's approval, as ADR-0036's question 2
-did. The code's pull request does not touch a locked file.
+their own, which waits for the owner's approval, as ADR-0036's question 2 did. The code's
+pull request does not touch a locked file.
+
+**Order: the gate pull request lands before the code.** Then B11's and B12's tests never
+run in the debug `test` and `coverage` jobs, which `ci/statistics-filter.sh --others`
+keeps them out of. Until the code lands, the new nightly filter for
+`b11_every_kpi_on_long_runs` matches no test, and nextest fails on that by default, which
+would open the nightly issue; so that step runs with `--no-tests=warn`, and a one-line gate
+pull request removes the flag once the code has landed (a tightening, but a locked file,
+so the owner approves it too). The new names in `ci/statistics-filter.sh` match nothing
+meanwhile and the `statistics` job still runs A1, A2 and A3.
 
 ## Consequences
 
@@ -993,3 +1010,10 @@ The thorough review (CHANGES NEEDED) found, and this revision answers:
     whose true difference is 0 (§14).
 
 The reviewer agreed that `--set` is an engineering decision; acceptance stays by review.
+
+The second pass (PASS) left five notes, folded in: the claim for a terminating experiment
+is no wider than what each interval states, with the `mm1.yaml` test as its evidence (§5);
+the id lookup ignores case, and an id in both the model file and an include fails the load
+with both errors (§7); the zero-difference throughput intervals are discrete, a known risk
+(§14); the fallback job needs the owner too, and the gate pull request lands first, its
+nightly step with `--no-tests=warn` until the code has landed (§14).
