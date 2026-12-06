@@ -4,7 +4,7 @@
 - Date: 2026-12-06; revised 2026-12-06 after the first review (CHANGES NEEDED, PR #106)
 - Blocks: M17; used by M18 (OEE quality), M19 (the tutorial)
 - Amends: spec §4 (the Inspection row, conditions on unit attributes), ADR-0022 §5, §7,
-  §8, §9 and §10, ADR-0023 §2, §3, §8 and §13, ADR-0025 §1 and §2
+  §8, §9 and §10, ADR-0023 §2, §3, §8 and §13, ADR-0025 §1 and §2, ADR-0033 §1 and §5
 - Spec: §2 principles 2, 3, 4 and 7, §4 (Inspection, conservation, routing), §11 (B2, B8,
   B9); roadmap M17; ADR-0009, ADR-0013, ADR-0015, ADR-0018, ADR-0020, ADR-0021, ADR-0022,
   ADR-0023, ADR-0024, ADR-0025, ADR-0029; `docs/concepts` page 12
@@ -540,6 +540,16 @@ id moves. `retest` is a mapping, so its keys sort. Written defaults stay written
 catalog adds a type, as M6 added keys. `schemas/model/1.0.json`, the stubs and `describe` are
 regenerated from the types in the same change (CLAUDE.md, B3).
 
+**Reading a run (ADR-0033).** Tag 22's name in a trace query is `inspection_decision`
+(`Domain::MESSAGES`, `message_name`); tags 20 and 21 keep `arrive` and `return`, so
+`message == 'inspection_decision'` finds every outcome, one per inspection, as a `decision`
+record of the Inspection. An outcome is no state: a page's `state` stays empty for it. The
+Inspection's `SUMMARY`, what `render` writes in its box, is `inspection_time`, `scrap_rate`,
+`rework_rate`, `rework_to`, `retest`, `max_reworks`, `capacity`, `mtbf`, `mttr`, each only
+when the model holds it. Its shape follows from `Ports::Both`, a rectangle. `rework_to` is
+not drawn as an arrow: the diagram's edges are the flow's (ADR-0033 §5), and the box names
+the way back. Page 12's line C has a diagram snapshot, as every reference model does.
+
 ## Amendments
 
 Written where they stand, with this ADR's acceptance, each marked "Amended by ADR-0035":
@@ -560,6 +570,8 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
 - **ADR-0025 §1:** `MessageFact::Outcome`, `Fact::Outcome`, `PlaceSpec::outcomes`,
   `ComponentType::OUTCOMES`. **§2:** the two KPIs, `Kpi::Outcomes` and `Kpi::OutcomeShares`,
   and the signatures that accept an Inspection.
+- **ADR-0033 §1:** `Flow`'s names gain `inspection_decision`. **§5:** `Flow` names the
+  Inspection's `SUMMARY` (§10).
 
 ## Tests
 
