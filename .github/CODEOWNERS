@@ -18,3 +18,5 @@
 /.cargo/                 @ossScharom
 # What the instruction-count gate measures (ADR-0016).
 /crates/taktsim-bench/   @ossScharom
+# The placeholder crate published under the project's name (ADR-0032 §6).
+/packaging/              @ossScharom
