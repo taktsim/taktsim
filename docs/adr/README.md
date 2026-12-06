@@ -46,7 +46,7 @@ measurements.
 | [0029](0029-a-conservation-check-at-fixed-cost.md) | A conservation check at fixed cost | accepted | M13 |
 | [0030](0030-warm-up-detected-on-uncounted-runs.md) | Warm-up detected on runs that are not counted | accepted | M13 |
 | [0031](0031-the-v0.1-release.md) | The v0.1 release | accepted | M13 |
-| [0032](0032-publishing-from-github.md) | Publishing from GitHub | proposed | the v0.1.0 release |
+| [0032](0032-publishing-from-github.md) | Publishing from GitHub | accepted | the v0.1.0 release |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
