@@ -504,7 +504,8 @@ Inspection.
 cycle is judged by the unit's next outcome after it: `passed` good, `rework` or `scrap` not
 good, leaving without another inspection good. Every station that decides no outcome and
 worked on the unit since its last inspection is charged; a cycle not judged by the run's
-end is censored. A model without an Inspection has quality 1 exactly.
+end is censored. A cycle at a station from which no Inspection can be reached (after the
+last one, or in a model without one) is good at once, exactly.
 
 A model without an Inspection gets none of these rows, so its metrics do not change; its
 `runs[].trace.message_format` and run ids do, once, from the format (§6).
