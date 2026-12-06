@@ -150,7 +150,12 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 1. **After the release, by the owner:** publish the drafted GitHub release
    `v0.1.0`, then trusted publishing for each of the nine crates, then the
    0.1.0 token deleted ([Releasing](releasing.md)).
-2. **v0.2** (M14 on), as planned below.
+2. **Before M14, a small PR of its own** (owner, 2026-12-06): the schema
+   text of the Machine's `mtbf` and `mttr`, generated from the Rust types,
+   says what a failure does to the unit in work: its cycle, or its setup,
+   pauses and resumes with its remaining time (ADR-0022 §6). Today an agent
+   finds that out only by trying it.
+3. **v0.2** (M14 on), as planned below.
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -370,31 +375,50 @@ written at the start of the milestone that uses them:
 
 Scope (owner, 2026-12-05): **an agent models a real line, checks the
 model against measured data, and answers a what-if about it.** v0.2 gives
-the agent the rest of its commands, three things a real line has that v0.1
-cannot say (shifts, scrap and rework, OEE), and `compare`, which says how
-far a model is from a CSV of measurements, and how far one run is from
-another. What an agent does by hand here, changing the model and comparing
+the agent the rest of its commands, four things a real line has that v0.1
+cannot say (shifts, scrap and rework, OEE, a planned order of variants),
+and `compare`, which says how far a model is from a CSV of measurements,
+and how far one run is from another. What an agent does by hand here, changing the model and comparing
 again, is what `calibrate` automates in v0.3. Everything else the spec
 once put in v0.2 is under "Later tiers".
 
 The milestones continue v0.1's numbers; M11 and M12 stay free. One at a
 time, and each ends with a step on the Try it page.
 
+**Eight limits of v0.1.0 (owner, 2026-12-06).** On 2026-12-06 agents
+answered what-if questions about two invented lines (4 and 8 machines)
+with v0.1.0, learning the tool from `describe`; they got the right
+answers, but had to script around the tool at eight points. The owner
+placed each:
+
+- a break in a shift: M16, as planned;
+- a line left as it is overnight: M16, KPIs per shift;
+- a retest that depends on the unit's history: M17's ADR;
+- one change to a model without a second file: M15b's ADR;
+- the value of each replication: M14; the share of replications that
+  reach a target: M15b;
+- traces at the scale of an experiment: M14;
+- what a failure does to the unit in work: a small PR before M14 ("Next
+  steps");
+- a fixed order of variants: M15c, the one addition to v0.2's scope.
+
 ### v0.2 acceptance criteria → where they are proven
 
 | # | Criterion (spec §11) | Proven in |
 | --- | --- | --- |
 | B1 | An agent completes the tutorial from the CLI alone, starting from `describe`, in an automated test; the tutorial ends with a model that `compare` passes against a CSV of measured data and with a what-if answered by a difference and its accuracy | M19 |
-| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15a, M15b (commands); M15a, M16, M17 (model sections) |
+| B2 | Every command rejects every malformed example with a path-level JSON error | M14, M15a, M15b (commands); M15a, M15c, M16, M17 (model sections) |
 | B3 | `describe` is committed and fresh | M14, M15a, M15b (the gate exists since M7) |
 | B4 | The CSV adapter passes its fixture tests | M15a |
 | B5 | Over 1,000 seeded cases, `compare` fails a model against data generated from that same model no more often than its stated error rate; it fails a model with one deliberately wrong parameter and names the metric | M15a |
 | B6 | `compare` reports every observation it did not use, with the reason | M15a |
 | B7 | A resource is unavailable exactly when its calendar says so | M16 |
 | B8 | Units inspected = units passed + units scrapped + units sent to rework; conservation holds on a reference model with scrap and rework | M17 |
-| B9 | Every KPI matches hand-computed reference cases | M17, M18 |
+| B9 | Every KPI matches hand-computed reference cases | M16 (KPIs per shift), M17, M18 |
 | B10 | The engine's performance and model-size targets met or revised in an ADR with measurements | M20 |
 | B11 | On the analytical cases, the 95 % interval of the difference between two designs contains the true difference in 93 to 97 % of 1,000 seeded experiments, for the KPIs and run lengths for which A2 holds (ADR-0027) | M15b |
+| B12 | The share of replications in which a metric reaches a stated value states its accuracy; on a case whose true share is known, its 95 % interval contains the true share in at least 93 % of 1,000 seeded experiments (owner, 2026-12-06) | M15b |
+| B13 | A Source with a stated order of variants releases them in exactly that order, repeating (owner, 2026-12-06) | M15c |
 
 ---
 
@@ -413,18 +437,30 @@ came with M8 (ADR-0025).
   ("Next steps").
 - Listing the runs in the store and removing one. Removing is an explicit
   write; nothing is ever evicted on its own.
+- The traces of an experiment (owner, 2026-12-06): removing the traces of
+  its runs while their results stay, or running an experiment without
+  keeping traces; the ADR picks one. Either way a result stays
+  reproducible from model, seed and engine version.
+- Reading an experiment gives the value of each replication for a metric,
+  beside the mean and its interval (owner, 2026-12-06), so an agent need
+  not open each run's result.
 
 **Proves:** B2 and B3 for these commands. **Tests:** proptest: for any
 limit, the pages of a query hold every matching event exactly once, in
 trace order; a filter that does not type-check is rejected with its
 position; the diagram of every reference model is a snapshot; after a run
-is removed, the same `run` computes it again with the same bytes; every
+is removed, the same `run` computes it again with the same bytes, and a
+run whose trace is gone gives the same trace again; each replication's
+value read from an experiment equals that run's own result; every
 documented example is accepted and every malformed one rejected with the
 documented exit code.
 **Try it:** ask a run which parts waited longest, and look at the line as
 a diagram.
 **Depends on:** ADR-0019, ADR-0021, ADR-0024. **Needs an ADR:** what a
-filter can name, the cursor, the listing's result document, the diagram.
+filter can name, the cursor, the listing's result document, the diagram;
+how an experiment is read, with each replication's value; which of the two
+for an experiment's traces, and what reuse (ADR-0024 §8) does with a
+result whose trace is gone.
 
 ### M15 — `compare`: a run against measured data, and against another run
 
@@ -479,10 +515,18 @@ one after "does it match?" is "what if we change this?".
   result says that it could not pair them.
 - One comparison at a time, and the result says so. Many designs at once,
   with the correction that needs, stay with `experiment` in v0.4.
+- One change without a second model file (owner, 2026-12-06): `run
+  --horizon` already gives "a new version of the model, with its own
+  hash". The ADR decides how a what-if states its one change.
+- A target (owner, 2026-12-06): the share of replications in which a
+  metric reaches a stated value, with its own accuracy statement. "Do we
+  reach the target in a shift?" asks for a share of shifts, not a mean.
 
-**Proves:** B11, and B2 and B3 for the command. **Tests:** the 1,000
-seeded cases of B11 on M10's analytical models, where the true difference
-is known, their seeds fixed when the test is written. The pairs differ in
+**Proves:** B11, B12, and B2 and B3 for the command. **Tests:** the 1,000
+seeded cases of B12 on a case whose true share is known, their seeds fixed
+when the test is written. The 1,000 seeded cases of B11 on M10's
+analytical models, where the true difference is known, their seeds fixed
+when the test is written. The pairs differ in
 arrival rate for throughput and in service rate for utilization: two
 designs behind the same Source have the same throughput, which would test
 nothing. The long-run half, every KPI, runs nightly as A2's does
@@ -496,11 +540,47 @@ it is noise.
 ADR-0026 (two runs can cut different warm-ups), ADR-0027. **Needs an
 ADR:** the pairing rule, the verdict, and several metrics judged at once.
 B11 fixes each difference's interval at 95 %, so a correction for several
-metrics goes into the verdict, or the ADR rewords B11. Where ADR-0013,
-ADR-0014 or ADR-0025 say v0.4 for comparing two designs, read M15b; the
-ADR writes the amendments.
+metrics goes into the verdict, or the ADR rewords B11. How a what-if
+states its one change: a second model file, or an override that yields a
+new version with its own hash (an override amends spec §5's contract that
+only `calibrate` and `optimize` make new model versions). The target's
+form and the interval of its share. Where ADR-0013, ADR-0014 or ADR-0025
+say v0.4 for comparing two designs, read M15b; the ADR writes the
+amendments.
 
-**Reality check after M15, both parts.** Up to here `compare` has only
+### M15c — A planned order of variants
+
+Added to v0.2 (owner, 2026-12-06). A Source draws its variants at random
+from their shares, so a line that runs in a planned order, such as "3
+large in every 10, evenly spaced", cannot be written. With changeovers
+(`setup`), the order decides how many there are, so such a line is hard
+to match to measured data without it.
+
+- A Source releases its variants in a stated order that repeats, in place
+  of drawing them from shares.
+- Not order lists (order id, quantity, release and due dates, on-time
+  delivery): they stay under "Moved out of v0.2".
+
+A milestone of its own, numbered after M15 so that the later milestones
+keep their numbers. It comes before the reality check and M16 because it
+needs neither shifts nor inspection and is small, and the first real line
+the reality check models may run in a planned order. It also gives M18 a
+line whose number of setups can be counted by hand.
+
+**Proves:** B13, and B2 for the Source's new key. **Tests:** proptest on
+generated orders: a Source releases exactly the stated order, again and
+again; a model without an order keeps its golden trace byte for byte; the
+changeovers of a machine behind a stated order equal the hand count; every
+malformed order is rejected with its path.
+**Try it:** the Try it line with its variants in a planned order, against
+the same shares drawn at random: how many changeovers, and is the
+difference more than noise (M15b).
+**Depends on:** M15b (for the Try it step); ADR-0022, ADR-0023
+(`minimum_setup` can take units out of the released order). **Needs an
+ADR:** the key and its form; how it goes with `batch`, `priority_mix` and
+`variants`; where the order starts in each replication.
+
+**Reality check after M15a to M15c.** Up to here `compare` has only
 seen data that taktsim made itself, and M16 to M18 are a bet on what a
 real line needs first. Nobody outside the project uses taktsim yet (owner,
 2026-12-05), so the first real line comes from public data. Before M16
@@ -525,17 +605,22 @@ fits, the report says why, and the order below stands.
   declared in the model, not assumed.
 - State shares and the other KPIs tell planned time off from idle time.
 - `compare` lines measured days up with the calendar.
+- A run over several shifts reports its KPIs per shift (owner,
+  2026-12-06), so the state one shift leaves to the next needs no trick: a
+  line left as it is overnight starts the next shift where it stopped. A
+  start from a stated fill is not in v0.2 ("Later tiers").
 
-**Proves:** B7, and B2 for `shifts:`. **Tests:** proptest on generated
-calendars: a resource does no work outside its calendar and loses none
-inside it; a model without `shifts:` keeps its golden trace byte for byte;
-a reference model with two shifts and breaks, with a golden trace;
-hand-computed state shares over a week; every malformed calendar is
-rejected with its path.
+**Proves:** B7, part of B9 (KPIs per shift), and B2 for `shifts:`.
+**Tests:** proptest on generated calendars: a resource does no work
+outside its calendar and loses none inside it; a model without `shifts:`
+keeps its golden trace byte for byte; a reference model with two shifts
+and breaks, with a golden trace; hand-computed state shares over a week,
+and KPIs per shift; every malformed calendar is rejected with its path.
 **Try it:** the Try it line over a week of two shifts.
 **Depends on:** M15a (the start date). **Needs an ADR:** the calendar's
 form; the rules for work under way at a shift's end; local time and
-daylight saving. Time zones by name were to come in v0.2 with OPC UA and
+daylight saving; how a run over several shifts reports its KPIs per
+shift. Time zones by name were to come in v0.2 with OPC UA and
 MQTT (ADR-0017, answer 3), which moved out: this ADR decides whether a
 calendar or a CSV without offsets needs them now. A time-zone database
 would be a new dependency.
@@ -559,7 +644,10 @@ reference model with scrap and rework, with a golden trace; every
 malformed Inspection is rejected with its path.
 **Try it:** concept page 12's line, with its scrap.
 **Depends on:** ADR-0022, ADR-0023. **Needs an ADR:** the component, its
-trace messages, and what limits a unit's rework passes.
+trace messages, and what limits a unit's rework passes. Among its cases
+(owner, 2026-12-06): a retest that depends on the unit's history, such as
+"a repaired part always passes". Edge conditions read only `variant` and
+`priority` (ADR-0023 §2).
 
 ### M18 — OEE and setup share
 
@@ -610,7 +698,7 @@ flag it needs is missing from `describe`.
   (spec §9), met, or revised in an ADR, with measurements from the CI
   proxy runner. The physical reference machine comes with the viewer
   (ADR-0010, amendment of 2026-12-05).
-- Acceptance checklist: each of B1 to B11 linked to its test or report.
+- Acceptance checklist: each of B1 to B13 linked to its test or report.
 - Publishing, as for v0.1, is the owner's call.
 
 **Proves:** B10; tier acceptance.
@@ -630,8 +718,9 @@ the spec's table says when for each.
 
 - **Line vocabulary.** Assembly, Split, BatchProcess, Conveyor and Store;
   materials, BOMs and lineage, and with them scrap and rework rates per
-  material; order lists and on-time delivery; release control (push,
-  Kanban, CONWIP). The parts can come one at a time. With them: material
+  material; order lists (order id, quantity, release and due dates) and
+  on-time delivery, which a Source's repeating order of variants (M15c)
+  does not replace; release control (push, Kanban, CONWIP). The parts can come one at a time. With them: material
   units (`kg`, `l`, `m`) and speeds (ADR-0012).
 - **Data sources beyond CSV.** Parquet, OPC UA and MQTT adapters. Need the
   async boundary ADR (spec §15) for the two network adapters, and the
@@ -649,6 +738,12 @@ the spec's table says when for each.
 
 Where a v0.1 section above, an ADR or a comment in the code says "v0.2"
 for one of these four, read "when it is placed".
+
+### Not placed in a tier (owner, 2026-12-06)
+
+- **A start from a stated fill.** A model starts empty (ADR-0027). A run
+  over several shifts carries its state from one shift to the next (M16);
+  starting a run from a stated fill, a snapshot of the line, comes later.
 
 ### The tiers after v0.2
 
