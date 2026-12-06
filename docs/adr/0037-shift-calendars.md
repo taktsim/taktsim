@@ -9,7 +9,7 @@
   state shares KPI); ADR-0017 answer 3 (zone names); ADR-0020 §8 (`SYSTEM_SECTIONS`), §10
   (optional keys); ADR-0022 §5, §6, §8, §9, §10; ADR-0023 §5 (`room`); ADR-0024 §3 (the
   result's `shifts`); ADR-0025 §1, §2; ADR-0026 §2 (MSER-5 with a calendar); ADR-0033 §1,
-  §2, §5; ADR-0036 §3, §5, §7, §9
+  §2, §5; ADR-0036 §3, §5, §7, §9, §13
 - Spec: §2 principles 1 to 4 and 7, §4 (`shifts:`, ShiftCalendar, KPIs), §6 (output
   analysis), §11 (v0.2: B2, B7, B9); roadmap M16; ADR-0001, ADR-0013, ADR-0017, ADR-0018,
   ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0027, ADR-0033,
@@ -59,8 +59,9 @@ What exists and is built on:
 states, trace tags, result fields, errors and the rules of local time. The feature is in
 v0.2's scope by the owner's placement; it adds no dependency (§3 decides against a
 time-zone database, which would have been the owner's call), needs no exception to a design
-principle and changes no gate. So it is accepted by review, and it has no questions for the
-owner. The review is thorough: several one-way doors (a model section, a state name, trace
+principle and changes no gate. So it is accepted by review. One point reverses an earlier
+answer of the owner's (zone names, ADR-0017 answer 3), which the owner handed to this ADR;
+"A note for the owner" at the end says so plainly, for the owner to overrule. The review is thorough: several one-way doors (a model section, a state name, trace
 tags, a result block, rules of local time).
 
 ## The vocabulary
@@ -186,14 +187,16 @@ refused when it registers (`CatalogError`), so §4's rows cannot go wrong.
 
 Rules, each checked at load with its path:
 
-- **Times of day** are quoted `"HH:MM"`, 00:00 to 23:59, and a shift's `to` may also be
-  `"24:00"`, the end of the day. Unquoted, YAML 1.1 reads `06:00` as a number, and ADR-0020 §3
+- **Times of day** are quoted `"HH:MM"`, 00:00 to 23:59. Midnight at a shift's end is
+  `to: "00:00"`, which the next rule reads as the next day; `"24:00"` is refused with that
+  fix, so a calendar has one text and one hash. Unquoted, YAML 1.1 reads `06:00` as a number, and ADR-0020 §3
   already refuses such a plain scalar with the fix to quote it. Seconds are not taken:
   "when in doubt, reject"; allowing `"HH:MM:SS"` later breaks no model.
 - **A shift belongs to the local date it starts on.** `days` lists those days (`mon` to
   `sun`, each once); a `to` at or before `from` ends on the next day, so `{from: "22:00",
-  to: "06:00"}` is a night shift. `from` equal to `to` is refused: zero or 24 hours would be
-  a guess, and a day-long shift is written as two.
+  to: "06:00"}` is a night shift. `from` equal to `to` is refused, `{from: "00:00", to:
+  "00:00"}` included: zero or 24 hours would be a guess, and a day-long shift is written as
+  two (`00:00` to `12:00`, `12:00` to `00:00`).
 - **Breaks** lie inside their shift. A break's `from` is the first time of day it names at
   or after the shift's start, its `to` the first after its `from`, so a night shift's break
   at `"02:00"` is the next morning's. A break starts after the shift starts and ends before
@@ -256,7 +259,20 @@ written with. `"2026-03-29T03:00:00+02:00"` is 01:00 UTC, and from then on local
 UTC+02:00. Rules: each instant after `start`, in strictly increasing order, each with an
 offset other than the one before it, `-00:00` refused as for `start`; at most 1,000
 entries. An entry after the run's end is allowed and has no effect, so `run --horizon`
-never makes a model invalid through it. Canonical text as `start`'s; in the model hash,
+never makes a model invalid through it.
+
+**Local time never runs backwards across two changes.** Each change skips or repeats a
+stretch of local time: from the local time just before it (the old offset) to the one just
+after (the new offset), in either order. Each change's stretch must begin at or after the
+end of the previous change's stretch; with `start` there is no stretch before the first. So
+local time read across the whole run is in the order of the instants, as G1 needs (below).
+Every real schedule passes: changes are months apart and of an hour, and even Samoa's
+skipped day at the end of 2011 is one change of 24 hours. Refused: `start` at `+01:00`, then
+`"2026-03-29T03:00:00+02:00"` (skips 02:00 to 03:00) and `"2026-03-29T01:30:00+00:00"`
+(repeats 01:30 to 03:30, which begins before 03:00), where local 03:15 would come at 01:15
+UTC and local 02:30 again at 02:30 UTC. A rule of "24 hours apart" was considered: simpler to
+say, but it is not enough for changes of more than 24 hours and refuses nothing real that
+this rule admits. Canonical text as `start`'s; in the model hash,
 not the system hash (it sits in `experiment`, ADR-0020 §8), so the same calendar placed in
 another year or country is the same system. Without `start` it is
 `model.missing_field` at `experiment.start`. Absent, it is left out, and local time is the
@@ -287,8 +303,10 @@ it names; data are readings and are treated apart (§10).
 change: a break from 02:15 to 02:45 vanishes that night, and a boundary at 02:30 falls at
 01:00 UTC. In autumn (03:00 back to 02:00), a time between 02:00 and 03:00 happens the first
 time the clock shows it. Real durations follow: on 2026-03-28/29 a night shift from 22:00 to
-06:00 lasts 7 hours; on 2026-10-24/25, 9 hours. A shift whose whole span the change removes
-does not occur. With the vocabulary's model, Tuesday 31 March's early shift starts at
+06:00 lasts 7 hours; on 2026-10-24/25, 9 hours. **A span the change shrinks to nothing is
+dropped:** a shift whose whole span falls in the skipped hour does not occur, gets no number
+(§8) and writes no note; a break in it writes none. A break that G1 moves onto its shift's
+start or end stays a break up to there, so the shift starts in its break or ends in it. With the vocabulary's model, Tuesday 31 March's early shift starts at
 04:00 UTC, simulation time 7d 23h, where a fixed offset would put it at 8d.
 
 **Where the code lives.** `taktsim_units::instant` gains `Date`, `Weekday`, `TimeOfDay`
@@ -357,9 +375,11 @@ and the calendar's own, `state == 'break'` the calendar's breaks.
 
 ### 5. What a resource does while off, and what happens to work under way
 
-**Moving parts.** While off a resource starts nothing, accepts no new part and offers
-none: it withdraws a standing offer (`Withdraw`), and an `Accept` that crosses it is
-answered with `Decline`, as when it has nothing to give. Promises already made are kept: a
+**Moving parts.** Outside working time, whether `off` or in overtime under `work: finish`,
+a resource accepts no new part, offers none and states no room. At `OffBegins` it withdraws
+a standing offer (`Withdraw`), and an `Accept` that crosses it is answered with `Decline`,
+as when it has nothing to give. It starts nothing new; in overtime it only runs the work
+already under way. Promises already made are kept: a
 part it has accepted lands and waits, and a part returning on a loop lands in its return
 lane, which never waits (ADR-0023 §8). A routing rule sees an off target as having no room,
 as a down one (ADR-0023 §5). When working time begins it settles again, as after a repair.
@@ -380,8 +400,15 @@ instant): the roadmap asks that the model declare it.
 `work` covers cycles and changeovers together: an operator who stops in the middle of a
 changeover also stops in the middle of a cycle. With `finish`, every cycle and changeover
 under way runs on (each of several units at capacity above one); none starts; the resource
-goes `off` when the last ends, unless working time has begun again. A finished part that
-cannot leave then stays, and the resource is `off`.
+goes `off` when the last ends, unless working time has begun again, in which case it simply
+goes on. **A part finished in overtime stays in the resource until working time begins**,
+with the parts that were finished before the end: the resource is `busy` while other work
+runs, `off` once the last ends, and offers them all when working time begins. Why this and
+not "offered until it leaves": one rule moves parts outside working time for both values of
+`work` (none moves, beyond promises already made), so `work` only decides what the clock of
+the work does; a furnace batch finished at 22:20 is unloaded by the morning shift; and the
+other rule would keep a resource out of `off` until a neighbour took the part, all night
+when the neighbour is off too, so its `off` share would depend on its neighbour.
 
 **A repair under way, and the up-time clock** (ADR-0022 §6: up time counts all time the
 machine is up, whatever it does):
@@ -431,7 +458,19 @@ without a calendar changes.
 **At time zero** a resource learns from its calendar at build whether it starts `off`, so
 its first note is right; a Source that starts off draws its first interval at once and
 holds it paused. **At the end**, a calendar always has a next boundary, so a run with one
-always ends at its horizon (`stop_reason: horizon`), never `drained`.
+always ends at its horizon (`stop_reason: horizon`), never `drained`. For the same reason
+core never reports `Idle` for such a run, so **`run.stalled` (ADR-0024 §3) cannot fire with
+a calendar**: a lost wake-up that leaves parts sitting would run on to the horizon and read
+as complete. That is accepted, with no second stall rule, because the stall rule is a detector
+of broken components, not a finding about a model (ADR-0024 §3: "a stall is a failure in M7,
+not a finding"), and that detection stays: the invariants checked after every event catch a
+lost wake-up where it happens (a free place beside a waiting offer, a finished part with no
+offer, both outside time off; §7), and a property test, `no_follower_sleeps_through_working_time`,
+requires on generated models with calendars that no follower holds a part that could move at
+the end of an instant in working time. A stall rule of its own (say, no event but the
+calendar's for a whole week with parts inside) is not taken: it would need a length, and the
+invariants already cover what it would find. v0.2's stalls that belong to the model (an
+Assembly waiting on an empty Store, ADR-0024 §3) are not in this ADR.
 
 ### 6. Trace
 
@@ -457,7 +496,8 @@ when this lands (23 if no other track took it) and fixed when v0.2 ships:
 variant; `SourceState` (tag 10) gains code 2, `off`, with its held count. The decoder
 refuses what disagrees: a calendar state outside 0 to 2; a flag other than 0 or 1;
 `working` or `break` without a shift, `off` with one (time off between shifts belongs to no
-shift; a break belongs to its shift); shift or period other than 0 without a shift. A
+shift; a break belongs to its shift); shift or period other than 0 without a shift; a
+`MachineState` of `off` with units in cycle other than 0 or with a setup variant. A
 calendar writes a note at start and at every boundary, also when two shifts touch and only
 the period changes. `OffBegins` and `OffEnds` alternate for each resource, and a resource
 never receives them from a calendar it does not follow; property tests read both from the
@@ -482,7 +522,7 @@ Added to ADR-0022 §10 (on own state, first violation returned):
 
 | Component | Invariants |
 | --- | --- |
-| Machine, Inspection, on a calendar | while `off`, no cycle or changeover timer runs, no unit has started since working time ended, and it has no standing offer of its own; a free place and a waiting offer may coexist only while down or off (ADR-0022's rule, widened) |
+| Machine, Inspection, on a calendar | outside working time (`off` or in overtime), no unit has started since working time ended, it has no standing offer of its own and has sent no `Accept` since; while `off`, no cycle or changeover timer runs; a free place and a waiting offer, or a finished part and no offer, may coexist only while down or outside working time (ADR-0022's rules, widened) |
 | Source, on a calendar | while `off`, its interval does not run and `created` has not moved since working time ended |
 | ShiftCalendar | its state is the one its expansion gives at the current time; its next boundary is after now; it has told each follower the state it is in |
 
@@ -494,7 +534,9 @@ intervals and its calendar's.
 **A shift in a run** is one occurrence of one `pattern` entry: `early` on Monday 23 March.
 Its window is from its start to its end, breaks inside included, as instants turned into
 simulation time by §3. Shifts are numbered in the run, per calendar, from 0 in time order,
-counting every shift whose window meets the run's.
+counting every shift whose window meets the run's, from time zero to the horizon, so a
+shift's number does not depend on the warm-up. A shift that the clock change drops (§3) has
+no number.
 
 | | P1. Rows labelled by shift inside each metric | P2. The same metric repeated with other `over` windows | P3. A `shifts` block beside `metrics`, each shift with its own metrics |
 | --- | --- | --- | --- |
@@ -529,7 +571,7 @@ exactly when the model has a calendar, empty if no shift meets the run:
 | `date` | the local date the shift starts on (§2, §3) |
 | `from`, `to` | the shift's start and end as RFC 3339, with the local offset in force at each, in ADR-0036 §1's canonical text |
 | `over` | the window in simulation time, clipped to the run's metric window |
-| `whole` | `false` when the run's window cut the shift: a run that starts or ends inside it, or a warm-up that ends inside it. `over` then says which part was folded |
+| `whole` | `false` when the run's window cut the shift: a run that starts or ends inside it, or a warm-up that ends inside it. `over` then says which part was folded. A shift wholly inside the warm-up is not listed (its window meets no metric window), so the first listed number may be above 0 |
 | `metrics` | every metric of the run's `metrics`, with the same names, units, labels and accuracy rules, folded over this window; a reading `{at}` is at the window's end. `observables` is left out (it belongs to the declaration, at the top) |
 | `unreported` | each declared observable undefined in this window (a lead time in a shift that delivered nothing), with `reason: undefined`, as ADR-0025 §2 does for the run |
 
@@ -679,7 +721,7 @@ fit; five model types are new, and `compare` adds `checks.unknown_calendar` and
 | `…pattern[j].shift` | not of the component-id form; longer than 255 bytes | `model.invalid_id` | `early` |
 | `…pattern[j].days` | empty; an unknown day; a day twice | `model.too_few`, `model.unknown_value`, `model.repeated` | `[mon, tue, wed, thu, fri]`, with "did you mean" |
 | `…pattern[j].from`, `.to`, `…breaks[k].from`, `.to` | unquoted | as ADR-0020 §3 | `"06:00"` |
-| the same | not `HH:MM` within 00:00 to 23:59 (a shift's `to` also `24:00`) | `model.invalid_time` (new) | `"06:00"` |
+| the same | not `HH:MM` within 00:00 to 23:59, `"24:00"` included | `model.invalid_time` (new) | `"06:00"`; for `24:00`, `"00:00"` |
 | `…pattern[j]` | `from` equal to `to` | `model.not_allowed` | two shifts, or another `to` |
 | `…pattern[j].breaks[k]` | not inside its shift, or at its start or end | `model.not_allowed` | a break inside, built from the shift's times |
 | `…pattern[j].breaks[k]` | overlapping an earlier break of the shift | `model.overlap` (new) | a break after the earlier one ends |
@@ -688,6 +730,7 @@ fit; five model types are new, and `compare` adds `checks.unknown_calendar` and
 | `experiment.start` | missing in a model with a calendar | `model.missing_field` | `start: "2026-03-02T06:00:00+01:00"` |
 | `experiment.offset_changes[k]` | malformed, by ADR-0017's reasons; `-00:00` | `model.invalid_offset_change` (new) | `"2026-03-29T03:00:00+02:00"` |
 | `experiment.offset_changes[k]` | at or before `start`, or before the entry before it; the same offset as the one in force | `model.not_allowed` | an instant after the one before, with another offset |
+| `experiment.offset_changes[k]` | a change whose skipped or repeated stretch of local time begins before the previous change's ends (§3) | `model.not_allowed` | a later instant, from the stretch's end; the message names both changes and their stretches |
 | `experiment.offset_changes` | more than 1,000 entries; present without `start` | `model.not_allowed`, `model.missing_field` | at most 1,000; `start` beside it |
 | `experiment.horizon` (or `--horizon`) | more than 10,000 shifts of one calendar meet the run | `model.too_many_shifts` (new) | the longest horizon that fits |
 | `experiment.warm_up` | `{detect: mser5}` with a calendar | `model.not_allowed` | a fixed warm-up of whole weeks, `14d` |
@@ -746,7 +789,7 @@ Written where they belong, each marked "Amended by ADR-0037", in this pull reque
 
 | Test | Kind | What it proves |
 | --- | --- | --- |
-| `a_resource_is_off_exactly_when_its_calendar_says` | proptest over generated calendars (1 to 4 entries, random days, times on a 5-minute grid, 0 to 2 breaks, holidays), starts on any weekday and offset, 0 to 2 offset changes, horizons of 1 to 21 days, Machines, Inspections and Sources, all three keys in every combination | **B7**, from the trace alone: under `work: pause` a follower's `off` intervals equal its calendar's `break` and `off` intervals, instant for instant; under `finish` they lie inside them, begin at the calendar's time off or when the last work under way ends, and end when working time begins; no cycle, changeover or interval starts while the follower is `off`; `OffBegins` and `OffEnds` alternate |
+| `a_resource_is_off_exactly_when_its_calendar_says` | proptest over generated calendars (1 to 4 entries, random days, times on a 5-minute grid, 0 to 2 breaks, holidays), starts on any weekday and offset, 0 to 2 offset changes drawn only as §3's order rule admits, horizons of 1 to 21 days, Machines, Inspections and Sources, all three keys in every combination | **B7**, from the trace alone: under `work: pause` a follower's `off` intervals equal its calendar's `break` and `off` intervals, instant for instant; under `finish` they lie inside them, begin at the calendar's time off or when the last work under way ends, and end when working time begins; no cycle, changeover or interval starts outside working time; no part enters or leaves a follower outside working time except one whose `Accept` it sent before; `OffBegins` and `OffEnds` alternate |
 | `no_work_is_lost_inside_working_time` | the same generator | for each finished cycle, the time it ran, summed over its pieces between pauses, equals the time drawn for it from its stream; no cycle is shortened, repeated or lost |
 | `the_calendar_follows_its_pattern` | proptest, against an expansion written in the test with no shared code | the calendar's notes give the pattern's shifts, breaks and holidays, local dates and weekdays, and the G1 rule on change days |
 | `models_without_shifts_keep_their_bytes` | every golden case and reference model | canonical text, both hashes, run ids, record lines, stream hashes and result documents unchanged (§6) |
@@ -755,7 +798,11 @@ Written where they belong, each marked "Amended by ADR-0037", in this pull reque
 | `a_week_of_state_shares_by_hand` | unit, constant times | over Monday 00:00 to Monday 00:00 with the vocabulary's calendar and no holiday, the calendar's shares are 73.75 h working, 6.25 h break and 88 h off of 168 h (0.438988…, 0.037202…, 0.523810…); a saturated machine on it under `pause` is `busy` 73.75/168 and `off` 94.25/168 |
 | `kpis_per_shift_by_hand` | unit, constant times | throughput, state shares and WIP of each shift of a two-day run, worked by hand in the test's doc comment; deliveries in shift windows equal the shifts' `delivered` |
 | `a_line_left_overnight_starts_where_it_stopped` | unit | the WIP, the blocked part and the paused cycle at 22:00 are the same at 06:00, and the first part of the morning finishes after its remaining time |
-| `finish_runs_into_the_night`, `repairs_continue_at_night`, `failures_continue_at_night`, `a_source_on_a_calendar_holds_its_interval` | unit, constant times | each key's meaning, against hand-worked times |
+| `finish_runs_into_the_night` | unit, constant times, capacity 1 and 2 | the cycles under way at 22:00 end in overtime at their hand-worked times; nothing starts; the parts finished then, and the last above all, stay in the machine, which declines an `Accept`, and leave after 06:00; the machine is `busy` until the last ends, then `off` |
+| `repairs_continue_at_night`, `failures_continue_at_night`, `a_source_on_a_calendar_holds_its_interval` | unit, constant times | each key's meaning, against hand-worked times |
+| `close_offset_changes_are_refused`, `every_real_schedule_loads` | unit | §3's order rule: the review's example is refused; the EU rule (1996 on) and the US rule (2007 on), each to 2040, and Samoa's 2011 change load |
+| `a_span_the_change_removes_is_dropped` | unit | §3, §8: no number, no note |
+| `no_follower_sleeps_through_working_time` | proptest, the B7 generator | §5's stall argument |
 | `routing_skips_an_off_target` | unit | `first_free`, `shortest_queue`, `preferred` send parts to the target that is on |
 | `the_spring_night_shift_lasts_seven_hours`, `the_autumn_one_nine`, `a_break_in_the_missing_hour_vanishes`, `the_repeated_hour_takes_the_first` | unit | §3's G1 |
 | `the_weekday_is_local` | unit | ADR-0036 §13's three starts |
@@ -788,6 +835,10 @@ change to make the test pass (CLAUDE.md, "Tests").
 - `taktsim-run`: the `shifts` block; `compare`'s additions (§10) after M15a's code.
 - `taktsim-cli`: the text view's shift tables; `describe.json` regenerates.
 - `taktsim-core` and the trace format do not change. No new dependency, no gate change.
+- `taktsim-components` breaks its published 0.1.0 API (the `Off` variants, the new
+  messages), and `taktsim-stats` changes what `PlaceSpec::states` means; both are released
+  as 0.2.0 at v0.2, which ADR-0033 already makes a breaking release of
+  `taktsim-components` (ADR-0031 §7). `taktsim-units` only gains items.
 - The Try it page gains M16's step: the Try it line over a week of two shifts, its shift
   table, and its state shares with `off` beside `idle`.
 - **Order of work.** The calendar, the state and the result need only `experiment.start`
@@ -804,11 +855,11 @@ None ships before the v0.2 release; the cost below is after it.
 | `shifts:` and its entries (`calendar`, `applies_to`, `work`, `repairs`, `failures`, their words), in the system hash; one calendar per component | every model with shifts | a format change; a new word or key is free | malformed corpus, `schema_contract`, schema freshness |
 | `ShiftCalendar` and its keys (`pattern` with `shift`, `days`, `from`, `to`, `breaks`; `holidays`); a shift belongs to the date it starts on; `to` at or before `from` is the next day; a holiday cancels the shifts that start on it | every calendar | a format change | `the_calendar_follows_its_pattern` |
 | `start` required with a calendar | every model with one | none: making it optional breaks nothing | malformed corpus |
-| `experiment.offset_changes`; local time is the start's offset and these changes; G1 for missing and repeated hours; local dates and weekdays | every calendar's instants, so every result of a model with shifts | every such result | §3's tests, `the_weekday_is_local` |
+| `experiment.offset_changes`; local time is the start's offset and these changes; each change's stretch of local time after the previous one's; G1 for missing and repeated hours, spans it shrinks to nothing dropped; local dates and weekdays | every calendar's instants, so every result of a model with shifts | every such result | §3's tests, `the_weekday_is_local` |
 | No zone database | | none: zone names can come as an expansion into `offset_changes` | |
 | The state `off`, its place first in the rule, its codes (6 for a machine, 2 for a Source), its transitions; the calendar's states `working`, `break`, `off` | every trace and result of a model with shifts; every saved `state == 'off'` filter | a new message format; every such result | B7 proptest, golden trace |
 | `off` rows only for a component on a calendar | every reader of `state_shares` | every result | `models_without_shifts_keep_their_bytes` |
-| While off: nothing starts, nothing new moves, promises kept; `room` false | every result of a model with shifts | every such result | B7 proptest, `routing_skips_an_off_target` |
+| Outside working time (`off`, and overtime under `finish`): nothing new starts, no part moves but a promised one, `room` false; a part finished in overtime waits for working time | every result of a model with shifts | every such result | B7 proptest, `finish_runs_into_the_night`, `routing_skips_an_off_target` |
 | `pause` and `finish`, `pause` and `continue`; clocks stand still exactly while `off`; no draw moves | every result of a model with shifts | every such result | the key tests, `no_work_is_lost_inside_working_time` |
 | The calendar's priority between repairs and completions | every same-instant order with shifts | every such trace | golden trace, `priorities_keep_their_order` |
 | Tags 23 to 27, their fields and names | every trace and query with shifts | a new message format | golden trace, decoder tests, `every_message_name_is_listed` |
@@ -816,6 +867,9 @@ None ships before the v0.2 release; the cost below is after it.
 | The 10,000-shift limit | which runs load | none to raise it | malformed corpus |
 | `compare`: `periods: {calendar, shifts, except}`, the mean over shifts per replication against one measured mean, `per_shift` shown not judged, `naive_offset: run`, the reasons `outside_shifts` and `ambiguous_local_time` | every checks file with a calendar, every comparison of one | a checks or comparison format change | `calendar_periods_keep_the_error_rate`, §10's tests |
 | MSER-5 refused with a calendar | which models load | none to relax it | malformed corpus |
+| No stall rule with a calendar (`run.stalled` cannot fire; invariants and a property test stand in) | which broken components are caught | none: a rule can be added | `no_follower_sleeps_through_working_time` |
+| The error names `model.invalid_time`, `model.overlap`, `model.invalid_date`, `model.invalid_offset_change`, `model.too_many_shifts`, `checks.unknown_calendar`, `observations.missing_local_time` | every script and agent that reads errors | semver major (ADR-0019) | malformed corpus, `describe_is_fresh` |
+| Public Rust items: `ComponentType::CALENDAR` and `FOLLOWS_CALENDAR` (defaulted, additive); `taktsim_units::instant::{Date, Weekday, TimeOfDay, LocalTime}` (additive to the published `taktsim-units`); `KpiFold::with_windows` (additive); the `Off` variants of `MachineState` and `SourceState`, `FlowMessage`'s five new variants and `ShiftCalendar`, which **break the published `taktsim-components` 0.1.0** (neither enum is `#[non_exhaustive]`, by the no-wildcard rule), and the changed meaning of `PlaceSpec::states` in `taktsim-stats` | every client of these crates | every client | doc tests, `cargo semver` at the release |
 
 ## Readings and disagreements
 
@@ -848,10 +902,43 @@ None ships before the v0.2 release; the cost below is after it.
 - **`work` values W3 (restart) and W4 (start nothing that cannot finish)**, extra working
   days, yearly holidays, zone names: each additive.
 
-## Questions for the owner
+## A note for the owner: zone names
 
-None. The section, the calendar, the state, the trace, the result, the rules of local time
-and `compare`'s additions are engineering decisions (CLAUDE.md, "Roles"); the feature is in
-scope by the owner's placement of M16 and the additions of 2026-12-06; no principle needs an
-exception; and no dependency is added: a time-zone database, the owner's call, is not
-proposed (§3).
+No question blocks this ADR: the section, the calendar, the state, the trace, the result,
+the rules of local time and `compare`'s additions are engineering decisions (CLAUDE.md,
+"Roles"), and the roadmap's M16 text, approved in PR #86, gave this ADR the choice "whether a
+calendar or a CSV without offsets needs them now". But it does reverse an answer of yours,
+so here it is plainly, for you to overrule:
+
+In October you answered that time zones by name (`Europe/Berlin`) come in v0.2, together
+with OPC UA and MQTT (ADR-0017, answer 3). Those adapters have since moved out of v0.2.
+ADR-0037 leaves zone names out too: a model lists its own daylight-saving changes
+(`offset_changes`, one line each), which is exact, needs no new dependency, and never
+changes a model's meaning when the zone data are updated. Zone names can be added later
+without changing any model. Tell us if you want them in v0.2 anyway; a zone database is a
+large dependency, so that is your call.
+
+## Review of PR #113, and what changed
+
+The thorough review (CHANGES NEEDED) found, and this revision answers:
+
+1. Two offset changes close together could make local time run backwards, so G1 lost the
+   order of times. Now each change's skipped or repeated stretch of local time must begin
+   after the previous one's ends (§3), with its error row (§11); the B7 generator draws only
+   such changes; `close_offset_changes_are_refused` and `every_real_schedule_loads`.
+2. Overtime under `finish` had no rule for moving parts, and the last part could never
+   leave. Now nothing moves outside working time, in overtime as while `off`, beyond
+   promises already made; a part finished in overtime waits for working time, with the
+   reasons (§5); pinned in `finish_runs_into_the_night`, the B7 test and §7.
+3. Zone names: the reversal of ADR-0017's answer 3 is now a plain note for the owner.
+4. A span the clock change shrinks to nothing is dropped, with no number and no note (§3,
+   §8).
+5. `"24:00"` is refused for `"00:00"`, so a calendar has one text; `{from: "00:00", to:
+   "00:00"}` is refused as any equal pair (§2).
+6. The doors table names the seven new error names and the new public Rust items, and says
+   which break the published 0.1.0 crates; Consequences too.
+7. The header's "Amends" line names ADR-0036 §13.
+8. `run.stalled` cannot fire with a calendar; accepted, with the invariants and
+   `no_follower_sleeps_through_working_time` standing in (§5).
+9. A shift wholly inside the warm-up is not listed, and numbers count from time zero (§8);
+   the decoder refuses an `off` machine note with units in cycle or a setup variant (§6).

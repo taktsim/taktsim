@@ -246,8 +246,8 @@ target to each upstream that uses a rule on it, or to each upstream if the targe
 rule is `minimum_setup` (§6), at the end of any event that changed it:
 
 - **`room`:** a place is free, the target is not down and its return lane is empty.
-  (*Amended by ADR-0037 §5:* and the target is not `off`, outside its shift calendar's
-  working time.)
+  (*Amended by ADR-0037 §5:* and the target is within its shift calendar's working time:
+  neither `off` nor in overtime.)
 - **`queue`:** units at the target (waiting to start, in cycle, finished, returning,
   or in a Buffer's places), reserved places, and waiting offers, **other than an offer
   from the upstream receiving this `Status`.** So each receiver gets its own value, and
