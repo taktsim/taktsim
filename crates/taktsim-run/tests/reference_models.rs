@@ -11,13 +11,14 @@ mod support;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::BufReader;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use support::TempDir;
 use taktsim_components::{Flow, FlowMessage, MachineState, Registry, standard};
 use taktsim_core::{ComponentId, EngineConfig};
 use taktsim_model::{Format, Loader, Model};
-use taktsim_run::{ModelSource, RunRequest, Store, replay_stored, run};
+use taktsim_run::{ModelSource, RunRequest, Store, TraceQuery, query_trace, replay_stored, run};
 use taktsim_trace::golden::{self, Case, Golden};
 use taktsim_trace::{ModelHash, Record, SystemHash, TraceReader};
 use taktsim_units::SimTime;
@@ -120,6 +121,15 @@ fn every_reference_model_reproduces_its_golden_trace() {
 
         let replayed = replay_stored(&registry, &store, id).unwrap();
         assert_eq!(replayed.stream_hash, trace.stream_hash, "{stem}");
+
+        // A page of its trace (ADR-0033 §9): its first deliveries, with their ages.
+        let query = TraceQuery {
+            filter: Some("kind == 'item_disposed' and age >= 0s"),
+            limit: NonZeroU32::new(5).unwrap(),
+            cursor: None,
+        };
+        let page = query_trace(&registry, &store, id, &query).unwrap();
+        insta::assert_snapshot!(format!("page_{stem}"), page.to_text());
     }
 }
 

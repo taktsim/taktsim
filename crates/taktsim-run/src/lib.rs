@@ -36,12 +36,14 @@
 #![deny(missing_docs)]
 
 mod diagnostic;
+mod diagram;
 mod ending;
 mod experiment;
 mod facts;
 mod id;
 mod memory;
 mod metrics;
+mod query;
 mod result;
 mod schemas;
 mod seeds;
@@ -64,13 +66,18 @@ use taktsim_trace::{
 use taktsim_units::{SimDuration, SimTime};
 
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
+pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs};
+pub use query::{
+    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, PageRecord, Scanned, TRACE_FIELDS, TRACE_PAGE_FORMAT,
+    TracePage, TraceQuery, query_trace, trace_page_schema,
+};
 pub use result::{
     Accuracy, AccuracyKind, AccuracyPlan, AccuracyTarget, Metric, MetricValue, Mser5Report, Over,
-    Provenance, RESULT_FORMAT, Replicated, ResultDocument, RunEntry, SamplingInterval, Scalar,
-    TraceRef, Unreported, VALIDATION_FORMAT, ValidationReport, WarmUpReport, diagnostic_schema,
-    result_schema, validation_schema,
+    PerReplication, Provenance, RESULT_FORMAT, Replicated, ResultDocument, RunEntry,
+    SamplingInterval, Scalar, TraceRef, Unreported, VALIDATION_FORMAT, ValidationReport,
+    WarmUpReport, diagnostic_schema, result_schema, validation_schema,
 };
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
@@ -1308,6 +1315,31 @@ fn check_trace_header<D: Domain>(
     ))
 }
 
+/// The stored model of the run `id`.
+fn stored_model<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    id: &RunId,
+) -> Result<Model, Failure> {
+    let model_path = store.run_file(id, MODEL_FILE);
+    let text = std::fs::read_to_string(&model_path)
+        .map_err(|e| io_failure("store.read", &model_path, &e))?;
+    Loader::new(registry.catalog())
+        .load_str(&text, Format::Json)
+        .map_err(|errors| {
+            // The caller gave an id, not this file: the fault is in the store.
+            let mut line = Diagnostic::error(
+                "store.read",
+                format!("{} is not a model this build loads", model_path.display()),
+            )
+            .at("--store")
+            .found(errors.first().to_string())
+            .allowed("the canonical model this build stored with the run");
+            line.file = Some(model_path.display().to_string());
+            Failure::one(FailureClass::Io, line)
+        })
+}
+
 /// Replays the stored run `id` against this registry, after checking the stored
 /// model against the trace header's hashes and the result's seed, the stored model
 /// against the result's hashes, the running package against the result's
@@ -1368,23 +1400,7 @@ pub fn replay_stored<D: Domain>(
             D::PACKAGE_VERSION
         )));
     }
-    let model_path = store.run_file(id, MODEL_FILE);
-    let text = std::fs::read_to_string(&model_path)
-        .map_err(|e| io_failure("store.read", &model_path, &e))?;
-    let model = Loader::new(registry.catalog())
-        .load_str(&text, Format::Json)
-        .map_err(|errors| {
-            // The caller gave an id, not this file: the fault is in the store.
-            let mut line = Diagnostic::error(
-                "store.read",
-                format!("{} is not a model this build loads", model_path.display()),
-            )
-            .at("--store")
-            .found(errors.first().to_string())
-            .allowed("the canonical model this build stored with the run");
-            line.file = Some(model_path.display().to_string());
-            Failure::one(FailureClass::Io, line)
-        })?;
+    let model = stored_model(registry, store, id)?;
     check_filed_under(&result, id, &model)?;
     let trace_path = store.run_file(id, TRACE_FILE);
     let seed = result.runs.first().and_then(|run| run.seed);

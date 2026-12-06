@@ -1,0 +1,14 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source"])
+    c1["cut<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 30s, sigma: 0.2}<br/>mtbf: {dist: exponential, mean: 3h}<br/>mttr: {dist: exponential, mean: 6min}"]
+    c2["buf1<br/>Buffer<br/>capacity: 3 parts"]
+    c3["weld<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 45s, sigma: 0.2}<br/>mtbf: {dist: exponential, mean: 1h}<br/>mttr: {dist: exponential, mean: 8min}"]
+    c4(["sink<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c2 --> c3
+    c3 --> c4

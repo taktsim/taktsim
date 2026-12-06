@@ -3,6 +3,8 @@
 
 use taktsim_model::Json;
 
+use crate::diagram::diagram_schema;
+use crate::query::trace_page_schema;
 use crate::result::{diagnostic_schema, result_schema, validation_schema};
 
 /// The names [`schema_named`] answers besides the component types, in the order
@@ -11,7 +13,15 @@ use crate::result::{diagnostic_schema, result_schema, validation_schema};
 /// ```
 /// assert_eq!(taktsim_run::SCHEMA_NAMES[0], "all");
 /// ```
-pub const SCHEMA_NAMES: [&str; 5] = ["all", "model", "result", "validation", "error"];
+pub const SCHEMA_NAMES: [&str; 7] = [
+    "all",
+    "model",
+    "result",
+    "validation",
+    "error",
+    "trace-page",
+    "diagram",
+];
 
 /// The component types of the model schema `model`, in its order.
 fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
@@ -24,7 +34,8 @@ fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
 
 /// The schema called `name`, given the model schema `model` of a package (for the
 /// standard catalog, `taktsim_components::standard_schema`): `all` and `model` give
-/// `model` itself; `result`, `validation` and `error` the documents of this crate;
+/// `model` itself; `result`, `validation`, `error`, `trace-page` and `diagram` the
+/// documents of this crate;
 /// a component type its entry of `$defs.Component`, with the `$defs` its references
 /// need. `None` for any other name; [`schema_names`] lists those there are.
 ///
@@ -46,6 +57,8 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
         "result" => Some(result_schema()),
         "validation" => Some(validation_schema()),
         "error" => Some(diagnostic_schema()),
+        "trace-page" => Some(trace_page_schema()),
+        "diagram" => Some(diagram_schema()),
         type_name => component_entries(model)
             .find(|(found, _)| *found == type_name)
             .map(|(_, entry)| {
@@ -64,8 +77,8 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
 /// ```
 /// let model = taktsim_components::standard_schema()?;
 /// let names = taktsim_run::schema_names(&model);
-/// assert_eq!(names[..5], taktsim_run::SCHEMA_NAMES);
-/// assert_eq!(names[5..], ["Buffer", "Machine", "Sink", "Source"]);
+/// assert_eq!(names[..7], taktsim_run::SCHEMA_NAMES);
+/// assert_eq!(names[7..], ["Buffer", "Machine", "Sink", "Source"]);
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
 #[must_use]

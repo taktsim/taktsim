@@ -22,8 +22,8 @@ use crate::id::ExperimentId;
 use crate::memory;
 use crate::metrics::{self, KpiSpec, Labels, Targets, Window};
 use crate::result::{
-    Accuracy, AccuracyKind, AccuracyPlan, Metric, MetricValue, Over, Provenance, ResultDocument,
-    Scalar, WarmUpReport,
+    Accuracy, AccuracyKind, AccuracyPlan, Metric, MetricValue, Over, PerReplication, Provenance,
+    ResultDocument, Scalar, WarmUpReport,
 };
 use crate::store::{Store, StoredResult, TRACE_FILE};
 use crate::warm_up::{self, PILOT, Rule};
@@ -577,10 +577,19 @@ impl RowPlan {
                 if let Some(inside) = censored_mean(metric, inside) {
                     accuracy.insert(1, Accuracy::censored(inside));
                 }
+                // The column itself, and what each entry is: one run's value, then the
+                // value's own statements after its first (ADR-0033 §4).
+                let per_replication = PerReplication {
+                    values: column.iter().map(|v| v.map(Scalar::measured)).collect(),
+                    accuracy: std::iter::once(PerReplication::single())
+                        .chain(accuracy.iter().skip(1).cloned())
+                        .collect(),
+                };
                 values.push(MetricValue {
                     value: Scalar::measured(row.value),
                     labels: label,
                     accuracy,
+                    per_replication: Some(per_replication),
                 });
             }
             if values.is_empty() {
