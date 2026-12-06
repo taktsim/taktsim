@@ -3,7 +3,7 @@
 - Status: accepted (2026-10-26, by the owner, explicitly, with every
   recommendation; amends ADR-0003, ADR-0004 and ADR-0005); items 1, 3, 5 and 9
   amended by ADR-0024 (accepted 2026-11-30); answer 6 amended 2026-12-05:
-  the nightly run waits for a budget
+  the nightly run waits for a budget; items 5 and 6 amended by ADR-0033
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;
@@ -153,14 +153,18 @@ current directory that has one, like `.git`; if none has, `.taktsim/` in
 the current directory, created on the first write. `--store <dir>`
 overrides it. Traces stream into the store (ADR-0004), never into memory.
 Nothing is evicted automatically; listing and removing runs are commands
-(v0.2), so deleting is always an explicit write.
+(v0.2), so deleting is always an explicit write. (Amended by ADR-0033 §6 and §7: the
+commands are `taktsim store list`, `store show` and `store remove`; a run can be kept
+without its trace with `run --no-traces`, and `run --no-reuse` gives it back.)
 
 ### 6. Paged trace queries
 
 `taktsim trace query <run-id> --filter <expr> --limit <n> --cursor <c>`
 returns at most `n` events and a cursor for the next page, never the
 whole trace. The filter uses the expression language (ADR-0009,
-ADR-0015).
+ADR-0015). (Amended by ADR-0033 §2 and §3: the filter names the fields of a trace
+record, a page holds records of every kind, and the cursor is opaque, bound to the run
+and the filter.)
 
 ### 7. The former MCP tools
 

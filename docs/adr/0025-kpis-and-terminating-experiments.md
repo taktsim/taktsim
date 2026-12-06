@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
-  the M8 pull request (#70); the rest by review when it merged
+  the M8 pull request (#70); the rest by review when it merged; §5 amended by ADR-0033
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -267,7 +267,10 @@ v0.4 to refuse or use. An upper end above 2^53 − 1 is exit 1, as for one seed.
 
 Same format, `taktsim-result/1`. `runs` has one entry per counted replication, in seed
 order. `provenance.seeds` lists exactly those seeds. Each counted run's metrics are read
-back from its stored `runs/<id>/result.json`, fresh or reused, so both follow one path. That
+back from its stored `runs/<id>/result.json`, fresh or reused, so both follow one path.
+*Amended by ADR-0033 §4:* each value of the document also keeps its column, one value per
+counted run in the order of `runs`, as `per_replication`; after a warm-up these are the
+values moved to the experiment's window (ADR-0026 §3), not the runs' own results. That
 document is a cache of the fold over `[0, end]`, and M8 needs no other window. Windows of counted
 runs must be equal, or exit 2.
 
