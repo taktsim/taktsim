@@ -7,5 +7,5 @@ exit: 1
 --- stderr ---
 error[args.missing_command] <command>: a command is missing
   found: nothing
-  allowed: describe, schema, validate, run, render, trace query
+  allowed: describe, schema, validate, run, render, trace query, store list, store show, store remove
   example: taktsim describe

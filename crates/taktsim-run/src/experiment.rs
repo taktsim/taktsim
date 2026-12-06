@@ -496,6 +496,20 @@ impl RowPlan {
     }
 
     /// The targets of the target rows, for the sequencer.
+    /// The names of the lead time KPIs.
+    fn transit(&self) -> Vec<&str> {
+        self.metrics
+            .iter()
+            .filter(|metric| {
+                metric
+                    .spec
+                    .as_ref()
+                    .is_some_and(|spec| spec.kpi == Kpi::Transit)
+            })
+            .map(|metric| metric.name.as_str())
+            .collect()
+    }
+
     pub(crate) fn targets(&self) -> Vec<Ratio> {
         self.target_rows().into_iter().map(|(_, _, t)| t).collect()
     }
@@ -665,17 +679,7 @@ fn units_inside<D: Domain>(
     plan: &RowPlan,
     counted: &[One],
 ) -> Result<Vec<f64>, Failure> {
-    let transit: Vec<&str> = plan
-        .metrics
-        .iter()
-        .filter(|metric| {
-            metric
-                .spec
-                .as_ref()
-                .is_some_and(|spec| spec.kpi == Kpi::Transit)
-        })
-        .map(|metric| metric.name.as_str())
-        .collect();
+    let transit = plan.transit();
     if transit.is_empty() {
         return Ok(vec![0.0; counted.len()]);
     }
@@ -684,22 +688,8 @@ fn units_inside<D: Domain>(
         .iter()
         .map(|one| {
             let result = &one.result;
-            let row = result
-                .metrics
-                .iter()
-                .filter(|metric| transit.contains(&metric.name.as_str()))
-                .find_map(|metric| metric.values.first());
-            if let Some(value) = row {
-                return Ok(censored_entry(value));
-            }
-            let alive = result
-                .metrics
-                .iter()
-                .find(|metric| metric.name == "items_alive")
-                .and_then(|metric| metric.values.first())
-                .and_then(|value| value.value.as_f64());
-            if alive == Some(0.0) {
-                return Ok(0.0);
+            if let Some(inside) = stated_units_inside(&transit, result) {
+                return Ok(inside);
             }
             let Some(id) = result.runs.first().and_then(|run| run.run_id.as_ref()) else {
                 return Err(internal_line("a counted run has no run id"));
@@ -710,6 +700,59 @@ fn units_inside<D: Domain>(
             Ok(fold.wip_end() as f64)
         })
         .collect()
+}
+
+/// With `--no-traces`, how many of the counted runs this call computed kept their
+/// trace anyway, since their result cannot state the units inside (ADR-0033 §7).
+fn traces_kept_anyway<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    request: &RunRequest<'_>,
+    counted: &[One],
+) -> u32 {
+    if !request.no_traces {
+        return 0;
+    }
+    let kept = counted
+        .iter()
+        .filter(|one| !one.reused && units_inside_unstated(registry, document, &one.result))
+        .count();
+    u32::try_from(kept).unwrap_or(u32::MAX)
+}
+
+/// The units inside at the end of the run of `result`, if its result states them:
+/// on a lead time row, or as 0 when nothing was alive (ADR-0025 §3). `None` is the
+/// one case [`units_inside`] reads from the trace.
+fn stated_units_inside(transit: &[&str], result: &ResultDocument) -> Option<f64> {
+    let row = result
+        .metrics
+        .iter()
+        .filter(|metric| transit.contains(&metric.name.as_str()))
+        .find_map(|metric| metric.values.first());
+    if let Some(value) = row {
+        return Some(censored_entry(value));
+    }
+    let alive = result
+        .metrics
+        .iter()
+        .find(|metric| metric.name == "items_alive")
+        .and_then(|metric| metric.values.first())
+        .and_then(|value| value.value.as_f64());
+    (alive == Some(0.0)).then_some(0.0)
+}
+
+/// Whether an experiment over `document` would read the units inside at the end of
+/// the run of `result` from its trace: the model has a lead time KPI, the run
+/// delivered nothing, and items were alive at its end. Such a run keeps its trace
+/// under `--no-traces` (ADR-0033 §7).
+pub(crate) fn units_inside_unstated<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    result: &ResultDocument,
+) -> bool {
+    let plan = RowPlan::of(registry, document);
+    let transit = plan.transit();
+    !transit.is_empty() && stated_units_inside(&transit, result).is_none()
 }
 
 fn internal(error: &StatsError) -> Failure {
@@ -1354,8 +1397,10 @@ pub(crate) fn run_experiment<D: Domain>(
             warnings: Vec::new(),
             ended,
             progress,
+            traces_kept_anyway: 0,
         });
     }
+    let traces_kept_anyway = traces_kept_anyway(registry, document, request, &counted);
     let inside = units_inside(registry, model, store, &plan, &counted)?;
     let result = experiment_document(
         document,
@@ -1389,6 +1434,7 @@ pub(crate) fn run_experiment<D: Domain>(
         warnings: Vec::new(),
         ended,
         progress,
+        traces_kept_anyway,
     })
 }
 

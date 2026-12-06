@@ -74,6 +74,9 @@ fn describe_carries_its_format_version_and_schema() {
             "render",
             "run",
             "schema",
+            "store list",
+            "store remove",
+            "store show",
             "trace query",
             "validate"
         ])

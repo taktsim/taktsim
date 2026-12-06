@@ -6,7 +6,8 @@ use std::fmt::Write as _;
 
 use taktsim_model::Encode;
 use taktsim_run::{
-    Diagnostic, Ended, FailureClass, PageRecord, Progress, Spent, TracePage, ValidationReport,
+    Diagnostic, Ended, FailureClass, PageRecord, Progress, Removal, Spent, StoreListing, TracePage,
+    ValidationReport,
 };
 
 use crate::args::Format;
@@ -108,6 +109,95 @@ pub(crate) fn trace_page_text(page: &TracePage) -> String {
         }
         None => text.push_str("the end of the trace\n"),
     }
+    text
+}
+
+/// A size for a person, in whole KiB, MiB or GiB below 10,000 of the unit.
+fn size_text(bytes: u64) -> String {
+    let mut value = bytes;
+    for unit in ["bytes", "KiB", "MiB", "GiB"] {
+        if value < 10_000 {
+            return format!("{value} {unit}");
+        }
+        value /= 1024;
+    }
+    format!("{value} TiB")
+}
+
+/// A store listing for a person: one line per experiment and per run, in the
+/// listing's order.
+pub(crate) fn store_listing_text(listing: &StoreListing) -> String {
+    let mut text = String::new();
+    for e in &listing.experiments {
+        let pilot = if e.pilot_runs > 0 {
+            format!(" + {} pilot runs", e.pilot_runs)
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            text,
+            "{} · {} · {} runs{pilot} · {} traces kept · {} · {} · engine {}",
+            e.experiment_id,
+            e.model_name,
+            e.runs,
+            e.traces_kept,
+            e.stop_reason,
+            size_text(e.bytes),
+            e.engine_version
+        );
+    }
+    for r in &listing.runs {
+        let seed = r
+            .seed
+            .map_or_else(|| "no seed".to_owned(), |s| format!("seed {s}"));
+        let trace = if r.trace_kept {
+            "trace kept"
+        } else {
+            "no trace"
+        };
+        let _ = writeln!(
+            text,
+            "{} · {} · {seed} · {} · {trace} · {} · engine {}",
+            r.run_id,
+            r.model_name,
+            r.stop_reason,
+            size_text(r.bytes),
+            r.engine_version
+        );
+    }
+    for u in &listing.unreadable {
+        let _ = writeln!(text, "unreadable: {}: {}", u.path, u.reason);
+    }
+    let _ = writeln!(
+        text,
+        "{} experiments, {} runs outside experiments; tmp/ holds {} entries, {}",
+        listing.experiments.len(),
+        listing.runs.len(),
+        listing.tmp.entries,
+        size_text(listing.tmp.bytes)
+    );
+    text
+}
+
+/// A removal for a person: what went, what stayed and why, and the bytes freed.
+pub(crate) fn removal_text(removal: &Removal) -> String {
+    let mut text = String::new();
+    for id in &removal.removed.experiments {
+        let _ = writeln!(text, "removed experiment {id}");
+    }
+    for id in &removal.removed.runs {
+        let _ = writeln!(text, "removed run {id}");
+    }
+    for kept in &removal.kept {
+        let owners = kept
+            .experiments
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _ = writeln!(text, "kept run {}: it belongs to {owners}", kept.run_id);
+    }
+    let _ = writeln!(text, "{} freed", size_text(removal.bytes));
     text
 }
 

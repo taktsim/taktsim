@@ -147,9 +147,11 @@ fn extra_positional(found: &str, command: &clap::Command, example: String) -> Di
         .example(example)
 }
 
-/// `--horizon <DURATION>` as `--horizon`, `<MODEL>` as `<model>`, `<RUN_ID>` as `<run-id>`.
+/// `--horizon <DURATION>` as `--horizon`, `<MODEL>` as `<model>`, `<RUN_ID>` as
+/// `<run-id>`, and `<ID>...`, an argument that takes one or more, as `<id>`.
 fn path_of(argument: &str) -> String {
     let word = argument.split_whitespace().next().unwrap_or(argument);
+    let word = word.strip_suffix("...").unwrap_or(word);
     if word.starts_with('-') {
         word.to_owned()
     } else {
@@ -175,6 +177,15 @@ fn example_for(command: Option<&clap::Command>) -> String {
         "query" | "trace" => format!(
             "taktsim trace query {} --filter \"kind == 'item_disposed'\"",
             <taktsim_run::RunId as taktsim_model::Decode>::EXAMPLE
+        ),
+        "list" | "store" => "taktsim store list".to_owned(),
+        "show" => format!(
+            "taktsim store show {}",
+            <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
+        ),
+        "remove" => format!(
+            "taktsim store remove {}",
+            <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
         ),
         other => format!("taktsim {other}"),
     }
@@ -419,5 +430,6 @@ mod tests {
         assert_eq!(path_of("<MODEL>"), "<model>");
         assert_eq!(value_name_of("--horizon <DURATION>"), Some("DURATION"));
         assert_eq!(value_name_of("--no-reuse"), None);
+        assert_eq!(path_of("<ID>..."), "<id>");
     }
 }

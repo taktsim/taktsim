@@ -2040,6 +2040,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "--max-seconds",
             "--threads",
             "--max-memory-mib",
+            // ADR-0033 §7 (M14b).
+            "--no-traces",
         ],
         codes: &[0, 1, 2, 3, 4, 7, 101],
         writes: true,
@@ -2060,6 +2062,28 @@ const COMMAND_TABLE: &[CommandRow] = &[
         ],
         codes: &[0, 1, 2, 7, 101],
         writes: false,
+        long_running: false,
+    },
+    // M14b (ADR-0033 §6, §8): listing and showing read; removing writes.
+    CommandRow {
+        name: "store list",
+        flags: &["--store", "--format"],
+        codes: &[0, 1, 7, 101],
+        writes: false,
+        long_running: false,
+    },
+    CommandRow {
+        name: "store show",
+        flags: &["<id>", "--store", "--format"],
+        codes: &[0, 1, 7, 101],
+        writes: false,
+        long_running: false,
+    },
+    CommandRow {
+        name: "store remove",
+        flags: &["<id>", "--store", "--format"],
+        codes: &[0, 1, 7, 101],
+        writes: true,
         long_running: false,
     },
 ];
@@ -2092,6 +2116,41 @@ fn shell_words(example: &str) -> Vec<String> {
         words.push(word);
     }
     words
+}
+
+/// `example` with its placeholder ids replaced by real ones: a run id cannot be known
+/// before the run, nor an experiment id before the experiment, so the example's stand
+/// for those the model in `dir` gives.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn example_here(dir: &Path, example: &str) -> String {
+    let placeholder = format!("taktsim-core-{}", "0".repeat(64));
+    let example = if example.contains(&placeholder) {
+        let ran = taktsim(
+            dir,
+            &["run", "line.yaml", "--seed", "1", "--format", "json"],
+        );
+        let id = json(&ran.stdout)["runs"][0]["run_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        example.replace(&placeholder, &id)
+    } else {
+        example.to_owned()
+    };
+    let experiment_placeholder = format!("exp-{}", "0".repeat(64));
+    if example.contains(&experiment_placeholder) {
+        let ran = taktsim(
+            dir,
+            &["run", "line.yaml", "--seed", "11..12", "--format", "json"],
+        );
+        let id = json(&ran.stdout)["experiment_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        example.replace(&experiment_placeholder, &id)
+    } else {
+        example
+    }
 }
 
 /// §10's table: the four commands and their flags. §9: per command only the codes it can give: `run`
@@ -2162,23 +2221,7 @@ fn describe_states_the_table_of_commands() {
         assert_eq!(entry["needs_person"], false, "{name}");
         assert_eq!(entry["writes"] != "nothing", *writes, "{name}");
 
-        let example = entry["example"].as_str().unwrap();
-        // A run id cannot be known before the run: the example's stands for the one
-        // the model in this directory gives.
-        let placeholder = format!("taktsim-core-{}", "0".repeat(64));
-        let example = if example.contains(&placeholder) {
-            let ran = taktsim(
-                &dir,
-                &["run", "line.yaml", "--seed", "1", "--format", "json"],
-            );
-            let id = json(&ran.stdout)["runs"][0]["run_id"]
-                .as_str()
-                .unwrap()
-                .to_owned();
-            example.replace(&placeholder, &id)
-        } else {
-            example.to_owned()
-        };
+        let example = example_here(&dir, entry["example"].as_str().unwrap());
         let words = shell_words(&example);
         assert_eq!(words[0], "taktsim", "{name}");
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -2222,7 +2265,8 @@ fn describe_tells_how_to_use_each_flag() {
             "--horizon" => "10min",
             "--store" => "here",
             "--max-events" => "1000000000",
-            "--no-reuse" => "",
+            // `--no-traces`: ADR-0033 §7.
+            "--no-reuse" | "--no-traces" => "",
             // ADR-0025 §4 and §8.
             "--max-runs" => "10",
             "--max-seconds" => "600",

@@ -6,10 +6,11 @@
 use clap::CommandFactory;
 use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
 use taktsim_run::{
-    diagnostic_schema, diagram_schema, result_schema, trace_page_schema, validation_schema,
+    diagnostic_schema, diagram_schema, removal_schema, result_schema, store_listing_schema,
+    trace_page_schema, validation_schema,
 };
 
-use crate::args::{Cli, Command, TraceCommand};
+use crate::args::{Cli, Command, StoreCommand, TraceCommand};
 
 /// The format of the document.
 pub(crate) const DESCRIBE_FORMAT: &str = "taktsim-describe/1";
@@ -73,6 +74,11 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
             allowed: "a run id, as a result's `runs[].run_id` gives it: a name, `-` and 64 lowercase hex digits",
             example: "taktsim-core-0000000000000000000000000000000000000000000000000000000000000000",
         }),
+        b"ID" => Some(ValueType {
+            word: "id",
+            allowed: "a run id or an experiment id, as a result's `runs[].run_id` or `experiment_id`, or `taktsim store list`, gives it: a name, `-` and 64 lowercase hex digits; an experiment's name is `exp`",
+            example: "exp-0000000000000000000000000000000000000000000000000000000000000000",
+        }),
         b"FILTER" => Some(ValueType {
             word: "filter",
             allowed: "a condition in the expression language over the fields of a trace record: index (int), kind (event, item_created, item_disposed, note, decision), time (duration), component and from (component ids), seq (int), item (int), age (duration since the item was created), how (delivered, scrapped, consumed), message (the domain's message names) and state (a state of a component type); a field a record lacks is unknown, in three-valued logic: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note",
@@ -90,7 +96,7 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -202,6 +208,7 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
             "run.budget_too_small",
             "run.budget_too_large",
             "run.seed_list_with_precision",
+            "run.no_traces_with_detected_warm_up",
             "run.build",
         ],
     ),
@@ -280,6 +287,45 @@ const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `store list`, with the error types of each.
+const STORE_LIST_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (1, COMMON_ARGS),
+    (7, &["io.stdout", "store.format", "store.read"]),
+    INTERNAL,
+];
+
+/// The exit codes of `store show`, with the error types of each.
+const STORE_SHOW_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (1, &["args.*", "store.unknown_id"]),
+    (
+        7,
+        &["io.stdout", "store.format", "store.read", "store.result"],
+    ),
+    INTERNAL,
+];
+
+/// The exit codes of `store remove`, with the error types of each.
+const STORE_REMOVE_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &["args.*", "store.unknown_id", "store.run_in_experiment"],
+    ),
+    (
+        7,
+        &[
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.write",
+            "store.not_a_store",
+        ],
+    ),
+    INTERNAL,
+];
+
 /// The facts of a command. Exhaustive, so adding a command does not compile until
 /// it has them.
 fn facts(command: &Command) -> Facts {
@@ -312,6 +358,7 @@ fn facts(command: &Command) -> Facts {
             exits: TRACE_QUERY_EXITS,
             example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
         },
+        Command::Store { command } => store_facts(command),
         Command::Describe => Facts {
             writes: "nothing",
             long_running: false,
@@ -369,6 +416,42 @@ fn facts(command: &Command) -> Facts {
     }
 }
 
+/// The facts of the commands of `store` (ADR-0033 §6, §8).
+fn store_facts(command: &StoreCommand) -> Facts {
+    match command {
+        StoreCommand::List(_) => Facts {
+            writes: "nothing",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[],
+            result_schema: store_listing_schema(),
+            exits: STORE_LIST_EXITS,
+            example: "taktsim store list --format json",
+        },
+        StoreCommand::Show(_) => Facts {
+            writes: "nothing",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[],
+            result_schema: result_schema(),
+            exits: STORE_SHOW_EXITS,
+            example: "taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
+        },
+        StoreCommand::Remove(_) => Facts {
+            writes: "removes runs and experiment documents from the run store",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[],
+            result_schema: removal_schema(),
+            exits: STORE_REMOVE_EXITS,
+            example: "taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
+        },
+    }
+}
+
 /// What `run` may spend, and when each flag is required (ADR-0025 §4).
 fn run_budget() -> Json {
     Json::object([
@@ -410,6 +493,7 @@ pub(crate) fn every_command() -> Vec<Command> {
             threads: None,
             max_memory_mib: None,
             no_reuse: false,
+            no_traces: false,
         }),
         Command::Render {
             model: std::path::PathBuf::new(),
@@ -423,6 +507,24 @@ pub(crate) fn every_command() -> Vec<Command> {
                 filter: None,
                 limit: 100,
                 cursor: None,
+                store: None,
+            }),
+        });
+    }
+    commands.push(Command::Store {
+        command: StoreCommand::List(crate::args::StoreListArgs { store: None }),
+    });
+    if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse::<taktsim_run::StoredId>()
+    {
+        commands.push(Command::Store {
+            command: StoreCommand::Show(crate::args::StoreShowArgs {
+                id: id.clone(),
+                store: None,
+            }),
+        });
+        commands.push(Command::Store {
+            command: StoreCommand::Remove(crate::args::StoreRemoveArgs {
+                ids: vec![id],
                 store: None,
             }),
         });
@@ -442,6 +544,15 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::Trace {
             command: TraceCommand::Query(_),
         } => "trace query",
+        Command::Store {
+            command: StoreCommand::List(_),
+        } => "store list",
+        Command::Store {
+            command: StoreCommand::Show(_),
+        } => "store show",
+        Command::Store {
+            command: StoreCommand::Remove(_),
+        } => "store remove",
     }
 }
 
