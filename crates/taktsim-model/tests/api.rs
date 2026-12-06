@@ -559,6 +559,28 @@ fn include_kinds() -> Vec<LoadErrorKind> {
             found: "2262-04-01T00:00:00Z".into(),
             horizon: "30d".into(),
         },
+        LoadErrorKind::InvalidTime {
+            found: "24:00".into(),
+        },
+        LoadErrorKind::InvalidDate {
+            found: "2026-02-30".into(),
+        },
+        LoadErrorKind::Overlap {
+            found: "late on mon, 14:00 to 22:00".into(),
+            other: "early on mon, 06:00 to 15:00".into(),
+            example: "from: \"15:00\"".into(),
+        },
+        LoadErrorKind::InvalidOffsetChange {
+            found: "2026-03-29T03:00:00-00:00".into(),
+            reason: StartError::UnknownOffset,
+        },
+        LoadErrorKind::TooManyShifts {
+            calendar: "two-shift".into(),
+            horizon: "100000d".into(),
+            count: 10_001,
+            limit: 10_000,
+            longest: "5000d".into(),
+        },
     ]
 }
 
@@ -627,7 +649,12 @@ fn listed(kind: &LoadErrorKind) {
         | LoadErrorKind::IncludeHash { .. }
         | LoadErrorKind::Normalize { .. }
         | LoadErrorKind::InvalidStart { .. }
-        | LoadErrorKind::StartOutOfRange { .. } => {}
+        | LoadErrorKind::StartOutOfRange { .. }
+        | LoadErrorKind::InvalidTime { .. }
+        | LoadErrorKind::InvalidDate { .. }
+        | LoadErrorKind::Overlap { .. }
+        | LoadErrorKind::InvalidOffsetChange { .. }
+        | LoadErrorKind::TooManyShifts { .. } => {}
     }
 }
 

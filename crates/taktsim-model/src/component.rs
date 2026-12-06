@@ -547,6 +547,8 @@ pub struct Catalog {
     check: Option<DocumentCheck>,
     /// The routing words the domain honours.
     routing: RoutingWords,
+    /// Whether the domain honours `shifts` (ADR-0037 §1).
+    shifts: bool,
 }
 
 /// A check over a whole document that a catalog's domain supplies
@@ -644,6 +646,7 @@ impl fmt::Debug for Catalog {
             .field("observables", &self.observables)
             .field("check", &self.check.is_some())
             .field("routing", &self.routing)
+            .field("shifts", &self.shifts)
             .finish_non_exhaustive()
     }
 }
@@ -828,6 +831,32 @@ impl Catalog {
     #[must_use]
     pub const fn routing(&self) -> RoutingWords {
         self.routing
+    }
+
+    /// Honours the `shifts` section (ADR-0037 §1); elsewhere `shifts` is an unknown key
+    /// and the model schema leaves it out.
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, Json, model_schema};
+    ///
+    /// let schema = model_schema(&Catalog::new().with_shifts());
+    /// assert_ne!(schema["properties"]["shifts"], Json::Null);
+    /// assert_eq!(model_schema(&Catalog::new())["properties"]["shifts"], Json::Null);
+    /// ```
+    #[must_use]
+    pub const fn with_shifts(mut self) -> Self {
+        self.shifts = true;
+        self
+    }
+
+    /// Whether it honours `shifts`.
+    ///
+    /// ```
+    /// assert!(!taktsim_model::Catalog::new().shifts());
+    /// ```
+    #[must_use]
+    pub const fn shifts(&self) -> bool {
+        self.shifts
     }
 
     /// Runs the check of [`with_check`](Self::with_check), if there is one,

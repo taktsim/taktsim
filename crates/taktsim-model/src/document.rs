@@ -91,6 +91,8 @@ pub struct Document {
     pub(crate) flow: Vec<Edge>,
     pub(crate) observe: Vec<Observable>,
     pub(crate) control: Control,
+    /// The `shifts` section, empty when absent (ADR-0037 §1).
+    pub(crate) shifts: Vec<crate::shifts::ShiftRule>,
 }
 
 impl Document {
@@ -169,6 +171,19 @@ impl Document {
         &self.control
     }
 
+    /// The `shifts` section: read from the model file only, empty when it is absent,
+    /// in the order written (ADR-0037 §1).
+    ///
+    /// ```
+    /// fn calendars(doc: &taktsim_model::Document) -> Vec<&str> {
+    ///     doc.shifts().iter().map(|s| s.calendar().id()).collect()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn shifts(&self) -> &[crate::shifts::ShiftRule] {
+        &self.shifts
+    }
+
     /// The normalized form, before canonicalization: every value typed and
     /// in canonical text, shorthands expanded, `include:` resolved, and
     /// absent or empty optional sections left out.
@@ -190,10 +205,15 @@ impl Document {
         } else {
             doc.with("observe", &self.observe)
         };
-        Ok(if self.control.dispatch.is_empty() {
+        let doc = if self.control.dispatch.is_empty() {
             doc
         } else {
             doc.with("control", &self.control)
+        };
+        Ok(if self.shifts.is_empty() {
+            doc
+        } else {
+            doc.with("shifts", &self.shifts)
         })
     }
 }
@@ -313,7 +333,7 @@ impl TimeUnit {
 }
 
 /// Reads one of a fixed set of words.
-fn one_of<T: Copy>(
+pub(crate) fn one_of<T: Copy>(
     node: &Node,
     cx: &mut Decoder,
     what: &'static str,
@@ -621,6 +641,7 @@ pub struct Experiment {
     kind: ExperimentKind,
     horizon: SimDuration,
     start: Option<Start>,
+    offset_changes: Vec<crate::shifts::OffsetChange>,
     warm_up: Option<WarmUp>,
     precision: Vec<Precision>,
 }
@@ -632,8 +653,13 @@ impl Encode for Experiment {
     fn encode(&self) -> Json {
         let value = Json::object([("type", Json::from(self.kind.as_str()))])
             .with("horizon", &self.horizon)
-            .with_optional("start", self.start.as_ref())
-            .with_optional("warm_up", self.warm_up.as_ref());
+            .with_optional("start", self.start.as_ref());
+        let value = if self.offset_changes.is_empty() {
+            value
+        } else {
+            value.with("offset_changes", &self.offset_changes)
+        };
+        let value = value.with_optional("warm_up", self.warm_up.as_ref());
         if self.precision.is_empty() {
             return value;
         }
@@ -690,6 +716,34 @@ impl Experiment {
     #[must_use]
     pub const fn start(&self) -> Option<Start> {
         self.start
+    }
+
+    /// The changes of local offset after the start, in order (ADR-0037 §3); empty when
+    /// absent.
+    ///
+    /// ```
+    /// fn changes(doc: &taktsim_model::Document) -> usize {
+    ///     doc.experiment().offset_changes().len()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn offset_changes(&self) -> &[crate::shifts::OffsetChange] {
+        &self.offset_changes
+    }
+
+    /// The local time of the run: the start's offset, then each offset change
+    /// (ADR-0037 §3). `None` without a start.
+    ///
+    /// ```
+    /// fn local(doc: &taktsim_model::Document) -> bool {
+    ///     doc.experiment().local_time().is_some()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn local_time(&self) -> Option<taktsim_units::instant::LocalTime> {
+        let start = self.start?;
+        // The loader checked the changes, so this does not fail on a loaded model.
+        crate::shifts::local_time(start, &self.offset_changes).ok()
     }
 
     /// The warm-up rule: present exactly for a steady-state experiment (ADR-0026 §1).
@@ -1267,6 +1321,7 @@ pub(crate) struct RawExperiment {
     pub(crate) kind: ExperimentKind,
     pub(crate) horizon: SimDuration,
     pub(crate) start: Option<Start>,
+    pub(crate) offset_changes: Vec<crate::shifts::OffsetChange>,
     pub(crate) warm_up: Option<WarmUp>,
     pub(crate) precision: Vec<RawPrecision>,
 }
@@ -1277,6 +1332,7 @@ impl RawExperiment {
             kind: self.kind,
             horizon: self.horizon,
             start: self.start,
+            offset_changes: self.offset_changes,
             warm_up: self.warm_up,
             precision,
         }
@@ -1325,6 +1381,7 @@ impl Record for RawExperiment {
         let kind = fields.required::<ExperimentKind>("type");
         let horizon = fields.required::<Horizon>("horizon");
         let start = fields.optional::<Start>("start");
+        let offset_changes = fields.optional::<Vec<crate::shifts::OffsetChange>>("offset_changes");
         let warm_up = fields.optional::<WarmUp>("warm_up");
         let precision = fields.optional::<Targets>("precision");
         let required = || Json::object([("required", Json::Array(vec![Json::from("warm_up")]))]);
@@ -1343,10 +1400,15 @@ impl Record for RawExperiment {
         if !start_fits(fields, start, horizon) {
             return None;
         }
+        let offset_changes = offset_changes?.unwrap_or_default();
+        if !crate::shifts::offset_changes_fit(fields, start, &offset_changes) {
+            return None;
+        }
         Some(Self {
             kind,
             horizon,
             start,
+            offset_changes,
             warm_up,
             precision: precision?.map(|t| t.0).unwrap_or_default(),
         })
@@ -1580,7 +1642,7 @@ impl Decode for Start {
 
 /// The form of a start, as a JSON Schema pattern: the RFC 3339 grammar with an offset
 /// (ADR-0017); ranges of fields and `-00:00` are checked by the loader.
-const START_PATTERN: &str = "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$";
+pub(crate) const START_PATTERN: &str = "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$";
 
 /// Why a text is not a start (ADR-0036 §1).
 ///
@@ -1786,6 +1848,8 @@ pub(crate) struct MainFile {
     pub(crate) experiment: Option<RawExperiment>,
     /// The `control` section; `None` if it could not be read.
     pub(crate) control: Option<Control>,
+    /// The `shifts` section; `None` if it could not be read.
+    pub(crate) shifts: Option<Vec<crate::shifts::ShiftRule>>,
     /// `None` if `include:` could not be read: the files it names may hold
     /// the sections the checks across files would report as missing.
     pub(crate) includes: Option<Vec<IncludeSpec>>,
@@ -1827,10 +1891,16 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
     } else {
         Some(None)
     };
+    let shifts = if catalog.shifts() {
+        fields.optional::<crate::shifts::Shifts>("shifts")
+    } else {
+        Some(None)
+    };
     Some(MainFile {
         model,
         experiment,
         control: control.map(Option::unwrap_or_default),
+        shifts: shifts.map(|s| s.map(|s| s.0).unwrap_or_default()),
         includes: includes.map(|read| read.map(|i| i.0).unwrap_or_default()),
         parts,
         start: Location::new(1, 1),

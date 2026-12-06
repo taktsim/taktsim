@@ -82,6 +82,7 @@ pub mod jcs;
 mod json;
 mod load;
 mod schema;
+mod shifts;
 mod syntax;
 
 pub use component::{
@@ -103,4 +104,5 @@ pub use include::{DirResolver, Included, Resolver};
 pub use json::{Encode, Json};
 pub use load::{Loader, Model, decode_str, parse};
 pub use schema::{model_schema, record_schema};
+pub use shifts::{ClockRule, OffsetChange, ShiftRule, WorkRule};
 pub use syntax::{Entry, Format, MAX_NESTING, Node, Value};

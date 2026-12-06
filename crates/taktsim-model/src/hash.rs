@@ -65,13 +65,16 @@ impl fmt::Display for ModelHash {
 /// The sections of the normalized model that the system hash covers: what
 /// the system is. Everything else (`model`, `experiment`, `observe`) is
 /// what is asked of it, and only the model hash covers it. A section that is
-/// absent is left out, so `control` moves no hash of a model without one
-/// (ADR-0023 §2).
+/// absent is left out, so `control` and `shifts` move no hash of a model without
+/// them (ADR-0023 §2, ADR-0037 §1).
 ///
 /// ```
-/// assert_eq!(taktsim_model::SYSTEM_SECTIONS, ["format", "components", "flow", "control"]);
+/// assert_eq!(
+///     taktsim_model::SYSTEM_SECTIONS,
+///     ["format", "components", "flow", "control", "shifts"]
+/// );
 /// ```
-pub const SYSTEM_SECTIONS: [&str; 4] = ["format", "components", "flow", "control"];
+pub const SYSTEM_SECTIONS: [&str; 5] = ["format", "components", "flow", "control", "shifts"];
 
 /// The SHA-256 of a model's system: the canonical JSON (RFC 8785) of the
 /// object holding only the [`SYSTEM_SECTIONS`] of the normalized model
