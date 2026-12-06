@@ -87,6 +87,10 @@ fn schema_can_state(kind: &LoadErrorKind) -> bool {
             | LoadErrorKind::DuplicateInclude { .. }
             | LoadErrorKind::IncludeUnavailable
             | LoadErrorKind::Normalize { .. }
+            // The pattern states the form of a start; the ranges of its fields, `-00:00`
+            // and the end of the run are the loader's (ADR-0036 §1).
+            | LoadErrorKind::InvalidStart { .. }
+            | LoadErrorKind::StartOutOfRange { .. }
     )
 }
 
@@ -149,7 +153,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     }
     assert!(too_lax.is_empty(), "{}", too_lax.join("\n"));
     // The corpus files whose errors a schema can state, all rejected.
-    assert_eq!((parsed, rejected), (99, 58));
+    assert_eq!((parsed, rejected), (105, 59));
 }
 
 #[test]
