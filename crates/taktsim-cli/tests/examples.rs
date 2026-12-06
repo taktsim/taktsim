@@ -756,6 +756,124 @@ fn step_11_queries_the_id_the_text_prints(dir: &Dir, line: &str, page: &str) {
     assert_eq!(found, 3, "{}", outcome.stdout);
 }
 
+/// The text of step `n` of the try-it page, up to the next step.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_of<'a>(page: &'a str, n: &str) -> &'a str {
+    let start = format!("\n## {n}. ");
+    page.split(start.as_str())
+        .nth(1)
+        .unwrap()
+        .split("\n## ")
+        .next()
+        .unwrap()
+}
+
+/// The command lines of the `sh` blocks of `step`, in order.
+fn sh_commands(step: &str) -> Vec<String> {
+    step.split("```sh\n")
+        .skip(1)
+        .filter_map(|block| block.split("```").next())
+        .flat_map(str::lines)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Steps 11 and 13, run as a reader who followed the page in order gets to them:
+/// `line.yaml` holds step 5's precision target and the store holds steps 2, 4 and 5.
+/// Each step says to put back step 2's `experiment:` line, and then every command
+/// it gives runs, with the ids the reader copies.
+#[test]
+#[allow(clippy::too_many_lines)] // One walk through the page, in its order.
+fn steps_11_and_13_run_from_the_state_the_page_leaves() {
+    let page = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
+    let blocks: Vec<String> = yaml_blocks(&page).into_iter().map(|(_, b)| b).collect();
+    let line = blocks.iter().find(|b| b.starts_with("format:")).unwrap();
+    let precision = blocks
+        .iter()
+        .find(|b| b.starts_with("experiment:"))
+        .unwrap();
+    let step_2_line = line.lines().find(|l| l.starts_with("experiment:")).unwrap();
+    let dir = Dir::new();
+    let ok = |args: &[&str]| {
+        let outcome = dir.taktsim(args);
+        assert_eq!(outcome.code, 0, "{args:?}: {}", outcome.stderr);
+        outcome
+    };
+    // Steps 2, 4 and 5.
+    dir.write("line.yaml", line);
+    ok(&["run", "line.yaml"]);
+    ok(&["run", "line.yaml", "--seed", "1..20"]);
+    dir.write(
+        "line.yaml",
+        &line.replace(&format!("{step_2_line}\n"), precision),
+    );
+    ok(&[
+        "run",
+        "line.yaml",
+        "--max-runs",
+        "200",
+        "--max-seconds",
+        "600",
+    ]);
+    // As step 5 leaves it, step 13's experiment is refused: why both steps say to
+    // put the line back.
+    let refused = dir.taktsim(&[
+        "run",
+        "line.yaml",
+        "--seed",
+        "21..40",
+        "--no-traces",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(refused.code, 1, "{}", refused.stderr);
+    assert_eq!(refused.lines()[0]["type"], "run.seed_list_with_precision");
+    let (step_11, step_13) = (step_of(&page, "11"), step_of(&page, "13"));
+    for step in [step_11, step_13] {
+        assert!(step.contains(&format!("`{step_2_line}`")), "{step}");
+    }
+    dir.write("line.yaml", line);
+
+    // Step 11: the run's id from the last line of the text, then each command.
+    let id = run_id_in_the_text(&ok(&["run", "line.yaml"]).stdout);
+    for command in sh_commands(step_11) {
+        let command = command.replace("<id>", &id);
+        let args = words(&command);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        ok(&args);
+    }
+
+    // Step 13: each command, with the id of the experiment of step 4 to remove.
+    let experiment =
+        ok(&["run", "line.yaml", "--seed", "1..20", "--format", "json"]).json()["experiment_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    for command in sh_commands(step_13) {
+        let command = command.replace("<experiment-id>", &experiment);
+        let args = words(&command);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        ok(&args);
+    }
+    // A run of the experiment without traces: `trace query` says how to get the
+    // trace back, and that works.
+    let seed_21 = "taktsim run line.yaml --seed 21";
+    assert!(
+        step_13.contains(&format!("`{seed_21}`, `Run id: …`")),
+        "{step_13}"
+    );
+    let args = words(seed_21);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let id = run_id_in_the_text(&ok(&args).stdout);
+    let gone = dir.taktsim(&["trace", "query", &id, "--format", "json"]);
+    assert_eq!(gone.code, 1, "{}", gone.stderr);
+    assert_eq!(gone.lines()[0]["type"], "trace.not_kept");
+    let fix = words(gone.lines()[0]["example"].as_str().unwrap());
+    let fix: Vec<&str> = fix.iter().map(String::as_str).collect();
+    ok(&fix);
+    ok(&["trace", "query", &id, "--limit", "1"]);
+}
+
 /// Step 12: line C prints the lines the page shows, its trace query finds the
 /// Inspection's decisions and its diagram names `rework_to`; a retest loads, and
 /// `rework_to: sink` is refused with `weld` as the fix (ADR-0035).

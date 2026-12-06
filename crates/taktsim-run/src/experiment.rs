@@ -495,7 +495,6 @@ impl RowPlan {
         rows
     }
 
-    /// The targets of the target rows, for the sequencer.
     /// The names of the lead time KPIs.
     fn transit(&self) -> Vec<&str> {
         self.metrics
@@ -510,6 +509,7 @@ impl RowPlan {
             .collect()
     }
 
+    /// The targets of the target rows, for the sequencer.
     pub(crate) fn targets(&self) -> Vec<Ratio> {
         self.target_rows().into_iter().map(|(_, _, t)| t).collect()
     }

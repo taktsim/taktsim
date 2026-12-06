@@ -405,8 +405,10 @@ with its own interval, comes with M15b.
 
 Every run keeps its trace: each part created, each arrival, each breakdown, in the
 order it happened. `trace query` reads it a page at a time, picking the records a
-filter matches. Which parts of the shift in step 2 waited longest? First the run's
-id: `taktsim run line.yaml` prints it in full on its last line, as
+filter matches. Which parts of the shift in step 2 waited longest? Step 5 left a
+precision target in `line.yaml`: first put back step 2's line,
+`experiment: {type: terminating, horizon: 8h}`. Then the run's id:
+`taktsim run line.yaml` prints it in full on its last line, as
 `Run id: taktsim-core-…` (the run is reused, not repeated). Copy it, and run this
 with your id in place of `<id>`:
 
@@ -505,14 +507,16 @@ same numbers are the metrics `scrapped(qc)`, `inspected(qc)` and
 ## 13. See what is stored, and free the space (M14b)
 
 Every run you made is in `.taktsim/` beside `line.yaml`, which is how a second
-`run` is instant. To see what is there:
+`run` is instant. If `line.yaml` still has step 5's precision target, put back step
+2's line, `experiment: {type: terminating, horizon: 8h}`, as in step 11. To see what
+is there:
 
 ```sh
 taktsim store list
 ```
 
 One line per experiment and per run that belongs to none, with the space removing it
-would free, for example:
+would free; among them, for the twenty seeds of step 4:
 
 ```text
 exp-d8777806…f841 · first-line · 20 runs · 20 traces kept · seeds_finished · 7676 KiB · engine 0.1.0
@@ -531,10 +535,10 @@ taktsim store list
 ```
 
 The new experiment takes about 376 KiB instead, and its numbers are the same, to the
-byte, as with traces. Its runs cannot answer `trace query` now: try it on one (take a
-`run_id` from `taktsim run line.yaml --seed 21 --format json`) and the error gives
-the command that puts the trace back, by running the stored model again and checking
-it gives the same run.
+byte, as with traces. Its runs cannot answer `trace query` now: try it on one (copy
+the id from the last line of `taktsim run line.yaml --seed 21`, `Run id: …`), and
+the error gives the command that puts the trace back, by running the stored model
+again and checking it gives the same run.
 
 To free space, remove by id:
 
