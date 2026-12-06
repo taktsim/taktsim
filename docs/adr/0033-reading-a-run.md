@@ -1,7 +1,7 @@
 # ADR-0033: Reading a run
 
 - Status: accepted (2026-12-06, PR #105), by review; M14a in that pull request, M14b
-  in the next
+  in the next; §1 and §5 amended by ADR-0035 (Inspection)
 - Date: 2026-12-06, revised the same day after the review of PR #105
 - Blocks: M14 (M14a and M14b); used by M15a and M15b (each replication's value),
   M19 (the tutorial reads runs with these commands)
@@ -82,7 +82,8 @@ component type:
 `Flow`'s names are the variants in snake case: `failure`, `repaired`, `cycle_done`,
 `setup_done`, `next_arrival`, `arrive`, `accept`, `decline`, `offer`, `withdraw`,
 `machine_state`, `source_state`, `variant_name`, `status`, `offer_of`, `return`,
-`route_decision`, `dispatch_decision`, `edge_condition`, `pick`. A test requires every
+`route_decision`, `dispatch_decision`, `edge_condition`, `pick` (*amended by ADR-0035:*
+and `inspection_decision`). A test requires every
 name `message_name` returns to be in `MESSAGES`, and every entry to be distinct.
 `taktsim-components` 0.1.0 is published, so the two required items are a breaking change of
 that crate; v0.2 releases it as 0.2.0 (ADR-0031 §7).
@@ -425,7 +426,9 @@ flag breaks nothing.
   document holds, and `dispatch: <rule>` when `control.dispatch` names one. A value is its
   normalized form in YAML flow style with sorted keys (`{dist: lognormal, mean: 42s, sigma:
   0.08}`). `Flow` names: Source `interarrival`, `variants`, `sequence` (ADR-0034), `batch`; Machine `cycle_time`,
-  `capacity`, `mtbf`, `mttr`, `setup`; Buffer `capacity`, `discipline`; Sink none.
+  `capacity`, `mtbf`, `mttr`, `setup`; Buffer `capacity`, `discipline`; Sink none
+  (*amended by ADR-0035 §10:* Inspection `inspection_time`, `scrap_rate`, `rework_rate`,
+  `rework_to`, `retest`, `max_reworks`, `capacity`, `mtbf`, `mttr`).
 - **Shapes** come from the type's `Ports` (ADR-0022 §3), not its name: a stadium `([…])`
   for a type with only an outlet or only an inlet, where units enter or leave; a rectangle
   for both; a hexagon for `Ports::None`, which is in no edge.
