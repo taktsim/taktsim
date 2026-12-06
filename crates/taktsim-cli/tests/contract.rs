@@ -625,3 +625,51 @@ fn interrupted_then_resumed_equals_uninterrupted() {
     assert_eq!(whole.code, 0, "{}", whole.stderr);
     assert_eq!(resumed.stdout, whole.stdout);
 }
+
+/// Each command says what it is for, in one sentence of its own: a doc comment that
+/// slips onto the next command shows as a second sentence here and leaves the first
+/// command without one (the review of PR #116).
+#[test]
+fn every_command_has_a_purpose_of_its_own() {
+    let description = describe();
+    let purposes: Vec<(&str, &str)> = description["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["name"].as_str().unwrap(), c["purpose"].as_str().unwrap()))
+        .collect();
+    for (name, purpose) in &purposes {
+        assert!(!purpose.is_empty(), "{name} has no purpose");
+        let mut chars = purpose.chars().peekable();
+        let mut second_sentence = false;
+        while let Some(c) = chars.next() {
+            if c == '.' && chars.next() == Some(' ') {
+                second_sentence |= chars.peek().is_some_and(char::is_ascii_uppercase);
+            }
+        }
+        assert!(!second_sentence, "{name}: {purpose}");
+        for (other, theirs) in &purposes {
+            assert!(
+                name == other || !purpose.starts_with(theirs),
+                "{name}'s purpose starts with {other}'s: {purpose}"
+            );
+        }
+    }
+    // `--help` lists every top-level command, the groups too, with a description.
+    let help = Dir::new().taktsim(&["--help"]).stdout;
+    let listed: Vec<&str> = help
+        .split("Commands:\n")
+        .nth(1)
+        .unwrap()
+        .split("\n\n")
+        .next()
+        .unwrap()
+        .lines()
+        .collect();
+    assert!(listed.len() >= 8, "{help}");
+    for line in listed {
+        let mut words = line.split_whitespace();
+        let name = words.next().unwrap();
+        assert!(words.next().is_some(), "`{name}` has no description in --help");
+    }
+}

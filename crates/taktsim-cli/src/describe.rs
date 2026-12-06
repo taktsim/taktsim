@@ -264,7 +264,6 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
-/// The exit codes of `trace query`, with the error types of each.
 /// The exit codes of `compare`, with the error types of each (ADR-0036 §11).
 const COMPARE_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -297,6 +296,7 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `trace query`, with the error types of each.
 const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
     (
