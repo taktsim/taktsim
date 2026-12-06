@@ -97,12 +97,14 @@ out the same commit, and packaging it is the same both times.
 job, not only the publish step, can ask GitHub for the signed statement and
 trade it for a crates.io token; in token mode, an earlier step could leave a
 program behind that the publish step runs with the token. So the publish job
-runs only the checkout (without keeping GitHub's credentials), the auth action,
-`cargo metadata --no-deps` (reads the manifests; builds and runs nothing) and
-`cargo publish --locked --no-verify`, with `curl` and `jq` to ask crates.io what
-is there. It restores no cache: a cache restored from another run could plant a
-binary that runs beside the token. Every action is pinned by commit SHA, as in
-the other workflows. The guard enforces all of this (§2).
+runs only the checkout (of the run's own commit, without keeping GitHub's
+credentials), the auth action, `cargo metadata --no-deps` (reads the manifests;
+builds and runs nothing) and `cargo publish --locked --no-verify`, with `curl`
+and `jq` to ask crates.io what is there. It restores no cache: a cache restored
+from another run could plant a binary that runs beside the token. It runs no
+git command, so it publishes the commit that verify built. Every action is
+pinned by commit SHA, as in the other workflows. The guard checks part of this
+and review the rest (§2, "What the guard does not catch").
 
 ### 2. The guard
 
@@ -123,14 +125,22 @@ missing:
   and with no job keys beyond name, if, needs, environment, runs-on,
   timeout-minutes, permissions, concurrency, env and steps (so no container,
   services or reusable workflow);
-- the steps of such a job (§1, "Why the publish job runs so little"): actions
-  only from `actions/checkout`, with `persist-credentials: false`, and
-  `rust-lang/crates-io-auth-action`, owner and repository both checked, so no
-  cache action; cargo only as `cargo publish --locked --no-verify` and `cargo
-  metadata --no-deps`, so no build, check, test, run, install, clippy, doc,
-  bench, package or `publish --dry-run`; and no script from `ci/`;
-- a job `verify`, which does not publish, runs `ci/publish-dry-run.sh` and
-  `ci/release-guard.sh`;
+- the steps of such a job (§1, "Why the publish job runs so little"):
+  - actions only from `actions/checkout` and `rust-lang/crates-io-auth-action`,
+    owner and repository both checked, so no cache action;
+  - the checkout's only inputs are `persist-credentials: false` (required) and
+    `fetch-depth`, so no `ref`, `repository` or `path`; the auth action has no
+    input, so it asks crates.io and nothing else;
+  - cargo only as `cargo publish --locked --no-verify` and `cargo metadata
+    --no-deps`, so no build, check, test, run, install, clippy, doc, bench,
+    package or `publish --dry-run`;
+  - no git command, so the job cannot fetch or check out another commit;
+  - no script from `ci/`;
+  - cargo and git are recognised after `;`, `&&`, `|`, `env` or `$(`, inside
+    `bash -c '…'`, quoted (`"cargo"`) or by path (`~/.cargo/bin/cargo`);
+- a job `verify`, which does not publish, checks that the tagged commit is on
+  `main` (`git merge-base --is-ancestor … origin/main`), and runs
+  `ci/publish-dry-run.sh` and `ci/release-guard.sh`;
 - nothing that publishes stands outside such a job (in the workflow's `env`, for
   example), so `id-token: write` is only on the publishing job;
 - `CARGO_REGISTRY_TOKEN` is set from `secrets.CRATES_IO_TOKEN` or
@@ -141,10 +151,19 @@ missing:
 
 It still matches text: a second line of defence, as ADR-0031 §4 says. Anything in
 `publish.yml` it does not recognise fails, so a rewrite it cannot read fails
-instead of passing. Its test, `ci/release-guard-test.sh`, has 98 cases: the 20
-of ADR-0031, a clean publishing workflow and six allowed variants, and at least
-one failing case for each condition above. A pull request that changes
+instead of passing. Its test, `ci/release-guard-test.sh`, has 121 cases: the
+20 of ADR-0031, a clean publishing workflow and seven allowed variants, and at
+least one failing case for each condition above. A pull request that changes
 `publish.yml` runs the release workflow, whose first job is the guard.
+
+**What the guard does not catch.** It knows actions, cargo, git, `ci/` scripts,
+the checkout's inputs and the shape of the jobs. Any other program a `run:`
+step starts passes it: `curl … | sh`, `pip install`, `npx`, `python3 x.py`,
+`make`, `./something`, `bash -c` with anything but cargo or git, a cargo plugin
+binary such as `cargo-binstall`, or a command built from variables. In the
+publishing job these are caught by review, which is why every change to
+`publish.yml` is a `gate-change` pull request that the owner approves
+(CODEOWNERS) and an independent review reads.
 
 ### 3. The environment
 
@@ -251,10 +270,11 @@ draft. The tag must come after this workflow is on `main`: a run uses
   agent credential): the attacker can push branches and start the workflow, but
   cannot create a tag `v*` (the ruleset, §3), and gets no token without the
   owner's approval; the owner approves only a run they started, on a tag they
-  pushed, and the run's page shows who started it and its commit. With admin rights or the owner's GitHub account: the attacker can change
-  the environment and publish, within the token's pattern; this is the same
-  exposure as the owner's crates.io account, and two-factor authentication on
-  both is the defence.
+  pushed, and the run's page shows who started it and its commit. With admin
+  rights or the owner's GitHub account: the attacker can change the environment
+  and publish, within the token's pattern; this is the same exposure as the
+  owner's crates.io account, and two-factor authentication on both is the
+  defence.
 - **After trusted publishing** there is no secret to steal: crates.io issues a
   token only to a job that GitHub vouches for as this repository, this workflow
   file and this environment, and it lives 30 minutes. A run that waits long on
@@ -262,10 +282,12 @@ draft. The tag must come after this workflow is on `main`: a run uses
 - **Code that runs beside the token.** The token is not confined to the publish
   step: in trusted mode, `id-token: write` lets any step of the job obtain one,
   and in token mode the secret is given to the job. So the whole job is kept
-  small (§1) and the guard enforces it (§2): the runner image, the checkout and
-  auth actions pinned by SHA, `cargo metadata --no-deps`, cargo packaging and
-  uploading, `curl` and `jq`; no dependency's build script or macro, no script
-  from `ci/`, and no cached file.
+  small (§1): the runner image, the checkout and auth actions pinned by SHA,
+  `cargo metadata --no-deps`, cargo packaging and uploading, `curl` and `jq`;
+  no dependency's build script or macro, no script from `ci/`, no git command
+  and no cached file. The guard checks the actions, their inputs, cargo, git and
+  `ci/` scripts; any other command in that job is for review to catch (§2,
+  "What the guard does not catch").
 
 ## Consequences
 
