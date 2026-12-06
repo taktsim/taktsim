@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: weld, type: Machine, cycle_time: 1min}
+  - {id: qc, type: Inspection, inspection_time: 40s, rework_rate: 5%, rework_to: weld, retest: {scrap_rate: 60%, rework_rate: 50%}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+# expect: components[2].retest @ 7:96 NotAllowed

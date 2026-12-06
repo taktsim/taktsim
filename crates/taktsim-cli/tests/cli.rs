@@ -5,7 +5,7 @@ mod support;
 
 use std::process::{Command, Stdio};
 
-use support::{Dir, EXACT, PRECISE, ROUTED, STEADY, TARGET, UNSEEDED};
+use support::{Dir, EXACT, INSPECTED, PRECISE, ROUTED, STEADY, TARGET, UNSEEDED};
 
 fn taktsim(args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new(env!("CARGO_BIN_EXE_taktsim"))
@@ -178,6 +178,7 @@ fn snapshot(name: &str, args: &[&str]) {
     let dir = Dir::new().with_line();
     dir.write("unseeded.yaml", UNSEEDED);
     dir.write("exact.yaml", EXACT);
+    dir.write("inspected.yaml", INSPECTED);
     dir.write("precise.yaml", PRECISE);
     dir.write("target.yaml", TARGET);
     dir.write("routed.yaml", ROUTED);
@@ -227,6 +228,12 @@ fn run_snapshots() {
         &["run", "line.yaml", "--max-events", "5", "--format", "json"],
     );
     snapshot("run_invalid_model", &["run", "broken.yaml"]);
+    // An Inspection's outcomes, in a line of their own and as metrics (ADR-0035 §8).
+    snapshot("run_inspected_text", &["run", "inspected.yaml"]);
+    snapshot(
+        "run_inspected_json",
+        &["run", "inspected.yaml", "--format", "json"],
+    );
 }
 
 /// A global flag with no command: the error says no command was found, as it does

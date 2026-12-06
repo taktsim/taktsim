@@ -554,6 +554,7 @@ fn every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type() {
         ("Source", "interarrival: 1min, batch: 2 parts"),
         ("Buffer", "capacity: 10 parts"),
         ("Machine", "cycle_time: 1min"),
+        ("Inspection", "inspection_time: 30s"),
         ("Sink", ""),
     ];
     let types: Vec<&str> = registry.catalog().types().collect();
@@ -591,7 +592,7 @@ fn every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type() {
         let model = load(&document(
             "1h",
             &format!("  - {}", components.join("\n  - ")),
-            "  - [source, buffer, machine, sink]",
+            "  - [source, buffer, machine, inspection, sink]",
         ));
         let report = registry
             .prepare(&model, RunOptions::new().seed(1))

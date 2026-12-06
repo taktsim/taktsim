@@ -629,6 +629,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "trace-page",
             "diagram",
             "Buffer",
+            "Inspection",
             "Machine",
             "Sink",
             "Source"

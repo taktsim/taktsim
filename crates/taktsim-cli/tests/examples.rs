@@ -160,7 +160,7 @@ fn every_yaml_block_of_the_docs_validates() {
     // The concept pages as counted in the components' reader, the README and the
     // introduction.
     assert!(checked >= 9, "{checked}");
-    assert_eq!(waiting, 4);
+    assert_eq!(waiting, 3);
 }
 
 /// The first model of the README and the introduction runs, not only validates.

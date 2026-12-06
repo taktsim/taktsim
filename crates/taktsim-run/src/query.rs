@@ -552,7 +552,8 @@ fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
     let mut state = None;
     D::read_message(message, &mut |fact| match fact {
         MessageFact::State { name, .. } => state = Some(name),
-        MessageFact::Class { .. } | MessageFact::ClassName { .. } => {}
+        MessageFact::Class { .. } | MessageFact::ClassName { .. } | MessageFact::Outcome { .. } => {
+        }
     });
     state
 }

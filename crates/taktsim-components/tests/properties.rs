@@ -1,5 +1,6 @@
 //! Properties on generated models (roadmap M5): chains and acyclic graphs with
-//! branches, merges, failures, capacities and every discipline.
+//! branches, merges, failures, capacities and every discipline; and lines with
+//! Inspections, scrap and rework (M17, ADR-0035 B8).
 
 mod support;
 
@@ -858,6 +859,7 @@ impl RoutedBooks {
             | FlowMessage::VariantName { .. }
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::Pick => {}
         }
@@ -1045,4 +1047,153 @@ fn a_fast_source_in_front_of_a_one_place_buffer_does_not_deadlock() {
     let r = support::run(&yaml, 1);
     assert_eq!(r.report.summary.outcome, RunOutcome::Horizon);
     assert_eq!(r.report.items.delivered.get(), 59);
+}
+
+/// The rates of a generated Inspection, `{back}` standing for its `rework_to`: every
+/// kind ADR-0035 §3 names, certain and uncertain.
+fn inspection_rates() -> impl Strategy<Value = &'static str> {
+    prop_oneof![
+        Just(""),
+        Just(", scrap_rate: 5%"),
+        Just(", scrap_rate: 99.9999999995%"),
+        Just(", scrap_rate: 2%, rework_rate: 5%, rework_to: {back}"),
+        Just(", rework_rate: 30%, rework_to: {back}, retest: {scrap_rate: 10%, rework_rate: 20%}"),
+        Just(", rework_rate: 100%, rework_to: {back}, max_reworks: 2"),
+        Just(", scrap_rate: 30%, rework_rate: 70%, rework_to: {back}, max_reworks: 3"),
+        Just(", rework_rate: 100%, rework_to: {back}, retest: {scrap_rate: 50%, rework_rate: 50%}"),
+    ]
+}
+
+/// A generated Inspection `id` that sends back to `back`.
+fn inspection(id: &'static str, back: &'static str) -> impl Strategy<Value = String> {
+    (inspection_rates(), 5_u32..90, any::<bool>(), 1_u32..3, any::<bool>()).prop_map(
+        move |(rates, time, varies, capacity, failing)| {
+            let time = if varies {
+                format!("{{dist: exponential, mean: {time}s}}")
+            } else {
+                format!("{time}s")
+            };
+            let failures = if failing {
+                ", mtbf: {dist: exponential, mean: 20min}, mttr: 1min"
+            } else {
+                ""
+            };
+            format!(
+                "{{id: {id}, type: Inspection, inspection_time: {time}{}, capacity: {capacity} parts{failures}}}",
+                rates.replace("{back}", back)
+            )
+        },
+    )
+}
+
+/// Source, `cut`, a Buffer or none, `qc1` back to `cut`, `weld`, `qc2` back to `weld`,
+/// a Sink: two loops through `rework_to`, one with a Buffer in it.
+fn inspected_line() -> impl Strategy<Value = (String, u64)> {
+    (
+        20_u32..90,
+        any::<bool>(),
+        prop::option::of(1_u32..4),
+        inspection("qc1", "cut"),
+        inspection("qc2", "weld"),
+        any::<u64>(),
+    )
+        .prop_map(|(mean, failing, buffer, qc1, qc2, seed)| {
+            let failures = if failing {
+                ", mtbf: {dist: exponential, mean: 30min}, mttr: 2min"
+            } else {
+                ""
+            };
+            let (buf, path) = buffer.map_or_else(
+                || (String::new(), "cut, qc1"),
+                |room| {
+                    (
+                        format!("\n  - {{id: buf, type: Buffer, capacity: {room} parts}}"),
+                        "cut, buf, qc1",
+                    )
+                },
+            );
+            let yaml = support::document(
+                "2h",
+                &format!(
+                    "  - {{id: source, type: Source, interarrival: {{dist: exponential, mean: {mean}s}}}}\n  \
+                     - {{id: cut, type: Machine, cycle_time: {{dist: exponential, mean: 15s}}{failures}}}{buf}\n  \
+                     - {qc1}\n  - {{id: weld, type: Machine, cycle_time: 20s}}\n  - {qc2}\n  \
+                     - {{id: sink, type: Sink}}"
+                ),
+                &format!("  - [source, {path}, weld, qc2, sink]"),
+            );
+            (yaml, seed)
+        })
+}
+
+/// B8 on one generated line: inspected = passed + scrapped + reworked per Inspection,
+/// each scrap one of core's, the trace facts of ADR-0035 §7, conservation at every
+/// event and the invariants of every component (checked in full), no deadlock, and
+/// the same bytes again.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn check_inspected(yaml: &str, seed: u64) -> Result<(), TestCaseError> {
+    let model = load(yaml);
+    let r = run_model(&model, seed);
+    support::check_records(&r);
+    let decided = support::check_inspections(&r);
+    let (qc1, qc2) = (r.outcomes("qc1"), r.outcomes("qc2"));
+    prop_assert_eq!(
+        u64::try_from(decided).unwrap(),
+        qc1.iter().sum::<u64>() + qc2.iter().sum::<u64>()
+    );
+    let c = r.report.items;
+    prop_assert_eq!(c.scrapped.get(), qc1[2] + qc2[2]);
+    prop_assert_eq!(
+        c.created.get(),
+        c.held.get() + c.in_transit.get() + c.delivered.get() + c.scrapped.get() + c.consumed.get()
+    );
+    // Every part delivered passed both Inspections.
+    prop_assert!(c.delivered.get() <= qc2[0]);
+    prop_assert_eq!(r.report.summary.outcome, RunOutcome::Horizon);
+    for record in &r.records {
+        if let Record::ItemDisposed { how, by, .. } = record {
+            let at = r.name(*by);
+            match how {
+                Disposal::Scrapped => prop_assert!(at == "qc1" || at == "qc2", "{}", at),
+                Disposal::Delivered => prop_assert_eq!(at, "sink"),
+                Disposal::Consumed => prop_assert!(false, "consumed at {}", at),
+            }
+        }
+    }
+    agrees_in_full(&model, seed)?;
+    let again = run_model(&model, seed);
+    prop_assert!(r.bytes == again.bytes);
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 32,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(17),
+        ..ProptestConfig::default()
+    })]
+
+    /// Generated lines with Inspections, failures and every kind of rate (ADR-0035 B8).
+    #[test]
+    fn generated_inspections_keep_their_invariants((yaml, seed) in inspected_line()) {
+        check_inspected(&yaml, seed)?;
+    }
+}
+
+/// The generator gives Inspections that scrap and rework, so the property is not
+/// vacuous.
+#[test]
+fn the_inspection_generator_scraps_and_reworks() {
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::TestRunner;
+    let mut runner = TestRunner::deterministic();
+    let (mut scrapped, mut reworked) = (0, 0);
+    for _ in 0..40 {
+        let (yaml, seed) = inspected_line().new_tree(&mut runner).unwrap().current();
+        let r = run_model(&load(&yaml), seed);
+        let counts = [r.outcomes("qc1"), r.outcomes("qc2")];
+        scrapped += usize::from(counts.iter().any(|c| c[2] > 0));
+        reworked += usize::from(counts.iter().any(|c| c[1] > 0));
+    }
+    assert!(scrapped >= 10 && reworked >= 10, "{scrapped} {reworked}");
 }

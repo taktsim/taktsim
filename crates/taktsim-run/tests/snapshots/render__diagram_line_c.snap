@@ -1,0 +1,18 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source"])
+    c1["cut<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 42s, sigma: 0.5}"]
+    c2["buf1<br/>Buffer<br/>capacity: 5 parts"]
+    c3["weld<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 45s, sigma: 0.5}"]
+    c4["buf2<br/>Buffer<br/>capacity: 5 parts"]
+    c5["qc<br/>Inspection<br/>inspection_time: {dist: lognormal, mean: 40s, sigma: 0.3}<br/>scrap_rate: 2%<br/>rework_rate: 5%<br/>rework_to: weld"]
+    c6(["sink<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c2 --> c3
+    c3 --> c4
+    c4 --> c5
+    c5 --> c6

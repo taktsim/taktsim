@@ -226,6 +226,66 @@ fn item_disposed_records_are_the_deliveries() {
     );
 }
 
+/// Page 12's line C over two hours: an Inspection that scraps and reworks.
+const INSPECTED: &str = "format: \"1.0\"\nmodel: {name: line-c, seed: 42}\n\
+    experiment: {type: terminating, horizon: 2h}\n\
+    components:\n\
+    - {id: source, type: Source}\n\
+    - {id: weld, type: Machine, cycle_time: 45s}\n\
+    - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}\n\
+    - {id: sink, type: Sink}\n\
+    flow: [[source, weld, qc, sink]]\n";
+
+/// An Inspection's records are found by name (ADR-0033 §2, ADR-0035 §6): one
+/// `inspection_decision` per outcome that `inspected(qc)` counts, each a decision of
+/// `qc`, and one scrapped disposal at `qc` per part `scrapped(qc)` counts.
+#[test]
+fn an_inspection_s_decisions_and_scraps_are_found_by_name() {
+    let registry = standard().unwrap();
+    let dir = TempDir::new();
+    let store = dir.store();
+    let response = run(
+        &registry,
+        ModelSource::Text(INSPECTED, Format::Yaml),
+        &RunRequest::new(),
+        &store,
+    )
+    .unwrap();
+    let total = |name: &str| {
+        response
+            .result
+            .metrics
+            .iter()
+            .find(|m| m.name == name)
+            .unwrap()
+            .values
+            .iter()
+            .find(|v| v.labels.is_none())
+            .unwrap()
+            .value
+            .as_f64()
+            .unwrap()
+    };
+    let stored = Stored::new(INSPECTED);
+    let decided = records(&stored.walk(Some("message == 'inspection_decision'"), &[10_000]));
+    let scrapped = records(&stored.walk(
+        Some("kind == 'item_disposed' and how == 'scrapped'"),
+        &[10_000],
+    ));
+    #[allow(clippy::cast_precision_loss)]
+    let (decided_count, scrapped_count) = (decided.len() as f64, scrapped.len() as f64);
+    assert!(decided_count > 100.0, "{decided_count}");
+    assert!(scrapped_count > 0.0, "{scrapped_count}");
+    assert!((decided_count - total("inspected(qc)")).abs() < 0.5);
+    assert!((scrapped_count - total("scrapped(qc)")).abs() < 0.5);
+    assert!(
+        decided
+            .iter()
+            .all(|r| r.kind == "decision" && r.component == "qc")
+    );
+    assert!(scrapped.iter().all(|r| r.component == "qc"));
+}
+
 /// The limit may change from page to page; the cursor holds no limit.
 #[test]
 fn the_limit_may_change_between_pages() {

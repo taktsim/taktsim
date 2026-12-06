@@ -5,7 +5,7 @@
 
 mod support;
 
-use support::{check_records, document, load, registry, run_model, t};
+use support::{check_inspections, check_records, document, load, registry, run_model, t};
 use taktsim_core::EngineConfig;
 use taktsim_trace::golden::{self, Case};
 use taktsim_trace::{ModelHash, Record, SystemHash, TraceHash};
@@ -336,4 +336,50 @@ fn m15c_sequence() {
          - {from: weld, to: sink}\n  - [paint, sink]",
     );
     case("m15c_sequence", 34, "2h", &yaml);
+}
+
+/// Page 12's line C: line A of page 7, variable, with five places on each side of
+/// welding and a 40-second inspection after it, 2 % scrap and 5 % rework back to welding
+/// (ADR-0035 Tests).
+#[test]
+fn m17_rework() {
+    let yaml = document(
+        "1h",
+        "  - {id: source, type: Source}\n  \
+         - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.5}}\n  \
+         - {id: buf1, type: Buffer, capacity: 5 parts}\n  \
+         - {id: weld, type: Machine, cycle_time: {dist: lognormal, mean: 45s, sigma: 0.5}}\n  \
+         - {id: buf2, type: Buffer, capacity: 5 parts}\n  \
+         - {id: qc, type: Inspection, inspection_time: {dist: lognormal, mean: 40s, sigma: 0.3}, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, cut, buf1, weld, buf2, qc, sink]",
+    );
+    case("m17_rework", 42, "1h", &yaml);
+    let r = run_model(&load(&yaml), 42);
+    assert!(check_inspections(&r) > 50);
+    assert!(r.outcomes("qc")[1] > 0 && r.outcomes("qc")[2] > 0);
+}
+
+/// The owner's leak test (ADR-0035 §3): about 1 in 8 goes back to sealing and is tested
+/// again, and a resealed part always passes; a condition at the leak test sends the
+/// resealed parts on their own way.
+#[test]
+fn m17_retest() {
+    let yaml = document(
+        "2h",
+        "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 70s}}\n  \
+         - {id: seal, type: Machine, cycle_time: {dist: uniform, min: 40s, max: 50s}, mtbf: {dist: exponential, mean: 40min}, mttr: 3min}\n  \
+         - {id: leak, type: Inspection, inspection_time: 52s, rework_rate: 12.5%, rework_to: seal, retest: {scrap_rate: 0%, rework_rate: 0%}}\n  \
+         - {id: resealed, type: Sink}\n  - {id: sink, type: Sink}",
+        "  - [source, seal, leak]\n  \
+         - {from: leak, to: resealed, when: \"reworks > 0\"}\n  - [leak, sink]",
+    );
+    case("m17_retest", 35, "2h", &yaml);
+    let r = run_model(&load(&yaml), 35);
+    check_inspections(&r);
+    let [passed, reworked, scrapped] = r.outcomes("leak");
+    assert!(
+        reworked > 3 && passed > 50 && scrapped == 0,
+        "{passed} {reworked}"
+    );
 }

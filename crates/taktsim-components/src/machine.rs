@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{
-    Component, ComponentError, Context, Delivery, EventId, ItemId, Ledger, Violation,
+    Component, ComponentError, Context, Delivery, Disposal, EventId, ItemId, Ledger, Violation,
 };
 use taktsim_model::{
     ComponentParams, ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json,
@@ -15,13 +15,15 @@ use taktsim_units::{Count, SimDuration, SimTime};
 
 use crate::clock;
 use crate::flow::{Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id};
+use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
 use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, VariantId};
 use crate::params::{
     CycleTime, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE, VariantRef, draws, is_variant_name,
 };
 use crate::port::{Inlet, Outlet, TargetView};
-use crate::route::Part;
+use crate::quality::Outcome;
+use crate::route::{Part, Route};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Wiring};
 use crate::state::MachineState;
 
@@ -317,7 +319,7 @@ impl Machine {
 
 /// A mean as a fact: beyond what a duration holds, the longest there is, which
 /// ranks after every other.
-fn mean_of(distribution: &Distribution) -> SimDuration {
+pub(crate) fn mean_of(distribution: &Distribution) -> SimDuration {
     distribution.mean().unwrap_or(SimDuration::MAX)
 }
 
@@ -507,6 +509,8 @@ impl ComponentType<Flow> for Machine {
                     }),
             ),
             takes_returns: true,
+            rework_to: None,
+            sets_quality: false,
         }
     }
 
@@ -515,25 +519,19 @@ impl ComponentType<Flow> for Machine {
         wiring: &Wiring<'_, FlowShared>,
     ) -> Result<Box<dyn Component<FlowMessage>>, BuildError> {
         let path = wiring.path();
-        let sampler = |d: &Distribution| {
-            d.sampler().map_err(|source| BuildError::Distribution {
-                path: path.clone(),
-                source: Box::new(source),
-            })
-        };
-        let failures = match (&self.mtbf, &self.mttr) {
-            (Some(mtbf), Some(mttr)) => Some(FailureProcess {
-                up: sampler(mtbf)?,
-                repair: sampler(mttr)?,
-                streams: None,
-                clock_end: wiring.clock_end().clone(),
-            }),
-            (Some(_) | None, None) | (None, Some(_)) => None,
-        };
-        let mut matrix = BTreeMap::new();
-        let mut per_variant = None;
+        let sampler = |d: &Distribution| sampler(d, path);
+        let mut behaviour = MachineBehaviour::new(
+            &Station {
+                capacity: self.capacity.map_or(1, Count::get),
+                cycle_time: &self.cycle_time,
+                purpose: "cycle_time",
+                mtbf: self.mtbf.as_ref(),
+                mttr: self.mttr.as_ref(),
+            },
+            wiring,
+        )?;
         if let Some(setup) = &self.setup {
-            per_variant = setup.per_variant.as_ref().map(sampler).transpose()?;
+            behaviour.per_variant = setup.per_variant.as_ref().map(sampler).transpose()?;
             for change in setup.changes() {
                 let pair = (
                     variant_id(wiring.shared(), change.from.id(), path)?,
@@ -544,49 +542,43 @@ impl ComponentType<Flow> for Machine {
                 } else {
                     Some(sampler(&change.time)?)
                 };
-                matrix.insert(pair, time);
+                behaviour.matrix.insert(pair, time);
             }
         }
-        let mut cycle_times = BTreeMap::new();
+        behaviour.has_setup = self.setup.is_some();
         for (name, time) in self.cycle_time_by_variant.iter().flat_map(|t| t.0.iter()) {
-            cycle_times.insert(
+            behaviour.cycle_times.insert(
                 variant_id(wiring.shared(), name.id(), path)?,
                 sampler(time)?,
             );
         }
-        let shared = wiring.shared();
-        Ok(Box::new(MachineBehaviour {
-            capacity: self.capacity.map_or(1, Count::get),
-            cycle_time: sampler(&self.cycle_time)?,
-            cycle_times,
-            cycle_stream: None,
-            failures,
-            per_variant,
-            matrix,
-            setup_stream: None,
-            has_setup: self.setup.is_some(),
-            source_near: wiring.shared().is_idle_when_empty(wiring.id()),
-            downstream: wiring.downstream().to_vec(),
-            clock_end: wiring.clock_end().clone(),
-            inlet: Inlet::new(shared.taker(wiring.id()), shared.subscribers(wiring.id())),
-            outlet: Outlet::new(shared.route_table(wiring.id())),
-            lane: KeptQueue::default(),
-            lane_bound: shared.return_bound(wiring.id()).unwrap_or(0),
-            waiting: KeptQueue::default(),
-            cycles: KeptMap::default(),
-            started: 0,
-            finished: KeptQueue::default(),
-            changeover: None,
-            ready_for: None,
-            down: false,
-            worked: 0,
-            running: 0,
-            worked_at: SimTime::START,
-            noted: None,
-            bad_transition: None,
-            ledger: Ledger::new(),
-        }))
+        Ok(Box::new(behaviour))
     }
+}
+
+/// The sampler of `distribution`, or the error at the component's `path`.
+fn sampler(
+    distribution: &Distribution,
+    path: &taktsim_model::FieldPath,
+) -> Result<DurationDistribution, BuildError> {
+    distribution
+        .sampler()
+        .map_err(|source| BuildError::Distribution {
+            path: path.clone(),
+            source: Box::new(source),
+        })
+}
+
+/// What a station's behaviour is built from: a Machine's keys, or an Inspection's,
+/// which shares the Machine's code (ADR-0035 §1). A setup and times by variant are
+/// added by the Machine.
+pub(crate) struct Station<'a> {
+    pub(crate) capacity: u64,
+    pub(crate) cycle_time: &'a Distribution,
+    /// The purpose of the stream its times are drawn from.
+    pub(crate) purpose: &'static str,
+    pub(crate) mtbf: Option<&'a Distribution>,
+    pub(crate) mttr: Option<&'a Distribution>,
 }
 
 /// When the machine fails and how long a repair takes: one machine, one
@@ -686,10 +678,14 @@ struct Changeover {
     timer: Timer,
 }
 
-/// A Machine at run time.
-struct MachineBehaviour {
+/// A Machine at run time, and an Inspection, which adds the outcome of each
+/// inspection (ADR-0035 §1).
+pub(crate) struct MachineBehaviour {
     capacity: u64,
     cycle_time: DurationDistribution,
+    /// The purpose of the stream of `cycle_time`: `cycle_time` for a Machine,
+    /// `inspection_time` for an Inspection.
+    cycle_purpose: &'static str,
     /// By variant, from the same stream; empty without `cycle_time_by_variant`.
     cycle_times: BTreeMap<VariantId, DurationDistribution>,
     cycle_stream: Option<Stream>,
@@ -739,6 +735,8 @@ struct MachineBehaviour {
     /// the engine's check (ADR-0029). A part moving between them is written out
     /// of one and into the next.
     ledger: Ledger,
+    /// An Inspection's outcome step; `None` for a Machine.
+    pub(crate) inspector: Option<Box<Inspector>>,
 }
 
 impl Carries for (ItemId, ItemAttrs) {
@@ -754,6 +752,57 @@ impl Entry<ItemId> for (ItemAttrs, Timer, u64) {
 }
 
 impl MachineBehaviour {
+    /// A station with no setup and one time for every variant.
+    pub(crate) fn new(
+        station: &Station<'_>,
+        wiring: &Wiring<'_, FlowShared>,
+    ) -> Result<Self, BuildError> {
+        let path = wiring.path();
+        let failures = match (station.mtbf, station.mttr) {
+            (Some(mtbf), Some(mttr)) => Some(FailureProcess {
+                up: sampler(mtbf, path)?,
+                repair: sampler(mttr, path)?,
+                streams: None,
+                clock_end: wiring.clock_end().clone(),
+            }),
+            (Some(_) | None, None) | (None, Some(_)) => None,
+        };
+        let shared = wiring.shared();
+        Ok(Self {
+            capacity: station.capacity,
+            cycle_time: sampler(station.cycle_time, path)?,
+            cycle_purpose: station.purpose,
+            cycle_times: BTreeMap::new(),
+            cycle_stream: None,
+            failures,
+            per_variant: None,
+            matrix: BTreeMap::new(),
+            setup_stream: None,
+            has_setup: false,
+            source_near: shared.is_idle_when_empty(wiring.id()),
+            downstream: wiring.downstream().to_vec(),
+            clock_end: wiring.clock_end().clone(),
+            inlet: Inlet::new(shared.taker(wiring.id()), shared.subscribers(wiring.id())),
+            outlet: Outlet::new(shared.route_table(wiring.id())),
+            lane: KeptQueue::default(),
+            lane_bound: shared.return_bound(wiring.id()).unwrap_or(0),
+            waiting: KeptQueue::default(),
+            cycles: KeptMap::default(),
+            started: 0,
+            finished: KeptQueue::default(),
+            changeover: None,
+            ready_for: None,
+            down: false,
+            worked: 0,
+            running: 0,
+            worked_at: SimTime::START,
+            noted: None,
+            bad_transition: None,
+            ledger: Ledger::new(),
+            inspector: None,
+        })
+    }
+
     /// The state, from what the machine holds. The first line that holds
     /// wins.
     fn state(&self) -> MachineState {
@@ -999,12 +1048,15 @@ impl Component<FlowMessage> for MachineBehaviour {
     fn start(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.outlet.connect(&self.downstream, ctx)?;
         self.inlet.connect(ctx)?;
-        self.cycle_stream = Some(ctx.stream("cycle_time")?);
+        self.cycle_stream = Some(ctx.stream(self.cycle_purpose)?);
         if self.has_setup {
             self.setup_stream = Some(ctx.stream("setup")?);
         }
         if let Some(process) = &mut self.failures {
             process.start(ctx)?;
+        }
+        if let Some(inspector) = &mut self.inspector {
+            inspector.start(ctx)?;
         }
         self.write_note(ctx);
         Ok(())
@@ -1020,9 +1072,17 @@ impl Component<FlowMessage> for MachineBehaviour {
             FlowMessage::Failure => self.fail(ctx)?,
             FlowMessage::Repaired => self.repaired(ctx)?,
             FlowMessage::CycleDone { item } => {
-                let Some((attrs, _, _)) = self.cycles.remove(item, &mut self.ledger) else {
+                let Some((mut attrs, _, _)) = self.cycles.remove(item, &mut self.ledger) else {
                     return Err(self.unexpected(d.message));
                 };
+                let outcome = match self.inspector.as_deref_mut() {
+                    Some(inspector) => inspector.decide(*item, &mut attrs, ctx)?,
+                    None => Outcome::Pass,
+                };
+                if outcome != Outcome::Pass {
+                    self.leave_at_once(*item, attrs, outcome, ctx)?;
+                    return self.settle(picking, ctx);
+                }
                 let route = self.outlet.route(attrs)?;
                 let part = Part {
                     item: *item,
@@ -1085,6 +1145,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::VariantName { .. }
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
@@ -1135,6 +1196,25 @@ impl Component<FlowMessage> for MachineBehaviour {
                 detail: format!("{} units in a cycle", self.cycles.len()),
             });
         }
+        if let Some(inspector) = &self.inspector {
+            if self.state() == MachineState::Setup {
+                return Err(Violation {
+                    invariant: "an Inspection never enters setup",
+                    detail: "setup from what it holds".to_owned(),
+                });
+            }
+            if let Some(part) = self
+                .finished
+                .iter()
+                .find(|p| p.attrs.quality.state() != crate::QualityState::Passed)
+            {
+                return Err(Violation {
+                    invariant: "a part an Inspection holds after its outcome has quality passed",
+                    detail: format!("{:?} for item {}", part.attrs.quality, part.item.as_u64()),
+                });
+            }
+            inspector.check_invariants()?;
+        }
         if self.lane.len() as u64 > self.lane_bound {
             return Err(Violation {
                 invariant: "lane <= C",
@@ -1173,6 +1253,49 @@ impl Component<FlowMessage> for MachineBehaviour {
 }
 
 impl MachineBehaviour {
+    /// A part whose inspection scrapped it or sent it to rework leaves as its
+    /// inspection ends. It first takes its finished place, so the machine passes
+    /// through `blocked` for zero time, as a part returning into a loop does
+    /// (ADR-0022 §5, ADR-0035 §1).
+    fn leave_at_once(
+        &mut self,
+        item: ItemId,
+        attrs: ItemAttrs,
+        outcome: Outcome,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let part = Part {
+            item,
+            attrs,
+            since: ctx.now(),
+            route: Route::default(),
+        };
+        self.finished.push_back(part, &mut self.ledger);
+        self.write_note(ctx);
+        self.finished.pop_back(&mut self.ledger);
+        match outcome {
+            Outcome::Scrap => ctx.dispose(item, Disposal::Scrapped)?,
+            Outcome::Rework => {
+                let to = self
+                    .inspector
+                    .as_deref()
+                    .and_then(Inspector::rework_target)
+                    .ok_or_else(|| ComponentError::Unexpected {
+                        state: "a rework without a station to go back to",
+                        event: format!("item {}", item.as_u64()),
+                    })?;
+                ctx.transfer(item, to, FlowMessage::Return(attrs))?;
+            }
+            Outcome::Pass => {
+                return Err(ComponentError::Unexpected {
+                    state: "a passed part leaving at once",
+                    event: format!("item {}", item.as_u64()),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// What an `Accept` from the target at `position` gets: nothing while down; the
     /// first finished unit, or the first meant for that target when routed; at a
     /// station with a rule, the unit it picked, and nothing if that unit has gone
@@ -1212,6 +1335,7 @@ mod tests {
         let mut m = MachineBehaviour {
             capacity,
             cycle_time: DurationDistribution::constant(SimDuration::ZERO),
+            cycle_purpose: "cycle_time",
             cycle_times: BTreeMap::new(),
             cycle_stream: None,
             failures: None,
@@ -1239,6 +1363,7 @@ mod tests {
             noted: None,
             bad_transition: None,
             ledger: Ledger::new(),
+            inspector: None,
         };
         note(&mut m);
         m

@@ -455,12 +455,13 @@ impl RowPlan {
         });
         for spec in metrics::kpi_specs(registry, document) {
             let kind = match spec.kpi {
-                Kpi::Deliveries => RowKind::Zero,
+                Kpi::Deliveries | Kpi::Outcomes => RowKind::Zero,
                 Kpi::Occupancy
                 | Kpi::StateShares
                 | Kpi::InProgress
                 | Kpi::AwaitingRelease
-                | Kpi::Transit => RowKind::Undefined,
+                | Kpi::Transit
+                | Kpi::OutcomeShares => RowKind::Undefined,
             };
             metrics.push(PlanMetric {
                 name: spec.metric.clone(),

@@ -19,6 +19,7 @@ pub(crate) struct Place {
     type_name: String,
     states: &'static [&'static str],
     creation: Creation,
+    outcomes: &'static [&'static str],
 }
 
 /// The components of a model, in document order: a record's ids are positions here.
@@ -39,6 +40,7 @@ impl Places {
                     creation: roles
                         .creation(entry.type_name())
                         .map_or(Creation::Never, creation),
+                    outcomes: roles.outcomes(entry.type_name()),
                 })
                 .collect(),
         )
@@ -51,6 +53,7 @@ impl Places {
             .map(|place| PlaceSpec {
                 states: u16::try_from(place.states.len()).unwrap_or(u16::MAX),
                 creation: place.creation,
+                outcomes: u16::try_from(place.outcomes.len()).unwrap_or(u16::MAX),
             })
             .collect()
     }
@@ -71,11 +74,14 @@ pub(crate) enum BridgeError {
     /// The fold refused a fact.
     #[error("{0}")]
     Stats(#[from] StatsError),
-    /// A note states a state its component's type does not declare.
+    /// A note states a state, or a decision an outcome, its component's type does not
+    /// declare.
     #[error(
-        "component {place} of type `{type_name}` stated the state `{name}` at {time}, which its type does not declare; declared: {declared}"
+        "component {place} of type `{type_name}` stated the {kind} `{name}` at {time}, which its type does not declare; declared: {declared}"
     )]
     UndeclaredState {
+        /// `state` or `outcome`.
+        kind: &'static str,
         /// The position of the component.
         place: usize,
         /// Its type.
@@ -163,6 +169,7 @@ impl<'a> Bridge<'a> {
                 let state = at.and_then(|at| at.states.iter().position(|known| *known == name));
                 let Some(state) = state else {
                     return Err(BridgeError::UndeclaredState {
+                        kind: "state",
                         place: resource.index(),
                         type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
                         name: name.to_owned(),
@@ -194,6 +201,26 @@ impl<'a> Bridge<'a> {
             } => {
                 let dimension = self.dimension(dimension);
                 self.names.insert((dimension, value), name.to_owned());
+            }
+            MessageFact::Outcome { name, item } => {
+                let at = self.places.0.get(resource.index());
+                let outcome = at.and_then(|at| at.outcomes.iter().position(|known| *known == name));
+                let Some(outcome) = outcome else {
+                    return Err(BridgeError::UndeclaredState {
+                        kind: "outcome",
+                        place: resource.index(),
+                        type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
+                        name: name.to_owned(),
+                        time,
+                        declared: at.map_or_else(String::new, |at| at.outcomes.join(", ")),
+                    });
+                };
+                self.fold.push(Fact::Outcome {
+                    time,
+                    item,
+                    resource: place(resource),
+                    outcome: u16::try_from(outcome).unwrap_or(u16::MAX),
+                })?;
             }
         }
         Ok(())
@@ -245,7 +272,8 @@ impl<'a> Bridge<'a> {
             }
             // A decision (ADR-0023 §9) is read like a note: the domain says what its
             // message states, which for Flow's route and dispatch decisions is
-            // nothing, since a decision moves no unit.
+            // nothing, since a decision moves no unit, and for an inspection's its
+            // outcome, with the item it names (ADR-0035 §8).
             Record::Note { time, by, message } | Record::Decision { time, by, message } => {
                 self.message::<D>(message, *time, *by, None)?;
             }

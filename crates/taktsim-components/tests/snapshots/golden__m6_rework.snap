@@ -4,7 +4,7 @@ expression: golden.snapshot()
 ---
 case: m6_rework
 records: taktsim-core/3
-messages: taktsim-components/2
+messages: taktsim-components/3
 model hash: 8036f807d53c44d7d667359b9a9bc9f041630dfadcc2fa124a0a3924f2fb8061
 system hash: 0dfd904670ee38bb62769f373a183998dcc84e401be999945c79b4b9d97ea512
 seed: 63

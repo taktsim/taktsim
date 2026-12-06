@@ -82,6 +82,10 @@ enum Section {
     /// For a resource without a table of states.
     Utilization,
     States,
+    /// An Inspection's outcomes, with their shares (ADR-0035 §8).
+    Inspected,
+    /// Said by `Inspected`.
+    OutcomeShares,
     /// Said by another section: what was created, what is left inside (in the
     /// accuracy statement), what a creator held (its blocked share).
     Elsewhere,
@@ -103,6 +107,8 @@ const fn section_of(word: Word) -> Section {
         Word::Kpi(Kpi::Occupancy) => Section::Wip,
         Word::Kpi(Kpi::StateShares) => Section::States,
         Word::Kpi(Kpi::InProgress) => Section::Utilization,
+        Word::Kpi(Kpi::Outcomes) => Section::Inspected,
+        Word::Kpi(Kpi::OutcomeShares) => Section::OutcomeShares,
         Word::Other => Section::Other,
     }
 }
@@ -276,6 +282,7 @@ fn facts(
     output(rows, &mut lines);
     lost(rows, Section::Scrapped, "Scrapped", &mut lines);
     lost(rows, Section::Consumed, "Consumed", &mut lines);
+    inspected(rows, &mut lines);
     lead_times(rows, &mut lines);
     occupancy(rows, stated, &mut lines);
     utilization(rows, stated, &mut lines);
@@ -387,6 +394,33 @@ fn lost(rows: &[Row<'_>], wanted: Section, label: &str, lines: &mut Vec<(String,
         .collect();
     if !parts.is_empty() {
         lines.push((label.to_owned(), parts.join(" · ")));
+    }
+}
+
+/// `qc 1 180 outcomes: passed 93 % · rework 5 % · scrap 2 %`, a line per Inspection
+/// (ADR-0035 §8).
+fn inspected(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+    let shares = in_section(rows, Section::OutcomeShares);
+    for row in in_section(rows, Section::Inspected) {
+        let Some(total) = whole(row.metric) else {
+            continue;
+        };
+        let mut text = value_text(row.metric, total);
+        if let Some(place) = row.place() {
+            text = format!("{place} {text}");
+        }
+        let parts: Vec<String> = shares
+            .iter()
+            .filter(|share| share.place() == row.place())
+            .flat_map(|share| share.metric.values.iter())
+            .filter_map(|value| {
+                label(value, "outcome").map(|outcome| format!("{outcome} {}", share_text(value)))
+            })
+            .collect();
+        if !parts.is_empty() {
+            text = format!("{text}: {}", parts.join(" · "));
+        }
+        lines.push(("Inspected".to_owned(), text));
     }
 }
 
@@ -721,6 +755,8 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::Wip
             | Section::Utilization
             | Section::States
+            | Section::Inspected
+            | Section::OutcomeShares
             | Section::Elsewhere
             | Section::Other => row.metric.name.clone(),
         };

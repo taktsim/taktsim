@@ -133,6 +133,13 @@ duration_parameter!(
     "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
 );
 duration_parameter!(
+    /// An Inspection's `inspection_time`.
+    InspectionTime,
+    "40s",
+    "The time one inspection takes, per part, drawn when it starts. A bare duration is a \
+     constant; not a constant 0s."
+);
+duration_parameter!(
     /// A Machine's `mtbf`.
     Mtbf,
     "{dist: exponential, mean: 6h}",

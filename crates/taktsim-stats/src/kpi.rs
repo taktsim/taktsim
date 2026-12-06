@@ -23,7 +23,7 @@ use crate::series::{LevelSeries, SeriesBuilder};
 /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
 /// use taktsim_units::SimTime;
 ///
-/// let places = [PlaceSpec { states: 0, creation: Creation::HeldUntilFirstMove }];
+/// let places = [PlaceSpec { states: 0, creation: Creation::HeldUntilFirstMove, outcomes: 0 }];
 /// let mut fold = KpiFold::new(&places, SimTime::START);
 /// fold.push(Fact::Created { time: "1s".parse()?, item: 7, by: 0 })?;
 /// assert!(matches!(fold.push(Fact::Created { time: "2s".parse()?, item: 7, by: 0 }), Err(_)));
@@ -80,6 +80,17 @@ pub enum Fact {
         /// Units in progress.
         in_progress: u32,
     },
+    /// `resource` decided `outcome` for `item`, which is there (ADR-0035 §8).
+    Outcome {
+        /// When.
+        time: SimTime,
+        /// The item.
+        item: u64,
+        /// The resource that decided it.
+        resource: u32,
+        /// A position in what its type declares.
+        outcome: u16,
+    },
     /// `item` is of `class` in `dimension`. The last one stated counts.
     Class {
         /// The item.
@@ -113,7 +124,7 @@ pub enum Creation {
 /// ```
 /// use taktsim_stats::{Creation, PlaceSpec};
 ///
-/// let machine = PlaceSpec { states: 6, creation: Creation::Never };
+/// let machine = PlaceSpec { states: 6, creation: Creation::Never, outcomes: 0 };
 /// assert_eq!(machine.states, 6);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +133,8 @@ pub struct PlaceSpec {
     pub states: u16,
     /// What creating an item here means.
     pub creation: Creation,
+    /// How many outcomes it declares. With none it writes no [`Fact::Outcome`].
+    pub outcomes: u16,
 }
 
 /// A piecewise-constant whole number and its exact integral.
@@ -184,6 +197,8 @@ struct PlaceFold {
     created: u64,
     by_class: BTreeMap<(u16, u16), u64>,
     lead_times: Vec<u64>,
+    /// Outcomes decided in the window, by position.
+    outcomes: Vec<u64>,
 }
 
 /// What the fold keeps per item alive.
@@ -206,8 +221,8 @@ struct ItemFold {
 ///
 /// // A source that holds a part, and a sink.
 /// let places = [
-///     PlaceSpec { states: 0, creation: Creation::HeldUntilFirstMove },
-///     PlaceSpec { states: 0, creation: Creation::Never },
+///     PlaceSpec { states: 0, creation: Creation::HeldUntilFirstMove, outcomes: 0 },
+///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 },
 /// ];
 /// let mut fold = KpiFold::new(&places, SimTime::START);
 /// fold.push(Fact::Created { time: "0s".parse()?, item: 1, by: 0 })?;
@@ -264,6 +279,7 @@ impl KpiFold {
                     created: 0,
                     by_class: BTreeMap::new(),
                     lead_times: Vec::new(),
+                    outcomes: vec![0; usize::from(spec.outcomes)],
                 })
                 .collect(),
             wip: Level::new(start),
@@ -312,7 +328,8 @@ impl KpiFold {
     /// [`ItemNotAlive`](StatsError::ItemNotAlive),
     /// [`ItemElsewhere`](StatsError::ItemElsewhere),
     /// [`UnknownPlace`](StatsError::UnknownPlace),
-    /// [`UnknownState`](StatsError::UnknownState) or
+    /// [`UnknownState`](StatsError::UnknownState),
+    /// [`UnknownOutcome`](StatsError::UnknownOutcome) or
     /// [`TimesOutOfOrder`](StatsError::TimesOutOfOrder). The fold cannot be used after
     /// one, since it no longer describes a run.
     ///
@@ -320,7 +337,7 @@ impl KpiFold {
     /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec, StatsError};
     /// use taktsim_units::SimTime;
     ///
-    /// let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// let mut fold = KpiFold::new(&places, SimTime::START);
     /// let refused = fold.push(Fact::Created { time: SimTime::START, item: 1, by: 0 });
     /// assert!(matches!(refused, Err(StatsError::CreatedAtNoCreator { item: 1, by: 0, .. })));
@@ -342,6 +359,12 @@ impl KpiFold {
                 state,
                 in_progress,
             } => self.state(time, resource, state, in_progress),
+            Fact::Outcome {
+                time,
+                item,
+                resource,
+                outcome,
+            } => self.outcome(time, item, resource, outcome),
             Fact::Class {
                 item,
                 dimension,
@@ -432,6 +455,7 @@ impl KpiFold {
                     created: place.created,
                     by_class: place.by_class,
                     lead_times: LeadTimes::new(place.lead_times),
+                    outcomes: place.outcomes,
                 })
                 .collect(),
         })
@@ -604,6 +628,48 @@ impl KpiFold {
         place.state = Some((state, since));
         place.first_state.get_or_insert(since);
         place.in_progress.set(time, u64::from(in_progress));
+        Ok(())
+    }
+
+    fn outcome(
+        &mut self,
+        time: SimTime,
+        item: u64,
+        resource: u32,
+        outcome: u16,
+    ) -> Result<(), StatsError> {
+        self.clock(time)?;
+        match self.items.get(&item) {
+            Some(state) if state.at == resource => {}
+            Some(state) => {
+                return Err(StatsError::ItemElsewhere {
+                    item,
+                    stated: resource,
+                    found: state.at,
+                    time,
+                });
+            }
+            None => {
+                return Err(StatsError::ItemNotAlive {
+                    item,
+                    at: resource,
+                    time,
+                });
+            }
+        }
+        let in_window = time >= self.start;
+        let place = self.place_mut(resource)?;
+        let declared = place.spec.outcomes;
+        let Some(count) = place.outcomes.get_mut(usize::from(outcome)) else {
+            return Err(StatsError::UnknownOutcome {
+                place: resource,
+                outcome,
+                outcomes: declared,
+            });
+        };
+        if in_window {
+            *count += 1;
+        }
         Ok(())
     }
 
@@ -821,7 +887,7 @@ impl KpiReport {
     /// use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// use taktsim_units::SimTime;
     ///
-    /// let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// assert!(report.place(0).is_some());
     /// assert!(report.place(1).is_none());
@@ -853,7 +919,7 @@ impl KpiReport {
 /// use taktsim_stats::{Creation, KpiFold, PlaceSpec};
 /// use taktsim_units::SimTime;
 ///
-/// let places = [PlaceSpec { states: 2, creation: Creation::Never }];
+/// let places = [PlaceSpec { states: 2, creation: Creation::Never, outcomes: 0 }];
 /// let mut fold = KpiFold::new(&places, SimTime::START);
 /// fold.push(taktsim_stats::Fact::State { time: SimTime::START, resource: 0, state: 1, in_progress: 2 })?;
 /// let report = fold.finish("10s".parse()?)?;
@@ -875,15 +941,43 @@ pub struct PlaceKpis {
     created: u64,
     by_class: BTreeMap<(u16, u16), u64>,
     lead_times: LeadTimes,
+    outcomes: Vec<u64>,
 }
 
 impl PlaceKpis {
+    /// The outcomes it decided in the window, by position in what its type declares
+    /// (ADR-0035 §8).
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let places = [
+    ///     PlaceSpec { states: 0, creation: Creation::InSystem, outcomes: 0 },
+    ///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 3 },
+    /// ];
+    /// let mut fold = KpiFold::new(&places, SimTime::START);
+    /// fold.push(Fact::Created { time: SimTime::START, item: 1, by: 0 })?;
+    /// fold.push(Fact::Moved { time: "1s".parse()?, item: 1, from: 0, to: 1 })?;
+    /// let mut refused = fold.clone();
+    /// fold.push(Fact::Outcome { time: "2s".parse()?, item: 1, resource: 1, outcome: 1 })?;
+    /// // A position past what the place declares.
+    /// assert!(refused.push(Fact::Outcome { time: "2s".parse()?, item: 1, resource: 1, outcome: 3 }).is_err());
+    /// let report = fold.finish("3s".parse()?)?;
+    /// assert_eq!(report.place(1).map(|p| p.outcomes().to_vec()), Some(vec![0, 1, 0]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn outcomes(&self) -> &[u64] {
+        &self.outcomes
+    }
+
     /// The time-weighted mean of the items here. `None` for a window with no time.
     ///
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.mean_level(&report), Some(0.0));
@@ -899,7 +993,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.level_integral(), 0);
@@ -915,7 +1009,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.level_end(), 0);
@@ -932,7 +1026,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.mean_held(&report), Some(0.0));
@@ -948,7 +1042,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.held_integral(), 0);
@@ -964,7 +1058,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.held_end(), 0);
@@ -980,7 +1074,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.mean_in_progress(&report), Some(0.0));
@@ -997,7 +1091,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert!(place.state_nanos().is_empty());
@@ -1014,7 +1108,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 1, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 1, creation: Creation::Never, outcomes: 0 }];
     /// # let mut fold = KpiFold::new(&places, SimTime::START);
     /// # fold.push(Fact::State { time: SimTime::START, resource: 0, state: 0, in_progress: 0 })?;
     /// # let report = fold.finish("1s".parse()?)?;
@@ -1034,7 +1128,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.delivered(), 0);
@@ -1050,7 +1144,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.removed(), 0);
@@ -1066,7 +1160,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.created(), 0);
@@ -1082,7 +1176,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert!(place.delivered_by_class().is_empty());
@@ -1098,7 +1192,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never }];
+    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert!(place.lead_times().is_empty());

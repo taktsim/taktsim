@@ -4,7 +4,7 @@ expression: golden.snapshot()
 ---
 case: reference_mm3_rho50
 records: taktsim-core/3
-messages: taktsim-components/2
+messages: taktsim-components/3
 model hash: 796c521147c0a6887b2cd139adffb9727b2c38f19aaae545bb2a96a28d1216bb
 system hash: f7a793de53c5ef27f59fed7de2be4bf8f7c3b190f094ef9e604d0da0ad595859
 seed: 1

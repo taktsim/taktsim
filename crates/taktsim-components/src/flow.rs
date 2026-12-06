@@ -13,9 +13,11 @@ use taktsim_units::SimDuration;
 
 use crate::buffer::Buffer;
 use crate::dispatch::TakerPlan;
+use crate::inspection::Inspection;
 use crate::machine::Machine;
 use crate::message::{FlowMessage, VariantId};
 use crate::params::MAX_UNITS;
+use crate::quality::QualityState;
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
 use crate::run::{BuildError, Domain, Kpi, MessageFact, Ports, Registry};
 use crate::sink::Sink;
@@ -165,6 +167,7 @@ impl SetupMeans {
 /// assert!(!facts.routes && !facts.work && !facts.takes_rule && !facts.takes_returns);
 /// assert_eq!(facts.status, StatusFact::None);
 /// assert_eq!(facts.places, None);
+/// assert!(facts.rework_to.is_none() && !facts.sets_quality);
 /// ```
 // Four yes-or-no facts among others, each stated by itself: the names are the point.
 #[allow(clippy::struct_excessive_bools)]
@@ -189,6 +192,12 @@ pub struct StationFacts {
     pub setup: Option<SetupMeans>,
     /// It has a return lane. Needed by a loop's return target.
     pub takes_returns: bool,
+    /// Where it sends a part back to for rework: an edge the loop rule reads, as a
+    /// way back from a gate (ADR-0035 §4).
+    pub rework_to: Option<ComponentRef>,
+    /// It sets a part's quality state, so a condition may read `quality` and
+    /// `reworks` (ADR-0035 §2).
+    pub sets_quality: bool,
 }
 
 /// What every builder of a flow model reads: the sorted variant names, which
@@ -333,6 +342,19 @@ impl<'a> Graph<'a> {
             }
         }
         Self { down, entered }
+    }
+
+    /// The same graph with each `rework_to` of `reworks` as an edge too: the graph
+    /// whose loops the loop rule reads (ADR-0035 §4).
+    fn with_reworks(&self, reworks: &[(&'a str, &'a ComponentRef)]) -> Self {
+        let mut down = self.down.clone();
+        for (from, to) in reworks {
+            down.entry(from).or_default().push(to);
+        }
+        Self {
+            down,
+            entered: self.entered.clone(),
+        }
     }
 
     fn targets(&self, id: &str) -> impl Iterator<Item = &'a ComponentRef> + '_ {
@@ -603,7 +625,10 @@ fn check_split(document: &Document, findings: &mut Findings) {
 /// unit, never about observables, and none can compare a float (ADR-0023 §2). A model
 /// that declares no variant names, having no `Source`, has no `variant` to read, so a
 /// condition naming it is an error at that condition.
-fn condition_env(document: &Document) -> Result<TypeEnv, EnvError> {
+///
+/// With a component that sets the quality state, also `quality`, an enum of
+/// `unchecked`, `passed` and `rework`, and `reworks`, an int (ADR-0035 §2).
+fn condition_env(document: &Document, sets_quality: bool) -> Result<TypeEnv, EnvError> {
     let declared = declared_variants(document);
     let env = if declared.is_empty() {
         TypeEnv::new()
@@ -612,7 +637,19 @@ fn condition_env(document: &Document) -> Result<TypeEnv, EnvError> {
             .with_enum("variant", declared)?
             .with_path("variant", Type::Enum("variant".to_owned()))?
     };
-    env.with_path("priority", Type::Int)
+    let env = env.with_path("priority", Type::Int)?;
+    if sets_quality {
+        env.with_enum("quality", QualityState::NAMES)?
+            .with_path("quality", Type::Enum("quality".to_owned()))?
+            .with_path("reworks", Type::Int)
+    } else {
+        Ok(env)
+    }
+}
+
+/// Whether some component of the model sets the quality state.
+fn sets_quality(facts: &BTreeMap<&str, (&str, StationFacts)>) -> bool {
+    facts.values().any(|(_, stated)| stated.sets_quality)
 }
 
 /// Whether some edge has a `when`: otherwise the model says nothing about conditions.
@@ -620,12 +657,20 @@ fn has_conditions(document: &Document) -> bool {
     document.flow().iter().any(|edge| edge.when().is_some())
 }
 
-/// Each `when` has type bool in that environment, and names a declared variant.
-fn check_conditions(document: &Document, findings: &mut Findings) {
+/// Each `when` has type bool in that environment, and names a declared variant. A
+/// condition on `quality` or `reworks` in a model where nothing sets the quality state
+/// is told which types do, from the registry (ADR-0035 §9).
+fn check_conditions(
+    document: &Document,
+    roles: &Roles,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
     if !has_conditions(document) {
         return;
     }
-    let env = match condition_env(document) {
+    let with_quality = sets_quality(facts);
+    let env = match condition_env(document, with_quality) {
         Ok(env) => env,
         Err(error) => {
             if let Some(first) = document.components().first() {
@@ -645,11 +690,160 @@ fn check_conditions(document: &Document, findings: &mut Findings) {
             continue;
         };
         if let Err(error) = Condition::new(expr, &env) {
+            let reads_quality = !with_quality
+                && condition_env(document, true)
+                    .is_ok_and(|wider| Condition::new(expr, &wider).is_ok());
+            if reads_quality {
+                let types: Vec<&str> = roles.deciding().collect();
+                let first = types.first().copied().unwrap_or("Inspection");
+                not_allowed(
+                    findings,
+                    (place, path),
+                    format!(
+                        "the condition `{text}`, which reads `quality` or `reworks` in a model \
+                         where no component sets the quality state"
+                    ),
+                    &format!(
+                        "`quality` and `reworks` in a model with a component that sets the \
+                         quality state: add a component of type {}; nothing else sets it",
+                        fixes::names(&types)
+                    ),
+                    &format!("{{id: qc, type: {first}, inspection_time: 40s}}"),
+                );
+                continue;
+            }
             let kind = LoadErrorKind::Condition {
                 text: text.to_owned(),
                 error,
             };
             findings.error(place, path, kind);
+        }
+    }
+}
+
+/// Each `rework_to` of `facts` that the loop rule reads (ADR-0035 §4): naming a
+/// station that takes returns, not the component itself, from which flow leads back
+/// to it. `check_rework_to` reports the others.
+fn reworks<'a>(
+    graph: &Graph<'a>,
+    facts: &'a BTreeMap<&'a str, (&'a str, StationFacts)>,
+) -> Vec<(&'a str, &'a ComponentRef)> {
+    facts
+        .iter()
+        .filter_map(|(id, (_, stated))| {
+            let to = stated.rework_to.as_ref()?;
+            let ok = to.id() != *id
+                && facts.get(to.id()).is_some_and(|(_, t)| t.takes_returns)
+                && graph.reached(to.id(), |_| true).contains(id);
+            ok.then_some((*id, to))
+        })
+        .collect()
+}
+
+/// A station from which flow leads to `id` and that takes returns, the last such in
+/// document order: an example of a `rework_to`.
+fn station_upstream<'a>(
+    document: &'a Document,
+    graph: &Graph<'_>,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    id: &str,
+) -> Option<&'a str> {
+    document.components().iter().map(Entry::id).rev().find(|c| {
+        *c != id
+            && facts.get(c).is_some_and(|(_, f)| f.takes_returns)
+            && graph.reached(c, |_| true).contains(id)
+    })
+}
+
+/// Each `rework_to` names a station that takes returns, not the component itself,
+/// from which flow leads back to it, so a reworked part is inspected again (ADR-0035
+/// §4, §9). An unknown id is the loader's error.
+fn check_rework_to(
+    document: &Document,
+    graph: &Graph<'_>,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    for c in document.components() {
+        let Some((_, stated)) = facts.get(c.id()) else {
+            continue;
+        };
+        let Some(to) = &stated.rework_to else {
+            continue;
+        };
+        let Some((type_name, target)) = facts.get(to.id()) else {
+            continue;
+        };
+        // With no station before it, the fix needs one added: the example names the
+        // station the Inspection's own example sends back to.
+        let (upstream, none) = station_upstream(document, graph, facts, c.id()).map_or(
+            (
+                "weld",
+                "; this model has none: add one, such as a Machine `weld` that flow leads \
+                 from to the Inspection",
+            ),
+            |id| (id, ""),
+        );
+        let at = (to.place(), to.path());
+        let leads_back = |from: &str| graph.reached(from, |_| true).contains(c.id());
+        if to.id() == c.id() {
+            not_allowed(
+                findings,
+                at,
+                format!("`rework_to: {}`, the Inspection itself", to.id()),
+                &format!(
+                    "a station before the Inspection on the flow, from which flow leads back to \
+                     it: a part is reworked there, then inspected again{none}"
+                ),
+                upstream,
+            );
+        } else if !target.takes_returns {
+            let after = graph.targets(to.id()).map(ComponentRef::id).find(|t| {
+                *t != c.id() && facts.get(t).is_some_and(|(_, f)| f.takes_returns) && leads_back(t)
+            });
+            let (allowed, example) = match after {
+                Some(after) => (
+                    format!(
+                        "a station that takes returns, from which flow leads back to `{}`: \
+                         here `{after}`, the one after `{}`",
+                        c.id(),
+                        to.id()
+                    ),
+                    after,
+                ),
+                None => (
+                    format!(
+                        "a station before the Inspection on the flow that takes returns, such as \
+                         a Machine{none}"
+                    ),
+                    upstream,
+                ),
+            };
+            not_allowed(
+                findings,
+                at,
+                format!(
+                    "`rework_to: {}`, whose type `{type_name}` does not state `takes_returns`",
+                    to.id()
+                ),
+                &allowed,
+                example,
+            );
+        } else if !leads_back(to.id()) {
+            not_allowed(
+                findings,
+                at,
+                format!(
+                    "`rework_to: {}`, from which flow does not lead back to `{}`",
+                    to.id(),
+                    c.id()
+                ),
+                &format!(
+                    "a station upstream of the Inspection, so a reworked part is inspected \
+                     again{none}"
+                ),
+                upstream,
+            );
         }
     }
 }
@@ -895,10 +1089,17 @@ struct LoopPart<'a> {
     members: BTreeSet<&'a str>,
     /// The components whose leaving edges are all exit edges.
     gates: BTreeSet<&'a str>,
+    /// Each `rework_to` of a gate into the part: a way back, as a split's back edge
+    /// is (ADR-0035 §4).
+    reworks: Vec<(&'a str, &'a ComponentRef)>,
 }
 
 impl<'a> LoopPart<'a> {
-    fn new(document: &'a Document, members: BTreeSet<&'a str>) -> Self {
+    fn new(
+        document: &'a Document,
+        members: BTreeSet<&'a str>,
+        reworks: &[(&'a str, &'a ComponentRef)],
+    ) -> Self {
         let leaving = leaving_edges(document);
         let gates = members
             .iter()
@@ -908,8 +1109,27 @@ impl<'a> LoopPart<'a> {
                     .get(id)
                     .is_some_and(|edges| edges.iter().all(|(edge, _)| leaves_part(&members, edge)))
             })
+            .collect::<BTreeSet<&str>>();
+        let reworks = reworks
+            .iter()
+            .copied()
+            .filter(|(from, to)| gates.contains(from) && members.contains(to.id()))
             .collect();
-        Self { members, gates }
+        Self {
+            members,
+            gates,
+            reworks,
+        }
+    }
+
+    /// Where every way back from a gate comes back: the targets of its edges back,
+    /// then each `rework_to`.
+    fn back_refs(&self, document: &'a Document) -> Vec<&'a ComponentRef> {
+        self.back_edges(document)
+            .into_iter()
+            .map(|(_, to)| to)
+            .chain(self.reworks.iter().map(|(_, to)| *to))
+            .collect()
     }
 
     /// Whether `edge` is an exit edge: all its targets outside the part, or a split
@@ -958,12 +1178,12 @@ impl<'a> LoopPart<'a> {
     /// The return target: where the edges from gates come back. Of several, the
     /// first where new parts enter too, so that the errors are at the others.
     fn return_target(&self, document: &'a Document) -> Option<&'a str> {
-        let back = self.back_edges(document);
+        let back = self.back_refs(document);
         let entries = self.entries(document);
         back.iter()
-            .map(|(_, to)| to.id())
+            .map(|to| to.id())
             .find(|id| entries.iter().any(|(_, to)| to.id() == *id))
-            .or_else(|| back.first().map(|(_, to)| to.id()))
+            .or_else(|| back.first().map(|to| to.id()))
     }
 }
 
@@ -1037,15 +1257,20 @@ fn check_cycles_pass_a_gate(
                     let closing = flow
                         .iter()
                         .position(|e| e.to().iter().any(|to| std::ptr::eq(to, target)));
-                    let culprit = closing.and_then(|i| {
-                        if flow.get(i).is_some_and(|e| part.is_exit(e)) {
-                            flow.iter().position(|e| {
-                                e.from().iter().any(|f| f.id() == id) && !part.is_exit(e)
-                            })
-                        } else {
-                            Some(i)
-                        }
-                    });
+                    // A `rework_to` closes no flow edge: then, too, the culprit is an
+                    // edge from `id` that stays in the loop.
+                    let staying = || {
+                        flow.iter()
+                            .position(|e| e.from().iter().any(|f| f.id() == id) && !part.is_exit(e))
+                    };
+                    let culprit = match closing {
+                        Some(i) if flow.get(i).is_some_and(|e| part.is_exit(e)) => staying(),
+                        Some(i) => Some(i),
+                        None => staying(),
+                    };
+                    if culprit.is_none() && closing.is_none() && blamed.insert(usize::MAX) {
+                        no_gate_at(findings, target, &names.join(" -> "), &end);
+                    }
                     if let Some(i) = culprit
                         && blamed.insert(i)
                         && let Some(edge) = flow.get(i)
@@ -1073,6 +1298,19 @@ fn check_cycles_pass_a_gate(
     ok
 }
 
+/// A cycle that passes no gate, closed by the `rework_to` at `back`, with no flow
+/// edge to blame.
+fn no_gate_at(findings: &mut Findings, back: &ComponentRef, cycle: &str, end: &str) {
+    not_allowed(
+        findings,
+        (back.place(), back.path()),
+        format!("a loop without an exit: {cycle}"),
+        "every loop through a gate: an Inspection is one when every flow edge leaving it \
+         leaves the loop",
+        end,
+    );
+}
+
 /// A cycle of `part` that passes no gate, kept closed by `edge`, from `from`. The
 /// example ends the loop there: a reference named `end` instead, an id that ends a
 /// path, to be added if `added`; or the edge as a split, which keeps a way back.
@@ -1087,8 +1325,9 @@ fn report_no_exit(
 ) {
     let found = format!("a loop without an exit: {cycle}");
     let rule = "every loop through a gate: a component whose leaving edges all leave the loop, \
-                or are a `split` with a target outside it. A `when` alone is no exit, since a \
-                part's attributes never change, and a first-free edge back could leave a part \
+                or are a `split` with a target outside it. A `when` alone is no exit, since nothing \
+                in a loop without a gate changes a part's attributes, so a part it sends back \
+                is sent back every round, and a first-free edge back could leave a part \
                 circling for ever";
     let Some(ending) = fixes::ending(document, part, (from, edge), end, facts) else {
         // No candidate fix: the loop is still rejected, so a loop without an exit can
@@ -1161,8 +1400,10 @@ fn check_loops(
     facts: &BTreeMap<&str, (&str, StationFacts)>,
     findings: &mut Findings,
 ) {
+    let reworks = reworks(graph, facts);
+    let graph = &graph.with_reworks(&reworks);
     for members in strongly_connected(document, graph) {
-        let part = LoopPart::new(document, members);
+        let part = LoopPart::new(document, members, &reworks);
         if !check_cycles_pass_a_gate(document, graph, &part, facts, findings) {
             continue;
         }
@@ -1227,6 +1468,26 @@ fn check_one_return_target(
             ),
         }
     }
+    for (from, back) in &part.reworks {
+        if back.id() == target {
+            continue;
+        }
+        not_allowed(
+            findings,
+            (back.place(), back.path()),
+            format!(
+                "a way back from `{from}` to `{}` in the loop of {named}, whose return target \
+                 is `{target}`",
+                back.id()
+            ),
+            &format!(
+                "all ways back into a loop going to one station, the return target; nested \
+                 loops with two return targets are not allowed yet: send this rework to \
+                 `{target}` too"
+            ),
+            target,
+        );
+    }
 }
 
 /// Every edge from outside enters at the return target. The fix is whichever holds
@@ -1251,9 +1512,8 @@ fn check_entries(
     let rule = "new parts entering a loop only at its return target, so a part coming back \
                 always finds its lane ahead of them";
     let backs: Vec<&ComponentRef> = part
-        .back_edges(document)
+        .back_refs(document)
         .into_iter()
-        .map(|(_, back)| back)
         .filter(|back| back.id() == target)
         .collect();
     if let Some(before) = fixes::return_target_before(document, part, &backs, facts) {
@@ -1419,6 +1679,21 @@ fn check_loop_places(
         }
     }
     if total.is_none()
+        && part.back_edges(document).is_empty()
+        && let Some((_, back)) = part.reworks.first()
+    {
+        not_allowed(
+            findings,
+            (back.place(), back.path()),
+            format!("a loop returning to `{target}` whose places do not fit a count"),
+            &format!(
+                "a loop whose capacities sum to at most 2^64 - 1, the bound on its return lane: \
+                 fewer places in the loop of {}",
+                fixes::members_named(document, part)
+            ),
+            target,
+        );
+    } else if total.is_none()
         && let Some((edge, back)) = part.back_edges(document).first()
     {
         not_allowed(
@@ -1630,9 +1905,10 @@ impl Domain for Flow {
         check_leaving_edges(document, findings);
         check_choose(document, findings);
         check_split(document, findings);
-        check_conditions(document, findings);
+        check_conditions(document, roles, &facts, findings);
         check_edge_facts(document, &facts, findings);
         check_dispatch(document, &facts, findings);
+        check_rework_to(document, &graph, &facts, findings);
         check_loops(document, &graph, &facts, findings);
         check_on_demand(document, roles, &graph, findings);
         check_on_demand_places(document, &graph, findings);
@@ -1669,8 +1945,10 @@ impl Domain for Flow {
         let takers = taker_plans(document, &facts, &variants);
         let mut returns = BTreeMap::new();
         let mut gate_returns: BTreeSet<(&str, &str)> = BTreeSet::new();
-        for members in strongly_connected(document, &graph) {
-            let part = LoopPart::new(document, members);
+        let reworks = reworks(&graph, &facts);
+        let loops = graph.with_reworks(&reworks);
+        for members in strongly_connected(document, &loops) {
+            let part = LoopPart::new(document, members, &reworks);
             let Some(target) = part.return_target(document) else {
                 continue;
             };
@@ -1684,7 +1962,14 @@ impl Domain for Flow {
                 gate_returns.insert((gate, target));
             }
         }
-        let routes = route_tables(document, &facts, &takers, &gate_returns, &variants)?;
+        let with_quality = sets_quality(&facts);
+        let routes = route_tables(
+            document,
+            (&facts, with_quality),
+            &takers,
+            &gate_returns,
+            &variants,
+        )?;
         let subscribers = status_subscribers(document, &facts, &takers);
         Ok(FlowShared {
             variants,
@@ -1707,7 +1992,8 @@ impl Domain for Flow {
     }
 
     /// `Arrive` and `Return` carry an item's variant, the notes a state or a
-    /// variant's name, and everything else nothing (ADR-0025 §1). M6's status,
+    /// variant's name, an inspection's decision its outcome (ADR-0035 §8), and
+    /// everything else nothing (ADR-0025 §1). M6's status,
     /// offers, decisions and condition texts move no unit and state no state.
     fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
         match message {
@@ -1727,6 +2013,10 @@ impl Domain for Flow {
                 dimension: VARIANT,
                 value: id.get(),
                 name,
+            }),
+            FlowMessage::InspectionDecision(record) => facts(MessageFact::Outcome {
+                name: record.outcome.as_str(),
+                item: record.item.as_u64(),
             }),
             FlowMessage::Failure
             | FlowMessage::Repaired
@@ -1767,6 +2057,7 @@ impl Domain for Flow {
         "dispatch_decision",
         "edge_condition",
         "pick",
+        "inspection_decision",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -1792,6 +2083,7 @@ impl Domain for Flow {
             FlowMessage::DispatchDecision(_) => "dispatch_decision",
             FlowMessage::EdgeCondition { .. } => "edge_condition",
             FlowMessage::Pick => "pick",
+            FlowMessage::InspectionDecision(_) => "inspection_decision",
         }
     }
 }
@@ -1847,12 +2139,25 @@ fn taker_plans(
     plans
 }
 
+/// A split's pick: its shares as fractions, and their running sums.
+fn split_pick(shares: Vec<f64>) -> Pick {
+    let mut total = 0.0;
+    let cumulative = shares
+        .iter()
+        .map(|share| {
+            total += *share;
+            total
+        })
+        .collect();
+    Pick::Split { shares, cumulative }
+}
+
 /// How parts leave each component whose edges are not plain: a plain edge has no
 /// `when`, no `split`, no status rule, no target with a rule and no way back into a
 /// return lane, and keeps M5's path (ADR-0023 §3).
 fn route_tables(
     document: &Document,
-    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    (facts, with_quality): (&BTreeMap<&str, (&str, StationFacts)>, bool),
     takers: &BTreeMap<String, Arc<TakerPlan>>,
     gate_returns: &BTreeSet<(&str, &str)>,
     variants: &Arc<Vec<String>>,
@@ -1879,14 +2184,15 @@ fn route_tables(
             let when = match (edge.when(), edge.when_written()) {
                 (Some(expr), Some((text, _, path))) => {
                     has_when = true;
-                    let env = match env {
-                        Some(ref env) => env,
-                        None => env.insert(condition_env(document).map_err(|source| {
-                            BuildError::Conditions {
-                                source: Box::new(source),
-                            }
-                        })?),
-                    };
+                    let env =
+                        match env {
+                            Some(ref env) => env,
+                            None => env.insert(condition_env(document, with_quality).map_err(
+                                |source| BuildError::Conditions {
+                                    source: Box::new(source),
+                                },
+                            )?),
+                        };
                     let condition =
                         Condition::new(expr, env).map_err(|error| BuildError::Condition {
                             path: path.clone(),
@@ -1907,16 +2213,7 @@ fn route_tables(
             }
             let pick = if let Some(shares) = edge.split() {
                 has_split = true;
-                let shares: Vec<f64> = shares.iter().map(|(_, s)| s.as_fraction()).collect();
-                let mut total = 0.0;
-                let cumulative = shares
-                    .iter()
-                    .map(|share| {
-                        total += *share;
-                        total
-                    })
-                    .collect();
-                Pick::Split { shares, cumulative }
+                split_pick(shares.iter().map(|(_, s)| s.as_fraction()).collect())
             } else if edge.to().len() == 1 {
                 Pick::One
             } else {
@@ -1994,8 +2291,8 @@ fn status_subscribers(
     subscribers
 }
 
-/// The standard catalog of production components: Source, Machine, Buffer and
-/// Sink, and the KPIs of spec §4 as ADR-0025 §2 settles them. The schema generator calls it, so it picks up every
+/// The standard catalog of production components: Source, Machine, Buffer, Sink and
+/// Inspection, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
 /// # Errors
@@ -2005,10 +2302,13 @@ fn status_subscribers(
 ///
 /// ```
 /// let registry = taktsim_components::standard()?;
-/// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Machine", "Sink", "Source"]);
+/// assert_eq!(
+///     registry.catalog().types().collect::<Vec<_>>(),
+///     ["Buffer", "Inspection", "Machine", "Sink", "Source"]
+/// );
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
-///     ["held", "lead_time", "state_shares", "throughput", "utilization", "wip"]
+///     ["held", "inspected", "lead_time", "outcome_shares", "state_shares", "throughput", "utilization", "wip"]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
@@ -2017,22 +2317,35 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         Signature::new(Arity::Exactly(1), Type::Quantity(Dimension::Rate)).accepting(["Sink"]);
     let lead_time =
         Signature::new(Arity::Exactly(1), Type::Quantity(Dimension::Time)).accepting(["Sink"]);
-    let wip = Signature::new(Arity::AtLeast(0), Type::Number).accepting(["Buffer", "Machine"]);
+    let wip = Signature::new(Arity::AtLeast(0), Type::Number).accepting([
+        "Buffer",
+        "Inspection",
+        "Machine",
+    ]);
     let held = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Source"]);
-    let state_shares =
-        Signature::new(Arity::AtLeast(1), Type::Number).accepting(["Machine", "Source"]);
-    let utilization = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Machine"]);
+    let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting([
+        "Inspection",
+        "Machine",
+        "Source",
+    ]);
+    let utilization =
+        Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection", "Machine"]);
+    let inspected = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
+    let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
         .with::<Buffer>()?
         .with::<Sink>()?
+        .with::<Inspection>()?
         .with_kpi("throughput", throughput, Kpi::Deliveries)?
         .with_kpi("lead_time", lead_time, Kpi::Transit)?
         .with_kpi("wip", wip, Kpi::Occupancy)?
         .with_kpi("held", held, Kpi::AwaitingRelease)?
         .with_kpi("state_shares", state_shares, Kpi::StateShares)?
-        .with_kpi("utilization", utilization, Kpi::InProgress)
+        .with_kpi("utilization", utilization, Kpi::InProgress)?
+        .with_kpi("inspected", inspected, Kpi::Outcomes)?
+        .with_kpi("outcome_shares", outcome_shares, Kpi::OutcomeShares)
 }
 
 /// The JSON Schema of a model of the standard catalog: the bytes of

@@ -482,8 +482,8 @@ fn metrics_from<D: Domain>(
 /// # Errors
 ///
 /// A [`Failure`]: `Io` if the trace cannot be read, `RunFailed` if it states something
-/// impossible (`run.kpi_conservation`), a state its type does not declare
-/// (`run.kpi_undeclared_state`) or no end (`run.kpi_no_end`).
+/// impossible (`run.kpi_conservation`), a state or an outcome its type does not
+/// declare (`run.kpi_undeclared_state`) or no end (`run.kpi_no_end`).
 ///
 /// ```
 /// use taktsim_components::RunOptions;

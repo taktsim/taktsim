@@ -888,6 +888,7 @@ impl Domain for Ward {
             | FlowMessage::OfferOf(_)
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::Pick => {}
         }
