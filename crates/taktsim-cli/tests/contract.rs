@@ -670,6 +670,9 @@ fn every_command_has_a_purpose_of_its_own() {
     for line in listed {
         let mut words = line.split_whitespace();
         let name = words.next().unwrap();
-        assert!(words.next().is_some(), "`{name}` has no description in --help");
+        assert!(
+            words.next().is_some(),
+            "`{name}` has no description in --help"
+        );
     }
 }

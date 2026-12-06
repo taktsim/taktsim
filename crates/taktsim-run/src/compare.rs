@@ -546,7 +546,7 @@ fn csv_failure(error: &ReadError, file: Option<&str>) -> Failure {
     let (errors, stopped) = match error {
         ReadError::Io(io) => {
             let mut line = Diagnostic::error("observations.io", format!("the observations: {io}"))
-                .at("<OBSERVATIONS>")
+                .at("<observations>")
                 .found(io.kind().to_string())
                 .allowed("a readable file");
             line.file = file.map(str::to_owned);
@@ -557,7 +557,7 @@ fn csv_failure(error: &ReadError, file: Option<&str>) -> Failure {
         _ => {
             return Failure::one(
                 FailureClass::Invalid,
-                Diagnostic::error("observations.invalid", error.to_string()).at("<OBSERVATIONS>"),
+                Diagnostic::error("observations.invalid", error.to_string()).at("<observations>"),
             );
         }
     };
@@ -1355,6 +1355,20 @@ impl Judged {
     }
 }
 
+/// `v` to six decimals, a rounding error below them as `0.000000`, not `-0.000000`.
+fn fixed(v: f64) -> String {
+    let text = format!("{v:.6}");
+    if text
+        .trim_start_matches('-')
+        .bytes()
+        .all(|b| b == b'0' || b == b'.')
+    {
+        text.trim_start_matches('-').to_owned()
+    } else {
+        text
+    }
+}
+
 /// `v` to six decimals without trailing zeros: `0.000742`, `47.95207`, `5`.
 fn short(v: f64) -> String {
     let text = format!("{v:.6}");
@@ -1407,15 +1421,16 @@ fn simulated(result: &ResultDocument, check: &Check, states: Option<&[String]>) 
     let rows: Vec<_> = metric
         .values
         .iter()
-        .filter(|v| match (check.kpi, &v.labels) {
-            (Kpi::StateShares, Some(labels)) => {
+        .filter(|v| match check.kpi {
+            Kpi::StateShares => v.labels.as_ref().is_some_and(|labels| {
                 states.is_some_and(|s| labels.get("state").is_some_and(|state| s.contains(state)))
-            }
-            (Kpi::Transit, Some(labels)) => {
+            }),
+            Kpi::Transit => v.labels.as_ref().is_some_and(|labels| {
                 labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
-            }
-            (Kpi::Deliveries | Kpi::Occupancy, labels) => labels.is_none(),
-            _ => false,
+            }),
+            Kpi::Deliveries | Kpi::Occupancy => v.labels.is_none(),
+            // Not comparable (§3): the checks file refuses them before this.
+            Kpi::InProgress | Kpi::AwaitingRelease | Kpi::Outcomes | Kpi::OutcomeShares => false,
         })
         .collect();
     let exact = rows.iter().any(|v| {
@@ -1766,8 +1781,7 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
         document.periods.len()
     );
     for entry in &document.checks {
-        let number =
-            |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), |v| format!("{v:.6}"));
+        let number = |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), fixed);
         let verdict = match (entry.verdict.as_str(), entry.shown_within_threshold) {
             ("agrees", Some(true)) => format!(
                 "agrees (shown within {})",
@@ -1787,8 +1801,8 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
         };
         let gap = entry.gap.as_ref().map_or_else(String::new, |g| {
             g.half_width.map_or_else(
-                || format!(", gap {:.6}", g.value),
-                |h| format!(", gap {:.6} ± {h:.6}", g.value),
+                || format!(", gap {}", fixed(g.value)),
+                |h| format!(", gap {} ± {}", fixed(g.value), fixed(h)),
             )
         });
         let _ = writeln!(
@@ -1824,4 +1838,20 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
         );
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fixed, short};
+
+    #[test]
+    fn a_rounding_error_prints_as_zero() {
+        assert_eq!(fixed(-1e-17), "0.000000");
+        assert_eq!(fixed(-0.000_000_4), "0.000000");
+        assert_eq!(fixed(-0.000_000_6), "-0.000001");
+        assert_eq!(fixed(0.678_92), "0.678920");
+        assert_eq!(short(-1e-17), "0");
+        assert_eq!(short(47.952_07), "47.95207");
+        assert_eq!(short(5.0), "5");
+    }
 }

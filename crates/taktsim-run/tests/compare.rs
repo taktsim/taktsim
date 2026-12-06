@@ -322,7 +322,7 @@ fn a_code_in_both_lists_is_refused() {
     assert_eq!(failure.class, FailureClass::Invalid);
     let line = &failure.diagnostics[0];
     assert_eq!(line.type_name, "checks.duplicate");
-    assert_eq!(line.path.as_deref(), Some("checks[0].ignore_codes.1"));
+    assert_eq!(line.path.as_deref(), Some("checks[0].ignore_codes[\"1\"]"));
 }
 
 #[test]
@@ -648,4 +648,365 @@ fn the_try_it_week_is_recorded() {
         "benchmarks/compare/try-it/week.csv is stale; write it again with\n  \
          TAKTSIM_RECORD=1 cargo nextest run -p taktsim-run --test compare -E 'test(the_try_it_week)'"
     );
+}
+
+/// Each case: what it is, the checks of the file, the error and its path.
+const ENTRY_ERRORS: &[(&str, &str, &str, &str)] = &[
+    (
+        "an interval count without its interval",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts}, threshold: {relative: 5%}}\n",
+        "checks.missing_field",
+        "checks[0].data.interval",
+    ),
+    (
+        "a threshold missing",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}}\n",
+        "checks.missing_field",
+        "checks[0].threshold",
+    ),
+    (
+        "a component the KPI does not take",
+        "  - {metric: state_shares(buf), data: {entity: Buffer, signal: state, kind: held}, states: {\"1\": busy}, threshold: {absolute: 2%}}\n",
+        "checks.not_accepted",
+        "checks[0].metric",
+    ),
+    (
+        "two components in one check",
+        "  - {metric: \"wip(buf, weld)\", data: {entity: Buffer, signal: level, kind: held}, threshold: {absolute: 1 parts}}\n",
+        "checks.not_comparable",
+        "checks[0].metric",
+    ),
+    (
+        "a state under two codes",
+        "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, states: {\"1\": busy, \"2\": [idle, busy]}, threshold: {absolute: 2%}}\n",
+        "checks.duplicate",
+        "checks[0].states[\"2\"]",
+    ),
+    (
+        "a metric twice",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n  - {metric: throughput(sink), data: {entity: Line, signal: count, kind: counter}, threshold: {relative: 5%}}\n",
+        "checks.duplicate",
+        "checks[1].metric",
+    ),
+    (
+        "a threshold with both keys",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%, absolute: 1 parts/h}}\n",
+        "checks.not_allowed",
+        "checks[0].threshold",
+    ),
+    (
+        "a threshold with neither key",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {}}\n",
+        "checks.not_allowed",
+        "checks[0].threshold",
+    ),
+    (
+        "a rate threshold in a duration",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {absolute: 30s}}\n",
+        "checks.not_allowed",
+        "checks[0].threshold.absolute",
+    ),
+    (
+        "an interval on events",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events, interval: 1h}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].data.interval",
+    ),
+    (
+        "a stamp on a counter",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: count, kind: counter, stamped: end}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].data.stamped",
+    ),
+    (
+        "a statistic of a throughput",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, statistic: p90, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].statistic",
+    ),
+    (
+        "states of a throughput",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, states: {\"1\": busy}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].states",
+    ),
+    (
+        "states read as events",
+        "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: events}, states: {\"1\": busy}, threshold: {absolute: 2%}}\n",
+        "checks.not_allowed",
+        "checks[0].data.kind",
+    ),
+    (
+        "an interval of no length",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 0s, stamped: end}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].data.interval",
+    ),
+    (
+        "state shares without states",
+        "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, threshold: {absolute: 2%}}\n",
+        "checks.missing_field",
+        "checks[0].states",
+    ),
+    (
+        "ignored codes of a throughput",
+        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, ignore_codes: {\"9\": break}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].ignore_codes",
+    ),
+    (
+        "a statistic no lead time has",
+        "  - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, statistic: p42, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].statistic",
+    ),
+];
+
+/// The `checks.*` errors of ADR-0036 §3 and §11, each from one checks file: its name
+/// and path, and what was found, what is allowed and an example.
+#[test]
+fn every_checks_error_names_its_field() {
+    let mut wrong = Vec::new();
+    for (name, entries, error, path) in ENTRY_ERRORS {
+        let failure = failure("", &checks("", entries));
+        let line = &failure.diagnostics[0];
+        let complete = line.found.is_some() && line.allowed.is_some() && line.example.is_some();
+        if failure.class != FailureClass::Invalid
+            || line.type_name != *error
+            || line.path.as_deref() != Some(path)
+            || !complete
+            || line.line.is_none()
+        {
+            wrong.push(format!("{name}: {line:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn absolute_thresholds_read_in_the_metrics_unit() {
+    let csv = "2026-03-02T06:30:00Z,Line,good,10,parts\n2026-03-02T06:40:00Z,Line,lead_time,90,s\n";
+    let document = comparison(
+        csv,
+        &checks(
+            "",
+            "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {absolute: 6 parts/h}}\n  \
+             - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, statistic: p90, threshold: {absolute: 1.5min}}\n",
+        ),
+    );
+    let thresholds: Vec<(Option<f64>, f64)> = document
+        .checks
+        .iter()
+        .map(|c| (c.threshold.absolute, c.threshold.value))
+        .collect();
+    assert!(close(Some(thresholds[0].1), 6.0 / 3600.0), "{thresholds:?}");
+    assert!(close(Some(thresholds[1].1), 90.0), "{thresholds:?}");
+    assert_eq!(document.checks[1].row.statistic.as_deref(), Some("p90"));
+    assert!(close(document.checks[1].measured.values[0], 90.0));
+}
+
+#[test]
+fn naive_timestamps_read_at_the_declared_offset() {
+    let entry = "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n";
+    // 07:30 at +01:00 is 06:30Z, inside the run; 05:30 at +01:00 is before it.
+    let csv = "2026-03-02T07:30:00,Line,good,10,parts\n2026-03-02T05:30:00,Line,good,4,parts\n";
+    let document = comparison(
+        csv,
+        &format!(
+            "format: taktsim-checks/1\nobservations: {{naive_offset: \"+01:00\"}}\nchecks:\n{entry}"
+        ),
+    );
+    assert!(close(document.checks[0].measured.values[0], 10.0 / 3600.0));
+    assert_eq!(
+        unused(&document),
+        [group("before_start", "Line", "good", 1)]
+    );
+    assert_eq!(document.against.observations.source_offsets, ["+01:00"]);
+}
+
+#[test]
+fn a_lead_time_without_deliveries_and_a_window_all_ignored_are_undefined() {
+    let entries = "  - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n\
+                   \x20 - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, states: {\"1\": busy}, ignore_codes: {\"9\": break}, threshold: {absolute: 2%}}\n";
+    // A delivery counted in the window gives the period rows; its lead time is not there.
+    let entries = format!(
+        "{entries}  - {{metric: throughput(sink), data: {{entity: Line, signal: good, kind: events}}, threshold: {{relative: 5%}}}}\n"
+    );
+    let csv = "2026-03-02T05:00:00Z,Cut,state,9,1\n2026-03-02T06:30:00Z,Line,good,1,parts\n";
+    let document = comparison(csv, &checks("", &entries));
+    let reasons: Vec<(&str, Vec<(u32, &str)>)> = document
+        .checks
+        .iter()
+        .map(|c| {
+            let undefined = c.measured.undefined.as_deref().unwrap_or_default();
+            (
+                c.metric.as_str(),
+                undefined
+                    .iter()
+                    .map(|u| (u.period, u.reason.as_str()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("lead_time(sink)", vec![(0, "no_events")]),
+            ("state_shares(cut)", vec![(0, "all_ignored")]),
+            ("throughput(sink)", vec![]),
+        ]
+    );
+}
+
+/// B2 through `compare`: each malformed table of ADR-0017's fixtures is refused before
+/// anything is compared, as `observations.*` with its row and column.
+#[test]
+fn every_malformed_fixture_of_adr_0017_is_refused() {
+    let fixtures = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../taktsim-adapters/tests/fixtures");
+    let mut names: Vec<String> = std::fs::read_dir(&fixtures)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("malformed_"))
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 6, "{names:?}");
+    let entry = "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n";
+    let dir = TempDir::new();
+    let store = dir.store();
+    let id = StoredId::Run(stored(&store, MODEL));
+    let registry = taktsim_components::standard().unwrap();
+    for name in names {
+        let failure = compare(
+            &registry,
+            &store,
+            &CompareRequest {
+                id: &id,
+                observations: ObservationSource::Path(&fixtures.join(&name)),
+                checks: ModelSource::Text(&checks("", entry), Format::Yaml),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(failure.class, FailureClass::Invalid, "{name}");
+        let line = &failure.diagnostics[0];
+        assert!(
+            line.type_name.starts_with("observations."),
+            "{name}: {line:?}"
+        );
+        assert!(
+            line.path
+                .as_deref()
+                .is_some_and(|p| p.starts_with("observations")),
+            "{name}: {line:?}"
+        );
+        assert!(
+            line.found.is_some() && line.allowed.is_some(),
+            "{name}: {line:?}"
+        );
+        assert!(
+            line.file.as_deref().is_some_and(|f| f.ends_with(&name)),
+            "{name}: {line:?}"
+        );
+    }
+}
+
+/// The rest of the `checks.*` errors, each from a whole checks file: the format, the
+/// periods, metrics that cannot be compared, and values the decoder refuses.
+#[test]
+fn every_malformed_checks_file_names_its_field() {
+    const ONE: &str = "checks:\n  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n";
+    let shares = |states: &str, ignore: &str| {
+        format!(
+            "format: taktsim-checks/1\nchecks:\n  - {{metric: state_shares(cut), data: {{entity: Cut, signal: state, kind: held}}, states: {states}, {ignore}threshold: {{absolute: 2%}}}}\n"
+        )
+    };
+    let cases: Vec<(&str, String, &str, &str)> = vec![
+        ("another format", format!("format: taktsim-checks/9\n{ONE}"), "checks.format", "format"),
+        ("no format", ONE.to_owned(), "checks.format", "format"),
+        (
+            "periods that overlap",
+            format!("format: taktsim-checks/1\nperiods: {{every: 30min, count: 2}}\n{ONE}"),
+            "checks.periods",
+            "periods.every",
+        ),
+        (
+            "no period",
+            format!("format: taktsim-checks/1\nperiods: {{every: 1h, count: 0}}\n{ONE}"),
+            "checks.periods",
+            "periods.count",
+        ),
+        (
+            "a period left out twice",
+            format!("format: taktsim-checks/1\nperiods: {{every: 1h, count: 3, except: [1, 1]}}\n{ONE}"),
+            "checks.periods",
+            "periods.except[1]",
+        ),
+        (
+            "every period left out",
+            format!("format: taktsim-checks/1\nperiods: {{every: 1h, count: 2, except: [0, 1]}}\n{ONE}"),
+            "checks.periods",
+            "periods.except",
+        ),
+        (
+            "a metric that is not a KPI",
+            "format: taktsim-checks/1\nchecks:\n  - {metric: \"sum(1)\", data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n".to_owned(),
+            "checks.not_comparable",
+            "checks[0].metric",
+        ),
+        (
+            "a KPI that cannot be compared",
+            "format: taktsim-checks/1\nchecks:\n  - {metric: utilization(cut), data: {entity: Cut, signal: state, kind: held}, threshold: {absolute: 2%}}\n".to_owned(),
+            "checks.not_comparable",
+            "checks[0].metric",
+        ),
+        (
+            "an unknown component",
+            "format: taktsim-checks/1\nchecks:\n  - {metric: throughput(sinq), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n".to_owned(),
+            "checks.unknown_component",
+            "checks[0].metric",
+        ),
+        ("an unknown state", shares("{\"1\": asleep}", ""), "checks.unknown_state", "checks[0].states[\"1\"]"),
+        ("a code with a leading zero", shares("{\"01\": busy}", ""), "checks.not_allowed", "checks[0].states[\"01\"]"),
+        ("states as a list", shares("[busy]", ""), "checks.wrong_type", "checks[0].states"),
+        ("a state as a number", shares("{\"1\": 7}", ""), "checks.wrong_type", "checks[0].states[\"1\"]"),
+        (
+            "a label too long",
+            shares("{\"1\": busy}", &format!("ignore_codes: {{\"9\": {}}}, ", "x".repeat(65))),
+            "checks.not_allowed",
+            "checks[0].ignore_codes[\"9\"]",
+        ),
+        (
+            "an offset that is not one",
+            format!("format: taktsim-checks/1\nobservations: {{naive_offset: \"+1h\"}}\n{ONE}"),
+            "checks.not_allowed",
+            "observations.naive_offset",
+        ),
+        (
+            "an unknown kind",
+            "format: taktsim-checks/1\nchecks:\n  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: tally}, threshold: {relative: 5%}}\n".to_owned(),
+            "checks.not_allowed",
+            "checks[0].data.kind",
+        ),
+        (
+            "an entity too long",
+            format!("format: taktsim-checks/1\nchecks:\n  - {{metric: throughput(sink), data: {{entity: {}, signal: good, kind: events}}, threshold: {{relative: 5%}}}}\n", "e".repeat(257)),
+            "checks.not_allowed",
+            "checks[0].data.entity",
+        ),
+        ("no checks", "format: taktsim-checks/1\nchecks: []\n".to_owned(), "checks.not_allowed", "checks"),
+        ("not YAML", "format: [\n".to_owned(), "checks.yaml", "format[0]"),
+    ];
+    let mut wrong = Vec::new();
+    for (name, file, error, path) in &cases {
+        let failure = failure("", file);
+        let line = &failure.diagnostics[0];
+        if failure.class != FailureClass::Invalid
+            || line.type_name != *error
+            || line.path.as_deref() != Some(path)
+            || line.found.is_none()
+        {
+            wrong.push(format!("{name}: {line:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
