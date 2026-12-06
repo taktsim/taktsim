@@ -4,7 +4,7 @@
   #23, 2026-11-04, and #24, 2026-11-05);
   section 8's SHA-256 source amended by ADR-0021 (owner, 2026-11-05:
   `sha2` stays, `taktsim_core::digest` is withdrawn); section 10 amended by
-  ADR-0036 (`experiment.start`)
+  ADR-0036 (`experiment.start`); section 5 amended by ADR-0038 (overrides)
 - Date: 2026-10-26
 - Blocks: M4; used by M5 (component entries), M6 (edges), M7 (`validate`,
   errors), M8 (observables), M12 (Python errors)
@@ -119,7 +119,10 @@ example stayed the same).
 ### 5. One error type
 
 - `LoadError`: file (as named in the load call or in `include:`), line and
-  column, field path, and a `LoadErrorKind`. `LoadErrors`: every error of
+  column, field path, and a `LoadErrorKind`. (*Amended by ADR-0038 §7:* the file
+  can also be an override, `--set[i]`, with line 1 and the column inside its value.
+  Overrides apply to each file's parsed tree before that file is decoded; the
+  component they name is found by id across the model file and its includes.) `LoadErrors`: every error of
   a load, never empty, in reading order (by file, the model first, then by
   location).
 - Every kind gives `found()`, `allowed()` and, where a valid alternative

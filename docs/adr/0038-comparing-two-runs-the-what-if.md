@@ -1,11 +1,13 @@
 # ADR-0038: Comparing two runs: the what-if
 
 - Status: proposed (accepted by review when its pull request merges)
-- Date: 2026-12-06
+- Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)
-- Amends: spec §5 (a `what-if` row, the `compare` and `run` rows, the contract on new
-  model versions), §6 (design comparisons); ADR-0013 (common random numbers in v0.2, not
+- Amends: spec §5 (a `what-if` row; the `compare`, `run`, `validate` and `render` rows;
+  the contract on new model versions), §6 (design comparisons); ADR-0020 §5 (an error's
+  file can be an override; overrides in the load pipeline); ADR-0024 §9 (`model` in
+  `taktsim-validation/1`); ADR-0013 (common random numbers in v0.2, not
   v0.4); ADR-0014 (Bonferroni over two designs in v0.2); ADR-0019 item 7 (a `what-if` row);
   ADR-0024 §3 (`--set` beside `--horizon`) and §10 (`repeatable` in `describe`); ADR-0025
   §4 (what the overlap of seed lists is for); ADR-0036 §8 (`against` gets no `run`)
@@ -28,8 +30,9 @@ points could look like the owner's, and are not:
    as ADR-0036's "agrees" and "differs" was. But spec §6 already states it: "design
    comparisons use paired differences with common random numbers and correct for multiple
    comparisons (default: Bonferroni). When the interval of a difference contains zero, the
-   result says 'no significant difference'". §5 follows that sentence and words the claim;
-   it adds no claim of its own.
+   result says 'no significant difference'". §5 follows that sentence and words the claim,
+   with the scope the owner gave A2 in ADR-0027 question 1 (throughput and utilization on
+   short steady-state runs, every KPI on long ones); it adds no claim of its own.
 3. **An override that makes a new model version** (`--set`, §7) amends spec §5's contract
    that only `calibrate` and `optimize` make new versions. The contract is a spec detail;
    the principle behind it (5: "never silently rewrite a model; return new versions instead
@@ -204,6 +207,13 @@ For each value compared (§6), with x the base's values and y the other's:
 Rounding Welch's degrees of freedom down widens the interval, since `StudentT` takes whole
 numbers (ADR-0014), as ADR-0036 §7 does.
 
+**A paired difference is over the paired seeds only.** Each side's `value` is its stored
+mean over all its counted seeds, while d̄ is over the pairs: seeds both ran, with pairs
+that have `null` on either side dropped (§3). When seeds were left out or pairs dropped,
+`difference.value` can then differ from `other.value − base.value` as the document shows
+them. The text says so beside the difference ("over 12 paired seeds; the means above are
+over 12 and 15"), and `difference.values` lets a reader recompute d̄.
+
 **The stated accuracy is the 95 % interval**, d̄ ± t(df, 0.975) × standard error, under
 `difference.accuracy`, as every value in a result states its 95 % interval (ADR-0024 §4,
 ADR-0025 §4: "the level is 95 %, with no flag"). This is the interval B11 tests (§14).
@@ -263,17 +273,52 @@ The verdict half-width is h = t(df, 1 − α/2k) × standard error:
 
 **What is claimed** (`error_rate` in the document), worded exactly:
 
-> Over the values judged in this what-if, the chance that any of them is called **higher**
-> when it is not truly higher, or **lower** when it is not truly lower, is at most 5 %.
+> Over the values judged in this what-if that the claim covers, the chance that any of them
+> is called **higher** when it is not truly higher, or **lower** when it is not truly lower,
+> is at most 5 %. The claim covers every value of a terminating experiment, and throughput
+> and utilization of a steady-state one; for every other value of a steady-state
+> experiment the level is nominal.
 
-Why it holds: for a value whose true difference δ is 0, a wrong call needs |d̄ − δ| > h,
-which the interval allows with probability α/k; for δ ≠ 0, only the wrong direction is
-wrong, with probability at most α/2k. Bonferroni bounds the sum over k values by α,
-whatever their dependence. It is exact for normal differences, approximate for skewed
-ones, as t intervals over a few values are (ADR-0027 §6); under sequential stopping the
-level is nominal (ADR-0025 §7) and the document says so. `error_rate.assumes` states the
-assumptions in words: the replications are independent across seeds (ADR-0013), each side's
-values are what its document counted, and each value's difference is near normal.
+**Why it holds.** Any wrong call (higher or lower when the true difference δ is not in
+that direction) means the verdict interval misses δ, which it does with probability at
+most α/k per value; Bonferroni bounds the sum over the k values by α, whatever their
+dependence. That covers a difference claimed where there is none and a difference claimed
+in the wrong direction; it says nothing of a real difference missed (see "What is not
+claimed"). It is exact for normal differences, approximate for skewed ones, as t intervals
+over a few values are (ADR-0027 §6); under sequential stopping the level is nominal
+(ADR-0025 §7), and the document says so.
+
+**Why the claim has a scope.** It may not claim more for a difference than taktsim claims
+for one interval, and the owner's answer to ADR-0027 question 1 claims A2's 93 to 97 % for
+throughput and utilization on short steady-state runs and for every KPI on long ones. On
+short steady-state runs single 95 % intervals of WIP and lead time cover about 94.2 % and
+93.1 % (ADR-0030 §7, with the pilot's warm-up), and the verdict reads t quantiles further
+out in the tail, where skew matters more. taktsim cannot tell from a run whether a
+steady-state run is long enough for its line (ADR-0027 measured 800 min, about 800
+relaxation times, on its cases), so every value of a steady-state experiment other than
+throughput and utilization is marked `claim: nominal`, with the reason and the fix (a
+longer horizon, as ADR-0027's answer (d) says). They are still judged and still count in k,
+so the correction stays at least as strict for the covered ones. A terminating experiment
+has no warm-up cut, the first of ADR-0027 §6's two causes; its values are covered, and
+the familywise test of §14 runs on one. Throughput and utilization are, in the result,
+the rows of the `Kpi` variants `Deliveries` and `InProgress` (ADR-0025 §2), so the rule
+names no KPI (principle 7); M7's counters are not KPIs, and in a steady-state experiment
+they are nominal too. Widening the scope is a new claim,
+and would go to the owner as ADR-0027 question 1 did.
+
+`error_rate.assumes` states the assumptions in words: the replications are independent
+across seeds (ADR-0013), each side's values are what its document counted, each value's
+difference is near normal, and, when a steady-state value is judged, "WIP, lead time and
+other values of a steady-state experiment are judged at a nominal level: their intervals
+cover 95 % on long runs (ADR-0027), less on short ones".
+
+**k depends on the data, a little.** Values with `no_variation_observed` or an exact
+difference leave k (§4): they get no higher or lower call from an interval, so they cannot
+add a wrong one. A row that cannot vary (a state the model never enters) is harmless. A
+row that could vary but did not in these replications (a rare state) makes k smaller by
+one, so the other values are judged slightly less strictly than if it had been counted;
+the bound then holds given which rows varied, and the text names such rows ("not judged:
+`state_shares(weld)` blocked, the same in every run"), so a reader can see it.
 
 **What is not claimed.** `no_significant_difference` does not show that the two designs
 are the same: with few seeds a real difference hides inside a wide interval. The verdict
@@ -284,9 +329,9 @@ has twenty chances; comparing many designs at once, with the correction that nee
 the text in its last line.
 
 **An example**, illustrative: buffer of 5 against 40 on the Try it line, 20 paired seeds,
-throughput differences with s_d = 1.8 items/h, so a standard error of 0.40 items/h.
+throughput differences with s_d = 1.79 items/h, so a standard error of 0.40 items/h.
 
-| d̄ | 95 % interval (t = 2.093) | k = 1 (`--metric throughput(sink)`) | k = 8 (t = 3.074, ± 1.24) |
+| d̄ | 95 % interval (t = 2.093) | k = 1 (`--metric throughput(sink)`) | k = 8 (t = 3.074, ± 1.23) |
 | --- | --- | --- | --- |
 | +1.5 items/h | +1.5 ± 0.84 | higher | higher |
 | +1.1 items/h | +1.1 ± 0.84 | higher | no significant difference |
@@ -369,20 +414,52 @@ command that reads a model file.
   YAML subset (ADR-0020 §3): a scalar (`40 parts`, `8h`, `"2026-03-02T06:00:00+01:00"`),
   a flow mapping (`{dist: exponential, mean: 12.5s}`) or a flow sequence.
 - `format`, `include`, `flow`, `control` and `observe` cannot be set: they are the shape of
-  the model, for which a second file is clearer. A path into one is `set.not_settable`,
-  with the fix to edit the file.
+  the model, for which a second file is clearer. Nor can a component's `id` or `type`: a
+  new id breaks every edge that names it, and a new type leaves parameters of the old one
+  that no override can remove. A path to any of these is `set.not_settable`, with the fix
+  to edit the file.
+- A key in brackets under `experiment.precision` or another key written in the expression
+  language is compared in its canonical text (ADR-0015 §5): `["throughput( sink )"]`
+  matches a file's `throughput(sink):`, and a new key is written canonically, as the
+  normalized form writes it anyway (ADR-0020 §7).
 
-**How it applies.** On the document tree, after includes are resolved and before
-decoding: the node at the path is replaced, or added when its last key is absent and its
-parent is a mapping. Then the model is decoded and checked as any model, so a value that
-is not valid there is the usual `model.*` error at the usual model path
-(`components[2].capacity`), with `file` set to the flag (`--set[0]`) and `column` inside
-its value, as an included file's errors name that file (ADR-0020 §5). Overrides apply in
-the order given. Two overrides of one path, or of a path and a key below it, are
-`set.overlap`. A component id that is not in the model is `set.unknown_component`, listing
-the ids; a path through a value that is not a mapping (`.mean` on a constant `42s`) is
-`set.not_a_mapping`. `--horizon` stays, as the short form of
-`--set experiment.horizon=<d>`; both at once is `set.overlap`.
+**How it applies.** The loader reads the model file first and its includes after it, each
+decoded as a fragment of its own (ADR-0020 §9); there is no merged tree. So overrides apply
+to **each file's parsed tree, before that file is decoded**:
+
+- `model.*` and `experiment.*` apply to the model file's tree, the only file that holds
+  those sections.
+- `components.<id>.*` applies to the tree of the file whose `components` list has the
+  entry with that id, read from each entry's `id` scalar as written. The model file is
+  searched first, then each include as it is read; a component in an include is changed
+  before that include is decoded, so its errors and its include hash (ADR-0020 §9, the
+  hash of the file's bytes, unchanged by an override) stay as they are, while both model
+  hashes, over the resolved content, change.
+- An id written twice (ignoring case, ADR-0020 §6) is already `model.duplicate_id`; an
+  override that names it applies to neither entry and is `set.ambiguous_component`, so
+  the model's own error is not hidden behind a guess. An id in no file is `set.unknown_component`, reported once every file has been
+  read, listing the ids.
+- Within a tree, the node at the path is replaced, or added when only its last key is
+  absent and its parent is a mapping. An absent key on the way is not created:
+  `set.no_such_key`, listing the keys there, with the fix to set the whole mapping
+  (`experiment.warm_up={detect: mser5}` rather than `experiment.warm_up.detect=mser5`
+  when `warm_up` is absent). A path through a value that is not a mapping (`.mean` on a
+  constant `42s`) is `set.not_a_mapping`.
+- **Removing a key is out of scope.** `=null` sets the value null, which the decoder then
+  judges as it would in a file (most keys refuse it); a change that removes a parameter is
+  a second file. An `--unset` can come later and breaks nothing.
+
+Then each file is decoded and checked as any model, so a value that is not valid there is
+the usual `model.*` error at the usual model path (`components[2].capacity`), with `file`
+set to the flag (`--set[0]`), line 1 and `column` inside its value, as an included file's
+errors name that file (ADR-0020 §5, amendment 10). Overrides apply in the order given. Two
+overrides of one path, or of a path and a key below it, are `set.overlap`.
+
+**`--horizon` stays as it is.** It keeps its own path: clap's `DURATION` at `--horizon`,
+then `Model::with_horizon` after decoding (ADR-0024 §3), which stays public, with its errors
+at `experiment.horizon` unchanged. `--horizon 10h` and `--set experiment.horizon=10h` give
+one model and one run id, which a test checks, and both at once are `set.overlap`. A test
+pins that existing run ids, with and without `--horizon`, do not change.
 
 **What it yields.** A new version of the model: normalized, hashed (both hashes, ADR-0020
 §8), and run, exactly as if the file had been edited the same way. So
@@ -420,7 +497,12 @@ provenances:
   and within `model` and `experiment`, mappings are compared key by key; a list (a
   sequence, a flow) is compared whole. If the shared components appear in another order,
   `{path: "components", what: "order", base: [ids], other: [ids]}`, since order is part of
-  the model (ADR-0020 §7). `flow` and `control` are compared whole.
+  the model (ADR-0020 §7). Every top-level section of the normalized form is compared:
+  `format`, `model`, `experiment` and `components` as above; `flow`, `control` and
+  `observe` whole (each a list, or absent). `include` is not there: it is resolved and
+  left out of the normalized form, so moving entries between files is no change, as it is
+  no change to either hash (ADR-0020 §9). A section in one model only is a change with
+  `only_in`.
 - Provenance differences: `engine`, `engine_version`, `package`, `package_version` and
   the record and message formats (ADR-0024 §6), as `{path: "provenance.package_version",
   base, other}`. A difference in the code that ran is a change too.
@@ -483,8 +565,8 @@ as a mean is (ADR-0025 §5, `partly_undefined`), and the text says it.
 
 | | Wald, p̂ ± z√(p̂(1−p̂)/n) | Wilson score | Clopper–Pearson ("exact") | Jeffreys |
 | --- | --- | --- | --- | --- |
-| Lowest coverage of a 95 % interval over all true shares, n = 10 | far below: 0 % at a share near 0 or 1 | 84 % | 96.1 % | below 95 % at some shares |
-| Same, n = 20 | far below | 85 % | 95.8 % | below 95 % at some shares |
+| Lowest coverage of a 95 % interval over all true shares, n = 10 | far below: 0 % at a share near 0 or 1 | about 84 % (83.5 %) | 96.1 % | below 95 % at some shares |
+| Same, n = 20 | far below | about 84 % (83.7 %) | 95.8 % | below 95 % at some shares |
 | Width at 17 of 20 | 0.69 to 1.01, past 1 | 0.64 to 0.95 | 0.62 to 0.97 | about Wilson's |
 | Computed from | a formula | a formula | beta quantiles: the incomplete beta function `taktsim-stats` has | beta quantiles |
 | A claim that holds for every true share (B12: "at least") | no | no | yes | no |
@@ -538,8 +620,8 @@ platform.
   "counts": {"higher": 1, "lower": 0, "no_significant_difference": 0, "not_judged": 0},
   "error_rate": {"assumes": ["replications are independent across seeds",
                              "each value's difference is near normal"],
-                 "correction": "bonferroni", "judged": 1, "per_value": 0.05,
-                 "scope": "one_comparison", "stated": 0.05},
+                 "correction": "bonferroni", "covered": 1, "judged": 1, "nominal": 0,
+                 "per_value": 0.05, "scope": "one_comparison", "stated": 0.05},
   "format": "taktsim-what-if/1",
   "not_compared": [],
   "other": {"complete": true, "id": "exp-9c…", "provenance": {"…": "copied whole"},
@@ -558,6 +640,7 @@ platform.
   "values": [
     {"base": {"accuracy": [{"interval": {"…": "…"}, "kind": "sampling"}], "value": 0.015167,
               "values": [0.015, "…"]},
+     "claim": "covered",
      "difference": {"accuracy": [{"interval": {"half_width": 0.000234, "level": 0.95,
                                                "mean": 0.000417, "replications": 20,
                                                "std_dev": 0.0005}, "kind": "paired"}],
@@ -582,9 +665,9 @@ Every number above is illustrative.
 | `changes` | §8. Absent without `<OTHER>`. |
 | `pairing` | `paired`; `seeds`, the seeds paired, in order; `left_out` per side (§3); `reason` when not paired. Absent without `<OTHER>`. |
 | `streams.not_shared` | §3. |
-| `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window. `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. |
+| `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window. `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`) when nominal. |
 | `counts` | How many values are `higher`, `lower`, `no_significant_difference`, `not_judged`. |
-| `error_rate` | §5's claim: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, `scope` (`one_comparison`) and `assumes`, in words, with "the level is nominal under sequential stopping" when either side stopped so. |
+| `error_rate` | §5's claim: `stated` (0.05), `judged` (k), `covered` and `nominal` (how many of the k values the claim covers, and how many are judged at a nominal level), `per_value` (α/k), `correction`, `scope` (`one_comparison`) and `assumes`, in words, with "the level is nominal under sequential stopping" when either side stopped so, and the line on steady-state values of §5 when one is judged. |
 | `not_compared` | Target rows of only one side (`only_in_base`, `only_in_other`); information. |
 | `targets[]` | One per `--target`, in the order given: the text as given, `metric`, `labels`, `operator` (`at_least`, `at_most`), `value` and `unit` in the row's base unit, and per run given `reached`, `of`, `undefined`, `value` (the share) and `accuracy` (kind `binomial`, `method: clopper_pearson`, `interval` with `lower`, `upper`, `level`; or `none` with a reason, §9). |
 | `taktsim_version` | The build's package version. |
@@ -639,7 +722,7 @@ Errors, each with `path` (the argument: `<OTHER>`, `--metric[1]`, `--target[0]`,
 | `what_if.target_unit` | a target's quantity of another dimension (§9) |
 | `what_if.provenance`, `what_if.no_replication_values` | §11 |
 | `set.syntax` | no `=`, an empty path or a malformed segment, or a value that is not one YAML flow node |
-| `set.not_settable`, `set.unknown_component`, `set.not_a_mapping`, `set.overlap` | §7 |
+| `set.not_settable`, `set.unknown_component`, `set.ambiguous_component`, `set.no_such_key`, `set.not_a_mapping`, `set.overlap` | §7 |
 
 Errors are collected per stage (the ids, the selectors and targets, the stored results)
 and a stage with errors stops the later ones, as in ADR-0036 §11. A model that fails after
@@ -744,27 +827,45 @@ checks them against this table.
 
 | Test | Where |
 | --- | --- |
-| **B11, short runs, every pull request** (`b11_paired_coverage_on_the_analytical_cases`): 1,000 experiments, a third on each case (334, 333, 333, as A2), each three designs of ten seeds, all three with seeds 30,000,000 + 10·i + 1 to + 10 (paired), steady state with taktsim's warm-up rule (the pilot, ADR-0030), horizons of ADR-0027 (50 min). Counted: the throughput difference of the arrival pair and the utilization difference (the bottleneck's) of the service pair, the KPIs and run lengths for which A2 holds (ADR-0027, answer (a)). Each count's 95 % interval of the difference covers the true one in [930, 970] of 1,000, and in at least 90 % of each case's. Runs in the `statistics` job beside A2. | `taktsim-run/tests/what_if_coverage.rs` |
-| **B11, long runs, nightly** (`b11_every_kpi_on_long_runs`): 1,000 experiments per case (3,000), 800 min, seeds 40,000,000 + 10·i + 1 to + 10; counted: throughput, WIP and lead time of the arrival pair, utilization, WIP and lead time of the service pair. Each count in [2,790, 2,910] of 3,000 (93 to 97 %), each case at least 90 %. Beside the long-run A2 in `nightly.yml` (ADR-0027, answer (d)), which opens an issue on failure. | the same |
+| **B11, short runs, every pull request** (`b11_paired_coverage_on_the_analytical_cases`): 1,000 experiments, a third on each case (334, 333, 333, as A2), each three designs of ten seeds, all three with seeds 30,000,000 + 10·i + 1 to + 10 (paired), steady state with taktsim's warm-up rule (the pilot, ADR-0030), horizons of ADR-0027 (50 min). Counted: the throughput difference of the arrival pair and the utilization difference (the bottleneck's) of the service pair, the KPIs and run lengths for which A2 holds (ADR-0027, answer (a)). Each count's 95 % interval of the difference covers the true one in [930, 970] of 1,000, and in at least 90 % of each case's. **Also counted, on the paired path: wrong calls on the service pair's throughput**, whose true difference is 0 (the same Source): with `--metric throughput(sink)` (k = 1), at most 70 of the 1,000 experiments call it higher or lower (5 % plus three standard errors, 50 + 3 × 6.89); a pair whose differences are all 0 (`no_variation_observed`) makes no call. Runs in the `statistics` job beside A2. | `taktsim-run/tests/what_if_coverage.rs` |
+| **B11, long runs, nightly** (`b11_every_kpi_on_long_runs`): 1,000 experiments per case (3,000), 800 min, seeds 40,000,000 + 10·i + 1 to + 10; counted: throughput, WIP and lead time of the arrival pair, utilization, WIP and lead time of the service pair. Each count in [2,790, 2,910] of 3,000 (93 to 97 %), each case at least 90 %; wrong calls on the service pair's throughput at most 185 of 3,000 (150 + 3 × 11.9). Beside the long-run A2 in `nightly.yml` (ADR-0027, answer (d)), which opens an issue on failure. | the same |
 | **B12** (`b12_share_coverage_on_a_poisson_count`): `benchmarks/models/poisson_hour.yaml`, a Source with exponential gaps of 1 min straight into a Sink, terminating, horizon 1 h; the first part comes after the first gap (ADR-0022), so `delivered(sink)` is Poisson with mean 60 (up to the rounding of each gap to a nanosecond). Targets `delivered(sink) >= 62 parts` (true share 1 − P(N ≤ 61) = 0.415149) and `delivered(sink) >= 70 parts` (0.111790). 1,000 experiments of 20 seeds, 50,000,000 + 100·i + 1 to + 20. Each target's 95 % interval contains its true share in at least 930 of 1,000. Clopper–Pearson's exact coverage at n = 20 is 97.9 % and 98.1 % for these shares (computed for this ADR), so the expected counts are about 979 and 981. | the same |
 | **The claim of §5** (`a_model_against_itself_is_rarely_called_different`): `benchmarks/models/mm1.yaml` (terminating, 600 s) against itself with disjoint seeds (Welch), no `--metric` (every target row, k as it comes), 400 cases, base seeds 60,000,000 + 100·i + 1 to + 10, other + 11 to + 20: at most 33 of 400 cases call any value higher or lower (5 % plus three standard errors, 20 + 3 × 4.36). Bonferroni is conservative for correlated rows, so far fewer are expected. | the same |
 | `a_model_against_itself_gives_no_significant_difference` (the same id twice, and two runs of one model with one seed list: every value `no_significant_difference`, `no_variation_observed`, `changes` empty); `the_paired_interval_is_narrower` (`mm1_rho50` against its service design, seeds 70,000,001 to 70,000,020 paired, against the same with the other's seeds 70,000,021 to 70,000,040: the paired 95 % half-width of utilization, WIP and lead time is below the unpaired one); `a_renamed_component_shares_no_stream` (`weld` renamed: listed in `changes` and `streams.not_shared`, and the paired interval wider than without the rename) | the same |
 | Pairing (§3): equal lists, a prefix (12 and 15 seeds: paired over 12, three left out and listed), one common seed (unpaired, left out of both), none, a side that draws nothing, `null` pairs dropped and counted | `taktsim-run/tests/what_if.rs` |
 | `taktsim-stats`: the paired and Welch differences on hand-worked values; `welch_df_is_rounded_down`; `verdict_uses_the_corrected_level` (§5's example table); `paired_and_welch_cover_on_normal_values` (proptest over seeded normal samples, 95 % within its binomial bounds); `clopper_pearson_matches_known_bounds` (17 of 20: 0.621073, 0.967929; 0 of 20: 0, 0.168433; 20 of 20: 0.831567, 1; and values up to n = 100,000 from a generator committed beside them); `clopper_pearson_covers_at_least_95_percent` (exact binomial sums over a grid of shares, n from 1 to 50); `bisection_is_the_same_on_every_target` (pinned bits) | `taktsim-stats` |
-| `an_override_equals_the_same_edit_in_the_file` (proptest over generated paths and values on the reference models: same canonical text, both hashes and run id); `set_errors_name_the_flag`; `validate_returns_the_new_version` (its `model` loads back to the same hash); `horizon_and_set_experiment_horizon_are_one_override`; the refusals of §7 | `taktsim-model`, `taktsim-run`, `taktsim-cli/tests/` |
+| `an_override_equals_the_same_edit_in_the_file` (proptest over generated paths and values on the reference models: same canonical text, both hashes and run id); `set_errors_name_the_flag`; `validate_returns_the_new_version` (its `model` loads back to the same hash); `horizon_and_set_experiment_horizon_are_one_override`; `existing_run_ids_do_not_change` (the run ids of the reference models, with and without `--horizon`, pinned before the change); `an_override_in_an_include_changes_that_file_only` (the include's hash unchanged, both model hashes changed); `a_duplicate_id_is_not_guessed`; `null_is_judged_as_in_a_file`; the refusals of §7 | `taktsim-model`, `taktsim-run`, `taktsim-cli/tests/` |
 | `changes` (§8): one value, a nested key, a component only in one, a reordering, a list changed, a provenance difference, none | `taktsim-model`, `taktsim-run/tests/what_if.rs` |
 | Targets (§9): at least and at most, equality reaches, an undefined replication left out and counted, a model that draws nothing (exact 0 or 1), one run | `taktsim-run/tests/what_if.rs` |
 | `the_same_inputs_give_the_same_bytes`; `a_what_if_writes_nothing`; provenance refusals of §11 | the same |
 | B2 and B3: §12's table, `describe_is_fresh` with `repeatable`, the walk-through with `what-if`; CLI snapshots of §13's two commands | `taktsim-cli/tests/` |
 | The Try it page's steps 10 and M15b's run in CI and print the lines the page shows | `taktsim-cli/tests/` |
 
+**The risk in B11's short block, said beforehand.** The intervals of a single run's
+utilization covered 940 of 1,000 in A2's block since the pilot warm-up (ADR-0030 §6; 923
+before it), and 95.1 % pooled over 6,000 experiments at 50 min (ADR-0030 §7); throughput
+943 and 95.7 %. At a true coverage near 95 %, one block of 1,000 falls below 930 with a
+chance of roughly 1 to 3 %. The implementing pull request therefore measures three more
+blocks of the same design, not in CI (seeds 31,000,000, 32,000,000 and 33,000,000 + 10·i +
+1 to + 10), and records them here as the estimate, so that the fixed block is not taken
+for it, as ADR-0027 §6 did for A2. The fixed block stays the test.
+
 **Cost.** B11's short block is three designs where A2 has one, so about three times A2's
-statistics-job time (an estimate; measured in the implementing pull request). The nightly
-block is about three times the long-run A2's (ADR-0027 estimates 1,390 CPU-seconds for it
-in release), so an estimated 20 to 35 minutes on the 4-vCPU runner: a job of its own in
-`nightly.yml`, under the same issue-on-failure step. B12 is 20,000 runs of about 60 parts,
-seconds. `ci/statistics-filter.sh` gains B11's short block and B12, and `nightly.yml` the
-long block: tightened gates (`gate-change`), in the implementing pull request.
+statistics-job time (an estimate; measured in the implementing pull request). If that
+takes the `statistics` job past its 30-minute limit, B11 and B12 move to a required job of
+their own on the same runner, as ADR-0025 §7 planned for A2, with no count, seed or window
+changed. The nightly block is about three times the long-run A2's, which ADR-0030 §5
+measured at 1,875 CPU-seconds in release (an estimated 8 to 16 minutes on the 4-vCPU
+runner), so an estimated 25 to 50 minutes: a job of its own in `nightly.yml`, with its own
+timeout (90 minutes for the job, 80 for the step, so a slow run fails the step and the
+issue-on-failure report still runs), under the same issue-on-failure step. B12 is 20,000
+runs of about 60 parts, seconds.
+
+**The gate change is its own pull request.** `ci/statistics-filter.sh` gains B11's short
+block and B12, and `nightly.yml` the long block. Both are tightened gates (`gate-change`),
+but `ci/` and `.github/` are locked (CODEOWNERS), so they go in a small pull request of
+their own, before the code, which waits for the owner's approval, as ADR-0036's question 2
+did. The code's pull request does not touch a locked file.
 
 ## Consequences
 
@@ -791,7 +892,8 @@ long block: tightened gates (`gate-change`), in the implementing pull request.
 Written where they belong, marked "Amended by ADR-0038", in this pull request:
 
 1. **Spec §5**, the table: a `what-if` row; the `compare` row says that a run against
-   another run is `what-if`; the `run` row gains overrides.
+   another run is `what-if`; the `run`, `validate` and `render` rows gain overrides, and
+   `validate`'s output the new version.
 2. **Spec §5**, Contracts: `run --horizon` and `run --set` run a new version, kept beside
    the run and returned by `validate --set`; no command overwrites an input (§7).
 3. **Spec §6**, Output analysis: each difference states its 95 % interval, the verdict
@@ -807,6 +909,10 @@ Written where they belong, marked "Amended by ADR-0038", in this pull request:
 8. **ADR-0019** item 7: a `what-if` row.
 9. **ADR-0036** §8, the `against` row: M15b does not add `run`; a what-if has its own
    document.
+10. **ADR-0020** §5: an error's file can be an override, `--set[i]`; overrides apply to each
+    file's parsed tree before that file is decoded, the component found by id across the
+    model file and its includes (§7).
+11. **ADR-0024** §9: with `--set`, `validate`'s report holds `model`, the new version (§7).
 
 ## One-way doors
 
@@ -816,7 +922,7 @@ None ships before the v0.2 release; the cost below is after it.
 | --- | --- | --- | --- |
 | `taktsim what-if <BASE> [<OTHER>]`, `--metric`, `--target`, exit codes 0, 1, 2, 7, 101 (never 5), the error types of §12 | every script and agent | semver major (ADR-0019) | `describe_is_fresh`, the walk-through, B2 table |
 | The difference is other − base; the words `higher`, `lower`, `no_significant_difference`, `not_judged` | every reader | a format change | CLI snapshots, schema freshness |
-| The rule of §5: a 95 % interval as each difference's accuracy, the verdict at 1 − 5 %/k with Bonferroni over the values judged, the default of every target row, the claim worded as "wrongly called higher or lower, at most 5 %", one comparison at a time | what taktsim claims about a what-if | a public claim changed; every what-if's verdict | B11 tests, `a_model_against_itself_is_rarely_called_different`, `verdict_uses_the_corrected_level` |
+| The rule of §5: a 95 % interval as each difference's accuracy, the verdict at 1 − 5 %/k with Bonferroni over the values judged, the default of every target row, the claim worded as "wrongly called higher or lower, at most 5 %" and its scope (every value of a terminating experiment; throughput and utilization of a steady-state one; the rest `nominal`), one comparison at a time | what taktsim claims about a what-if | a public claim changed; every what-if's verdict | B11 tests, `a_model_against_itself_is_rarely_called_different`, `verdict_uses_the_corrected_level` |
 | Pairing (§3): over the common seeds, at least two, the rest left out and listed; otherwise unpaired over seeds one side ran | every what-if's interval | every interval changes | pairing tests, `the_paired_interval_is_narrower` |
 | The selector `name[label=value,…]` and the target, a selector, `>=` or `<=`, and a quantity | every `--metric` and `--target` written | semver major | B2 table, the selector tests |
 | Clopper–Pearson at 95 % for a share, undefined replications left out and counted | every share stated | every share changes | B12, `clopper_pearson_*` |
@@ -843,9 +949,47 @@ None ships before the v0.2 release; the cost below is after it.
 | 11 | B12 asks "at least 93 %" with no upper bound | spec §11 | a conservative interval meets it with margin, and states a claim for every true share (§9) |
 | 12 | "Many designs at once, with the correction that needs, stay with `experiment` in v0.4. One comparison at a time, and the result says so" | roadmap M15b | `error_rate.scope` and the text's last line (§5); the correction within one what-if covers its values, not a series of what-ifs |
 | 13 | M15c's Try it step: "is the gap more than noise?" | `docs/try-it.md` step 10 | §13: one `what-if` line, paired, with the change listed |
+| 14 | B11 is proven "for the KPIs and run lengths for which A2 holds"; a what-if judges WIP and lead time too | spec §11, ADR-0027 question 1 | the 5 % claim has the same scope as A2's (§5): covered for every value of a terminating experiment and for throughput and utilization of a steady-state one, `nominal` for the rest |
 
 ## Questions for the owner
 
 None. "Why acceptance by review" says why the three points that might have been yours are
 not: B11 keeps its wording, the verdict rule is spec §6's own, and `--set` keeps principle
 5 as `--horizon` does.
+
+## Review of PR #112, and what changed
+
+The thorough review (CHANGES NEEDED) found, and this revision answers:
+
+1. **The 5 % claim was wider than A2's.** It now has A2's scope (§5): every value of a
+   terminating experiment, throughput and utilization of a steady-state one; every other
+   steady-state value is judged at a nominal level and marked `claim: nominal`, in the
+   claim, in `assumes`, in `error_rate.covered`/`nominal` and in the text. Not widened, so
+   no owner question.
+2. **Amendments not named.** ADR-0020 §5 (an error's file can be `--set[i]`; the pipeline),
+   ADR-0024 §9 (`model` in `taktsim-validation/1`), spec §5's `validate` and `render` rows:
+   named (amendments 1, 10, 11) and written.
+3. **No merged tree in the loader.** Overrides apply to each file's parsed tree before that
+   file is decoded; the component is found by id across files; an id written twice is
+   `set.ambiguous_component` beside the loader's `model.duplicate_id` (§7).
+4. **`--set` gaps.** `id` and `type` are `set.not_settable`; removing a key is out of
+   scope (`=null` is a value the decoder judges); an absent key on the way is not created
+   (`set.no_such_key`); a precision key matches in canonical text (§7).
+5. **`--horizon`.** Its path and errors stay; `Model::with_horizon` stays public; a test
+   pins existing run ids (§7, §14).
+6. **§8's sections.** `format` and `observe` are listed; `include` is not in the normalized
+   form, so moving entries between files is no change.
+7. **Numbers.** Wilson's worst coverage is about 84 % (83.5 % at n = 10, 83.7 % at
+   n = 20); §5's example has a standard error of 0.40, so ± 0.84 and ± 1.23.
+8. **k depends on the data.** Said in §5, with the one-line proof of the claim.
+9. **`difference.value` over the paired seeds** can differ from other − base as shown
+   (§4).
+10. **The utilization risk.** Current numbers (940 in A2's block since ADR-0030, 95.1 %
+    pooled) and three more blocks measured by the implementing pull request (§14).
+11. **CI.** ADR-0030's 1,875 CPU-seconds, so 25 to 50 minutes nightly in a job with its
+    own timeout; what happens past the `statistics` job's 30 minutes; the gate change in
+    its own pull request, which waits for the owner (§14).
+12. **Wrong calls on the paired path.** B11 counts them on the service pair's throughput,
+    whose true difference is 0 (§14).
+
+The reviewer agreed that `--set` is an engineering decision; acceptance stays by review.
