@@ -1,0 +1,11 @@
+# The run would end after 2262-04-11, the last instant a timestamp holds (ADR-0036 §1).
+format: "1.0"
+model: {name: m}
+experiment: {type: terminating, horizon: 30d, start: "2262-04-01T00:00:00Z"}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: cut, type: Machine, cycle_time: 42s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]
+# expect: experiment.start @ 4:54 StartOutOfRange

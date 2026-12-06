@@ -1,6 +1,7 @@
 //! The model document (spec §4; roadmap M4): its sections, as read from a
 //! file, and their normalized form.
 
+use taktsim_units::instant::{SourceOffset, Timestamp, TimestampError, UtcOffset};
 use taktsim_units::{Ratio, SimDuration};
 
 use crate::component::{
@@ -619,16 +620,19 @@ impl Decode for WarmUp {
 pub struct Experiment {
     kind: ExperimentKind,
     horizon: SimDuration,
+    start: Option<Start>,
     warm_up: Option<WarmUp>,
     precision: Vec<Precision>,
 }
 
 impl Encode for Experiment {
-    /// `{type, horizon, warm_up?, precision?}`, precision as a mapping from
-    /// observable to target, left out when there is none.
+    /// `{type, horizon, start?, warm_up?, precision?}`, precision as a mapping from
+    /// observable to target, left out when there is none. An absent start is left
+    /// out, so a model without one keeps its normalized form (ADR-0036 §1).
     fn encode(&self) -> Json {
         let value = Json::object([("type", Json::from(self.kind.as_str()))])
             .with("horizon", &self.horizon)
+            .with_optional("start", self.start.as_ref())
             .with_optional("warm_up", self.warm_up.as_ref());
         if self.precision.is_empty() {
             return value;
@@ -672,6 +676,20 @@ impl Experiment {
     #[must_use]
     pub const fn horizon(&self) -> SimDuration {
         self.horizon
+    }
+
+    /// The calendar instant simulation time zero stands for, if the model states it
+    /// (`experiment.start`, ADR-0036 §1). Nothing in a run reads it; `compare` lines
+    /// measured data up with it.
+    ///
+    /// ```
+    /// fn start(doc: &taktsim_model::Document) -> Option<String> {
+    ///     doc.experiment().start().map(|start| start.to_string())
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn start(&self) -> Option<Start> {
+        self.start
     }
 
     /// The warm-up rule: present exactly for a steady-state experiment (ADR-0026 §1).
@@ -1248,6 +1266,7 @@ pub(crate) struct RawPrecision {
 pub(crate) struct RawExperiment {
     pub(crate) kind: ExperimentKind,
     pub(crate) horizon: SimDuration,
+    pub(crate) start: Option<Start>,
     pub(crate) warm_up: Option<WarmUp>,
     pub(crate) precision: Vec<RawPrecision>,
 }
@@ -1257,6 +1276,7 @@ impl RawExperiment {
         Experiment {
             kind: self.kind,
             horizon: self.horizon,
+            start: self.start,
             warm_up: self.warm_up,
             precision,
         }
@@ -1297,12 +1317,14 @@ impl Record for RawExperiment {
     const DESCRIPTION: Option<&'static str> = Some(
         "How the model is run: a terminating or a steady-state experiment over `horizon`, \
          a steady-state one with its warm-up rule (ADR-0026), with optional relative \
-         precision targets per observable (ADR-0014).",
+         precision targets per observable (ADR-0014), and optionally the calendar instant \
+         its simulation time zero stands for (`start`, ADR-0036).",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let kind = fields.required::<ExperimentKind>("type");
         let horizon = fields.required::<Horizon>("horizon");
+        let start = fields.optional::<Start>("start");
         let warm_up = fields.optional::<WarmUp>("warm_up");
         let precision = fields.optional::<Targets>("precision");
         let required = || Json::object([("required", Json::Array(vec![Json::from("warm_up")]))]);
@@ -1314,13 +1336,17 @@ impl Record for RawExperiment {
             ("if", type_is(ExperimentKind::Terminating)),
             ("then", Json::object([("not", required())])),
         ]));
-        let (kind, horizon, warm_up) = (kind?, horizon?.0, warm_up?);
+        let (kind, horizon, start, warm_up) = (kind?, horizon?.0, start?, warm_up?);
         if !warm_up_fits(fields, kind, horizon, warm_up) {
+            return None;
+        }
+        if !start_fits(fields, start, horizon) {
             return None;
         }
         Some(Self {
             kind,
             horizon,
+            start,
             warm_up,
             precision: precision?.map(|t| t.0).unwrap_or_default(),
         })
@@ -1382,6 +1408,203 @@ fn warm_up_fits(
         .decoder()
         .within(Segment::Key("warm_up".to_owned()), |cx| cx.error(at, error));
     false
+}
+
+/// Checks that the run from `start` over `horizon` ends at an instant a timestamp can
+/// hold (ADR-0036 §1); records `model.start_out_of_range` at `experiment.start` and
+/// returns `false` if not.
+fn start_fits(fields: &mut Fields<'_, '_>, start: Option<Start>, horizon: SimDuration) -> bool {
+    let Some(start) = start else {
+        return true;
+    };
+    if start.end_after(horizon).is_some() {
+        return true;
+    }
+    let at = fields
+        .entry("start")
+        .map_or(Location::new(1, 1), |entry| entry.value().start());
+    let error = LoadErrorKind::StartOutOfRange {
+        found: start.to_string(),
+        horizon: horizon.to_string(),
+    };
+    fields
+        .decoder()
+        .within(Segment::Key("start".to_owned()), |cx| cx.error(at, error));
+    false
+}
+
+/// The calendar instant a model's simulation time zero stands for, with the UTC offset
+/// it was written in (`experiment.start`, ADR-0036 §1): an RFC 3339 date-time with a
+/// numeric offset or `Z`.
+///
+/// Its text is canonical: `YYYY-MM-DDTHH:MM:SS`, a fraction of 0, 3, 6 or 9 digits, then
+/// `Z` for a zero offset or `±hh:mm`. The offset is kept as written, since a plant's
+/// calendar reads local time: `2026-03-02T06:00:00+01:00` and `2026-03-02T05:00:00Z` are
+/// the same instant but different starts.
+///
+/// ```
+/// use taktsim_model::Start;
+///
+/// let start: Start = "2026-03-02 06:00:00.500+01:00".parse()?;
+/// assert_eq!(start.to_string(), "2026-03-02T06:00:00.500+01:00");
+/// assert_eq!(start.instant().to_string(), "2026-03-02T05:00:00.500Z");
+/// assert_eq!(start.offset().minutes(), 60);
+/// assert!("2026-03-02T06:00:00".parse::<Start>().is_err());
+/// # Ok::<(), taktsim_model::StartError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Start {
+    instant: Timestamp,
+    offset: UtcOffset,
+}
+
+impl Start {
+    /// The instant, in UTC.
+    ///
+    /// ```
+    /// use taktsim_model::Start;
+    ///
+    /// let start: Start = "2026-03-02T06:00:00+01:00".parse()?;
+    /// assert_eq!(start.instant().as_unix_nanos(), 1_772_427_600_000_000_000);
+    /// # Ok::<(), taktsim_model::StartError>(())
+    /// ```
+    #[must_use]
+    pub const fn instant(self) -> Timestamp {
+        self.instant
+    }
+
+    /// The UTC offset the start was written in: its local time.
+    ///
+    /// ```
+    /// use taktsim_model::Start;
+    ///
+    /// let start: Start = "2026-03-02T05:00:00Z".parse()?;
+    /// assert_eq!(start.offset().minutes(), 0);
+    /// # Ok::<(), taktsim_model::StartError>(())
+    /// ```
+    #[must_use]
+    pub const fn offset(self) -> UtcOffset {
+        self.offset
+    }
+
+    /// The instant `time` after the start, if a timestamp can hold it: simulation time
+    /// τ is the instant `start + τ`, exactly (ADR-0036 §1).
+    ///
+    /// ```
+    /// use taktsim_model::Start;
+    /// use taktsim_units::SimDuration;
+    ///
+    /// let start: Start = "2026-03-02T06:00:00+01:00".parse()?;
+    /// let end = start.end_after("8h".parse::<SimDuration>()?).unwrap();
+    /// assert_eq!(end.to_string(), "2026-03-02T13:00:00Z");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn end_after(self, time: SimDuration) -> Option<Timestamp> {
+        let nanos = i64::try_from(time.as_nanos()).ok()?;
+        self.instant
+            .as_unix_nanos()
+            .checked_add(nanos)
+            .map(Timestamp::from_unix_nanos)
+    }
+}
+
+impl std::str::FromStr for Start {
+    type Err = StartError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (instant, offset) = Timestamp::parse_rfc3339(text).map_err(StartError::Timestamp)?;
+        match offset {
+            SourceOffset::Known(offset) => Ok(Self { instant, offset }),
+            SourceOffset::Unknown => Err(StartError::UnknownOffset),
+        }
+    }
+}
+
+impl std::fmt::Display for Start {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            self.instant.rfc3339(SourceOffset::Known(self.offset))
+        )
+    }
+}
+
+impl Encode for Start {
+    /// The canonical text.
+    fn encode(&self) -> Json {
+        Json::from(self.to_string())
+    }
+}
+
+impl Decode for Start {
+    const EXPECTED: &'static str = "a start: an RFC 3339 date-time with a UTC offset, quoted";
+    const EXAMPLE: &'static str = "\"2026-03-02T06:00:00+01:00\"";
+    const SCHEMA_NAME: Option<&'static str> = Some("Start");
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::Str(text) = node.value() else {
+            cx.wrong_type::<Self>(node);
+            return None;
+        };
+        match text.parse() {
+            Ok(start) => Some(start),
+            Err(error) => {
+                let kind = LoadErrorKind::InvalidStart {
+                    found: text.clone(),
+                    reason: error,
+                };
+                cx.error(node.start(), kind);
+                None
+            }
+        }
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("string")),
+            ("pattern", Json::from(START_PATTERN)),
+            (
+                "description",
+                Json::from(
+                    "The calendar instant simulation time zero stands for (ADR-0036 §1): an \
+                     RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and \
+                     2262, such as \"2026-03-02T06:00:00+01:00\". Not `-00:00`, no leap \
+                     second. Quote it in YAML.",
+                ),
+            ),
+        ])
+    }
+}
+
+/// The form of a start, as a JSON Schema pattern: the RFC 3339 grammar with an offset
+/// (ADR-0017); ranges of fields and `-00:00` are checked by the loader.
+const START_PATTERN: &str = "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$";
+
+/// Why a text is not a start (ADR-0036 §1).
+///
+/// ```
+/// use taktsim_model::{Start, StartError};
+/// use taktsim_units::instant::TimestampError;
+///
+/// assert_eq!(
+///     "2026-03-02T06:00:00".parse::<Start>(),
+///     Err(StartError::Timestamp(TimestampError::MissingOffset))
+/// );
+/// assert_eq!("2026-03-02T06:00:00-00:00".parse::<Start>(), Err(StartError::UnknownOffset));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StartError {
+    /// Not an RFC 3339 date-time with an offset: ADR-0017's reason.
+    #[error("{0}")]
+    Timestamp(TimestampError),
+    /// `-00:00`, RFC 3339's "offset unknown", which names no local time.
+    #[error(
+        "`-00:00` means the local offset is unknown, and a start needs its local time; \
+         write the offset, or `Z` for UTC"
+    )]
+    UnknownOffset,
 }
 
 /// A relative precision: above 0 %, at most 100 %.

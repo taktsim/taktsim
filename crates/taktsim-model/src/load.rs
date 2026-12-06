@@ -148,7 +148,9 @@ impl Model {
     /// # Errors
     ///
     /// [`LoadErrorKind::NotAllowed`] at `experiment.horizon` for a horizon of
-    /// zero, the rule the loader applies to a written one.
+    /// zero, the rule the loader applies to a written one;
+    /// [`LoadErrorKind::StartOutOfRange`] for a horizon that ends after the last
+    /// instant a timestamp holds, counted from `experiment.start`.
     ///
     /// ```
     /// use taktsim_model::{Catalog, ComponentParams, Encode, Fields, Format, Json, Loader};
@@ -220,6 +222,17 @@ impl Model {
                 );
             }
             Some(WarmUp::Fixed(_) | WarmUp::Mser5) | None => {}
+        }
+        // A run from the start over the new horizon must end at an instant a
+        // timestamp holds, as for a written horizon (ADR-0036 §1).
+        if let Some(start) = self.document.experiment.start()
+            && start.end_after(horizon).is_none()
+        {
+            let kind = LoadErrorKind::StartOutOfRange {
+                found: start.to_string(),
+                horizon: horizon.to_string(),
+            };
+            return Err(LoadErrors::single(LoadError::new(None, None, path, kind)));
         }
         let mut document = self.document.clone();
         document.experiment.set_horizon(horizon);

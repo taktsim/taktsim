@@ -13,7 +13,7 @@ use taktsim_model::expr::parse;
 use taktsim_model::{
     Ambiguity, Catalog, CatalogError, ComponentParams, Encode, Fields, Format, Found,
     IncludePathProblem, Json, JsonProblem, LoadErrorKind, Loader, Location, NormalizeProblem,
-    Place, Resolver,
+    Place, Resolver, StartError,
 };
 use taktsim_units::UnitError;
 
@@ -525,7 +525,7 @@ fn document_kinds() -> Vec<LoadErrorKind> {
     ]
 }
 
-/// One value of every variant about `include:`.
+/// One value of every variant about `include:`, normalizing, and the start.
 fn include_kinds() -> Vec<LoadErrorKind> {
     let place = Place::new(Some("a.yaml".into()), Location::new(1, 1));
     vec![
@@ -550,6 +550,14 @@ fn include_kinds() -> Vec<LoadErrorKind> {
         LoadErrorKind::Normalize {
             type_name: "X".into(),
             problem: NormalizeProblem::Number("1e30".into()),
+        },
+        LoadErrorKind::InvalidStart {
+            found: "2026-03-02T06:00:00".into(),
+            reason: StartError::UnknownOffset,
+        },
+        LoadErrorKind::StartOutOfRange {
+            found: "2262-04-01T00:00:00Z".into(),
+            horizon: "30d".into(),
         },
     ]
 }
@@ -617,7 +625,9 @@ fn listed(kind: &LoadErrorKind) {
         | LoadErrorKind::IncludeSelf { .. }
         | LoadErrorKind::DuplicateInclude { .. }
         | LoadErrorKind::IncludeHash { .. }
-        | LoadErrorKind::Normalize { .. } => {}
+        | LoadErrorKind::Normalize { .. }
+        | LoadErrorKind::InvalidStart { .. }
+        | LoadErrorKind::StartOutOfRange { .. } => {}
     }
 }
 

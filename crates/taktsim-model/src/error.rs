@@ -842,6 +842,24 @@ pub enum LoadErrorKind {
         /// The hash of the file.
         actual: String,
     },
+    /// An `experiment.start` that is not an RFC 3339 date-time with a known offset
+    /// (ADR-0036 §1).
+    #[error("`{found}` is not a start: {reason}")]
+    InvalidStart {
+        /// The text.
+        found: String,
+        /// Why not.
+        reason: crate::document::StartError,
+    },
+    /// An `experiment.start` from which the run's horizon ends outside the range of a
+    /// timestamp, 1677 to 2262 (ADR-0036 §1).
+    #[error("the run from `{found}` over {horizon} ends outside 1677-09-21 to 2262-04-11")]
+    StartOutOfRange {
+        /// The start.
+        found: String,
+        /// The horizon.
+        horizon: String,
+    },
     /// A component type's parameters have no normalized form.
     #[error("the parameters of component type `{type_name}` cannot be normalized: {problem}")]
     Normalize {
@@ -908,6 +926,9 @@ impl LoadErrorKind {
             Self::IncludeUnavailable | Self::NestedInclude => Some("include".to_owned()),
             Self::IncludeHash { actual, .. } => Some(actual.clone()),
             Self::Normalize { problem, .. } => Some(problem.to_string()),
+            Self::InvalidStart { found, .. } | Self::StartOutOfRange { found, .. } => {
+                Some(found.clone())
+            }
         }
     }
 
@@ -978,6 +999,16 @@ impl LoadErrorKind {
             Self::Normalize { .. } => {
                 "parameters that serialize to a mapping of canonical JSON values"
             }
+            Self::InvalidStart { .. } => {
+                "an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm` (not `-00:00`), \
+                 with an optional fraction of up to 9 digits and no leap second, quoted"
+            }
+            Self::StartOutOfRange { horizon, .. } => {
+                return Some(format!(
+                    "a start from which {horizon} ends by 2262-04-11T23:47:16.854775807Z \
+                     and that is after 1677-09-21T00:12:43.145224192Z"
+                ));
+            }
         };
         Some(text.to_owned())
     }
@@ -1009,6 +1040,9 @@ impl LoadErrorKind {
             | Self::IncludeSelf { .. }
             | Self::DuplicateInclude { .. }
             | Self::Normalize { .. } => return None,
+            Self::InvalidStart { .. } | Self::StartOutOfRange { .. } => {
+                "start: \"2026-03-02T06:00:00+01:00\""
+            }
             Self::Empty | Self::UnsupportedFormat { .. } => "format: \"1.0\"",
             Self::Tag { .. } => "cycle_time: 42s",
             Self::NonStringKey { .. } => "\"1\": value",
@@ -1125,6 +1159,8 @@ impl LoadErrorKind {
             Self::DuplicateInclude { .. } => "model.duplicate_include",
             Self::IncludeHash { .. } => "model.include_hash",
             Self::Normalize { .. } => "model.normalize",
+            Self::InvalidStart { .. } => "model.invalid_start",
+            Self::StartOutOfRange { .. } => "model.start_out_of_range",
         }
     }
 
@@ -1591,11 +1627,19 @@ mod tests {
                 type_name: "T".into(),
                 problem: NormalizeProblem::NotAMapping,
             },
+            LoadErrorKind::InvalidStart {
+                found: "2026-03-02T06:00:00".into(),
+                reason: crate::document::StartError::UnknownOffset,
+            },
+            LoadErrorKind::StartOutOfRange {
+                found: "2262-04-01T00:00:00Z".into(),
+                horizon: "30d".into(),
+            },
         ]
     }
 
-    /// The position of each kind, 0 to 45. The match is exhaustive, so a new kind
-    /// does not compile without a position; it takes 46, and raises the bound in
+    /// The position of each kind, 0 to 47. The match is exhaustive, so a new kind
+    /// does not compile without a position; it takes 48, and raises the bound in
     /// `every_kind`, which then fails until a value of it is in a list.
     fn position(kind: &LoadErrorKind) -> usize {
         match kind {
@@ -1645,6 +1689,8 @@ mod tests {
             LoadErrorKind::IncludeHash { .. } => 43,
             LoadErrorKind::Normalize { .. } => 44,
             LoadErrorKind::Condition { .. } => 45,
+            LoadErrorKind::InvalidStart { .. } => 46,
+            LoadErrorKind::StartOutOfRange { .. } => 47,
         }
     }
 
@@ -1654,7 +1700,7 @@ mod tests {
         let positions: Vec<usize> = kinds.iter().map(position).collect();
         let mut sorted = positions.clone();
         sorted.sort_unstable();
-        assert_eq!(sorted, (0..46).collect::<Vec<_>>(), "{positions:?}");
+        assert_eq!(sorted, (0..48).collect::<Vec<_>>(), "{positions:?}");
         kinds
     }
 

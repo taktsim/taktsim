@@ -1,0 +1,11 @@
+# A leap second is not an instant of Unix time, which counts without them (ADR-0036 §1).
+format: "1.0"
+model: {name: m}
+experiment: {type: terminating, horizon: 8h, start: "2016-12-31T23:59:60Z"}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: cut, type: Machine, cycle_time: 42s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]
+# expect: experiment.start @ 4:53 InvalidStart

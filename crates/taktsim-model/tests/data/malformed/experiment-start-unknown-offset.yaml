@@ -1,0 +1,11 @@
+# `-00:00` is RFC 3339's "offset unknown", which names no local time (ADR-0036 §1).
+format: "1.0"
+model: {name: m}
+experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00-00:00"}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: cut, type: Machine, cycle_time: 42s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]
+# expect: experiment.start @ 4:53 InvalidStart

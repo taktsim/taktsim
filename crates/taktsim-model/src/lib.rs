@@ -92,7 +92,7 @@ pub use decode::{Decode, Decoder, Fields, Record, Schemas};
 pub use distribution::{DISTRIBUTIONS, Distribution};
 pub use document::{
     ChoiceRule, Control, DispatchRule, Document, Edge, Experiment, ExperimentKind, FORMAT_VERSION,
-    ModelInfo, Observable, Precision, TimeUnit, WARM_UP_OBSERVATIONS, WarmUp,
+    ModelInfo, Observable, Precision, Start, StartError, TimeUnit, WARM_UP_OBSERVATIONS, WarmUp,
 };
 pub use error::{
     Ambiguity, FieldPath, Found, IncludePathProblem, JsonProblem, LoadError, LoadErrorKind,
