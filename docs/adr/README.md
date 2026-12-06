@@ -47,6 +47,7 @@ measurements.
 | [0030](0030-warm-up-detected-on-uncounted-runs.md) | Warm-up detected on runs that are not counted | accepted | M13 |
 | [0031](0031-the-v0.1-release.md) | The v0.1 release | accepted | M13 |
 | [0032](0032-publishing-from-github.md) | Publishing from GitHub | accepted | the v0.1.0 release |
+| [0034](0034-a-planned-order-of-variants.md) | A planned order of variants | accepted | M15c |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters

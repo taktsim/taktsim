@@ -1,6 +1,6 @@
 # ADR-0034: A planned order of variants
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #104), by review
 - Date: 2026-12-06
 - Blocks: M15c; used by M15b's Try it step and M18 (a line whose setups can be
   counted by hand)
