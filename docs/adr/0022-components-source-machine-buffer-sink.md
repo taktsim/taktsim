@@ -3,7 +3,8 @@
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §4's Source, Machine and Sink rows, ADR-0018,
   ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028;
-  §5, §7, §8, §9 and §10 amended by ADR-0035 (Inspection)
+  §5, §7, §8, §9 and §10 amended by ADR-0035 (Inspection); §5, §6, §8, §9 and
+  §10 amended by ADR-0037 (shift calendars)
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component
@@ -448,6 +449,13 @@ the `bad_transition` invariant refuses. A part it scraps or sends to rework pass
 `blocked` for zero time before it leaves, as a Machine's part returning into a loop does, so
 `busy` never goes straight to `idle` or `starved` for an Inspection either.
 
+*Amended by ADR-0037 §4:* a resource on a shift calendar has a seventh state, `off`: outside
+working time, with no work finishing under `work: finish`. It comes first in the rule,
+before `down`, so planned time is never counted as a failure. Every state may go to `off`,
+`off` may go to every other, and a resource may start `off`. Its note code is 6 (2 for a
+Source, whose states become `waiting`, `blocked`, `off`). A resource on no calendar never
+enters it, and its `state_shares` rows leave it out.
+
 A Source has two states: `waiting` (its interval runs) and `blocked` (it holds
 parts). A Buffer has no state; its fill says everything.
 
@@ -552,6 +560,13 @@ threshold the owner would have to choose.
 `failure_clock: operating`), absent meaning calendar for ever, so no model or
 hash changes. M5 has no such key. The failure timer is held in one small type
 that can then pause it on the same cancellation mechanism.
+
+*Amended by ADR-0037 §5:* on a shift calendar the model declares what the clocks do while
+the machine is off: `failures: pause` stops the up-time clock while it is `off` (up time
+is then time of planned operation), `continue` lets it run; `repairs` says the same of a
+repair under way. A cycle or changeover under way when working time ends pauses as at a
+failure (`work: pause`) or runs to its end (`work: finish`). Without a calendar nothing
+changes.
 
 ### 7. Setup, batch, capacity, Source, attributes
 
@@ -695,6 +710,10 @@ inherits it (§3).
 | 7 | `Offer`, `Withdraw` | message | asks last; in scheduling order, so a withdrawal and a new offer keep their order |
 | 8 | notes | never delivered | |
 
+*Amended by ADR-0037 §5:* a calendar's `CalendarTick`, `OffBegins` and `OffEnds` take
+priority 2, after `Repaired` and before completions, and every priority from `CycleDone` on
+is one higher, in the same order. A priority is in no record, so no trace changes.
+
 ### 9. Trace: messages, encoding, and what M8 can read
 
 `FlowMessage` implements `TraceMessage`, `FORMAT = "taktsim-components/1"`, an
@@ -721,6 +740,11 @@ is not the initial one, each followed by quality u8 and reworks u32; tag 22 is
 `InspectionDecision`, boxed in Rust, whose fields the decoder refuses when they disagree.
 An Inspection writes `MachineState` notes, never with state `setup`. The format becomes
 `taktsim-components/3`, which changes every run id once (ADR-0035 §6).
+
+*Amended by ADR-0037 §6:* tags 23 to 27 (or the next free ones when it lands) are a
+calendar's `CalendarTick` (timer), `OffBegins` and `OffEnds` (calendar to resource),
+`CalendarState` (note: state, shift, period) and `ShiftName` (note); `MachineState` gains
+state code 6 and `SourceState` code 2, `off`. Added to `taktsim-components/3`.
 
 **States are not in today's trace.** A component's state is internal; the
 existing records show events and items only (ADR-0021).
@@ -822,6 +846,11 @@ O(m log m) for the m parts an event moves, however full the buffer.
 *Amended by ADR-0035 §7:* an Inspection checks Machine's invariants, with
 `inspection_time` for `cycle_time`; never `setup`; inspected = passed + scrapped + reworked
 over its own counters; a part it holds after its outcome has quality `passed`.
+
+*Amended by ADR-0037 §7:* on a calendar, while `off` a Machine or Inspection runs no cycle
+or changeover timer, has started no unit since working time ended and has no standing
+offer, and a free place may stand beside a waiting offer; a Source runs no interval and
+creates nothing; a ShiftCalendar is in the state its expansion gives.
 
 ### 11. Registry
 

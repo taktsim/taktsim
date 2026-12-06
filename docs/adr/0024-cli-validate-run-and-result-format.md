@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
-  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036; §3, §9 and §10 amended by ADR-0038
+  9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036;
+  §3, §9 and §10 amended by ADR-0038; §3 amended by ADR-0037 (the `shifts` block)
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -199,6 +200,12 @@ Every number above is illustrative, none a measurement.
 Nested `provenance` follows spec §7 Layer 3, and `compare` (M11) can refuse a result
 without it. (*Amended by ADR-0036 §10:* it does, with `compare.provenance`, exit 1, also
 when the provenance is incomplete or does not match the stored model.) **Reader rule for the whole document:** ignore unknown keys.
+
+*Amended by ADR-0037 §8:* a model with a shift calendar gets a `shifts` list beside
+`metrics`: one entry per shift that meets the run, per calendar, with its calendar, name,
+number, local date, local start and end, `over`, `whole`, and every metric of the run folded
+over the shift's window, with its own `unreported`. A model without a calendar has no such
+key, so its document does not change.
 
 **How a run ends.** Core's `RunOutcome::Idle` says only that no events are left, and the
 clock then jumps to the horizon. Whether that is fine depends on what is still in the

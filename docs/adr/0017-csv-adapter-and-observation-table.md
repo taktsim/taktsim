@@ -1,7 +1,7 @@
 # ADR-0017: CSV adapter and the observation table
 
 - Status: accepted (2026-10-26, by the owner, by merging the Track D pull request #8);
-  answer 3 and the home of the time types amended by ADR-0036
+  answer 3 and the home of the time types amended by ADR-0036; answer 3 amended by ADR-0037
 - Date: 2026-10-25
 - Blocks: M11
 - Spec: §8 (internal observation format, rules), §2 principles 2, 3 and 6,
@@ -249,4 +249,9 @@ The owner took the recommendations:
 3. Yes: IANA time zones come in v0.2, together with OPC UA and MQTT.
    (Amended by ADR-0036 §13: OPC UA and MQTT moved out of v0.2, and `compare`
    needs no zone names, since each row keeps its offset; M16's ADR decides whether
-   shift calendars, or a CSV without offsets, need them.)
+   shift calendars, or a CSV without offsets, need them.) (Amended by ADR-0037 §3 and
+   §10: neither needs them in v0.2. A model states its start's offset and each later
+   change of offset, `experiment.offset_changes`, which is exact with no database; naive
+   timestamps may be read in the run's local time, `naive_offset: run`, a missing hour an
+   error and a repeated one unused. Zone names come with the adapters that need them, on
+   the owner's word for the dependency.)

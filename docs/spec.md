@@ -97,10 +97,12 @@ From v0.2, shift calendars apply to resources:
 
 ```yaml
 shifts:                                # v0.2
-  - { calendar: two-shift, applies_to: [cut, weld] }
+  - { calendar: two-shift, applies_to: [cut, weld], work: pause, repairs: pause, failures: pause }
 ```
 
-From v0.2, an experiment may also state the calendar date and time its run starts at, as an RFC 3339 date-time with its offset, `start: "2026-03-02T06:00:00+01:00"` beside `horizon`, so that measured timestamps and the simulation clock line up; a model without it is unchanged (amended by ADR-0036 §1).
+*Amended by ADR-0037:* the calendar is a component of type `ShiftCalendar` (its `pattern` of shifts with their days, times and breaks, and its `holidays`, in local time). Each `shifts:` entry names it and the Machines, Inspections and Sources that follow it, and declares what a cycle or changeover under way does when working time ends (`work: pause | finish`), and whether a repair and the up-time clock stand still while the resource is off (`repairs`, `failures`: `pause | continue`), each where it acts. While off a resource is in the state `off`.
+
+From v0.2, an experiment may also state the calendar date and time its run starts at, as an RFC 3339 date-time with its offset, `start: "2026-03-02T06:00:00+01:00"` beside `horizon`, so that measured timestamps and the simulation clock line up; a model without it is unchanged (amended by ADR-0036 §1). *Amended by ADR-0037 §3:* a model with a calendar requires `start`, and `offset_changes` lists the instants at which local time changes its offset (daylight saving), each written with the new offset, `["2026-03-29T03:00:00+02:00"]`; a calendar reads local dates and times.
 
 **Rules**
 
@@ -148,7 +150,7 @@ components:
 | Component | Parameters | Invariants checked at runtime |
 | --- | --- | --- |
 | Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, or a stated order of variants that repeats (`sequence`; amended by ADR-0034), batch size | units created = units emitted + units held (ADR-0022 §10); with a sequence, the variants released follow it, from its first entry, repeating (amended by ADR-0034) |
-| Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, is one the transition table of ADR-0022 §5 allows |
+| Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, and off on a calendar (amended by ADR-0037), is one the transition table of ADR-0022 §5 allows |
 | Assembly | product and its BOM, cycle time, MTBF, MTTR, input buffers per material | starts only when every BOM input is present in the required quantity; consumes exactly the BOM quantities; emits one product unit per cycle |
 | Split | output materials and quantities per input unit, cycle time, yield distribution | outputs per consumed input match the declared or sampled yield |
 | BatchProcess | min and max batch size, process time, start policy (full batch or maximum waiting time), capacity | batch size within bounds; no unit enters a running batch; all units of a batch leave together |
@@ -157,7 +159,7 @@ components:
 | Conveyor | length, speed, spacing | units keep order; transit time = length / speed |
 | Store | materials, capacity, replenishment policy, lead time | stock never negative |
 | Operator | skills, walk times, shift | one task at a time |
-| ShiftCalendar | shift pattern, breaks, holidays | a resource is unavailable exactly when the calendar says so |
+| ShiftCalendar | shift pattern (shift name, days, start and end in local time), breaks, holidays (amended by ADR-0037) | a resource is unavailable exactly when the calendar says so: under `work: pause` it is off exactly outside working time; under `finish` it starts nothing outside it (amended by ADR-0037) |
 | Sink | accepted materials | units received = units delivered (ADR-0022 §10) |
 
 Across the whole model the engine checks conservation at every event, per material type: units created = units in process + units in buffers and stores + units consumed by assembly or split + units scrapped + units delivered to sinks. A violation aborts the run with the event trace that led to it.
@@ -209,7 +211,7 @@ KPI definitions follow ISO 22400 where it defines them, so results are comparabl
 | KPI | Definition | Notes |
 | --- | --- | --- |
 | Throughput | units delivered per time unit | per product and material |
-| State shares | share of time busy, idle, blocked, starved, down, in setup | per resource |
+| State shares | share of time busy, idle, blocked, starved, down, in setup, and off (planned time off, for a resource on a calendar; amended by ADR-0037) | per resource; also per shift (ADR-0037 §8) |
 | OEE | availability × performance × quality | per machine; planned downtime taken from ShiftCalendar |
 | Lead time | release to completion, per order when an order list exists, otherwise per unit | reported as a distribution, not only a mean |
 | On-time delivery | share of orders completed by due date; mean and maximum lateness | requires an order list |

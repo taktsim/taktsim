@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
   the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033;
-  §1 and §2 amended by ADR-0035 (outcomes and their KPIs); §4 amended by ADR-0038
+  §1 and §2 amended by ADR-0035 (outcomes and their KPIs); §4 amended by ADR-0038;
+  §1 and §2 amended by ADR-0037 (the state `off`, KPIs per shift)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -90,6 +91,12 @@ since a decision record carries no item of its own; the bridge maps the name to 
 and `Fact::Outcome { time, item, resource, outcome: u16 }` carries it to the fold. `PlaceSpec` gains `outcomes: u16`, the count its type declares. An Inspection's
 outcomes are `passed`, `rework` and `scrap`; the fold knows none of these words.
 
+*Amended by ADR-0037 §4, §8:* a type that can follow a shift calendar names `off` last in
+its `STATES`, and `PlaceSpec::states` counts the states its component can enter: without
+`off` for a component on no calendar, so a note stating `off` there is refused as an
+undeclared state. `KpiFold::with_windows` also folds a sorted list of non-overlapping
+windows, a calendar's shifts, in the same pass.
+
 **The fold learns its end last.** A stored trace states its end in the last record, and a live
 `TraceSink` does not know it until the run stops. So `new` takes the start only, and `finish(end)`
 the end. Levels are integrated exactly, as integer item-nanoseconds in a `u128`, which cannot
@@ -144,6 +151,11 @@ for it decides that, and until then `InSystem` starts at creation, which no v0.1
 each outcome's count by them, undefined when there are none. They are `Kpi::Outcomes` and
 `Kpi::OutcomeShares`, folded from `Fact::Outcome` (§1). `state_shares`, `utilization` and
 `wip` also accept an Inspection.
+
+*Amended by ADR-0037 §4:* `state_shares(<id>)` has one row per state its component can
+enter: its type's `STATES`, without `off` for a component on no calendar, so a model without
+a calendar keeps its rows. `state_shares` also accepts a `ShiftCalendar`, whose rows are
+`working`, `break` and `off`.
 
 **`busy` is not utilization.** ADR-0022 §5: any unit in a cycle makes a machine `busy`. At capacity 2
 and ρ = 0.8, M/M/2 gives `state_shares{busy}` = P(N ≥ 1) = 8/9 and `utilization` = 0.8. So both are

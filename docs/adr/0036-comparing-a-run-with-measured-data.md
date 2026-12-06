@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #107). Questions 1 and 2 by the owner, explicitly:
   answered in the lead session on 2026-12-06 ("A", "Warning is enough", "Yes"); the rest
-  by review; §8 amended by ADR-0038 (`against` gets no `run`)
+  by review; §8 amended by ADR-0038 (`against` gets no `run`); §3, §5, §7, §9 and §13
+  amended by ADR-0037 (shift calendars)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Blocks: M15a; M16 (it builds on the start date, §1 and §13); used by M15b (the
   comparison document, §8), M18 (OEE joins the comparable KPIs), M19 (the tutorial ends
@@ -294,6 +295,12 @@ keys are errors, as in a model:
 - `observations.naive_offset`: `Z` or `±hh:mm`, ADR-0017's `NaiveTimestamps::AtOffset`
   for an export whose timestamps carry no offset. It belongs to the data, so it is here,
   not in the model.
+- *Amended by ADR-0037 §10:* `periods` may instead be `{calendar, shifts, except}`, a
+  calendar of the run's model, names of its shifts (default all) and shift numbers of the
+  run left out, exclusive with `every` and `count`; `states` may map a code to `off` for a
+  component on a calendar; and `observations.naive_offset` may be `run`, reading naive
+  timestamps in the run's local time (its start's offset and its offset changes), a time in
+  a missing hour an error with row and column, `observations.missing_local_time`.
 
 **Which data each comparable KPI takes:**
 
@@ -399,6 +406,12 @@ signal in the period, or a periodic reading, avoids it.) Within a period that ha
 file's declaration is taken at its word: no event means none happened, and a held value
 holds to the window's end. The result lists every undefined period with its reason, and
 the rows of an undefined period as unused (§9).
+
+*Amended by ADR-0037 §10:* with `periods: {calendar, …}` each compared shift of the run is
+a window, with the kinds' rules above, and the shifts are not independent periods: the
+measured value is the mean over the compared shifts with a defined value (p = 1), and each
+replication's simulated value the mean over the same shifts. Rows outside every compared
+shift are unused, `outside_shifts`.
 
 The measured values of a check are y₁ … y_p, one per defined period, `p` at most the number
 of periods.
@@ -526,6 +539,12 @@ Page 14's table under this rule, k = 1 and a threshold of 2 % of the observed 62
 | Constant | +7.4 | 5.8 (df 20) | differs | agrees, not shown within |
 | Exponential | −29.2 | 9.3 (df 47) | differs | differs (29.2 > 12.5 + 9.3) |
 
+*Amended by ADR-0037 §10:* with calendar periods the rule above applies unchanged to one
+measured mean against the replications' means over the same shifts, so the method is
+`prediction_from_simulated`; each value also lists `per_shift`, its shifts shown and not
+judged, and `error_rate.assumes` states that the measured shifts together are distributed as
+the same shifts of one run from its start.
+
 The h values are near the page's (7.5 and 5.8, from combined half-widths), and every
 verdict at threshold 0 is the page's. At 2 % the constant model agrees because its gap of
 7.4 is within the 12.5 the threshold allows: passing it is what that threshold asks.
@@ -626,12 +645,14 @@ below, then entity, then signal (byte order).
 | --- | --- |
 | `missing_value` | has no value (ADR-0017's flag; it is not in the table) |
 | `implausible` | has a value ADR-0017 flags as implausible: a negative count, a count that is not whole |
+| `ambiguous_local_time` | *amended by ADR-0037 §10:* a naive timestamp read with `naive_offset: run` that falls in a repeated hour, so its instant cannot be told |
 | `unmapped` | has an entity and signal that no check names |
 | `ignored_code` | holds a code the check lists under `ignore_codes` (§3); the group also carries the code and its label |
 | `before_start` | lies before the first period starts, and is not the held value at a window's start |
 | `after_end` | lies after the last period ends |
 | `excepted_period` | lies in a period that `except` leaves out |
 | `between_periods` | lies between two periods, in none of them (`every` longer than the horizon) |
+| `outside_shifts` | *amended by ADR-0037 §10:* with calendar periods, lies outside every compared shift's window, and is not the held value at one's start |
 | `in_warm_up` | lies in a compared period before its metrics' window: the warm-up |
 | `straddles_window` | an interval count whose interval crosses a window's edge |
 | `period_undefined` | lies in a window whose value is undefined for every check that names it (§5) |
@@ -747,6 +768,12 @@ Settled here, and M16 builds on it:
   no time-zone database in M15a**, and this ADR adds none.
 - Periods (§5) are the M15a way to compare several days. Each is compared as an independent
   run that starts as the model starts.
+
+*Amended by ADR-0037:* each point below is answered there: local time is the start's offset
+and the model's `offset_changes`, with no zone database (§3); a time the change skips happens
+at the change, a repeated one at its first occurrence; `start` is required with a calendar;
+weekdays and dates are local; calendar shifts become periods judged by their mean per
+replication (§10).
 
 Left to M16's ADR (roadmap: "local time and daylight saving"; ADR-0017 answer 3, whose
 OPC UA and MQTT moved out of v0.2):

@@ -1,7 +1,8 @@
 # ADR-0033: Reading a run
 
 - Status: accepted (2026-12-06, PR #105), by review; M14a in that pull request, M14b
-  in PR #108; §1 and §5 amended by ADR-0035 (Inspection)
+  in PR #108; §1 and §5 amended by ADR-0035 (Inspection); §1, §2 and §5 amended by
+  ADR-0037 (shift calendars)
 - Date: 2026-12-06, revised the same day after the review of PR #105
 - Blocks: M14 (M14a and M14b); used by M15a and M15b (each replication's value),
   M19 (the tutorial reads runs with these commands)
@@ -83,7 +84,8 @@ component type:
 `setup_done`, `next_arrival`, `arrive`, `accept`, `decline`, `offer`, `withdraw`,
 `machine_state`, `source_state`, `variant_name`, `status`, `offer_of`, `return`,
 `route_decision`, `dispatch_decision`, `edge_condition`, `pick` (*amended by ADR-0035:*
-and `inspection_decision`). A test requires every
+and `inspection_decision`; *amended by ADR-0037 §6:* and `calendar_tick`, `off_begins`,
+`off_ends`, `calendar_state`, `shift_name`). A test requires every
 name `message_name` returns to be in `MESSAGES`, and every entry to be distinct.
 `taktsim-components` 0.1.0 is published, so the two required items are a breaking change of
 that crate; v0.2 releases it as 0.2.0 (ADR-0031 §7).
@@ -132,7 +134,7 @@ does not type-check is refused with its position whether or not the trace is kep
 | `age` | duration | the same records as `item` | `time` minus the time the item was created: 0 s on `item_created` |
 | `how` | enum: `delivered`, `scrapped`, `consumed` | `item_disposed` | how the item left |
 | `message` | enum of `Domain::MESSAGES` | events, notes, decisions | `Domain::message_name` |
-| `state` | enum of every `STATES` entry of the registry's types, sorted, without duplicates | records whose message states one (`MessageFact::State`, ADR-0025 §1) | the state the component is in from now |
+| `state` | enum of every `STATES` entry of the registry's types, sorted, without duplicates | records whose message states one (`MessageFact::State`, ADR-0025 §1) | the state the component is in from now. *Amended by ADR-0037 §4:* `Flow`'s gain `off`, `working` and `break` |
 
 So `kind == 'item_disposed' and age > 20min` finds the parts that took longer than 20
 minutes from creation to leaving, and `component == 'cut' and state == 'down'` when `cut`
@@ -431,7 +433,9 @@ flag breaks nothing.
   `rework_to`, `retest`, `max_reworks`, `capacity`, `mtbf`, `mttr`).
 - **Shapes** come from the type's `Ports` (ADR-0022 §3), not its name: a stadium `([…])`
   for a type with only an outlet or only an inlet, where units enter or leave; a rectangle
-  for both; a hexagon for `Ports::None`, which is in no edge.
+  for both; a hexagon for `Ports::None`, which is in no edge. (*Amended by ADR-0037 §12:* a
+  `ShiftCalendar` is such a hexagon, with no `SUMMARY` lines, and each component that
+  follows it gains a line `calendar: <id>`.)
 - **Edges**, one arrow per pair of `from` and `to` of each `flow` entry, in written order.
   The label holds, as the entry states them: `when <condition>` in canonical text
   (ADR-0015 §5), the `choose` rule, and a split's share (`40%`). Where a component has two
