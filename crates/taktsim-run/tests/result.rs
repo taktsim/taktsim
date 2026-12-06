@@ -12,9 +12,9 @@ use schema_checker::{ANNOTATIONS, Checker, VALIDATION, keywords};
 use support::{TempDir, drawing_model, exact_model, model, run_text};
 use taktsim_model::{Encode, Format, Json, decode_str};
 use taktsim_run::{
-    Accuracy, AccuracyKind, AccuracyTarget, Diagnostic, Metric, MetricValue, Over, ResultDocument,
-    RunRequest, SamplingInterval, Scalar, ValidationReport, diagnostic_schema, result_schema,
-    validation_schema,
+    Accuracy, AccuracyKind, AccuracyTarget, Diagnostic, Metric, MetricValue, Over, PerReplication,
+    ResultDocument, RunRequest, SamplingInterval, Scalar, ValidationReport, diagnostic_schema,
+    result_schema, validation_schema,
 };
 use taktsim_stats::{ConfidenceInterval, ConfidenceLevel};
 
@@ -88,6 +88,10 @@ fn full_document() -> ResultDocument {
                         reached: None,
                     },
                 ],
+                per_replication: Some(PerReplication {
+                    values: vec![Some(Scalar::Number(0.5)), None, Some(Scalar::Integer(1))],
+                    accuracy: vec![PerReplication::single(), Accuracy::censored(3.5)],
+                }),
             },
             MetricValue {
                 value: Scalar::Flag(true),
@@ -99,6 +103,7 @@ fn full_document() -> ResultDocument {
                     target: None,
                     reached: None,
                 }],
+                per_replication: None,
             },
         ],
     });
@@ -405,6 +410,7 @@ fn a_whole_float_reads_back_as_a_float() {
                 value: Scalar::Number(x),
                 labels: None,
                 accuracy: vec![accuracy.clone()],
+                per_replication: None,
             })
             .collect(),
     });
@@ -620,6 +626,8 @@ fn every_listed_schema_name_gives_a_schema() {
             "result",
             "validation",
             "error",
+            "trace-page",
+            "diagram",
             "Buffer",
             "Machine",
             "Sink",

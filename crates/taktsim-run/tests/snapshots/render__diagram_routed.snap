@@ -1,0 +1,23 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 50s}<br/>variants: {basic: 80%, premium: 20%}"])
+    c1["cut<br/>Machine<br/>cycle_time: 40s"]
+    c2["weld-1<br/>Machine<br/>cycle_time: 70s"]
+    c3["weld-2<br/>Machine<br/>cycle_time: 70s"]
+    c4["qc<br/>Machine<br/>cycle_time: 20s"]
+    c5["paint<br/>Machine<br/>cycle_time: 3min"]
+    c6["pack<br/>Machine<br/>cycle_time: 30s"]
+    c7(["sink<br/>Sink"])
+    c0 --> c1
+    c1 -->|"choose: shortest_queue"| c2
+    c1 -->|"choose: shortest_queue"| c3
+    c2 --> c4
+    c3 --> c4
+    c4 -->|"1. when variant == 'premium'"| c5
+    c4 -->|"2. 5%"| c1
+    c4 -->|"2. 95%"| c6
+    c5 --> c6
+    c6 --> c7

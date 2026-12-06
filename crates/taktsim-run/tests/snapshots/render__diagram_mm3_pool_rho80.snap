@@ -1,0 +1,18 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 10s}"])
+    c1["queue<br/>Buffer<br/>capacity: 1000 parts"]
+    c2["m1<br/>Machine<br/>cycle_time: {dist: exponential, mean: 24s}"]
+    c3["m2<br/>Machine<br/>cycle_time: {dist: exponential, mean: 24s}"]
+    c4["m3<br/>Machine<br/>cycle_time: {dist: exponential, mean: 24s}"]
+    c5(["sink<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c1 --> c3
+    c1 --> c4
+    c2 --> c5
+    c3 --> c5
+    c4 --> c5

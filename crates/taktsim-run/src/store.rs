@@ -256,6 +256,14 @@ impl Store {
         self.root.join("experiments").join(id.as_str())
     }
 
+    /// The stored document of the experiment `id`, if it is in the store.
+    pub(crate) fn read_experiment(
+        &self,
+        id: &ExperimentId,
+    ) -> Result<Option<StoredResult>, Failure> {
+        read_document(&self.experiment_dir(id).join(RESULT_FILE))
+    }
+
     /// Keeps `document` as the experiment `id`, written in `tmp/` and renamed. If it is
     /// there already it is never overwritten, and that one is returned, with its bytes:
     /// an id names one document. A stored one must first pass `filed_under`, as a run's
@@ -296,6 +304,9 @@ impl Store {
             })
         };
         filed_under(&kept.document)?;
+        if lacks_per_replication(&kept.document) && !lacks_per_replication(document) {
+            return self.replace_older(id, &kept, document);
+        }
         if compare {
             let mut same_platform = kept.document.clone();
             same_platform
@@ -316,6 +327,58 @@ impl Store {
             }
         }
         Ok(kept)
+    }
+
+    /// An experiment document stored by a build before ADR-0033, which lacks
+    /// `per_replication`, is compared with `document` apart from that key and
+    /// `provenance.platform`, and replaced by it on a match (ADR-0033 §4, O3): the
+    /// stored one is renamed into `tmp/`, then the new one into its place. A first
+    /// rename that fails changes nothing; a second that fails puts the old one back.
+    fn replace_older(
+        &self,
+        id: &ExperimentId,
+        stored: &StoredResult,
+        document: &ResultDocument,
+    ) -> Result<StoredResult, Failure> {
+        let mut older = document.clone();
+        for value in older.metrics.iter_mut().flat_map(|m| m.values.iter_mut()) {
+            value.per_replication = None;
+        }
+        let mut same_platform = stored.document.clone();
+        same_platform
+            .provenance
+            .platform
+            .clone_from(&document.provenance.platform);
+        if same_platform.to_text() != older.to_text() {
+            return Err(Failure::one(
+                FailureClass::RunFailed,
+                Diagnostic::error(
+                    "run.store_differs",
+                    format!(
+                        "experiment {id} is in the store, written by an older build, with other numbers than its runs give: the engine changed or determinism broke"
+                    ),
+                )
+                .at("--store"),
+            ));
+        }
+        let text = document.to_text();
+        let path = self.experiment_dir(id).join(RESULT_FILE);
+        let new = self.begin()?;
+        let written = new.file(RESULT_FILE);
+        fs::write(&written, &text).map_err(|e| io_failure("store.write", &written, &e))?;
+        let old = self.temp_dir()?;
+        let moved = old.file(RESULT_FILE);
+        fs::rename(&path, &moved).map_err(|e| io_failure("store.write", &path, &e))?;
+        if let Err(e) = fs::rename(&written, &path) {
+            // Put the old one back; if that fails too, a reader finds no document,
+            // which reads as "run it again" (ADR-0025 §10).
+            let _ = fs::rename(&moved, &path);
+            return Err(io_failure("store.write", &path, &e));
+        }
+        Ok(StoredResult {
+            document: document.clone(),
+            text,
+        })
     }
 
     /// A new directory for a run in progress.
@@ -360,6 +423,16 @@ impl Store {
 pub(crate) struct StoredResult {
     pub(crate) document: ResultDocument,
     pub(crate) text: String,
+}
+
+/// Whether an experiment document has a value without `per_replication`: one a build
+/// before ADR-0033 wrote.
+fn lacks_per_replication(document: &ResultDocument) -> bool {
+    document
+        .metrics
+        .iter()
+        .flat_map(|m| &m.values)
+        .any(|v| v.per_replication.is_none())
 }
 
 /// The result document at `path`, if there is one.

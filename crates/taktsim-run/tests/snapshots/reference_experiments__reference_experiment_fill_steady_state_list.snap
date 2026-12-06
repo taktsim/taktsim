@@ -28,6 +28,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              842,
+              838,
+              848,
+              849,
+              844,
+              847,
+              832,
+              843,
+              835,
+              848,
+              841,
+              829
+            ]
+          },
           "value": 841.3333333333334
         }
       ]
@@ -53,6 +76,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              719,
+              717,
+              727,
+              728,
+              720,
+              724,
+              710,
+              721,
+              713,
+              726,
+              719,
+              707
+            ]
+          },
           "value": 719.25
         }
       ]
@@ -77,6 +123,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              123,
+              121,
+              121,
+              121,
+              124,
+              123,
+              122,
+              122,
+              122,
+              122,
+              122,
+              122
+            ]
+          },
           "value": 122.08333333333334
         }
       ]
@@ -102,6 +171,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.5005215173780864,
+              0.5060934811255677,
+              0.4946090780972222,
+              0.4993276813432186,
+              0.503257950979021,
+              0.4962893838571075,
+              0.5020964360587002,
+              0.49194798033503667,
+              0.5078756843545015,
+              0.4944804401440863,
+              0.4999985734850192,
+              0.5072169388576607
+            ]
+          },
           "value": 0.500309595501269
         }
       ]
@@ -135,6 +227,34 @@ expression: masked(&document)
           "labels": {
             "statistic": "mean"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              14139.08472507221,
+              14313.912379108098,
+              14025.550606304489,
+              14077.238553013369,
+              14192.864891428564,
+              14024.989556223052,
+              14281.173147937023,
+              14029.777870710408,
+              14239.837335343229,
+              13970.470813422862,
+              14108.134151847838,
+              14314.05389035289
+            ]
+          },
           "value": 14143.090660063668
         },
         {
@@ -157,6 +277,34 @@ expression: masked(&document)
           ],
           "labels": {
             "statistic": "min"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              8843.171486592,
+              8629.502761093,
+              8841.486689356,
+              8448.781457838,
+              8527.259429668,
+              8772.839052497,
+              9290.622304666,
+              9265.239932919,
+              8728.678772874,
+              8877.915678597,
+              8975.400986456,
+              9241.10281794
+            ]
           },
           "value": 8870.166780874666
         },
@@ -181,6 +329,34 @@ expression: masked(&document)
           "labels": {
             "statistic": "p50"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              14495.120819318,
+              14665.004517405,
+              14433.548160246,
+              14504.959399529,
+              14650.402124899,
+              14387.355310617,
+              14569.125459273,
+              14357.507055397,
+              14588.189005818,
+              14411.193181872,
+              14416.77865262,
+              14675.971001642
+            ]
+          },
           "value": 14512.929557386333
         },
         {
@@ -203,6 +379,34 @@ expression: masked(&document)
           ],
           "labels": {
             "statistic": "p90"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              15113.378492022,
+              15465.860137142,
+              14845.484986943,
+              14948.294044291,
+              15130.773697863,
+              14866.847066344,
+              15132.999369012,
+              14919.210756019,
+              15304.410790305,
+              14687.967864823,
+              15174.29495901,
+              15202.442184145
+            ]
           },
           "value": 15065.99702899325
         },
@@ -227,6 +431,34 @@ expression: masked(&document)
           "labels": {
             "statistic": "p95"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              15185.307281436,
+              15624.499258344,
+              14931.437423474,
+              15047.894675827,
+              15190.49264298,
+              14933.689164533,
+              15379.821982052,
+              15025.092271444,
+              15405.861662257,
+              14749.699911905,
+              15334.837213269,
+              15316.585190125
+            ]
+          },
           "value": 15177.101556470501
         },
         {
@@ -250,6 +482,34 @@ expression: masked(&document)
           "labels": {
             "statistic": "p99"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              15270.077473334,
+              15781.457570359,
+              15022.241307082,
+              15235.835948454,
+              15351.671354976,
+              15022.601770917,
+              15549.509800368,
+              15143.893111074,
+              15692.191295621,
+              14901.678130333,
+              15513.532715481,
+              15442.469326552
+            ]
+          },
           "value": 15327.263317045916
         },
         {
@@ -272,6 +532,34 @@ expression: masked(&document)
           ],
           "labels": {
             "statistic": "max"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "lead time covers delivered units only, so it understates while units are still inside at the end",
+                "kind": "censored",
+                "units_inside": 121.5
+              }
+            ],
+            "values": [
+              15411.623502891,
+              15989.760813584,
+              15095.545799126,
+              15365.882122916,
+              15556.258071005,
+              15096.132461973,
+              15584.756926031,
+              15186.766212983,
+              15767.865942317,
+              15027.481941117,
+              15586.686958967,
+              15577.546885729
+            ]
           },
           "value": 15437.192303219916
         }
@@ -302,6 +590,29 @@ expression: masked(&document)
             "resource": "source",
             "state": "waiting"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.4994784826219136,
+              0.4939065188744322,
+              0.5053909219027778,
+              0.5006723186567814,
+              0.4967420490209789,
+              0.5037106161428925,
+              0.4979035639412998,
+              0.5080520196649633,
+              0.49212431564549847,
+              0.5055195598559137,
+              0.5000014265149808,
+              0.4927830611423393
+            ]
+          },
           "value": 0.4996904044987311
         },
         {
@@ -320,6 +631,29 @@ expression: masked(&document)
           "labels": {
             "resource": "source",
             "state": "blocked"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.5005215173780864,
+              0.5060934811255677,
+              0.4946090780972222,
+              0.4993276813432186,
+              0.503257950979021,
+              0.4962893838571075,
+              0.5020964360587002,
+              0.49194798033503667,
+              0.5078756843545015,
+              0.4944804401440863,
+              0.4999985734850192,
+              0.5072169388576607
+            ]
           },
           "value": 0.500309595501269
         }
@@ -345,6 +679,29 @@ expression: masked(&document)
             "resource": "press",
             "state": "idle"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
           "value": 0
         },
         {
@@ -358,6 +715,29 @@ expression: masked(&document)
           "labels": {
             "resource": "press",
             "state": "busy"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
           },
           "value": 1
         },
@@ -373,6 +753,29 @@ expression: masked(&document)
             "resource": "press",
             "state": "blocked"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
           "value": 0
         },
         {
@@ -386,6 +789,29 @@ expression: masked(&document)
           "labels": {
             "resource": "press",
             "state": "starved"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
           },
           "value": 0
         },
@@ -401,6 +827,29 @@ expression: masked(&document)
             "resource": "press",
             "state": "down"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
           "value": 0
         },
         {
@@ -414,6 +863,29 @@ expression: masked(&document)
           "labels": {
             "resource": "press",
             "state": "setup"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
           },
           "value": 0
         }
@@ -439,6 +911,29 @@ expression: masked(&document)
             "resource": "pack",
             "state": "idle"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
           "value": 0
         },
         {
@@ -458,6 +953,29 @@ expression: masked(&document)
             "resource": "pack",
             "state": "busy"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.4721252731280282,
+              0.5002694979102318,
+              0.5416722163045947,
+              0.5078805035472135,
+              0.46315609923328677,
+              0.49947812909077277,
+              0.48391854397798745,
+              0.5230150939563534,
+              0.5199704083166201,
+              0.539154225328034,
+              0.49189730528913345,
+              0.4712784728824831
+            ]
+          },
           "value": 0.5011513140803949
         },
         {
@@ -471,6 +989,29 @@ expression: masked(&document)
           "labels": {
             "resource": "pack",
             "state": "blocked"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
           },
           "value": 0
         },
@@ -491,6 +1032,29 @@ expression: masked(&document)
             "resource": "pack",
             "state": "starved"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.5278747268719718,
+              0.4997305020897682,
+              0.45832778369540533,
+              0.4921194964527865,
+              0.5368439007667133,
+              0.5005218709092273,
+              0.5160814560220126,
+              0.47698490604364663,
+              0.48002959168337994,
+              0.46084577467196597,
+              0.5081026947108666,
+              0.5287215271175169
+            ]
+          },
           "value": 0.4988486859196051
         },
         {
@@ -505,6 +1069,29 @@ expression: masked(&document)
             "resource": "pack",
             "state": "down"
           },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
           "value": 0
         },
         {
@@ -518,6 +1105,29 @@ expression: masked(&document)
           "labels": {
             "resource": "pack",
             "state": "setup"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
           },
           "value": 0
         }
@@ -544,6 +1154,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.008298392732354996,
+              0.008240158397391102,
+              0.008443978569764733,
+              0.008342068483577918,
+              0.008240158397391102,
+              0.008385744234800839,
+              0.008298392732354996,
+              0.008458537153505707,
+              0.008211041229909155,
+              0.00842941998602376,
+              0.008356627067318892,
+              0.008225599813650128
+            ]
+          },
           "value": 0.008327509899836945
         }
       ]
@@ -564,6 +1197,29 @@ expression: masked(&document)
               "reason": "no_variation_observed"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
           "value": 1
         }
       ]
@@ -589,6 +1245,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.4721252731280282,
+              0.5002694979102318,
+              0.5416722163045947,
+              0.5078805035472135,
+              0.46315609923328677,
+              0.49947812909077277,
+              0.48391854397798745,
+              0.5230150939563534,
+              0.5199704083166201,
+              0.539154225328034,
+              0.49189730528913345,
+              0.4712784728824831
+            ]
+          },
           "value": 0.5011513140803949
         }
       ]
@@ -614,6 +1293,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              121.59284203714815,
+              121.64298481237915,
+              121.7759303332559,
+              121.63255423767949,
+              121.54489580601403,
+              121.63218821322899,
+              121.6873420040824,
+              121.65446421928189,
+              121.75687828033037,
+              121.73972449708016,
+              121.68756122640927,
+              121.59495024780182
+            ]
+          },
           "value": 121.66185965955763
         }
       ]
@@ -639,6 +1341,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              119.99976049514659,
+              119.9990024691483,
+              119.99979895259801,
+              119.99897455742719,
+              119.99958098982549,
+              119.99867800064276,
+              119.99898847880434,
+              119.99880037251526,
+              119.99894880288753,
+              119.99936153549628,
+              119.99934796959876,
+              119.99922859750913
+            ]
+          },
           "value": 119.99920593513332
         }
       ]
@@ -659,6 +1384,29 @@ expression: masked(&document)
               "reason": "no_variation_observed"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
           "value": 1
         }
       ]
@@ -684,6 +1432,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.12095626887352959,
+              0.1437128453206237,
+              0.23445916435329314,
+              0.12569917670508676,
+              0.08215871695524692,
+              0.13403208349545773,
+              0.20443498130008153,
+              0.1326487528102871,
+              0.23795906912622292,
+              0.20120873625585256,
+              0.196315951521372,
+              0.12444317741020265
+            ]
+          },
           "value": 0.16150241034393803
         }
       ]
@@ -709,6 +1480,29 @@ expression: masked(&document)
               "kind": "sampling"
             }
           ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.4721252731280282,
+              0.5002694979102318,
+              0.5416722163045947,
+              0.5078805035472135,
+              0.46315609923328677,
+              0.49947812909077277,
+              0.48391854397798745,
+              0.5230150939563534,
+              0.5199704083166201,
+              0.539154225328034,
+              0.49189730528913345,
+              0.4712784728824831
+            ]
+          },
           "value": 0.5011513140803949
         }
       ]
