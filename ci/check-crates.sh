@@ -29,14 +29,16 @@ done
 
 # allowed <crate> <workspace crates it may depend on>
 allowed() {
-  local crate=$1 may=$2 dep
+  local crate=$1 may=$2 dep deps
   # Fails the script through `fail` if the crate is gone: a renamed crate must
   # not drop out of this check.
   jq -e --arg c "$crate" '.packages[] | select(.name == $c)' <<<"$metadata" >/dev/null ||
     err "$crate: not found in cargo metadata; update ci/check-crates.sh"
-  for dep in $(jq -r --arg c "$crate" \
+  # Assigned first: a failing jq inside `for ... in $(...)` would pass unnoticed.
+  deps=$(jq -r --arg c "$crate" \
     '.packages[] | select(.name == $c) | .dependencies[].name | select(startswith("taktsim-"))' \
-    <<<"$metadata" | sort -u); do
+    <<<"$metadata" | sort -u) || { err "$crate: jq could not read its dependencies"; return; }
+  for dep in $deps; do
     case " $may " in
       *" $dep "*) ;;
       *) err "$crate depends on $dep, against the direction of ADR-0022 §2 (allowed: ${may:-none})" ;;
@@ -47,17 +49,22 @@ allowed() {
 # features <crate> <dependency> <features of the dependency it may switch on>
 # Counts the features named on the dependency, its default features unless they
 # are turned off, and the crate's own features that switch one on
-# ("<dependency>/<feature>"). Adapters are opt-in features (CLAUDE.md,
+# ("<key>/<feature>", where the key is the dependency's name in the crate's
+# manifest, renamed or not). Adapters are opt-in features (CLAUDE.md,
 # Architecture): a crate allowed CSV must not switch on a network adapter later.
 features() {
-  local crate=$1 dep=$2 may=$3 f
-  for f in $(jq -r --arg c "$crate" --arg d "$dep" '
+  local crate=$1 dep=$2 may=$3 f found
+  found=$(jq -r --arg c "$crate" --arg d "$dep" '
       ([.packages[] | select(.name == $d) | .features.default // []] | add // []) as $defaults
       | .packages[] | select(.name == $c)
+      | ([.dependencies[] | select(.name == $d) | .rename // .name] | unique) as $keys
       | ((.dependencies[] | select(.name == $d)
           | .features[], (if .uses_default_features then $defaults[] else empty end)),
-         (.features[][] | select(startswith($d + "/") or startswith($d + "?/"))
-          | sub("^[^/]*/"; "")))' <<<"$metadata" | sort -u); do
+         (.features[][] | . as $v
+          | select(any($keys[]; . as $k | $v | startswith($k + "/") or startswith($k + "?/")))
+          | sub("^[^/]*/"; "")))' <<<"$metadata" | sort -u) ||
+    { err "$crate: jq could not read the features it switches on in $dep"; return; }
+  for f in $found; do
     case " $may " in
       *" $f "*) ;;
       *) err "$crate switches on feature $f of $dep (allowed: ${may:-none}; ADR-0036 §2)" ;;
