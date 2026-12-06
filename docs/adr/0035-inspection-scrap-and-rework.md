@@ -236,7 +236,7 @@ anyway, for routing by history.
    retested at whichever Inspection it reaches next, as with two parallel leak testers
    that both send back to sealing. A part that passed one inspection
    and comes to the next is new there: its quality is `passed`.
-2. **The draw**, only if the outcome is uncertain under those rates (§5): u from the
+2. **The draw**, only if the bounds below leave the outcome uncertain (§5): u from the
    `outcome` stream (`next_open01`), against two bounds worked out once at build, c₁ = s/100
    and c₂ = c₁ + rr/100 in binary64; scrap if u < c₁, rework if u < c₂, pass otherwise.
    When s + rr is 100 % within 10⁻⁹ percentage points, the tolerance `variants` and `split`
@@ -245,8 +245,11 @@ anyway, for routing by history.
    exactly, so rework takes it; with rr at 0 %, c₁ is 1 exactly (and so c₂), so scrap takes
    it, and a rework, which would have no `rework_to` to go to, cannot happen. Otherwise
    30 % and 70 % could leave a pass possible at about 10⁻¹⁶, and 99.9999999995 % with 0 %
-   could give a rework at about 5 · 10⁻¹². With s or rr at 100 %, or both at 0 %, nothing is drawn and the outcome is the
-   certain one.
+   could give a rework at about 5 · 10⁻¹². **Whether to draw is read from the bounds, not
+   from the declared shares:** the bounds are certain when c₁ = 1 (scrap), c₁ = 0 and c₂ = 1
+   (rework), or c₂ = 0 (pass), and then nothing is drawn and the outcome is the certain one.
+   So 99.9999999995 % with 0 %, whose bounds are c₁ = c₂ = 1, draws nothing, as its record
+   must (§6); 100 % scrap, 100 % rework and 0 % with 0 % are certain too.
 3. **The limit:** a rework when r ≥ `max_reworks` becomes a scrap, and the record says so.
 
 **What `max_reworks` counts.** The part's `reworks`, its whole life, the number a condition
@@ -339,7 +342,7 @@ its own deadlock argument, and breaks no model when it comes.
 | Component | Purpose | Drawn | Taken |
 | --- | --- | --- | --- |
 | Inspection | `inspection_time` | at each inspection's start | always |
-| Inspection | `outcome` | at each inspection's end whose rates leave the outcome uncertain | when the first rates or `retest`'s leave an outcome uncertain |
+| Inspection | `outcome` | at each inspection's end whose bounds c₁, c₂ leave the outcome uncertain (§3) | when the first bounds or `retest`'s are uncertain |
 | Inspection | `failures`, `repairs` | as a Machine's | with `mtbf` |
 
 The outcome is drawn against cumulative fractions s, s + rr, the shares divided by 100 in
@@ -350,8 +353,9 @@ a rate shifts no other purpose's draws, so two designs that differ in a rate kee
 random numbers for every time (M15b).
 
 **Exact models.** `Inspection::draws_random` (ADR-0024 §5) is true when `inspection_time`,
-`mtbf` or `mttr` is not constant, or when the first rates or `retest`'s leave an outcome
-uncertain: neither rate at 100 % and not both at 0 %. It destructures its parameters and
+`mtbf` or `mttr` is not constant, or when the bounds of the first rates or of `retest`'s are
+uncertain (§3): the same test the run uses to decide whether to draw, computed by the same
+function, so the claim and the trace cannot disagree. It destructures its parameters and
 `retest` without `..`, as ADR-0024 §5 requires. A certain outcome writes its record with no
 draw, so the trace does not depend on the seed, which the check run confirms.
 
@@ -579,7 +583,9 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
 - **Tag 22:** the decoder refuses each disagreeing combination of §6;
   `rework_takes_what_rounding_leaves` with 30 % and 70 %, and with shares whose binary64 sum
   falls short of 1; `scrap_takes_what_rounding_leaves` with 99.9999999995 % and 0 %, which
-  never gives a rework; a `limited` record with a certain rework decodes.
+  never gives a rework; a `limited` record with a certain rework decodes;
+  `certain_bounds_draw_nothing`: 99.9999999995 % with 0 % and 100 % with `max_reworks` draw
+  nothing and `draws_random` is false, while 2 % with 5 % draws and it is true.
 - **Conditions:** `quality` and `reworks` route as written; `reworks > 0` on an Inspection's
   edge sends exactly the repaired parts; an unknown path without an Inspection.
 - **Determinism and streams:** `stream_purposes_are_pinned` gains `inspection_time` and
