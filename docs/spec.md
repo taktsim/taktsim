@@ -150,7 +150,7 @@ components:
 | Assembly | product and its BOM, cycle time, MTBF, MTTR, input buffers per material | starts only when every BOM input is present in the required quantity; consumes exactly the BOM quantities; emits one product unit per cycle |
 | Split | output materials and quantities per input unit, cycle time, yield distribution | outputs per consumed input match the declared or sampled yield |
 | BatchProcess | min and max batch size, process time, start policy (full batch or maximum waiting time), capacity | batch size within bounds; no unit enters a running batch; all units of a batch leave together |
-| Inspection | inspection time, scrap rate, rework rate, rework destination | units inspected = units passed + units scrapped + units sent to rework |
+| Inspection | inspection time, scrap rate, rework rate, rework destination; rates for a retest after rework, a maximum of reworks per part, capacity, MTBF and MTTR as a Machine's (amended by ADR-0035) | units inspected = units passed + units scrapped + units sent to rework, counting each inspection once (amended by ADR-0035) |
 | Buffer | capacity, discipline (FIFO, LIFO, priority) | 0 ≤ fill ≤ capacity |
 | Conveyor | length, speed, spacing | units keep order; transit time = length / speed |
 | Store | materials, capacity, replenishment policy, lead time | stock never negative |
@@ -165,7 +165,7 @@ Across the whole model the engine checks conservation at every event, per materi
 **Routing and control logic**
 
 - The `flow` section is a directed graph, not a chain: edges may branch, merge and loop back (rework). A plain list of ids is shorthand for a chain.
-- Edges can carry a condition on unit attributes (product, variant, quality state) or a split ratio. Conditions use a small typed expression language that is parsed and type-checked at load time and has no loops, no I/O and no user functions.
+- Edges can carry a condition on unit attributes (product, variant, quality state) or a split ratio. *Amended by ADR-0035:* in a model with an Inspection, a condition reads the quality state as `quality` (`unchecked`, `passed`, `rework`) and the number of times a unit was sent to rework as `reworks`. Conditions use a small typed expression language that is parsed and type-checked at load time and has no loops, no I/O and no user functions.
 - A step can name a pool of equivalent resources with a declared choice rule: first free, shortest queue, lowest utilization, or preferred with fallback.
 - Dispatching rules decide which waiting unit a resource takes next: FIFO, earliest due date, shortest processing time, minimum setup (same variant first), priority class. In v1 they are typed enum values; custom rules are Rust components.
 - Release control decides when orders enter the system: push by plan, Kanban loops with a declared card count, or CONWIP with a WIP cap.
