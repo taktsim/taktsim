@@ -213,10 +213,12 @@ line has cost every station's time.
   (640 × 0.95 = 608 good parts per shift; expect the simulation a little
   below, as in the table.)
 - Rework passes go through welding and inspection alike, so they never
-  make the 40-second inspection the bottleneck here. Which station would
-  carry the extra load if `rework_to` sent parts back to cutting instead?
-  (Cutting and welding both, since a reworked part passes both again.
-  Welding stays the bottleneck.)
+  make the 40-second inspection the bottleneck here. Add a cutting station
+  before welding, `{id: cut, type: Machine, cycle_time: 30s}` with the flow
+  `[source, cut, weld, qc, sink]`, and send rework back to it with
+  `rework_to: cut`. Which station carries the extra load now? (Cutting and
+  welding both, since a reworked part passes both again. Welding stays the
+  bottleneck.)
 
 ## Further reading
 

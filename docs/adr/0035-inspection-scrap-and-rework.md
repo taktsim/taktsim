@@ -423,7 +423,7 @@ model:
 | --- | --- | --- |
 | The trace header's message format; the `messages:` line of every golden snapshot; each trace's file hash | yes | the header names the format (ADR-0021) |
 | `runs[].trace.message_format` in every result document | yes | the result states the trace's format (ADR-0024 §3) |
-| Every run id, so every experiment id | yes | the run id hashes the message format (ADR-0024 §6, `crates/taktsim-run/tests/ids.rs`). So no run stored before is reused: the first `run` after the change runs again |
+| Every run id, so every experiment id | yes | the run id hashes the message format (ADR-0024 §6; `every_input_changes_the_run_id` in `crates/taktsim-run/tests/ids.rs` checks it). So no run stored before is reused: the first `run` after the change runs again |
 | Every record, every stream hash, the record lines of every golden snapshot | no | every part keeps tag 5 and tag 15 and no new tag appears; a stream hash leaves out the header (ADR-0021) |
 | Every metric of every result: values, rows, accuracy | no | the same records give the same fold |
 
@@ -520,10 +520,15 @@ Each with a field path, what was found, what is allowed and an example, through
 | `…rework_to` | a station from which flow does not lead back to this Inspection | a station upstream of it, built from the model's own ids |
 | `…rework_to` (or the flow edge at fault) | a loop that breaks ADR-0023 §8 as §4 reads it: an edge leaving the Inspection stays in the loop, new parts enter elsewhere, two return targets | ADR-0023's errors and fixes, at `components[i].rework_to` when the loop is found through it |
 | `…rework_rate`, `…retest.rework_rate` | 100 % with nothing that ends the loop (§3) | `max_reworks`, or a `retest` below 100 % |
-| `…retest` | without rework; `{}`; one key missing | both keys, `{scrap_rate: 0%, rework_rate: 0%}`, on an Inspection with `rework_rate` |
-| `…max_reworks` | 0, above 65,535, not an integer, or without rework | 1 to 65,535, `2` |
+| `…retest` | `{}`; one key missing | both keys, `{scrap_rate: 0%, rework_rate: 0%}` |
+| the entry | `retest` or `max_reworks` without `rework_rate` and `rework_to` | each only on an Inspection with rework; the whole entry with `rework_rate` and `rework_to` beside it |
+| `…max_reworks` | 0, above 65,535, not an integer | 1 to 65,535, `2` |
 | `flow[j].when` | `quality` or `reworks` in a model without a component that sets the quality state | unknown path; the fix names the types that state `sets_quality` (Inspection) |
 | any | an unknown key, e.g. `cycle_time` | an unknown key; the Inspection's keys, `inspection_time` among them |
+
+`retest` and `max_reworks` without rework are reported at the entry, `components[i]`, not at
+their own keys: their values are valid, the fix adds `rework_rate` and `rework_to` beside them,
+and an error's example has the shape of the value at its path, here a whole entry.
 
 Every rule that rejects can be relaxed later without changing a model that loads.
 
@@ -575,7 +580,8 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
   record lines, stream hash and metrics; `m5_event_lines_are_unchanged` stands;
   `a_model_without_rules_moves_no_larger_message_than_it_did` stands. **Changed, and the commit
   says why:** each golden snapshot's `messages:` line, the CLI snapshots' `message_format`, and
-  every pinned run id (`ids.rs`), all from the move to `/3` (§6).
+  every run id and experiment id in the CLI and run-layer snapshots, all from the move to `/3`
+  (§6). `ids.rs` builds its own inputs, with its own format, so its pinned ids stay.
 - **The fold:** `Fact::Outcome` counts by position; a position past `PlaceSpec::outcomes` is
   refused; `inspected` and `outcome_shares` against hand counts from a written list of facts.
 - **States:** `inspection_never_enters_setup`; a scrapped or reworked part writes the zero-time
@@ -623,7 +629,7 @@ The cost below is after v0.2 ships; before that each costs a code change and reg
 | The outcome bounds c₁, c₂ in binary64; when the shares sum to 100 % within 10⁻⁹ pp, c₂ = 1 with a rework rate above 0 %, else c₁ = 1 | every outcome drawn | every result with an inspection | `rework_takes_what_rounding_leaves`, `scrap_takes_what_rounding_leaves`, `shares_converge_to_the_declared_rates` |
 | Streams `inspection_time` and `outcome`; a draw only for an uncertain outcome; one per inspection in end order | common random numbers, exact models | every draw of every model with an inspection | `stream_purposes_are_pinned`, `certain_outcomes_draw_nothing` |
 | Tags 20 and 21: the quality only for a part whose quality is not the initial one; tag 22 `InspectionDecision`, its fields and the combinations the decoder refuses | trace contract, M18, `explain` | a new `FORMAT`, every trace with an inspection | `messages_round_trip`, `the_byte_layout_is_pinned`, `every_record_recomputes_its_own_choice`, `tag_22_has_one_encoding_per_meaning` |
-| Format `taktsim-components/3`: changes the header, each result's `runs[].trace.message_format` and every run id once, for every model; records, stream hashes and metrics of a model without an Inspection stay; `trace query` refuses `/2` | every stored run, every run id, every reader | a new `FORMAT` again; reading `/2` can be added later | `models_without_inspection_keep_their_records`, `ids.rs`, CLI snapshots, `a_trace_of_another_message_format_is_refused` |
+| Format `taktsim-components/3`: changes the header, each result's `runs[].trace.message_format` and every run id once, for every model; records, stream hashes and metrics of a model without an Inspection stay; `trace query` refuses `/2` | every stored run, every run id, every reader | a new `FORMAT` again; reading `/2` can be added later | `models_without_inspection_keep_their_records`, `every_input_changes_the_run_id`, CLI snapshots, `a_trace_of_another_message_format_is_refused` |
 | KPIs `inspected` (unit `outcomes`) and `outcome_shares`, their rows, labels and units; `Kpi::Outcomes`, `Kpi::OutcomeShares` | scripts and `compare` reading results | a deprecation | `kpis_match_hand_counts`, CLI snapshots |
 | The neutral path of an outcome: `ComponentType::OUTCOMES`, `MessageFact::Outcome { name, item }`, `Fact::Outcome { time, item, resource, outcome }`, `PlaceSpec::outcomes` | every later package that decides outcomes; the fold | every package (semver major) | doc tests, `flow_reads_every_message`, `outcome_facts_count_by_position` |
 | Facts `rework_to` and `sets_quality` on `StationFacts`; `ItemAttrs::quality` | later packages and stations | every package | doc tests, `a_rule_on_a_type_without_the_facts_is_rejected` |
