@@ -2,12 +2,12 @@
 
 - Status: proposed (needs the owner's explicit acceptance for questions 1 and 2; the rest
   by review)
-- Date: 2026-12-06
+- Date: 2026-12-06, revised the same day after the review of PR #107
 - Blocks: M15a; M16 (it builds on the start date, §1 and §13); used by M15b (the
   comparison document, §8), M18 (OEE joins the comparable KPIs), M19 (the tutorial ends
   with `compare`), the reality check after M15c
 - Amends: spec §4 (the start date), §5 (the `compare` row), §8 (CSV out); ADR-0017
-  (answer 3, time zones); ADR-0019 item 7 (the `compare` row); ADR-0020 §10 (an optional
+  (answer 3, time zones; the time types move to `taktsim-units`); ADR-0019 item 7 (the `compare` row); ADR-0020 §10 (an optional
   key); ADR-0024 §3 (the refusal of a result without provenance)
 - Spec: §2 principles 1 to 4 and 7, §4, §5, §6 (output analysis, calibration's
   thresholds), §7 layer 3 (provenance), §8, §11 (v0.2: B2 to B6); ADR-0013, ADR-0014,
@@ -22,10 +22,11 @@ Everything here is an engineering decision (CLAUDE.md, "Roles") except two point
    about a model checked against a plant's data, and how often it may wrongly fail a
    correct model. The lead told the owner this rule would come to them as a question.
    Question 1.
-2. **`taktsim-run` gains `taktsim-adapters` as a dependency** (§2). It widens one line
-   of the crate-direction gate, `ci/check-crates.sh`, in the direction that gate allows.
-   CLAUDE.md says a change that may loosen a gate is treated as loosening, which is the
-   owner's; and it makes v0.2 publish `taktsim-adapters`, which is public. Question 2.
+2. **`taktsim-run` gains `taktsim-adapters` as a dependency** (§2), the one new edge
+   between taktsim crates this ADR needs. It widens one line of the crate-direction gate,
+   `ci/check-crates.sh`, in the direction that gate allows. CLAUDE.md says a change that
+   may loosen a gate is treated as loosening, which is the owner's; and it makes v0.2
+   publish `taktsim-adapters`, which is public. Question 2.
 
 ## Context
 
@@ -81,7 +82,8 @@ states the instant its clock's zero stands for.
   exactly, in nanoseconds. It sits in `experiment` because it is part of what is asked of
   the system, as the horizon is, not part of what the system is.
 - **Form:** an RFC 3339 date-time with a numeric offset or `Z`, read by ADR-0017's
-  parser (`Timestamp::parse_rfc3339`): `T`, `t` or a space between date and time, a
+  parser (`Timestamp::parse_rfc3339`, which moves to `taktsim-units` so that the model
+  loader can use it, §2): `T`, `t` or a space between date and time, a
   fraction of up to nine digits, `Z`/`z` or `±hh:mm`. Refused: no offset (a local time
   with nothing to fix it), `-00:00` (RFC 3339's "offset unknown", which names no local
   time), a leap second, and a start for which `start + horizon` is outside the range of
@@ -136,13 +138,57 @@ classes: invalid input (exit 1) and I/O (exit 7).
 follows the KPI's `Kpi` variant (ADR-0025 §2), not its name. A package that registers
 `census` as `Kpi::Occupancy` can compare it as `wip` is compared (principle 7).
 
+**Three crates need ADR-0017's types, not one.** The model loader parses and writes
+`experiment.start` (§1), so `taktsim-model` needs the RFC 3339 parser and `Timestamp`. The
+checks file names entities and signals (`Name`) and may state an offset (`UtcOffset`, §3).
+`compare` reads the CSV into the observation table. All of these live in
+`taktsim-adapters` today, and `ci/check-crates.sh` lets `taktsim-model` depend only on
+units and core.
+
+| | H1. Move the pure time types down to `taktsim-units`; the checks loader in `taktsim-run` | H2. `taktsim-model` and `taktsim-run` both depend on `taktsim-adapters` | H3. Move the whole observation table and CSV reader into `taktsim-run` |
+| --- | --- | --- | --- |
+| New edges between taktsim crates | one: run → adapters | two: model → adapters, run → adapters | none |
+| The model loader depends on a data adapter | no | yes: the crate that later holds OPC UA and MQTT features sits under the loader | no |
+| Adapters stay one crate of opt-in features (CLAUDE.md, spec §10) | yes | yes | no: the CSV adapter leaves it |
+| Cost now | moving one self-contained file (`observation/time.rs`, std only) and re-exporting it at its old path | none | moving the crate's content |
+
+**H1.** `Timestamp`, `UtcOffset`, `SourceOffset`, `NaiveTimestamps`, `Rfc3339` and
+`TimestampError` move to `taktsim_units::instant`: they are quantities of time, beside
+`SimTime` and `SimDuration`, pure and with no I/O, and `time.rs` uses only `std` and
+`thiserror`, which units already has. `taktsim-adapters` re-exports them at
+`taktsim_adapters::observation`, so no path changes for a user of the adapter. This is
+free now: adapters is not published (ADR-0031 §5), and adding public types to the
+published `taktsim-units` breaks nothing. `Name` stays in adapters, since the checks
+file's loader lives in `taktsim-run` (§3), which reads it through adapters anyway, using
+`taktsim-model`'s public decoder (`Decoder`, `Fields`, `Record`, `parse`). So the model
+loader gains no edge, and the observation table and the CSV reader stay where spec §10
+puts them.
+
 **Dependencies.** `taktsim-run` gains `taktsim-adapters` with its `csv` feature, which
 brings only `taktsim-units` and `thiserror`, both already in the tree. No new external
 crate. SHA-256 of the input files uses the `sha2` already in the tree (ADR-0021).
-`ci/check-crates.sh` gains `allowed taktsim-adapters "taktsim-units"` (adapters had no
-line: this pins it) and `taktsim-adapters` on `taktsim-run`'s line (question 2), and the
-root `Cargo.toml` a `[workspace.dependencies]` entry for it. Both files are locked, so that
-small pull request waits for the owner anyway.
+`ci/check-crates.sh` gains, in one small pull request (question 2):
+
+- `taktsim-adapters` on `taktsim-run`'s line: **the one new edge**;
+- `allowed taktsim-adapters "taktsim-units"`: adapters had no line, so this pins it (a
+  tightening);
+- a feature check: `taktsim-run` may enable only the `csv` feature of `taktsim-adapters`
+  (a tightening). Without it the name-only gate would let `taktsim-run` switch on a network
+  adapter's feature later unnoticed.
+
+The root `Cargo.toml` gains a `[workspace.dependencies]` entry for adapters. Both files are
+locked, so that pull request waits for the owner anyway.
+
+**"Adapters are opt-in Cargo features"** (CLAUDE.md, Architecture). They stay so: CSV is
+the `csv` feature of `taktsim-adapters`, off by default there, and `taktsim-run` opts in
+to that one feature. CSV import reads the bytes of a file it is given and has no network
+code, so having it always on in `taktsim-run` keeps "no network code in engine crates" and
+"read-only toward production systems". A `compare` feature of `taktsim-run` was
+considered: it would let a library user drop the CSV reader and the observation table
+(about 5,000 lines with their tests and docs), at the price of a `describe` that differs
+between builds of the same version, which an agent cannot tell apart. Not taken; adding it
+later breaks nothing. A network adapter (OPC UA, MQTT) stays a feature that no taktsim
+crate enables by default, which the feature check above holds.
 
 **Publishing.** `taktsim-run` and `taktsim-cli` are on crates.io, and crates.io needs every
 crate they depend on. So the v0.2 release must publish `taktsim-adapters` too, which
@@ -169,10 +215,11 @@ Where the mapping and the thresholds live:
 | Checked at load with paths, published schema (principle 2) | yes | yes | flags have no paths inside |
 | v0.3's `calibrate` reuses the thresholds | yes | yes | no |
 
-**M2,** the **checks file**: a YAML or JSON document read by `taktsim-model`'s loader
-(the same YAML subset, decoder and positions, ADR-0020), with its own schema, `taktsim
-schema checks`. It says what the data's names mean and how close is close enough, so it
-is the model's acceptance test against one source of data.
+**M2,** the **checks file**: a YAML or JSON document read in `taktsim-run` with
+`taktsim-model`'s public decoder (the same YAML subset, decoder and positions as a model,
+ADR-0020; §2), with its own schema, `taktsim schema checks`. It says what the data's names
+mean and how close is close enough, so it is the model's acceptance test against one
+source of data.
 
 ```yaml
 format: taktsim-checks/1
@@ -185,6 +232,7 @@ checks:
   - metric: state_shares(weld)
     data: {entity: "Schweißen", signal: state, kind: held}
     states: {"1": busy, "2": [idle, starved], "3": down, "4": blocked}
+    ignore_codes: {"8": break, "9": no order}   # optional: codes with no model state yet
     threshold: {absolute: 2%}
   - metric: wip(buffer)
     data: {entity: "Puffer", signal: level, kind: held}
@@ -222,6 +270,13 @@ keys are errors, as in a model:
   or a list of them, when the plant records several of the model's states under one code.
   A state named under two codes is an error. A model state named by no code is not
   compared, and the result says so (§8).
+- `ignore_codes`: optional, for a state-share check only. Codes the plant records that
+  have no state in the model yet, such as a break or "no order" before M16 brings planned
+  time off, each with a short label of the user's (1 to 64 characters, shown in the
+  result). A code in both `states` and `ignore_codes` is an error. Their rows are unused,
+  `ignored_code`, with the label (§9), and the time they hold is left out of the measured
+  shares (§5). Declared, not guessed: a code in neither list is still
+  `compare.unmapped_state` (§4).
 - `statistic`: for a lead time only, one of its rows (ADR-0025 §3): `mean` (the default),
   `min`, `p50`, `p90`, `p95`, `p99`, `max`.
 - `threshold`: required. `{relative: 3%}`, a share of the measured value written with its
@@ -276,8 +331,9 @@ Then the rows are checked against the checks file, exit 1, at the same kind of p
   dimension its check reads (a lead time in `parts`, a count in `s`), at
   `observations[<row>].unit`, allowed: the units of that dimension. Units of the right
   dimension are converted exactly (`parts/h`, `min`).
-- `compare.unmapped_state`: a state code that the check's `states` does not name, at
-  `observations[<row>].value`, with the fix to add it under `states` at the check's path.
+- `compare.unmapped_state`: a state code that neither the check's `states` nor its
+  `ignore_codes` names, at `observations[<row>].value`, with the fix to add it under
+  `states` or `ignore_codes` at the check's path.
 
 Both are errors, not unused rows: the data contradict what the checks file declares, so
 the declaration or the data is wrong, and reading on would guess which (principle 2;
@@ -314,7 +370,13 @@ to the horizon) counts in the earlier one.
 | `events` | something happened at its timestamp: so many units left (a count), or one unit left with this lead time (a duration) | throughput: the sum of counts in the window ÷ its length; lead time: the `statistic` of the durations stamped in the window, nearest rank as ADR-0025 §3 | lead time: no row in the window |
 | `interval_counts` | so many units in the interval of length `interval` that ends (or starts) at its timestamp | the sum over intervals inside the window ÷ the window's length | the intervals inside do not cover the window exactly (`gap`) |
 | `counter` | a cumulative count read at its timestamp | (reading at the window's end − reading at its start) ÷ the window's length | no reading exactly at a bound (`no_reading_at_bound`); a reading in the window lower than the one before (`counter_decreased`) |
-| `held` | a value that holds from its timestamp until the next row of the same entity and signal: a state code, or a level | state shares: the time in each code's states ÷ the window's length; WIP: the time-weighted mean of the level | no row at or before the window's start (`unknown_at_start`) |
+| `held` | a value that holds from its timestamp until the next row of the same entity and signal: a state code, or a level | state shares: the time in each code's states ÷ the window's time not in an ignored code; WIP: the time-weighted mean of the level | no row at or before the window's start (`unknown_at_start`); every moment in an ignored code (`all_ignored`) |
+
+**Ignored codes** (§3) are what a plant records and the model cannot yet say. Leaving
+their time out of the measured shares compares the model with the plant's time outside
+breaks, while the model works through them: until M16's calendars, that is an
+approximation, and the result says so on the value (`ignored`: the seconds left out in each
+period) so a reader can judge it. Throughput and the other kinds are not affected.
 
 Rows at one instant keep the input order (ADR-0017's stable sort), so for `held` the last
 of them holds and the others held for no time: a rule, not a guess. A counter's count is
@@ -409,14 +471,38 @@ relative one times |ȳ|.
 exit 5 (ADR-0019 item 3), with the complete document on stdout. A declared check that
 could not be judged never passes.
 
-**What is claimed** (`error_rate` in the document): if the model is right, in the sense of
-the assumption of §5 (each period is distributed as one run of the model, and periods are
-independent), the comparison wrongly says `differs` for at least one value with a
-probability of at most 5 %. Exactly so for normal values and T = 0; approximately for
-skewed ones, as t intervals over a few skewed values are (ADR-0027 §6); and less when T is
-above zero. Under sequential stopping the level is nominal (ADR-0025 §7), and the document
-says so. `agrees` is not a proof that the model is right: `shown_within_threshold` and
-`differs_beyond` say how much it shows.
+**What is claimed** (`error_rate` in the document), worded exactly:
+
+> If the model is right within its thresholds (for every value, the true gap is no larger
+> than its threshold), then the comparison wrongly says **"differs"** for at least one value
+> with a probability of at most 5 %.
+
+Why it holds: if the true gap δ is within T, then |D| > T + h implies |D − δ| > h, which
+the interval allows with probability α/k per value; Bonferroni bounds the sum by α. For a
+model that is exactly right (δ = 0) this is B5's case. It is exact for normal values with
+T = 0, approximate for skewed values, as t intervals over a few skewed values are
+(ADR-0027 §6), and approximate for a relative threshold, since T is computed from the
+measured mean. It rests on the assumption of §5 (each period is distributed as one run of
+the model, periods independent of each other), which `error_rate.assumes` states. Under
+sequential stopping the level is nominal (ADR-0025 §7), and the document says so.
+
+**What is not in the 5 %:** a check that cannot be judged (`not_judged`) also fails the
+comparison, but it is no statement about the model: it says the runs or the data are too
+few to give an interval at all, and it names the fix (more seeds, more periods). It is
+counted apart (`counts.not_judged`), never folded into the 5 %. B5's test counts every
+failed comparison against its limits, with the `not_judged` ones in a count of their own
+(§14).
+
+**What "agrees" does not claim.** `agrees` is not a proof that the model is right. With
+few data a model whose true gap is beyond its threshold can still agree, because the gap's
+interval is wide (the example below, with 3 shifts). `shown_within_threshold` and
+`differs_beyond` say how much an agreement shows. So that an agent reading only `passed`
+still meets it, an agreement not shown within its threshold is made visible in three
+places: `counts.agree_not_shown` in the document; a `warning` line on stderr per such value
+(`compare.not_shown_within`, with the value, `differs_beyond` and the fix: more seeds or
+more periods); and the text view's first line ("passed, but 2 of 8 values could not be
+shown within their thresholds"). Whether it should fail the comparison instead is question
+1's option C.
 
 **How the interval's own uncertainty enters.** Through both standard errors and the t
 quantile at the corrected level. The simulated value's 95 % interval in the result is
@@ -434,7 +520,20 @@ Page 14's table under this rule, k = 1 and a threshold of 2 % of the observed 62
 | Exponential | −29.2 | 9.3 (df 47) | differs | differs (29.2 > 12.5 + 9.3) |
 
 The h values are near the page's (7.5 and 5.8, from combined half-widths), and every
-verdict at threshold 0 is the page's.
+verdict at threshold 0 is the page's. At 2 % the constant model agrees because its gap of
+7.4 is within the 12.5 the threshold allows: passing it is what that threshold asks.
+
+**With few data.** The same means, but only 3 observed shifts (each shift's spread, 12.2
+parts, is the page's), so the measured side is far less certain:
+
+| Model | Gap | h (df) | Threshold 0 | Threshold 2 % |
+| --- | --- | --- | --- | --- |
+| Lognormal | −5.3 | 31.9 (2) | agrees | agrees, not shown within |
+| Constant | +7.4 | 30.4 (2) | agrees | agrees, not shown within |
+| Exponential | −29.2 | 25.3 (3) | differs | agrees, not shown within (29.2 < 12.5 + 25.3) |
+
+The exponential model, wrong by 29 parts a shift, agrees at 2 % on 3 shifts: that is the
+cost of this rule, and why "not shown within" is made prominent above.
 
 ## 8. The comparison document
 
@@ -471,7 +570,7 @@ same bytes on every platform.
   "compared": {"complete": true, "horizon": "8h", "id": "exp-1f…",
                "provenance": {"…": "the run's, as stored"}, "replications": 10,
                "start": "2026-03-02T06:00:00+01:00", "stop_reason": "seeds_finished"},
-  "counts": {"agree": 7, "differ": 1, "not_judged": 0},
+  "counts": {"agree": 7, "agree_not_shown": 2, "differ": 1, "not_judged": 0},
   "error_rate": {"assumes": ["each period is like one run of the model, starting as it starts",
                              "periods are independent of each other"],
                  "correction": "bonferroni", "judged": 8, "per_value": 0.00625, "stated": 0.05},
@@ -496,9 +595,9 @@ Every number above is illustrative.
 | `against` | What it was compared with. M15a has `observations`: the file's SHA-256, its data rows, how many were used and unused (`rows = used + unused`), and the set of source offsets (ADR-0017). M15b may add `run` here, for a second run in place of data. |
 | `checks_file` | Its SHA-256. With the two hashes, the run id and `taktsim_version`, the comparison can be made again. |
 | `periods` | Every compared period with its window in the start's offset and its number of rows; an excepted one is not listed. |
-| `error_rate` | §7's claim: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words. |
+| `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words. |
 | `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
-| `counts` | How many values agree, differ and were not judged. |
+| `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. |
 | `not_compared` | Model rows the checks file did not ask about where it could have: a state of a mapped component named by no code. Information, not a failure. |
 | `unused` | §9. |
 | `taktsim_version` | The comparing build's package version. |
@@ -521,6 +620,7 @@ below, then entity, then signal (byte order).
 | `missing_value` | has no value (ADR-0017's flag; it is not in the table) |
 | `implausible` | has a value ADR-0017 flags as implausible: a negative count, a count that is not whole |
 | `unmapped` | has an entity and signal that no check names |
+| `ignored_code` | holds a code the check lists under `ignore_codes` (§3); the group also carries the code and its label |
 | `before_start` | lies before the first period starts, and is not the held value at a window's start |
 | `after_end` | lies after the last period ends |
 | `excepted_period` | lies in a period that `except` leaves out |
@@ -540,12 +640,20 @@ view prints each group in one line and the total.
 
 ## 10. Provenance (spec §7, layer 3)
 
-`compare` refuses a stored result, exit 1, type `compare.provenance`, at `<ID>`, when its
-`provenance` is absent, lacks a field ADR-0024 §3 requires, names a `model_hash` that is not
-the SHA-256 of the stored `model.json`, or, for a run, gives an id other than the one it is
-filed under (ADR-0024 §6). The fix it names: remove the run and run the model again
-(`taktsim store remove`, ADR-0033). A result that does not read at all stays `store.result`,
-exit 7.
+`compare` refuses a stored result in one of three ways, each with the codes the store's
+other readers already give:
+
+| The stored result | Error | Exit |
+| --- | --- | --- |
+| does not read as JSON of the result's schema at all | `store.result` (ADR-0024, ADR-0033 §8) | 7 |
+| reads, but has no `provenance`, or lacks a field of it that ADR-0024 §3 requires | `compare.provenance`, at `<ID>` | 1 |
+| has provenance, but its `model_hash` is not the SHA-256 of the stored `model.json`, or, for a run, it computes to an id other than the one it is filed under (ADR-0024 §6) | `run.stored_run_differs`, as reuse gives it (ADR-0024 §8, §9) | 2 |
+
+The second row is the refusal spec §7 names, with a type of its own so that it is visible
+and testable; it is exit 1 because what is missing is part of the input `compare` was
+given, and nothing ran. The third keeps ADR-0024 §9's reading: a stored result that is not
+its run's is exit 2 wherever it is found. Both name the fix: remove the entry and run the
+model again (`taktsim store remove`, ADR-0033).
 
 The comparison carries provenance of its own: the run's, copied whole, the two input
 hashes and `taktsim_version`. So no comparison exists without the provenance of what it
@@ -568,6 +676,7 @@ taktsim compare <ID> <OBSERVATIONS> --checks <PATH> [--store <DIR>] [--format te
 | --- | --- |
 | 0 | the comparison passed |
 | 1 | `args.*`; `store.unknown_id`; `checks.*`; `observations.*`; `compare.no_start`, `compare.provenance`, `compare.unit_mismatch`, `compare.unmapped_state` |
+| 2 | `run.stored_run_differs`: the stored result is not its run's (§10) |
 | 5 | a value differs or a check could not be judged; the complete document is on stdout |
 | 7 | `io.stdout`; `store.format`, `store.read`, `store.result`; `checks.io` and `observations.io` for a file that cannot be read |
 | 101 | `internal.*` (ADR-0007) |
@@ -575,7 +684,8 @@ taktsim compare <ID> <OBSERVATIONS> --checks <PATH> [--store <DIR>] [--format te
 `checks.*` takes the loader's error names under its own namespace (`checks.unknown_key`,
 `checks.wrong_type`, `checks.syntax`, as `model.*` has them) and adds `checks.format`,
 `checks.not_comparable`, `checks.unknown_component`, `checks.not_accepted`,
-`checks.unknown_state`, `checks.duplicate` and `checks.periods`. Every exit-1 line has
+`checks.unknown_state`, `checks.duplicate` and `checks.periods`. One warning type:
+`compare.not_shown_within` (§7), a `warning` line, not an error. Every exit-1 line has
 `path`, `found`, `allowed` and `example`; a checks error also `file`, `line` and `column`,
 a CSV error `file` and `line` (§4). Errors are collected per stage (the id, the checks
 file, the CSV, the rows against the checks) and a stage with errors stops the later ones,
@@ -584,7 +694,7 @@ so an agent gets every error of the first stage that has any.
 **`describe` (B3).** `compare` gets its facts in ADR-0024 §10's exhaustive `match`:
 purpose ("compare a stored run or experiment with measured data, check by check"), writes
 nothing, not long-running, needs no person, input schemas `checks` and `observations` by
-reference, result schema `comparison`, exit codes 0, 1, 5, 7 and 101, and one example:
+reference, result schema `comparison`, exit codes 0, 1, 2, 5, 7 and 101, and one example:
 `taktsim compare exp-1f… measured.csv --checks line.checks.yaml --format json`. `taktsim
 schema` gains `checks`, `observations` (one CSV row's five fields as JSON Schema strings with
 their patterns, the header and dialect in its description) and `comparison`. `describe.json`
@@ -649,6 +759,17 @@ OPC UA and MQTT moved out of v0.2):
   owner decides it (CLAUDE.md, "Roles").
 - **The repeated and the missing hour** of a change, for a calendar, and for a CSV in local
   time without offsets, which ADR-0017 reads only with one fixed offset today.
+- **Whether `start` becomes required with `shifts:`.** It is optional here because nothing
+  in a run reads it. A calendar of weekdays and clock times means nothing without a date
+  to start from, so M16 decides whether a model with `shifts:` and no `start` is refused at
+  load (making a key required where it was optional breaks no model that lacks `shifts:`),
+  or whether a calendar can be read from a relative start ("day 1, 00:00").
+- **The weekday and the date.** The start's local date, and so its day of the week, follow
+  from the instant and its offset (`2026-03-02T06:00:00+01:00` is a Monday in that offset,
+  and `2026-03-02T05:00:00Z` is a Monday too, but `2026-03-01T23:30:00-07:00` is a Sunday
+  locally and a Monday in UTC). M16 says that a calendar reads local dates, which is what a
+  plant means, and how the date moves on after the start: by the fixed offset, or by a
+  zone's rules (the first point above).
 - **Calendar periods in `compare`.** "`compare` lines measured days up with the calendar"
   (roadmap M16): `periods` can gain a form taken from a calendar's shifts, and KPIs per
   shift within one long run replace the assumption that each period starts as the model
@@ -660,7 +781,7 @@ OPC UA and MQTT moved out of v0.2):
 
 | Test | Where |
 | --- | --- |
-| **B5, the error rate:** 1,000 seeded cases on `benchmarks/compare/line.yaml` (the chain with failures of `chain_failures.yaml`, with a start), its checks file over throughput, both machines' state shares, the buffer's WIP and the mean lead time, every threshold 0, the strictest case. The simulated side is an experiment of 10 seeds; the "measured" side is p runs of other seeds made into a CSV by the helper of §12, period j at `start + j × 24h`. Two blocks of 500: p = 5 (Welch) and p = 1 (prediction). Seeds fixed here: case i simulates seeds 4,000,000 + 100·i + 1 to + 10 and measures seeds 5,000,000 + 10·i + 1 to + p. Each block passes with at most 39 failed comparisons of 500 (5 % plus three standard errors), the whole with at most 70 of 1,000; the counts go into this ADR when measured. Runs in the `statistics` job, beside A2. | `taktsim-run/tests/compare_coverage.rs` |
+| **B5, the error rate:** 1,000 seeded cases on `benchmarks/compare/line.yaml` (the chain with failures of `chain_failures.yaml`, with a start), its checks file over throughput, both machines' state shares, the buffer's WIP and the mean lead time, every threshold 0, the strictest case. The simulated side is an experiment of 10 seeds; the "measured" side is p runs of other seeds made into a CSV by the helper of §12, period j at `start + j × 24h`. Two blocks of 500: p = 5 (Welch) and p = 1 (prediction). Seeds fixed here: case i simulates seeds 4,000,000 + 100·i + 1 to + 10 and measures seeds 5,000,000 + 10·i + 1 to + p. **Every failed comparison counts** (`passed: false`, whether a value differs or a check was not judged) against the limits: each block passes with at most 39 failed of 500 (5 % plus three standard errors, 25 + 3 × 4.87), the whole with at most 70 of 1,000 (50 + 3 × 6.89). So the test shows that the failure rate is not detectably above 5 %; it cannot show it is at most 5 % exactly. The `not_judged` failures are also reported in a count of their own (expected 0 on this model, whose machines both fail within a shift). The counts go into this ADR when measured. Runs in the `statistics` job, beside A2. | `taktsim-run/tests/compare_coverage.rs` |
 | **B5, the wrong parameter:** the same, with the model's `weld` cycle time 20 % longer than the one the data come from, 100 cases with p = 5, seeds 6,000,000 + 100·i and up: at least 95 fail, and each names `throughput(sink)` or a state share of `weld` among the values that differ. | the same |
 | `the_rule_on_page_14`: the table of §7 from the page's numbers, gap, h, degrees of freedom and verdicts; `prediction_interval_is_exact_on_normal_values` (proptest over seeded normal samples); `welch_df_is_rounded_down`; `zero_spread_is_not_judged`; `same_everywhere_agrees_without_an_interval`; `bonferroni_over_judged_values_only` | `taktsim-stats` |
 | Each kind of §5 against values worked out by hand from rows written in the test: events, interval counts (with a gap and a straddling interval), a counter (a missing bound, a decrease), held states and levels (unknown at start, rows at one instant), a period with no rows | `taktsim-run/tests/compare.rs` |
@@ -670,6 +791,15 @@ OPC UA and MQTT moved out of v0.2):
 | `the_same_inputs_give_the_same_bytes` (two stores, two working directories); `a_comparison_writes_nothing` | `taktsim-run/tests/compare.rs` |
 | Recorded CSV fixtures (B4): a "measured" week of the Try it line, made by the helper with one parameter changed, committed with a freshness test, compared in a CLI snapshot that names the metric that differs; ADR-0017's fixtures through `compare` | `taktsim-cli/tests/` |
 | B2 and B3: §11's tables, `describe_is_fresh`, the walk-through with `compare` | `taktsim-cli/tests/` |
+| `ignored_codes_leave_their_time_out` (hand-worked shares with a break code), `a_code_in_both_lists_is_refused`, `an_ignored_row_is_unused_with_its_label` | `taktsim-run/tests/compare.rs` |
+| `not_shown_within_warns` (the stderr line and `counts.agree_not_shown`), `the_few_data_table_of_section_7` | `taktsim-stats`, `taktsim-cli/tests/` |
+| `a_stored_result_that_is_not_its_run_exits_2`; `a_result_without_provenance_exits_1` | `taktsim-run/tests/compare.rs` |
+| The moved time types: ADR-0017's tests run unchanged against the re-exports, `adapters_reexports_the_time_types_of_units`; the feature check of `ci/check-crates.sh` refuses a manifest where `taktsim-run` enables another adapters feature (its own test, as `ci/schemas-test.sh` does for the schema check) | `taktsim-adapters`, `ci/` |
+
+**Said beforehand:** if a B5 count comes out above its limit, the rule changes (for
+example, a different interval for state shares, whose rare states are skewed and are read
+at tails of about α/2k ≈ 0.2 %), and this ADR is revised and reviewed again. The seeds, the
+limits and the model are not changed to make the test pass (CLAUDE.md, "Tests").
 
 The B5 cases cost about four times A2's (10 runs and 1 to 5 more per case, of a line with
 failures); an estimate, measured in the implementing pull request. `ci/statistics-filter.sh`
@@ -679,10 +809,14 @@ gains them, a tightened gate (`gate-change`).
 
 - An agent can check a model against a CSV of a line in one command and read, value by
   value, how far it is, whether chance explains it, and which data it did not use.
-- `taktsim-model`: `experiment.start` (§1); the model schema regenerates. A loader for the
-  checks file on the same machinery, with its schema.
-- `taktsim-stats`: §7's rule as a pure function. `taktsim-run`: the `compare` module and
-  the dependency on `taktsim-adapters` (question 2). `taktsim-cli`: the command.
+- `taktsim-units`: the time types of ADR-0017 move here (`instant`), re-exported by
+  adapters at their old path (§2); new public items of a published crate, so no breaking
+  change.
+- `taktsim-model`: `experiment.start` (§1), through `taktsim-units`; the model schema
+  regenerates. No new dependency.
+- `taktsim-stats`: §7's rule as a pure function. `taktsim-run`: the `compare` module, the
+  checks file's loader on `taktsim-model`'s public decoder, and the dependency on
+  `taktsim-adapters` (question 2). `taktsim-cli`: the command.
 - `describe.json`, `schemas/` (`checks`, `observations`, `comparison`) regenerate.
 - No new external dependency. Locked files: `ci/check-crates.sh` and the root
   `Cargo.toml` in question 2's pull request; `ci/statistics-filter.sh` with the code
@@ -691,6 +825,10 @@ gains them, a tightened gate (`gate-change`).
   call; `ci/publish-dry-run.sh`'s list gains it then.
 - M15a's code depends on M14a (ADR-0033 §4, `per_replication`); it needs nothing from M14b
   but the value name `ID` (§11).
+- Rebasing after #105 (ADR-0033): it edits the same status lines of ADR-0019 and ADR-0024
+  and the spec §5 rows beside `compare`. Whichever merges second rebases and checks the
+  ADR-0033 section numbers cited here (§1, §4, §6, §8). #106 (M17) touches other lines of
+  spec.md only.
 - Concept page 14 gets one sentence when the code lands: taktsim combines the two standard
   errors at a level corrected for the number of values, which gives about the page's
   numbers.
@@ -715,6 +853,8 @@ Written where they belong, marked "Amended by ADR-0036", in this pull request:
 6. **ADR-0020** §10: `experiment.start` joins the optional keys.
 7. **ADR-0024** §3: `compare` refuses a result without provenance as `compare.provenance`
    (§10).
+8. **ADR-0017**, Recommendation: the time types move to `taktsim-units` and are
+   re-exported by the adapter at the same path (§2).
 
 ## One-way doors
 
@@ -726,11 +866,13 @@ None ships before the v0.2 release; the cost below is after it.
 | Simulation time τ is the instant `start + τ` | M16, every comparison | every comparison and calendar | `start_changes_no_stream`, the kinds' hand tests |
 | The checks file, `taktsim-checks/1`: its keys, one metric of one component per check, `states` from codes to state names, thresholds `relative` of the measured value or `absolute` | every checks file; v0.3's `calibrate` | a new format; every checks file | B2 table, schema freshness |
 | The four kinds and their rules (§5), closed windows, a period without rows undefined | every measured value | every comparison changes | the kinds' hand tests |
-| The rule of §7: Welch and prediction intervals, α = 5 % with Bonferroni, `differs` only beyond threshold plus half-width, `not_judged` fails, the words `agrees`, `differs`, `not_judged` (question 1) | what taktsim claims about a model and its data | a public claim withdrawn; every comparison's verdict | B5 tests, `the_rule_on_page_14` |
+| The rule of §7: Welch and prediction intervals, α = 5 % with Bonferroni, `differs` only beyond threshold plus half-width, `not_judged` fails and is counted apart, the 5 % worded as "wrongly said to differ" for any model within its thresholds, `agree_not_shown` and its warning, the words `agrees`, `differs`, `not_judged` (question 1) | what taktsim claims about a model and its data | a public claim withdrawn; every comparison's verdict | B5 tests, `the_rule_on_page_14` |
 | `taktsim-comparison/1`: its fields, `passed` as the reader's only test, `against` as the place for what was compared with | M15b, M19, every reader | a new format | CLI snapshots, schema freshness |
 | The unused reasons, their order and groups, the count invariant | every reader of B6 | a format change for the groups; a new reason is free | `every_row_is_used_or_listed_once` |
 | `compare`'s arguments, `--checks`, exit codes, the error types of §11 | every script and agent | semver major (ADR-0019) | `describe_is_fresh`, the walk-through, B2 table |
-| `taktsim_run::compare`, `CompareRequest`, `ObservationSource`, `taktsim_stats::judge`; `taktsim-run` depends on `taktsim-adapters` | every client | every client | doc tests, `ci/check-crates.sh` |
+| `taktsim_run::compare`, `CompareRequest`, `ObservationSource`, `taktsim_stats::judge` | every client | every client | doc tests |
+| Crate layout (H1): the time types in `taktsim-units`, re-exported by adapters; the checks loader in `taktsim-run`; the one new edge `taktsim-run` → `taktsim-adapters`, with only `csv` enabled (question 2) | the crate graph; the public API of `taktsim-units` once released | moving the types again is a breaking change of `taktsim-units`; removing the edge means moving `compare` | `ci/check-crates.sh`, `adapters_reexports_the_time_types_of_units`, `cargo deny check` |
+| `ignore_codes` and the share over the time not ignored | every checks file that uses it | a format change of the checks file | `ignored_codes_leave_their_time_out` |
 | No CSV export; no zone database in M15a | | none: adding either later breaks nothing | |
 
 ## Readings and disagreements
@@ -744,43 +886,108 @@ None ships before the v0.2 release; the cost below is after it.
 | 5 | ADR-0024 §3: "`compare` (M11) can refuse a result without" provenance | ADR-0024 §3 | it does, `compare.provenance` (§10); amendment 7 |
 | 6 | ADR-0024 §8 left room for "M11's reports" beside a run in the store | ADR-0024 §8 | `compare` stores nothing (§8): a comparison is a read, and its inputs make it again |
 | 7 | ADR-0017 answer 3 put IANA zones in v0.2 with OPC UA and MQTT, which moved out | ADR-0017, roadmap M16 | not in M15a; M16's ADR decides (§13); amendment 4 |
+| 8 | ADR-0024 §9 gives exit 2 for "a stored result that is not its run's"; a result without provenance is named by spec §7 | ADR-0024 §8, §9, spec §7 | a mismatch is `run.stored_run_differs`, exit 2, as ADR-0024 says; missing provenance is `compare.provenance`, exit 1, a refusal of input, nothing having run (§10) |
+| 9 | "Adapters are opt-in Cargo features"; `taktsim-run` turns `csv` on always | CLAUDE.md, Architecture | CSV is still a feature of adapters, chosen by `taktsim-run`; it has no network code; the feature check keeps every other adapter feature off (§2) |
+| 10 | The time types of the observation table live in adapters; the model loader needs them | ADR-0017, `ci/check-crates.sh` | moved to `taktsim-units` (§2, H1); amendment 8 |
 
 ## Questions for the owner
 
-1. **When does a model "agree" with measured data?** (§7) Three ways to read a gap
-   between the model's number and the plant's, with a declared threshold such as "within
-   3 %":
+1. **When should taktsim say a model "agrees" with a plant's numbers?** (§7)
 
-   - **A. Recommended: it differs only when chance and the threshold together cannot
-     explain the gap.** The gap's uncertainty comes from both sides: the model's
-     replications and the plant's periods. A correct model is wrongly failed at most once in
-     20 comparisons, over all its numbers together, and the result says so. When the data
-     are too few to show the model is within the threshold, it still agrees, but the result
-     says that it could not show it, and how large a gap could have hidden.
-   - **B. The gap alone against the threshold**, ignoring uncertainty. Simple, but a correct
-     model is failed whenever the data happen to be noisy, and nothing says how often, so
-     B5's "no more often than its stated error rate" cannot be met.
-   - **C. It agrees only when the data show it within the threshold.** The burden is on
-     the model: with too few data, even the true model fails, so how often a correct model
-     fails depends on how much data there is. B5 would need rewording.
+   The model gives a number, say 618 parts a shift, with some uncertainty, because each
+   simulated shift comes out a little different. The plant gives a number too, say 623,
+   with its own uncertainty, because its shifts differ as well. You declare how close is
+   close enough: "within 2 %", 12.5 parts. The question is what to do with the uncertainty
+   when the gap (here 5) is compared with the 12.5.
 
-   *Example,* concept page 14's table, threshold 2 % (12.5 parts a shift): under A the
-   lognormal (the true model) and the constant agree, the exponential differs (its gap of
-   29.2 is beyond 12.5 + 9.3). Under C all three fail, the true model too: its gap of 5.3
-   with an uncertainty of 7.3 reaches 12.6, a hair beyond 12.5, because 20 shifts cannot
-   show more. With threshold 0, A gives exactly the page's verdicts.
+   - **A. Fail only when the gap is clearly bigger than allowed.** The model fails only if
+     the gap is beyond 12.5 even after allowing for the uncertainty on both sides. A model
+     that is within its threshold is wrongly failed at most once in 20 comparisons, and
+     taktsim can say so. *Cost:* with few data, a model that is really too far off can still
+     pass, because the uncertainty is wide. The result then flags the pass as "not shown
+     within the threshold" and says how big a gap could have hidden.
+   - **B. Compare the gap alone with the threshold.** Simple to explain. *Cost:* chance
+     alone decides some verdicts. A correct model fails whenever a few noisy shifts happen
+     to be off, and nobody can say how often, so B5's "no more often than its stated error
+     rate" cannot be met.
+   - **C. Pass only when the data show the model is within the threshold.** The safest for
+     whoever uses the model. *Cost:* with few data even the right model fails, and how often
+     depends on how much data there is, so B5 would need rewording.
 
-   *Recommended:* A, at 5 % for the whole comparison, with "agrees" labelled when it is
-   not shown within the threshold, and a check that cannot be judged at all failing the
-   comparison.
-2. **May `taktsim-run` depend on `taktsim-adapters`?** (§2) `compare` lives in
-   `taktsim-run`, as every command's logic does, and reads the CSV through the adapter
-   crate, which depends only on `taktsim-units`. That adds one name to `taktsim-run`'s line
-   in `ci/check-crates.sh`, in the direction the gate allows, while a new line pins
-   `taktsim-adapters` itself. CLAUDE.md treats a change that may loosen a gate as
-   loosening. It also means the v0.2 release publishes `taktsim-adapters` beside the other
-   crates, since crates.io needs every crate a published one depends on; whether and when
-   to publish stays your call at the release. *Recommended:* yes, in its own small pull
-   request before M15a's code (the gate line and the root `Cargo.toml` entry, both locked
-   files), so the rule "never loosen a gate in the same pull request as the code" holds
-   either way.
+   *Example,* concept page 14's line, threshold 2 % (12.5 parts a shift). The lognormal
+   model is the right one, the constant model is 7 parts off (inside the threshold), the
+   exponential model is 29 parts off (outside it).
+
+   | | Lognormal (right) | Constant (7 off) | Exponential (29 off) |
+   | --- | --- | --- | --- |
+   | A, 20 observed shifts | passes, flagged | passes, flagged | fails |
+   | B, 20 observed shifts | passes | passes | fails |
+   | C, 20 observed shifts | fails (by a hair) | fails | fails |
+   | A, 3 observed shifts | passes, flagged | passes, flagged | **passes, flagged** |
+   | B, 3 observed shifts | passes on these numbers; fails about 1 time in 11 by chance | passes on these numbers | fails |
+   | C, 3 observed shifts | fails | fails | fails |
+
+   With many data, A and B give the same verdicts. They differ only when the data are
+   noisy: B then fails correct models by chance, A lets a wrong model through with a flag.
+   With threshold 0, A gives exactly page 14's verdicts.
+
+   *Recommended:* A, with three things around it. The 5 % is worded exactly: it covers
+   "wrongly said to differ", for any model within its threshold. A check that cannot be
+   judged at all (too few runs or periods to give any uncertainty) also fails the
+   comparison, counted apart and never inside the 5 %. And a pass "not shown within the
+   threshold" is made prominent: a count in the result, a warning line for every such
+   number, and the first line of the text output. *Your call besides:* should such a
+   flagged pass instead fail the comparison (that is C), or is the warning enough?
+
+2. **May the comparison code use the CSV crate, which the v0.2 release must then publish?**
+   (§2)
+
+   `compare` reads a CSV file, and the code that reads CSV lives in the crate
+   `taktsim-adapters`. The comparison itself lives in `taktsim-run`, where every command's
+   logic lives so that a future Python package gets the same behaviour. So `taktsim-run`
+   must be allowed to use `taktsim-adapters`. This is the only new link between taktsim's
+   crates: the model loader needed some date-and-time types from the adapters crate too,
+   and those move down into `taktsim-units` instead, at no cost. The same small pull
+   request also tightens the rules: it fixes what the adapters crate may use, and checks
+   that `taktsim-run` switches on only the CSV part of it, never a future network adapter.
+
+   *Example:* today `ci/check-crates.sh` lists, for `taktsim-run`, the six crates it may
+   use; `taktsim-adapters` becomes the seventh.
+
+   *Cost:* because `taktsim-run` is on crates.io, the v0.2 release must publish
+   `taktsim-adapters` as well (crates.io needs every crate a published one uses). It was
+   held back in v0.1 because nothing used it; `compare` now does. Whether and when to
+   publish stays your call at the release. The change touches two locked files (the gate
+   script and the root `Cargo.toml`), so it waits for your approval either way.
+
+   *Recommended:* yes, as its own small pull request before M15a's code. CLAUDE.md treats a
+   change to a gate that might loosen it as loosening, which is yours to allow, and never in
+   the same pull request as the code that needs it.
+
+## Review of PR #107, and what changed
+
+The thorough review (CHANGES NEEDED) found, and this revision answers:
+
+1. `taktsim-model` needed the adapters' time and name types too (for `experiment.start`
+   and the checks loader). Now the time types move to `taktsim-units`, re-exported by
+   adapters, and the checks loader lives in `taktsim-run` (§2, H1). So the one new edge is
+   still run → adapters, with a feature check added. Question 2 lists every change to the
+   gate.
+2. The 5 % covered `differs` only, while `not_judged` fails too. The claim is now worded
+   exactly, and in its stronger form: any model within its thresholds is wrongly said to
+   differ at most 5 % of the time. `not_judged` is counted apart, and B5 counts every
+   failed comparison against its limits (§7, §14).
+3. Said beforehand: a B5 count above its limit changes the rule, not the seeds or the
+   limits (§14).
+4. Question 1 is posed neutrally: B's verdicts on the example, A's cost with 3 shifts, and
+   the "not shown within" flag made prominent (a count, a warning line, the text's first
+   line), with the choice to make it fail put to the owner.
+5. "Adapters are opt-in features": CSV stays a feature that `taktsim-run` opts in to. It
+   has no network code, and the feature check keeps every other adapter feature off (§2).
+6. M16's list gains whether `start` is required with `shifts:`, and how the weekday follows
+   from the start's offset (§13).
+7. Codes without a model state: `ignore_codes`, with a label, their rows unused as
+   `ignored_code` and their time left out of the measured shares (§3, §5, §9).
+8. A stored result that is not its run's is exit 2, `run.stored_run_differs`, as ADR-0024
+   §9 says. Missing provenance stays exit 1 (§10; Readings 8).
+9. Rebase notes for #105 (Consequences).
