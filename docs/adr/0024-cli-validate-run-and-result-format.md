@@ -476,10 +476,7 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
     model.json           the canonical normalized model: SHA-256 is the model hash
     result.json          the result document, same bytes as `run --format json`
     trace.takt           the trace, streamed (ADR-0004); absent for a run kept with
-                         `run --no-traces`, except a pilot's (amended by ADR-0033 §7)
-    fold-<from>.json     for a run kept without its trace: its metrics over
-                         [from, end] and the units inside at its end, one file per
-                         window it was folded over (amended by ADR-0033 §7)
+                         `run --no-traces` (amended by ADR-0033 §7)
   tmp/<pid>-<n>/         a run in progress
 ```
 
@@ -498,9 +495,10 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
   what this run gives. Either is exit 2, `run.store_differs`; on a match the stored bytes
   are printed, as on reuse. *Amended by ADR-0033 §7:* reuse runs nothing whether or not
   the stored run kept its trace; on a match, `--no-reuse` puts back a trace the store
-  lacks, unless `--no-traces` is given too, and that is how a trace is restored. An
-  experiment rebuilt from its runs reads a run's fold file where its trace is absent. An
-  experiment document that lacks `per_replication`, stored before ADR-0033, is compared
+  lacks, unless `--no-traces` is given too, and that is how a trace is restored.
+  `--no-traces` is refused for a model whose warm-up MSER-5 detects, and a run that
+  delivered nothing with items alive keeps its trace, so an experiment rebuilt from its runs
+  always finds the traces it reads. An experiment document that lacks `per_replication`, stored before ADR-0033, is compared
   with the one this build computes apart from that key and `provenance.platform`, and
   replaced on a match (ADR-0033 §4). This also matters while the
   version stays `0.0.0`. A `--no-reuse` run stopped by a limit compares nothing, since a

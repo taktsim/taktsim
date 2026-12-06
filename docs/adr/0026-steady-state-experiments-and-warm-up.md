@@ -132,8 +132,8 @@ expected a run's document to stay over `[0, end]` as a cache for w = 0 (disagree
 A steady-state run is a different run (its model hash differs), and a stored result over
 `[0, end]` would state numbers its model says to leave out. An experiment refolds a run's
 stored trace only when its warm-up is not the run's own. (*Amended by ADR-0033 §7:* a run
-kept without its trace is read from its fold file of that window instead; a pilot's runs
-keep their traces.)
+of a model whose warm-up MSER-5 detects is never stored without its trace, since `run
+--no-traces` refuses such a model, so this refold always finds it.)
 
 **Too short.** A run whose series has fewer than 15 observations (a run cut early) has a
 warm-up of the whole run: no KPI row has a value, a declared observable is `unreported`
