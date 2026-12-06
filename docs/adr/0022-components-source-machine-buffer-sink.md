@@ -443,9 +443,10 @@ if there is room. `idle` and `starved` never turn into each other. A machine
 starts `idle` or `starved` at time zero. The table is one function with an
 exhaustive match on the state, without a wildcard arm.
 
-*Amended by ADR-0035 §1:* an Inspection uses this table without `setup`, which it never
-enters, and adds `busy` → `idle` and `busy` → `starved`: a part scrapped or sent to rework
-leaves as its inspection ends, without passing through `blocked`.
+*Amended by ADR-0035 §1:* an Inspection uses this table and never enters `setup`, which
+the `bad_transition` invariant refuses. A part it scraps or sends to rework passes through
+`blocked` for zero time before it leaves, as a Machine's part returning into a loop does, so
+`busy` never goes straight to `idle` or `starved` for an Inspection either.
 
 A Source has two states: `waiting` (its interval runs) and `blocked` (it holds
 parts). A Buffer has no state; its fill says everything.
@@ -717,8 +718,9 @@ enum tag `u8` followed by its fields (ADR-0021).
 
 *Amended by ADR-0035 §6:* tag 20 is `Arrive` and tag 21 `Return` for a part whose quality
 is not the initial one, each followed by quality u8 and reworks u32; tag 22 is
-`InspectionDecision`. An Inspection writes `MachineState` notes, never with state `setup`.
-The format becomes `taktsim-components/3`.
+`InspectionDecision`, boxed in Rust, whose fields the decoder refuses when they disagree.
+An Inspection writes `MachineState` notes, never with state `setup`. The format becomes
+`taktsim-components/3`, which changes every run id once (ADR-0035 §6).
 
 **States are not in today's trace.** A component's state is internal; the
 existing records show events and items only (ADR-0021).

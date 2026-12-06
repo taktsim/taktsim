@@ -450,9 +450,9 @@ every other (strongly connected, two or more components):
    outside. A **gate** is a component of the part whose leaving edges are all exit
    edges. `when` alone is no exit, since a part's attributes never change: a matching
    part would circle for ever. (*Amended by ADR-0035 §2, §4:* they change only at an
-   Inspection, and a `when` is still no exit. An Inspection's `rework_to` counts as an edge
-   from it to that station: the Inspection must be a gate, and `rework_to` the return
-   target.)
+   Inspection, and a `when` is still no exit. An Inspection's flow edges together with its
+   `rework_to` count as one exit edge with a way back, as a `split` with a target outside
+   does: the Inspection is a gate when every flow edge leaving it leaves the part.)
 2. Every cycle passes a gate.
 3. All edges from gates back into the part go to one station T, the **return target**.
 4. Every edge entering the part from outside enters at T.
@@ -465,6 +465,11 @@ rejected with the fix: send it to the machine after the buffer. A Buffer's fill 
 stay what its events say (ADR-0022 §9). Nested loops with two return targets are
 rejected for now. Every rule here can be relaxed later without changing a model that
 loads.
+
+*Amended by ADR-0035 §4:* the strongly connected parts are found over the flow edges and
+every Inspection's `rework_to`, since a rework loop may have no edge back in `flow`.
+`rework_to` is a gate's back edge, so it is held to rule 3: it names the return target. An
+error the rule finds through a `rework_to` points at `components[i].rework_to`.
 
 **At run time.** A part routed from a gate to T does not offer and wait. A `Return`
 message carries it straight into T's **return lane**, a FIFO queue beside T's places.

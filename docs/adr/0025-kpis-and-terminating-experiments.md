@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
   the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033;
-  §2 amended by ADR-0035 (Inspection KPIs)
+  §1 and §2 amended by ADR-0035 (outcomes and their KPIs)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -83,6 +83,13 @@ a state name to its position in that component type's `STATES`; a name the type 
 declare is exit 2, type `run.kpi_undeclared_state`. `read_message` calls back, so one message
 can state several facts: a v0.2 item has a variant, a product and a material at once.
 
+*Amended by ADR-0035 §8:* an outcome travels the same way, in neutral words.
+`ComponentType::OUTCOMES` names the outcomes a type decides, as `STATES` names its states;
+`MessageFact::Outcome { name }` says that the message's `by` decided one; the bridge maps the
+name to its position, and `Fact::Outcome { time, item, resource, outcome: u16 }` carries it to
+the fold. `PlaceSpec` gains `outcomes: u16`, the count its type declares. An Inspection's
+outcomes are `passed`, `rework` and `scrap`; the fold knows none of these words.
+
 **The fold learns its end last.** A stored trace states its end in the last record, and a live
 `TraceSink` does not know it until the run stops. So `new` takes the start only, and `finish(end)`
 the end. Levels are integrated exactly, as integer item-nanoseconds in a `u128`, which cannot
@@ -131,12 +138,12 @@ for it decides that, and until then `InSystem` starts at creation, which no v0.1
 | `held(<id>)` | `items` | window | one, 0 if nothing was created | time-weighted mean of items created, not yet released. ADR-0022 §7's "reported apart" |
 | `lead_time(<id>)` | `s` | window | §3 | release to `ItemDisposed` delivered |
 
-*Amended by ADR-0035 §8:* `inspected(<id>)` (`items`, one row plus one per outcome
+*Amended by ADR-0035 §8:* `inspected(<id>)` (`outcomes`, one row plus one per outcome
 `{outcome: passed | rework | scrap}`) counts the inspections decided in the window, and
 `outcome_shares(<id>)` (`share`, one row per outcome, labels `{resource, outcome}`) divides
-each outcome's count by them, undefined when there are none. Both come from
-`InspectionDecision` records, as `Kpi::Inspections` and `Kpi::OutcomeShares`.
-`state_shares`, `utilization` and `wip` also accept an Inspection.
+each outcome's count by them, undefined when there are none. They are `Kpi::Outcomes` and
+`Kpi::OutcomeShares`, folded from `Fact::Outcome` (§1). `state_shares`, `utilization` and
+`wip` also accept an Inspection.
 
 **`busy` is not utilization.** ADR-0022 §5: any unit in a cycle makes a machine `busy`. At capacity 2
 and ρ = 0.8, M/M/2 gives `state_shares{busy}` = P(N ≥ 1) = 8/9 and `utilization` = 0.8. So both are
