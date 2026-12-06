@@ -116,6 +116,12 @@ $\sqrt{1.2^2 + 5.7^2} \approx 5.8$, less than its gap of 7.4: it differs.
 "Differs" means the gap is larger than chance explains, not merely that
 the numbers are not equal.
 
+`taktsim compare` uses the same idea written with standard errors, at a
+level corrected for the number of values it judges at once (ADR-0036 §7),
+and adds the tolerance you declare. How much data that needs: with one week
+of shifts and no tolerance, a bottleneck 20 % slower than the model says is
+found about two times in three.
+
 Agreement on one number is necessary, not sufficient. Check several:
 output, but also how often each station is starved or blocked, and how full
 the buffers are. And check on data the model was not fitted to.
