@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-05). Questions 1 and 2 (principle 4), 3 and 4 (principle 3)
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
   the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033;
-  §1 and §2 amended by ADR-0035 (outcomes and their KPIs)
+  §1 and §2 amended by ADR-0035 (outcomes and their KPIs); §4 amended by ADR-0038
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -273,7 +273,8 @@ order, so without sorting two orders of one set would give one id and two docume
 | Experiments from nearby `s` overlap | yes | no | no |
 
 **S1.** The overlap matters only when comparing designs, which is for `compare` (M11) and
-v0.4 to refuse or use. An upper end above 2^53 − 1 is exit 1, as for one seed.
+v0.4 to refuse or use. (*Amended by ADR-0038 §3:* M15b's `what-if` uses it: two runs
+are paired over the seeds both ran.) An upper end above 2^53 − 1 is exit 1, as for one seed.
 
 `n₀` is `DEFAULT_MIN_REPLICATIONS` (10), with no flag. `--max-runs` below it is exit 1,
 `run.budget_too_small`. The level is 95 %, with no flag. `--max-events` holds per replication.

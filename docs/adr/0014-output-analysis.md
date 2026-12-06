@@ -1,6 +1,7 @@
 # ADR-0014: Output analysis: t quantiles, replication control, time-weighted statistics, MSER-5
 
-- Status: accepted (2026-10-26, by the owner, explicitly)
+- Status: accepted (2026-10-26, by the owner, explicitly); Consequences amended by
+  ADR-0038 (Bonferroni over two designs in v0.2)
 - Date: 2026-10-25
 - Blocks: M8, M9 (the statistics; KPI extraction from traces comes with the
   engine)
@@ -238,7 +239,9 @@ are bare `f64` instead, deliberately:
   decided in M9.
 - Out of scope here: KPI definitions over traces (need the engine), batch
   means with an autocorrelation check (deferred, spec allows it), Bonferroni
-  comparison of designs (v0.4).
+  comparison of designs (v0.4). (*Amended by ADR-0038:* two designs come with
+  M15b's `what-if` in v0.2, with Bonferroni over the values judged at once; many
+  designs at once stay with v0.4's `experiment`.)
 
 ## Questions for the owner
 

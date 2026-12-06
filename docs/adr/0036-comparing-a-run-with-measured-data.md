@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-06, PR #107). Questions 1 and 2 by the owner, explicitly:
   answered in the lead session on 2026-12-06 ("A", "Warning is enough", "Yes"); the rest
-  by review
+  by review; §8 amended by ADR-0038 (`against` gets no `run`)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Blocks: M15a; M16 (it builds on the start date, §1 and §13); used by M15b (the
   comparison document, §8), M18 (OEE joins the comparable KPIs), M19 (the tutorial ends
@@ -599,7 +599,7 @@ Every number above is illustrative.
 | `format` | `taktsim-comparison/1`. A new major number only for a breaking change. |
 | `passed` | **The only field a reader uses to decide**, as `complete` is for a result: true exactly when exit 0. |
 | `compared` | The id as given, its document's `complete` and `stop_reason`, the counted replications (1 for one run), the model's `start` and horizon, and the stored result's `provenance` copied whole (§10). |
-| `against` | What it was compared with. M15a has `observations`: the file's SHA-256, its data rows, how many were used and unused (`rows = used + unused`), and the set of source offsets (ADR-0017). M15b may add `run` here, for a second run in place of data. |
+| `against` | What it was compared with. M15a has `observations`: the file's SHA-256, its data rows, how many were used and unused (`rows = used + unused`), and the set of source offsets (ADR-0017). M15b may add `run` here, for a second run in place of data. (*Amended by ADR-0038 §10:* it does not; a run against another run is `what-if`, with its own document, `taktsim-what-if/1`.) |
 | `checks_file` | Its SHA-256. With the two hashes, the run id and `taktsim_version`, the comparison can be made again. |
 | `periods` | Every compared period with its window in the start's offset and its number of rows; an excepted one is not listed. |
 | `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words, with one line per check that ignores codes (§5). |

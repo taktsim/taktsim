@@ -1,7 +1,8 @@
 # ADR-0013: Random streams and platform-independent math
 
 - Status: accepted (2026-10-25, explicitly by the owner, including both
-  readings below: truncation, and core's dependencies)
+  readings below: truncation, and core's dependencies); "Streams per component
+  and purpose" amended by ADR-0038 (the comparisons come in v0.2)
 - Date: 2026-10-25
 - Blocks: M2
 - Spec: §3 ("`simcode-core` has no I/O and depends only on the units
@@ -44,7 +45,8 @@ over the component id, a `0xff` separator and a purpose, e.g.
 component changes no other stream. Separate purposes (cycle time,
 failures, repairs) mean that changing a failure parameter leaves cycle
 times unchanged, which sharpens the comparisons in v0.4 (common random
-numbers). M2b checks at run start that no two streams of a run share a key.
+numbers). (*Amended by ADR-0038:* the comparison of two runs, paired by seed, comes
+with M15b's `what-if` in v0.2; many designs at once stay with v0.4.) M2b checks at run start that no two streams of a run share a key.
 
 **Uniform values.** `(m + ½) × 2⁻⁵²` for a random 52-bit `m`: strictly
 inside (0, 1), so `ln(u)` is always finite, and computed with exact float
