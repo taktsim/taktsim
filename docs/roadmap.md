@@ -165,7 +165,7 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05). In this order:
 
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): A, M14
-   (ADR-0033; M14a done in PR #105, M14b next); B, M15c (ADR-0034, done in
+   (ADR-0033, done in PRs #105 and #108), then M15a, M15b; B, M15c (ADR-0034, done in
    PR #104), then M16 (its ADR can start: ADR-0036 is accepted); C, M17
    (ADR-0035, done in PR #106). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
@@ -440,9 +440,9 @@ placed each:
 
 ### M14 — Reading a run: `trace query`, `render`, listing and removing runs
 
-Status: M14a done (PR #105, 2026-12-06): `trace query`, `render` and each
-replication's value. M14b, listing and removing runs and running without
-traces, is next. Reading a run: ADR-0033.
+Status: done (2026-12-06). M14a in PR #105: `trace query`, `render` and each
+replication's value; M14b in PR #108: listing, showing and removing runs, and
+running without traces. Reading a run: ADR-0033.
 
 The part of the agent contract (ADR-0019) that needs no new modelling.
 Progress lines and interruption, which the outline of v0.2 also listed,
