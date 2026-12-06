@@ -15,7 +15,7 @@ use crate::result::ResultDocument;
 /// The name of a store's directory.
 const STORE_DIR: &str = ".taktsim";
 /// The layout this build reads and writes.
-const STORE_FORMAT: u64 = 1;
+pub(crate) const STORE_FORMAT: u64 = 1;
 /// The result of a run.
 pub(crate) const RESULT_FILE: &str = "result.json";
 /// The canonical normalized model of a run.
@@ -169,7 +169,7 @@ impl Store {
     /// Creates the store's own files on the first write. Each is written beside its
     /// place and renamed in, so a process starting on the same new store reads the
     /// whole file or none (ADR-0024 §8).
-    fn ensure(&self) -> Result<(), Failure> {
+    pub(crate) fn ensure(&self) -> Result<(), Failure> {
         if !self.root.join("store.json").exists() {
             self.check_new()?;
         }
@@ -200,7 +200,7 @@ impl Store {
     /// `.gitignore` of `*` would hide the directory's own files from version control
     /// (principle 1), or, beside a `.gitignore` already there, its runs would not be
     /// ignored.
-    fn check_new(&self) -> Result<(), Failure> {
+    pub(crate) fn check_new(&self) -> Result<(), Failure> {
         if !self.root.is_dir() {
             // Missing: created below. Not a directory: creating it below says so.
             return Ok(());
@@ -238,7 +238,7 @@ impl Store {
         Err(Failure::one(FailureClass::Io, line))
     }
 
-    fn run_dir(&self, id: &RunId) -> PathBuf {
+    pub(crate) fn run_dir(&self, id: &RunId) -> PathBuf {
         self.root.join("runs").join(id.as_str())
     }
 
@@ -252,7 +252,7 @@ impl Store {
         read_document(&self.run_file(id, RESULT_FILE))
     }
 
-    fn experiment_dir(&self, id: &ExperimentId) -> PathBuf {
+    pub(crate) fn experiment_dir(&self, id: &ExperimentId) -> PathBuf {
         self.root.join("experiments").join(id.as_str())
     }
 
@@ -388,7 +388,7 @@ impl Store {
     }
 
     /// A new directory below `tmp/`, which exists.
-    fn temp_dir(&self) -> Result<TempRun, Failure> {
+    pub(crate) fn temp_dir(&self) -> Result<TempRun, Failure> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -412,6 +412,22 @@ impl Store {
         match fs::rename(&temp.dir, &target) {
             Ok(()) => Ok(Commit::Stored),
             Err(_) if target.join(RESULT_FILE).is_file() => Ok(Commit::AlreadyThere),
+            Err(e) => Err(io_failure("store.write", &target, &e)),
+        }
+    }
+
+    /// Puts `trace`, a trace that compared equal to the stored run `id`'s, in place if
+    /// the store lacks it (ADR-0033 §7). A trace already there stays: a stored file is
+    /// never overwritten.
+    pub(crate) fn give_back_trace(&self, trace: &Path, id: &RunId) -> Result<(), Failure> {
+        let target = self.run_file(id, TRACE_FILE);
+        if target.is_file() {
+            return Ok(());
+        }
+        match fs::rename(trace, &target) {
+            Ok(()) => Ok(()),
+            // Another process gave it back first.
+            Err(_) if target.is_file() => Ok(()),
             Err(e) => Err(io_failure("store.write", &target, &e)),
         }
     }
@@ -489,10 +505,23 @@ impl TempRun {
     pub(crate) fn file(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
+
+    /// Where it is.
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Leaves it in place when dropped, and says where it is.
+    pub(crate) fn keep(mut self) -> PathBuf {
+        std::mem::take(&mut self.dir)
+    }
 }
 
 impl Drop for TempRun {
     fn drop(&mut self) {
+        if self.dir.as_os_str().is_empty() {
+            return;
+        }
         // Gone after a commit; nothing to do about a failure here.
         let _ = fs::remove_dir_all(&self.dir);
     }

@@ -316,3 +316,44 @@ impl Decode for ExperimentId {
         pattern("^exp-[0-9a-f]{64}$")
     }
 }
+
+/// What `store show` and `store remove` take: a run id or an experiment id. An id that
+/// starts with `exp-` and has an experiment id's form is an experiment's (ADR-0033 §6).
+///
+/// ```
+/// use taktsim_run::StoredId;
+///
+/// let run: StoredId = format!("taktsim-core-{}", "a".repeat(64)).parse()?;
+/// assert!(matches!(run, StoredId::Run(_)));
+/// let experiment: StoredId = format!("exp-{}", "0".repeat(64)).parse()?;
+/// assert!(matches!(experiment, StoredId::Experiment(_)));
+/// assert!("e-12".parse::<StoredId>().is_err());
+/// # Ok::<(), taktsim_run::ParseIdError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StoredId {
+    /// A run's id.
+    Run(RunId),
+    /// An experiment's id.
+    Experiment(ExperimentId),
+}
+
+impl fmt::Display for StoredId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Run(id) => fmt::Display::fmt(id, f),
+            Self::Experiment(id) => fmt::Display::fmt(id, f),
+        }
+    }
+}
+
+impl FromStr for StoredId {
+    type Err = ParseIdError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if let Ok(id) = s.parse::<ExperimentId>() {
+            return Ok(Self::Experiment(id));
+        }
+        s.parse::<RunId>().map(Self::Run)
+    }
+}

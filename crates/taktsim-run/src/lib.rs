@@ -35,6 +35,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod admin;
 mod diagnostic;
 mod diagram;
 mod ending;
@@ -65,10 +66,15 @@ use taktsim_trace::{
 };
 use taktsim_units::{SimDuration, SimTime};
 
+pub use admin::{
+    KeptRun, ListedExperiment, ListedRun, REMOVAL_FORMAT, Removal, RemoveResponse, Removed,
+    STORE_LISTING_FORMAT, StoreListing, TmpUse, Unreadable, list_store, removal_schema,
+    remove_from_store, show_stored, store_listing_schema,
+};
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render};
 pub use experiment::{Budget, Ended, Progress, Spent};
-pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs};
+pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
 pub use query::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, PageRecord, Scanned, TRACE_FIELDS, TRACE_PAGE_FORMAT,
     TracePage, TraceQuery, query_trace, trace_page_schema,
@@ -159,6 +165,11 @@ pub struct RunRequest<'a> {
     /// Whether a stored run is returned without running. `false` runs anyway and
     /// compares with the stored run, never overwriting.
     pub reuse: bool,
+    /// Whether the runs this call computes are kept without their trace (ADR-0033 §7).
+    /// Their results are the same bytes either way, and a trace already in the store
+    /// stays. A model whose warm-up MSER-5 detects is refused with it, and a run whose
+    /// result cannot state the units inside at its end keeps its trace.
+    pub no_traces: bool,
     /// Once set, the run stops and is partial. An experiment starts no further
     /// replication, cuts the running ones within 100 ms and counts only the finished
     /// ones (ADR-0025 §9). Set before the call, only the lowest seed starts, cut at
@@ -185,6 +196,7 @@ impl RunRequest<'_> {
             horizon: None,
             max_events: None,
             reuse: true,
+            no_traces: false,
             cancel: None,
         }
     }
@@ -229,6 +241,10 @@ pub struct RunResponse {
     /// What an experiment over several seeds did beside its document; `None` for one
     /// run.
     pub progress: Option<Progress>,
+    /// With [`RunRequest::no_traces`], how many runs this call computed kept their
+    /// trace anyway: those whose result cannot state the units inside at their end,
+    /// which an experiment reads from the trace (ADR-0033 §7). 0 otherwise.
+    pub traces_kept_anyway: u32,
 }
 
 /// What [`replay_stored`] compared.
@@ -829,10 +845,18 @@ pub fn run<D: Domain>(
         None => model,
     };
     let document = model.document();
+    if request.no_traces
+        && let Some(warm_up::Rule::Mser5 { .. }) = warm_up::Rule::of(document)
+    {
+        return Err(no_traces_with_detected_warm_up());
+    }
     let mode = seeds::plan(registry.draws_random(document), request, document)?;
     match mode {
         Mode::One(seeding) => {
             let one = run_one(registry, &model, seeding.seed, request, store)?;
+            let traces_kept_anyway = u32::from(
+                request.no_traces && !one.reused && keeps_its_trace(registry, &model, &one.result),
+            );
             let ended = match one.partial {
                 None | Some(RunOutcome::Horizon | RunOutcome::Idle) => Ended::Complete,
                 Some(RunOutcome::EventLimit) => Ended::EventLimit,
@@ -846,6 +870,7 @@ pub fn run<D: Domain>(
                 warnings: seeding.warnings,
                 ended,
                 progress: None,
+                traces_kept_anyway,
             })
         }
         Mode::List { seeds } => {
@@ -862,6 +887,34 @@ pub fn run<D: Domain>(
             store,
         ),
     }
+}
+
+/// `--no-traces` on a model whose warm-up MSER-5 detects: refused, nothing run
+/// (ADR-0033 §7, W1). Three of the four places an experiment reads a stored trace
+/// exist only for such a warm-up.
+fn no_traces_with_detected_warm_up() -> Failure {
+    Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "run.no_traces_with_detected_warm_up",
+            "an experiment whose warm-up MSER-5 detects reads every run's trace, so its runs keep them: run it once with its traces, and copy its result's `warm_up.length` into the model, such as `warm_up: 288min`",
+        )
+        .at("--no-traces")
+        .found("warm_up: {detect: mser5}")
+        .allowed("a terminating experiment, or a fixed warm-up such as `warm_up: 2h`")
+        .example("warm_up: 2h"),
+    )
+}
+
+/// Whether a run of `model` with this result keeps its trace under `--no-traces`:
+/// its result cannot state the units inside at its end, which an experiment then
+/// reads from its trace (ADR-0033 §7).
+fn keeps_its_trace<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    result: &ResultDocument,
+) -> bool {
+    experiment::units_inside_unstated(registry, model.document(), result)
 }
 
 /// One run's result, and how it ended.
@@ -888,6 +941,9 @@ pub(crate) struct Ready {
     text: String,
     /// What one replication like this takes in memory, in bytes.
     pub(crate) memory: u64,
+    /// Whether its trace is kept: always, unless `--no-traces` is given and its
+    /// result states the units inside at its end (ADR-0033 §7).
+    keep_trace: bool,
 }
 
 /// What running one replication gave, before anything is committed.
@@ -1037,7 +1093,9 @@ fn work_one<D: Domain>(
     let text = result.to_text();
     let result_path = temp.file(RESULT_FILE);
     std::fs::write(&result_path, &text).map_err(|e| io_failure("store.write", &result_path, &e))?;
+    let keep_trace = !request.no_traces || keeps_its_trace(registry, model, &result);
     Ok(Worked::Ready(Box::new(Ready {
+        keep_trace,
         memory: fold.memory_estimate(),
         temp,
         id,
@@ -1049,15 +1107,26 @@ fn work_one<D: Domain>(
 
 /// Renames a finished run of `model` into the store: the coordinator's part. A run
 /// with its id already there is checked and compared as in M7, and never
-/// overwritten; its stored bytes are returned (ADR-0024 §8).
+/// overwritten; its stored bytes are returned (ADR-0024 §8). A run kept without its
+/// trace leaves it in `tmp/`; a stored run without its trace gets this one back once
+/// the two compare equal, unless this one is not kept either (ADR-0033 §7).
 fn commit(store: &Store, model: &Model, ready: Ready) -> Result<StoredResult, Failure> {
+    let trace = ready.temp.file(TRACE_FILE);
+    if !ready.keep_trace {
+        std::fs::remove_file(&trace).map_err(|e| io_failure("store.write", &trace, &e))?;
+    }
     match store.commit(&ready.temp, &ready.id)? {
         Commit::Stored => Ok(StoredResult {
             document: ready.result,
             text: ready.text,
         }),
         Commit::AlreadyThere => {
-            compare_with_stored(store, &ready.id, model, &ready.result, &ready.written)
+            let stored =
+                compare_with_stored(store, &ready.id, model, &ready.result, &ready.written)?;
+            if ready.keep_trace {
+                store.give_back_trace(&trace, &ready.id)?;
+            }
+            Ok(stored)
         }
     }
 }
@@ -1350,7 +1419,8 @@ fn stored_model<D: Domain>(
 ///
 /// # Errors
 ///
-/// A [`Failure`]: `Invalid` for an id that is not in the store, `Io` if a stored
+/// A [`Failure`]: `Invalid` for an id that is not in the store, or a run stored
+/// without its trace (`trace.not_kept`, ADR-0033 §7), `Io` if a stored
 /// file cannot be read, or does not read as what it is (a damaged trace, a model
 /// this build does not load), `RunFailed` if the stored files disagree, the package
 /// differs or the replay diverges.
@@ -1405,6 +1475,9 @@ pub fn replay_stored<D: Domain>(
     let trace_path = store.run_file(id, TRACE_FILE);
     let seed = result.runs.first().and_then(|run| run.seed);
     let document = model.document();
+    if !trace_path.is_file() {
+        return Err(query::not_kept(store, id, seed));
+    }
     check_trace_header::<D>(&trace_path, &model, seed, id)?;
     let file = File::open(&trace_path).map_err(|e| io_failure("store.read", &trace_path, &e))?;
     let options = seed.map_or_else(

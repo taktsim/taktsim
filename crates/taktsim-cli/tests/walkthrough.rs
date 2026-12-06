@@ -245,6 +245,73 @@ fn reads_the_trace_and_draws_the_line(dir: &Dir, manual: &Manual, run_id: &str) 
     );
 }
 
+/// It wants to see what the store holds, read an earlier result from its id alone,
+/// free the space, and run without keeping traces (ADR-0033 §6, §7).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn lists_shows_and_removes(dir: &Dir, manual: &Manual, run_id: &str) {
+    let list = manual.command("list the experiments");
+    assert_eq!(list["writes"], "nothing");
+    let mut listing: Vec<&str> = list["name"].as_str().unwrap().split(' ').collect();
+    listing.extend(json_format(list));
+    let listed = dir.taktsim(&listing);
+    assert_eq!(listed.code, 0, "{}", listed.stderr);
+    let before = listed.json();
+    assert_eq!(
+        list["result_schema"]["properties"]["format"]["const"], before["format"],
+        "it is the document `describe` promised"
+    );
+    let ids: Vec<&str> = before["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["run_id"].as_str().unwrap())
+        .collect();
+    assert!(ids.contains(&run_id), "{ids:?}");
+
+    let show = manual.command("stored result");
+    let mut shown: Vec<&str> = show["name"].as_str().unwrap().split(' ').collect();
+    assert!(flag(show, "run_id").starts_with('<'));
+    shown.push(run_id);
+    let printed = dir.taktsim(&shown);
+    assert_eq!(printed.code, 0, "{}", printed.stderr);
+    assert_eq!(printed.json()["runs"][0]["run_id"], run_id);
+
+    let remove = manual.command("remove runs");
+    assert_ne!(remove["writes"], "nothing");
+    let mut removing: Vec<&str> = remove["name"].as_str().unwrap().split(' ').collect();
+    removing.push(run_id);
+    removing.extend(json_format(remove));
+    let removed = dir.taktsim(&removing);
+    assert_eq!(removed.code, 0, "{}", removed.stderr);
+    assert_eq!(removed.json()["removed"]["runs"][0], run_id);
+    let after = dir.taktsim(&listing).json();
+    assert!(!after.to_pretty().contains(run_id));
+
+    // Run again without keeping the trace: the same run, listed without it.
+    let run = manual.command("run a model");
+    let no_traces = flag(run, "without their trace");
+    let seed = flag(run, "seed");
+    let horizon = flag(run, "horizon");
+    let again = dir.taktsim(&[
+        run["name"].as_str().unwrap(),
+        "line.yaml",
+        seed,
+        "42",
+        horizon,
+        "1h",
+        no_traces,
+    ]);
+    assert_eq!(again.code, 0, "{}", again.stderr);
+    let relisted = dir.taktsim(&listing).json();
+    let entry = relisted["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["run_id"] == run_id)
+        .unwrap();
+    assert_eq!(entry["trace_kept"], false);
+}
+
 #[test]
 fn walkthrough_uses_only_describe() {
     let dir = Dir::new();
@@ -256,4 +323,5 @@ fn walkthrough_uses_only_describe() {
     validates_and_fixes(&dir, &manual);
     let run_id = runs_and_reads_the_result(&dir, &manual);
     reads_the_trace_and_draws_the_line(&dir, &manual, &run_id);
+    lists_shows_and_removes(&dir, &manual, &run_id);
 }

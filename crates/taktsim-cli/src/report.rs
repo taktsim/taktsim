@@ -1370,6 +1370,7 @@ mod tests {
                 at_once: None,
                 spent: Some(Spent::MaxRuns),
             }),
+            traces_kept_anyway: 0,
         };
         let registry = taktsim_components::standard().unwrap();
         let text = result_text(&response, &registry);

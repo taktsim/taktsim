@@ -364,34 +364,40 @@ fn a_filter_is_checked_before_the_trace_is_opened() {
     assert_eq!(good.class, FailureClass::Invalid);
     let example = good.diagnostics[0].example.clone().unwrap();
     assert!(example.contains("--seed 42"), "{example}");
-    assert!(example.ends_with(" --store fresh-store"), "{example}");
-    // The fix holds: the stored model, run into a fresh store, is the same run there,
-    // with its trace.
+    assert!(
+        example.ends_with(&format!(
+            " --no-reuse --store {}",
+            stored.store.root().display()
+        )),
+        "{example}"
+    );
+    // The fix holds: the stored model, run again with `--no-reuse` into the same
+    // store, is the same run, and gives its trace back there (ADR-0033 §7).
     let model = stored
         .store
         .root()
         .join("runs")
         .join(stored.id.as_str())
         .join("model.json");
-    let dir = TempDir::new();
-    let fresh = dir.store();
     let again = run(
         &stored.registry,
         ModelSource::Path(&model),
         &RunRequest {
             seeds: &[42],
+            reuse: false,
             ..RunRequest::new()
         },
-        &fresh,
+        &stored.store,
     )
     .unwrap();
     assert_eq!(again.result.runs[0].run_id.as_ref(), Some(&stored.id));
+    assert!(stored.trace_path().is_file());
     let query = TraceQuery {
         filter: Some("kind == 'event'"),
         limit: NonZeroU32::new(10).unwrap(),
         cursor: None,
     };
-    assert!(query_trace(&stored.registry, &fresh, &stored.id, &query).is_ok());
+    assert!(query_trace(&stored.registry, &stored.store, &stored.id, &query).is_ok());
 }
 
 /// A field a record lacks is unknown, in three-valued logic (ADR-0033 §2, U2).

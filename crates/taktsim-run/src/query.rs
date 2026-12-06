@@ -691,13 +691,10 @@ fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocumen
     ))
 }
 
-/// The directory the fix of [`not_kept`] runs into.
-const FRESH_STORE: &str = "fresh-store";
-
-/// The run `run` is in the store without its trace (ADR-0033 §7). Until M14b puts a
-/// trace back with `--no-reuse`, the fix that holds is to run the stored model into a
-/// fresh store, which gives the same run, with its trace, there.
-fn not_kept(store: &Store, run: &RunId, seed: Option<u64>) -> Failure {
+/// The run `run` is in the store without its trace (ADR-0033 §7). Its stored model,
+/// run again with `--no-reuse` into the same store, gives the trace back once the
+/// new run compares equal to the stored one.
+pub(crate) fn not_kept(store: &Store, run: &RunId, seed: Option<u64>) -> Failure {
     let seed = seed.map_or_else(String::new, |seed| format!(" --seed {seed}"));
     let model_path = store.run_file(run, crate::store::MODEL_FILE);
     Failure::one(
@@ -705,15 +702,16 @@ fn not_kept(store: &Store, run: &RunId, seed: Option<u64>) -> Failure {
         Diagnostic::error(
             "trace.not_kept",
             format!(
-                "run {run} is in the store without its trace; running its stored model into a fresh store gives the same run, with its trace, to query there with `--store {FRESH_STORE}`"
+                "run {run} is in the store without its trace; running its stored model again with `--no-reuse` gives the trace back, once the new run compares equal to the stored one"
             ),
         )
         .at("<run-id>")
         .found(run.to_string())
         .allowed("a run whose trace is in the store")
         .example(format!(
-            "taktsim run {}{seed} --store {FRESH_STORE}",
-            model_path.display()
+            "taktsim run {}{seed} --no-reuse --store {}",
+            model_path.display(),
+            store.root().display()
         )),
     )
 }

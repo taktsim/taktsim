@@ -9,8 +9,8 @@ use support::{TempDir, drawing_model, exact_model, run_text};
 use taktsim_components::standard;
 use taktsim_model::ModelHash;
 use taktsim_run::{
-    FailureClass, ModelSource, ResultDocument, RunRequest, Scalar, Store, Unreported,
-    replay_stored, run,
+    FailureClass, ModelSource, ResultDocument, RunId, RunRequest, Scalar, Store, StoreListing,
+    StoredId, Unreported, list_store, remove_from_store, replay_stored, run, show_stored,
 };
 
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -1160,4 +1160,540 @@ fn a_store_writes_its_own_files_once() {
         std::fs::read_to_string(root.join("store.json")).unwrap(),
         format
     );
+}
+
+// M14b: listing, removing and running without traces (ADR-0033 §6, §7).
+
+/// A terminating model whose seed 6 delivers nothing and ends with one unit inside,
+/// while seeds 1 and 2 deliver their one unit each (the model of
+/// `censored_counts_the_units_inside_a_run_that_delivered_nothing`).
+const RARE: &str = "format: \"1.0\"\nmodel: {name: rare}\nexperiment: {type: terminating, horizon: 30min}\n\
+                    components:\n\
+                    - {id: source, type: Source, interarrival: {dist: exponential, mean: 30min}}\n\
+                    - {id: cut, type: Machine, cycle_time: 10min}\n\
+                    - {id: sink, type: Sink}\n\
+                    flow: [[source, cut, sink]]\nobserve: [\"lead_time(sink)\"]\n";
+
+/// A line whose buffer fills, with this experiment (ADR-0026 §7).
+fn fill(experiment: &str) -> String {
+    format!(
+        "format: \"1.0\"\nmodel: {{name: fill, seed: 1}}\nexperiment: {experiment}\n\
+         components:\n\
+         \x20 - {{id: source, type: Source, interarrival: 1min}}\n\
+         \x20 - {{id: buffer, type: Buffer, capacity: 120 parts}}\n\
+         \x20 - {{id: press, type: Machine, cycle_time: {{dist: lognormal, mean: 2min, sigma: 0.3}}}}\n\
+         \x20 - {{id: sink, type: Sink}}\n\
+         flow:\n  - [source, buffer, press, sink]\n"
+    )
+}
+
+const MSER5: &str = "{type: steady_state, horizon: 12h, warm_up: {detect: mser5}}";
+const FIXED: &str = "{type: steady_state, horizon: 8h, warm_up: 2h}";
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn run_seeds(yaml: &str, seeds: &[u64], store: &Store) -> taktsim_run::RunResponse {
+    let request = RunRequest {
+        seeds,
+        ..RunRequest::new()
+    };
+    run_text(yaml, &request, store).unwrap()
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn run_without_traces(
+    yaml: &str,
+    seeds: &[u64],
+    reuse: bool,
+    store: &Store,
+) -> taktsim_run::RunResponse {
+    let request = RunRequest {
+        seeds,
+        reuse,
+        no_traces: true,
+        ..RunRequest::new()
+    };
+    run_text(yaml, &request, store).unwrap()
+}
+
+fn run_ids(response: &taktsim_run::RunResponse) -> Vec<RunId> {
+    response
+        .result
+        .runs
+        .iter()
+        .filter_map(|run| run.run_id.clone())
+        .collect()
+}
+
+fn trace_file(store: &Store, id: &RunId) -> std::path::PathBuf {
+    store
+        .root()
+        .join("runs")
+        .join(id.as_str())
+        .join("trace.takt")
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn experiment_of(response: &taktsim_run::RunResponse) -> StoredId {
+    StoredId::Experiment(response.result.experiment_id.clone().unwrap())
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn types(failure: &taktsim_run::Failure) -> Vec<&str> {
+    failure
+        .diagnostics
+        .iter()
+        .map(|line| line.type_name.as_str())
+        .collect()
+}
+
+/// A run's id is a function of its model, seed and versions, and the store only
+/// caches: a removed run is computed again, to the same bytes (ADR-0033 §6).
+#[test]
+fn a_removed_run_runs_again_to_the_same_bytes() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_seeds(&drawing_model(""), &[3], &store);
+    let [id] = run_ids(&first).try_into().unwrap();
+    let run_dir = store.root().join("runs").join(id.as_str());
+    let result = std::fs::read(run_dir.join("result.json")).unwrap();
+    let trace = std::fs::read(run_dir.join("trace.takt")).unwrap();
+    let model = std::fs::read(run_dir.join("model.json")).unwrap();
+    let removal = remove_from_store(&store, &[StoredId::Run(id.clone())]).unwrap();
+    assert_eq!(removal.removal.removed.runs, std::slice::from_ref(&id));
+    assert_eq!(
+        removal.removal.bytes,
+        u64::try_from(result.len() + trace.len() + model.len()).unwrap()
+    );
+    assert!(!run_dir.exists());
+    assert_eq!(listing(&store.root().join("tmp")).len(), 0);
+    let again = run_seeds(&drawing_model(""), &[3], &store);
+    assert!(!again.reused);
+    assert_eq!(std::fs::read(run_dir.join("result.json")).unwrap(), result);
+    assert_eq!(std::fs::read(run_dir.join("trace.takt")).unwrap(), trace);
+    // Removing it twice: the second time it is unknown.
+    remove_from_store(&store, &[StoredId::Run(id.clone())]).unwrap();
+    let twice = remove_from_store(&store, &[StoredId::Run(id)]).unwrap_err();
+    assert_eq!(twice.class, FailureClass::Invalid);
+    assert_eq!(types(&twice), ["store.unknown_id"]);
+}
+
+/// R1: a run an experiment counts is refused, naming the experiment, and stays.
+#[test]
+fn a_run_in_an_experiment_is_not_removed() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let experiment = run_seeds(&drawing_model(""), &[1, 2], &store);
+    let ids = run_ids(&experiment);
+    let refused = remove_from_store(&store, &[StoredId::Run(ids[0].clone())]).unwrap_err();
+    assert_eq!(refused.class, FailureClass::Invalid);
+    assert_eq!(types(&refused), ["store.run_in_experiment"]);
+    let line = &refused.diagnostics[0];
+    assert_eq!(line.path.as_deref(), Some("<id>"));
+    let exp = experiment_of(&experiment).to_string();
+    assert!(line.message.contains(&exp), "{}", line.message);
+    assert_eq!(
+        line.example.as_deref(),
+        Some(format!("taktsim store remove {exp}").as_str())
+    );
+    assert!(store.root().join("runs").join(ids[0].as_str()).is_dir());
+    // Named together with its experiment, it goes with it.
+    let both = remove_from_store(
+        &store,
+        &[StoredId::Run(ids[0].clone()), experiment_of(&experiment)],
+    )
+    .unwrap();
+    assert_eq!(both.removal.removed.runs.len(), 2);
+    assert_eq!(list_store(&store).unwrap().runs, []);
+}
+
+/// The ten runs of an MSER-5 pilot belong to their experiment (ADR-0030): listed on
+/// its entry, refused alone, and removed with it.
+#[test]
+fn a_pilot_run_belongs_to_its_experiment() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let experiment = run_seeds(&fill(MSER5), &[1, 2], &store);
+    assert_eq!(listing(&store.root().join("runs")).len(), 12);
+    let listed = list_store(&store).unwrap();
+    assert_eq!(listed.runs, []);
+    let [entry] = listed.experiments.as_slice() else {
+        panic!("one experiment: {listed:?}")
+    };
+    assert_eq!(
+        (entry.runs, entry.pilot_runs, entry.traces_kept),
+        (2, 10, 2)
+    );
+    let counted: BTreeSet<String> = run_ids(&experiment)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let pilot = listing(&store.root().join("runs"))
+        .into_iter()
+        .find(|name| !counted.contains(name))
+        .unwrap();
+    let refused = remove_from_store(&store, &[StoredId::Run(pilot.parse().unwrap())]).unwrap_err();
+    assert_eq!(types(&refused), ["store.run_in_experiment"]);
+    let removed = remove_from_store(&store, &[experiment_of(&experiment)]).unwrap();
+    assert_eq!(removed.removal.removed.runs.len(), 12);
+    assert_eq!(removed.removal.bytes, entry.bytes);
+    assert_eq!(listing(&store.root().join("runs")).len(), 0);
+}
+
+/// Two experiments that share a run: removing one keeps the shared run, and says so.
+#[test]
+fn removing_an_experiment_keeps_shared_runs() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let a = run_seeds(&drawing_model(""), &[1, 2], &store);
+    let b = run_seeds(&drawing_model(""), &[2, 3], &store);
+    let (a_ids, b_ids) = (run_ids(&a), run_ids(&b));
+    assert_eq!(a_ids[1], b_ids[0]);
+    let before = list_store(&store).unwrap();
+    let a_entry = before
+        .experiments
+        .iter()
+        .find(|e| Some(&e.experiment_id) == a.result.experiment_id.as_ref())
+        .unwrap();
+    let removal = remove_from_store(&store, &[experiment_of(&a)])
+        .unwrap()
+        .removal;
+    assert_eq!(removal.removed.runs, [a_ids[0].clone()]);
+    assert_eq!(removal.removed.experiments.len(), 1);
+    assert_eq!(removal.kept.len(), 1);
+    assert_eq!(removal.kept[0].run_id, a_ids[1]);
+    assert_eq!(
+        removal.kept[0].experiments,
+        [b.result.experiment_id.clone().unwrap()]
+    );
+    assert_eq!(removal.bytes, a_entry.bytes);
+    assert!(
+        removal
+            .to_text()
+            .contains("\"reason\": \"belongs_to_experiment\"")
+    );
+    let after = list_store(&store).unwrap();
+    assert_eq!(after.experiments.len(), 1);
+    assert!(store.root().join("runs").join(a_ids[1].as_str()).is_dir());
+    // `store show` gives the remaining document byte for byte.
+    let shown = show_stored(&store, &experiment_of(&b)).unwrap();
+    assert_eq!(shown, b.text);
+}
+
+/// Every id is checked before anything moves: one unknown or refused id, and nothing
+/// is removed; each is reported.
+#[test]
+fn nothing_is_removed_if_one_id_is_refused() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let lone = run_seeds(&drawing_model(""), &[9], &store);
+    let experiment = run_seeds(&drawing_model(""), &[1, 2], &store);
+    let unknown: StoredId = format!("taktsim-core-{}", "0".repeat(64)).parse().unwrap();
+    let before = list_store(&store).unwrap();
+    let failure = remove_from_store(
+        &store,
+        &[
+            StoredId::Run(run_ids(&lone)[0].clone()),
+            StoredId::Run(run_ids(&experiment)[0].clone()),
+            unknown,
+        ],
+    )
+    .unwrap_err();
+    assert_eq!(failure.class, FailureClass::Invalid);
+    let mut found = types(&failure);
+    found.sort_unstable();
+    assert_eq!(found, ["store.run_in_experiment", "store.unknown_id"]);
+    assert_eq!(list_store(&store).unwrap(), before);
+    assert_eq!(listing(&store.root().join("tmp")).len(), 0);
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// The store keeps no time, and a listing reads none: a copy of a store, whose files
+/// all have other times, lists the same bytes (ADR-0033 §6).
+#[test]
+fn a_listing_has_no_time() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    run_seeds(&drawing_model(""), &[1, 2], &store);
+    run_seeds(&exact_model(""), &[], &store);
+    run_without_traces(&drawing_model(""), &[7], true, &store);
+    let copy = dir.path().join("copy");
+    copy_dir(store.root(), &copy);
+    let text = list_store(&store).unwrap().to_text();
+    assert_eq!(
+        list_store(&Store::open(&copy).unwrap()).unwrap().to_text(),
+        text
+    );
+    for word in ["time\"", "modified", "created", "date"] {
+        let keys: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains(word) && !line.contains("\"end_time\""))
+            .collect();
+        assert_eq!(keys, [] as [&str; 0], "{word}");
+    }
+    // A store that does not exist lists as empty, and is not made.
+    let missing = Store::open(&dir.path().join("none")).unwrap();
+    assert_eq!(list_store(&missing).unwrap(), StoreListing::default());
+    assert!(!dir.path().join("none").exists());
+}
+
+/// Entries are ordered by model name, model hash, seed (runs) and id, which is
+/// unique, so no two tie and the listing is a function of the store.
+#[test]
+fn listing_order_ends_with_the_id() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    for seed in [5, 3, 4] {
+        run_seeds(&drawing_model(""), &[seed], &store);
+    }
+    run_seeds(&exact_model(""), &[], &store);
+    run_seeds(&exact_model(", seed: 1"), &[], &store);
+    run_seeds(
+        &drawing_model(", seed: 1").replace("name: test", "name: another"),
+        &[2],
+        &store,
+    );
+    run_seeds(&drawing_model(""), &[11, 12], &store);
+    run_seeds(
+        &drawing_model("").replace("name: test", "name: another"),
+        &[7, 8],
+        &store,
+    );
+    std::fs::create_dir_all(store.root().join("runs").join("not-an-id")).unwrap();
+    let listed = list_store(&store).unwrap();
+    assert_eq!(listed.runs.len(), 6);
+    let keys: Vec<_> = listed
+        .runs
+        .iter()
+        .map(|r| {
+            (
+                r.model_name.clone(),
+                r.model_hash.to_string(),
+                r.seed,
+                r.run_id.clone(),
+            )
+        })
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(keys, sorted);
+    assert_eq!(listed.runs[0].model_name, "another");
+    let seeds: Vec<Option<u64>> = listed
+        .runs
+        .iter()
+        .filter(|r| r.model_name == "test" && r.seed.is_some())
+        .map(|r| r.seed)
+        .collect();
+    assert_eq!(seeds, [Some(3), Some(4), Some(5)]);
+    let experiments: Vec<_> = listed
+        .experiments
+        .iter()
+        .map(|e| {
+            (
+                e.model_name.clone(),
+                e.model_hash.to_string(),
+                e.experiment_id.clone(),
+            )
+        })
+        .collect();
+    let mut sorted = experiments.clone();
+    sorted.sort();
+    assert_eq!(experiments, sorted);
+    assert_eq!(experiments.len(), 2);
+    assert_eq!(listed.unreadable.len(), 1);
+    assert_eq!(listed.unreadable[0].path, "runs/not-an-id");
+    // Read back, it is the same listing.
+    let text = listed.to_text();
+    let read: StoreListing = taktsim_model::decode_str(&text, taktsim_model::Format::Json).unwrap();
+    assert_eq!(read, listed);
+}
+
+/// `runs[].trace` describes the trace whether or not the store holds it, so the
+/// flag changes no byte of a result and no id: one run, a terminating experiment and
+/// a fixed-warm-up one (ADR-0033 §7).
+#[test]
+fn no_traces_gives_the_same_result_bytes() {
+    for (yaml, seeds) in [
+        (drawing_model(""), vec![4]),
+        (drawing_model(""), vec![1, 2, 3]),
+        (fill(FIXED), vec![1, 2]),
+    ] {
+        let dir = TempDir::new();
+        let with = dir.store();
+        let without = Store::open(&dir.path().join("without")).unwrap();
+        let kept = run_seeds(&yaml, &seeds, &with);
+        let bare = run_without_traces(&yaml, &seeds, true, &without);
+        assert_eq!(bare.text, kept.text, "{seeds:?}");
+        assert_eq!(bare.traces_kept_anyway, 0);
+        for id in run_ids(&bare) {
+            assert!(trace_file(&with, &id).is_file());
+            assert!(!trace_file(&without, &id).exists());
+            let stored = |store: &Store| {
+                std::fs::read(
+                    store
+                        .root()
+                        .join("runs")
+                        .join(id.as_str())
+                        .join("result.json"),
+                )
+                .unwrap()
+            };
+            assert_eq!(stored(&without), stored(&with));
+        }
+    }
+}
+
+/// `--no-reuse` runs again, compares, and puts the missing trace in place; with
+/// `--no-traces` too, it does not.
+#[test]
+fn no_reuse_gives_the_trace_back() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_without_traces(&drawing_model(""), &[5], true, &store);
+    let [id] = run_ids(&first).try_into().unwrap();
+    assert!(!trace_file(&store, &id).exists());
+    // Reused, it stays without.
+    let reused = run_seeds(&drawing_model(""), &[5], &store);
+    assert!(reused.reused);
+    assert!(!trace_file(&store, &id).exists());
+    run_without_traces(&drawing_model(""), &[5], false, &store);
+    assert!(!trace_file(&store, &id).exists());
+    let request = RunRequest {
+        seeds: &[5],
+        reuse: false,
+        ..RunRequest::new()
+    };
+    let back = run_text(&drawing_model(""), &request, &store).unwrap();
+    assert_eq!(back.text, first.text);
+    assert!(trace_file(&store, &id).is_file());
+    assert_eq!(listing(&store.root().join("tmp")).len(), 0);
+    let listed = list_store(&store).unwrap();
+    assert!(listed.runs[0].trace_kept);
+}
+
+/// A trace given back is the file the run first wrote, byte for byte.
+#[test]
+fn a_trace_given_back_has_the_same_file_hash() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_seeds(&drawing_model(""), &[6], &store);
+    let [id] = run_ids(&first).try_into().unwrap();
+    let path = trace_file(&store, &id);
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let request = RunRequest {
+        seeds: &[6],
+        reuse: false,
+        ..RunRequest::new()
+    };
+    run_text(&drawing_model(""), &request, &store).unwrap();
+    assert_eq!(
+        ModelHash::of(&std::fs::read(&path).unwrap()),
+        ModelHash::of(&bytes)
+    );
+    assert!(replay_stored(&standard().unwrap(), &store, &id).is_ok());
+}
+
+/// Only `store remove` removes: `--no-traces` leaves a trace already stored, reused
+/// or run again.
+#[test]
+fn no_traces_never_removes_a_kept_trace() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_seeds(&drawing_model(""), &[1, 2], &store);
+    for reuse in [true, false] {
+        run_without_traces(&drawing_model(""), &[1, 2], reuse, &store);
+        for id in run_ids(&first) {
+            assert!(trace_file(&store, &id).is_file(), "reuse {reuse}");
+        }
+    }
+}
+
+/// W1: a warm-up MSER-5 detects reads every run's trace, so `--no-traces` is refused
+/// at the flag before anything runs (ADR-0033 §7).
+#[test]
+fn no_traces_with_a_detected_warm_up_is_refused() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    for seeds in [vec![1], vec![1, 2]] {
+        let request = RunRequest {
+            seeds: &seeds,
+            no_traces: true,
+            ..RunRequest::new()
+        };
+        let failure = run_text(&fill(MSER5), &request, &store).unwrap_err();
+        assert_eq!(failure.class, FailureClass::Invalid);
+        let line = &failure.diagnostics[0];
+        assert_eq!(line.type_name, "run.no_traces_with_detected_warm_up");
+        assert_eq!(line.path.as_deref(), Some("--no-traces"));
+        assert_eq!(line.example.as_deref(), Some("warm_up: 2h"));
+        assert!(line.message.contains("warm_up.length"), "{}", line.message);
+    }
+    // Nothing ran: the store was not even made.
+    assert!(!store.root().exists());
+    // The example is a warm-up the flag takes.
+    let fixed = fill(MSER5).replace("{detect: mser5}", "2h");
+    let request = RunRequest {
+        seeds: &[1, 2],
+        no_traces: true,
+        ..RunRequest::new()
+    };
+    assert!(run_text(&fixed, &request, &store).is_ok());
+}
+
+/// Every run stored without its trace has a lead time row or nothing for the units
+/// inside to read, so the same experiment runs again from the store alone.
+#[test]
+fn an_experiment_without_traces_runs_again_without_rerunning() {
+    for (yaml, seeds) in [
+        (drawing_model(""), vec![1, 2, 3]),
+        (fill(FIXED), vec![1, 2]),
+        (RARE.to_owned(), vec![1, 2, 6]),
+    ] {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let first = run_without_traces(&yaml, &seeds, true, &store);
+        let again = run_without_traces(&yaml, &seeds, true, &store);
+        assert!(again.reused, "{seeds:?}");
+        assert_eq!(again.text, first.text);
+        let plain = run_seeds(&yaml, &seeds, &store);
+        assert!(plain.reused);
+        assert_eq!(plain.text, first.text);
+    }
+}
+
+/// A run that delivered nothing and ended with units inside has no lead time row to
+/// state them; an experiment reads them from its trace, so it keeps it even under
+/// `--no-traces`, and the response counts it.
+#[test]
+fn a_run_that_delivered_nothing_keeps_its_trace() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let response = run_without_traces(RARE, &[1, 2, 6], true, &store);
+    assert_eq!(response.traces_kept_anyway, 1);
+    let ids = run_ids(&response);
+    let kept: Vec<bool> = ids
+        .iter()
+        .map(|id| trace_file(&store, id).is_file())
+        .collect();
+    assert_eq!(kept, [false, false, true]);
+    // Run alone, it keeps it too: the same run, which an experiment may need.
+    let dir = TempDir::new();
+    let store = dir.store();
+    let alone = run_without_traces(RARE, &[6], true, &store);
+    assert_eq!(alone.traces_kept_anyway, 1);
+    assert!(trace_file(&store, &run_ids(&alone)[0]).is_file());
 }

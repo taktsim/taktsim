@@ -4,7 +4,7 @@ use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use taktsim_run::{RunId, SeedSpec};
+use taktsim_run::{RunId, SeedSpec, StoredId};
 use taktsim_units::SimDuration;
 
 /// Simulate production systems from models in text files.
@@ -37,7 +37,7 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Print every command with its inputs, outputs and errors, as one JSON document.
     Describe,
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -64,6 +64,55 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: TraceCommand,
     },
+    /// List, show and remove what the run store holds.
+    #[command(subcommand_required = true)]
+    Store {
+        /// What to do with it.
+        #[command(subcommand)]
+        command: StoreCommand,
+    },
+}
+
+/// The commands of `store`.
+#[derive(Debug, Subcommand)]
+pub(crate) enum StoreCommand {
+    /// List the experiments and the runs that belong to no experiment, with what removing each would free.
+    List(StoreListArgs),
+    /// Print the stored result of a run or an experiment, byte for byte.
+    Show(StoreShowArgs),
+    /// Remove runs and experiments, with their runs that no other experiment needs; all or nothing.
+    Remove(StoreRemoveArgs),
+}
+
+/// The arguments of `store list`.
+#[derive(Debug, Args)]
+pub(crate) struct StoreListArgs {
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
+}
+
+/// The arguments of `store show`.
+#[derive(Debug, Args)]
+pub(crate) struct StoreShowArgs {
+    /// The run or the experiment: a `run_id` or an `experiment_id` of a result.
+    #[arg(value_name = "ID")]
+    pub(crate) id: StoredId,
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
+}
+
+/// The arguments of `store remove`.
+#[derive(Debug, Args)]
+pub(crate) struct StoreRemoveArgs {
+    /// The runs and experiments: each a `run_id` or an `experiment_id`. A run that a
+    /// stored experiment counts or ran in its pilot is refused; remove the experiment.
+    #[arg(value_name = "ID", required = true)]
+    pub(crate) ids: Vec<StoredId>,
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
 }
 
 /// The commands of `trace`.
@@ -138,9 +187,14 @@ pub(crate) struct RunArgs {
     /// replication that runs goes alone and gives the estimate per replication.
     #[arg(long, value_name = "MIB")]
     pub(crate) max_memory_mib: Option<NonZeroU64>,
-    /// Run even if the store has this run, and compare; it is never overwritten.
+    /// Run even if the store has this run, and compare; it is never overwritten. A
+    /// stored run without its trace gets it back.
     #[arg(long)]
     pub(crate) no_reuse: bool,
+    /// Keep the runs this computes without their trace; the result is the same bytes.
+    /// Refused for a warm-up MSER-5 detects. A trace already stored stays.
+    #[arg(long)]
+    pub(crate) no_traces: bool,
 }
 
 /// How to print.

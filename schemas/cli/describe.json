@@ -106,7 +106,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal` or `describe`",
       "result_schema": {
         "description": "A JSON Schema, draft 2020-12.",
         "type": "object"
@@ -379,8 +379,17 @@
         },
         {
           "allowed": [],
-          "help": "Run even if the store has this run, and compare; it is never overwritten",
+          "help": "Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back",
           "name": "--no-reuse",
+          "positional": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays",
+          "name": "--no-traces",
           "positional": false,
           "required": false,
           "takes_value": false,
@@ -427,6 +436,7 @@
             "run.budget_too_small",
             "run.budget_too_large",
             "run.seed_list_with_precision",
+            "run.no_traces_with_detected_warm_up",
             "run.build"
           ]
         },
@@ -1436,6 +1446,1088 @@
         "type": "object"
       },
       "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "name": "--format",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim store list --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "store list",
+      "needs_person": false,
+      "purpose": "List the experiments and the runs that belong to no experiment, with what removing each would free",
+      "result_schema": {
+        "$defs": {
+          "Duration": {
+            "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+            "examples": [
+              "42s",
+              "12min",
+              "0.5h",
+              "8h"
+            ],
+            "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+            "type": "string"
+          },
+          "ListedExperiment": {
+            "properties": {
+              "bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "engine_version": {
+                "type": "string"
+              },
+              "experiment_id": {
+                "pattern": "^exp-[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "model_hash": {
+                "$ref": "#/$defs/Sha256"
+              },
+              "model_name": {
+                "type": "string"
+              },
+              "pilot_runs": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "runs": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stop_reason": {
+                "type": "string"
+              },
+              "traces_kept": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bytes",
+              "complete",
+              "engine_version",
+              "experiment_id",
+              "model_hash",
+              "model_name",
+              "pilot_runs",
+              "runs",
+              "stop_reason",
+              "traces_kept"
+            ],
+            "type": "object"
+          },
+          "ListedRun": {
+            "properties": {
+              "bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "end_time": {
+                "$ref": "#/$defs/Duration"
+              },
+              "engine_version": {
+                "type": "string"
+              },
+              "events": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "model_hash": {
+                "$ref": "#/$defs/Sha256"
+              },
+              "model_name": {
+                "type": "string"
+              },
+              "run_id": {
+                "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "seed": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stop_reason": {
+                "type": "string"
+              },
+              "trace_kept": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "bytes",
+              "end_time",
+              "engine_version",
+              "events",
+              "model_hash",
+              "model_name",
+              "run_id",
+              "stop_reason",
+              "trace_kept"
+            ],
+            "type": "object"
+          },
+          "Sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "TmpUse": {
+            "properties": {
+              "bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "entries": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bytes",
+              "entries"
+            ],
+            "type": "object"
+          },
+          "Unreadable": {
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What `taktsim store list` prints (ADR-0033 §6): every experiment document, and every run that belongs to no experiment, ordered by model name, model hash, seed (runs) and id. `bytes` is what removing an entry frees. Readers ignore unknown keys.",
+        "properties": {
+          "experiments": {
+            "items": {
+              "$ref": "#/$defs/ListedExperiment"
+            },
+            "type": "array"
+          },
+          "format": {
+            "const": "taktsim-store-listing/1"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/$defs/ListedRun"
+            },
+            "type": "array"
+          },
+          "store_format": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tmp": {
+            "$ref": "#/$defs/TmpUse"
+          },
+          "unreadable": {
+            "items": {
+              "$ref": "#/$defs/Unreadable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "experiments",
+          "format",
+          "runs",
+          "store_format",
+          "tmp",
+          "unreadable"
+        ],
+        "title": "taktsim-store-listing/1",
+        "type": "object"
+      },
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run or the experiment: a `run_id` or an `experiment_id` of a result",
+          "name": "<id>",
+          "positional": true,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "name": "--format",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "store show",
+      "needs_person": false,
+      "purpose": "Print the stored result of a run or an experiment, byte for byte",
+      "result_schema": {
+        "$defs": {
+          "Accuracy": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "sampling"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "interval": {
+                      "$ref": "#/$defs/SamplingInterval"
+                    }
+                  },
+                  "required": [
+                    "interval"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "none"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "detail"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "censored"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "units_inside": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "units_inside",
+                    "detail"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "partly_undefined"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "of": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "undefined": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "undefined",
+                    "of",
+                    "detail"
+                  ]
+                }
+              }
+            ],
+            "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
+            "properties": {
+              "detail": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "interval": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "kind": {
+                "type": "string"
+              },
+              "of": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "reached": {
+                "type": "boolean"
+              },
+              "reason": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "target": {
+                "$ref": "#/$defs/AccuracyTarget"
+              },
+              "undefined": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "units_inside": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "AccuracyTarget": {
+            "properties": {
+              "relative": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "Duration": {
+            "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+            "examples": [
+              "42s",
+              "12min",
+              "0.5h",
+              "8h"
+            ],
+            "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+            "type": "string"
+          },
+          "Metric": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "observables": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "over": {
+                "$ref": "#/$defs/Over"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "$ref": "#/$defs/MetricValue"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "unit",
+              "over",
+              "values"
+            ],
+            "type": "object"
+          },
+          "MetricValue": {
+            "properties": {
+              "accuracy": {
+                "items": {
+                  "$ref": "#/$defs/Accuracy"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "labels": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "per_replication": {
+                "$ref": "#/$defs/PerReplication"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "value",
+              "accuracy"
+            ],
+            "type": "object"
+          },
+          "Mser5": {
+            "properties": {
+              "at_search_limit": {
+                "type": "boolean"
+              },
+              "batches": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "deleted_batches": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "interval": {
+                "$ref": "#/$defs/Duration"
+              },
+              "observations": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "pilot_seeds": {
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "replications": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "series": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "series",
+              "interval",
+              "replications",
+              "observations",
+              "batches"
+            ],
+            "type": "object"
+          },
+          "Over": {
+            "oneOf": [
+              {
+                "properties": {
+                  "at": false,
+                  "from": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "to": {
+                    "$ref": "#/$defs/Duration"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "at": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "from": false,
+                  "to": false
+                },
+                "required": [
+                  "at"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "PerReplication": {
+            "properties": {
+              "accuracy": {
+                "items": {
+                  "$ref": "#/$defs/Accuracy"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "values": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "values",
+              "accuracy"
+            ],
+            "type": "object"
+          },
+          "Provenance": {
+            "properties": {
+              "engine": {
+                "type": "string"
+              },
+              "engine_version": {
+                "type": "string"
+              },
+              "model_hash": {
+                "$ref": "#/$defs/Sha256"
+              },
+              "package": {
+                "type": "string"
+              },
+              "package_version": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "seeds": {
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "system_hash": {
+                "$ref": "#/$defs/Sha256"
+              }
+            },
+            "required": [
+              "engine",
+              "engine_version",
+              "package",
+              "package_version",
+              "model_hash",
+              "system_hash",
+              "platform",
+              "seeds"
+            ],
+            "type": "object"
+          },
+          "RunEntry": {
+            "properties": {
+              "complete": {
+                "type": "boolean"
+              },
+              "end_time": {
+                "$ref": "#/$defs/Duration"
+              },
+              "events": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "records": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "run_id": {
+                "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "seed": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stop_reason": {
+                "type": "string"
+              },
+              "trace": {
+                "$ref": "#/$defs/TraceRef"
+              }
+            },
+            "required": [
+              "complete",
+              "stop_reason",
+              "end_time",
+              "events",
+              "records"
+            ],
+            "type": "object"
+          },
+          "SamplingInterval": {
+            "properties": {
+              "half_width": {
+                "type": "number"
+              },
+              "level": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "replications": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "std_dev": {
+                "type": "number"
+              },
+              "stopping": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mean",
+              "half_width",
+              "std_dev",
+              "replications",
+              "level"
+            ],
+            "type": "object"
+          },
+          "Sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "TraceRef": {
+            "properties": {
+              "bytes": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "message_format": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "record_format": {
+                "type": "string"
+              },
+              "stream_hash": {
+                "$ref": "#/$defs/Sha256"
+              },
+              "trace_format": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "path",
+              "bytes",
+              "trace_format",
+              "record_format",
+              "message_format",
+              "stream_hash"
+            ],
+            "type": "object"
+          },
+          "Unreported": {
+            "properties": {
+              "observable": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "observable",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "WarmUp": {
+            "description": "The warm-up a steady-state result leaves out of its KPIs (ADR-0026 §5): `length` is where their window starts.",
+            "properties": {
+              "length": {
+                "$ref": "#/$defs/Duration"
+              },
+              "mser5": {
+                "$ref": "#/$defs/Mser5"
+              },
+              "rule": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule",
+              "length"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The result of a run (ADR-0024 §3). Readers use `complete` to decide and ignore unknown keys.",
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "experiment_id": {
+            "pattern": "^exp-[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "format": {
+            "const": "taktsim-result/1"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/$defs/Metric"
+            },
+            "type": "array"
+          },
+          "provenance": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/$defs/RunEntry"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "stop_reason": {
+            "type": "string"
+          },
+          "unreported": {
+            "items": {
+              "$ref": "#/$defs/Unreported"
+            },
+            "type": "array"
+          },
+          "warm_up": {
+            "$ref": "#/$defs/WarmUp"
+          }
+        },
+        "required": [
+          "format",
+          "complete",
+          "stop_reason",
+          "provenance",
+          "runs",
+          "metrics",
+          "unreported"
+        ],
+        "title": "taktsim-result/1",
+        "type": "object"
+      },
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment",
+          "name": "<id>",
+          "positional": true,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "name": "--format",
+          "positional": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id",
+            "store.run_in_experiment"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.write",
+            "store.not_a_store"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "store remove",
+      "needs_person": false,
+      "purpose": "Remove runs and experiments, with their runs that no other experiment needs; all or nothing",
+      "result_schema": {
+        "$defs": {
+          "KeptRun": {
+            "properties": {
+              "experiments": {
+                "items": {
+                  "pattern": "^exp-[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "reason": {
+                "const": "belongs_to_experiment"
+              },
+              "run_id": {
+                "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "experiments",
+              "reason",
+              "run_id"
+            ],
+            "type": "object"
+          },
+          "Removed": {
+            "properties": {
+              "experiments": {
+                "items": {
+                  "pattern": "^exp-[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "runs": {
+                "items": {
+                  "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "experiments",
+              "runs"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What `taktsim store remove` prints (ADR-0033 §6): the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
+        "properties": {
+          "bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "format": {
+            "const": "taktsim-removal/1"
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/$defs/KeptRun"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "$ref": "#/$defs/Removed"
+          }
+        },
+        "required": [
+          "bytes",
+          "format",
+          "kept",
+          "removed"
+        ],
+        "title": "taktsim-removal/1",
+        "type": "object"
+      },
+      "writes": "removes runs and experiment documents from the run store"
     }
   ],
   "error_schema": {

@@ -628,6 +628,8 @@ fn every_listed_schema_name_gives_a_schema() {
             "error",
             "trace-page",
             "diagram",
+            "store-listing",
+            "removal",
             "Buffer",
             "Inspection",
             "Machine",

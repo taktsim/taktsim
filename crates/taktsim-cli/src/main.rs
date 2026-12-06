@@ -27,7 +27,10 @@ use taktsim_run::{
     schema_named, schema_names,
 };
 
-use crate::args::{Cli, Command, Format, RunArgs, TraceCommand, TraceQueryArgs};
+use crate::args::{
+    Cli, Command, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs, StoreShowArgs,
+    TraceCommand, TraceQueryArgs,
+};
 use crate::render::{exit_for_failure, exit_for_result};
 
 /// The exit code of an internal bug: Rust's panic code (ADR-0007, ADR-0019).
@@ -110,6 +113,62 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Trace {
             command: TraceCommand::Query(args),
         } => trace_query(args, cli.format),
+        Command::Store {
+            command: StoreCommand::List(args),
+        } => store_list(args, cli.format),
+        Command::Store {
+            command: StoreCommand::Show(args),
+        } => store_show(args, cli.format),
+        Command::Store {
+            command: StoreCommand::Remove(args),
+        } => store_remove(args, cli.format),
+    }
+}
+
+/// Lists what the run store holds (ADR-0033 §6).
+fn store_list(args: &StoreListArgs, format: Format) -> u8 {
+    let listed =
+        open_store(args.store.as_deref()).and_then(|store| taktsim_run::list_store(&store));
+    match listed {
+        Ok(listing) => print(
+            &match format {
+                Format::Json => listing.to_text(),
+                Format::Text => render::store_listing_text(&listing),
+            },
+            format,
+        ),
+        Err(failure) => fail(&failure, format),
+    }
+}
+
+/// Prints a stored result byte for byte, as `run` prints a reused one (ADR-0033 §6).
+fn store_show(args: &StoreShowArgs, format: Format) -> u8 {
+    let shown = open_store(args.store.as_deref())
+        .and_then(|store| taktsim_run::show_stored(&store, &args.id));
+    match shown {
+        Ok(text) => print(&text, format),
+        Err(failure) => fail(&failure, format),
+    }
+}
+
+/// Removes runs and experiments from the run store, all or nothing (ADR-0033 §6).
+fn store_remove(args: &StoreRemoveArgs, format: Format) -> u8 {
+    let removed = open_store(args.store.as_deref())
+        .and_then(|store| taktsim_run::remove_from_store(&store, &args.ids));
+    match removed {
+        Ok(response) => {
+            for warning in &response.warnings {
+                write_stderr(&render::line(warning, format));
+            }
+            print(
+                &match format {
+                    Format::Json => response.removal.to_text(),
+                    Format::Text => render::removal_text(&response.removal),
+                },
+                format,
+            )
+        }
+        Err(failure) => fail(&failure, format),
     }
 }
 
@@ -281,6 +340,7 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         horizon: args.horizon,
         max_events: args.max_events,
         reuse: !args.no_reuse,
+        no_traces: args.no_traces,
         cancel,
     };
     let response =
@@ -302,6 +362,16 @@ fn run(args: &RunArgs, format: Format) -> u8 {
     progress.store = Some(store.root().display().to_string());
     progress.reused = Some(response.reused);
     write_stderr(&render::line(&progress, format));
+    if response.traces_kept_anyway > 0 {
+        let kept = Diagnostic::progress(
+            "run.traces_kept",
+            format!(
+                "{} runs kept their trace despite `--no-traces`: each delivered nothing and ended with units inside, which an experiment reads from the trace",
+                response.traces_kept_anyway
+            ),
+        );
+        write_stderr(&render::line(&kept, format));
+    }
     if let Some(at_once) = response.progress.and_then(|p| p.at_once) {
         let threads =
             Diagnostic::progress("run.threads", format!("{at_once} replications ran at once"));

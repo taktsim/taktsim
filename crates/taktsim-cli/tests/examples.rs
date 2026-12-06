@@ -47,16 +47,24 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 6);
-    // A run id is known only after the run: the example's stands for this one.
+    assert_eq!(commands.len(), 9);
+    // A run id and an experiment id are known only after the run: the examples'
+    // stand for these.
     let ran = dir
         .taktsim(&["run", "line.yaml", "--format", "json"])
         .json();
     let id = ran["runs"][0]["run_id"].as_str().unwrap().to_owned();
+    let experiment = dir
+        .taktsim(&["run", "line.yaml", "--seed", "101..102", "--format", "json"])
+        .json();
+    let experiment = experiment["experiment_id"].as_str().unwrap().to_owned();
     let placeholder = format!("taktsim-core-{}", "0".repeat(64));
+    let experiment_placeholder = format!("exp-{}", "0".repeat(64));
     for command in commands {
         let example = command["example"].as_str().unwrap();
-        let example = example.replace(&placeholder, &id);
+        let example = example
+            .replace(&placeholder, &id)
+            .replace(&experiment_placeholder, &experiment);
         let words = words(&example);
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let outcome = dir.taktsim(&words);
@@ -1032,14 +1040,15 @@ fn malformed_reading_invocations_exit_at_their_path() {
         assert!(line["example"].as_str().is_some(), "{args:?}: {line}");
     }
     // A run kept without its trace is exit 1 at the id, with the command that gives
-    // it back: run there, it is the same run, whose trace the fresh store holds.
+    // it back: `--no-reuse` into the same store, which compares and puts it in place
+    // (ADR-0033 §7).
     let trace = dir
         .path()
         .join(".taktsim")
         .join("runs")
         .join(&id)
         .join("trace.takt");
-    std::fs::remove_file(trace).unwrap();
+    std::fs::remove_file(&trace).unwrap();
     let gone = dir.taktsim(&["trace", "query", &id, "--format", "json"]);
     assert_eq!(gone.code, 1, "{}", gone.stderr);
     assert_eq!(gone.lines()[0]["type"], "trace.not_kept");
@@ -1047,11 +1056,147 @@ fn malformed_reading_invocations_exit_at_their_path() {
     assert!(example.starts_with("taktsim run "), "{example}");
     let fix = words(&example);
     let fix: Vec<&str> = fix.iter().map(String::as_str).collect();
+    assert!(fix.contains(&"--no-reuse"), "{example}");
     let again = dir.taktsim(&fix);
     assert_eq!(again.code, 0, "{example}: {}", again.stderr);
-    let store = fix[fix.len() - 1];
-    let page = dir.taktsim(&["trace", "query", &id, "--store", store, "--format", "json"]);
+    assert!(trace.is_file(), "{example}");
+    let page = dir.taktsim(&["trace", "query", &id, "--format", "json"]);
     assert_eq!(page.code, 0, "{}", page.stderr);
+}
+
+/// B2 for `store list`, `store show`, `store remove` and `run --no-traces` (ADR-0033
+/// §8): the arguments, `{…}` for what `malformed_store_invocations_exit_with_their_code`
+/// finds; the exit code; the error type; its path.
+fn malformed_store() -> [(&'static [&'static str], u8, &'static str, &'static str); 13] {
+    const UNKNOWN_RUN: &str = "{unknown_run}";
+    const UNKNOWN_EXP: &str = "{unknown_experiment}";
+    [
+        // The id: none, not an id, unknown as a run and as an experiment.
+        (&["store", "show"], 1, "args.missing_argument", "<id>"),
+        (&["store", "show", "e-123"], 1, "args.invalid_value", "<id>"),
+        (
+            &["store", "show", UNKNOWN_RUN],
+            1,
+            "store.unknown_id",
+            "<id>",
+        ),
+        (
+            &["store", "show", UNKNOWN_EXP],
+            1,
+            "store.unknown_id",
+            "<id>",
+        ),
+        (&["store", "remove"], 1, "args.missing_argument", "<id>"),
+        (
+            &["store", "remove", "{run}", "x"],
+            1,
+            "args.invalid_value",
+            "<id>",
+        ),
+        (
+            &["store", "remove", UNKNOWN_EXP],
+            1,
+            "store.unknown_id",
+            "<id>",
+        ),
+        // A run its experiment counts.
+        (
+            &["store", "remove", "{counted}"],
+            1,
+            "store.run_in_experiment",
+            "<id>",
+        ),
+        // A command the group lacks, and none.
+        (&["store", "clean"], 1, "args.unknown_command", "<command>"),
+        (&["store"], 1, "args.missing_command", "<command>"),
+        (
+            &["store", "list", "extra"],
+            1,
+            "args.unknown_argument",
+            "<arguments>",
+        ),
+        // A directory that is not a store cannot have things moved out of it.
+        (
+            &["store", "remove", UNKNOWN_EXP, "--store", "notes"],
+            7,
+            "store.not_a_store",
+            "--store",
+        ),
+        // `--no-traces` with a warm-up MSER-5 detects.
+        (
+            &["run", "detected.yaml", "--no-traces"],
+            1,
+            "run.no_traces_with_detected_warm_up",
+            "--no-traces",
+        ),
+    ]
+}
+
+/// Each malformed store invocation exits with its documented code, an empty stdout
+/// and one typed line at its path; an exit 1 has an example.
+#[test]
+fn malformed_store_invocations_exit_with_their_code() {
+    let dir = Dir::new().with_line();
+    let run = dir
+        .taktsim(&["run", "line.yaml", "--seed", "1", "--format", "json"])
+        .json();
+    let experiment = dir
+        .taktsim(&["run", "line.yaml", "--seed", "2..3", "--format", "json"])
+        .json();
+    let found = [
+        (
+            "{run}",
+            run["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+        ),
+        (
+            "{counted}",
+            experiment["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+        ),
+        ("{unknown_run}", format!("taktsim-core-{}", "0".repeat(64))),
+        ("{unknown_experiment}", format!("exp-{}", "0".repeat(64))),
+    ];
+    std::fs::create_dir_all(dir.path().join("notes")).unwrap();
+    dir.write("notes/todo.txt", "not a store\n");
+    let line = std::fs::read_to_string(dir.path().join("line.yaml")).unwrap();
+    let detected = line.replace(
+        "experiment: {type: terminating, horizon: 8h}",
+        "experiment: {type: steady_state, horizon: 8h, warm_up: {detect: mser5}}",
+    );
+    assert_ne!(detected, line, "line.yaml is terminating over 8 h");
+    dir.write("detected.yaml", &detected);
+    let before = dir.taktsim(&["store", "list", "--format", "json"]).stdout;
+    for (args, code, error_type, path) in malformed_store() {
+        let mut args: Vec<String> = args
+            .iter()
+            .map(|w| {
+                found
+                    .iter()
+                    .find(|(k, _)| k == w)
+                    .map_or_else(|| (*w).to_owned(), |(_, v)| v.clone())
+            })
+            .collect();
+        args.extend(["--format".to_owned(), "json".to_owned()]);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let outcome = dir.taktsim(&args);
+        assert_eq!(
+            outcome.code,
+            i32::from(code),
+            "{args:?}: {}",
+            outcome.stderr
+        );
+        assert_eq!(outcome.stdout, "", "{args:?}");
+        let line = &outcome.lines()[0];
+        assert_eq!(line["type"], error_type, "{args:?}: {line}");
+        assert_eq!(line["path"], path, "{args:?}: {line}");
+        if code == 1 {
+            assert!(line["example"].as_str().is_some(), "{args:?}: {line}");
+        }
+    }
+    // None of them changed the store.
+    assert_eq!(
+        dir.taktsim(&["store", "list", "--format", "json"]).stdout,
+        before
+    );
 }
 
 const FILTER_FLAG: &str = "--filter";

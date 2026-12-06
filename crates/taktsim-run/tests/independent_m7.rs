@@ -1285,13 +1285,21 @@ fn replay_refuses_another_package_version() {
     assert_eq!(failure.class, FailureClass::RunFailed);
 }
 
-/// A file that is gone cannot be read: `Io`.
+/// A run whose trace is gone is a run kept without it.
 #[test]
-fn replay_of_a_missing_trace_is_an_io_failure() {
+fn replay_of_a_missing_trace_is_not_kept() {
     let (root, store, id) = stored_run("replay_missing");
     fs::remove_file(root.join("runs").join(id.as_str()).join("trace.takt")).unwrap();
     let failure = replay_stored(&standard().unwrap(), &store, &id).unwrap_err();
-    assert_eq!(failure.class, FailureClass::Io);
+    // From M14b a run may be stored without its trace (ADR-0033 §7, §8): that is
+    // `trace.not_kept`, exit 1, with the command that gives the trace back.
+    assert_eq!(failure.class, FailureClass::Invalid);
+    assert_eq!(failure.diagnostics[0].type_name, "trace.not_kept");
+    let example = failure.diagnostics[0].example.as_deref().unwrap();
+    assert!(
+        example.ends_with(&format!("--no-reuse --store {}", store.root().display())),
+        "{example}"
+    );
 }
 
 /// An id that is not in the store is `Invalid`: exit 1 ("unknown run id" in `describe`).
