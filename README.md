@@ -47,10 +47,11 @@ Use it to:
 ## Try it in 30 seconds
 
 You need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
-Install the `taktsim` command (a few minutes, once):
+Install the `taktsim` command (a few minutes, once; `--locked` builds it with
+the exact versions taktsim was tested with):
 
 ```sh
-cargo install taktsim-cli
+cargo install --locked taktsim-cli
 ```
 
 Then save this model as `line-a.yaml`. Its source always has a part ready,

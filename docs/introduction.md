@@ -72,7 +72,7 @@ it would make about 576. Page 7 of the concepts,
 ## Where it stands
 
 taktsim 0.1.0 runs the model above, from the command line and from Rust;
-`cargo install taktsim-cli` installs the command. [Try it](try-it.md) walks
+`cargo install --locked taktsim-cli` installs the command. [Try it](try-it.md) walks
 through it in half an hour. The [roadmap](roadmap.md) tracks what comes
 next, the [acceptance checklist](v0.1-acceptance.md) links each criterion of
 v0.1 to its test, and the [README](https://github.com/taktsim/taktsim#readme)
