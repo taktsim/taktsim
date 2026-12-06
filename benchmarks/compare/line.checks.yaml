@@ -1,0 +1,24 @@
+# The checks of ADR-0036 §14's error-rate test over benchmarks/compare/line.yaml:
+# throughput, both machines' state shares, the buffer's WIP and the mean lead time,
+# every threshold 0, the strictest case. The data are made from runs by
+# crates/taktsim-run/tests/support/observations.rs, one run a day.
+format: taktsim-checks/1
+periods: {every: 24h, count: 5}
+checks:
+  - metric: throughput(sink)
+    data: {entity: Line 1, signal: good, kind: events}
+    threshold: {relative: 0%}
+  - metric: state_shares(cut)
+    data: {entity: Cut, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "5": down}
+    threshold: {absolute: 0%}
+  - metric: state_shares(weld)
+    data: {entity: Weld, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "5": down}
+    threshold: {absolute: 0%}
+  - metric: wip(buf1)
+    data: {entity: Buffer, signal: level, kind: held}
+    threshold: {absolute: 0 parts}
+  - metric: lead_time(sink)
+    data: {entity: Line 1, signal: lead_time, kind: events}
+    threshold: {relative: 0%}
