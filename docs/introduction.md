@@ -71,12 +71,11 @@ it would make about 576. Page 7 of the concepts,
 
 ## Where it stands
 
-taktsim runs the model above today, from the command line and from Rust,
-but it is not released yet: nothing is on crates.io, so you build it from
-source. [Try it](try-it.md) walks through it in half an hour. The
-[roadmap](roadmap.md) tracks the v0.1 release, the
-[acceptance checklist](v0.1-acceptance.md) links each of its criteria to its
-test, and the [README](https://github.com/taktsim/taktsim#readme) has the
-current status and a 30-second start.
+taktsim 0.1.0 runs the model above, from the command line and from Rust;
+`cargo install taktsim-cli` installs the command. [Try it](try-it.md) walks
+through it in half an hour. The [roadmap](roadmap.md) tracks what comes
+next, the [acceptance checklist](v0.1-acceptance.md) links each criterion of
+v0.1 to its test, and the [README](https://github.com/taktsim/taktsim#readme)
+has the current status and a 30-second start.
 
 <div class="ts-steprow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
