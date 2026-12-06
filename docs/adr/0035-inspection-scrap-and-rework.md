@@ -1,6 +1,6 @@
 # ADR-0035: Inspection: scrap and rework
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #106), by review
 - Date: 2026-12-06; revised 2026-12-06 after the first review (CHANGES NEEDED, PR #106)
 - Blocks: M17; used by M18 (OEE quality), M19 (the tutorial)
 - Amends: spec §4 (the Inspection row, conditions on unit attributes), ADR-0022 §5, §7,

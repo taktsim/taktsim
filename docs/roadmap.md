@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0034 accepted, the latest on 2026-12-06. Each ADR's
+Status: ADR-0001 to ADR-0035 accepted, the latest on 2026-12-06. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -166,7 +166,7 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): A, M14
    (ADR-0033; M14a done in PR #105, M14b next); B, M15c (ADR-0034, done in PR #104), then M16; C, M17
-   (ADR-0035). Each ADR is reviewed
+   (ADR-0035, done in PR #106). Each ADR is reviewed
    before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
@@ -666,6 +666,8 @@ calendar or a CSV without offsets needs them now. A time-zone database
 would be a new dependency.
 
 ### M17 — Inspection: scrap and rework
+
+Status: done (PR #106, 2026-12-06). Inspection, scrap and rework: ADR-0035.
 
 - `Inspection`: inspection time, scrap rate, rework rate and rework
   destination (spec §4). It sets the quality state that edge conditions
