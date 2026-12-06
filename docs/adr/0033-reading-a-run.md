@@ -498,14 +498,15 @@ document, one cut short (ADR-0025 §10), is `store.unknown_id` with that reason.
   one experiment of 100,000 seeds lists in one line, not 100,000.
 - `bytes` is the size of the files an entry would free if removed: a run's directory; an
   experiment's document and the runs that belong to it and to no other experiment.
-  `trace_kept` and `traces_kept` say which traces are in the store (§7).
+  `trace_kept` and `traces_kept` say which traces are in the store (§7); `traces_kept`
+  counts those of the runs the experiment counts, its pilot's left out.
 - `engine_version` is the result's `provenance.engine_version`, so an agent can find and
   remove what an older engine computed.
 - Order: by `model_name`, then `model_hash`, then seed (runs), then id, which is unique, so
   no two entries tie. No time of any kind: the store keeps none, and a file's modification
   time would make the listing differ between two copies of one store.
 - `model_name` is `model.name` from the run's `model.json`; an experiment's from its first
-  counted run's.
+  counted run's, or the next one's if that does not read, and empty if none does.
 - `unreadable` lists, with `path` and `reason`, an entry whose files do not read, without
   failing the listing. `store remove` takes its id like any other; an unreadable experiment
   document names no runs, so removing it removes only the document, and it keeps no run
@@ -524,7 +525,8 @@ document, one cut short (ADR-0025 §10), is `store.unknown_id` with that reason.
 
 **R1.** `store remove <run-id>` removes `runs/<id>/`. A run that belongs to a stored
 experiment is refused, exit 1, `store.run_in_experiment`, naming the experiments, with the
-example `taktsim store remove <experiment-id>`. `store remove <exp-id>` removes
+example `taktsim store remove <experiment-id>`, unless the same call names every
+experiment it belongs to, which removes it with them. `store remove <exp-id>` removes
 `experiments/<id>/` and each run that belongs to it and to no other stored experiment; the
 result says which stayed and why. Experiments that share runs (ADR-0025 §4, S1) or a pilot
 (the same first seed) keep them.
@@ -543,7 +545,7 @@ result says which stayed and why. Experiments that share runs (ADR-0025 §4, S1)
    below `tmp/` and where, and nothing is deleted.
 3. **Delete** the directory below `tmp/`. A failure here removes nothing more from the
    store's view, since every entry has left `runs/` and `experiments/`; the debris is counted
-   in `tmp` and a `warning` line says so. The call is exit 0.
+   in `tmp` and a `warning` line, `store.tmp_left`, says so. The call is exit 0.
 
 - It removes nothing outside `runs/` and `experiments/`, takes ids only, never paths, and
   never touches a model: runs are a cache (ADR-0024 §8's `.gitignore`).
@@ -621,7 +623,8 @@ that step proves a burden; nothing in W1 stands in its way.
   with a lead-time KPI that has no such row, because it delivered nothing, and ended with
   items alive is the one case where `units_inside` reads the trace. The worker knows it from
   its own fold, before commit, and keeps that run's trace even under `--no-traces`; a
-  `progress` line counts such runs. It is rare: a run that delivered nothing in its horizon.
+  `progress` line, `run.traces_kept`, counts such runs (`RunResponse::traces_kept_anyway`
+  in the API). It is rare: a run that delivered nothing in its horizon.
 - **Running the same experiment again never reruns a replication**, with or without
   `--no-traces`: every run stored without its trace is of a model with no detected warm-up,
   and has a lead-time row or nothing for `units_inside` to read. A test runs a terminating
@@ -643,13 +646,15 @@ that step proves a burden; nothing in W1 stands in its way.
 - **Getting a trace back** is `--no-reuse`, which already reruns and compares, never
   overwriting (ADR-0024 §8): the new trace's stream hash must equal the stored result's
   `trace.stream_hash`, and the rest of the result must match, or exit 2, `run.store_differs`.
-  On a match the trace is put in place by rename, unless `--no-traces` is given too. Nothing
+  On a match the trace is put in place by rename, unless `--no-traces` is given too and the
+  run is not one that keeps its trace anyway (above). Nothing
   else restores a trace, so a reused experiment of 1,000 runs never reruns 1,000
   replications without being asked.
 - **`trace query` on a run without its trace** is exit 1, `trace.not_kept`, after the
   filter is checked (§2). Its example is the command that gives the trace back from the store
-  alone: `taktsim run <store>/runs/<id>/model.json --seed <seed> --no-reuse` (no `--seed` for
-  a run without one). The stored model hashes to the model hash, so it runs to the same id
+  alone: `taktsim run <store>/runs/<id>/model.json --seed <seed> --no-reuse --store <store>`
+  (no `--seed` for a run without one; `--store`, so that it runs into the store the query
+  read, wherever it is run from). The stored model hashes to the model hash, so it runs to the same id
   (`the_stored_model_reproduces_the_run` already pins it). `trace query` itself never runs
   anything: it is a read (spec §5, "idempotent reads, explicit writes"). From M14b,
   `replay_stored` gives the same error.
@@ -748,7 +753,8 @@ From the roadmap, with where each runs:
 | a page of each reference model, as an `insta` snapshot | `taktsim-run/tests/reference_models.rs` |
 | `every_reference_diagram_is_a_snapshot`, `the_diagram_is_a_function_of_the_system`, `yaml_and_json_give_one_diagram`, `labels_are_escaped` (proptest over ids and conditions with `"`, `#`, `<`, backtick) | `taktsim-run/tests/render.rs` |
 | `per_replication_follows_runs`, `per_replication_gives_the_value_and_interval` (bit for bit), `per_replication_keeps_censored`, `each_replication_equals_its_run` (terminating), `each_replication_equals_its_refold` (steady state), `one_run_has_no_per_replication`, `an_older_experiment_document_is_compared_then_replaced`, `an_older_document_that_differs_is_refused` | `taktsim-run/tests/experiments.rs`, `steady_state.rs` |
-| `a_removed_run_runs_again_to_the_same_bytes`, `a_run_in_an_experiment_is_not_removed`, `a_pilot_run_belongs_to_its_experiment`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_failed_move_is_rolled_back` (a rename made to fail midway), `documents_move_before_their_runs`, `a_listing_has_no_time`, `listing_order_ends_with_the_id` (M14b) | `taktsim-run/tests/store.rs` |
+| `a_removed_run_runs_again_to_the_same_bytes`, `a_run_in_an_experiment_is_not_removed`, `a_pilot_run_belongs_to_its_experiment`, `removing_an_experiment_keeps_shared_runs`, `nothing_is_removed_if_one_id_is_refused`, `a_listing_has_no_time`, `listing_order_ends_with_the_id` (M14b) | `taktsim-run/tests/store.rs` |
+| `a_failed_move_is_rolled_back`, `a_failed_removal_leaves_the_store_as_it_was` (a rename made to fail midway), `a_failed_rollback_says_where_each_entry_is`, `documents_move_before_their_runs` (M14b): they replace the rename, which only the crate can | unit tests in `taktsim-run/src/admin.rs` |
 | `no_traces_gives_the_same_result_bytes` (one run, a terminating and a fixed-warm-up experiment), `no_reuse_gives_the_trace_back`, `a_trace_given_back_has_the_same_file_hash`, `no_traces_never_removes_a_kept_trace`, `no_traces_with_a_detected_warm_up_is_refused`, `an_experiment_without_traces_runs_again_without_rerunning`, `a_run_that_delivered_nothing_keeps_its_trace` (M14b) | the same, `steady_state.rs` |
 | every documented example accepted, every malformed invocation refused with its exit code (B2); `describe_is_fresh` and the walk-through over two-word commands (B3) | `taktsim-cli/tests/` |
 
@@ -872,3 +878,21 @@ The second pass (PASS) added notes, answered here: `eval_known` reads every inpu
 unknown passes through `in` and unary `-` (§1, §2); the stream hash is checked only by a
 page that read from the first record (§3); ADR-0025 §10 is marked amended (amendment 7);
 a replacement whose first rename fails is exit 7 with nothing changed (§4).
+
+## M14b: where the code differs from the text above
+
+The pull request that builds M14b changed this ADR in these places, each written where it
+belongs above:
+
+1. `trace.not_kept`'s example ends with `--store <store>` (§7), so it runs into the store the
+   query read from any directory; without it, the run went to the nearest store upward.
+2. A run named together with every experiment it belongs to is removed with them, not
+   refused (§6, R1): nothing an agent did not name is lost either way.
+3. `traces_kept` counts the counted runs only; an experiment's `model_name` falls back to
+   its next counted run, then to empty (§6).
+4. The warning of a failed delete is `store.tmp_left`; the progress line of runs that kept
+   their trace is `run.traces_kept` (§6, §7).
+5. Under `--no-traces --no-reuse`, a run that keeps its trace anyway (it delivered nothing
+   with units inside) gets it back too (§7): the same rule as when it is first stored.
+6. The tests of the move and its rollback replace the rename with one that fails, so they
+   are unit tests in `taktsim-run/src/admin.rs` (§9).
