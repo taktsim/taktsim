@@ -239,9 +239,10 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | `describe` | none | the CLI's self-description | the starting point for an agent |
 | `schema` | component type or `all` | JSON Schema | lets an agent discover parameters without reading docs |
 | `validate` | model document | list of errors with path, message, fix hint | always run before `run` |
-| `render` | model document | Mermaid or SVG of the flow | agents show the model to people |
+| `render` | model document | Mermaid or SVG of the flow | agents show the model to people; Mermaid first, SVG later (amended by ADR-0033 §5) |
 | `run` | model, seed(s), horizon, observables | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel |
-| `trace query` | run id, filter, limit, cursor | one page of events and the next cursor | never the whole trace at once |
+| `trace query` | run id, filter, limit, cursor | one page of records and the next cursor | never the whole trace at once; the filter names record fields, the cursor is opaque (amended by ADR-0033 §2, §3) |
+| `store list`, `store show`, `store remove` | none, or a run or experiment id | the runs and experiments in the run store; one stored result; what was removed | removing is an explicit write; nothing is evicted on its own (amended by ADR-0033 §6) |
 | `compare` | run id, observed data reference, metrics | per-metric error, pass/fail against thresholds | the accuracy report |
 | `calibrate` | model, observed data, free parameters, budget | fitted model, accuracy report, change log | see section 6 |
 | `optimize` | model, decision variables, objective, constraints, budget | Pareto set or best design, run ids for evidence | see section 6 |
@@ -256,7 +257,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 - Every output that contains a number states its accuracy: a confidence interval with its replications and seed list, or that it has no error bound and why (ADR-0024 §4).
 - Every error message is actionable: field path, what was found, what is allowed, one example of a valid value. A failed run or an I/O failure (exit codes 2 and 7) has no valid value to show: it states where, the simulation time and the last events instead (ADR-0024 §9). With `--format json`, errors go to stderr as JSON; exit codes are documented in `describe` and stable.
 - Non-interactive: no prompts, except the confirmation that sharing needs. Budgets are mandatory on long-running commands (wall-clock seconds and maximum simulated runs) so an agent cannot start an unbounded loop; they report progress on stderr and, when interrupted, stop with a partial result and a stop reason.
-- Runs are kept in a local content-addressed run store; a run id is the hash of the engine's name and version, its record format, the domain package's name, version and message format, the model (whose hash covers the horizon) and the seed, and later commands take the id (ADR-0024 §6).
+- Runs are kept in a local content-addressed run store; a run id is the hash of the engine's name and version, its record format, the domain package's name, version and message format, the model (whose hash covers the horizon) and the seed, and later commands take the id (ADR-0024 §6). Listing, showing and removing runs are commands; a run can be kept without its trace, and `run --no-reuse` gives the trace back, checked against the stream hash in its result (amended by ADR-0033 §6, §7).
 
 ## 6. Calibration and self-optimization
 
@@ -403,7 +404,7 @@ simcode/
     simcode-share/       opt-in sharing client: preview, send, withdraw, receipts
     simcode-wasm/        WebAssembly build of the engine for the viewer
     simcode-run/         run a model into the run store, result document, typed errors: what the CLI and the Python bindings share (ADR-0024 §1)
-    simcode-cli/         `simcode describe | schema | validate | run | trace | compare | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1)
+    simcode-cli/         `simcode describe | schema | validate | run | trace | store | compare | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6)
   python/                PyO3 bindings, generated .pyi stubs, pytest suite
   viewer/                TypeScript web app, component symbols, visual regression tests
   benchmarks/            reference models, analytical cases, anonymized datasets

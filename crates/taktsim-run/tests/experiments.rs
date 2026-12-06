@@ -9,7 +9,8 @@ use std::num::{NonZeroU32, NonZeroU64};
 use support::{TempDir, exact_model, model, run_text};
 use taktsim_model::{Encode, Json};
 use taktsim_run::{
-    AccuracyKind, Budget, Ended, FailureClass, Metric, ResultDocument, RunRequest, RunResponse,
+    AccuracyKind, Budget, Ended, FailureClass, Metric, PerReplication, ResultDocument, RunRequest,
+    RunResponse, Scalar,
 };
 
 fn budget(runs: u32, seconds: u64) -> Budget {
@@ -650,4 +651,309 @@ fn censored_counts_the_units_inside_a_run_that_delivered_nothing() {
     // Seed 3 delivers nothing and ends empty.
     assert_eq!(inside(&[1, 3]), vec![None; 7]);
     assert_eq!(inside(&[1, 2]), vec![None; 7]);
+}
+
+/// The value of row `labels` of metric `name` in `result`, if it has one.
+fn row_of(
+    result: &ResultDocument,
+    name: &str,
+    labels: Option<&std::collections::BTreeMap<String, String>>,
+) -> Option<f64> {
+    result
+        .metrics
+        .iter()
+        .find(|m| m.name == name)
+        .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels))
+        .and_then(|v| v.value.as_f64())
+}
+
+/// The stored `result.json` of each run of `result`, in its order.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn own_results(result: &ResultDocument, dir: &TempDir) -> Vec<ResultDocument> {
+    let root = dir.store().root().to_owned();
+    result
+        .runs
+        .iter()
+        .map(|entry| {
+            let id = entry.run_id.as_ref().unwrap();
+            let path = root.join("runs").join(id.as_str()).join("result.json");
+            let text = std::fs::read_to_string(path).unwrap();
+            taktsim_model::decode_str(&text, taktsim_model::Format::Json).unwrap()
+        })
+        .collect()
+}
+
+/// Every value of an experiment's document lists one entry per run, in the order of
+/// `runs`, whether the experiment is a list or a precision target that ran out of
+/// budget (ADR-0033 §4).
+#[test]
+fn per_replication_follows_runs() {
+    let dir = TempDir::new();
+    let seeds = [5, 3, 1, 2, 4];
+    let list = run(
+        &line("", ""),
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &dir,
+    )
+    .result;
+    let partial = run(
+        &with_precision("\"throughput(sink)\": 0.1%"),
+        &RunRequest {
+            budget: budget(12, 600),
+            ..RunRequest::new()
+        },
+        &dir,
+    )
+    .result;
+    assert_eq!(partial.stop_reason, "budget_exhausted");
+    for result in [&list, &partial] {
+        let mut rows = 0;
+        for value in result.metrics.iter().flat_map(|m| m.values.iter()) {
+            let per = value.per_replication.as_ref().unwrap();
+            assert_eq!(per.values.len(), result.runs.len());
+            rows += 1;
+        }
+        assert!(rows > 10, "{rows}");
+    }
+}
+
+/// Each entry is the value its run's own `result.json` states, or that run's true 0
+/// for a count it lacks; a terminating experiment folds each run over the run itself.
+#[test]
+fn each_replication_equals_its_run() {
+    let dir = TempDir::new();
+    let seeds = [1, 2, 3, 4, 5, 6];
+    // A lead time in a run that may deliver nothing, and counts it may lack.
+    let yaml = model(
+        ", seed: 1",
+        "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 25min}}\n  \
+         - {id: cut, type: Machine, cycle_time: {dist: exponential, mean: 20min}}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, cut, sink]",
+    );
+    let result = run(
+        &yaml,
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &dir,
+    )
+    .result;
+    let own = own_results(&result, &dir);
+    let mut nulls = 0;
+    for metric in &result.metrics {
+        for value in &metric.values {
+            let per = value.per_replication.as_ref().unwrap();
+            for (entry, run) in per.values.iter().zip(&own) {
+                let entry = entry.and_then(Scalar::as_f64);
+                match row_of(run, &metric.name, value.labels.as_ref()) {
+                    Some(stated) => assert_eq!(
+                        entry.map(f64::to_bits),
+                        Some(stated.to_bits()),
+                        "{}",
+                        metric.name
+                    ),
+                    None if entry.is_none() => nulls += 1,
+                    None => assert_eq!(entry, Some(0.0), "{}", metric.name),
+                }
+            }
+        }
+    }
+    assert!(nulls > 0, "a run with no delivery has no lead time");
+}
+
+/// The value and its interval follow from the entries, bit for bit, with
+/// `taktsim_stats`; the list's accuracy is one replication's, then the value's own
+/// further statements.
+#[test]
+fn per_replication_gives_the_value_and_interval() {
+    let dir = TempDir::new();
+    let seeds: Vec<u64> = (1..=8).collect();
+    let result = run(
+        &line("", ""),
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &dir,
+    )
+    .result;
+    let mut intervals = 0;
+    for metric in &result.metrics {
+        for value in &metric.values {
+            let per = value.per_replication.as_ref().unwrap();
+            let defined: Vec<f64> = per
+                .values
+                .iter()
+                .filter_map(|v| v.and_then(Scalar::as_f64))
+                .collect();
+            assert_eq!(per.accuracy[0], PerReplication::single());
+            assert_eq!(per.accuracy[1..], value.accuracy[1..], "{}", metric.name);
+            let AccuracyKind::Sampling(interval) = &value.accuracy[0].kind else {
+                continue;
+            };
+            intervals += 1;
+            let ci = taktsim_stats::ConfidenceInterval::from_values(
+                &defined,
+                taktsim_stats::ConfidenceLevel::DEFAULT,
+            )
+            .unwrap();
+            assert_eq!(
+                value.value.as_f64().unwrap().to_bits(),
+                ci.mean().to_bits(),
+                "{}",
+                metric.name
+            );
+            assert_eq!(interval.mean.to_bits(), ci.mean().to_bits());
+            assert_eq!(interval.half_width.to_bits(), ci.half_width().to_bits());
+            assert_eq!(interval.replications as usize, defined.len());
+        }
+    }
+    assert!(intervals > 5, "{intervals}");
+}
+
+/// A lead time's `censored` holds for its list too, and a run with no delivery is a
+/// `null` entry.
+#[test]
+fn per_replication_keeps_censored() {
+    let dir = TempDir::new();
+    let yaml = "format: \"1.0\"\nmodel: {name: rare}\nexperiment: {type: terminating, horizon: 30min}\n\
+                components:\n\
+                - {id: source, type: Source, interarrival: {dist: exponential, mean: 30min}}\n\
+                - {id: cut, type: Machine, cycle_time: 10min}\n\
+                - {id: sink, type: Sink}\n\
+                flow: [[source, cut, sink]]\nobserve: [\"lead_time(sink)\"]\n";
+    let seeds = [1, 2, 6];
+    let result = run(
+        yaml,
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &dir,
+    )
+    .result;
+    let lead = metric(&result, "lead_time(sink)");
+    for value in &lead.values {
+        let per = value.per_replication.as_ref().unwrap();
+        assert_eq!(per.values.len(), 3);
+        assert!(per.values[2].is_none(), "seed 6 delivers nothing");
+        assert!(per.values[..2].iter().all(Option::is_some));
+        assert!(
+            per.accuracy
+                .iter()
+                .any(|a| matches!(a.kind, AccuracyKind::Censored { .. })),
+            "{:?}",
+            per.accuracy
+        );
+    }
+}
+
+/// One run's document has no `per_replication`, and nor has a model that draws
+/// nothing, whose value is its one run's.
+#[test]
+fn one_run_has_no_per_replication() {
+    let dir = TempDir::new();
+    let one = run(&line(", seed: 1", ""), &RunRequest::new(), &dir).result;
+    let seeds = [1, 2, 3];
+    let exact = run(
+        &exact_model(""),
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &dir,
+    )
+    .result;
+    for result in [&one, &exact] {
+        assert!(
+            result
+                .metrics
+                .iter()
+                .flat_map(|m| m.values.iter())
+                .all(|v| v.per_replication.is_none())
+        );
+        assert!(!result.to_text().contains("per_replication"));
+    }
+}
+
+/// The stored experiment document of `seeds`, rewritten as a build before ADR-0033
+/// would have stored it, on another platform; `edit` changes it further. Returns
+/// what this build computes, and the stored file.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn store_as_older(
+    dir: &TempDir,
+    seeds: &[u64],
+    edit: impl Fn(&mut ResultDocument),
+) -> (String, std::path::PathBuf) {
+    let request = RunRequest {
+        seeds,
+        ..RunRequest::new()
+    };
+    let result = run(&line("", ""), &request, dir).result;
+    let id = result.experiment_id.clone().unwrap();
+    let path = dir
+        .store()
+        .root()
+        .join("experiments")
+        .join(id.as_str())
+        .join("result.json");
+    let mut older = result.clone();
+    for value in older.metrics.iter_mut().flat_map(|m| m.values.iter_mut()) {
+        value.per_replication = None;
+    }
+    "another-platform".clone_into(&mut older.provenance.platform);
+    edit(&mut older);
+    std::fs::write(&path, older.to_text()).unwrap();
+    (result.to_text(), path)
+}
+
+/// A stored document that lacks `per_replication` is compared with the one this build
+/// computes, apart from that key and the platform, then replaced (ADR-0033 §4, O3).
+#[test]
+fn an_older_experiment_document_is_compared_then_replaced() {
+    let dir = TempDir::new();
+    let seeds = [1, 2, 3];
+    let request = RunRequest {
+        seeds: &seeds,
+        ..RunRequest::new()
+    };
+    let no_reuse = RunRequest {
+        seeds: &seeds,
+        reuse: false,
+        ..RunRequest::new()
+    };
+    for request in [&request, &no_reuse] {
+        let (text, path) = store_as_older(&dir, &seeds, |_| ());
+        assert_ne!(std::fs::read_to_string(&path).unwrap(), text);
+        let again = run(&line("", ""), request, &dir);
+        assert_eq!(again.result.to_text(), text);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        // Nothing is left in the store's scratch space.
+        let tmp = dir.store().root().join("tmp");
+        assert_eq!(std::fs::read_dir(&tmp).map_or(0, Iterator::count), 0);
+    }
+}
+
+/// An older document with other numbers is `run.store_differs`, and stays as it was.
+#[test]
+fn an_older_document_that_differs_is_refused() {
+    let dir = TempDir::new();
+    let seeds = [1, 2, 3];
+    let (_, path) = store_as_older(&dir, &seeds, |older| {
+        older.metrics[0].values[0].value = Scalar::Integer(999_999);
+    });
+    let before = std::fs::read_to_string(&path).unwrap();
+    let request = RunRequest {
+        seeds: &seeds,
+        ..RunRequest::new()
+    };
+    let failure = run_text(&line("", ""), &request, &dir.store()).unwrap_err();
+    assert_eq!(failure.class, FailureClass::RunFailed);
+    assert_eq!(failure.diagnostics[0].type_name, "run.store_differs");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
 }

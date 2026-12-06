@@ -162,6 +162,7 @@ impl ComponentType<Flow> for Buffer {
     const STATES: &'static [&'static str] = &[];
     const CREATION: Creation = Creation::Never;
     const HOLD_FEWER: Option<&'static str> = Some("capacity: 100 parts");
+    const SUMMARY: &'static [&'static str] = &["capacity", "discipline"];
 
     /// It does no work.
     fn places(&self) -> u32 {

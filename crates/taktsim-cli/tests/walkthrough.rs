@@ -124,7 +124,7 @@ fn validates_and_fixes(dir: &Dir, manual: &Manual) {
 /// It runs the model with flags from their help, bounds a run, and tells a partial
 /// result from a complete one by `complete`.
 #[allow(clippy::unwrap_used)] // Test helper.
-fn runs_and_reads_the_result(dir: &Dir, manual: &Manual) {
+fn runs_and_reads_the_result(dir: &Dir, manual: &Manual) -> String {
     let run = manual.command("run a model");
     assert_eq!(run["writes"], "a run in the run store");
     // Long-running from M8 on, with what may be spent stated beside it.
@@ -189,6 +189,60 @@ fn runs_and_reads_the_result(dir: &Dir, manual: &Manual) {
         .skip(1)
         .collect();
     assert_eq!(dir.taktsim(&example).code, 0);
+    result["runs"][0]["run_id"].as_str().unwrap().to_owned()
+}
+
+/// It wants to see what happened inside the run: a command of two words reads the
+/// trace a page at a time, and another draws the line (ADR-0033 §1).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn reads_the_trace_and_draws_the_line(dir: &Dir, manual: &Manual, run_id: &str) {
+    let query = manual.command("page of the records");
+    assert_eq!(query["writes"], "nothing");
+    // A name of two words is two words on the command line.
+    let mut base: Vec<&str> = query["name"].as_str().unwrap().split(' ').collect();
+    assert_eq!(base.len(), 2);
+    let id_help = flag(query, "run_id");
+    assert!(id_help.starts_with('<'), "the run is a positional argument");
+    let (filter, limit, cursor) = (
+        flag(query, "which records"),
+        flag(query, "most records"),
+        flag(query, "next_cursor"),
+    );
+    let [format_flag, json] = json_format(query);
+    base.extend([
+        run_id,
+        filter,
+        "kind == 'item_disposed'",
+        limit,
+        "2",
+        format_flag,
+        json,
+    ]);
+    let first = dir.taktsim(&base);
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    let page = first.json();
+    assert_eq!(
+        query["result_schema"]["properties"]["format"]["const"], page["format"],
+        "it is the document `describe` promised"
+    );
+    assert_eq!(page["records"].as_array().unwrap().len(), 2);
+    let next = page["next_cursor"].as_str().unwrap().to_owned();
+    let mut following = base.clone();
+    following.extend([cursor, next.as_str()]);
+    let second = dir.taktsim(&following).json();
+    assert_ne!(second["records"][0]["index"], page["records"][1]["index"]);
+
+    let render = manual.command("mermaid");
+    let words: Vec<&str> = render["name"].as_str().unwrap().split(' ').collect();
+    let mut drawn = words.clone();
+    drawn.push("line.yaml");
+    let diagram = dir.taktsim(&drawn);
+    assert_eq!(diagram.code, 0, "{}", diagram.stderr);
+    assert!(
+        diagram.stdout.starts_with("flowchart LR"),
+        "{}",
+        diagram.stdout
+    );
 }
 
 #[test]
@@ -200,5 +254,6 @@ fn walkthrough_uses_only_describe() {
     let manual = Manual(described.json());
     learns_the_model_format(&dir, &manual);
     validates_and_fixes(&dir, &manual);
-    runs_and_reads_the_result(&dir, &manual);
+    let run_id = runs_and_reads_the_result(&dir, &manual);
+    reads_the_trace_and_draws_the_line(&dir, &manual, &run_id);
 }

@@ -8,13 +8,38 @@ use std::path::PathBuf;
 use support::{Dir, parse, repo};
 use taktsim_model::Json;
 
-/// Splits an example into its words, without the binary's name. Examples hold no
-/// quoting, so an agent can run them as they stand.
+/// Splits an example into its words as a shell does, without the binary's name: at
+/// spaces, except inside double quotes, which are taken away. A filter is the one
+/// value that holds spaces, so an agent can run each example as it stands.
 #[allow(clippy::unwrap_used)] // Test helper.
-fn words(example: &str) -> Vec<&str> {
-    let mut words = example.split_whitespace();
-    assert_eq!(words.next().unwrap(), "taktsim", "{example}");
-    words.collect()
+fn words(example: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let (mut quoted, mut started) = (false, false);
+    for c in example.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            ' ' if !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            _ => {
+                word.push(c);
+                started = true;
+            }
+        }
+    }
+    assert!(!quoted, "{example}");
+    if started {
+        words.push(word);
+    }
+    assert_eq!(words.remove(0), "taktsim", "{example}");
+    words
 }
 
 #[test]
@@ -22,10 +47,19 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 4);
+    assert_eq!(commands.len(), 6);
+    // A run id is known only after the run: the example's stands for this one.
+    let ran = dir
+        .taktsim(&["run", "line.yaml", "--format", "json"])
+        .json();
+    let id = ran["runs"][0]["run_id"].as_str().unwrap().to_owned();
+    let placeholder = format!("taktsim-core-{}", "0".repeat(64));
     for command in commands {
         let example = command["example"].as_str().unwrap();
-        let outcome = dir.taktsim(&words(example));
+        let example = example.replace(&placeholder, &id);
+        let words = words(&example);
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let outcome = dir.taktsim(&words);
         assert_eq!(outcome.code, 0, "{example}: {}", outcome.stderr);
         assert!(!outcome.stdout.is_empty(), "{example} prints a result");
     }
@@ -764,3 +798,156 @@ fn step_8_prints_what_the_page_compares(dir: &Dir, queue: &str, page: &str) {
     );
     assert_eq!(validated(dir, &slower), (0, None), "{slower}");
 }
+
+/// B2 for `trace query` and `render` (ADR-0033 §8): the arguments, with `Q` for
+/// `trace query {id}`, `{id}` for the run's id and the other words in braces for what
+/// `malformed_reading_invocations_exit_at_their_path` finds; the error type; its path.
+/// Every one exits 1.
+fn malformed_reading() -> [(&'static [&'static str], &'static str, &'static str); 16] {
+    const FILTER: &str = "--filter";
+    const CURSOR: &str = "--cursor";
+    // `Q` stands for `trace query {id}`.
+    const Q: &str = "Q";
+    const TQ: [&str; 2] = ["trace", "query"];
+    [
+        // The filter: syntax, type, field, component, a keyword's case.
+        (&[Q, FILTER, "item =="], "trace.filter", FILTER),
+        (&[Q, FILTER, "age > 20"], "trace.filter", FILTER),
+        (&[Q, FILTER, "itme == 5"], "trace.filter", FILTER),
+        (&[Q, FILTER, "component == 'grind'"], "trace.filter", FILTER),
+        (
+            &[Q, FILTER, "kind == 'note' AND item == 1"],
+            "trace.filter",
+            FILTER,
+        ),
+        // The limit, refused by the parser.
+        (&[Q, "--limit", "0"], "args.invalid_value", "--limit"),
+        (&[Q, "--limit", "10001"], "args.invalid_value", "--limit"),
+        // The cursor: garbage, another filter, another run, an edited index, past the end.
+        (&[Q, CURSOR, "garbage"], "trace.cursor", CURSOR),
+        (
+            &[Q, FILTER, "kind == 'note'", CURSOR, "{cursor}"],
+            "trace.cursor",
+            CURSOR,
+        ),
+        (
+            &[Q, FILTER, "{filter}", CURSOR, "{other_cursor}"],
+            "trace.cursor",
+            CURSOR,
+        ),
+        (
+            &[Q, FILTER, "{filter}", CURSOR, "{edited}"],
+            "trace.cursor",
+            CURSOR,
+        ),
+        (
+            &[Q, FILTER, "{filter}", CURSOR, "{past}"],
+            "trace.cursor",
+            CURSOR,
+        ),
+        // The id: no such run, not an id at all.
+        (&[TQ[0], TQ[1], "{unknown}"], "store.unknown_id", "<run-id>"),
+        (&[TQ[0], TQ[1], "e-123"], "args.invalid_value", "<run-id>"),
+        // A group with no command, and an invalid model to draw.
+        (&["trace"], "args.missing_command", "<command>"),
+        (&["render", "bad.yaml"], "model.missing_field", "experiment"),
+    ]
+}
+
+/// The cursor `cursor` with its index set to `index`, its check unchanged.
+fn with_index(cursor: &str, index: i128) -> String {
+    let mut parts: Vec<String> = cursor.split('.').map(str::to_owned).collect();
+    parts[1] = index.to_string();
+    parts.join(".")
+}
+
+/// Each malformed reading invocation exits 1 with an empty stdout and one typed line
+/// at its path, with an example.
+#[test]
+fn malformed_reading_invocations_exit_at_their_path() {
+    let dir = Dir::new().with_line();
+    let run = |seed: &str| {
+        dir.taktsim(&["run", "line.yaml", "--seed", seed, "--format", "json"])
+            .json()
+    };
+    let (ran, other) = (run("1"), run("2"));
+    let id_of = |ran: &taktsim_model::Json| ran["runs"][0]["run_id"].as_str().unwrap().to_owned();
+    let filter = "kind == 'item_disposed'";
+    let cursor_of = |id: &str| {
+        let page = dir.taktsim(&[
+            "trace",
+            "query",
+            id,
+            FILTER_FLAG,
+            filter,
+            "--limit",
+            "2",
+            "--format",
+            "json",
+        ]);
+        page.json()["next_cursor"].as_str().unwrap().to_owned()
+    };
+    let (id, other_id) = (id_of(&ran), id_of(&other));
+    let cursor = cursor_of(&id);
+    let taktsim_model::Json::Integer(index) =
+        taktsim_model::Json::from(cursor.split('.').nth(1).unwrap().parse::<u64>().unwrap())
+    else {
+        panic!("an index")
+    };
+    let taktsim_model::Json::Integer(records) = ran["runs"][0]["records"] else {
+        panic!("a count")
+    };
+    let words = [
+        ("{id}", id.clone()),
+        ("{filter}", filter.to_owned()),
+        ("{cursor}", cursor.clone()),
+        ("{other_cursor}", cursor_of(&other_id)),
+        ("{edited}", with_index(&cursor, index + 1)),
+        ("{past}", with_index(&cursor, records + 5)),
+        ("{unknown}", format!("taktsim-core-{}", "0".repeat(64))),
+    ];
+    dir.write("bad.yaml", "format: \"1.0\"\nmodel: {name: bad}\n");
+    for (args, error_type, path) in malformed_reading() {
+        let mut args: Vec<String> = args
+            .iter()
+            .flat_map(|w| {
+                if *w == "Q" {
+                    vec!["trace", "query", "{id}"]
+                } else {
+                    vec![*w]
+                }
+            })
+            .map(|w| {
+                words
+                    .iter()
+                    .find(|(k, _)| *k == w)
+                    .map_or_else(|| (*w).to_owned(), |(_, v)| v.clone())
+            })
+            .collect();
+        args.extend(["--format".to_owned(), "json".to_owned()]);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let outcome = dir.taktsim(&args);
+        assert_eq!(outcome.code, 1, "{args:?}: {}", outcome.stderr);
+        assert_eq!(outcome.stdout, "", "{args:?}");
+        let line = &outcome.lines()[0];
+        assert_eq!(line["type"], error_type, "{args:?}: {line}");
+        assert_eq!(line["path"], path, "{args:?}: {line}");
+        assert!(line["example"].as_str().is_some(), "{args:?}: {line}");
+    }
+    // A run kept without its trace is exit 1 at the id, with the command that gives
+    // it back.
+    let trace = dir
+        .path()
+        .join(".taktsim")
+        .join("runs")
+        .join(&id)
+        .join("trace.takt");
+    std::fs::remove_file(trace).unwrap();
+    let gone = dir.taktsim(&["trace", "query", &id, "--format", "json"]);
+    assert_eq!(gone.code, 1, "{}", gone.stderr);
+    assert_eq!(gone.lines()[0]["type"], "trace.not_kept");
+    let example = gone.lines()[0]["example"].as_str().unwrap().to_owned();
+    assert!(example.starts_with("taktsim run "), "{example}");
+}
+
+const FILTER_FLAG: &str = "--filter";

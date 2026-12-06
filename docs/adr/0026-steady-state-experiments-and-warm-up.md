@@ -1,7 +1,8 @@
 # ADR-0026: Steady-state experiments and warm-up
 
 - Status: accepted (2026-12-05, PR #80). Questions 1 (principle 4, narrows ADR-0007's
-  A3) and 2 by the owner, explicitly, with the recommendations; the rest by review
+  A3) and 2 by the owner, explicitly, with the recommendations; the rest by review; §4
+  amended by ADR-0033
 - Date: 2026-12-05
 - Blocks: M9; used by M10 (analytical cases in steady state), and by `compare` in v0.2
   (it reads experiments)
@@ -130,7 +131,9 @@ view leaves the whole-run count off the output line when the rate is over anothe
 expected a run's document to stay over `[0, end]` as a cache for w = 0 (disagreement 2).
 A steady-state run is a different run (its model hash differs), and a stored result over
 `[0, end]` would state numbers its model says to leave out. An experiment refolds a run's
-stored trace only when its warm-up is not the run's own.
+stored trace only when its warm-up is not the run's own. (*Amended by ADR-0033 §7:* a run
+of a model whose warm-up MSER-5 detects is never stored without its trace, since `run
+--no-traces` refuses such a model, so this refold always finds it.)
 
 **Too short.** A run whose series has fewer than 15 observations (a run cut early) has a
 warm-up of the whole run: no KPI row has a value, a declared observable is `unreported`

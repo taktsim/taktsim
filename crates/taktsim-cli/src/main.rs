@@ -15,6 +15,7 @@ mod signal;
 
 use std::ffi::OsString;
 use std::io::Write;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -22,11 +23,11 @@ use clap::Parser;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
 use taktsim_model::Json;
 use taktsim_run::{
-    Budget, Diagnostic, Ended, Failure, ModelSource, RunRequest, SCHEMA_NAMES, Store, schema_named,
-    schema_names,
+    Budget, Diagnostic, Ended, Failure, ModelSource, RunRequest, SCHEMA_NAMES, Store, TraceQuery,
+    schema_named, schema_names,
 };
 
-use crate::args::{Cli, Command, Format, RunArgs};
+use crate::args::{Cli, Command, Format, RunArgs, TraceCommand, TraceQueryArgs};
 use crate::render::{exit_for_failure, exit_for_result};
 
 /// The exit code of an internal bug: Rust's panic code (ADR-0007, ADR-0019).
@@ -105,6 +106,58 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Schema { name } => schema(name, cli.format),
         Command::Validate { model } => validate(model, cli.format),
         Command::Run(args) => run(args, cli.format),
+        Command::Render { model } => render(model, cli.format),
+        Command::Trace {
+            command: TraceCommand::Query(args),
+        } => trace_query(args, cli.format),
+    }
+}
+
+/// Prints the flow of `model` as a Mermaid diagram: the text alone, or the document
+/// with `--format json` (ADR-0033 §5).
+fn render(model: &Path, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    match taktsim_run::render(&registry, ModelSource::Path(model)) {
+        Ok(diagram) => print(
+            &match format {
+                Format::Json => diagram.to_text(),
+                Format::Text => diagram.text,
+            },
+            format,
+        ),
+        Err(failure) => fail(&failure, format),
+    }
+}
+
+/// Prints one page of a stored run's trace (ADR-0033 §3).
+fn trace_query(args: &TraceQueryArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let store = match open_store(args.store.as_deref()) {
+        Ok(store) => store,
+        Err(failure) => return fail(&failure, format),
+    };
+    // The parser holds the limit to 1..=10000.
+    let limit = NonZeroU32::new(args.limit).unwrap_or(taktsim_run::DEFAULT_PAGE_LIMIT);
+    let query = TraceQuery {
+        filter: args.filter.as_deref(),
+        limit,
+        cursor: args.cursor.as_deref(),
+    };
+    match taktsim_run::query_trace(&registry, &store, &args.run_id, &query) {
+        Ok(page) => print(
+            &match format {
+                Format::Json => page.to_text(),
+                Format::Text => render::trace_page_text(&page),
+            },
+            format,
+        ),
+        Err(failure) => fail(&failure, format),
     }
 }
 
@@ -175,8 +228,8 @@ fn validate(model: &Path, format: Format) -> u8 {
 }
 
 /// The store `--store` names, or the nearest one upward from here.
-fn open_store(args: &RunArgs) -> Result<Store, Failure> {
-    if let Some(dir) = &args.store {
+fn open_store(store: Option<&Path>) -> Result<Store, Failure> {
+    if let Some(dir) = store {
         return Store::open(dir);
     }
     let here = std::env::current_dir().map_err(|e| {
@@ -198,7 +251,7 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         Ok(registry) => registry,
         Err(code) => return code,
     };
-    let store = match open_store(args) {
+    let store = match open_store(args.store.as_deref()) {
         Ok(store) => store,
         Err(failure) => return fail(&failure, format),
     };

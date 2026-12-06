@@ -1016,3 +1016,47 @@ proptest! {
         prop_assert_eq!(parsed.to_string(), text);
     }
 }
+
+// --- three-valued evaluation (ADR-0033 §2) ----------------------------------------
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// With every input given, nothing is unknown, and `eval_known` says what
+    /// `eval` says.
+    #[test]
+    fn eval_known_agrees_with_eval_when_every_input_is_given(src in typed(Ty::Bool, 3)) {
+        if let Ok(cond) = condition(&src, &env()) {
+            for values in value_sets() {
+                let known = cond.eval_known(&values).map_err(|e| e.to_string());
+                let strict = cond.eval(&values).map(Some).map_err(|e| e.to_string());
+                prop_assert_eq!(known, strict, "{}", src);
+            }
+        }
+    }
+
+    /// Kleene's logic is sound: where some inputs are missing and `eval_known`
+    /// still decides, every value of the missing inputs gives that answer, so
+    /// in particular the full set of values does.
+    #[test]
+    fn a_known_answer_holds_whatever_the_missing_inputs_are(
+        src in typed(Ty::Bool, 3),
+        drop in prop::collection::vec(any::<bool>(), 16),
+    ) {
+        if let Ok(cond) = condition(&src, &env()) {
+            for values in value_sets() {
+                let partial: BTreeMap<String, Value<'static>> = values
+                    .iter()
+                    .zip(drop.iter().cycle())
+                    .filter(|(_, d)| !**d)
+                    .map(|((k, v), _)| (k.clone(), *v))
+                    .collect();
+                let known = cond.eval_known(&partial);
+                prop_assert!(known.is_ok(), "{}: {:?}", src, known);
+                if let Ok(Some(answer)) = known {
+                    prop_assert_eq!(cond.eval(&values).ok(), Some(answer), "{}", src);
+                }
+            }
+        }
+    }
+}

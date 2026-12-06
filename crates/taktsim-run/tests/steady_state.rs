@@ -414,3 +414,65 @@ proptest! {
         windows_start_at(&result, warm_up.length);
     }
 }
+
+/// For a steady-state experiment, each entry of `per_replication` is that run's
+/// refold over the experiment's window, the warm-up its pilot found (ADR-0033 §4),
+/// not the run's own detection.
+#[test]
+fn each_replication_equals_its_refold() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let yaml = fill(MSER5);
+    let seeds = [1, 2, 3];
+    let request = RunRequest {
+        seeds: &seeds,
+        ..RunRequest::new()
+    };
+    let result = run(&yaml, &request, &store);
+    let length = result.warm_up.as_ref().unwrap().length;
+    let registry = standard().unwrap();
+    let fixed = Loader::new(registry.catalog())
+        .load_str(
+            &fill(&format!(
+                "{{type: steady_state, horizon: 24h, warm_up: {length}}}"
+            )),
+            Format::Yaml,
+        )
+        .unwrap();
+    let refolds: Vec<Vec<Metric>> = (0..result.runs.len())
+        .map(|index| {
+            let bytes = std::fs::read(trace_path(&store, &result, index)).unwrap();
+            metrics_of_trace(&registry, &fixed, bytes.as_slice())
+                .unwrap()
+                .0
+        })
+        .collect();
+    let mut compared = 0;
+    for metric in &result.metrics {
+        for value in &metric.values {
+            let per = value.per_replication.as_ref().unwrap();
+            assert_eq!(per.values.len(), seeds.len());
+            for (entry, refold) in per.values.iter().zip(&refolds) {
+                let refolded = refold
+                    .iter()
+                    .find(|m| m.name == metric.name)
+                    .and_then(|m| m.values.iter().find(|v| v.labels == value.labels))
+                    .and_then(|v| v.value.as_f64());
+                let entry = entry.and_then(taktsim_run::Scalar::as_f64);
+                match refolded {
+                    Some(refolded) => {
+                        assert_eq!(
+                            entry.map(f64::to_bits),
+                            Some(refolded.to_bits()),
+                            "{}",
+                            metric.name
+                        );
+                        compared += 1;
+                    }
+                    None => assert!(entry.is_none() || entry == Some(0.0), "{}", metric.name),
+                }
+            }
+        }
+    }
+    assert!(compared > 30, "{compared}");
+}

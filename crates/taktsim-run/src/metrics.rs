@@ -299,6 +299,7 @@ impl Fold {
                 value: Scalar::Integer(count),
                 labels: None,
                 accuracy: vec![accuracy.clone()],
+                per_replication: None,
             }],
         };
         let mut metrics = Vec::new();
@@ -365,6 +366,7 @@ impl Fold {
                     value: Scalar::measured(value),
                     labels,
                     accuracy: statements,
+                    per_replication: None,
                 }
             })
             .collect()

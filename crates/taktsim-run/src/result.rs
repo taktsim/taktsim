@@ -36,12 +36,15 @@ macro_rules! format_word {
     ($name:ident, $word:expr) => {
         struct $name;
 
-        impl Decode for $name {
+        impl ::taktsim_model::Decode for $name {
             const EXPECTED: &'static str = $word;
             const EXAMPLE: &'static str = $word;
 
-            fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-                if matches!(node.value(), Value::Str(text) if text == $word) {
+            fn decode(
+                node: &::taktsim_model::Node,
+                cx: &mut ::taktsim_model::Decoder,
+            ) -> Option<Self> {
+                if matches!(node.value(), ::taktsim_model::Value::Str(text) if text == $word) {
                     Some(Self)
                 } else {
                     cx.wrong_type::<Self>(node);
@@ -49,12 +52,14 @@ macro_rules! format_word {
                 }
             }
 
-            fn schema(_: &mut Schemas) -> Json {
-                Json::object([("const", Json::from($word))])
+            fn schema(_: &mut ::taktsim_model::Schemas) -> ::taktsim_model::Json {
+                ::taktsim_model::Json::object([("const", ::taktsim_model::Json::from($word))])
             }
         }
     };
 }
+
+pub(crate) use format_word;
 
 format_word!(ResultFormat, RESULT_FORMAT);
 format_word!(ValidationFormat, VALIDATION_FORMAT);
@@ -85,7 +90,7 @@ impl<T: Decode> Decode for NonEmpty<T> {
 }
 
 /// A SHA-256 as 64 lowercase hex digits.
-struct Sha256<T>(T);
+pub(crate) struct Sha256<T>(pub(crate) T);
 
 impl<T: std::str::FromStr> Decode for Sha256<T> {
     const EXPECTED: &'static str = "a SHA-256 as 64 lowercase hex digits";
@@ -629,6 +634,7 @@ impl Record for TraceRef {
 ///         value: Scalar::Integer(639),
 ///         labels: None,
 ///         accuracy: vec![Accuracy::none("single_replication", "one replication has no interval")],
+///         per_replication: None,
 ///     }],
 /// };
 /// assert_eq!(metric.encode()["values"][0]["value"], taktsim_model::Json::from(639));
@@ -951,6 +957,7 @@ impl Decode for Labels {
 ///     value: Scalar::Number(0.5),
 ///     labels: Some([("state".to_owned(), "busy".to_owned())].into()),
 ///     accuracy: vec![Accuracy::none("no_random_draws", "the model draws nothing")],
+///     per_replication: None,
 /// };
 /// assert_eq!(value.accuracy.len(), 1);
 /// ```
@@ -962,13 +969,17 @@ pub struct MetricValue {
     pub labels: Option<BTreeMap<String, String>>,
     /// What can be said about its error.
     pub accuracy: Vec<Accuracy>,
+    /// Each counted run's value, in the order of the document's `runs`: on every
+    /// value of an experiment's document, and on no run's own (ADR-0033 §4).
+    pub per_replication: Option<PerReplication>,
 }
 
 impl Encode for MetricValue {
     fn encode(&self) -> Json {
         let value = Json::object([])
             .with("value", &self.value)
-            .with("accuracy", &self.accuracy);
+            .with("accuracy", &self.accuracy)
+            .with_optional("per_replication", self.per_replication.as_ref());
         match &self.labels {
             Some(labels) => value.with(
                 "labels",
@@ -994,11 +1005,117 @@ impl Record for MetricValue {
         let value = fields.required("value");
         let labels = fields.optional::<Labels>("labels");
         let accuracy = fields.required::<NonEmpty<Accuracy>>("accuracy");
+        let per_replication = fields.optional("per_replication");
         Some(Self {
             value: value?,
             labels: labels?.map(|l| l.0),
             accuracy: accuracy?.0,
+            per_replication: per_replication?,
         })
+    }
+}
+
+/// The value of each counted run of an experiment for one row, the column its mean
+/// and interval were computed from (ADR-0033 §4).
+///
+/// ```
+/// use taktsim_model::{Encode, Json};
+/// use taktsim_run::{Accuracy, PerReplication, Scalar};
+///
+/// let column = PerReplication {
+///     values: vec![Some(Scalar::Number(0.5)), None, Some(Scalar::Integer(1))],
+///     accuracy: vec![PerReplication::single()],
+/// };
+/// assert_eq!(column.encode()["values"][1], Json::Null);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct PerReplication {
+    /// One entry per entry of the document's `runs`, in the same order; `None` where
+    /// the row is undefined in that run.
+    pub values: Vec<Option<Scalar>>,
+    /// What each entry is: one replication's value first, then every entry of the
+    /// value's own `accuracy` after its first.
+    pub accuracy: Vec<Accuracy>,
+}
+
+impl PerReplication {
+    /// What one entry is: one run's value, with no interval of its own.
+    ///
+    /// ```
+    /// use taktsim_run::{AccuracyKind, PerReplication};
+    ///
+    /// assert!(matches!(PerReplication::single().kind, AccuracyKind::None { .. }));
+    /// ```
+    #[must_use]
+    pub fn single() -> Accuracy {
+        Accuracy::none(
+            "single_replication",
+            "each value is one run's; the interval beside it is over these",
+        )
+    }
+}
+
+impl Encode for PerReplication {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with(
+                "values",
+                &Json::Array(
+                    self.values
+                        .iter()
+                        .map(|v| v.as_ref().map_or(Json::Null, Encode::encode))
+                        .collect(),
+                ),
+            )
+            .with("accuracy", &self.accuracy)
+    }
+}
+
+impl Record for PerReplication {
+    const EXPECTED: &'static str = "each replication's value with its accuracy";
+    const EXAMPLE: &'static str =
+        "{values: [0.5, null], accuracy: [{kind: none, reason: single_replication, detail: d}]}";
+    const SCHEMA_NAME: Option<&'static str> = Some("PerReplication");
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let values = fields.required::<Vec<MaybeScalar>>("values");
+        let accuracy = fields.required::<NonEmpty<Accuracy>>("accuracy");
+        Some(Self {
+            values: values?.into_iter().map(|v| v.0).collect(),
+            accuracy: accuracy?.0,
+        })
+    }
+}
+
+/// A [`Scalar`], or `null` where a value is undefined.
+struct MaybeScalar(Option<Scalar>);
+
+impl Decode for MaybeScalar {
+    const EXPECTED: &'static str = "a number, a boolean or null";
+    const EXAMPLE: &'static str = "42";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        match node.value() {
+            Value::Null => Some(Self(None)),
+            Value::Int(_)
+            | Value::Float(_)
+            | Value::Bool(_)
+            | Value::Str(_)
+            | Value::List(_)
+            | Value::Map(_) => Scalar::decode(node, cx).map(|s| Self(Some(s))),
+        }
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([(
+            "anyOf",
+            Json::Array(vec![
+                Json::object([("type", Json::from("number"))]),
+                Json::object([("type", Json::from("boolean"))]),
+                Json::object([("type", Json::from("null"))]),
+            ]),
+        )])
     }
 }
 

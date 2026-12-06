@@ -1,0 +1,63 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: page.to_text()
+---
+{
+  "filter": "kind == 'item_disposed' and age >= 0s",
+  "format": "taktsim-trace-page/1",
+  "limit": 5,
+  "next_cursor": "1.101.585ab745ee5932cf",
+  "records": [
+    {
+      "age": "7.110079991s",
+      "component": "sink",
+      "how": "delivered",
+      "index": 20,
+      "item": 0,
+      "kind": "item_disposed",
+      "time": "11.429216697s"
+    },
+    {
+      "age": "13.498000559s",
+      "component": "sink",
+      "how": "delivered",
+      "index": 46,
+      "item": 1,
+      "kind": "item_disposed",
+      "time": "30.801765262s"
+    },
+    {
+      "age": "11.952474863s",
+      "component": "sink",
+      "how": "delivered",
+      "index": 56,
+      "item": 2,
+      "kind": "item_disposed",
+      "time": "32.553665767s"
+    },
+    {
+      "age": "4.240162853s",
+      "component": "sink",
+      "how": "delivered",
+      "index": 74,
+      "item": 3,
+      "kind": "item_disposed",
+      "time": "47.075906478s"
+    },
+    {
+      "age": "7.016466843s",
+      "component": "sink",
+      "how": "delivered",
+      "index": 100,
+      "item": 4,
+      "kind": "item_disposed",
+      "time": "55.087980552s"
+    }
+  ],
+  "run_id": "taktsim-core-ad566de1090bc0e87d4fb2d35283f4f01cae9520ad5851715bae861b0564fc0f",
+  "scanned": {
+    "from": 0,
+    "to": 101
+  },
+  "trace_records": 64381
+}

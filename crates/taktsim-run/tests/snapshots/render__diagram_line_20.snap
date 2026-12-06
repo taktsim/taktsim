@@ -1,0 +1,44 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 48s}"])
+    c1["buffer-1<br/>Buffer<br/>capacity: 5 parts"]
+    c2["machine-1<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}"]
+    c3["buffer-2<br/>Buffer<br/>capacity: 5 parts"]
+    c4["machine-2<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}"]
+    c5["buffer-3<br/>Buffer<br/>capacity: 5 parts"]
+    c6["machine-3<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}<br/>mtbf: {dist: exponential, mean: 4h}<br/>mttr: {dist: exponential, mean: 6min}"]
+    c7["buffer-4<br/>Buffer<br/>capacity: 5 parts"]
+    c8["machine-4<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}"]
+    c9["buffer-5<br/>Buffer<br/>capacity: 5 parts"]
+    c10["machine-5<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}"]
+    c11["buffer-6<br/>Buffer<br/>capacity: 5 parts"]
+    c12["machine-6<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}<br/>mtbf: {dist: exponential, mean: 4h}<br/>mttr: {dist: exponential, mean: 6min}"]
+    c13["buffer-7<br/>Buffer<br/>capacity: 5 parts"]
+    c14["machine-7<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}"]
+    c15["buffer-8<br/>Buffer<br/>capacity: 5 parts"]
+    c16["machine-8<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}"]
+    c17["buffer-9<br/>Buffer<br/>capacity: 5 parts"]
+    c18["machine-9<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}<br/>mtbf: {dist: exponential, mean: 4h}<br/>mttr: {dist: exponential, mean: 6min}"]
+    c19(["sink<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c2 --> c3
+    c3 --> c4
+    c4 --> c5
+    c5 --> c6
+    c6 --> c7
+    c7 --> c8
+    c8 --> c9
+    c9 --> c10
+    c10 --> c11
+    c11 --> c12
+    c12 --> c13
+    c13 --> c14
+    c14 --> c15
+    c15 --> c16
+    c16 --> c17
+    c17 --> c18
+    c18 --> c19

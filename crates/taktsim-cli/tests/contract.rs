@@ -69,7 +69,14 @@ fn describe_carries_its_format_version_and_schema() {
         .collect();
     assert_eq!(
         names,
-        BTreeSet::from(["describe", "run", "schema", "validate"])
+        BTreeSet::from([
+            "describe",
+            "render",
+            "run",
+            "schema",
+            "trace query",
+            "validate"
+        ])
     );
     let run = command(&description, "run");
     assert_eq!(run["writes"], "a run in the run store");
