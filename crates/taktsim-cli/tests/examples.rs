@@ -582,10 +582,14 @@ fn every_model_on_the_try_it_page_runs() {
         .iter()
         .filter(|b| b.starts_with("experiment:"))
         .collect();
-    // A new block must be one of these two kinds, or this test must learn it.
+    let sources: Vec<&String> = blocks
+        .iter()
+        .filter(|b| b.starts_with("# even.yaml"))
+        .collect();
+    // A new block must be one of these three kinds, or this test must learn it.
     assert_eq!(
-        (models.len(), experiments.len(), blocks.len()),
-        (4, 1, 5),
+        (models.len(), experiments.len(), sources.len(), blocks.len()),
+        (4, 1, 1, 6),
         "{blocks:?}"
     );
     let dir = Dir::new();
@@ -669,6 +673,63 @@ fn every_model_on_the_try_it_page_runs() {
     );
 
     step_8_prints_what_the_page_compares(&dir, models[3], &text);
+    step_10_prints_what_the_page_shows_for_each_order(&dir, line, sources[0], &text);
+}
+
+/// Step 10: the first line with a changeover on `weld` and each of the three
+/// Sources the page gives; each run prints every line the page shows for it, and
+/// counts in place of an order are refused (ADR-0034).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_10_prints_what_the_page_shows_for_each_order(
+    dir: &Dir,
+    line: &str,
+    sources: &str,
+    page: &str,
+) {
+    let source = line.lines().find(|l| l.contains("id: source")).unwrap();
+    let with_setup = line.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}");
+    assert_ne!(with_setup, line);
+    let step = page.split("## 10. ").nth(1).unwrap();
+    let mut lines = sources.lines();
+    let mut seen = 0;
+    while let (Some(comment), Some(replacement)) = (lines.next(), lines.next()) {
+        let name = comment
+            .strip_prefix("# ")
+            .and_then(|c| c.split(':').next())
+            .unwrap();
+        let model = with_setup.replace(source, replacement);
+        assert_eq!(validated(dir, &model), (0, None), "{model}");
+        let outcome = dir.taktsim(&["run", "page.yaml", "--seed", "1..20"]);
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let shown = step
+            .split(&format!("For `{name}`"))
+            .nth(1)
+            .unwrap()
+            .split("```text\n")
+            .nth(1)
+            .unwrap()
+            .split("```")
+            .next()
+            .unwrap();
+        assert!(shown.lines().count() >= 3, "{shown}");
+        for line in shown.lines() {
+            assert!(
+                outcome.stdout.lines().any(|l| l == line),
+                "{name}: the page shows `{line}`, the run says:\n{}",
+                outcome.stdout
+            );
+        }
+        if name == "even.yaml" {
+            let counts = model.replace(
+                "sequence: [large, small, small, large, small, small, large, small, small, small]",
+                "sequence: {large: 3, small: 7}",
+            );
+            assert_ne!(counts, model);
+            assert_eq!(validated(dir, &counts).0, 1, "{counts}");
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 3);
 }
 
 /// Step 8: the M/M/1 queue, twenty runs; the run prints every line the page shows,

@@ -211,10 +211,10 @@ Paths are written for the Source at `components[0]`.
 
 | Mistake | Path | Found | Allowed | Example |
 | --- | --- | --- | --- | --- |
-| `sequence` and `variants` | `components[0].sequence` | `` `sequence` together with `variants` `` | one of them: a stated order, or shares drawn at random | `{id: source, type: Source, interarrival: 1min, sequence: [large, small, small]}` |
-| `sequence` and `batch` | `components[0].batch` | `` `batch` together with `sequence` `` | `sequence` makes one part at a time; for parts of one variant in a row write a run | `{id: source, type: Source, interarrival: 1min, sequence: [{variant: large, count: 4 parts}, small]}` |
+| `sequence` and `variants` | `components[0]` | `` `sequence` together with `variants` `` | one of them: a stated order, or shares drawn at random | `{id: source, type: Source, interarrival: 1min, sequence: [large, small, small]}` |
+| `sequence` and `batch` | `components[0]` | `` `batch` together with `sequence` `` | `sequence` makes one part at a time; for parts of one variant in a row write a run | `{id: source, type: Source, interarrival: 1min, sequence: [{variant: large, count: 4 parts}, small]}` |
 | an empty list | `components[0].sequence` | 0 entries | at least 1 (`TooFew`) | `[large, small, small]` |
-| not a list, such as counts `{large: 3, small: 7}` | `components[0].sequence` | a mapping | a list in the order of release; counts are not spread for you, so write the order out | `[large, small, small]` |
+| not a list, such as counts `{large: 3, small: 7}` | `components[0].sequence` | a mapping (`WrongType`) | a list in the order of release; counts are not spread for you, so write the order out | `[large, small, small]` |
 | an entry that is neither a name nor a run | `components[0].sequence[2]` | its type | a variant name, or a run | `{variant: large, count: 4 parts}` |
 | a name that breaks the variant-name rule | `components[0].sequence[2]` or `….sequence[2].variant` | the name | the rule `variants` already uses (`VARIANT_NAME_RULE`) | `large` |
 | a run's count below 1, above the pass limit, or not in `parts` | `components[0].sequence[2].count` | the value | a count from 1 to 4,294,967,295 parts | `4 parts` |
@@ -226,7 +226,13 @@ Paths are written for the Source at `components[0]`.
 A sequence of one variant is allowed, as `variants: {a: 100%}` is. The two limits
 keep a normalized form small and every position inside a `u64` with room; a pass of
 four billion parts is one variant for any horizon a run can reach. Each malformed
-case joins the malformed corpus, which proves B2 for this key.
+case joins the malformed corpus, which proves B2 for this key; 65,536 entries make
+a file too large for it, so a test writes that one.
+
+The two rules between keys are reported at the Source's entry, as the rule that
+`batch` needs `interarrival` already is: no value of one key alone fixes them, and
+the corpus checks that every example has the shape of the value at its path, so an
+example that is a whole Source belongs at the entry.
 
 ## 8. Normalized form and hashes
 
@@ -262,8 +268,8 @@ ids, as before (`with_optional` leaves the key out).
   and as ADR-0026's one-way doors put it for its own keys ("new optional keys are
   free"); a model with `sequence` is rejected
   by v0.1.0 as an unknown key, with its path.
-- `schemas/model/1.0.json` and `schemas/cli/describe.json` regenerate in the same
-  change as the types.
+- `schemas/model/1.0.json` regenerates in the same change as the types;
+  `schemas/cli/describe.json` holds no component parameters and does not change.
 
 ## 10. Acceptance B13 and the tests
 
@@ -275,20 +281,23 @@ Source's own counters:
 | --- | --- | --- |
 | `a_source_releases_its_sequence_exactly_and_repeating` | proptest over generated sequences: 1 to 6 names, 1 to 20 entries, counts 1 to 5, timed (constant and exponential) or on demand, with and without `when` routes on `variant` leaving the Source, with and without `priority_mix` | the variants of the Source's releases (each item's first `Arrive` from it, in trace order) equal the start of the expanded list repeated, and at least two full passes were released — B13 |
 | `a_sequence_restarts_in_every_replication` | unit, seeds 1 to 3 | each replication's first release is the first entry |
-| `changeovers_behind_a_sequence_equal_the_hand_count` | rstest, constant times, serial line with FIFO buffer and `setup: {per_variant: …}`; the even 3-in-10, a campaign, one variant | setups counted from the machine's state notes equal the changes between neighbouring released variants, counted by hand in the test; the setup state share equals that count times the setup time over the horizon |
-| `a_sequence_draws_nothing` and the generator of `no_draw_claim_holds_on_generated_models` | unit, property | a sequence with constant times has `seeds: []`; the claim holds on generated models with sequences |
+| `changeovers_behind_a_sequence_equal_the_hand_count` | unit, constant times, the even 3-in-10 behind an on-demand Source | parts delivered, changeovers started and done, and the time in setup equal the numbers worked by hand in its doc comment |
+| `the_order_not_the_shares_decides_the_changeovers` | unit, constant times, serial line with a FIFO buffer; the even 3-in-10, a campaign, one variant | the changeovers started equal the changes between neighbouring released parts, and their counts are pinned |
+| `a_sequence_draws_nothing`, `a_planned_order_with_constant_times_runs_without_a_seed`, and the generator of `no_draw_claim_holds_on_generated_models` | unit, property | a sequence with constant times draws nothing and runs with `seeds: []`; the claim holds on generated models with sequences |
+| `a_merged_run_loads_again` | unit | two runs of 60,000 parts merge into one that loads again to the same hash (§1, §8) |
+| `a_sequence_of_more_than_65535_entries_is_rejected` | unit | the entry limit, with path, found, allowed and example |
 | `sequence_spelling_changes_no_hash`, `sequence_order_changes_the_hash` | unit | §8 |
 | `a_source_with_a_sequence_takes_no_variant_stream` | unit, beside `stream_purposes_are_pinned` | §4 |
 | `conditions_see_the_names_of_a_sequence` | unit | `when` on a sequence's name loads and routes; one on an undeclared name is rejected |
 | the malformed corpus, one case per row of §7; `schema_contract` | schema contract | B2 for `sequence`, and every documented example accepted |
-| the runtime invariant of §5 | unit, `its_invariants_catch_what_they_say` | a cursor off its count is caught |
-| a golden trace of a reference model with a sequence | `insta` | the bytes per engine version |
+| the runtime invariant of §5 | unit, `its_invariant_catches_what_it_says` | a cursor off its count is caught |
+| a golden trace of a reference model with a sequence, `m15c_sequence` | `insta` | the bytes per engine version |
 | every existing golden trace and pinned hash, unchanged | `insta`, `spec_example_keeps_its_pinned_hashes`, `m5_event_lines_are_unchanged` | a model without `sequence` keeps its bytes |
 
 ## 11. The Try it step
 
 M15c's Try it step uses the Try it line with a changeover on `weld`
-(`setup: {per_variant: 2min}`) and three Sources in turn: the even 3-in-10 sequence,
+(`setup: {per_variant: 30s}`) and three Sources in turn: the even 3-in-10 sequence,
 the campaign `[30 large, 70 small]`, and `variants: {large: 30%, small: 70%}`. The
 user runs each with `--seed 1..20` and looks at `weld`'s setup column: the same
 shares, three orders, three very different times in setup. The roadmap's version
@@ -302,7 +311,7 @@ of two runs, which does not exist yet, so the step says so and M15b adds that pa
   with `variants` and `batch`; `draws_random`, `build`, `next_attrs`, `start`, and
   `check_invariants` answer for it; `flow.rs`'s `add_names` and `too_many_variants`
   read the sequence's names and where it is written.
-- `schemas/model/1.0.json`, `schemas/cli/describe.json` regenerate.
+- `schemas/model/1.0.json` regenerates.
 - The try-it page gains a step; M15c's roadmap status line and the ADR index are the
   lead session's (parallel track).
 - No new dependency, no gate change, no change to `taktsim-core`, the trace format
