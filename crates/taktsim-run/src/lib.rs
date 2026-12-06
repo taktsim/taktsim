@@ -36,6 +36,9 @@
 #![deny(missing_docs)]
 
 mod admin;
+mod checks;
+mod compare;
+mod comparison;
 mod diagnostic;
 mod diagram;
 mod ending;
@@ -70,6 +73,13 @@ pub use admin::{
     KeptRun, ListedExperiment, ListedRun, REMOVAL_FORMAT, Removal, RemoveResponse, Removed,
     STORE_LISTING_FORMAT, StoreListing, TmpUse, Unreadable, list_store, removal_schema,
     remove_from_store, show_stored, store_listing_schema,
+};
+pub use checks::{CHECKS_FORMAT, checks_schema};
+pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare, comparison_text};
+pub use comparison::{
+    Against, COMPARISON_FORMAT, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts,
+    DataEntry, ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, SideEntry,
+    ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render};
@@ -1151,7 +1161,7 @@ fn options<'a>(
 }
 
 /// A failure of a stored run whose files disagree: exit code 2.
-fn stored_run_differs(what: String) -> Failure {
+pub(crate) fn stored_run_differs(what: String) -> Failure {
     Failure::one(
         FailureClass::RunFailed,
         Diagnostic::error("run.stored_run_differs", what).at("--store"),
@@ -1163,7 +1173,11 @@ fn stored_run_differs(what: String) -> Failure {
 /// to another id, states hashes other than `model`'s, names a trace other than the
 /// one filed beside it, or holds more than its one run, is not this run's, and must
 /// not be returned as this run.
-fn check_filed_under(result: &ResultDocument, id: &RunId, model: &Model) -> Result<(), Failure> {
+pub(crate) fn check_filed_under(
+    result: &ResultDocument,
+    id: &RunId,
+    model: &Model,
+) -> Result<(), Failure> {
     let disagrees = |what: &str| {
         stored_run_differs(format!(
             "the result filed under run {id} is not that run's: {what}"
@@ -1385,7 +1399,7 @@ fn check_trace_header<D: Domain>(
 }
 
 /// The stored model of the run `id`.
-fn stored_model<D: Domain>(
+pub(crate) fn stored_model<D: Domain>(
     registry: &Registry<D>,
     store: &Store,
     id: &RunId,

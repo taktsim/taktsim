@@ -256,6 +256,11 @@ impl Store {
         self.root.join("experiments").join(id.as_str())
     }
 
+    /// The stored file `name` of the experiment `id`.
+    pub(crate) fn experiment_file(&self, id: &ExperimentId, name: &str) -> PathBuf {
+        self.experiment_dir(id).join(name)
+    }
+
     /// The stored document of the experiment `id`, if it is in the store.
     pub(crate) fn read_experiment(
         &self,

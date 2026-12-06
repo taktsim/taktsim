@@ -1158,6 +1158,7 @@ dependencies = [
  "regex",
  "rstest",
  "sha2",
+ "taktsim-adapters",
  "taktsim-components",
  "taktsim-core",
  "taktsim-model",

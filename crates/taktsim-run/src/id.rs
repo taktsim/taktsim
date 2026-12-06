@@ -317,6 +317,18 @@ impl Decode for ExperimentId {
     }
 }
 
+/// The SHA-256 of `bytes` in lowercase hex: of an input file a comparison names
+/// (ADR-0036 §8).
+pub(crate) fn sha256_bytes_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        // Writing to a String cannot fail.
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}
+
 /// What `store show` and `store remove` take: a run id or an experiment id. An id that
 /// starts with `exp-` and has an experiment id's form is an experiment's (ADR-0033 §6).
 ///

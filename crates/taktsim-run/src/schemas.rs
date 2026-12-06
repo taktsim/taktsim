@@ -14,7 +14,7 @@ use crate::result::{diagnostic_schema, result_schema, validation_schema};
 /// ```
 /// assert_eq!(taktsim_run::SCHEMA_NAMES[0], "all");
 /// ```
-pub const SCHEMA_NAMES: [&str; 9] = [
+pub const SCHEMA_NAMES: [&str; 12] = [
     "all",
     "model",
     "result",
@@ -24,6 +24,9 @@ pub const SCHEMA_NAMES: [&str; 9] = [
     "diagram",
     "store-listing",
     "removal",
+    "checks",
+    "observations",
+    "comparison",
 ];
 
 /// The component types of the model schema `model`, in its order.
@@ -64,6 +67,9 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
         "diagram" => Some(diagram_schema()),
         "store-listing" => Some(store_listing_schema()),
         "removal" => Some(removal_schema()),
+        "checks" => Some(crate::checks::checks_schema()),
+        "observations" => Some(crate::comparison::observations_schema()),
+        "comparison" => Some(crate::comparison::comparison_schema()),
         type_name => component_entries(model)
             .find(|(found, _)| *found == type_name)
             .map(|(_, entry)| {
@@ -82,8 +88,8 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
 /// ```
 /// let model = taktsim_components::standard_schema()?;
 /// let names = taktsim_run::schema_names(&model);
-/// assert_eq!(names[..9], taktsim_run::SCHEMA_NAMES);
-/// assert_eq!(names[9..], ["Buffer", "Inspection", "Machine", "Sink", "Source"]);
+/// assert_eq!(names[..12], taktsim_run::SCHEMA_NAMES);
+/// assert_eq!(names[12..], ["Buffer", "Inspection", "Machine", "Sink", "Source"]);
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
 #[must_use]
