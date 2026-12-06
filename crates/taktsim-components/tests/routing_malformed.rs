@@ -55,7 +55,7 @@ fn every_malformed_routed_model_fails_with_the_expected_errors() {
     let registry = registry();
     let loader = Loader::new(registry.catalog());
     let paths = corpus();
-    assert_eq!(paths.len(), 41);
+    assert_eq!(paths.len(), 43);
     let mut failures = Vec::new();
     for path in &paths {
         let text = std::fs::read_to_string(path).unwrap();

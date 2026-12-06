@@ -36,14 +36,17 @@ fn places() -> [PlaceSpec; 3] {
         PlaceSpec {
             states: 2,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 6,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ]
 }
@@ -291,10 +294,12 @@ fn in_system_creation_is_wip_at_once() {
         PlaceSpec {
             states: 0,
             creation: Creation::InSystem,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ];
     let facts = [
@@ -343,10 +348,12 @@ fn disposed_before_release_touches_no_wip() {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ];
     let facts = [
@@ -381,10 +388,12 @@ fn removed_after_release_leaves_wip_without_a_lead_time() {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ];
     let facts = [
@@ -420,6 +429,7 @@ fn units_in_progress_of_a_two_place_machine() {
     let places = [PlaceSpec {
         states: 6,
         creation: Creation::Never,
+        outcomes: 0,
     }];
     let facts = [
         Fact::State {
@@ -454,10 +464,12 @@ fn classes_count_the_last_one_stated() {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ];
     let facts = [
@@ -539,18 +551,22 @@ fn simultaneous_moves_hold_for_no_time() {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ];
     let facts = [
@@ -602,10 +618,12 @@ fn an_item_id_can_be_used_again_after_it_left() {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ];
     let facts = [
@@ -1110,18 +1128,22 @@ fn line_places() -> [PlaceSpec; 4] {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ]
 }
@@ -1187,6 +1209,7 @@ proptest! {
                 | Fact::Moved { .. }
                 | Fact::Removed { .. }
                 | Fact::State { .. }
+                | Fact::Outcome { .. }
                 | Fact::Class { .. } => continue,
             }
             match changes.last_mut() {
@@ -1207,7 +1230,7 @@ proptest! {
         start in 0u64..60,
         extra in 0u64..10,
     ) {
-        let places = [PlaceSpec { states: 6, creation: Creation::Never }];
+        let places = [PlaceSpec { states: 6, creation: Creation::Never, outcomes: 0 }];
         let mut facts = vec![Fact::State { time: t(0), resource: 0, state: 0, in_progress: 0 }];
         let mut now = 0;
         for (gap, state) in changes {

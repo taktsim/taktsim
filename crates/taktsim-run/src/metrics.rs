@@ -30,6 +30,10 @@ const ITEMS_PER_SECOND: &str = "items/s";
 const SHARE: &str = "share";
 /// The unit of a lead time.
 const SECONDS: &str = "s";
+/// The unit of a count of outcomes: a part inspected twice counts twice (ADR-0035 §8).
+const OUTCOMES: &str = "outcomes";
+/// The label of an outcome's row.
+const OUTCOME: &str = "outcome";
 /// The label of a lead time's statistic.
 const STATISTIC: &str = "statistic";
 /// The statistic a target on a lead time is about.
@@ -451,6 +455,40 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                 .collect()
         }
         Kpi::Transit => place.map_or_else(Vec::new, transit_rows),
+        Kpi::Outcomes | Kpi::OutcomeShares => {
+            place.map_or_else(Vec::new, |place| outcome_rows(spec, place))
+        }
+    }
+}
+
+/// The rows of `inspected` or `outcome_shares`: the count in all and per outcome,
+/// always all of them; or each outcome's share, none if nothing was decided
+/// (ADR-0035 §8).
+fn outcome_rows(spec: &KpiSpec, place: &PlaceKpis) -> Vec<KpiRow> {
+    let counts = place.outcomes();
+    let count = |position: usize| counts.get(position).copied().unwrap_or(0);
+    let total: u64 = counts.iter().sum();
+    #[allow(clippy::cast_precision_loss)] // Counts of inspections.
+    let number = |n: u64| n as f64;
+    if spec.kpi == Kpi::Outcomes {
+        std::iter::once((None, number(total)))
+            .chain(spec.outcomes.iter().enumerate().map(|(position, name)| {
+                (Some(single_label(OUTCOME, name)), number(count(position)))
+            }))
+            .collect()
+    } else if total == 0 {
+        Vec::new()
+    } else {
+        spec.outcomes
+            .iter()
+            .enumerate()
+            .map(|(position, name)| {
+                (
+                    Some(spec.outcome_labels(name)),
+                    number(count(position)) / number(total),
+                )
+            })
+            .collect()
     }
 }
 
@@ -550,6 +588,8 @@ pub(crate) struct KpiSpec {
     place: Option<usize>,
     /// The states of its type.
     states: &'static [&'static str],
+    /// The outcomes of its type.
+    outcomes: &'static [&'static str],
     /// What `utilization` divides by.
     places: u32,
     /// Every declared text it answers, sorted.
@@ -562,16 +602,29 @@ impl KpiSpec {
         match self.kpi {
             Kpi::Deliveries => ITEMS_PER_SECOND,
             Kpi::Occupancy | Kpi::AwaitingRelease => ITEMS,
-            Kpi::StateShares | Kpi::InProgress => SHARE,
+            Kpi::StateShares | Kpi::InProgress | Kpi::OutcomeShares => SHARE,
             Kpi::Transit => SECONDS,
+            Kpi::Outcomes => OUTCOMES,
         }
+    }
+
+    /// The labels of the share of outcome `name`.
+    fn outcome_labels(&self, name: &str) -> Labels {
+        Labels::from([
+            (OUTCOME.to_owned(), name.to_owned()),
+            ("resource".to_owned(), self.subject.clone()),
+        ])
     }
 
     /// Whether a row with these labels is one a declared precision covers (ADR-0025 §5).
     pub(crate) fn is_target_row(&self, labels: Option<&Labels>) -> bool {
         match self.kpi {
-            Kpi::Deliveries => labels.is_none(),
-            Kpi::Occupancy | Kpi::AwaitingRelease | Kpi::StateShares | Kpi::InProgress => true,
+            Kpi::Deliveries | Kpi::Outcomes => labels.is_none(),
+            Kpi::Occupancy
+            | Kpi::AwaitingRelease
+            | Kpi::StateShares
+            | Kpi::InProgress
+            | Kpi::OutcomeShares => true,
             Kpi::Transit => labels.is_some_and(|l| l.get(STATISTIC).is_some_and(|s| s == MEAN)),
         }
     }
@@ -597,6 +650,18 @@ impl KpiSpec {
                 .iter()
                 .map(|(word, _)| Some(single_label(STATISTIC, word)))
                 .collect(),
+            Kpi::Outcomes => std::iter::once(None)
+                .chain(
+                    self.outcomes
+                        .iter()
+                        .map(|name| Some(single_label(OUTCOME, name))),
+                )
+                .collect(),
+            Kpi::OutcomeShares => self
+                .outcomes
+                .iter()
+                .map(|name| Some(self.outcome_labels(name)))
+                .collect(),
         }
     }
 }
@@ -621,7 +686,12 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
     for (name, signature, kpi) in registry.kpis() {
         let has_system_row = match kpi {
             Kpi::Occupancy | Kpi::AwaitingRelease => true,
-            Kpi::Deliveries | Kpi::StateShares | Kpi::InProgress | Kpi::Transit => false,
+            Kpi::Deliveries
+            | Kpi::StateShares
+            | Kpi::InProgress
+            | Kpi::Transit
+            | Kpi::Outcomes
+            | Kpi::OutcomeShares => false,
         };
         if has_system_row && signature.arity().allows(0) {
             let metric = format!("{name}()");
@@ -632,6 +702,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                 subject: String::new(),
                 place: None,
                 states: &[],
+                outcomes: &[],
                 places: 1,
             });
         }
@@ -651,6 +722,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                     subject: entry.id().to_owned(),
                     place: Some(position),
                     states: registry.roles().states(entry.type_name()),
+                    outcomes: registry.roles().outcomes(entry.type_name()),
                     places: registry.places(entry),
                 });
             }

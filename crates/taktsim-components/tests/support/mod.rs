@@ -3,12 +3,13 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::panic)] // Each test crate uses a part.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use taktsim_components::{
-    DispatchDecision, Flow, FlowMessage, ItemAttrs, MachineStateNote, OfferedUnit, Registry,
-    RouteDecision, RouteRule, RunOptions, RunReport, SourceStateNote, TargetStatus, VariantId,
-    standard,
+    DispatchDecision, Flow, FlowMessage, InspectionDecision, ItemAttrs, MachineStateNote,
+    OfferedUnit, Outcome, QualityState, Registry, RouteDecision, RouteRule, RunOptions, RunReport,
+    SourceStateNote, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, Disposal, EngineConfig, ItemId};
 use taktsim_model::{Format, LoadError, LoadErrors, Loader, Model, Segment};
@@ -332,6 +333,37 @@ impl Run {
             .collect()
     }
 
+    /// Every inspection's outcome record, with its time and who wrote it, in order.
+    pub fn inspections(&self) -> Vec<(SimTime, ComponentId, InspectionDecision)> {
+        self.records
+            .iter()
+            .filter_map(|r| match r {
+                Record::Decision {
+                    time,
+                    by,
+                    message: FlowMessage::InspectionDecision(record),
+                } => Some((*time, *by, **record)),
+                Record::Event { .. }
+                | Record::ItemCreated { .. }
+                | Record::ItemDisposed { .. }
+                | Record::Note { .. }
+                | Record::Decision { .. } => None,
+            })
+            .collect()
+    }
+
+    /// The outcomes `name` decided: passed, rework, scrap.
+    pub fn outcomes(&self, name: &str) -> [u64; 3] {
+        let id = self.id(name);
+        let mut counts = [0; 3];
+        for (_, by, record) in self.inspections() {
+            if by == id {
+                counts[usize::from(record.outcome.code())] += 1;
+            }
+        }
+        counts
+    }
+
     /// Every dispatching record, with its time and who wrote it, in order.
     pub fn dispatches(&self) -> Vec<(SimTime, ComponentId, DispatchDecision)> {
         self.records
@@ -482,6 +514,85 @@ pub fn check_records(r: &Run) {
         // The chosen unit came, and has an item.
         assert!(list[0].item.is_some(), "{record:?}");
     }
+}
+
+/// The trace facts of an Inspection (ADR-0035 §6, §7): each outcome record gives its own
+/// outcome; a rework is followed at its instant by the part's `Return` from the
+/// Inspection, a scrap by its disposal there; a part's `reworks` never falls, and is what
+/// each record states before its inspection; quality `rework` is carried only between a
+/// rework outcome and the part's next inspection. Returns the records checked.
+pub fn check_inspections(r: &Run) -> usize {
+    let mut reworks: BTreeMap<ItemId, u32> = BTreeMap::new();
+    let mut sent_back: BTreeSet<ItemId> = BTreeSet::new();
+    let mut checked = 0;
+    for (i, record) in r.records.iter().enumerate() {
+        match record {
+            Record::Decision {
+                time,
+                by,
+                message: FlowMessage::InspectionDecision(d),
+            } => {
+                checked += 1;
+                assert_eq!(d.recomputed(), Some(d.outcome), "{d:?}");
+                assert_eq!(
+                    d.reworks,
+                    reworks.get(&d.item).copied().unwrap_or(0),
+                    "{d:?}"
+                );
+                let was_sent_back = sent_back.remove(&d.item);
+                assert!(!d.retest || was_sent_back, "{d:?}");
+                let mut same_instant = r.records[i + 1..]
+                    .iter()
+                    .take_while(|later| later.time() == *time);
+                match d.outcome {
+                    Outcome::Pass => {}
+                    Outcome::Rework => {
+                        assert!(
+                            same_instant.any(|later| matches!(
+                                later,
+                                Record::Event { from, item: Some(item), message: FlowMessage::Return(_), .. }
+                                    if from == by && *item == d.item
+                            )),
+                            "no return at {time} after {d:?}"
+                        );
+                        sent_back.insert(d.item);
+                        reworks.insert(d.item, d.reworks + 1);
+                    }
+                    Outcome::Scrap => assert!(
+                        same_instant.any(|later| matches!(
+                            later,
+                            Record::ItemDisposed { item, by: at, how: Disposal::Scrapped, .. }
+                                if at == by && *item == d.item
+                        )),
+                        "no scrap at {time} after {d:?}"
+                    ),
+                }
+            }
+            Record::Event {
+                item: Some(item),
+                message: FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs),
+                ..
+            } => {
+                let carried = attrs.quality.reworks();
+                assert_eq!(
+                    carried,
+                    reworks.get(item).copied().unwrap_or(0),
+                    "{record:?}"
+                );
+                assert_eq!(
+                    attrs.quality.state() == QualityState::Rework,
+                    sent_back.contains(item),
+                    "{record:?}"
+                );
+            }
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => {}
+        }
+    }
+    checked
 }
 
 /// What a part carried, if the event is its arrival.

@@ -21,14 +21,17 @@ fn line() -> [PlaceSpec; 3] {
         PlaceSpec {
             states: 2,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ]
 }
@@ -235,7 +238,8 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Moved { time, .. }
         | Fact::Delivered { time, .. }
         | Fact::Removed { time, .. }
-        | Fact::State { time, .. } => *time,
+        | Fact::State { time, .. }
+        | Fact::Outcome { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
 }
@@ -266,6 +270,7 @@ fn created_in_system_is_wip_at_once() {
     let places = [PlaceSpec {
         states: 0,
         creation: Creation::InSystem,
+        outcomes: 0,
     }];
     let mut fold = KpiFold::new(&places, SimTime::START);
     fold.push(Fact::Created {
@@ -568,6 +573,7 @@ fn item_of(fact: &Fact) -> u64 {
         | Fact::Moved { item, .. }
         | Fact::Delivered { item, .. }
         | Fact::Removed { item, .. }
+        | Fact::Outcome { item, .. }
         | Fact::Class { item, .. } => *item,
         Fact::State { .. } => 0,
     }
@@ -578,18 +584,22 @@ fn four_places() -> [PlaceSpec; 4] {
         PlaceSpec {
             states: 0,
             creation: Creation::HeldUntilFirstMove,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
         PlaceSpec {
             states: 0,
             creation: Creation::Never,
+            outcomes: 0,
         },
     ]
 }
@@ -607,7 +617,10 @@ proptest! {
             match fact {
                 Fact::Created { .. } => created += 1,
                 Fact::Delivered { .. } | Fact::Removed { .. } => disposed += 1,
-                Fact::Moved { .. } | Fact::State { .. } | Fact::Class { .. } => {}
+                Fact::Moved { .. }
+                | Fact::State { .. }
+                | Fact::Outcome { .. }
+                | Fact::Class { .. } => {}
             }
             fold.push(*fact).unwrap();
             let report = fold.clone().finish(t(last + 1)).unwrap();
@@ -626,7 +639,7 @@ proptest! {
         start in 0_u64..10,
         extra in 1_u64..20,
     ) {
-        let places = [PlaceSpec { states: 4, creation: Creation::Never }];
+        let places = [PlaceSpec { states: 4, creation: Creation::Never, outcomes: 0 }];
         let mut fold = KpiFold::new(&places, t(start));
         let mut time = 0;
         fold.push(Fact::State { time: t(0), resource: 0, state: 0, in_progress: 0 }).unwrap();
@@ -718,4 +731,97 @@ proptest! {
             prop_assert_eq!(sum, whole.wip_integral());
         }
     }
+}
+
+/// `Fact::Outcome` counts by position, only in the window, and a position past what the
+/// place declares is refused, as an outcome about an item elsewhere is (ADR-0035 §8).
+///
+/// A Source, an inspection with three outcomes, a Sink; window from 5 s.
+/// | t | fact | counted |
+/// | --- | --- | --- |
+/// | 1 | item 1 created, moved to the inspection at 2 | |
+/// | 3 | outcome 1 (rework) for item 1 | no: before the window |
+/// | 6 | outcome 1 for item 1 | rework 1 |
+/// | 7 | outcome 0 (passed) for item 1, which moves on and is delivered | passed 1 |
+/// | 8 | item 2 created, moved to the inspection at 9 | |
+/// | 10 | outcome 2 (scrap) for item 2, removed there | scrap 1 |
+#[test]
+fn outcome_facts_count_by_position() {
+    const INSPECTION: u32 = 1;
+    let places = [
+        PlaceSpec {
+            states: 0,
+            creation: Creation::InSystem,
+            outcomes: 0,
+        },
+        PlaceSpec {
+            states: 0,
+            creation: Creation::Never,
+            outcomes: 3,
+        },
+        PlaceSpec {
+            states: 0,
+            creation: Creation::Never,
+            outcomes: 0,
+        },
+    ];
+    let outcome = |seconds, item, outcome| Fact::Outcome {
+        time: t(seconds),
+        item,
+        resource: INSPECTION,
+        outcome,
+    };
+    let mut fold = KpiFold::new(&places, t(5));
+    for fact in [
+        created(1, 1),
+        moved(2, 1, SOURCE, INSPECTION),
+        outcome(3, 1, 1),
+        outcome(6, 1, 1),
+        outcome(7, 1, 0),
+        moved(7, 1, INSPECTION, SINK),
+        delivered(7, 1),
+        created(8, 2),
+        moved(9, 2, SOURCE, INSPECTION),
+    ] {
+        fold.push(fact).unwrap();
+    }
+    // A position past the three declared, and an outcome where the item is not.
+    let mut refused = fold.clone();
+    assert_eq!(
+        refused.push(outcome(10, 2, 3)),
+        Err(StatsError::UnknownOutcome {
+            place: INSPECTION,
+            outcome: 3,
+            outcomes: 3
+        })
+    );
+    assert!(matches!(
+        refused.push(Fact::Outcome {
+            time: t(10),
+            item: 2,
+            resource: SINK,
+            outcome: 0
+        }),
+        Err(StatsError::ItemElsewhere { .. })
+    ));
+    assert!(matches!(
+        refused.push(outcome(10, 1, 0)),
+        Err(StatsError::ItemNotAlive { .. })
+    ));
+    fold.push(outcome(10, 2, 2)).unwrap();
+    fold.push(Fact::Removed {
+        time: t(10),
+        item: 2,
+        by: INSPECTION,
+    })
+    .unwrap();
+    let report = fold.finish(t(12)).unwrap();
+    assert_eq!(
+        report.place(INSPECTION as usize).unwrap().outcomes(),
+        [1, 1, 1]
+    );
+    assert_eq!(
+        report.place(SOURCE as usize).unwrap().outcomes(),
+        [0_u64; 0]
+    );
 }

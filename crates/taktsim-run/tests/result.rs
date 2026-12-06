@@ -621,6 +621,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "validation",
             "error",
             "Buffer",
+            "Inspection",
             "Machine",
             "Sink",
             "Source"

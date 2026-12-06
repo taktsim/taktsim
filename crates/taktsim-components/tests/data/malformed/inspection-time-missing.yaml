@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: weld, type: Machine, cycle_time: 1min}
+  - {id: qc, type: Inspection}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+# expect: components[2].inspection_time @ 7:5 MissingField

@@ -1,6 +1,6 @@
 //! Production components built on the engine's primitives: Source, Machine,
-//! Buffer and Sink, the protocol between them, routing and control, and one way to
-//! run a model (ADR-0022, ADR-0023, roadmap M5, M6). The engine knows nothing about
+//! Buffer, Sink and Inspection, the protocol between them, routing and control, and
+//! one way to run a model (ADR-0022, ADR-0023, ADR-0035, roadmap M5, M6, M17). The engine knows nothing about
 //! machines; this crate is the first domain package, and later ones copy its shape.
 //!
 //! ```
@@ -52,11 +52,13 @@ mod buffer;
 mod clock;
 mod dispatch;
 mod flow;
+mod inspection;
 mod kept;
 mod machine;
 mod message;
 mod params;
 mod port;
+mod quality;
 mod route;
 mod run;
 mod sequence;
@@ -68,11 +70,14 @@ pub use buffer::{Buffer, Discipline};
 pub use flow::{
     Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, standard, standard_schema,
 };
+pub use inspection::Inspection;
 pub use machine::{Machine, Setup};
 pub use message::{
-    DispatchCandidate, DispatchDecision, FlowMessage, ItemAttrs, MachineStateNote, OfferedUnit,
-    RouteCandidate, RouteDecision, RouteRule, SourceStateNote, TargetStatus, VariantId,
+    DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision, ItemAttrs,
+    MachineStateNote, OfferedUnit, RouteCandidate, RouteDecision, RouteRule, SourceStateNote,
+    TargetStatus, VariantId,
 };
+pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     BuildError, ClockEnd, ComponentType, Creation, Domain, Kpi, MAX_ITEMS_ALIVE, MessageFact,
     Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, TIMERS_PER_INSTANT,

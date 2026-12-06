@@ -2225,7 +2225,7 @@ fn priorities_tags_and_sizes_are_the_adrs() {
     };
     assert_eq!(name.priority(), 8);
     assert_eq!(encode_message(&name).unwrap()[0], 11);
-    assert_eq!(FlowMessage::FORMAT, "taktsim-components/2");
+    assert_eq!(FlowMessage::FORMAT, "taktsim-components/3");
 }
 
 /// ADR-0022 §7: names sort, `default` is one of them when a Source declares none,
@@ -4588,6 +4588,7 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::Return(_)
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::Pick => {
                 panic!("at {time}: an M6 message in a model without routing words")
@@ -4993,7 +4994,7 @@ fn a_trace_accounts_for_itself() {
     assert_eq!(summary.bytes, u64::try_from(r.bytes.len()).unwrap());
     assert_eq!(r.names, ["source", "cut", "buf1", "weld", "sink"]);
     let reader = TraceReader::<_, FlowMessage>::new(r.bytes.as_slice()).unwrap();
-    assert_eq!(reader.header().message_format, "taktsim-components/2");
+    assert_eq!(reader.header().message_format, "taktsim-components/3");
     assert_eq!(reader.header().seed, Some(1));
 }
 

@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-components/tests/golden.rs
+expression: golden.snapshot()
+---
+case: m17_retest
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: b2ac8eca5ba6014dfcb05e60a3f3d3fddd067e0717261ece088401d2549e4f96
+system hash: 7949e61dfe87ec452b533b0440a844c2d439c9926545a39c72922cbd7beca908
+seed: 35
+components: source, seal, leak, resealed, sink
+records: 1721 (859 events) in 1 chunks
+stream sha256: 9a4b5988c44628294389992edbc708868979d5514fd0cf6dc21ec0490f22f82e
+end: 2h (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by leak EdgeCondition { edge: 0, text: "reworks > 0" }
+0s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+49.928805369s event #0 source -> source NextArrival
+49.928805369s item 0 created by source
+49.928805369s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+49.928805369s event #2 source -> seal Offer
+49.928805369s event #3 seal -> source Accept
+49.928805369s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+49.928805369s event #4 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+49.928805369s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+76.718970863s event #5 source -> source NextArrival
+76.718970863s item 1 created by source
+76.718970863s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+76.718970863s event #7 source -> seal Offer
+95.634672247s event #6 seal -> seal CycleDone { item: ItemId(0) }
+95.634672247s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+95.634672247s event #8 seal -> leak Offer
+95.634672247s event #9 leak -> seal Accept
+95.634672247s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+95.634672247s event #10 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+95.634672247s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+95.634672247s event #11 seal -> source Accept
+95.634672247s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+95.634672247s event #13 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+95.634672247s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+137.460926729s event #15 seal -> seal CycleDone { item: ItemId(1) }
+137.460926729s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+137.460926729s event #16 seal -> leak Offer
+147.634672247s event #12 leak -> leak CycleDone { item: ItemId(0) }
+147.634672247s decision by leak InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.9362196664725849) })
+147.634672247s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+147.634672247s event #17 leak -> sink Offer
+147.634672247s event #18 sink -> leak Accept
+147.634672247s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(0), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+147.634672247s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+147.634672247s event #19 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+147.634672247s item 0 delivered by sink
+147.634672247s event #20 leak -> seal Accept
+147.634672247s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+147.634672247s event #21 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+147.634672247s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+181.968209269s event #14 source -> source NextArrival
+181.968209269s item 2 created by source
+181.968209269s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+181.968209269s event #23 source -> seal Offer
+181.968209269s event #24 seal -> source Accept
+181.968209269s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+181.968209269s event #25 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+181.968209269s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+199.634672247s event #22 leak -> leak CycleDone { item: ItemId(1) }
+199.634672247s decision by leak InspectionDecision(InspectionDecision { item: ItemId(1), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.4318595901192811) })
+199.634672247s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+199.634672247s event #28 leak -> sink Offer
+199.634672247s event #29 sink -> leak Accept
+199.634672247s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(1), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+199.634672247s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+199.634672247s event #30 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+199.634672247s item 1 delivered by sink
+227.316083503s event #27 seal -> seal CycleDone { item: ItemId(2) }
+227.316083503s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+227.316083503s event #31 seal -> leak Offer
+227.316083503s event #32 leak -> seal Accept
+227.316083503s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+227.316083503s event #33 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+227.316083503s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+236.039737972s event #26 source -> source NextArrival
+236.039737972s item 3 created by source
+236.039737972s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+236.039737972s event #35 source -> seal Offer
+236.039737972s event #36 seal -> source Accept
+236.039737972s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+236.039737972s event #37 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+236.039737972s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+279.316083503s event #34 leak -> leak CycleDone { item: ItemId(2) }
+279.316083503s decision by leak InspectionDecision(InspectionDecision { item: ItemId(2), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.5927875332425286) })
+279.316083503s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+279.316083503s event #40 leak -> sink Offer
+279.316083503s event #41 sink -> leak Accept
+279.316083503s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(2), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+279.316083503s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+279.316083503s event #42 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 2
+279.316083503s item 2 delivered by sink
+280.58783499s event #39 seal -> seal CycleDone { item: ItemId(3) }
+280.58783499s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+280.58783499s event #43 seal -> leak Offer
+280.58783499s event #44 leak -> seal Accept
+280.58783499s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+280.58783499s event #45 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+280.58783499s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+332.58783499s event #46 leak -> leak CycleDone { item: ItemId(3) }
+332.58783499s decision by leak InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.9453195010386531) })
+332.58783499s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+332.58783499s event #47 leak -> sink Offer
+332.58783499s event #48 sink -> leak Accept
+332.58783499s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(3), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+332.58783499s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+332.58783499s event #49 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+332.58783499s item 3 delivered by sink
+472.698544751s event #38 source -> source NextArrival
+472.698544751s item 4 created by source
+472.698544751s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+472.698544751s event #50 source -> seal Offer
+472.698544751s event #51 seal -> source Accept
+472.698544751s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+472.698544751s event #52 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+472.698544751s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+513.81783113s event #54 seal -> seal CycleDone { item: ItemId(4) }
+513.81783113s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+513.81783113s event #55 seal -> leak Offer
+513.81783113s event #56 leak -> seal Accept
+513.81783113s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+513.81783113s event #57 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+513.81783113s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+565.81783113s event #58 leak -> leak CycleDone { item: ItemId(4) }
+565.81783113s decision by leak InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.23669733600912746) })
+565.81783113s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+565.81783113s event #59 leak -> sink Offer
+565.81783113s event #60 sink -> leak Accept
+565.81783113s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(4), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+565.81783113s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+565.81783113s event #61 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+565.81783113s item 4 delivered by sink
+608.105154762s event #53 source -> source NextArrival
+608.105154762s item 5 created by source
+608.105154762s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+608.105154762s event #62 source -> seal Offer
+608.105154762s event #63 seal -> source Accept
+608.105154762s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+608.105154762s event #64 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+608.105154762s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+612.597250875s event #65 source -> source NextArrival
+612.597250875s item 6 created by source
+612.597250875s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+612.597250875s event #67 source -> seal Offer
+648.857111766s event #66 seal -> seal CycleDone { item: ItemId(5) }
+648.857111766s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+648.857111766s event #68 seal -> leak Offer
+648.857111766s event #69 leak -> seal Accept
+648.857111766s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+648.857111766s event #70 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+648.857111766s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+648.857111766s event #71 seal -> source Accept
+648.857111766s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+648.857111766s event #73 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+648.857111766s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+695.428532352s event #75 seal -> seal CycleDone { item: ItemId(6) }
+695.428532352s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+695.428532352s event #76 seal -> leak Offer
+700.857111766s event #72 leak -> leak CycleDone { item: ItemId(5) }
+700.857111766s decision by leak InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.6096815747272378) })
+700.857111766s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+700.857111766s event #77 leak -> sink Offer
+700.857111766s event #78 sink -> leak Accept
+700.857111766s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(5), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+700.857111766s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+700.857111766s event #79 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 5
+700.857111766s item 5 delivered by sink
+700.857111766s event #80 leak -> seal Accept
+700.857111766s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+700.857111766s event #81 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+700.857111766s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+750.571086865s event #74 source -> source NextArrival
+750.571086865s item 7 created by source
+750.571086865s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+750.571086865s event #83 source -> seal Offer
+750.571086865s event #84 seal -> source Accept
+750.571086865s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+750.571086865s event #85 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+750.571086865s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+752.857111766s event #82 leak -> leak CycleDone { item: ItemId(6) }
+752.857111766s decision by leak InspectionDecision(InspectionDecision { item: ItemId(6), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.6906129862946669) })
+752.857111766s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+752.857111766s event #88 leak -> sink Offer
+752.857111766s event #89 sink -> leak Accept
+752.857111766s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(6), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+752.857111766s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+752.857111766s event #90 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 6
+752.857111766s item 6 delivered by sink
+795.356111144s event #87 seal -> seal CycleDone { item: ItemId(7) }
+795.356111144s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+795.356111144s event #91 seal -> leak Offer
+795.356111144s event #92 leak -> seal Accept
+795.356111144s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+795.356111144s event #93 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+795.356111144s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+804.39694524s event #86 source -> source NextArrival
+804.39694524s item 8 created by source
+804.39694524s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+804.39694524s event #95 source -> seal Offer
+804.39694524s event #96 seal -> source Accept
+804.39694524s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+804.39694524s event #97 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+804.39694524s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+847.356111144s event #94 leak -> leak CycleDone { item: ItemId(7) }
+847.356111144s decision by leak InspectionDecision(InspectionDecision { item: ItemId(7), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.6952527283342963) })
+847.356111144s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+847.356111144s event #100 leak -> sink Offer
+847.356111144s event #101 sink -> leak Accept
+847.356111144s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(7), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+847.356111144s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+847.356111144s event #102 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 7
+847.356111144s item 7 delivered by sink
+851.486741389s event #99 seal -> seal CycleDone { item: ItemId(8) }
+851.486741389s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+851.486741389s event #103 seal -> leak Offer
+851.486741389s event #104 leak -> seal Accept
+851.486741389s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+851.486741389s event #105 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+851.486741389s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+903.486741389s event #106 leak -> leak CycleDone { item: ItemId(8) }
+903.486741389s decision by leak InspectionDecision(InspectionDecision { item: ItemId(8), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.7163007293705329) })
+903.486741389s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+903.486741389s event #107 leak -> sink Offer
+903.486741389s event #108 sink -> leak Accept
+903.486741389s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(8), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+903.486741389s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+903.486741389s event #109 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 8
+903.486741389s item 8 delivered by sink
+914.252876118s event #98 source -> source NextArrival
+914.252876118s item 9 created by source
+914.252876118s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+914.252876118s event #110 source -> seal Offer
+914.252876118s event #111 seal -> source Accept
+914.252876118s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+914.252876118s event #112 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+914.252876118s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+963.761940305s event #114 seal -> seal CycleDone { item: ItemId(9) }
+963.761940305s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+963.761940305s event #115 seal -> leak Offer
+963.761940305s event #116 leak -> seal Accept
+963.761940305s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+963.761940305s event #117 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+963.761940305s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1015.761940305s event #118 leak -> leak CycleDone { item: ItemId(9) }
+1015.761940305s decision by leak InspectionDecision(InspectionDecision { item: ItemId(9), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.5780743299848491) })
+1015.761940305s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1015.761940305s event #119 leak -> sink Offer
+1015.761940305s event #120 sink -> leak Accept
+1015.761940305s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(9), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+1015.761940305s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1015.761940305s event #121 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 9
+1015.761940305s item 9 delivered by sink
+1050.368062538s event #113 source -> source NextArrival
+1050.368062538s item 10 created by source
+1050.368062538s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1050.368062538s event #122 source -> seal Offer
+1050.368062538s event #123 seal -> source Accept
+1050.368062538s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1050.368062538s event #124 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+1050.368062538s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1080.647825926s event #125 source -> source NextArrival
+1080.647825926s item 11 created by source
+1080.647825926s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1080.647825926s event #127 source -> seal Offer
+1096.487411656s event #126 seal -> seal CycleDone { item: ItemId(10) }
+1096.487411656s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1096.487411656s event #128 seal -> leak Offer
+1096.487411656s event #129 leak -> seal Accept
+1096.487411656s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1096.487411656s event #130 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+1096.487411656s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1096.487411656s event #131 seal -> source Accept
+1096.487411656s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1096.487411656s event #133 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+1096.487411656s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1142.133234939s event #135 seal -> seal CycleDone { item: ItemId(11) }
+1142.133234939s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1142.133234939s event #136 seal -> leak Offer
+1148.487411656s event #132 leak -> leak CycleDone { item: ItemId(10) }
+1148.487411656s decision by leak InspectionDecision(InspectionDecision { item: ItemId(10), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.9262569045509738) })
+1148.487411656s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1148.487411656s event #137 leak -> sink Offer
+1148.487411656s event #138 sink -> leak Accept
+1148.487411656s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(10), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+1148.487411656s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1148.487411656s event #139 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 10
+1148.487411656s item 10 delivered by sink
+1148.487411656s event #140 leak -> seal Accept
+1148.487411656s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1148.487411656s event #141 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+1148.487411656s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1200.327854776s event #134 source -> source NextArrival
+1200.327854776s item 12 created by source
+1200.327854776s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1200.327854776s event #143 source -> seal Offer
+1200.327854776s event #144 seal -> source Accept
+1200.327854776s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1200.327854776s event #145 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+1200.327854776s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1200.487411656s event #142 leak -> leak CycleDone { item: ItemId(11) }
+1200.487411656s decision by leak InspectionDecision(InspectionDecision { item: ItemId(11), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.09470097459539606) })
+1200.487411656s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1200.487411656s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1200.487411656s event #148 leak -> seal Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 11
+1245.4744141s event #147 seal -> seal CycleDone { item: ItemId(12) }
+1245.4744141s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1245.4744141s event #149 seal -> leak Offer
+1245.4744141s event #150 leak -> seal Accept
+1245.4744141s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1245.4744141s event #151 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+1245.4744141s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1292.286355616s event #152 seal -> seal CycleDone { item: ItemId(11) }
+1292.286355616s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1292.286355616s event #154 seal -> leak Offer
+1297.4744141s event #153 leak -> leak CycleDone { item: ItemId(12) }
+1297.4744141s decision by leak InspectionDecision(InspectionDecision { item: ItemId(12), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.16629064617521438) })
+1297.4744141s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1297.4744141s event #155 leak -> sink Offer
+1297.4744141s event #156 sink -> leak Accept
+1297.4744141s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(12), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+1297.4744141s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1297.4744141s event #157 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 12
+1297.4744141s item 12 delivered by sink
+1297.4744141s event #158 leak -> seal Accept
+1297.4744141s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1297.4744141s event #159 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 11
+1297.4744141s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1349.4744141s event #160 leak -> leak CycleDone { item: ItemId(11) }
+1349.4744141s decision by leak InspectionDecision(InspectionDecision { item: ItemId(11), outcome: Pass, retest: true, limited: false, reworks: 1, bounds: OutcomeBounds { scrap: 0.0, rework: 0.0 }, draw: None })
+1349.4744141s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1349.4744141s event #161 leak -> resealed Offer
+1349.4744141s event #162 resealed -> leak Accept
+1349.4744141s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(11), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
+1349.4744141s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1349.4744141s event #163 leak -> resealed Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 1 } }), item 11
+1349.4744141s item 11 delivered by resealed
+1500.358710847s event #146 source -> source NextArrival
+1500.358710847s item 13 created by source
+1500.358710847s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1500.358710847s event #164 source -> seal Offer
+1500.358710847s event #165 seal -> source Accept
+1500.358710847s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1500.358710847s event #166 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+1500.358710847s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1541.439665075s event #168 seal -> seal CycleDone { item: ItemId(13) }
+1541.439665075s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1541.439665075s event #169 seal -> leak Offer
+1541.439665075s event #170 leak -> seal Accept
+1541.439665075s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1541.439665075s event #171 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+1541.439665075s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1557.601766939s event #167 source -> source NextArrival
+1557.601766939s item 14 created by source
+1557.601766939s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1557.601766939s event #173 source -> seal Offer
+1557.601766939s event #174 seal -> source Accept
+1557.601766939s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1557.601766939s event #175 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+1557.601766939s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1593.439665075s event #172 leak -> leak CycleDone { item: ItemId(13) }
+1593.439665075s decision by leak InspectionDecision(InspectionDecision { item: ItemId(13), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.033446632733907466) })
+1593.439665075s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1593.439665075s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1593.439665075s event #178 leak -> seal Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 13
+1598.88817205s event #177 seal -> seal CycleDone { item: ItemId(14) }
+1598.88817205s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1598.88817205s event #179 seal -> leak Offer
+1598.88817205s event #180 leak -> seal Accept
+1598.88817205s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1598.88817205s event #181 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+1598.88817205s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1627.935074313s event #176 source -> source NextArrival
+1627.935074313s item 15 created by source
+1627.935074313s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1627.935074313s event #184 source -> seal Offer
+1647.252331258s event #182 seal -> seal CycleDone { item: ItemId(13) }
+1647.252331258s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1647.252331258s event #185 seal -> leak Offer
+1650.88817205s event #183 leak -> leak CycleDone { item: ItemId(14) }
+1650.88817205s decision by leak InspectionDecision(InspectionDecision { item: ItemId(14), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.012824246418091989) })
+1650.88817205s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1650.88817205s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1650.88817205s event #186 leak -> seal Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 14
+1650.88817205s event #187 leak -> seal Accept
+1650.88817205s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1650.88817205s event #188 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 13
+1650.88817205s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1697.130883846s event #189 seal -> seal CycleDone { item: ItemId(14) }
+1697.130883846s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1697.130883846s event #191 seal -> leak Offer
+1702.88817205s event #190 leak -> leak CycleDone { item: ItemId(13) }
+1702.88817205s decision by leak InspectionDecision(InspectionDecision { item: ItemId(13), outcome: Pass, retest: true, limited: false, reworks: 1, bounds: OutcomeBounds { scrap: 0.0, rework: 0.0 }, draw: None })
+1702.88817205s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1702.88817205s event #192 leak -> resealed Offer
+1702.88817205s event #193 resealed -> leak Accept
+1702.88817205s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(13), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
+1702.88817205s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1702.88817205s event #194 leak -> resealed Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 1 } }), item 13
+1702.88817205s item 13 delivered by resealed
+1702.88817205s event #195 leak -> seal Accept
+1702.88817205s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1702.88817205s event #196 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 14
+1702.88817205s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1702.88817205s event #197 seal -> source Accept
+1702.88817205s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1702.88817205s event #199 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+1702.88817205s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+... 1221 records not shown ...
+6819.74588964s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(61), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+6819.74588964s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+6819.74588964s event #814 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 61
+6819.74588964s item 61 delivered by sink
+6830.200243854s event #811 seal -> seal CycleDone { item: ItemId(62) }
+6830.200243854s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6830.200243854s event #815 seal -> leak Offer
+6830.200243854s event #816 leak -> seal Accept
+6830.200243854s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+6830.200243854s event #817 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 62
+6830.200243854s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6848.612414162s event #810 source -> source NextArrival
+6848.612414162s item 63 created by source
+6848.612414162s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+6848.612414162s event #819 source -> seal Offer
+6848.612414162s event #820 seal -> source Accept
+6848.612414162s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+6848.612414162s event #821 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 63
+6848.612414162s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6882.200243854s event #818 leak -> leak CycleDone { item: ItemId(62) }
+6882.200243854s decision by leak InspectionDecision(InspectionDecision { item: ItemId(62), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.701719731244458) })
+6882.200243854s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6882.200243854s event #824 leak -> sink Offer
+6882.200243854s event #825 sink -> leak Accept
+6882.200243854s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(62), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+6882.200243854s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+6882.200243854s event #826 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 62
+6882.200243854s item 62 delivered by sink
+6893.772040462s event #823 seal -> seal CycleDone { item: ItemId(63) }
+6893.772040462s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6893.772040462s event #827 seal -> leak Offer
+6893.772040462s event #828 leak -> seal Accept
+6893.772040462s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+6893.772040462s event #829 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 63
+6893.772040462s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6945.772040462s event #830 leak -> leak CycleDone { item: ItemId(63) }
+6945.772040462s decision by leak InspectionDecision(InspectionDecision { item: ItemId(63), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.9078934605580659) })
+6945.772040462s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6945.772040462s event #831 leak -> sink Offer
+6945.772040462s event #832 sink -> leak Accept
+6945.772040462s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(63), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+6945.772040462s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+6945.772040462s event #833 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 63
+6945.772040462s item 63 delivered by sink
+6957.445178453s event #822 source -> source NextArrival
+6957.445178453s item 64 created by source
+6957.445178453s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+6957.445178453s event #834 source -> seal Offer
+6957.445178453s event #835 seal -> source Accept
+6957.445178453s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+6957.445178453s event #836 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 64
+6957.445178453s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7003.435909059s event #838 seal -> seal CycleDone { item: ItemId(64) }
+7003.435909059s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7003.435909059s event #839 seal -> leak Offer
+7003.435909059s event #840 leak -> seal Accept
+7003.435909059s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+7003.435909059s event #841 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 64
+7003.435909059s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7048.034476619s event #837 source -> source NextArrival
+7048.034476619s item 65 created by source
+7048.034476619s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+7048.034476619s event #843 source -> seal Offer
+7048.034476619s event #844 seal -> source Accept
+7048.034476619s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+7048.034476619s event #845 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 65
+7048.034476619s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7055.435909059s event #842 leak -> leak CycleDone { item: ItemId(64) }
+7055.435909059s decision by leak InspectionDecision(InspectionDecision { item: ItemId(64), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.6872651660573271) })
+7055.435909059s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7055.435909059s event #848 leak -> sink Offer
+7055.435909059s event #849 sink -> leak Accept
+7055.435909059s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(64), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+7055.435909059s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+7055.435909059s event #850 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 64
+7055.435909059s item 64 delivered by sink
+7097.351046764s event #847 seal -> seal CycleDone { item: ItemId(65) }
+7097.351046764s note by seal MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7097.351046764s event #851 seal -> leak Offer
+7097.351046764s event #852 leak -> seal Accept
+7097.351046764s note by seal MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+7097.351046764s event #853 seal -> leak Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 65
+7097.351046764s note by leak MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7149.351046764s event #854 leak -> leak CycleDone { item: ItemId(65) }
+7149.351046764s decision by leak InspectionDecision(InspectionDecision { item: ItemId(65), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.125 }, draw: Some(0.24145826860927333) })
+7149.351046764s note by leak MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7149.351046764s event #855 leak -> sink Offer
+7149.351046764s event #856 sink -> leak Accept
+7149.351046764s decision by leak RouteDecision(RouteDecision { rule: When, item: ItemId(65), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+7149.351046764s note by leak MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+7149.351046764s event #857 leak -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 65
+7149.351046764s item 65 delivered by sink
+7193.821700012s event #846 source -> source NextArrival
+7193.821700012s item 66 created by source
+7193.821700012s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+7193.821700012s event #858 source -> seal Offer
+7193.821700012s event #859 seal -> source Accept
+7193.821700012s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+7193.821700012s event #860 source -> seal Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 66
+7193.821700012s note by seal MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })

@@ -268,6 +268,16 @@ flow:\n\
   - [source, sink]\n";
 
 /// A model that draws nothing.
+/// Page 12's line C (ADR-0035): an Inspection that scraps 2 % and sends 5 % back to
+/// welding, for the `Inspected` line of a result.
+pub const INSPECTED: &str = "format: \"1.0\"\n\
+    model: {name: line-c, seed: 42}\n\
+    experiment: {type: terminating, horizon: 8h}\n\
+    components:\n  - {id: source, type: Source}\n  \
+    - {id: weld, type: Machine, cycle_time: 45s}\n  \
+    - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}\n  \
+    - {id: sink, type: Sink}\nflow:\n  - [source, weld, qc, sink]\n";
+
 pub const EXACT: &str = "format: \"1.0\"\n\
 model: {name: exact}\n\
 experiment: {type: terminating, horizon: 1h}\n\
