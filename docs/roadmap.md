@@ -140,6 +140,23 @@ the engine-facing parts (KPIs over traces, routing with conditions) come
 with them. M11, with result and trace export, left v0.1 (owner,
 2026-12-05; see "Later tiers").
 
+### Parallel tracks in v0.2 (owner's decision, 2026-12-06)
+
+Three tracks, each with its own branches, pull requests and ADRs, because
+what each needs is already accepted:
+
+| Track | Milestones, in order | ADR number |
+| --- | --- | --- |
+| A, the main line | M14 (M14a, then M14b), M15a, M15b | 0033 for M14; M15a's ADR is written while M14 is built |
+| B | M15c; then M16, once M15a's ADR has settled the start date | 0034 for M15c |
+| C | M17 | 0035 |
+
+M18 joins B and C (it needs M16 and M17); M19 and M20 come after all
+three. The rule of 2026-10-25 holds: a track does not edit the roadmap,
+the ADR index or CLAUDE.md, and the lead session integrates. A Try it step
+that needs another track's milestone (M15c's comparison needs M15b) is
+done when that milestone lands.
+
 ### Next steps (2026-12-06)
 
 v0.1.0 is released (2026-12-06): the eight crates and the placeholder
@@ -147,7 +164,9 @@ v0.1.0 is released (2026-12-06): the eight crates and the placeholder
 M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05). In this order:
 
-1. **v0.2** (M14 on), as planned below. The owner's release steps are done
+1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): A, M14
+   (ADR-0033); B, M15c (ADR-0034); C, M17 (ADR-0035). Each ADR is reviewed
+   before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -449,6 +468,9 @@ run whose trace is gone gives the same trace again; each replication's
 value read from an experiment equals that run's own result; every
 documented example is accepted and every malformed one rejected with the
 documented exit code.
+**Delivered** in two pull requests under one ADR (ADR-0033): M14a,
+`trace query`, each replication's value and `render`; M14b, listing and
+removing runs, and traces at the scale of an experiment.
 **Try it:** ask a run which parts waited longest, and look at the line as
 a diagram.
 **Depends on:** ADR-0019, ADR-0021, ADR-0024. **Needs an ADR:** what a
@@ -557,9 +579,10 @@ to match to measured data without it.
   delivery): they stay under "Moved out of v0.2".
 
 A milestone of its own, numbered after M15 so that the later milestones
-keep their numbers. It comes before the reality check and M16 because it
-needs neither shifts nor inspection and is small, and the first real line
-the reality check models may run in a planned order. It also gives M18 a
+keep their numbers. It comes before the reality check and is built from
+the start of v0.2 (track B) because it needs neither shifts nor inspection
+and is small, and the first real line the reality check models may run in
+a planned order. It also gives M18 a
 line whose number of setups can be counted by hand.
 
 **Proves:** B13, and B2 for the Source's new key. **Tests:** proptest on
@@ -570,28 +593,39 @@ malformed order is rejected with its path.
 **Try it:** the Try it line with its variants in a planned order, against
 the same shares drawn at random: how many changeovers, and is the
 difference more than noise (M15b).
-**Depends on:** M15b (for the Try it step); ADR-0022, ADR-0023
+**Depends on:** M15b, for the Try it step only; ADR-0022, ADR-0023
 (`minimum_setup` can take units out of the released order). **Needs an
 ADR:** the key and its form; how it goes with `batch`, `priority_mix` and
 `variants`; where the order starts in each replication.
 
 ### Reality check after M15a to M15c
 
-Up to here `compare` has only
-seen data that taktsim made itself, and M16 to M18 are a bet on what a
-real line needs first. Nobody outside the project uses taktsim yet (owner,
-2026-12-05), so the first real line comes from public data. Before M16
-starts, an agent looks for measured data of a real factory that is public
-and whose licence allows the use, builds a model of that line and runs
-`compare`. Its report says how far the model was from the data and what
-the model could not say (shifts, scrap, order lists, assembly). The model goes
-into `benchmarks/`, and the data too if its licence allows publishing it
-under CC-BY-4.0; otherwise the report links to it. The report recommends
-what comes next: the order below, M17 before M16 (M18 needs both), or a
-part of "Moved out of v0.2" ahead of them. The first two are the
-engineering team's to take. The last is a change of scope, so the owner
-decides it, and the next milestone starts meanwhile. If no public data
-fits, the report says why, and the order below stands.
+Up to here `compare` has only seen data that taktsim made itself. Nobody
+outside the project uses taktsim yet (owner, 2026-12-05), so the first
+real line comes from public data. Once M15a to M15c are merged, an agent
+takes measured data of a real factory that is public and whose licence
+allows the use, builds a model of that line and runs `compare`. Its report
+says how far the model was from the data and what the model could not say
+(shifts, scrap, order lists, assembly). The model goes into `benchmarks/`,
+and the data too if its licence allows publishing it under CC-BY-4.0;
+otherwise the report links to it.
+
+M16 and M17 are built alongside (owner, 2026-12-06), so the report no
+longer chooses between them: it says what is still missing before M18 and
+the tutorial. What M16 to M18 can take in is the engineering team's to
+add; a part of "Moved out of v0.2" ahead of them is a change of scope, so
+the owner decides it, and the tracks go on meanwhile. If no public data
+fits, the report says why.
+
+A search on 2026-12-06 found no open data of a whole real line with events
+per station. The two candidates, whose licences are checked again before
+use: the extrusion and cutting station of a heavy-clay brick line
+(University of Cyprus, [Zenodo](https://zenodo.org/records/24553268),
+CC BY 4.0: one shift a day, every stop with its reason, good and total
+pieces, product codes), and the event log of a model factory built from
+construction-kit parts (University of Trier,
+[figshare](https://doi.org/10.6084/m9.figshare.20130794), CC BY 4.0: the
+start and end of each step along a flow of several stations).
 
 ### M16 — Shift calendars
 
@@ -614,7 +648,7 @@ keeps its golden trace byte for byte; a reference model with two shifts
 and breaks, with a golden trace; hand-computed state shares over a week,
 and KPIs per shift; every malformed calendar is rejected with its path.
 **Try it:** the Try it line over a week of two shifts.
-**Depends on:** M15a (the start date). **Needs an ADR:** the calendar's
+**Depends on:** M15a's ADR (the start date in the model). **Needs an ADR:** the calendar's
 form; the rules for work under way at a shift's end; local time and
 daylight saving; how a run over several shifts reports its KPIs per
 shift. Time zones by name were to come in v0.2 with OPC UA and
