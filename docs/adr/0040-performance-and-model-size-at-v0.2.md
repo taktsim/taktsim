@@ -1,6 +1,6 @@
 # ADR-0040: The engine's performance and model-size targets at v0.2
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #118), by review
 - Date: 2026-12-06
 - Blocks: M20 (B10)
 - Amends: spec §9 (Performance, Model size: no longer *initial* targets); ADR-0007

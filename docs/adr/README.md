@@ -54,6 +54,7 @@ measurements.
 | [0037](0037-shift-calendars.md) | Shift calendars | accepted | M16 |
 | [0038](0038-comparing-two-runs-the-what-if.md) | Comparing two runs: the what-if | accepted | M15b |
 | [0039](0039-oee-and-setup-share.md) | OEE and setup share | accepted | M18 |
+| [0040](0040-performance-and-model-size-at-v0.2.md) | The engine's performance and model-size targets at v0.2 | accepted | M20 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
