@@ -150,11 +150,11 @@ components:
 | Component | Parameters | Invariants checked at runtime |
 | --- | --- | --- |
 | Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, or a stated order of variants that repeats (`sequence`; amended by ADR-0034), batch size | units created = units emitted + units held (ADR-0022 §10); with a sequence, the variants released follow it, from its first entry, repeating (amended by ADR-0034) |
-| Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, and off on a calendar (amended by ADR-0037), is one the transition table of ADR-0022 §5 allows |
+| Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity; ideal cycle time, per variant, for OEE (amended by ADR-0039) | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, and off on a calendar (amended by ADR-0037), is one the transition table of ADR-0022 §5 allows |
 | Assembly | product and its BOM, cycle time, MTBF, MTTR, input buffers per material | starts only when every BOM input is present in the required quantity; consumes exactly the BOM quantities; emits one product unit per cycle |
 | Split | output materials and quantities per input unit, cycle time, yield distribution | outputs per consumed input match the declared or sampled yield |
 | BatchProcess | min and max batch size, process time, start policy (full batch or maximum waiting time), capacity | batch size within bounds; no unit enters a running batch; all units of a batch leave together |
-| Inspection | inspection time, scrap rate, rework rate, rework destination; rates for a retest after rework, a maximum of reworks per part, capacity, MTBF and MTTR as a Machine's (amended by ADR-0035) | units inspected = units passed + units scrapped + units sent to rework, counting each inspection once (amended by ADR-0035) |
+| Inspection | inspection time, scrap rate, rework rate, rework destination; rates for a retest after rework, a maximum of reworks per part, capacity, MTBF and MTTR as a Machine's (amended by ADR-0035); ideal inspection time, for OEE (amended by ADR-0039) | units inspected = units passed + units scrapped + units sent to rework, counting each inspection once (amended by ADR-0035) |
 | Buffer | capacity, discipline (FIFO, LIFO, priority) | 0 ≤ fill ≤ capacity |
 | Conveyor | length, speed, spacing | units keep order; transit time = length / speed |
 | Store | materials, capacity, replenishment policy, lead time | stock never negative |
@@ -212,10 +212,10 @@ KPI definitions follow ISO 22400 where it defines them, so results are comparabl
 | --- | --- | --- |
 | Throughput | units delivered per time unit | per product and material |
 | State shares | share of time busy, idle, blocked, starved, down, in setup, and off (planned time off, for a resource on a calendar; amended by ADR-0037) | per resource; also per shift (ADR-0037 §8) |
-| OEE | availability × performance × quality | per machine; planned downtime taken from ShiftCalendar |
+| OEE | availability × performance × quality, reported beside its three factors | per machine and inspection; planned time is the time the resource is not off, from its ShiftCalendar, overtime included; quality from the Inspection's outcomes (amended by ADR-0039) |
 | Lead time | release to completion, per order when an order list exists, otherwise per unit | reported as a distribution, not only a mean |
 | On-time delivery | share of orders completed by due date; mean and maximum lateness | requires an order list |
-| Setup share | share of available time spent in setup; number of setups | per resource and per variant change |
+| Setup share | share of available time spent in setup; number of setups | per resource and per variant change; available time is planned time, as for OEE (amended by ADR-0039) |
 | WIP | units in the system and per buffer over time | time-weighted |
 | Scrap and rework | rates per inspection and per material | from Inspection and lineage records |
 

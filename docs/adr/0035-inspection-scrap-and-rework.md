@@ -1,6 +1,6 @@
 # ADR-0035: Inspection: scrap and rework
 
-- Status: accepted (2026-12-06, PR #106), by review
+- Status: accepted (2026-12-06, PR #106), by review; §8 amended by ADR-0039 (OEE's quality)
 - Date: 2026-12-06; revised 2026-12-06 after the first review (CHANGES NEEDED, PR #106)
 - Blocks: M17; used by M18 (OEE quality), M19 (the tutorial)
 - Amends: spec §4 (the Inspection row, conditions on unit attributes), ADR-0022 §5, §7,
@@ -499,6 +499,12 @@ the run layer (ADR-0025 §2). The accuracy of a replicated value is ADR-0024 §4
 inspections as the produced quantity; M18 settles OEE's quality factor and which machine a
 scrapped part counts against. `state_shares`, `utilization` and `wip` also accept an
 Inspection.
+
+*Amended by ADR-0039 §4:* an Inspection's OEE quality is its passed share. A Machine's
+cycle is judged by the unit's next outcome after it: `passed` good, `rework` or `scrap` not
+good, leaving without another inspection good. Every station that decides no outcome and
+worked on the unit since its last inspection is charged; a cycle not judged by the run's
+end is censored. A model without an Inspection has quality 1 exactly.
 
 A model without an Inspection gets none of these rows, so its metrics do not change; its
 `runs[].trace.message_format` and run ids do, once, from the format (§6).

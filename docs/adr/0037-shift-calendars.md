@@ -1,6 +1,7 @@
 # ADR-0037: Shift calendars
 
-- Status: accepted (2026-12-06, PR #113), by review
+- Status: accepted (2026-12-06, PR #113), by review; its open points for M18 answered by
+  ADR-0039
 - Date: 2026-12-06
 - Blocks: M16; used by M18 (OEE's planned time, setup share's available time), M19 (the
   tutorial's line works in shifts), the reality check after M15c (a brick line that works
@@ -902,9 +903,10 @@ None ships before the v0.2 release; the cost below is after it.
   state in every other moment; per calendar, `working`, `break` and `off`. M18 decides which
   of these is planned time: whether breaks are planned downtime inside planned operating time
   or outside it, and how overtime under `finish` counts (work done outside the calendar would
-  otherwise make availability exceed 100 %).
+  otherwise make availability exceed 100 %). *Answered by ADR-0039 §1:* planned time is the
+  window less the resource's own `off` time, so breaks are outside and overtime inside.
 - **Setup share** ("share of available time spent in setup"): available time is M18's, from
-  the same states.
+  the same states. *Answered by ADR-0039 §7:* setup time over that planned time.
 - **Rates per hour of working time**, beside the rates over the window, if M18 or the
   tutorial needs them.
 - **A start from a stated fill** (roadmap, "Not placed in a tier"): the `shifts` block and
