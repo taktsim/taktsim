@@ -349,7 +349,7 @@ default `true`, so an unknown type must declare otherwise, and a required
 `Domain::draws_random(document) -> bool` with no default, for what a domain draws
 outside its components' parameters (M6's `split`). `Registry::draws_random(&document)`
 is the union. `Source` is true with a non-constant `interarrival` or two or more
-variants; `Machine` with any non-constant time; `Buffer` and `Sink` never.
+variants (*amended by ADR-0034:* two or more in `variants`; a `sequence` draws nothing); `Machine` with any non-constant time; `Buffer` and `Sink` never.
 `Distribution::Constant` draws nothing (`taktsim-core`'s `sample` returns before
 touching the stream). Taking a stream is not drawing.
 

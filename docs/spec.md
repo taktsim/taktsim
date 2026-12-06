@@ -145,7 +145,7 @@ components:
 
 | Component | Parameters | Invariants checked at runtime |
 | --- | --- | --- |
-| Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, batch size | units created = units emitted + units held (ADR-0022 §10) |
+| Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, or a stated order of variants that repeats (`sequence`; amended by ADR-0034), batch size | units created = units emitted + units held (ADR-0022 §10); with a sequence, the variants released follow it, from its first entry, repeating (amended by ADR-0034) |
 | Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, is one the transition table of ADR-0022 §5 allows |
 | Assembly | product and its BOM, cycle time, MTBF, MTTR, input buffers per material | starts only when every BOM input is present in the required quantity; consumes exactly the BOM quantities; emits one product unit per cycle |
 | Split | output materials and quantities per input unit, cycle time, yield distribution | outputs per consumed input match the declared or sampled yield |

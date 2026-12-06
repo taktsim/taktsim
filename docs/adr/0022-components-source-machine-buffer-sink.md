@@ -651,7 +651,7 @@ of the trace contract: renaming one changes every draw.
 | Component | Purpose | Drawn | Taken |
 | --- | --- | --- | --- |
 | Source | `interarrival` | at each interval's start | with `interarrival` |
-| Source | `variant` | once per batch (per part on demand) | with two or more variants |
+| Source | `variant` | once per batch (per part on demand) | with two or more variants (*amended by ADR-0034:* in `variants`; never with `sequence`) |
 | Machine | `cycle_time` | at each cycle's start | always |
 | Machine | `failures` | at time zero and each repair end | with `mtbf` |
 | Machine | `repairs` | at each failure | with `mtbf` |
