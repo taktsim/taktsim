@@ -1,6 +1,7 @@
 # ADR-0007: Initial targets and gate levels for v0.1
 
-- Status: accepted (2026-10-25); amended by ADR-0031: the measurements of M13
+- Status: accepted (2026-10-25); amended by ADR-0031: the measurements of M13;
+  amended by ADR-0040: the two engine targets confirmed and gated at v0.2
 - Date: 2026-10-25
 - Blocks: M0 (CI gate configuration), M13 (release acceptance)
 - Spec: §15 "Initial targets", §7 Layer 2, §9, §10, §11
@@ -41,8 +42,8 @@ aggregation threshold) get their own ADRs in the tiers that need them.
 | Branch coverage `taktsim-core` | 100 % (initial) | 100 %, measured in a separate CI job on a pinned nightly; all other jobs on stable | M2 |
 | Mutation score `taktsim-core` | ≥ 80 % (initial), required | per-PR `cargo mutants --in-diff` on core, reported but not blocking; full run nightly | v1.0 (or earlier, see question 1) |
 | Benchmark regression | > 10 % fails (§7) | instruction counts on Linux CI, > 10 % regression fails, from M2 | M2 |
-| Throughput ≥ 1 M events/s/core (checks off), ≥ 200 k (checks on) | initial | measured on the reference hardware (ADR-0010) and recorded at M13, not gated | v0.2 (as spec §11 says) |
-| 1,000 components, 10 M events, ≤ 2 GB | initial | measured in M3 (trace) and M13 (full run) on the reference hardware, recorded | v0.2 |
+| Throughput ≥ 1 M events/s/core (checks off), ≥ 200 k (checks on) | initial | measured on the reference hardware (ADR-0010) and recorded at M13, not gated | v0.2 (as spec §11 says); *amended by ADR-0040:* the release rehearsal fails if the median of 10 misses it |
+| 1,000 components, 10 M events, ≤ 2 GB | initial | measured in M3 (trace) and M13 (full run) on the reference hardware, recorded | v0.2; *amended by ADR-0040:* the release rehearsal fails if a run does not complete in a 2 GB memory limit without swap |
 | README example < 1 s | v0.1 criterion | Rust: release binary, run only, excluding build; Python: `import` plus the call, on the slowest CI runner | M13 |
 | CI coverage 93–97 % of 1,000 experiments | v0.1 criterion | as written; seeded, so deterministic | M8 |
 
@@ -96,3 +97,6 @@ Appended as the recommendation above requires; details in the ADR named.
 | Throughput ≥ 1 M events/s/core, checks off (M13) | 2026-12-05 | as above | median 9,148,310 (R1) and 7,142,321 (R2) events/s; peak 4.2 MiB; median of 10 | ADR-0031 §2 |
 | 1,000 components, 10 M events, ≤ 2 GB (full run, M13) | 2026-12-05 | CI proxy, runs R1 and R2 above, in a scope of 2 CPUs, 4 GiB, no swap (ADR-0010's minimum machine); the job's processor was not recorded | `taktsim run` of a 1,000-component line, 50 h: 10,676,386 events in 4.7 s, peak 25.8 MiB resident with the trace streaming to the store; no swap, no OOM kill; both runs | ADR-0031 §3 |
 | README example < 1 s (A8, M13) | 2026-12-05 | GitHub-hosted runners of the four tier-1 targets, runs R1 and R2 above; processors not recorded | release build, median of 10, slowest Windows x86-64: 28.9 ms CLI (`validate` + `run`), 20.6 ms Rust | ADR-0031 §1 |
+| Throughput ≥ 200 k events/s/core, checks on (M20, confirmed, gated from v0.2) | 2026-12-06 | CI proxy, PR #117, engine of `main` at `1b4fdb9`: R1 `8c5ebeb`, run 47697568975, baseline job on a Xeon 6973P-C; R2 `676b2eb`, run 47698066081, baseline job on an EPYC 9V74 | as M13: median 7,765,324 (R1) and 6,524,794 (R2) events/s; peak 4.3 MiB; median of 10 | ADR-0040 §3 |
+| Throughput ≥ 1 M events/s/core, checks off (M20, confirmed, gated from v0.2) | 2026-12-06 | as above | median 9,769,436 (R1) and 7,802,828 (R2) events/s; peak 4.3 MiB; median of 10 | ADR-0040 §3 |
+| 1,000 components, 10 M events, ≤ 2 GB (M20, confirmed, gated from v0.2) | 2026-12-06 | CI proxy, runs R1 and R2 above; model-size jobs on an EPYC 9V74 (R1) and an EPYC 7763 (R2) | in a 2 GB memory limit without swap, 10 runs per mode: `taktsim run` with the trace streamed to the store, median 6.05 s (R1) and 6.92 s (R2), peak 26.6 MiB resident, scope peak 593 MiB with page cache; the run alone, no trace, peak 12.3 MiB; no swap, no OOM kill | ADR-0040 §4 |
