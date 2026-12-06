@@ -1,0 +1,20 @@
+# Reference model: concept page 12's line C, a serial line with an inspection that
+# scraps 2 % and sends 5 % back to welding (ADR-0035).
+format: "1.0"
+model: {name: line-c, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.5}}
+  - {id: buf1, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: lognormal, mean: 45s, sigma: 0.5}}
+  - {id: buf2, type: Buffer, capacity: 5 parts}
+  - id: qc
+    type: Inspection
+    inspection_time: {dist: lognormal, mean: 40s, sigma: 0.3}
+    scrap_rate: 2%
+    rework_rate: 5%
+    rework_to: weld
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buf1, weld, buf2, qc, sink]

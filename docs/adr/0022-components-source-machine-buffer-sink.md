@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §4's Source, Machine and Sink rows, ADR-0018,
-  ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028
+  ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028;
+  §5, §7, §8, §9 and §10 amended by ADR-0035 (Inspection)
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component
@@ -442,6 +443,11 @@ if there is room. `idle` and `starved` never turn into each other. A machine
 starts `idle` or `starved` at time zero. The table is one function with an
 exhaustive match on the state, without a wildcard arm.
 
+*Amended by ADR-0035 §1:* an Inspection uses this table and never enters `setup`, which
+the `bad_transition` invariant refuses. A part it scraps or sends to rework passes through
+`blocked` for zero time before it leaves, as a Machine's part returning into a loop does, so
+`busy` never goes straight to `idle` or `starved` for an Inspection either.
+
 A Source has two states: `waiting` (its interval runs) and `blocked` (it holds
 parts). A Buffer has no state; its fill says everything.
 
@@ -633,6 +639,11 @@ Each later attribute (M6's quality state, v0.2's material and order) changes
 match, reading older traces then takes an old-format reader type, added when
 someone needs one. That is what fixed-width fields cost (ADR-0021).
 
+*Amended by ADR-0035 §2, §6:* `ItemAttrs` carries `quality`, the quality state (`unchecked`,
+`passed`, `rework`) and the part's rework count, which only an Inspection changes. A part
+whose quality is still the initial one keeps `Arrive`'s and `Return`'s bytes; any other
+travels under tags 20 and 21, so a model without an Inspection writes the bytes it did.
+
 **Priority direction.** Higher goes first, then earliest into the buffer; absent is 0, so a part
 marked `priority: 1` passes every unmarked part. (The other direction would
 leave no way to outrank an unmarked part.) This is unrelated to a message's
@@ -657,7 +668,9 @@ of the trace contract: renaming one changes every draw.
 | Machine | `repairs` | at each failure | with `mtbf` |
 | Machine | `setup` | at each changeover | with `setup` |
 
-M6 adds `priority`, `due_in` and `route` without shifting these. Variant
+M6 adds `priority`, `due_in` and `route` without shifting these. (*Amended by ADR-0035
+§5:* an Inspection takes `inspection_time` always, `outcome` when its rates leave an outcome
+uncertain, and `failures` and `repairs` with `mtbf`.) Variant
 choice uses `next_open01` against cumulative fractions over sorted names, the
 last name taking what rounding leaves; only exact float operations (ADR-0013).
 
@@ -702,6 +715,12 @@ enum tag `u8` followed by its fields (ADR-0021).
 | 10 | `SourceState` (note) | state u8 (0 waiting, 1 blocked), held u32 |
 | 11 | `VariantName` (note) | id u16, name text |
 | 12 | `Withdraw` | |
+
+*Amended by ADR-0035 §6:* tag 20 is `Arrive` and tag 21 `Return` for a part whose quality
+is not the initial one, each followed by quality u8 and reworks u32; tag 22 is
+`InspectionDecision`, boxed in Rust, whose fields the decoder refuses when they disagree.
+An Inspection writes `MachineState` notes, never with state `setup`. The format becomes
+`taktsim-components/3`, which changes every run id once (ADR-0035 §6).
 
 **States are not in today's trace.** A component's state is internal; the
 existing records show events and items only (ADR-0021).
@@ -799,6 +818,10 @@ component holding k units (ADR-0018), so a very full buffer with checks on is
 slower per event, not wrong. *Amended by ADR-0029 (2026-12-05):* Source, Machine and
 Buffer keep their parts in containers that write a ledger, and the check costs
 O(m log m) for the m parts an event moves, however full the buffer.
+
+*Amended by ADR-0035 §7:* an Inspection checks Machine's invariants, with
+`inspection_time` for `cycle_time`; never `setup`; inspected = passed + scrapped + reworked
+over its own counters; a part it holds after its outcome has quality `passed`.
 
 ### 11. Registry
 

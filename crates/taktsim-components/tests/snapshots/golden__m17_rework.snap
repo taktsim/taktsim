@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-components/tests/golden.rs
+expression: golden.snapshot()
+---
+case: m17_rework
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: 3f74cd2d9ff5729a660881c8285a7bcd1489ba977bd5d4a512cfe21eee222906
+system hash: 8c6e38b0b14dd3697aa9ed7510f1b0bc7377244a404ba78a20fd3144c9eb4b53
+seed: 42
+components: source, cut, buf1, weld, buf2, qc, sink
+records: 2518 (1599 events) in 2 chunks
+stream sha256: 7b22c8e18727d4f256d7dcf8851d2ead793fabe13bbbbe1cb528339502e5b0a4
+end: 1h (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s event #0 source -> cut Offer
+0s event #1 cut -> source Accept
+0s item 0 created by source
+0s event #2 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+0s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+0s event #3 source -> cut Offer
+70.065017099s event #4 cut -> cut CycleDone { item: ItemId(0) }
+70.065017099s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+70.065017099s event #5 cut -> buf1 Offer
+70.065017099s event #6 buf1 -> cut Accept
+70.065017099s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+70.065017099s event #7 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+70.065017099s event #8 cut -> source Accept
+70.065017099s item 1 created by source
+70.065017099s event #10 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+70.065017099s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+70.065017099s event #9 buf1 -> weld Offer
+70.065017099s event #13 weld -> buf1 Accept
+70.065017099s event #14 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+70.065017099s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+70.065017099s event #11 source -> cut Offer
+87.315964754s event #12 cut -> cut CycleDone { item: ItemId(1) }
+87.315964754s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+87.315964754s event #16 cut -> buf1 Offer
+87.315964754s event #17 buf1 -> cut Accept
+87.315964754s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+87.315964754s event #18 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+87.315964754s event #19 cut -> source Accept
+87.315964754s item 2 created by source
+87.315964754s event #21 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+87.315964754s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+87.315964754s event #20 buf1 -> weld Offer
+87.315964754s event #22 source -> cut Offer
+117.214548054s event #15 weld -> weld CycleDone { item: ItemId(0) }
+117.214548054s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+117.214548054s event #24 weld -> buf2 Offer
+117.214548054s event #25 buf2 -> weld Accept
+117.214548054s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+117.214548054s event #26 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+117.214548054s event #27 weld -> buf1 Accept
+117.214548054s event #29 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+117.214548054s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+117.214548054s event #28 buf2 -> qc Offer
+117.214548054s event #31 qc -> buf2 Accept
+117.214548054s event #32 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+117.214548054s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+148.271408573s event #33 qc -> qc CycleDone { item: ItemId(0) }
+148.271408573s decision by qc InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.13072564564592903) })
+148.271408573s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+148.271408573s event #34 qc -> sink Offer
+148.271408573s event #35 sink -> qc Accept
+148.271408573s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+148.271408573s event #36 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+148.271408573s item 0 delivered by sink
+154.646787774s event #23 cut -> cut CycleDone { item: ItemId(2) }
+154.646787774s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+154.646787774s event #37 cut -> buf1 Offer
+154.646787774s event #38 buf1 -> cut Accept
+154.646787774s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+154.646787774s event #39 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+154.646787774s event #40 cut -> source Accept
+154.646787774s item 3 created by source
+154.646787774s event #42 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+154.646787774s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+154.646787774s event #41 buf1 -> weld Offer
+154.646787774s event #43 source -> cut Offer
+155.883545375s event #30 weld -> weld CycleDone { item: ItemId(1) }
+155.883545375s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+155.883545375s event #45 weld -> buf2 Offer
+155.883545375s event #46 buf2 -> weld Accept
+155.883545375s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+155.883545375s event #47 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+155.883545375s event #48 weld -> buf1 Accept
+155.883545375s event #50 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+155.883545375s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+155.883545375s event #49 buf2 -> qc Offer
+155.883545375s event #52 qc -> buf2 Accept
+155.883545375s event #53 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+155.883545375s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+165.973120376s event #44 cut -> cut CycleDone { item: ItemId(3) }
+165.973120376s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+165.973120376s event #55 cut -> buf1 Offer
+165.973120376s event #56 buf1 -> cut Accept
+165.973120376s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+165.973120376s event #57 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+165.973120376s event #58 cut -> source Accept
+165.973120376s item 4 created by source
+165.973120376s event #60 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+165.973120376s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+165.973120376s event #59 buf1 -> weld Offer
+165.973120376s event #61 source -> cut Offer
+189.597558627s event #51 weld -> weld CycleDone { item: ItemId(2) }
+189.597558627s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+189.597558627s event #63 weld -> buf2 Offer
+189.597558627s event #64 buf2 -> weld Accept
+189.597558627s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+189.597558627s event #65 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+189.597558627s event #66 weld -> buf1 Accept
+189.597558627s event #68 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+189.597558627s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+189.597558627s event #67 buf2 -> qc Offer
+195.670285685s event #54 qc -> qc CycleDone { item: ItemId(1) }
+195.670285685s decision by qc InspectionDecision(InspectionDecision { item: ItemId(1), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.2548041770559507) })
+195.670285685s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+195.670285685s event #70 qc -> sink Offer
+195.670285685s event #71 sink -> qc Accept
+195.670285685s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+195.670285685s event #72 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+195.670285685s item 1 delivered by sink
+195.670285685s event #73 qc -> buf2 Accept
+195.670285685s event #74 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+195.670285685s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+201.097855222s event #62 cut -> cut CycleDone { item: ItemId(4) }
+201.097855222s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+201.097855222s event #76 cut -> buf1 Offer
+201.097855222s event #77 buf1 -> cut Accept
+201.097855222s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+201.097855222s event #78 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+201.097855222s event #79 cut -> source Accept
+201.097855222s item 5 created by source
+201.097855222s event #81 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+201.097855222s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+201.097855222s event #80 buf1 -> weld Offer
+201.097855222s event #82 source -> cut Offer
+230.599840203s event #75 qc -> qc CycleDone { item: ItemId(2) }
+230.599840203s decision by qc InspectionDecision(InspectionDecision { item: ItemId(2), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.31675790148328964) })
+230.599840203s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+230.599840203s event #84 qc -> sink Offer
+230.599840203s event #85 sink -> qc Accept
+230.599840203s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+230.599840203s event #86 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 2
+230.599840203s item 2 delivered by sink
+260.33758602s event #83 cut -> cut CycleDone { item: ItemId(5) }
+260.33758602s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+260.33758602s event #87 cut -> buf1 Offer
+260.33758602s event #88 buf1 -> cut Accept
+260.33758602s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+260.33758602s event #89 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+260.33758602s event #90 cut -> source Accept
+260.33758602s item 6 created by source
+260.33758602s event #91 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+260.33758602s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+260.33758602s event #92 source -> cut Offer
+272.845436711s event #69 weld -> weld CycleDone { item: ItemId(3) }
+272.845436711s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+272.845436711s event #94 weld -> buf2 Offer
+272.845436711s event #95 buf2 -> weld Accept
+272.845436711s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+272.845436711s event #96 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+272.845436711s event #97 weld -> buf1 Accept
+272.845436711s event #99 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+272.845436711s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+272.845436711s event #98 buf2 -> qc Offer
+272.845436711s event #102 qc -> buf2 Accept
+272.845436711s event #103 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+272.845436711s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+272.845436711s event #100 buf1 -> weld Offer
+277.180426828s event #93 cut -> cut CycleDone { item: ItemId(6) }
+277.180426828s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+277.180426828s event #105 cut -> buf1 Offer
+277.180426828s event #106 buf1 -> cut Accept
+277.180426828s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+277.180426828s event #107 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+277.180426828s event #108 cut -> source Accept
+277.180426828s item 7 created by source
+277.180426828s event #109 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+277.180426828s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+277.180426828s event #110 source -> cut Offer
+298.690988471s event #111 cut -> cut CycleDone { item: ItemId(7) }
+298.690988471s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+298.690988471s event #112 cut -> buf1 Offer
+298.690988471s event #113 buf1 -> cut Accept
+298.690988471s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+298.690988471s event #114 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+298.690988471s event #115 cut -> source Accept
+298.690988471s item 8 created by source
+298.690988471s event #116 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+298.690988471s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+298.690988471s event #117 source -> cut Offer
+306.70613772s event #101 weld -> weld CycleDone { item: ItemId(4) }
+306.70613772s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+306.70613772s event #119 weld -> buf2 Offer
+306.70613772s event #120 buf2 -> weld Accept
+306.70613772s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+306.70613772s event #121 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+306.70613772s event #122 weld -> buf1 Accept
+306.70613772s event #124 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+306.70613772s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+306.70613772s event #123 buf2 -> qc Offer
+306.70613772s event #125 buf1 -> weld Offer
+314.76017715s event #104 qc -> qc CycleDone { item: ItemId(3) }
+314.76017715s decision by qc InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.1940180247738742) })
+314.76017715s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+314.76017715s event #127 qc -> sink Offer
+314.76017715s event #128 sink -> qc Accept
+314.76017715s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+314.76017715s event #129 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+314.76017715s item 3 delivered by sink
+314.76017715s event #130 qc -> buf2 Accept
+314.76017715s event #131 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+314.76017715s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+318.049857174s event #118 cut -> cut CycleDone { item: ItemId(8) }
+318.049857174s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+318.049857174s event #133 cut -> buf1 Offer
+318.049857174s event #134 buf1 -> cut Accept
+318.049857174s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+318.049857174s event #135 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+318.049857174s event #136 cut -> source Accept
+318.049857174s item 9 created by source
+318.049857174s event #137 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+318.049857174s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+318.049857174s event #138 source -> cut Offer
+336.811019851s event #139 cut -> cut CycleDone { item: ItemId(9) }
+336.811019851s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+336.811019851s event #140 cut -> buf1 Offer
+336.811019851s event #141 buf1 -> cut Accept
+336.811019851s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+336.811019851s event #142 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+336.811019851s event #143 cut -> source Accept
+336.811019851s item 10 created by source
+336.811019851s event #144 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+336.811019851s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+336.811019851s event #145 source -> cut Offer
+348.831023294s event #132 qc -> qc CycleDone { item: ItemId(4) }
+348.831023294s decision by qc InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.7770377341165183) })
+348.831023294s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+348.831023294s event #147 qc -> sink Offer
+348.831023294s event #148 sink -> qc Accept
+348.831023294s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+348.831023294s event #149 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+348.831023294s item 4 delivered by sink
+366.826897369s event #126 weld -> weld CycleDone { item: ItemId(5) }
+366.826897369s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+366.826897369s event #150 weld -> buf2 Offer
+366.826897369s event #151 buf2 -> weld Accept
+366.826897369s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+366.826897369s event #152 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+366.826897369s event #153 weld -> buf1 Accept
+366.826897369s event #155 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+366.826897369s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+366.826897369s event #154 buf2 -> qc Offer
+366.826897369s event #158 qc -> buf2 Accept
+366.826897369s event #159 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+366.826897369s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+366.826897369s event #156 buf1 -> weld Offer
+375.902423783s event #146 cut -> cut CycleDone { item: ItemId(10) }
+375.902423783s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+375.902423783s event #161 cut -> buf1 Offer
+375.902423783s event #162 buf1 -> cut Accept
+375.902423783s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+375.902423783s event #163 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+375.902423783s event #164 cut -> source Accept
+375.902423783s item 11 created by source
+375.902423783s event #165 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+375.902423783s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+375.902423783s event #166 source -> cut Offer
+400.868957221s event #157 weld -> weld CycleDone { item: ItemId(6) }
+400.868957221s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+400.868957221s event #168 weld -> buf2 Offer
+400.868957221s event #169 buf2 -> weld Accept
+400.868957221s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+400.868957221s event #170 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+400.868957221s event #171 weld -> buf1 Accept
+400.868957221s event #173 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+400.868957221s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+400.868957221s event #172 buf2 -> qc Offer
+400.868957221s event #174 buf1 -> weld Offer
+415.731487222s event #167 cut -> cut CycleDone { item: ItemId(11) }
+415.731487222s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+415.731487222s event #176 cut -> buf1 Offer
+415.731487222s event #177 buf1 -> cut Accept
+415.731487222s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+415.731487222s event #178 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+415.731487222s event #179 cut -> source Accept
+415.731487222s item 12 created by source
+415.731487222s event #180 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+415.731487222s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+415.731487222s event #181 source -> cut Offer
+435.924171659s event #160 qc -> qc CycleDone { item: ItemId(5) }
+435.924171659s decision by qc InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.43636917605893666) })
+435.924171659s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+435.924171659s event #183 qc -> sink Offer
+435.924171659s event #184 sink -> qc Accept
+435.924171659s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+435.924171659s event #185 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 5
+435.924171659s item 5 delivered by sink
+435.924171659s event #186 qc -> buf2 Accept
+435.924171659s event #187 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+435.924171659s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+452.929351894s event #182 cut -> cut CycleDone { item: ItemId(12) }
+452.929351894s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+452.929351894s event #189 cut -> buf1 Offer
+452.929351894s event #190 buf1 -> cut Accept
+452.929351894s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+452.929351894s event #191 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+452.929351894s event #192 cut -> source Accept
+452.929351894s item 13 created by source
+452.929351894s event #193 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+452.929351894s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+452.929351894s event #194 source -> cut Offer
+471.163395552s event #188 qc -> qc CycleDone { item: ItemId(6) }
+471.163395552s decision by qc InspectionDecision(InspectionDecision { item: ItemId(6), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.5256651488365581) })
+471.163395552s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+471.163395552s event #196 qc -> sink Offer
+471.163395552s event #197 sink -> qc Accept
+471.163395552s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+471.163395552s event #198 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 6
+471.163395552s item 6 delivered by sink
+534.010603931s event #175 weld -> weld CycleDone { item: ItemId(7) }
+534.010603931s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+534.010603931s event #199 weld -> buf2 Offer
+534.010603931s event #200 buf2 -> weld Accept
+534.010603931s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+534.010603931s event #201 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+534.010603931s event #202 weld -> buf1 Accept
+534.010603931s event #204 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+534.010603931s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+534.010603931s event #203 buf2 -> qc Offer
+534.010603931s event #207 qc -> buf2 Accept
+534.010603931s event #208 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+534.010603931s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+534.010603931s event #205 buf1 -> weld Offer
+538.450670656s event #195 cut -> cut CycleDone { item: ItemId(13) }
+538.450670656s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+538.450670656s event #210 cut -> buf1 Offer
+538.450670656s event #211 buf1 -> cut Accept
+538.450670656s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+538.450670656s event #212 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+538.450670656s event #213 cut -> source Accept
+538.450670656s item 14 created by source
+538.450670656s event #214 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+538.450670656s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+538.450670656s event #215 source -> cut Offer
+567.279040856s event #209 qc -> qc CycleDone { item: ItemId(7) }
+567.279040856s decision by qc InspectionDecision(InspectionDecision { item: ItemId(7), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.9027803850961963) })
+567.279040856s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+567.279040856s event #217 qc -> sink Offer
+567.279040856s event #218 sink -> qc Accept
+567.279040856s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+567.279040856s event #219 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 7
+567.279040856s item 7 delivered by sink
+574.886682164s event #206 weld -> weld CycleDone { item: ItemId(8) }
+574.886682164s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+574.886682164s event #220 weld -> buf2 Offer
+574.886682164s event #221 buf2 -> weld Accept
+574.886682164s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+574.886682164s event #222 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+574.886682164s event #223 weld -> buf1 Accept
+574.886682164s event #225 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+574.886682164s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+574.886682164s event #224 buf2 -> qc Offer
+574.886682164s event #228 qc -> buf2 Accept
+574.886682164s event #229 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+574.886682164s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+574.886682164s event #226 buf1 -> weld Offer
+601.553372111s event #230 qc -> qc CycleDone { item: ItemId(8) }
+601.553372111s decision by qc InspectionDecision(InspectionDecision { item: ItemId(8), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.53727431223748) })
+601.553372111s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+601.553372111s event #231 qc -> sink Offer
+601.553372111s event #232 sink -> qc Accept
+601.553372111s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+601.553372111s event #233 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 8
+601.553372111s item 8 delivered by sink
+604.483151802s event #227 weld -> weld CycleDone { item: ItemId(9) }
+604.483151802s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+604.483151802s event #234 weld -> buf2 Offer
+604.483151802s event #235 buf2 -> weld Accept
+604.483151802s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+604.483151802s event #236 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+604.483151802s event #237 weld -> buf1 Accept
+604.483151802s event #239 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+604.483151802s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+604.483151802s event #238 buf2 -> qc Offer
+604.483151802s event #242 qc -> buf2 Accept
+604.483151802s event #243 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+604.483151802s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+604.483151802s event #240 buf1 -> weld Offer
+630.620214966s event #241 weld -> weld CycleDone { item: ItemId(10) }
+630.620214966s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+630.620214966s event #245 weld -> buf2 Offer
+630.620214966s event #246 buf2 -> weld Accept
+630.620214966s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+630.620214966s event #247 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+630.620214966s event #248 weld -> buf1 Accept
+630.620214966s event #250 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+630.620214966s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+630.620214966s event #249 buf2 -> qc Offer
+630.620214966s event #251 buf1 -> weld Offer
+637.167708515s event #216 cut -> cut CycleDone { item: ItemId(14) }
+637.167708515s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+637.167708515s event #253 cut -> buf1 Offer
+637.167708515s event #254 buf1 -> cut Accept
+637.167708515s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+637.167708515s event #255 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+637.167708515s event #256 cut -> source Accept
+... 2018 records not shown ...
+3406.216663575s item 69 delivered by sink
+3446.919926808s event #1530 cut -> cut CycleDone { item: ItemId(76) }
+3446.919926808s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3446.919926808s event #1537 cut -> buf1 Offer
+3464.524539186s event #1525 weld -> weld CycleDone { item: ItemId(70) }
+3464.524539186s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3464.524539186s event #1538 weld -> buf2 Offer
+3464.524539186s event #1539 buf2 -> weld Accept
+3464.524539186s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3464.524539186s event #1540 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 70
+3464.524539186s event #1541 weld -> buf1 Accept
+3464.524539186s event #1543 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 71
+3464.524539186s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3464.524539186s event #1544 buf1 -> cut Accept
+3464.524539186s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+3464.524539186s event #1547 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 76
+3464.524539186s event #1548 cut -> source Accept
+3464.524539186s item 77 created by source
+3464.524539186s event #1549 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 77
+3464.524539186s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3464.524539186s event #1542 buf2 -> qc Offer
+3464.524539186s event #1552 qc -> buf2 Accept
+3464.524539186s event #1553 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 70
+3464.524539186s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3464.524539186s event #1545 buf1 -> weld Offer
+3464.524539186s event #1550 source -> cut Offer
+3494.11986654s event #1546 weld -> weld CycleDone { item: ItemId(71) }
+3494.11986654s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3494.11986654s event #1555 weld -> buf2 Offer
+3494.11986654s event #1556 buf2 -> weld Accept
+3494.11986654s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3494.11986654s event #1557 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 71
+3494.11986654s event #1558 weld -> buf1 Accept
+3494.11986654s event #1560 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 72
+3494.11986654s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3494.11986654s event #1559 buf2 -> qc Offer
+3494.11986654s event #1561 buf1 -> weld Offer
+3503.374070304s event #1551 cut -> cut CycleDone { item: ItemId(77) }
+3503.374070304s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3503.374070304s event #1563 cut -> buf1 Offer
+3503.374070304s event #1564 buf1 -> cut Accept
+3503.374070304s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+3503.374070304s event #1565 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 77
+3503.374070304s event #1566 cut -> source Accept
+3503.374070304s item 78 created by source
+3503.374070304s event #1567 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 78
+3503.374070304s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3503.374070304s event #1568 source -> cut Offer
+3508.53092106s event #1554 qc -> qc CycleDone { item: ItemId(70) }
+3508.53092106s decision by qc InspectionDecision(InspectionDecision { item: ItemId(70), outcome: Scrap, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.004391977034096883) })
+3508.53092106s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3508.53092106s item 70 scrapped by qc
+3508.53092106s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3508.53092106s event #1570 qc -> buf2 Accept
+3508.53092106s event #1571 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 71
+3508.53092106s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3530.643227643s event #1569 cut -> cut CycleDone { item: ItemId(78) }
+3530.643227643s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3530.643227643s event #1573 cut -> buf1 Offer
+3564.92836261s event #1562 weld -> weld CycleDone { item: ItemId(72) }
+3564.92836261s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3564.92836261s event #1574 weld -> buf2 Offer
+3564.92836261s event #1575 buf2 -> weld Accept
+3564.92836261s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3564.92836261s event #1576 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 72
+3564.92836261s event #1577 weld -> buf1 Accept
+3564.92836261s event #1579 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 73
+3564.92836261s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3564.92836261s event #1580 buf1 -> cut Accept
+3564.92836261s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+3564.92836261s event #1583 cut -> buf1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 78
+3564.92836261s event #1584 cut -> source Accept
+3564.92836261s item 79 created by source
+3564.92836261s event #1585 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 79
+3564.92836261s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3564.92836261s event #1578 buf2 -> qc Offer
+3564.92836261s event #1581 buf1 -> weld Offer
+3564.92836261s event #1586 source -> cut Offer
+3571.501408384s event #1572 qc -> qc CycleDone { item: ItemId(71) }
+3571.501408384s decision by qc InspectionDecision(InspectionDecision { item: ItemId(71), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.33456088154786856) })
+3571.501408384s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3571.501408384s event #1588 qc -> sink Offer
+3571.501408384s event #1589 sink -> qc Accept
+3571.501408384s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3571.501408384s event #1590 qc -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 71
+3571.501408384s item 71 delivered by sink
+3571.501408384s event #1591 qc -> buf2 Accept
+3571.501408384s event #1592 buf2 -> qc Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 72
+3571.501408384s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3593.952468295s event #1582 weld -> weld CycleDone { item: ItemId(73) }
+3593.952468295s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3593.952468295s event #1594 weld -> buf2 Offer
+3593.952468295s event #1595 buf2 -> weld Accept
+3593.952468295s note by weld MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3593.952468295s event #1596 weld -> buf2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 73
+3593.952468295s event #1597 weld -> buf1 Accept
+3593.952468295s event #1599 buf1 -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 74
+3593.952468295s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3593.952468295s event #1598 buf2 -> qc Offer
+3593.952468295s event #1600 buf1 -> weld Offer

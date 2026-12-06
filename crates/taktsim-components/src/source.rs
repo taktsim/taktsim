@@ -995,6 +995,7 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Return(_)
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::Pick) => {
                 return Err(ComponentError::Unexpected {

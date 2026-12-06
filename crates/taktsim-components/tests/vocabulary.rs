@@ -87,6 +87,7 @@ impl Component<FlowMessage> for PassOn {
                 }
             }
             other @ (FlowMessage::Failure
+            | FlowMessage::InspectionDecision(_)
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone

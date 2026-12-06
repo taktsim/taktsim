@@ -110,9 +110,9 @@ fn every_v0_1_model_on_a_concept_page_loads() {
             loaded += 1;
         }
     }
-    // Pages 1, 2, 4, 6, 7, 8 and 11, and 12's loop; pages 9, 10, 12 and 13 show something
-    // else. What a note on a page quotes is tested below.
-    assert_eq!((loaded, waiting), (8, 4));
+    // Pages 1, 2, 4, 6, 7, 8, 11 and 12; pages 9, 10 and 13 show something else. What a
+    // note on a page quotes is tested below.
+    assert_eq!((loaded, waiting), (8, 3));
 }
 
 #[test]
@@ -123,8 +123,12 @@ fn page_12_runs_its_rework_loop() {
         .map(|(_, block)| block)
         .find(|block| block.starts_with("format:"))
         .unwrap();
+    // The Inspection's example, with `2%` and `5%` (ADR-0035): it loads, runs, scraps
+    // and sends parts back.
+    assert!(block.contains("scrap_rate: 2%") && block.contains("rework_rate: 5%"));
     let r = support::run_model(&support::load(&block), 42);
     assert!(r.report.items.delivered.get() > 500);
+    assert!(r.report.items.scrapped.get() > 0);
     assert_ne!(
         r.times("weld", |m| matches!(
             m,

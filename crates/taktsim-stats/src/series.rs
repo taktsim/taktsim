@@ -19,8 +19,8 @@ use crate::StatsError;
 ///
 /// // A creator that releases at once, and a sink: one item in the system from 15 s to 35 s.
 /// let places = [
-///     PlaceSpec { states: 0, creation: Creation::InSystem },
-///     PlaceSpec { states: 0, creation: Creation::Never },
+///     PlaceSpec { states: 0, creation: Creation::InSystem, outcomes: 0 },
+///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 },
 /// ];
 /// let mut fold = KpiFold::new(&places, SimTime::START).sample_wip("10s".parse()?)?;
 /// fold.push(Fact::Created { time: "15s".parse()?, item: 1, by: 0 })?;

@@ -165,6 +165,7 @@ fn state_equals_what_the_machine_holds() {
                             | FlowMessage::Return(_)
                             | FlowMessage::RouteDecision(_)
                             | FlowMessage::DispatchDecision(_)
+                            | FlowMessage::InspectionDecision(_)
                             | FlowMessage::EdgeCondition { .. }
                             | FlowMessage::Pick => holds.down,
                         };
@@ -276,4 +277,43 @@ fn idle_when_a_source_reaches_it_through_non_stations() {
     // At time zero already.
     assert_eq!(r.machine_notes("weld")[0].0, SimTime::START);
     assert_eq!(r.machine_notes("weld")[0].1.state, Starved);
+}
+
+/// An Inspection's states follow the Machine's table, without `setup` (ADR-0035 §1):
+/// every change of an Inspection that fails, blocks, starves and sends parts back is in
+/// the table, and those it can show all occur.
+#[test]
+fn inspection_transitions_are_in_its_table() {
+    let yaml = document(
+        "40h",
+        "  - {id: s1, type: Source, interarrival: {dist: exponential, mean: 50s}}\n  \
+         - {id: weld, type: Machine, cycle_time: {dist: exponential, mean: 30s}}\n  \
+         - {id: qc, type: Inspection, inspection_time: {dist: exponential, mean: 35s}, scrap_rate: 5%, rework_rate: 15%, rework_to: weld, capacity: 2 parts, mtbf: {dist: exponential, mean: 7min}, mttr: {dist: exponential, mean: 50s}}\n  \
+         - {id: pack, type: Machine, cycle_time: {dist: exponential, mean: 45s}}\n  \
+         - {id: sink, type: Sink}",
+        "  - [s1, weld, qc, pack, sink]",
+    );
+    let r = run(&yaml, 2026);
+    let seen: BTreeSet<(MachineState, MachineState)> = changes(&r, "qc").into_iter().collect();
+    for (from, to) in &seen {
+        assert!(from.successors().contains(to), "{from:?} to {to:?}");
+        assert!(*from != Setup && *to != Setup, "{from:?} to {to:?}");
+    }
+    for expected in [
+        (Starved, Busy),
+        (Starved, Down),
+        (Busy, Blocked),
+        (Busy, Down),
+        (Blocked, Busy),
+        (Blocked, Starved),
+        (Blocked, Down),
+        (Down, Starved),
+        (Down, Busy),
+        (Down, Blocked),
+    ] {
+        assert!(
+            seen.contains(&expected),
+            "{expected:?} not seen in {seen:?}"
+        );
+    }
 }

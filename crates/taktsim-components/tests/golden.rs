@@ -5,7 +5,7 @@
 
 mod support;
 
-use support::{check_records, document, load, registry, run_model, t};
+use support::{check_inspections, check_records, document, load, registry, run_model, t};
 use taktsim_core::EngineConfig;
 use taktsim_trace::golden::{self, Case};
 use taktsim_trace::{ModelHash, Record, SystemHash, TraceHash};
@@ -40,6 +40,58 @@ const M5_EVENT_LINES: [(&str, &str); 6] = [
     ),
 ];
 
+/// The SHA-256 of every record's line and the stream hash of each case, as written
+/// under `taktsim-components/2`, before ADR-0035 added the Inspection. A model
+/// without one keeps its records under `taktsim-components/3`: only the header names
+/// the new format (ADR-0035 §6).
+const KEPT_RECORDS: [(&str, &str, &str); 9] = [
+    (
+        "m5_branch_merge",
+        "f2932a7d1a420f91fcb41b8e49f464f82a86ee485f7179d5677ec20942531236",
+        "1c97ac22537507598df1dbddee4dba7a15b615da1df942c20db4c0930c33b413",
+    ),
+    (
+        "m5_capacity2",
+        "a0328ce33add50b8099e13ace9a0eb6f84ff761a6a291db18d7ca18bcb42d5d6",
+        "50fa9348ac7f6f0ab9afed9132d734547b694f0609b8e2c87b929d3ee439aa58",
+    ),
+    (
+        "m5_chain",
+        "2eaaed55391579195db144cd5e7028e9d0119007bfe20b479255c155fb3bb87a",
+        "6fd7c4e7ae10063df7cb551fcdd3f7a83e0f793877315a31c8ee3759b7c6b0bf",
+    ),
+    (
+        "m5_failures",
+        "9b8bbbc6e4eeb04fe4273b1a3395c572aa3187af81337e6a44e11b1c96ed97f3",
+        "86c0d1681a4d6cf35cb027ca876aa929464b30ebe7818898d5cceaf02f01afbf",
+    ),
+    (
+        "m5_same_instant_chain",
+        "b94d47114b91c0cf719b16ed977319b1582ec59ccb1378e95495e6a99de1bf32",
+        "7dd2f591cb3df10f747e5492ad69d7529f6ec5f0635d8935d6331803ef7de7d8",
+    ),
+    (
+        "m5_setup_mix",
+        "f537f473597ad399fb628ddf75389e197b0889fa1546d0c798570631585ceb0c",
+        "6f756a1848fa5e4dd49e7d9d2a6359fbb6c503415c104565b78e846843a4b1b0",
+    ),
+    (
+        "m6_branch_merge",
+        "3c51aa03797b82872441065642bc2bebeeabc36e2ea4108393961b7d08c99609",
+        "279753057bc0c2bf5c16544b0db9d4ecba2809365c1ea6da6d86e499fc94195e",
+    ),
+    (
+        "m6_pool",
+        "46bb57c598dd0a045ec11257cfd4421641d170e32b2ccb4cf1247837411b2a67",
+        "078d637214a9a803cae5a2e3f23ee5e2e6e4596094f183ba60b2ba0c7b7c2fb9",
+    ),
+    (
+        "m6_rework",
+        "860acc80331293c26b005203222ec0a96cb15ee291d6f176c7e66dae4279a3c8",
+        "43a64da5a0276e39907ebb410d8d583b591f559471e53931ccf1751b62bc3b2a",
+    ),
+];
+
 /// Records case `name` from `yaml` with `seed` and compares its snapshot.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
@@ -61,6 +113,18 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
     // Every record of every case explains itself (ADR-0023 §9).
     let run = run_model(&model, seed);
     check_records(&run);
+    let mut all = String::new();
+    for record in &run.records {
+        all.push_str(&record.display(&run.names).to_string());
+        all.push('\n');
+    }
+    let lines = TraceHash::sha256(all.as_bytes()).to_string();
+    let stream = golden.summary().hash.to_string();
+    let kept = KEPT_RECORDS.iter().find(|(case, _, _)| *case == name);
+    if let Some((_, pinned_lines, pinned_stream)) = kept {
+        assert_eq!(lines, *pinned_lines, "{name}: a record's line changed");
+        assert_eq!(stream, *pinned_stream, "{name}: the stream hash changed");
+    }
     if let Some((_, pinned)) = M5_EVENT_LINES.iter().find(|(case, _)| *case == name) {
         let mut lines = String::new();
         for record in &run.records {
@@ -76,6 +140,17 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
             "{name}: an event line of M5 changed"
         );
     }
+}
+
+/// Every case written before ADR-0035 keeps its records and its stream hash: the move
+/// to `taktsim-components/3` changes only the header's format (ADR-0035 §6).
+#[test]
+fn models_without_inspection_keep_their_records() {
+    m5_event_lines_are_unchanged();
+    m6_branch_merge();
+    m6_pool();
+    m6_rework();
+    assert_eq!(KEPT_RECORDS.len(), 9);
 }
 
 /// Every case of M5 passes through [`case`], which compares its lines.
@@ -261,4 +336,50 @@ fn m15c_sequence() {
          - {from: weld, to: sink}\n  - [paint, sink]",
     );
     case("m15c_sequence", 34, "2h", &yaml);
+}
+
+/// Page 12's line C: line A of page 7, variable, with five places on each side of
+/// welding and a 40-second inspection after it, 2 % scrap and 5 % rework back to welding
+/// (ADR-0035 Tests).
+#[test]
+fn m17_rework() {
+    let yaml = document(
+        "1h",
+        "  - {id: source, type: Source}\n  \
+         - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.5}}\n  \
+         - {id: buf1, type: Buffer, capacity: 5 parts}\n  \
+         - {id: weld, type: Machine, cycle_time: {dist: lognormal, mean: 45s, sigma: 0.5}}\n  \
+         - {id: buf2, type: Buffer, capacity: 5 parts}\n  \
+         - {id: qc, type: Inspection, inspection_time: {dist: lognormal, mean: 40s, sigma: 0.3}, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, cut, buf1, weld, buf2, qc, sink]",
+    );
+    case("m17_rework", 42, "1h", &yaml);
+    let r = run_model(&load(&yaml), 42);
+    assert!(check_inspections(&r) > 50);
+    assert!(r.outcomes("qc")[1] > 0 && r.outcomes("qc")[2] > 0);
+}
+
+/// The owner's leak test (ADR-0035 §3): about 1 in 8 goes back to sealing and is tested
+/// again, and a resealed part always passes; a condition at the leak test sends the
+/// resealed parts on their own way.
+#[test]
+fn m17_retest() {
+    let yaml = document(
+        "2h",
+        "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 70s}}\n  \
+         - {id: seal, type: Machine, cycle_time: {dist: uniform, min: 40s, max: 50s}, mtbf: {dist: exponential, mean: 40min}, mttr: 3min}\n  \
+         - {id: leak, type: Inspection, inspection_time: 52s, rework_rate: 12.5%, rework_to: seal, retest: {scrap_rate: 0%, rework_rate: 0%}}\n  \
+         - {id: resealed, type: Sink}\n  - {id: sink, type: Sink}",
+        "  - [source, seal, leak]\n  \
+         - {from: leak, to: resealed, when: \"reworks > 0\"}\n  - [leak, sink]",
+    );
+    case("m17_retest", 35, "2h", &yaml);
+    let r = run_model(&load(&yaml), 35);
+    check_inspections(&r);
+    let [passed, reworked, scrapped] = r.outcomes("leak");
+    assert!(
+        reworked > 3 && passed > 50 && scrapped == 0,
+        "{passed} {reworked}"
+    );
 }

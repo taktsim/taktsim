@@ -10,6 +10,7 @@ use taktsim_units::SimTime;
 
 use crate::dispatch::TakerPlan;
 use crate::message::{ItemAttrs, OfferedUnit, RouteRule};
+use crate::quality::QualityState;
 
 /// How a part leaves a component whose edges are not plain.
 #[derive(Debug, Clone)]
@@ -127,10 +128,12 @@ impl Part {
     }
 }
 
-/// A part's attributes as a condition reads them (ADR-0023 §2).
+/// A part's attributes as a condition reads them (ADR-0023 §2, ADR-0035 §2).
 struct UnitValues<'a> {
     variant: &'a str,
     priority: i64,
+    quality: QualityState,
+    reworks: i64,
 }
 
 impl Values for UnitValues<'_> {
@@ -138,6 +141,8 @@ impl Values for UnitValues<'_> {
         match input.as_str() {
             "variant" => Some(Value::Text(self.variant)),
             "priority" => Some(Value::Int(self.priority)),
+            "quality" => Some(Value::Text(self.quality.as_str())),
+            "reworks" => Some(Value::Int(self.reworks)),
             _ => None,
         }
     }
@@ -154,6 +159,8 @@ impl RouteTable {
         let values = UnitValues {
             variant,
             priority: i64::from(attrs.priority),
+            quality: attrs.quality.state(),
+            reworks: i64::from(attrs.quality.reworks()),
         };
         for (index, edge) in self.edges.iter().enumerate() {
             let Some((condition, _)) = &edge.when else {

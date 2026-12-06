@@ -105,8 +105,51 @@ fn trace_hash(yaml: &str, seed: u64) -> (String, bool) {
     )
 }
 
+/// A line with an Inspection whose outcome is certain or not, by its bounds
+/// (ADR-0035 §3, §5): certain ones draw nothing, whatever the declared shares.
+fn inspected() -> impl Strategy<Value = String> {
+    (
+        time(),
+        time(),
+        prop_oneof![
+            Just(""),
+            Just(", scrap_rate: 100%"),
+            Just(", scrap_rate: 99.9999999995%"),
+            Just(", rework_rate: 100%, rework_to: cut, max_reworks: 2"),
+            Just(", rework_rate: 100%, rework_to: cut, retest: {scrap_rate: 0%, rework_rate: 0%}"),
+            Just(", scrap_rate: 30%, rework_rate: 70%, rework_to: cut, max_reworks: 1"),
+            Just(", scrap_rate: 2%"),
+            Just(", scrap_rate: 2%, rework_rate: 5%, rework_to: cut"),
+            Just(", rework_rate: 100%, rework_to: cut, retest: {scrap_rate: 50%, rework_rate: 0%}"),
+        ],
+    )
+        .prop_map(|(cycle, inspection, rates)| {
+            model(
+                "",
+                &format!(
+                    "  - {{id: source, type: Source, interarrival: 40s}}\n  \
+                     - {{id: cut, type: Machine, cycle_time: {cycle}}}\n  \
+                     - {{id: qc, type: Inspection, inspection_time: {inspection}{rates}}}\n  \
+                     - {{id: sink, type: Sink}}"
+                ),
+                "  - [source, cut, qc, sink]",
+            )
+        })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
+
+    /// Every generated Inspection whose bounds are certain draws nothing: the same trace
+    /// under two seeds (`certain_outcomes_draw_nothing`).
+    #[test]
+    fn certain_outcomes_draw_nothing(yaml in inspected()) {
+        let (one, draws) = trace_hash(&yaml, 1);
+        if !draws {
+            let (two, _) = trace_hash(&yaml, 2);
+            prop_assert_eq!(one, two, "{}", yaml);
+        }
+    }
 
     /// Every generated model that claims to draw nothing gives the same trace
     /// under two seeds.

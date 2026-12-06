@@ -1,16 +1,32 @@
 //! What a domain states for the KPIs, and what its types declare (ADR-0025 §1, §2).
 
 use taktsim_components::{
-    ComponentType, Creation, DispatchDecision, Domain, Flow, FlowMessage, ItemAttrs, Kpi,
-    MachineState, MachineStateNote, MessageFact, OfferedUnit, Registry, RouteDecision, RouteRule,
-    Sink, Source, SourceState, SourceStateNote, TargetStatus, VariantId, standard,
+    ComponentType, Creation, DispatchDecision, Domain, Flow, FlowMessage, InspectionDecision,
+    ItemAttrs, Kpi, MachineState, MachineStateNote, MessageFact, OfferedUnit, Outcome,
+    OutcomeBounds, Registry, RouteDecision, RouteRule, Sink, Source, SourceState, SourceStateNote,
+    TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
 use taktsim_units::SimTime;
 
+/// An inspection that scrapped item 5.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn scrapped() -> FlowMessage {
+    FlowMessage::InspectionDecision(Box::new(InspectionDecision {
+        item: ItemId::from_raw(5),
+        outcome: Outcome::Scrap,
+        retest: false,
+        limited: false,
+        reworks: 0,
+        bounds: OutcomeBounds::new(1.0, 1.0).unwrap(),
+        draw: None,
+    }))
+}
+
 /// One of each message, by an exhaustive match: a new message does not compile here
 /// until this test says what it states.
+#[allow(clippy::too_many_lines)] // One line per message, each said once.
 fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
     let attrs = ItemAttrs::new(VariantId::new(4), 0);
     let messages = [
@@ -75,6 +91,7 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             text: "variant == 'basic'".to_owned(),
         },
         FlowMessage::Pick,
+        scrapped(),
     ];
     messages
         .into_iter()
@@ -111,6 +128,10 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 FlowMessage::VariantName { .. } => vec![
                     "ClassName { dimension: \"variant\", value: 4, name: \"basic\" }".to_owned(),
                 ],
+                // An outcome, with the item the record names (ADR-0035 §8).
+                FlowMessage::InspectionDecision(_) => {
+                    vec!["Outcome { name: \"scrap\", item: 5 }".to_owned()]
+                }
             };
             (message, expected)
         })
@@ -233,15 +254,26 @@ fn the_standard_kpis_of_adr_0025() {
         kpis,
         [
             ("held", Kpi::AwaitingRelease, words(&["Source"])),
+            // ADR-0035 §8.
+            ("inspected", Kpi::Outcomes, words(&["Inspection"])),
             ("lead_time", Kpi::Transit, words(&["Sink"])),
+            ("outcome_shares", Kpi::OutcomeShares, words(&["Inspection"])),
             (
                 "state_shares",
                 Kpi::StateShares,
-                words(&["Machine", "Source"])
+                words(&["Inspection", "Machine", "Source"])
             ),
             ("throughput", Kpi::Deliveries, words(&["Sink"])),
-            ("utilization", Kpi::InProgress, words(&["Machine"])),
-            ("wip", Kpi::Occupancy, words(&["Buffer", "Machine"])),
+            (
+                "utilization",
+                Kpi::InProgress,
+                words(&["Inspection", "Machine"])
+            ),
+            (
+                "wip",
+                Kpi::Occupancy,
+                words(&["Buffer", "Inspection", "Machine"])
+            ),
         ]
     );
     let lone = Registry::<Flow>::new();

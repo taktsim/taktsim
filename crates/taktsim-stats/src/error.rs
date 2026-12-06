@@ -287,4 +287,17 @@ pub enum StatsError {
         /// How many it declares.
         states: u16,
     },
+    /// An outcome beyond what the place declares (ADR-0035 §8).
+    #[error(
+        "place {place} decided outcome {outcome} and declares {outcomes} outcomes; allowed: a \
+         position below {outcomes}; example: 0"
+    )]
+    UnknownOutcome {
+        /// The place.
+        place: u32,
+        /// The outcome found.
+        outcome: u16,
+        /// How many it declares.
+        outcomes: u16,
+    },
 }

@@ -58,7 +58,7 @@ fn implementations() -> Vec<(String, String, Vec<String>)> {
 fn every_draws_random_destructures_its_parameters() {
     let found = implementations();
     let types: Vec<&str> = found.iter().map(|(_, t, _)| t.as_str()).collect();
-    for expected in ["Buffer", "Machine", "Sink", "Source"] {
+    for expected in ["Buffer", "Inspection", "Machine", "Sink", "Source"] {
         assert!(
             types.contains(&expected),
             "{expected} not found in {types:?}"

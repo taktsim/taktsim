@@ -8,7 +8,8 @@ and what to look for. It takes 20 to 30 minutes. Nothing here needs the code, on
 What you can do afterwards: describe a line in a text file, check it, run it, run it
 twenty times and get an error bar, send parts different ways depending on what
 they are, leave out the hours a line takes to fill, check a run against a
-formula, and run variants in a planned order.
+formula, run variants in a planned order, and inspect parts, scrapping some and
+sending others back for rework.
 
 ## 1. Install
 
@@ -399,7 +400,49 @@ hand? Is the gap between `even` and `shares` more than noise? For now you have t
 judge that from the two intervals. Comparing two runs properly, as a difference
 with its own interval, comes with M15b.
 
-## 11. Tell us
+## 11. Scrap and rework (M17)
+
+Not every part comes out right. Save this as `inspected.yaml`, line C of concept
+page 12: welding, then a 40-second inspection that scraps 2 % of the parts and
+sends 5 % back to welding.
+
+```yaml
+format: "1.0"
+model: {name: line-c, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+```
+
+The flow has no edge back: `rework_to` is the way back. Run it
+(`taktsim run inspected.yaml`):
+
+```text
+Output     596 items delivered · 74.5 items/h
+Scrapped   qc 12 items
+Inspected  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
+```
+
+Welding could make 640 parts in 8 hours (one every 45 s). A reworked part takes a
+second weld and a scrapped one wastes its first, so page 12's formula predicts
+640 × (1 − 2 % − 5 %) = 595 good parts. A part inspected twice counts twice in
+`Inspected`, so the outcomes add up to more than the parts.
+
+Two changes to try. Add `retest: {scrap_rate: 0%, rework_rate: 0%}` to `qc`: a
+repaired part now always passes its second inspection. Then write `rework_to: sink`
+instead: taktsim refuses it, since a Sink takes no parts back, and names `weld` as
+the fix.
+
+**Look for:** Does the formula hold within a few parts? With `--format json`, the
+same numbers are the metrics `scrapped(qc)`, `inspected(qc)` and
+`outcome_shares(qc)`: are their names what you would look for?
+
+## 12. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -407,5 +450,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9 or 10?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10 or 11?
 - What would you ask next about a line of your own?
