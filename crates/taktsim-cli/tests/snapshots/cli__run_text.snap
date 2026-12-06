@@ -16,6 +16,7 @@ weld     >99 %        –     <1 %
 
 One run, so no error bar. For one: --seed 1..20
 Lead time leaves out the 7 items still inside at the end.
-Details: --format json · run id <run id>
+Details: --format json
+Run id: <run id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim

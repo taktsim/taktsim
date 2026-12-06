@@ -116,12 +116,7 @@ impl Dir {
         let run_id = Regex::new(r"taktsim-core-[0-9a-f]{64}").unwrap();
         let text = run_id.replace_all(&text, "<run id>");
         let experiment = Regex::new(r"exp-[0-9a-f]{64}").unwrap();
-        let text = experiment.replace_all(&text, "<experiment id>");
-        // The text view's shortened ids, for the same reason.
-        let short_run = Regex::new(r"taktsim-core-[0-9a-f]{8}…").unwrap();
-        let text = short_run.replace_all(&text, "<run id>");
-        let short_experiment = Regex::new(r"exp-[0-9a-f]{8}…").unwrap();
-        short_experiment
+        experiment
             .replace_all(&text, "<experiment id>")
             .into_owned()
     }

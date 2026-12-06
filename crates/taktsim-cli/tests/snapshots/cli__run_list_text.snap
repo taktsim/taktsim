@@ -17,7 +17,8 @@ weld     99.85 ± 0.02 %            –  0.15 ± 0.02 %
 ± is the 95 % confidence interval over 3 runs.
 Values without ± were the same in all 3 runs.
 Lead time leaves out the items still inside at the end: 7 per run on average.
-Details: --format json · experiment <experiment id>
+Details: --format json
+Experiment id: <experiment id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim
 progress[run.threads]: 1 replications ran at once

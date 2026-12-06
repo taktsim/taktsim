@@ -406,9 +406,9 @@ with its own interval, comes with M15b.
 Every run keeps its trace: each part created, each arrival, each breakdown, in the
 order it happened. `trace query` reads it a page at a time, picking the records a
 filter matches. Which parts of the shift in step 2 waited longest? First the run's
-id: `taktsim run line.yaml --format json` prints it as `"run_id": "taktsim-core-…"`
-near the end (the run is reused, not repeated). Then, with your id in place of
-`<id>`:
+id: `taktsim run line.yaml` prints it in full on its last line, as
+`Run id: taktsim-core-…` (the run is reused, not repeated). Copy it, and run this
+with your id in place of `<id>`:
 
 ```sh
 taktsim trace query <id> --filter "kind == 'item_disposed' and age > 10min" --limit 3
@@ -449,7 +449,7 @@ has a `per_replication` list, in the order of `runs`.
 **Look for:** Do the parts that waited longest pass `weld` just after it broke
 down? Can you tell from the diagram alone that it is your line? Are the times
 (seconds since the start of the shift) readable enough, and was copying the run's
-id from the JSON in the way?
+id in the way?
 
 ## 12. Scrap and rework (M17)
 
@@ -489,7 +489,8 @@ repaired part now always passes its second inspection. Then write `rework_to: si
 instead: taktsim refuses it, since a Sink takes no parts back, and names `weld` as
 the fix.
 
-Each outcome is a record in the run's trace (step 11). With the run's id:
+Each outcome is a record in the run's trace (step 11). With the id from the last
+line of the run:
 
 ```sh
 taktsim trace query <id> --filter "message == 'inspection_decision'" --limit 3

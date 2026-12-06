@@ -14,7 +14,8 @@ WIP        0 items in the system on average
 ± is the 95 % confidence interval over 10 runs; nominal, since the precision target chose how many.
 Values without ± were the same in all 10 runs.
 Target: throughput(sink) to ± 0.1 %, not reached in 10 runs.
-Details: --format json · experiment <experiment id>
+Details: --format json
+Experiment id: <experiment id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim
 progress[run.threads]: 1 replications ran at once
