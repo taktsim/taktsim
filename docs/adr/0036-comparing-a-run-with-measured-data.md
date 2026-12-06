@@ -376,7 +376,13 @@ to the horizon) counts in the earlier one.
 their time out of the measured shares compares the model with the plant's time outside
 breaks, while the model works through them: until M16's calendars, that is an
 approximation, and the result says so on the value (`ignored`: the seconds left out in each
-period) so a reader can judge it. Throughput and the other kinds are not affected.
+period) so a reader can judge it, and the result's `error_rate.assumes` gains a line for
+each check with an ignored code ("the time in codes 8, 9 of Schweißen is left out of its
+measured shares; the model does not stop for it"). **`ignore_codes` adjusts state shares
+only, never throughput:** until M16, a model that works through the plant's breaks
+produces in that time too, so the break time shows as a throughput gap (the model ahead of
+the plant), and the comparison may rightly say `differs`. Lead time and WIP are read as
+they are too.
 
 Rows at one instant keep the input order (ADR-0017's stable sort), so for `held` the last
 of them holds and the others held for no time: a rule, not a guess. A counter's count is
@@ -595,7 +601,7 @@ Every number above is illustrative.
 | `against` | What it was compared with. M15a has `observations`: the file's SHA-256, its data rows, how many were used and unused (`rows = used + unused`), and the set of source offsets (ADR-0017). M15b may add `run` here, for a second run in place of data. |
 | `checks_file` | Its SHA-256. With the two hashes, the run id and `taktsim_version`, the comparison can be made again. |
 | `periods` | Every compared period with its window in the start's offset and its number of rows; an excepted one is not listed. |
-| `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words. |
+| `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words, with one line per check that ignores codes (§5). |
 | `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
 | `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. |
 | `not_compared` | Model rows the checks file did not ask about where it could have: a state of a mapped component named by no code. Information, not a failure. |
@@ -924,7 +930,7 @@ None ships before the v0.2 release; the cost below is after it.
    | B, 20 observed shifts | passes | passes | fails |
    | C, 20 observed shifts | fails (by a hair) | fails | fails |
    | A, 3 observed shifts | passes, flagged | passes, flagged | **passes, flagged** |
-   | B, 3 observed shifts | passes on these numbers; fails about 1 time in 11 by chance | passes on these numbers | fails |
+   | B, 3 observed shifts | passes on these numbers; fails about 1 time in 11 by chance | passes on these numbers; fails about 1 time in 4 by chance, though inside its threshold | fails |
    | C, 3 observed shifts | fails | fails | fails |
 
    With many data, A and B give the same verdicts. They differ only when the data are
