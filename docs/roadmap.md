@@ -142,23 +142,19 @@ with them. M11, with result and trace export, left v0.1 (owner,
 
 ### Next steps (2026-12-06)
 
-M0 to M10 and M13 are done; M11, the CSV adapter, and M12, the Python
-bindings, left v0.1 (owner, 2026-12-05). In this order:
+v0.1.0 is released (2026-12-06): the eight crates and the placeholder
+`taktsim` are on crates.io, published from GitHub (ADR-0032). M0 to M10 and
+M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
+(owner, 2026-12-05). In this order:
 
-1. **Release v0.1.0** (ADR-0031 §4 and §7, ADR-0032): every crate is at
-   0.1.0 on `main`. The owner sets up the GitHub environment `crates-io` and
-   its token once, pushes the tag `v0.1.0`, checks the drafted release, starts
-   `publish.yml` on the tag and approves it, which publishes the eight crates
-   and the placeholder `taktsim` from GitHub, then publishes the draft. After
-   that, trusted publishing for each crate, and the token is deleted. Every
-   click is in [Releasing](releasing.md).
+1. **After the release, by the owner:** trusted publishing for each of the
+   nine crates, then the 0.1.0 token deleted ([Releasing](releasing.md)).
 2. **v0.2** (M14 on), as planned below.
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
 check in the `main` ruleset; reserving the names on PyPI;
-trademark search; legal entity; whether `taktsim render` (Mermaid) comes
-before v0.1 (M7 shipped without it; the roadmap has it in v0.2).
+trademark search; legal entity.
 
 ### M3 — Trace format and replay
 
@@ -333,8 +329,8 @@ milestones keep their names.
 ### M13 — v0.1 release
 
 Status: done (2026-12-06, PR #96). Release: ADR-0031; checklist:
-`docs/v0.1-acceptance.md`. The release itself (version 0.1.0, the tag,
-publishing) follows ADR-0031 §4 (Next steps).
+`docs/v0.1-acceptance.md`. Released as 0.1.0 on 2026-12-06 (PR #97, the
+tag `v0.1.0`, published from GitHub per ADR-0032, PRs #98 and #99).
 
 - README 30-second example; CI test that times it from the CLI and from
   Rust (< 1 s) on the slowest tier-1 runner.
