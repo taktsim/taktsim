@@ -57,9 +57,9 @@ pub(crate) enum Command {
         #[arg(value_name = "MODEL")]
         model: PathBuf,
     },
-    /// Read a stored run's trace.
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
+    /// Read a stored run's trace.
     #[command(subcommand_required = true)]
     Trace {
         /// What to do with it.
@@ -152,7 +152,6 @@ pub(crate) struct TraceQueryArgs {
     pub(crate) store: Option<PathBuf>,
 }
 
-/// The arguments of `run`.
 /// The arguments of `compare`.
 #[derive(Debug, Args)]
 pub(crate) struct CompareArgs {
@@ -172,6 +171,7 @@ pub(crate) struct CompareArgs {
     pub(crate) store: Option<PathBuf>,
 }
 
+/// The arguments of `run`.
 #[derive(Debug, Args)]
 pub(crate) struct RunArgs {
     /// The model file, `.yaml`, `.yml` or `.json`.

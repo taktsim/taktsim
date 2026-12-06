@@ -1320,7 +1320,7 @@
       "long_running": false,
       "name": "compare",
       "needs_person": false,
-      "purpose": "Read a stored run's trace. Compare a stored run or experiment with measured data, check by check",
+      "purpose": "Compare a stored run or experiment with measured data, check by check",
       "result_schema": {
         "$defs": {
           "Accuracy": {
