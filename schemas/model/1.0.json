@@ -251,6 +251,40 @@
               "minItems": 2,
               "type": "array"
             },
+            "sequence": {
+              "description": "The order the Source releases its variants in, instead of `variants`: one part per name, `count` parts per run, from the first entry in every replication, starting again after the last. Nothing is drawn: the order is written out, not spread from counts. Not with `batch`; at most 65535 entries and 4294967295 parts in one pass (ADR-0034).",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/ComponentId",
+                    "description": "One part of this variant.",
+                    "maxLength": 255
+                  },
+                  {
+                    "additionalProperties": false,
+                    "description": "`count` parts of `variant` in a row.",
+                    "properties": {
+                      "count": {
+                        "$ref": "#/$defs/Count",
+                        "description": "From 1 to 4294967295 parts."
+                      },
+                      "variant": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "One part of this variant.",
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "variant",
+                      "count"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            },
             "type": {
               "const": "Source"
             },

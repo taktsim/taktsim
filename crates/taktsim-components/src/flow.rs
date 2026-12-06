@@ -1540,8 +1540,8 @@ fn check_on_demand_places(document: &Document, graph: &Graph<'_>, findings: &mut
 }
 
 /// Reports `total` variant names, more than a model holds, at the Source whose
-/// names, in document order, pass the limit: at its `variants`, or at the entry
-/// of a Source that declares none and so adds `default`.
+/// names, in document order, pass the limit: at its `variants` or `sequence`, or
+/// at the entry of a Source that declares none and so adds `default`.
 fn too_many_variants(document: &Document, total: usize, findings: &mut Findings) {
     let mut names = BTreeSet::new();
     for c in document.components() {
@@ -1554,15 +1554,15 @@ fn too_many_variants(document: &Document, total: usize, findings: &mut Findings)
         }
         let allowed = "at most 65535 variant names in a model";
         match source.variants_at() {
-            Some(at) => {
+            Some((key, at, example)) => {
                 let place = Place::new(c.place().file().map(str::to_owned), at);
-                let path = c.path().child(Segment::Key("variants".to_owned()));
+                let path = c.path().child(Segment::Key(key.to_owned()));
                 not_allowed(
                     findings,
                     (&place, &path),
                     format!("{total} variant names in the model"),
                     allowed,
-                    "{basic: 80%, premium: 20%}",
+                    example,
                 );
             }
             None => not_allowed(

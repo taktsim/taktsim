@@ -20,6 +20,7 @@ use crate::params::{Interarrival, MAX_NAME, Units, VARIANT_NAME_RULE, draws, is_
 use crate::port::Outlet;
 use crate::route::{Part, Route, split_target};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
+use crate::sequence::{Cursor, VariantSequence};
 use crate::state::SourceState;
 
 /// How far shares may be from 100 %, in percentage points: `Ratio` holds a
@@ -340,7 +341,9 @@ impl Encode for DueIn {
 /// `variants` gives the shares of each variant, `priority` (0 to 255, default
 /// 0) the priority of its parts, or `priority_mix` the share of each priority.
 /// `due_in`, which needs `interarrival`, gives their due date from creation; a
-/// date past the end of the clock is no due date.
+/// date past the end of the clock is no due date. `sequence`, instead of
+/// `variants` and without `batch`, gives the order its variants are released in,
+/// repeating from the first entry, with nothing drawn (ADR-0034).
 ///
 /// ```
 /// use taktsim_components::Source;
@@ -358,6 +361,19 @@ impl Encode for DueIn {
 /// let source = model.document().components()[0].params::<Source>();
 /// assert!(source.is_some_and(|s| !s.on_demand()));
 /// assert!(model.canonical_json().contains(r#""variants":{"basic":"80%","premium":"20%"}"#));
+///
+/// // "3 large in every 10, evenly spaced", written out; runs merge when normalized.
+/// let ordered = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+///      components:\n\
+///      - {id: source, type: Source, interarrival: 40s, sequence: [large, small, small, large, small, small, large, small, {variant: small, count: 2 parts}]}\n\
+///      - {id: sink, type: Sink}\n\
+///      flow: [[source, sink]]\n",
+///     Format::Yaml,
+/// )?;
+/// assert!(ordered.canonical_json().contains(
+///     r#""sequence":["large",{"count":"2 parts","variant":"small"},"large",{"count":"2 parts","variant":"small"},"large",{"count":"3 parts","variant":"small"}]"#
+/// ));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone)]
@@ -365,6 +381,7 @@ pub struct Source {
     interarrival: Option<Distribution>,
     batch: Option<Count>,
     variants: Option<VariantMix>,
+    sequence: Option<VariantSequence>,
     priority: Option<Priority>,
     priority_mix: Option<PriorityMix>,
     due_in: Option<DueIn>,
@@ -393,16 +410,34 @@ impl Source {
         self.interarrival.is_none()
     }
 
-    /// The names of the variants it makes, sorted; `None` if it declares none.
+    /// The names of the variants it makes, sorted: the keys of its `variants`, or
+    /// the names in its `sequence`; `None` if it declares none.
     pub(crate) fn variant_names(&self) -> Option<impl Iterator<Item = &str>> {
-        self.variants
-            .as_ref()
-            .map(|mix| mix.shares.keys().map(String::as_str))
+        let shares = self.variants.as_ref().map(|mix| mix.shares.keys());
+        let sequence = self.sequence.as_ref().map(VariantSequence::names);
+        if shares.is_none() && sequence.is_none() {
+            return None;
+        }
+        Some(
+            shares
+                .into_iter()
+                .flatten()
+                .chain(sequence.into_iter().flatten())
+                .map(String::as_str),
+        )
     }
 
-    /// Where its `variants` are written; `None` if it declares none.
-    pub(crate) fn variants_at(&self) -> Option<Location> {
-        self.variants.as_ref().map(|mix| mix.at)
+    /// The key that declares its variants, where it is written and a valid value
+    /// of it; `None` if it declares none.
+    pub(crate) fn variants_at(&self) -> Option<(&'static str, Location, &'static str)> {
+        self.variants
+            .as_ref()
+            .map(|mix| ("variants", mix.at, VariantMix::EXAMPLE))
+            .or_else(|| {
+                self.sequence
+                    .as_ref()
+                    .map(|s| ("sequence", s.at(), VariantSequence::EXAMPLE))
+            })
     }
 }
 
@@ -412,6 +447,7 @@ impl Encode for Source {
             .with_optional("interarrival", self.interarrival.as_ref())
             .with_optional("batch", self.batch.as_ref())
             .with_optional("variants", self.variants.as_ref())
+            .with_optional("sequence", self.sequence.as_ref())
             .with_optional("priority", self.priority.as_ref())
             .with_optional("priority_mix", self.priority_mix.as_ref())
             .with_optional("due_in", self.due_in.as_ref())
@@ -427,11 +463,40 @@ impl ComponentParams for Source {
         let interarrival = fields.optional::<Interarrival>("interarrival");
         let batch = fields.optional::<Units>("batch");
         let variants = fields.optional("variants");
+        let sequence = fields.optional("sequence");
         let priority = fields.optional("priority");
         let priority_mix = fields.optional("priority_mix");
         let due_in = fields.optional("due_in");
         fields.needs("batch", &["interarrival"]);
         fields.needs("due_in", &["interarrival"]);
+        // Two keys that no value of either alone could fix: reported at the
+        // Source, whose entry the example is, as for `batch` below (ADR-0034 §7).
+        if fields.entry("sequence").is_some()
+            && fields.entry("variants").is_some()
+            && let Some(node) = fields.node()
+        {
+            fields.decoder().not_allowed(
+                node,
+                "`sequence` together with `variants`",
+                "one of them: a stated order, or shares drawn at random",
+                "{id: source, type: Source, interarrival: 1min, sequence: [large, small, small]}",
+            );
+            return None;
+        }
+        // Before the rule on `batch` alone, whose fix would not be this one.
+        if fields.entry("batch").is_some()
+            && fields.entry("sequence").is_some()
+            && let Some(node) = fields.node()
+        {
+            fields.decoder().not_allowed(
+                node,
+                "`batch` together with `sequence`",
+                "`sequence` makes one part at a time; for parts of one variant in a row write a \
+                 run such as `{variant: large, count: 4 parts}`",
+                "{id: source, type: Source, interarrival: 1min, sequence: [{variant: large, count: 4 parts}, small]}",
+            );
+            return None;
+        }
         // Reported at the Source, whose entry the example is: no value of
         // `batch` alone would be valid.
         if fields.entry("batch").is_some()
@@ -481,6 +546,7 @@ impl ComponentParams for Source {
             interarrival: interarrival?.map(|i| i.0),
             batch: batch?.map(|b| b.0),
             variants: variants?,
+            sequence: sequence?,
             priority: priority?,
             priority_mix: priority_mix?,
             due_in: due_in?,
@@ -505,6 +571,8 @@ impl ComponentType<Flow> for Source {
             interarrival,
             batch: _,
             variants,
+            // An order draws nothing (ADR-0034 §4).
+            sequence: _,
             priority: _,
             priority_mix,
             due_in,
@@ -538,21 +606,34 @@ impl ComponentType<Flow> for Source {
         let default = [("default", 1.0)];
         let mut mix = Vec::new();
         let mut names = Vec::new();
-        let mut cumulative = 0.0;
-        let declared: Vec<(&str, f64)> = self.variants.as_ref().map_or_else(
-            || default.to_vec(),
-            |m| {
-                m.shares
-                    .iter()
-                    .map(|(name, share)| (name.as_str(), share.as_fraction()))
-                    .collect()
-            },
-        );
-        for (name, fraction) in declared {
-            let id = variant_id(shared, name, wiring.path())?;
-            cumulative += fraction;
-            mix.push((id, cumulative));
-            names.push((id, name.to_owned()));
+        let mut sequence = None;
+        if let Some(order) = &self.sequence {
+            // An order: no shares, no draw; its names noted sorted, as for shares.
+            for name in order.names() {
+                names.push((variant_id(shared, name, wiring.path())?, name.clone()));
+            }
+            let mut runs = Vec::new();
+            for (name, count) in order.runs() {
+                runs.push((variant_id(shared, name, wiring.path())?, count));
+            }
+            sequence = Some(Cursor::new(runs));
+        } else {
+            let mut cumulative = 0.0;
+            let declared: Vec<(&str, f64)> = self.variants.as_ref().map_or_else(
+                || default.to_vec(),
+                |m| {
+                    m.shares
+                        .iter()
+                        .map(|(name, share)| (name.as_str(), share.as_fraction()))
+                        .collect()
+                },
+            );
+            for (name, fraction) in declared {
+                let id = variant_id(shared, name, wiring.path())?;
+                cumulative += fraction;
+                mix.push((id, cumulative));
+                names.push((id, name.to_owned()));
+            }
         }
         let (mut priorities, mut priority_shares, mut total) = (Vec::new(), Vec::new(), 0.0);
         for entry in self.priority_mix.iter().flat_map(|mix| mix.0.iter()) {
@@ -574,6 +655,7 @@ impl ComponentType<Flow> for Source {
             variant_stream: None,
             batch: self.batch.map_or(1, Count::get),
             mix,
+            sequence,
             names,
             priority: self.priority.map_or(0, |p| p.0),
             priorities,
@@ -624,8 +706,11 @@ struct SourceBehaviour {
     /// Taken with two or more variants.
     variant_stream: Option<Stream>,
     batch: u64,
-    /// Each variant with its cumulative fraction, in the order of its name.
+    /// Each variant with its cumulative fraction, in the order of its name; empty
+    /// with a `sequence`.
     mix: Vec<(VariantId, f64)>,
+    /// With `sequence`: where it is in the order (ADR-0034 §5).
+    sequence: Option<Cursor>,
     names: Vec<(VariantId, String)>,
     priority: u8,
     /// With `priority_mix`: the priorities and their cumulative fractions, sorted by
@@ -657,17 +742,27 @@ struct SourceBehaviour {
 impl SourceBehaviour {
     /// The attributes of the next part or batch: the `variant` stream against
     /// cumulative fractions over sorted names, the last name taking what
-    /// rounding leaves (ADR-0022 §8).
+    /// rounding leaves (ADR-0022 §8); with a `sequence`, its next entry, and no
+    /// draw (ADR-0034 §5).
     fn next_attrs(&mut self) -> Result<ItemAttrs, ComponentError> {
-        let draw = self.variant_stream.as_mut().map(Stream::next_open01);
-        let chosen = draw
-            .and_then(|u| self.mix.iter().find(|(_, up_to)| u < *up_to))
-            .or_else(|| self.mix.last())
-            .ok_or_else(|| ComponentError::Unexpected {
-                state: "a source without variants",
-                event: "NextArrival".to_owned(),
-            })?;
-        let variant = chosen.0;
+        let variant = if let Some(order) = self.sequence.as_mut() {
+            order
+                .next_variant()
+                .ok_or_else(|| ComponentError::Unexpected {
+                    state: "a source with an empty sequence",
+                    event: "NextArrival".to_owned(),
+                })?
+        } else {
+            let draw = self.variant_stream.as_mut().map(Stream::next_open01);
+            let chosen = draw
+                .and_then(|u| self.mix.iter().find(|(_, up_to)| u < *up_to))
+                .or_else(|| self.mix.last())
+                .ok_or_else(|| ComponentError::Unexpected {
+                    state: "a source without variants",
+                    event: "NextArrival".to_owned(),
+                })?;
+            chosen.0
+        };
         let priority = match self.priority_stream.as_mut() {
             Some(stream) => {
                 let at = split_target(&self.priority_shares, stream.next_open01());
@@ -809,7 +904,8 @@ impl Component<FlowMessage> for SourceBehaviour {
         if self.interarrival.is_some() {
             self.interval_stream = Some(ctx.stream("interarrival")?);
         }
-        if self.mix.len() > 1 {
+        // Never with a `sequence`, whose `mix` is empty (ADR-0034 §4).
+        if self.sequence.is_none() && self.mix.len() > 1 {
             self.variant_stream = Some(ctx.stream("variant")?);
         }
         if !self.priorities.is_empty() {
@@ -960,6 +1056,9 @@ impl Component<FlowMessage> for SourceBehaviour {
                 detail: format!("{held} held"),
             });
         }
+        if let Some(order) = &self.sequence {
+            order.check()?;
+        }
         self.outlet.check_standing_offers()
     }
 }
@@ -976,6 +1075,7 @@ mod tests {
             variant_stream: None,
             batch: 1,
             mix: vec![(VariantId::new(0), 1.0)],
+            sequence: None,
             names: Vec::new(),
             priority: 0,
             priorities: Vec::new(),

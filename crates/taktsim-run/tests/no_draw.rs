@@ -34,6 +34,9 @@ fn source() -> impl Strategy<Value = String> {
             8 => Just(""),
             1 => Just(", variants: {default: 100%}"),
             1 => Just(", variants: {default: 50%, b: 50%}"),
+            // A planned order draws nothing (ADR-0034 §4).
+            1 => Just(", sequence: [default, {variant: other, count: 2 parts}, b]"),
+            1 => Just(", sequence: [default]"),
         ],
         any::<bool>(),
     )

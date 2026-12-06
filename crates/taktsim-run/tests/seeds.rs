@@ -256,3 +256,32 @@ fn seed_specs_of_a_drawing_model_are_a_checked_list() {
     let response = run_text(&yaml, &request, &dir.store()).unwrap();
     assert_eq!(response.result.provenance.seeds, [2, 3, 4, 9]);
 }
+
+/// A line whose variants come in a planned order, with constant times, draws
+/// nothing: no seed, and its numbers are exact (ADR-0034 §4).
+#[test]
+fn a_planned_order_with_constant_times_runs_without_a_seed() {
+    let dir = TempDir::new();
+    let yaml = support::model(
+        "",
+        "  - {id: source, type: Source, interarrival: 1min, sequence: [large, small, small]}\n  \
+         - {id: weld, type: Machine, cycle_time: 45s, setup: {per_variant: 30s}}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, weld, sink]",
+    );
+    let response = run_text(&yaml, &RunRequest::new(), &dir.store()).unwrap();
+    assert_eq!(response.result.provenance.seeds.len(), 0);
+    assert_eq!(response.result.runs[0].seed, None);
+    let value = &response.result.metrics[0].values[0];
+    assert_eq!(
+        taktsim_model::Encode::encode(&value.accuracy[0])["reason"],
+        "no_random_draws"
+    );
+    // The same shares drawn at random need one.
+    let shares = yaml.replace(
+        "sequence: [large, small, small]",
+        "variants: {large: 34%, small: 66%}",
+    );
+    let failure = run_text(&shares, &RunRequest::new(), &dir.store()).unwrap_err();
+    assert_eq!(failure.diagnostics[0].type_name, "run.no_seed");
+}

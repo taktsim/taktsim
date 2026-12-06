@@ -105,6 +105,8 @@ const VALID: &[&str] = &[
     "  - {id: source, type: Source}\n  - {id: m, type: Machine, cycle_time: 42s}\n  - {id: sink, type: Sink}",
     "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 40s}, batch: 2 parts, variants: {basic: 80%, premium: 20%}, priority: 1}\n  - {id: m, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.08}, mtbf: 6h, mttr: {dist: exponential, mean: 12min}, setup: {per_variant: 4min, matrix: [{from: basic, to: premium, time: 6min}, {from: premium, to: basic, time: 0s}]}, capacity: 2 parts}\n  - {id: sink, type: Sink}",
     "  - {id: source, type: Source}\n  - {id: m, type: Machine, cycle_time: 42s, setup: {per_variant: 4min}}\n  - {id: sink, type: Sink}",
+    "  - {id: source, type: Source, interarrival: 1min, sequence: [large, small, small, large, {variant: small, count: 2 parts}, large, {variant: small, count: 3 parts}], priority_mix: [{priority: 1, share: 20%}, {priority: 0, share: 80%}]}\n  - {id: m, type: Machine, cycle_time: 45s, setup: {per_variant: 4min, matrix: [{from: large, to: small, time: 2min}]}}\n  - {id: sink, type: Sink}",
+    "  - {id: source, type: Source, sequence: [{variant: large, count: 30 parts}, {variant: small, count: 70 parts}]}\n  - {id: m, type: Machine, cycle_time: 45s}\n  - {id: sink, type: Sink}",
 ];
 
 #[test]
@@ -169,6 +171,16 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("source-interarrival-zero.yaml", "the quantity's value"),
     ("source-variants-not-100.yaml", "a sum of shares"),
     ("source-variants-zero-share.yaml", "the quantity's value"),
+    ("source-sequence-count-zero.yaml", "the quantity's value"),
+    (
+        "source-sequence-count-too-large.yaml",
+        "the quantity's value",
+    ),
+    ("source-sequence-pass-too-long.yaml", "a sum of counts"),
+    // A schema could state these, and the generator does not yet: one key or the
+    // other (as `priority_mix` with `priority` in the routed corpus).
+    ("source-sequence-with-batch.yaml", "not stated yet"),
+    ("source-sequence-with-variants.yaml", "not stated yet"),
 ];
 
 #[test]
@@ -203,7 +215,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // The corpus files whose rule a schema can state, all rejected; among them
     // rules between keys (`mtbf` with `mttr`, `batch` with `interarrival`) and
     // the length of a variant name.
-    assert_eq!((files, rejected), (48, 18));
+    assert_eq!((files, rejected), (61, 26));
 }
 
 #[test]
@@ -253,6 +265,20 @@ fn the_schema_states_the_rules_a_pattern_or_keyword_can() {
         &tree(&source(&format!("variants: {{{longest}: 100%}}")))
     ));
     assert!(checker.valid(&schema, &tree(&source("variants: {a: 100%}"))));
+    // A sequence: a non-empty list of names and closed runs counted in parts.
+    assert!(checker.valid(&schema, &tree(&source("sequence: [a]"))));
+    assert!(checker.valid(
+        &schema,
+        &tree(&source("sequence: [a, {variant: b, count: 70000 parts}]"))
+    ));
+    assert!(!checker.valid(&schema, &tree(&source("sequence: []"))));
+    assert!(!checker.valid(&schema, &tree(&source("sequence: {a: 3}"))));
+    assert!(!checker.valid(&schema, &tree(&source("sequence: [\"a b\"]"))));
+    assert!(!checker.valid(&schema, &tree(&source("sequence: [{variant: a}]"))));
+    assert!(!checker.valid(
+        &schema,
+        &tree(&source("sequence: [{variant: a, count: 2min}]"))
+    ));
 }
 
 const ROUTED: &str = "  - {id: source, type: Source, interarrival: 1min, variants: {red: 50%, blue: 50%}, \

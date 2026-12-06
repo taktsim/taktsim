@@ -1,0 +1,9 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min, sequence: [{variant: a, count: 2min}]}
+  - {id: sink, type: Sink}
+flow:
+  - [source, sink]
+# expect: components[0].sequence[0].count @ 5:83 Unit

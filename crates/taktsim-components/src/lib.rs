@@ -59,6 +59,7 @@ mod params;
 mod port;
 mod route;
 mod run;
+mod sequence;
 mod sink;
 mod source;
 mod state;
