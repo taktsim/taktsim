@@ -157,7 +157,6 @@ case_publish pass "the environment as a block" "    environment: crates-io" \
   $'    environment:\n      name: crates-io\n      url: https://crates.io/crates/taktsim-cli'
 case_publish pass "the tag condition in \${{ }}" "    if: startsWith(github.ref, 'refs/tags/v')" \
   "    if: \${{ startsWith(github.ref, 'refs/tags/v') }}"
-case_publish pass "needs as a list" "    needs: verify" "    needs: [verify]"
 case_publish pass "a checkout with fetch-depth" "          persist-credentials: false" \
   $'          fetch-depth: 1\n          persist-credentials: false'
 case_publish pass "a run name" "name: publish" $'name: publish\nrun-name: publish ${{ github.ref_name }}'
@@ -315,6 +314,38 @@ case_publish fail "cargo by path" "          for c in" $'          ~/.cargo/bin/
 case_publish fail "cargo quoted" "          for c in" $'          "cargo" build\n          for c in'
 case_publish fail "cargo in bash -c" "          for c in" $'          bash -c \'cargo build\'\n          for c in'
 case_publish fail "cargo in \$( )" "          for c in" $'          x=$(cargo build)\n          for c in'
+# Every key on a line of its own: no flow-style step, no flow collection in the
+# publishing job, no uses: the guard cannot read, no INPUT_ variable.
+case_publish fail "a flow-style step with another action" "      - name: token (trusted publishing)" \
+  $'      - { uses: evil/x@v1 }\n      - name: token (trusted publishing)'
+case_publish fail "a flow-style checkout of main" "      - name: token (trusted publishing)" \
+  $'      - { uses: actions/checkout@'"$sha"$', with: { ref: main, persist-credentials: false } }\n      - name: token (trusted publishing)'
+case_publish fail "a flow-style step in verify" "      - run: ci/release-guard.sh" \
+  $'      - run: ci/release-guard.sh\n      - { run: true }'
+case_publish fail "a flow sequence step" "      - name: token (trusted publishing)" \
+  $'      - [ x ]\n      - name: token (trusted publishing)'
+case_publish fail "needs as a list" "    needs: verify" "    needs: [verify]"
+case_publish fail "env as a flow mapping" "        shell: bash" "        shell: bash
+        env: { RUSTFLAGS: x }"
+case_publish fail "a uses: the guard cannot read" "        uses: rust-lang/crates-io-auth-action@$sha # v1.0.6" \
+  "        \"uses\": rust-lang/crates-io-auth-action@$sha # v1.0.6"
+case_publish fail "a quoted with: on the auth action" "        id: auth" \
+  $'        id: auth\n        "with":\n          url: https://example.invalid'
+case_publish fail "INPUT_URL on the auth action" "        id: auth" \
+  $'        id: auth\n        env:\n          INPUT_URL: https://example.invalid'
+case_publish fail "INPUT_REF on the checkout" "          persist-credentials: false" \
+  $'          persist-credentials: false\n        env:\n          INPUT_REF: main'
+case_publish fail "INPUT_ in the workflow env" "  CARGO_TERM_COLOR: always" \
+  $'  CARGO_TERM_COLOR: always\n  INPUT_REF: main'
+case_publish fail "the check on main only echoed" \
+  "      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main" \
+  "      - run: echo git merge-base --is-ancestor HEAD origin/main"
+case_publish fail "the check on main only in a comment" \
+  "      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main" \
+  "      - run: true # git merge-base --is-ancestor HEAD origin/main"
+case_publish pass "the check on main in an if" \
+  "      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main" \
+  $'      - run: |\n          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then exit 1; fi'
 case_publish fail "a YAML alias" "      - run: ci/publish-dry-run.sh" \
   $'      - run: ci/publish-dry-run.sh\n    permissions: *perms'
 

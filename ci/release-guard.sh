@@ -39,15 +39,21 @@
 #   `;`, `&&`, `|`, `env` or `$(`, quoted, or by path (`~/.cargo/bin/cargo`).
 #   Any other program a step runs (`curl | sh`, `python3`, `make`, `./x`,
 #   `bash -c` with something else) is not matched: review catches it;
-# - a job `verify`, which does not publish, checks that the tagged commit is on
-#   main (`git merge-base --is-ancestor ... origin/main`), and runs
-#   ci/publish-dry-run.sh and ci/release-guard.sh;
+# - in such a job, no YAML flow collection (`{ }` or `[ ]` as a value), so every
+#   key is on a line of its own where the guard reads it;
+# - a job `verify`, which does not publish, has a line that runs `git merge-base
+#   --is-ancestor ... origin/main` (the tagged commit is on main; not an echo or
+#   a comment), and runs ci/publish-dry-run.sh and ci/release-guard.sh;
 # - nothing that publishes appears outside such a job;
 # - the token is `secrets.CRATES_IO_TOKEN` (the environment's secret) or
 #   `steps.auth.outputs.token` (the auth action's), and no other secret is named;
 # - `cargo publish` carries `--no-verify`, so no build script runs while a token
 #   is there (the packages are built in a job without one);
-# - every action is pinned by a full commit SHA;
+# - every action is pinned by a full commit SHA, and a line with `uses:` that
+#   the guard cannot read fails;
+# - no step written in flow style (`- { ... }`) and no quoted key below the top
+#   level (`"uses":`), anywhere;
+# - no variable named INPUT_*, which would reach an action as an input;
 # - no `pull_request_target`, no `secrets: inherit`, no YAML anchors or aliases.
 #
 # A line whose first word starts with `#` is a comment and is not read.
@@ -153,7 +159,11 @@ re_cmd='(^|[[:space:];&|({`!])["'\'']?([^[:space:]"'\'';&|(){}`]*/)?'
 re_cargo="${re_cmd}cargo[\"']?[[:space:]]+(\\+[^[:space:]]+[[:space:]]+)?([^[:space:]\"';|&)]+)"
 re_git="${re_cmd}git[\"']?([[:space:]]|$)"
 re_ci_script='(^|[^A-Za-z0-9_.-])(\./)?ci/[A-Za-z0-9_.-]+'
-re_needs_verify='^(verify|\[(.*,[[:space:]]*)?verify([[:space:]]*,.*)?\])$'
+re_flow_step='^[[:space:]]*-[[:space:]]*[{[]'
+re_quoted_key='^[[:space:]]+(-[[:space:]]+)?["'\''][^"'\'']*["'\''][[:space:]]*:([[:space:]]|$)'
+re_any_uses='uses["'\'']?[[:space:]]*:'
+re_flow_value='^[[:space:]]*(-[[:space:]]+)?["'\'']?[A-Za-z0-9_-]+["'\'']?:[[:space:]]+[{[]'
+re_on_main='^[[:space:]]*(-[[:space:]]+)?(run:[[:space:]]*)?(if[[:space:]]+(![[:space:]]+)?)?git[[:space:]]+merge-base[[:space:]]+--is-ancestor[[:space:]][^#]*origin/main'
 tag_if="startsWith(github.ref, 'refs/tags/v')"
 
 # The parts of a CARGO_REGISTRY_TOKEN expression that may appear: the two token
@@ -251,6 +261,18 @@ if [ -f "$publish" ]; then
     [[ $line =~ ^[[:space:]]*$ ]] && continue
 
     # Anywhere in the file.
+    if [[ $line =~ $re_flow_step ]]; then
+      err "$publish_name" "$n" "a step written in flow style (- { ... }): write it as a block"
+    fi
+    if [[ $line =~ $re_quoted_key ]]; then
+      err "$publish_name" "$n" "a quoted key: write keys without quotes, so the guard reads them"
+    fi
+    if [[ $line =~ $re_any_uses ]] && ! [[ $line =~ $re_uses ]]; then
+      err "$publish_name" "$n" "a 'uses:' the guard cannot read: write it as '- uses: owner/repo@<sha>' or 'uses: ...' on its own line"
+    fi
+    if [[ $line == *INPUT_* ]]; then
+      err "$publish_name" "$n" "an INPUT_ variable: it would reach an action as an input"
+    fi
     if [[ $line == *pull_request_target* ]]; then
       err "$publish_name" "$n" "pull_request_target"
     fi
@@ -351,7 +373,10 @@ if [ -f "$publish" ]; then
     if [ "$job" = verify ]; then
       [[ $line != *ci/publish-dry-run.sh* ]] || verify_dry_run=yes
       [[ $line != *ci/release-guard.sh* ]] || verify_guard=yes
-      [[ $line != *"merge-base --is-ancestor"* || $line != *origin/main* ]] || verify_main=yes
+      if [[ $line =~ $re_on_main ]]; then verify_main=yes; fi
+    fi
+    if [[ $line =~ $re_flow_value ]]; then
+      step_finding "$n" "a YAML flow collection ({ } or [ ]): write it as a block"
     fi
     if [[ $line =~ $re_step ]]; then
       end_step
@@ -420,7 +445,7 @@ if [ -f "$publish" ]; then
             err "$publish_name" "$n" "job permissions must be a block of 'contents: read' and 'id-token: write'"
           fi ;;
         needs)
-          if [[ $value =~ $re_needs_verify ]]; then job_needs=yes; fi ;;
+          if [ "$value" = verify ]; then job_needs=yes; fi ;;
         name | timeout-minutes | concurrency | env | steps) ;;
         *) [ -n "$job_bad_key" ] || job_bad_key=$key ;;
       esac
@@ -454,7 +479,7 @@ if [ -f "$publish" ]; then
       [ "$verify_guard" = yes ] ||
         err "$publish_name" 0 "the job 'verify' must run ci/release-guard.sh"
       [ "$verify_main" = yes ] ||
-        err "$publish_name" 0 "the job 'verify' must check that the tagged commit is on main (git merge-base --is-ancestor ... origin/main)"
+        err "$publish_name" 0 "the job 'verify' must run 'git merge-base --is-ancestor ... origin/main' (the tagged commit is on main)"
     fi
   fi
 fi
