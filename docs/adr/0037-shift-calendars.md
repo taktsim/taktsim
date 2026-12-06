@@ -1,6 +1,6 @@
 # ADR-0037: Shift calendars
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #113), by review
 - Date: 2026-12-06
 - Blocks: M16; used by M18 (OEE's planned time, setup share's available time), M19 (the
   tutorial's line works in shifts), the reality check after M15c (a brick line that works

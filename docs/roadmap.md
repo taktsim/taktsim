@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0036 and ADR-0038 accepted, the latest on 2026-12-06. Each ADR's
+Status: ADR-0001 to ADR-0038 accepted, the latest on 2026-12-06. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -641,6 +641,9 @@ construction-kit parts (University of Trier,
 start and end of each step along a flow of several stations).
 
 ### M16 — Shift calendars
+
+Status: ADR-0037 accepted (PR #113, 2026-12-06); its code comes after M15a's
+code (it needs `experiment.start` and the time types).
 
 - `ShiftCalendar`: shift pattern, breaks and holidays; `shifts:` applies a
   calendar to resources (spec §4).
