@@ -147,8 +147,9 @@ v0.1.0 is released (2026-12-06): the eight crates and the placeholder
 M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05). In this order:
 
-1. **After the release, by the owner:** trusted publishing for each of the
-   nine crates, then the 0.1.0 token deleted ([Releasing](releasing.md)).
+1. **After the release, by the owner:** publish the drafted GitHub release
+   `v0.1.0`, then trusted publishing for each of the nine crates, then the
+   0.1.0 token deleted ([Releasing](releasing.md)).
 2. **v0.2** (M14 on), as planned below.
 
 Waiting for the owner (do not do without a go-ahead): making
