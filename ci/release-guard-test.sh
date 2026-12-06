@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests of ci/release-guard.sh: a clean tree passes, each way to publish fails,
-# and the one publishing workflow (ADR-0032) passes only with every condition.
+# and the one publishing workflow (ADR-0032) passes only with every condition,
+# its publishing job running only checkout, the auth action and cargo publish.
 # Usage: ci/release-guard-test.sh
 set -euo pipefail
 guard="$(cd "$(dirname "$0")" && pwd)/release-guard.sh"
@@ -42,6 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@$sha # v7.0.1
+      - run: ci/release-guard.sh
       - run: ci/publish-dry-run.sh
   publish:
     name: publish to crates.io
@@ -55,6 +57,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@$sha # v7.0.1
+        with:
+          persist-credentials: false
       - name: token (trusted publishing)
         if: inputs.auth == 'trusted'
         id: auth
@@ -64,6 +68,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: \${{ inputs.auth == 'token' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}
         run: |
+          v=\$(cargo metadata --no-deps --format-version 1 --locked | jq -r .version)
           for c in \$CRATES; do
             # one at a time, without building: the verify job built them
             cargo publish --locked --no-verify -p \"\$c\"
@@ -149,6 +154,8 @@ case_publish pass "the environment as a block" "    environment: crates-io" \
   $'    environment:\n      name: crates-io\n      url: https://crates.io/crates/taktsim-cli'
 case_publish pass "the tag condition in \${{ }}" "    if: startsWith(github.ref, 'refs/tags/v')" \
   "    if: \${{ startsWith(github.ref, 'refs/tags/v') }}"
+case_publish pass "needs as a list" "    needs: verify" "    needs: [verify]"
+case_publish pass "a run name" "name: publish" $'name: publish\nrun-name: publish ${{ github.ref_name }}'
 case_publish pass "the trigger on one line" \
   $'  workflow_dispatch:\n    inputs:\n      auth:\n        type: choice\n        options: [trusted, token]\n        default: trusted' \
   "  workflow_dispatch:"
@@ -220,9 +227,54 @@ case_publish fail "an action pinned by tag" "rust-lang/crates-io-auth-action@$sh
 case_publish fail "a local action" "rust-lang/crates-io-auth-action@$sha" "./auth"
 case_publish fail "a YAML anchor" "    steps:
       - uses: actions/checkout@$sha # v7.0.1
-      - name: token" "    steps: &steps
+        with:" "    steps: &steps
       - uses: actions/checkout@$sha # v7.0.1
-      - name: token"
+        with:"
+# The top-level keys.
+case_publish fail "a top-level defaults" "concurrency:" $'defaults:\n  run:\n    shell: sh\nconcurrency:'
+case_publish fail "an unknown top-level key" "concurrency:" $'x-extra: 1\nconcurrency:'
+
+# The job verify, before the publishing job.
+case_publish fail "no needs: verify" "    needs: verify" ""
+case_publish fail "needs another job" "    needs: verify" "    needs: other"
+case_publish fail "no job verify" $'  verify:\n    runs-on' $'  check:\n    runs-on'
+case_publish fail "verify without the rehearsal" "      - run: ci/publish-dry-run.sh" "      - run: true"
+case_publish fail "verify without the guard" "      - run: ci/release-guard.sh" "      - run: true"
+
+# The steps of the publishing job: in trusted mode any of them could take the
+# token, so only checkout, the auth action and cargo publish --no-verify run.
+case_publish fail "a rust cache" "      - name: token (trusted publishing)" \
+  $'      - uses: Swatinem/rust-cache@'"$sha"$' # v2.9.3\n      - name: token (trusted publishing)'
+case_publish fail "an actions cache" "      - name: token (trusted publishing)" \
+  $'      - uses: actions/cache@'"$sha"$'\n        with:\n          path: target\n          key: x\n      - name: token (trusted publishing)'
+case_publish fail "an auth action from another owner" "rust-lang/crates-io-auth-action@$sha" \
+  "evil/crates-io-auth-action@$sha"
+case_publish fail "another action, pinned" "      - name: token (trusted publishing)" \
+  $'      - uses: dtolnay/rust-toolchain@'"$sha"$'\n      - name: token (trusted publishing)'
+case_publish fail "the rehearsal beside the token" "      - name: token (trusted publishing)" \
+  $'      - run: ci/publish-dry-run.sh\n      - name: token (trusted publishing)'
+case_publish fail "another ci/ script" "      - name: token (trusted publishing)" \
+  $'      - run: bash ./ci/anything.sh\n      - name: token (trusted publishing)'
+case_publish fail "cargo build" "      - name: token (trusted publishing)" \
+  $'      - run: cargo build --locked\n      - name: token (trusted publishing)'
+case_publish fail "cargo test" "          for c in" $'          cargo test --workspace\n          for c in'
+case_publish fail "cargo check" "          for c in" $'          cargo check\n          for c in'
+case_publish fail "cargo run" "          for c in" $'          cargo run -p taktsim-cli -- describe\n          for c in'
+case_publish fail "cargo install" "          for c in" $'          cargo install cargo-edit\n          for c in'
+case_publish fail "cargo clippy" "          for c in" $'          cargo clippy\n          for c in'
+case_publish fail "cargo doc" "          for c in" $'          cargo doc --no-deps\n          for c in'
+case_publish fail "cargo bench" "          for c in" $'          cargo bench\n          for c in'
+case_publish fail "cargo package, which builds" "          for c in" $'          cargo package -p taktsim-units\n          for c in'
+case_publish fail "cargo with a toolchain" "          for c in" $'          cargo +nightly build\n          for c in'
+case_publish fail "cargo after another command" "          for c in" $'          true && cargo build\n          for c in'
+case_publish fail "cargo publish --dry-run beside the token" "          for c in" \
+  $'          cargo publish --dry-run --locked -p taktsim-units\n          for c in'
+case_publish fail "cargo publish without --locked" "--locked --no-verify" "--no-verify"
+case_publish fail "cargo metadata that resolves" "cargo metadata --no-deps" "cargo metadata"
+case_publish fail "a checkout that keeps its credentials" "          persist-credentials: false" \
+  "          persist-credentials: true"
+case_publish fail "a checkout without with:" $'        with:\n          persist-credentials: false\n' ""
+case_line pass '      - run: cargo build && ci/publish-dry-run.sh' .github/workflows/other.yml
 case_publish fail "a YAML alias" "      - run: ci/publish-dry-run.sh" \
   $'      - run: ci/publish-dry-run.sh\n    permissions: *perms'
 
