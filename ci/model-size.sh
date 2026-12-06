@@ -98,18 +98,22 @@ echo "swap_peak=$(read_cg memory.swap.peak)"
 echo "oom_kills=$(awk '$1 == "oom_kill" { print $2 }' "$cg/memory.events" 2>/dev/null || echo unknown)"
 EOF
 
+fail=0
+err() { echo "error: $*" >&2; fail=1; }
+
 user=$(id -un)
 for mode in engine cli; do
+  # A scope that fails (systemd-run itself, or its script) still prints what it
+  # wrote, and the checks below report what is missing.
+  code=0
   sudo systemd-run --scope --quiet --collect \
     -p MemoryMax="$limit_bytes" -p MemorySwapMax=0 \
     -- sudo -u "$user" -- bash "$dir/inner.sh" "$dir" "$mode" "$runs" \
     "$root/target/release/taktsim" "$root/target/release/examples/measure" \
-    >"$dir/$mode.out"
+    >"$dir/$mode.out" || code=$?
   cat "$dir/$mode.out" >&2
+  [ "$code" = 0 ] || err "$mode: the scope exited with $code"
 done
-
-fail=0
-err() { echo "error: $*" >&2; fail=1; }
 value() { awk -v k="$2" -F= '$1 == k { print $2 }' "$dir/$1.out"; }
 # Empty, not a failure, for a key the line lacks (a run that was killed).
 field() { grep -o "$1=[^ ]*" <<<"$2" | cut -d= -f2 || true; }
@@ -163,6 +167,9 @@ collect() {
         ;;
     esac
     [ "$events" -ge "$min_events" ] || err "$mode run $i has $events events, fewer than $min_events"
+    case "$peak" in
+      '' | *[!0-9]*) err "$mode run $i reported no peak memory ('$peak')"; continue ;;
+    esac
     [ "$((peak * 1024))" -le "$limit_bytes" ] || err "$mode run $i peaked at $peak KiB resident, over 2 GB"
     echo "$events $seconds $peak $id" >>"$dir/$mode.rows"
   done
