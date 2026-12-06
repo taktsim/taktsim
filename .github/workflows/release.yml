@@ -30,6 +30,7 @@ on:
       - ci/release-guard.sh
       - ci/release-guard-test.sh
       - ci/publish-dry-run.sh
+      - packaging/taktsim/**
       - ci/perf-baseline.sh
       - ci/min-machine.sh
       - ci/readme-timing.sh

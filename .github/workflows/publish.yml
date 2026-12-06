@@ -1,0 +1,232 @@
+# Publishes taktsim's crates to crates.io (ADR-0032). Publishing is the
+# owner's (CLAUDE.md, Roles): only the owner starts this workflow, by hand, on
+# a tag, and its publish job waits for the owner's approval in the GitHub
+# environment `crates-io`, which accepts only tags `v*`. The steps, and the
+# one-time setup, are in docs/releasing.md:
+#
+#   gh workflow run publish.yml --ref v0.1.0 -f auth=token   # the first release
+#   gh workflow run publish.yml --ref v0.2.0                 # trusted publishing
+#
+# verify, with no token: the run is on a tag whose commit is on main, the
+# tag's version is every crate's, and every package builds from its package
+# alone (ci/publish-dry-run.sh, the rehearsal of release.yml).
+# publish, with the token: one crate at a time, in ADR-0031's order, then the
+# placeholder `taktsim` (ADR-0032 §6); a version already on crates.io is
+# skipped, so a rerun is safe; on HTTP 429 it waits, up to 60 minutes in all.
+# It runs `cargo publish --no-verify`, so no dependency's build script or macro
+# runs while the token is in the job; verify built the packages.
+#
+# ci/release-guard.sh allows publishing here only under the conditions of
+# ADR-0032 §2, and fails if one is missing. Changing this file needs the
+# `gate-change` label (ci/check-gates.sh).
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      auth:
+        description: "trusted: trusted publishing; token: the crates-io environment's CRATES_IO_TOKEN (the first release only)"
+        type: choice
+        options: [trusted, token]
+        default: trusted
+
+permissions:
+  contents: read
+
+# Never two publishing runs at once, and never cancel one halfway.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # ADR-0031 §5's eight, in dependency order (verify checks the list against
+  # the manifests); the placeholder `taktsim` follows them.
+  CRATES: taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace taktsim-components taktsim-run taktsim-cli
+  PLACEHOLDER: packaging/taktsim/Cargo.toml
+
+jobs:
+  verify:
+    name: verify (a tag on main, the versions, the packages build; no token)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: started on a tag v*
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ] || [[ $GITHUB_REF_NAME != v* ]]; then
+            echo "::error::start this workflow on a tag v*, e.g. gh workflow run publish.yml --ref v0.1.0 (it was started on $GITHUB_REF)"
+            exit 1
+          fi
+      # The whole history and every branch, to find the tagged commit on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the tagged commit is on main
+        shell: bash
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main; tag the release pull request's merge commit (ADR-0031 §7)"
+            exit 1
+          fi
+      - name: the tag's version is every crate's
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          metadata=$(cargo metadata --no-deps --format-version 1 --locked)
+          # `publish` is null in cargo's metadata for a crate any registry may take.
+          publishable=$(jq -r '.packages[] | select(.publish == null) | .name' <<<"$metadata" | sort)
+          listed=$(tr ' ' '\n' <<<"$CRATES" | sort)
+          if [ "$publishable" != "$listed" ]; then
+            echo "::error::the crates this workflow publishes differ from the manifests' (publish = true)"
+            diff <(echo "$listed") <(echo "$publishable") || true
+            exit 1
+          fi
+          fail=0
+          for c in $CRATES; do
+            v=$(jq -r --arg c "$c" '.packages[] | select(.name == $c) | .version' <<<"$metadata")
+            if [ "$v" != "$version" ]; then
+              echo "::error::$c is at version $v, the tag $GITHUB_REF_NAME says $version"
+              fail=1
+            fi
+          done
+          exit "$fail"
+      - name: every package builds from its package alone (the rehearsal)
+        shell: bash
+        run: ci/publish-dry-run.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: publish to crates.io (${{ github.ref_name }}, ${{ inputs.auth }})
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    environment: crates-io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # No cache: nothing from another run is restored beside the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the environment has the token
+        if: inputs.auth == 'token'
+        shell: bash
+        env:
+          HAS_TOKEN: ${{ secrets.CRATES_IO_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::error::the environment crates-io has no secret CRATES_IO_TOKEN (docs/releasing.md); for trusted publishing, run with auth=trusted"
+            exit 1
+          fi
+      # A token that lasts 30 minutes; the action's post step revokes it.
+      - name: a token by trusted publishing
+        if: inputs.auth == 'trusted'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: publish, one crate at a time
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ inputs.auth == 'token' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}
+          USER_AGENT: taktsim release workflow (${{ github.server_url }}/${{ github.repository }})
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          placeholder_version=$(cargo metadata --no-deps --format-version 1 --locked --manifest-path "$PLACEHOLDER" | jq -r '.packages[0].version')
+          # Each entry: name, version, and how cargo selects it.
+          entries=()
+          for c in $CRATES; do entries+=("$c $version -p $c"); done
+          entries+=("taktsim $placeholder_version --manifest-path $PLACEHOLDER")
+
+          budget=3600 waited=0
+          rows=() done_names=()
+          report() {
+            local e name
+            for e in "${entries[@]}"; do
+              name=${e%% *}
+              [[ " ${done_names[*]} " == *" $name "* ]] || rows+=("| $name | | not published |")
+            done
+            {
+              echo "### crates.io, $GITHUB_REF_NAME"
+              echo
+              echo "| crate | version | result |"
+              echo "| --- | --- | --- |"
+              printf '%s\n' "${rows[@]}"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          trap report EXIT
+          record() { rows+=("| $1 | $2 | $3 |"); done_names+=("$1"); }
+
+          # 0 if <name> <version> is on crates.io, 1 if not; stops otherwise.
+          on_crates_io() {
+            local code
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 -A "$USER_AGENT" \
+              "https://crates.io/api/v1/crates/$1/$2") || code=000
+            case "$code" in
+              200) return 0 ;;
+              404) return 1 ;;
+            esac
+            echo "::error::crates.io answered HTTP $code about $1 $2; stopped there"
+            exit 1
+          }
+
+          # Waits until the sparse index lists <name> <version> (cargo waits
+          # too, but gives up after a minute), so the next crate finds it.
+          await_index() {
+            local name=$1 version=$2 path body i
+            path="${name:0:2}/${name:2:2}/$name"
+            for i in $(seq 1 30); do
+              body=$(curl -sS --retry 3 -A "$USER_AGENT" "https://index.crates.io/$path") || body=""
+              if grep -q "\"vers\":\"$version\"" <<<"$body"; then
+                return 0
+              fi
+              sleep 10
+            done
+            echo "::error::$name $version is on crates.io but not in its index after 5 minutes; rerun this workflow"
+            exit 1
+          }
+
+          log=$RUNNER_TEMP/publish.log
+          for e in "${entries[@]}"; do
+            read -r name v selector <<<"$e"
+            if on_crates_io "$name" "$v"; then
+              echo "$name $v is already on crates.io: skipped"
+              record "$name" "$v" "already on crates.io"
+              continue
+            fi
+            while :; do
+              echo "::group::publishing $name $v"
+              # shellcheck disable=SC2086 # the selector is two words
+              if cargo publish --locked --no-verify $selector 2>&1 | tee "$log"; then
+                echo "::endgroup::"
+                await_index "$name" "$v"
+                record "$name" "$v" published
+                break
+              fi
+              echo "::endgroup::"
+              if grep -Eq "already (exists|uploaded)" "$log"; then
+                record "$name" "$v" "already on crates.io"
+                break
+              fi
+              if ! grep -q "status 429" "$log"; then
+                echo "::error::publishing $name $v failed (see its log above); rerun this workflow once fixed, it skips what is published"
+                exit 1
+              fi
+              # crates.io names the time to try again; ten minutes if not.
+              wait=600
+              when=$(sed -n 's/.*try again after \(.*\) or email.*/\1/p' "$log" | head -n 1)
+              if [ -n "$when" ] && at=$(date -d "$when" +%s 2>/dev/null); then
+                wait=$((at - $(date +%s) + 5))
+                [ "$wait" -ge 30 ] || wait=30
+              fi
+              if [ $((waited + wait)) -gt "$budget" ]; then
+                echo "::error::crates.io still limits new crates after $waited s of waiting (budget $budget s); rerun this workflow later, it skips what is published"
+                exit 1
+              fi
+              echo "crates.io limits new crates (HTTP 429): waiting $wait s before retrying $name"
+              sleep "$wait"
+              waited=$((waited + wait))
+            done
+          done
