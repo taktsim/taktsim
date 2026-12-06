@@ -28,13 +28,15 @@ use taktsim_run::{
 };
 
 use crate::args::{
-    Cli, Command, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs, StoreShowArgs,
-    TraceCommand, TraceQueryArgs,
+    Cli, Command, CompareArgs, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs,
+    StoreShowArgs, TraceCommand, TraceQueryArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
 /// The exit code of an internal bug: Rust's panic code (ADR-0007, ADR-0019).
 const INTERNAL: u8 = 101;
+/// The exit code of a check that did not pass, its document complete (ADR-0019).
+const CHECK_NOT_PASSED: u8 = 5;
 /// The exit code of an I/O failure.
 const IO_FAILURE: u8 = 7;
 
@@ -110,6 +112,7 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Validate { model } => validate(model, cli.format),
         Command::Run(args) => run(args, cli.format),
         Command::Render { model } => render(model, cli.format),
+        Command::Compare(args) => compare(args, cli.format),
         Command::Trace {
             command: TraceCommand::Query(args),
         } => trace_query(args, cli.format),
@@ -188,6 +191,41 @@ fn render(model: &Path, format: Format) -> u8 {
             format,
         ),
         Err(failure) => fail(&failure, format),
+    }
+}
+
+/// Compares a stored run or experiment with measured data (ADR-0036 §11): exit 0 when
+/// it passed, 5 when a value differs or was not judged, with the document on stdout
+/// either way.
+fn compare(args: &CompareArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let store = match open_store(args.store.as_deref()) {
+        Ok(store) => store,
+        Err(failure) => return fail(&failure, format),
+    };
+    let request = taktsim_run::CompareRequest {
+        id: &args.id,
+        observations: taktsim_run::ObservationSource::Path(&args.observations),
+        checks: ModelSource::Path(&args.checks),
+    };
+    let response = match taktsim_run::compare(&registry, &store, &request) {
+        Ok(response) => response,
+        Err(failure) => return fail(&failure, format),
+    };
+    for warning in &response.warnings {
+        write_stderr(&render::line(warning, format));
+    }
+    let text = match format {
+        Format::Json => response.text.clone(),
+        Format::Text => taktsim_run::comparison_text(&response.result),
+    };
+    match print(&text, format) {
+        0 if response.passed => 0,
+        0 => CHECK_NOT_PASSED,
+        code => code,
     }
 }
 

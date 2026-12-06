@@ -2047,6 +2047,14 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: true,
         long_running: true,
     },
+    // M15a (ADR-0036 §11): compare reads a stored run and two files, and writes nothing.
+    CommandRow {
+        name: "compare",
+        flags: &["<id>", "<observations>", "--checks", "--store", "--format"],
+        codes: &[0, 1, 2, 5, 7, 101],
+        writes: false,
+        long_running: false,
+    },
     // M14a (ADR-0033 §1, §8): two commands that read, one of them nested.
     CommandRow {
         name: "render",
@@ -2122,6 +2130,13 @@ fn shell_words(example: &str) -> Vec<String> {
 /// before the run, nor an experiment id before the experiment, so the example's stand
 /// for those the model in `dir` gives.
 #[allow(clippy::unwrap_used)] // Test helper.
+/// A model with a start, for `compare`'s example (ADR-0036 §11).
+const COMPARED: &str = "format: \"1.0\"\nmodel: {name: compare}\n\
+    experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+    components: [{id: source, type: Source}, \
+    {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 1min, sigma: 0.2}}, {id: sink, type: Sink}]\n\
+    flow: [[source, cut, sink]]\n";
+
 fn example_here(dir: &Path, example: &str) -> String {
     let placeholder = format!("taktsim-core-{}", "0".repeat(64));
     let example = if example.contains(&placeholder) {
@@ -2138,11 +2153,34 @@ fn example_here(dir: &Path, example: &str) -> String {
         example.to_owned()
     };
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
-    if example.contains(&experiment_placeholder) {
-        let ran = taktsim(
+    // M15a: `compare` needs a model with a start, measured data and a checks file.
+    let model = if example.starts_with("taktsim compare") {
+        write(dir, "compare.yaml", COMPARED);
+        write(
             dir,
-            &["run", "line.yaml", "--seed", "11..12", "--format", "json"],
+            "measured.csv",
+            "timestamp,entity,signal,value,unit\n\
+             2026-03-02T14:00:00+01:00,Line,good,470,parts\n\
+             2026-03-03T14:00:00+01:00,Line,good,480,parts\n\
+             2026-03-04T14:00:00+01:00,Line,good,490,parts\n",
         );
+        write(
+            dir,
+            "line.checks.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\n\
+             checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 50%}}]\n",
+        );
+        "compare.yaml"
+    } else {
+        "line.yaml"
+    };
+    if example.contains(&experiment_placeholder) {
+        let seeds = if model == "compare.yaml" {
+            "1..10"
+        } else {
+            "11..12"
+        };
+        let ran = taktsim(dir, &["run", model, "--seed", seeds, "--format", "json"]);
         let id = json(&ran.stdout)["experiment_id"]
             .as_str()
             .unwrap()

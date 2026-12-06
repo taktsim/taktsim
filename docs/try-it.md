@@ -10,7 +10,8 @@ twenty times and get an error bar, send parts different ways depending on what
 they are, leave out the hours a line takes to fill, check a run against a
 formula, run variants in a planned order, ask a run what happened inside it,
 draw the line as a diagram, inspect parts, scrapping some and sending others back
-for rework, see what is stored, free its space, and run without keeping traces.
+for rework, see what is stored, free its space, run without keeping traces, and
+compare a run with a week of measured data.
 
 ## 1. Install
 
@@ -555,7 +556,73 @@ same runs again, byte for byte.
 remove a single run of an experiment make sense, or get in the way? Would you rather
 the ids were shorter in the text listing?
 
-## 14. Tell us
+## 14. Compare with a measured week (M15a)
+
+A model is only as good as its match with the line it stands for. Pretend the line of
+step 2 is real and you measured it for a week: five shifts, each starting at 6:00, every
+delivery with its lead time and every change of the welder's state, in a table. The
+repository has that week, made from the real line, which differs from your model in
+one parameter. Copy `week.csv` and `line.checks.yaml` from
+`benchmarks/compare/try-it/` in your checkout into the folder of `line.yaml`.
+
+`week.csv` is the data, one row per reading (`timestamp,entity,signal,value,unit`).
+`line.checks.yaml` says what to compare and how close is close enough: throughput
+within 5 %, each of the welder's state shares within 5 points, the mean lead time
+within 20 %. It also says which code in the data stands for which state, and that
+the week is five periods of 24 hours.
+
+To match the data's clock with the model's, the model needs to know when its time 0
+is. Add a start to `line.yaml`'s experiment, and run ten seeds:
+
+```yaml
+experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00+01:00"}
+```
+
+```sh
+taktsim run line.yaml --seed 1..10
+taktsim compare <experiment-id> week.csv --checks line.checks.yaml
+```
+
+(the experiment id is the last line `run` prints). `compare` fails, with exit code 5:
+
+```text
+failed: 1 of 7 values differ, 0 not judged
+compared exp-cd55f7aa…5c64 (10 replications) with 10746 rows over 5 periods
+  throughput(sink): simulated 0.015059, measured 0.014847 items/s, gap 0.000212 ± 0.001868: agrees, but these data cannot show it is within 5 % (0.000742 items/s): a gap up to 0.00261 items/s would not show
+  state_shares(weld) code 1 (busy): simulated 0.678920, measured 0.817521 share, gap -0.138600 ± 0.099640: agrees, but these data cannot show it is within 0.05 share: a gap up to 0.14964 share would not show
+  ...
+  state_shares(weld) code 3 (starved): simulated 0.241913, measured 0.086646 share, gap 0.155267 ± 0.044754: differs
+  ...
+rows: 10746 used, 0 unused of 10746
+```
+
+The welder is starved 24 % of the time in the model and 9 % on the line, and busy
+more on the line too: the real welder is slower. Try `mean: 55s` for `weld`'s
+cycle time, run the ten seeds again (the model changed, so the id does too) and
+compare again. Now it passes:
+
+```text
+passed, but 5 of 7 values could not be shown within their thresholds
+```
+
+"Agrees" means the gap is within what chance and your threshold explain; it does not
+mean the data prove the model right. Where a week is not enough to show a value
+within its threshold, `compare` says so, on each line and as a warning, with the
+largest gap that could have hidden. **How much data you need:** with one week of data
+and no tolerance, a bottleneck 20 % slower than the model says is found about two
+times in three; with four weeks, nearly always (ADR-0036 §14). More seeds narrow the
+model's side; only more periods narrow the line's.
+
+Every row of `week.csv` is either used or listed with its reason (outside the
+periods, a name the checks file does not mention, an empty value), so nothing is
+dropped without a word. `--format json` gives the whole comparison, values per
+period included.
+
+**Look for:** Did the failing line point you to the right parameter, or would you
+have needed more? Were the "cannot show" lines helpful or noise? Was writing
+`line.checks.yaml` (or reading it) clear?
+
+## 15. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -563,5 +630,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12 or 13?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13 or 14?
 - What would you ask next about a line of your own?
