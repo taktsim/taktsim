@@ -1,6 +1,6 @@
-//! The measurements of the v0.1 release (roadmap M13, ADR-0031). `ci/perf-baseline.sh`
-//! and `ci/min-machine.sh` run it on the CI proxy runner (ADR-0010); its numbers
-//! are evidence only from there.
+//! The measurements of the releases (roadmap M13 and M20, ADR-0031, ADR-0040).
+//! `ci/perf-baseline.sh`, `ci/model-size.sh` and `ci/min-machine.sh` run it on the
+//! CI proxy runner (ADR-0010); its numbers are evidence only from there.
 //!
 //! ```text
 //! measure events <model> <checks|unchecked> <replications>
