@@ -369,7 +369,7 @@ const MAX_FRACTION_TERMS: u32 = 10_000;
 /// Lentz), with `complement` = 1 − x given separately so its first term,
 /// 1 − (a + b)x/(a + 1) = ((a + 1)(1 − x) + (1 − b)x)/(a + 1), has no
 /// cancellation.
-fn beta_continued_fraction(a: f64, b: f64, x: f64, complement: f64) -> f64 {
+pub(crate) fn beta_continued_fraction(a: f64, b: f64, x: f64, complement: f64) -> f64 {
     const TINY: f64 = 1e-300;
     let guard = |v: f64| if v.abs() < TINY { TINY } else { v };
     let qab = a + b;

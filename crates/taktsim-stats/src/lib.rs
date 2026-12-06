@@ -47,6 +47,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod difference;
 mod error;
 mod interval;
 mod judge;
@@ -54,10 +55,15 @@ mod kpi;
 mod level;
 mod sequential;
 mod series;
+mod share;
 mod student_t;
 mod time_weighted;
 mod warm_up;
 
+pub use difference::{
+    Difference, DifferenceJudgement, DifferenceMethod, DifferenceVerdict, NoInterval,
+    VerdictInterval, paired_difference, verdict, welch_difference,
+};
 pub use error::StatsError;
 pub use interval::{ConfidenceInterval, Summary};
 pub use judge::{Basis, GapInterval, Judgement, Method, NotJudged, Side, Verdict, basis, judge};
@@ -65,6 +71,7 @@ pub use kpi::{Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpe
 pub use level::{ConfidenceLevel, Probability};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};
 pub use series::LevelSeries;
+pub use share::{ShareInterval, beta_quantile, clopper_pearson, regularized_incomplete_beta};
 pub use student_t::StudentT;
 pub use time_weighted::{TimeWeighted, TimeWeightedAccumulator, Window, time_weighted};
 pub use warm_up::{MSER_BATCH_SIZE, MserTruncation, TimedMserTruncation, mser5, mser5_timed};
