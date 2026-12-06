@@ -9,8 +9,8 @@ What you can do afterwards: describe a line in a text file, check it, run it, ru
 twenty times and get an error bar, send parts different ways depending on what
 they are, leave out the hours a line takes to fill, check a run against a
 formula, run variants in a planned order, ask a run what happened inside it,
-draw the line as a diagram, and inspect parts, scrapping some and sending others
-back for rework.
+draw the line as a diagram, inspect parts, scrapping some and sending others back
+for rework, see what is stored, free its space, and run without keeping traces.
 
 ## 1. Install
 
@@ -502,7 +502,56 @@ taktsim trace query <id> --filter "message == 'inspection_decision'" --limit 3
 same numbers are the metrics `scrapped(qc)`, `inspected(qc)` and
 `outcome_shares(qc)`: are their names what you would look for?
 
-## 13. Tell us
+## 13. See what is stored, and free the space (M14b)
+
+Every run you made is in `.taktsim/` beside `line.yaml`, which is how a second
+`run` is instant. To see what is there:
+
+```sh
+taktsim store list
+```
+
+One line per experiment and per run that belongs to none, with the space removing it
+would free, for example:
+
+```text
+exp-d8777806…f841 · first-line · 20 runs · 20 traces kept · seeds_finished · 7676 KiB · engine 0.1.0
+1 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes
+```
+
+(the ids are printed whole). The single run of step 2 is not listed on its own:
+it is seed 1 of the `--seed 1..20` experiment, so it belongs to it. `taktsim store
+show <id>` prints any stored result again from its id alone, without the model file.
+
+Most of those 7.5 MiB are traces. Run twenty more seeds without keeping them:
+
+```sh
+taktsim run line.yaml --seed 21..40 --no-traces
+taktsim store list
+```
+
+The new experiment takes about 376 KiB instead, and its numbers are the same, to the
+byte, as with traces. Its runs cannot answer `trace query` now: try it on one (take a
+`run_id` from `taktsim run line.yaml --seed 21 --format json`) and the error gives
+the command that puts the trace back, by running the stored model again and checking
+it gives the same run.
+
+To free space, remove by id:
+
+```sh
+taktsim store remove <experiment-id>
+```
+
+It removes the experiment and its runs, and says how much it freed. Removing one run
+of an experiment is refused, naming the experiment, so no stored experiment ever
+loses a run. Nothing is lost for good: running the same command again computes the
+same runs again, byte for byte.
+
+**Look for:** Is the listing enough to decide what to remove? Did the refusal to
+remove a single run of an experiment make sense, or get in the way? Would you rather
+the ids were shorter in the text listing?
+
+## 14. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -510,5 +559,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11 or 12?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12 or 13?
 - What would you ask next about a line of your own?
