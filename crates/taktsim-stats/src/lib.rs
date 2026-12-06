@@ -49,6 +49,7 @@
 
 mod error;
 mod interval;
+mod judge;
 mod kpi;
 mod level;
 mod sequential;
@@ -59,6 +60,7 @@ mod warm_up;
 
 pub use error::StatsError;
 pub use interval::{ConfidenceInterval, Summary};
+pub use judge::{Basis, GapInterval, Judgement, Method, NotJudged, Side, Verdict, basis, judge};
 pub use kpi::{Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpec};
 pub use level::{ConfidenceLevel, Probability};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};
