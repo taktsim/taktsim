@@ -118,9 +118,9 @@ the numbers are not equal.
 
 `taktsim compare` uses the same idea written with standard errors, at a
 level corrected for the number of values it judges at once (ADR-0036 §7),
-and adds the tolerance you declare. How much data that needs: with one week
-of shifts and no tolerance, a bottleneck 20 % slower than the model says is
-found about two times in three.
+and adds the tolerance you declare. How much data that needs, measured on
+the benchmark line of ADR-0036 §14 with no tolerance: one week of shifts
+finds a bottleneck 20 % slower than the model says about two times in three.
 
 Agreement on one number is necessary, not sufficient. Check several:
 output, but also how often each station is starved or blocked, and how full

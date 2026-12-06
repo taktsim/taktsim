@@ -608,10 +608,11 @@ passed, but 5 of 7 values could not be shown within their thresholds
 "Agrees" means the gap is within what chance and your threshold explain; it does not
 mean the data prove the model right. Where a week is not enough to show a value
 within its threshold, `compare` says so, on each line and as a warning, with the
-largest gap that could have hidden. **How much data you need:** with one week of data
-and no tolerance, a bottleneck 20 % slower than the model says is found about two
-times in three; with four weeks, nearly always (ADR-0036 §14). More seeds narrow the
-model's side; only more periods narrow the line's.
+largest gap that could have hidden. **How much data you need:** on the benchmark line
+of ADR-0036 §14 (two machines that break down, nine values judged at once, no
+tolerance), one week of data finds a bottleneck 20 % slower than the model says about
+two times in three; four weeks find it nearly always. More seeds narrow the model's
+side; only more periods narrow the line's.
 
 Every row of `week.csv` is either used or listed with its reason (outside the
 periods, a name the checks file does not mention, an empty value), so nothing is
