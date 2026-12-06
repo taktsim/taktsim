@@ -362,7 +362,42 @@ impl Condition {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn eval<V: Values + ?Sized>(&self, values: &V) -> Result<bool, EvalError> {
-        Eval { values }.bool(&self.ir)
+        // Without `KNOWN`, a missing input is an error, so nothing is unknown.
+        Ok(Eval::<V, false> { values }.bool(&self.ir)?.unwrap_or(false))
+    }
+
+    /// Evaluates the condition in three-valued logic (ADR-0033 §2): an input
+    /// `values` does not hold is unknown, not an error. Unknown passes through
+    /// arithmetic, unary `-`, every comparison and `in`; `not` of unknown is
+    /// unknown; `and` is false if either side is, `or` true if either side is,
+    /// and otherwise unknown. `None` is unknown. As [`eval`](Self::eval), it
+    /// reads every input, whatever the result, so an ill-typed value is
+    /// always reported, and the outcome does not depend on the order of
+    /// evaluation. A record of a trace lacks fields that another has; a model
+    /// supplies every input, so models use `eval`.
+    ///
+    /// # Errors
+    ///
+    /// An [`EvalError`] if `values` gives an input a value of another type;
+    /// never [`EvalError::Missing`].
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    /// use taktsim_model::expr::{Type, TypeEnv, Value, condition};
+    ///
+    /// let env = TypeEnv::new()
+    ///     .with_path("item", Type::Int)?
+    ///     .with_enum("kind", ["event", "note"])?
+    ///     .with_path("kind", Type::Enum("kind".into()))?;
+    /// let note = BTreeMap::from([("kind".to_owned(), Value::Text("note"))]);
+    /// // A note has no item: `item == 5` is unknown, so `or` decides on its other side.
+    /// assert_eq!(condition("kind == 'note' or item == 5", &env)?.eval_known(&note)?, Some(true));
+    /// assert_eq!(condition("kind == 'note' and item == 5", &env)?.eval_known(&note)?, None);
+    /// assert_eq!(condition("not (item == 5)", &env)?.eval_known(&note)?, None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn eval_known<V: Values + ?Sized>(&self, values: &V) -> Result<Option<bool>, EvalError> {
+        Eval::<V, true> { values }.bool(&self.ir)
     }
 }
 
@@ -490,20 +525,45 @@ fn eq<T: PartialEq + ?Sized>(op: EqOp, a: &T, b: &T) -> bool {
     }
 }
 
-struct Eval<'v, V: ?Sized> {
+/// The evaluator. With `KNOWN`, an input `values` does not hold is unknown
+/// (`None`), and unknown passes through every operator except `and`, `or` and
+/// `not`, which follow Kleene's three-valued logic (ADR-0033 §2). Without it, a
+/// missing input is an error, and no subexpression is ever unknown.
+struct Eval<'v, V: ?Sized, const KNOWN: bool> {
     values: &'v V,
 }
 
-impl<'v, V: Values + ?Sized> Eval<'v, V> {
+/// Both values, or unknown if either is.
+fn both<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)> {
+    a.zip(b)
+}
+
+/// Whether `a` is in `items`: unknown if `a` or any item is.
+fn within<T: PartialEq>(a: Option<T>, items: impl IntoIterator<Item = Option<T>>) -> Option<bool> {
+    let mut found = Some(false);
+    for item in items {
+        found = match (found, &a, item) {
+            (Some(found), Some(a), Some(item)) => Some(found || item == *a),
+            (None | Some(_), _, _) => None,
+        };
+    }
+    a.and(found)
+}
+
+impl<'v, V: Values + ?Sized, const KNOWN: bool> Eval<'v, V, KNOWN> {
     fn lookup(
         &self,
         input: &Input,
         expected: impl FnOnce() -> Type,
-    ) -> Result<Value<'v>, EvalError> {
-        self.values.value(input).ok_or_else(|| EvalError::Missing {
-            input: input.clone(),
-            expected: expected(),
-        })
+    ) -> Result<Option<Value<'v>>, EvalError> {
+        match self.values.value(input) {
+            Some(value) => Ok(Some(value)),
+            None if KNOWN => Ok(None),
+            None => Err(EvalError::Missing {
+                input: input.clone(),
+                expected: expected(),
+            }),
+        }
     }
 
     fn wrong_type(input: &Input, expected: Type, found: Value<'_>) -> EvalError {
@@ -514,55 +574,64 @@ impl<'v, V: Values + ?Sized> Eval<'v, V> {
         }
     }
 
-    fn bool(&self, e: &BoolIr) -> Result<bool, EvalError> {
+    fn bool(&self, e: &BoolIr) -> Result<Option<bool>, EvalError> {
         Ok(match e {
-            BoolIr::Const(b) => *b,
+            BoolIr::Const(b) => Some(*b),
             BoolIr::Input(input) => match self.lookup(input, || Type::Bool)? {
-                Value::Bool(b) => b,
-                other @ (Value::Int(_)
-                | Value::Number(_)
-                | Value::Time(_)
-                | Value::Count(_)
-                | Value::Rate(_)
-                | Value::Ratio(_)
-                | Value::Text(_)) => return Err(Self::wrong_type(input, Type::Bool, other)),
+                None => None,
+                Some(Value::Bool(b)) => Some(b),
+                Some(
+                    other @ (Value::Int(_)
+                    | Value::Number(_)
+                    | Value::Time(_)
+                    | Value::Count(_)
+                    | Value::Rate(_)
+                    | Value::Ratio(_)
+                    | Value::Text(_)),
+                ) => return Err(Self::wrong_type(input, Type::Bool, other)),
             },
-            BoolIr::Not(a) => !self.bool(a)?,
+            BoolIr::Not(a) => self.bool(a)?.map(|a| !a),
             // Both sides are evaluated, so every input is checked.
-            BoolIr::And(a, b) => {
-                let (a, b) = (self.bool(a)?, self.bool(b)?);
-                a && b
+            BoolIr::And(a, b) => match (self.bool(a)?, self.bool(b)?) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                (None, _) | (_, None) => None,
+            },
+            BoolIr::Or(a, b) => match (self.bool(a)?, self.bool(b)?) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                (None, _) | (_, None) => None,
+            },
+            BoolIr::EqBool(op, a, b) => {
+                both(self.bool(a)?, self.bool(b)?).map(|(a, b)| eq(*op, &a, &b))
             }
-            BoolIr::Or(a, b) => {
-                let (a, b) = (self.bool(a)?, self.bool(b)?);
-                a || b
+            BoolIr::EqText(op, a, b) => {
+                both(self.text(a)?, self.text(b)?).map(|(a, b)| eq(*op, a, b))
             }
-            BoolIr::EqBool(op, a, b) => eq(*op, &self.bool(a)?, &self.bool(b)?),
-            BoolIr::EqText(op, a, b) => eq(*op, self.text(a)?, self.text(b)?),
-            BoolIr::EqInt(op, a, b) => eq(*op, &self.exact(a)?.0, &self.exact(b)?.0),
-            BoolIr::EqTime(op, a, b) => eq(*op, &self.exact(a)?.0, &self.exact(b)?.0),
-            BoolIr::EqCount(op, a, b) => eq(*op, &self.exact(a)?.0, &self.exact(b)?.0),
-            BoolIr::OrdInt(op, a, b) => ord(*op, &self.exact(a)?.0, &self.exact(b)?.0),
-            BoolIr::OrdTime(op, a, b) => ord(*op, &self.exact(a)?.0, &self.exact(b)?.0),
-            BoolIr::OrdCount(op, a, b) => ord(*op, &self.exact(a)?.0, &self.exact(b)?.0),
-            BoolIr::OrdNumber(op, a, b) => ord(*op, &self.float(a)?.0, &self.float(b)?.0),
-            BoolIr::OrdRate(op, a, b) => ord(*op, &self.float(a)?.0, &self.float(b)?.0),
-            BoolIr::OrdRatio(op, a, b) => ord(*op, &self.float(a)?.0, &self.float(b)?.0),
+            BoolIr::EqInt(op, a, b) => self.exact2(a, b)?.map(|(a, b)| eq(*op, &a, &b)),
+            BoolIr::EqTime(op, a, b) => self.exact2(a, b)?.map(|(a, b)| eq(*op, &a, &b)),
+            BoolIr::EqCount(op, a, b) => self.exact2(a, b)?.map(|(a, b)| eq(*op, &a, &b)),
+            BoolIr::OrdInt(op, a, b) => self.exact2(a, b)?.map(|(a, b)| ord(*op, &a, &b)),
+            BoolIr::OrdTime(op, a, b) => self.exact2(a, b)?.map(|(a, b)| ord(*op, &a, &b)),
+            BoolIr::OrdCount(op, a, b) => self.exact2(a, b)?.map(|(a, b)| ord(*op, &a, &b)),
+            BoolIr::OrdNumber(op, a, b) => self.float2(a, b)?.map(|(a, b)| ord(*op, &a, &b)),
+            BoolIr::OrdRate(op, a, b) => self.float2(a, b)?.map(|(a, b)| ord(*op, &a, &b)),
+            BoolIr::OrdRatio(op, a, b) => self.float2(a, b)?.map(|(a, b)| ord(*op, &a, &b)),
             BoolIr::InBool(a, items) => {
                 let a = self.bool(a)?;
-                let mut found = false;
-                for item in items {
-                    found |= self.bool(item)? == a;
-                }
-                found
+                let items = items
+                    .iter()
+                    .map(|item| self.bool(item))
+                    .collect::<Result<Vec<_>, _>>()?;
+                within(a, items)
             }
             BoolIr::InText(a, items) => {
                 let a = self.text(a)?;
-                let mut found = false;
-                for item in items {
-                    found |= self.text(item)? == a;
-                }
-                found
+                let items = items
+                    .iter()
+                    .map(|item| self.text(item))
+                    .collect::<Result<Vec<_>, _>>()?;
+                within(a, items)
             }
             BoolIr::InInt(a, items) => self.exact_in(a, items)?,
             BoolIr::InTime(a, items) => self.exact_in(a, items)?,
@@ -570,79 +639,105 @@ impl<'v, V: Values + ?Sized> Eval<'v, V> {
         })
     }
 
+    fn exact2<D: ExactDim>(
+        &self,
+        a: &ExactIr<D>,
+        b: &ExactIr<D>,
+    ) -> Result<Option<(i128, i128)>, EvalError> {
+        Ok(both(self.exact(a)?, self.exact(b)?).map(|(a, b)| (a.0, b.0)))
+    }
+
+    fn float2<D: FloatDim>(
+        &self,
+        a: &FloatIr<D>,
+        b: &FloatIr<D>,
+    ) -> Result<Option<(f64, f64)>, EvalError> {
+        Ok(both(self.float(a)?, self.float(b)?).map(|(a, b)| (a.0, b.0)))
+    }
+
     fn exact_in<D: ExactDim>(
         &self,
         a: &ExactIr<D>,
         items: &[ExactIr<D>],
-    ) -> Result<bool, EvalError> {
-        let a = self.exact(a)?.0;
-        let mut found = false;
-        for item in items {
-            found |= self.exact(item)?.0 == a;
-        }
-        Ok(found)
+    ) -> Result<Option<bool>, EvalError> {
+        let a = self.exact(a)?.map(|a| a.0);
+        let items = items
+            .iter()
+            .map(|item| Ok(self.exact(item)?.map(|i| i.0)))
+            .collect::<Result<Vec<_>, EvalError>>()?;
+        Ok(within(a, items))
     }
 
     /// Exact arithmetic. The checker bounds every intermediate result below
     /// 2^127 in magnitude, so the wrapping operations never wrap.
-    fn exact<D: ExactDim>(&self, e: &ExactIr<D>) -> Result<Exact<D>, EvalError> {
-        Ok(Exact::new(match e {
-            ExactIr::Const(c) => *c,
-            ExactIr::Input(input, PhantomData) => {
-                let value = self.lookup(input, D::ty)?;
-                D::read(value)
-                    .ok_or_else(|| Self::wrong_type(input, D::ty(), value))?
-                    .0
+    fn exact<D: ExactDim>(&self, e: &ExactIr<D>) -> Result<Option<Exact<D>>, EvalError> {
+        let value = match e {
+            ExactIr::Const(c) => Some(*c),
+            ExactIr::Input(input, PhantomData) => match self.lookup(input, D::ty)? {
+                None => None,
+                Some(value) => Some(
+                    D::read(value)
+                        .ok_or_else(|| Self::wrong_type(input, D::ty(), value))?
+                        .0,
+                ),
+            },
+            ExactIr::Neg(a) => self.exact(a)?.map(|a| a.0.wrapping_neg()),
+            ExactIr::Add(a, b) => self.exact2(a, b)?.map(|(a, b)| a.wrapping_add(b)),
+            ExactIr::Sub(a, b) => self.exact2(a, b)?.map(|(a, b)| a.wrapping_sub(b)),
+            ExactIr::Mul(a, k) => {
+                both(self.exact(a)?, self.exact(k)?).map(|(a, k)| a.0.wrapping_mul(k.0))
             }
-            ExactIr::Neg(a) => self.exact(a)?.0.wrapping_neg(),
-            ExactIr::Add(a, b) => self.exact(a)?.0.wrapping_add(self.exact(b)?.0),
-            ExactIr::Sub(a, b) => self.exact(a)?.0.wrapping_sub(self.exact(b)?.0),
-            ExactIr::Mul(a, k) => self.exact(a)?.0.wrapping_mul(self.exact(k)?.0),
-        }))
+        };
+        Ok(value.map(Exact::new))
     }
 
     /// IEEE 754 arithmetic, the same on every platform.
-    fn float<D: FloatDim>(&self, e: &FloatIr<D>) -> Result<Float<D>, EvalError> {
-        Ok(Float::new(match e {
-            FloatIr::Const(c) => *c,
-            FloatIr::Input(input, PhantomData) => {
-                let value = self.lookup(input, D::ty)?;
-                let x = D::read(value)
-                    .ok_or_else(|| Self::wrong_type(input, D::ty(), value))?
-                    .0;
-                if !x.is_finite() {
-                    return Err(EvalError::NotFinite {
-                        input: input.clone(),
-                        value: x,
-                    });
+    fn float<D: FloatDim>(&self, e: &FloatIr<D>) -> Result<Option<Float<D>>, EvalError> {
+        let value = match e {
+            FloatIr::Const(c) => Some(*c),
+            FloatIr::Input(input, PhantomData) => match self.lookup(input, D::ty)? {
+                None => None,
+                Some(value) => {
+                    let x = D::read(value)
+                        .ok_or_else(|| Self::wrong_type(input, D::ty(), value))?
+                        .0;
+                    if !x.is_finite() {
+                        return Err(EvalError::NotFinite {
+                            input: input.clone(),
+                            value: x,
+                        });
+                    }
+                    Some(x)
                 }
-                x
-            }
-            FloatIr::Neg(a) => -self.float(a)?.0,
-            FloatIr::Add(a, b) => self.float(a)?.0 + self.float(b)?.0,
-            FloatIr::Sub(a, b) => self.float(a)?.0 - self.float(b)?.0,
-            FloatIr::Mul(a, k) => self.float(a)?.0 * self.float(k)?.0,
-            FloatIr::Div(a, k) => self.float(a)?.0 / k,
-            FloatIr::PerTime(n, d) => {
+            },
+            FloatIr::Neg(a) => self.float(a)?.map(|a| -a.0),
+            FloatIr::Add(a, b) => self.float2(a, b)?.map(|(a, b)| a + b),
+            FloatIr::Sub(a, b) => self.float2(a, b)?.map(|(a, b)| a - b),
+            FloatIr::Mul(a, k) => both(self.float(a)?, self.float(k)?).map(|(a, k)| a.0 * k.0),
+            FloatIr::Div(a, k) => self.float(a)?.map(|a| a.0 / k),
+            FloatIr::PerTime(n, d) => self.exact(n)?.map(|n| {
                 // As `Count::per`: parts / seconds. Rounding to the nearest
                 // f64 is intended; rates are statistics.
                 #[allow(clippy::cast_precision_loss)]
-                let parts = self.exact(n)?.0 as f64;
+                let parts = n.0 as f64;
                 parts / d.as_secs_f64()
-            }
-        }))
+            }),
+        };
+        Ok(value.map(Float::new))
     }
 
-    fn text<'a>(&'a self, e: &'a TextIr) -> Result<&'a str, EvalError> {
+    fn text<'a>(&'a self, e: &'a TextIr) -> Result<Option<&'a str>, EvalError> {
         match e {
-            TextIr::Const(s) => Ok(s),
+            TextIr::Const(s) => Ok(Some(s)),
             TextIr::Input(input, enumeration) => {
                 let ty = || {
                     enumeration
                         .as_ref()
                         .map_or(Type::String, |e| Type::Enum(e.name.clone()))
                 };
-                let value = self.lookup(input, ty)?;
+                let Some(value) = self.lookup(input, ty)? else {
+                    return Ok(None);
+                };
                 let Value::Text(text) = value else {
                     return Err(Self::wrong_type(input, ty(), value));
                 };
@@ -651,7 +746,7 @@ impl<'v, V: Values + ?Sized> Eval<'v, V> {
                 {
                     return Err(not_allowed(input, text, &e.values));
                 }
-                Ok(text)
+                Ok(Some(text))
             }
         }
     }

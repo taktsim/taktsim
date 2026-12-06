@@ -560,3 +560,44 @@ fn evaluation_is_deterministic() {
     }
     assert!(first);
 }
+
+/// A missing input is unknown in `eval_known` (ADR-0033 §2): the `or`, `and`
+/// and `not` cases of the ADR, and unknown through arithmetic, unary minus,
+/// comparisons and `in`.
+#[test]
+fn a_missing_field_is_unknown() {
+    let only_variant = BTreeMap::from([("variant".to_owned(), Value::Text("premium"))]);
+    let cases: &[(&str, Option<bool>)] = &[
+        ("variant == 'premium' or unit.priority == 5", Some(true)),
+        ("unit.priority == 5 or variant == 'premium'", Some(true)),
+        ("variant == 'basic' or unit.priority == 5", None),
+        ("variant == 'premium' and unit.priority == 5", None),
+        ("variant == 'basic' and unit.priority == 5", Some(false)),
+        ("unit.priority == 5 and variant == 'basic'", Some(false)),
+        ("not (unit.priority == 5)", None),
+        ("not (variant == 'basic')", Some(true)),
+        ("unit.priority + 1 > 0", None),
+        ("-unit.priority < 0", None),
+        ("unit.priority in [1, 2]", None),
+        ("2 in [unit.priority, 2]", None),
+        ("unit.age > 20min", None),
+        ("unit.weight * 2.0 > 1.0", None),
+        ("variant in ['premium']", Some(true)),
+        ("true", Some(true)),
+    ];
+    for (src, expected) in cases {
+        let cond = condition(src, &env()).unwrap();
+        assert_eq!(cond.eval_known(&only_variant).unwrap(), *expected, "{src}");
+    }
+    // Every input is still read: a wrong type is an error, even where the
+    // other side of `or` decides.
+    let wrong = BTreeMap::from([
+        ("variant".to_owned(), Value::Text("premium")),
+        ("unit.priority".to_owned(), Value::Text("five")),
+    ]);
+    let cond = condition("variant == 'premium' or unit.priority == 5", &env()).unwrap();
+    assert!(matches!(
+        cond.eval_known(&wrong),
+        Err(EvalError::WrongType { .. })
+    ));
+}
