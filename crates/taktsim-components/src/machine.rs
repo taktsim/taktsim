@@ -254,7 +254,9 @@ impl Decode for SetupEntry {
             .with(
                 "description",
                 &"Changeover times. The first unit costs none; a unit of another variant takes \
-                  the `matrix` entry for that change, otherwise `per_variant`, otherwise none.",
+                  the `matrix` entry for that change, otherwise `per_variant`, otherwise none. \
+                  A failure pauses a changeover under way, which resumes with the time it had \
+                  left once repaired.",
             )
     }
 }

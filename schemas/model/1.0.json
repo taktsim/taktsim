@@ -94,11 +94,11 @@
             },
             "mtbf": {
               "$ref": "#/$defs/Distribution",
-              "description": "The up time from the end of a repair (or time zero) to the next failure, in calendar time. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`."
+              "description": "The up time from the end of a repair (or time zero) to the next failure, in calendar time: it counts all the time the machine is up, whatever it does, so a failure can strike while it works, waits, is blocked or changes over, and it never counts time down. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`."
             },
             "mttr": {
               "$ref": "#/$defs/Distribution",
-              "description": "The time a repair takes, drawn at each failure. A bare duration is a constant. Comes with `mtbf`."
+              "description": "The time a repair takes, drawn at each failure. While down the machine starts nothing and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`."
             },
             "setup": {
               "additionalProperties": false,
@@ -114,7 +114,7 @@
                   ]
                 }
               ],
-              "description": "Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none.",
+              "description": "Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired.",
               "properties": {
                 "matrix": {
                   "description": "The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state.",

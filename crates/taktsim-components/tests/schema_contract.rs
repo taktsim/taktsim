@@ -78,6 +78,27 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
         .unwrap();
     assert!(mtbf.contains("end of a repair"), "{mtbf}");
     assert!(mtbf.contains("name a distribution"), "{mtbf}");
+    // What a failure does is there too (ADR-0022 §6, §7): an agent learning
+    // taktsim from `taktsim schema Machine` can predict a run without trying it.
+    // Pinned in behaviour by failures.rs and setup.rs.
+    assert!(mtbf.contains("a failure can strike while"), "{mtbf}");
+    assert!(mtbf.contains("never counts time down"), "{mtbf}");
+    let mttr = machine["properties"]["mttr"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(
+        mttr.contains("starts nothing and passes nothing on"),
+        "{mttr}"
+    );
+    assert!(mttr.contains("resumes with the time it had left"), "{mttr}");
+    let setup = machine["properties"]["setup"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(setup.contains("A failure pauses a changeover"), "{setup}");
+    assert!(
+        setup.contains("resumes with the time it had left"),
+        "{setup}"
+    );
 }
 
 const VALID: &[&str] = &[
