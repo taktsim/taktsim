@@ -1,7 +1,7 @@
 # ADR-0035: Inspection: scrap and rework
 
 - Status: proposed (accepted by review when its pull request merges)
-- Date: 2026-12-06
+- Date: 2026-12-06; revised 2026-12-06 after the first review (CHANGES NEEDED, PR #106)
 - Blocks: M17; used by M18 (OEE quality), M19 (the tutorial)
 - Amends: spec §4 (the Inspection row, conditions on unit attributes), ADR-0022 §5, §7,
   §8, §9 and §10, ADR-0023 §2, §3, §8 and §13, ADR-0025 §2
@@ -120,21 +120,29 @@ Machine's.
 
 **Its states** are Machine's `MachineState`, of which an Inspection uses five: `idle`,
 `starved`, `busy`, `blocked`, `down`. It never enters `setup`. Its `STATES` lists those five,
-so `state_shares(qc)` has five rows. Its transition table is ADR-0022 §5's without `setup`,
-plus `busy` → `idle` and `busy` → `starved`: a part scrapped or sent to rework leaves as its
-inspection ends, without passing through `blocked`. Every handler matches `MachineState`
-exhaustively; the `setup` arm is the invariant-violation path (ADR-0007), never a wildcard.
-Reusing the enum and its note means M8's fold reads an Inspection's states and units in
-inspection with no new code, and M18 treats it as a machine.
+so `state_shares(qc)` has five rows. Its transition table is ADR-0022 §5's, one
+`successors()` for both types: a change into `setup` is refused by the existing
+`bad_transition` invariant, so nothing unreachable panics and there is no wildcard arm.
+Reusing the enum and its note means M8's fold, which goes by state name, reads an
+Inspection's states and units in inspection with no new code, and M18 treats it as a
+machine. A separate enum would need a new note tag and new fold code.
+
+**A part that leaves at once still passes through `blocked`, for zero time,** as a Machine's
+part returning into a loop does today (`machine.rs`, `CycleDone`): the finished part is
+written into its finished places, the note is written, then the part is scrapped or sent
+back. So ADR-0022 §5's sentence "`busy` never goes straight to `idle` or `starved`" holds for
+an Inspection too, and the table needs no new transition. (The first draft added `busy` →
+`idle` and `busy` → `starved` instead; the review found the two types inconsistent.)
 
 **At the end of an inspection,** in the handler of its `CycleDone` (the Machine's timer,
 tag 2, priority 2):
 
 1. The outcome is decided (§3) and its record written (§6).
-2. **Scrap:** the part is disposed of as `Disposal::Scrapped`. Its place frees at once.
-3. **Rework:** its quality becomes `rework` and `reworks` one more; it goes straight into
-   `rework_to`'s return lane by `Return` (ADR-0023 §8). It never waits; its place frees at
-   once.
+2. **Scrap:** after the zero-time `blocked` note, the part is disposed of as
+   `Disposal::Scrapped`. Its place frees at once.
+3. **Rework:** its quality becomes `rework` and `reworks` one more; after the zero-time
+   `blocked` note, it goes straight into `rework_to`'s return lane by `Return` (ADR-0023
+   §8). It never waits; its place frees at once.
 4. **Pass:** its quality becomes `passed`; it becomes a finished part, whose route is
    decided now from its new attributes (ADR-0023 §3), and it waits for room downstream like
    a Machine's.
@@ -181,9 +189,11 @@ the model states `sets_quality`:
 - `reworks`: `with_path("reworks", Type::Int)`.
 
 Both are integers or enums, so no condition compares a float, and ADR-0009's rules hold by
-construction (ADR-0023 §2). A model with no Inspection that names either gets the loader's
-unknown-path error at the condition, with the fix "add an Inspection; nothing else sets the
-quality state", as a model without variants cannot name `variant` today. `quality == 'scrap'`
+construction (ADR-0023 §2). A model with no component that sets the quality state and names
+either gets the loader's unknown-path error at the condition, as a model without variants
+cannot name `variant` today. Its fix names the types that state `sets_quality`, read from
+the registry ("add a component of type Inspection: nothing else sets the quality state" in
+the standard catalog), never a type name written into `flow.rs`. `quality == 'scrap'`
 gets the enum's "did you mean" error: a scrapped part has left, so no edge sees it.
 `UnitValues` (`route.rs`) answers both from the part's attributes. The environment is built
 from facts, never from a type's name.
@@ -227,8 +237,13 @@ anyway, for routing by history.
    that both send back to sealing. A part that passed one inspection
    and comes to the next is new there: its quality is `passed`.
 2. **The draw**, only if the outcome is uncertain under those rates (§5): u from the
-   `outcome` stream (`next_open01`); scrap if u < s, rework if u < s + rr, pass otherwise.
-   With s or rr at 100 %, or both at 0 %, nothing is drawn and the outcome is the certain one.
+   `outcome` stream (`next_open01`), against two bounds worked out once at build, c₁ = s/100
+   and c₂ = c₁ + rr/100 in binary64; scrap if u < c₁, rework if u < c₂, pass otherwise.
+   When s + rr is 100 % within 10⁻⁹ percentage points, the tolerance `variants` and `split`
+   use, c₂ is 1 exactly: nothing passes, and rework takes what rounding leaves, as the last
+   variant does (ADR-0022 §8). Otherwise 30 % and 70 % could leave a pass possible at about
+   10⁻¹⁶. With s or rr at 100 %, or both at 0 %, nothing is drawn and the outcome is the
+   certain one.
 3. **The limit:** a rework when r ≥ `max_reworks` becomes a scrap, and the record says so.
 
 **What `max_reworks` counts.** The part's `reworks`, its whole life, the number a condition
@@ -277,20 +292,34 @@ leak test is `reworks > 0` (or `quality == 'rework'` at sealing). `visits` is no
 | A rework that never waits (ADR-0023 §8) | yes: `Return` into the lane | the loop rule must learn conditions as exits | |
 | Who decides where a rework goes | the Inspection's outcome | the outcome, then routing again | |
 
-**X1.** For the domain's checks, `rework_to` is an edge from the Inspection to that station,
-found through the new fact `rework_to`, so the loop rule of ADR-0023 §8 sees the loop
-without knowing the type. With it, ADR-0023's rule applies unchanged, and gives:
+**X1.** Page 12's line has no edge back in `flow`: the loop exists only through
+`rework_to`. So the loop rule of ADR-0023 §8 reads `rework_to`, found through the new fact
+`rework_to`, without knowing the type, in three places:
+
+1. **Finding loops.** The strongly connected parts are computed over the flow edges and every
+   `rework_to`, so `weld → qc` with `rework_to: weld` is a loop.
+2. **Gates (rule 1).** An Inspection's flow edges and its `rework_to` together count as one
+   exit edge with a way back, as a `split` with a target outside does: the Inspection is a
+   gate when every flow edge leaving it has all its targets outside the part. Scrap leaves the
+   line; rework is the branch back. An Inspection with a flow edge that stays in the part is
+   not a gate, and its loop has none.
+3. **The way back (rule 3).** `rework_to` is a gate's back edge, so it must name the loop's
+   return target T, and every other back edge and every entry from outside must reach the
+   same T (rules 3 and 4).
+
+What follows:
 
 - `rework_to` must reach the Inspection again along flow: rework is always re-inspected
   (page 12, "and then through the inspection again"). A repair that does not come back is a
   later key; relaxing breaks nothing.
-- `rework_to` is the loop's return target: a station whose type states `takes_returns`
-  (Machine, Inspection), not the Inspection itself, and where new parts enter the loop. A
-  Buffer is rejected with ADR-0023's fix: send it to the machine after the buffer.
-- The Inspection is a gate: every flow edge leaving it leaves the loop. Scrap leaves the line
-  and rework is its way back, as a `split`'s branch back is. One loop has one return target,
-  so two Inspections that send back into one loop send to the same station, and nested loops
-  stay rejected (ADR-0023 question 6).
+- `rework_to` names a station whose type states `takes_returns` (Machine, Inspection), not the
+  Inspection itself, and is where new parts enter the loop. A Buffer is rejected with
+  ADR-0023's fix: send it to the machine after the buffer.
+- One loop has one return target, so two Inspections that send back into one loop send to the
+  same station, and nested loops stay rejected (ADR-0023 question 6).
+- Every error that the loop rule finds through a `rework_to` points at
+  `components[i].rework_to`, the field the model wrote, with ADR-0023's reason and a fix built
+  from the model's own ids; an error about a flow edge points at that edge, as today.
 
 **At run time** a rework is a `Return` (ADR-0023 §8), with the part's new attributes: T takes
 it into its lane ahead of new parts, even while down. ADR-0023's no-deadlock argument and its
@@ -350,11 +379,21 @@ the part found room, not by when it was inspected.
 | --- | --- | --- | --- |
 | 20 | `Arrive`, quality other than initial | 4 | as tag 5, then quality u8 (0 unchecked, 1 passed, 2 rework), reworks u32 |
 | 21 | `Return`, quality other than initial | 4 | as tag 15, then the same two |
-| 22 | `InspectionDecision` (decision, never delivered) | 8 | item u64, outcome u8 (0 pass, 1 rework, 2 scrap), retest u8 (1 if `retest`'s rates applied), limited u8 (1 if `max_reworks` turned a rework into scrap), drawn u8, reworks u32 (before this inspection), scrap share f64 bits, rework share f64 bits, draw f64 bits (0 if not drawn) |
+| 22 | `InspectionDecision` (decision, never delivered) | 8 | item u64, outcome u8 (0 pass, 1 rework, 2 scrap), retest u8 (1 if `retest`'s rates applied), limited u8 (1 if `max_reworks` turned a rework into scrap), drawn u8, reworks u32 (before this inspection), c₁ f64 bits, c₂ f64 bits (§3), draw f64 bits (0 if not drawn) |
 
 The record **explains itself**, as ADR-0023 §9 requires: from its own fields, with u the draw,
-the outcome is scrap if u < s, rework if u < s + rr, pass otherwise, or the certain outcome if
-nothing was drawn, then scrap if `limited`. `every_record_recomputes_its_own_choice` covers it.
+the outcome is scrap if u < c₁, rework if u < c₂, pass otherwise; if nothing was drawn, it is
+the certain one (scrap if c₁ = 1, rework if c₁ = 0 and c₂ = 1, pass if c₂ = 0); then scrap if
+`limited`. `every_record_recomputes_its_own_choice` covers it.
+
+**One encoding per meaning.** Some fields repeat each other, so the decoder refuses every
+combination that disagrees, with a typed `DecodeError`: a flag other than 0 or 1; `drawn` 0
+with a draw other than 0, or with bounds that leave the outcome uncertain; `drawn` 1 with a
+draw outside (0, 1) or with certain bounds; bounds that are not 0 ≤ c₁ ≤ c₂ ≤ 1; an `outcome`
+that the fields do not recompute; `limited` 1 with an outcome other than scrap or a draw that
+did not give rework; `retest` 1 with `reworks` 0. In Rust the variant is boxed,
+`InspectionDecision(Box<InspectionDecision>)`, like `RouteDecision`: its fields are larger than
+the 24 bytes `ItemAttrs` takes, and `FlowMessage` keeps its size.
 A part leaving an Inspection on an edge with a rule also writes ADR-0023's route record when it
 leaves, as from any holder. An Inspection writes `MachineState` notes (tag 9) as a Machine
 does, never with state `setup`.
@@ -366,15 +405,35 @@ the first v0.2 milestone that adds a message moves it to `/3`, and the others ad
 without another step (M15c adds none, ADR-0034). Tag numbers are the next free ones when this
 lands, 20 to 22 if no other track took them first, and are fixed when v0.2 ships.
 
-**What "byte for byte" means here.** A model without an Inspection writes the same records:
-every part keeps tag 5 and tag 15, no new tag appears, and its stream hashes, record lines and
-result documents do not change (`models_without_inspection_keep_their_records`, over every
-golden case). The one line that changes in each golden snapshot is `messages:`, which names the
-format, once for v0.2, as in ADR-0023 §10. The alternative, writing `/2` into the header of a
-trace without new tags, needs a trace-crate change (a format chosen per run, and a writer that
-refuses a tag the named format lacks) to keep one line of the header; the engine version in the
-same header changes with every release anyway, and replay refuses another engine version
-(ADR-0021).
+**What changes for a model without an Inspection, and what does not.** The format is named in
+three places outside the records, so the move to `/3` changes, once for v0.2 and for every
+model:
+
+| What | Changes | Why |
+| --- | --- | --- |
+| The trace header's message format; the `messages:` line of every golden snapshot; each trace's file hash | yes | the header names the format (ADR-0021) |
+| `runs[].trace.message_format` in every result document | yes | the result states the trace's format (ADR-0024 §3) |
+| Every run id, so every experiment id | yes | the run id hashes the message format (ADR-0024 §6, `crates/taktsim-run/tests/ids.rs`). So no run stored before is reused: the first `run` after the change runs again |
+| Every record, every stream hash, the record lines of every golden snapshot | no | every part keeps tag 5 and tag 15 and no new tag appears; a stream hash leaves out the header (ADR-0021) |
+| Every metric of every result: values, rows, accuracy | no | the same records give the same fold |
+
+`models_without_inspection_keep_their_records` pins the last two rows over every golden case.
+The changed run ids cost one rerun of each stored run; the v0.2 release changes every run id in
+any case, since the id also hashes `package_version` (ADR-0024 §6). M15c and M16 compare their
+traces with `main` when they merge, so whichever lands after this sees `/3` there.
+
+The alternative, writing `/2` into the header of a trace without new tags, would keep these run
+ids, but needs a trace-crate change (a format chosen per run, and a writer that refuses a tag
+the named format lacks) for ids that the v0.2 release changes anyway. The review agreed to
+reject it.
+
+**Reading older traces.** After the move, `trace query` (ADR-0033) refuses a stored
+`taktsim-components/2` trace with exit 7, `trace.format`, naming both formats, as ADR-0033 §3
+does for any format not this build's; it does not read both. Such a run's id names `/2`, so it
+is not a run this build would make: rerunning the model gives a `/3` trace under a new id, and
+v0.1.0 still reads the old one. Reading both would need a reader that accepts a list of formats,
+a trace-crate change for runs of v0.1.0 alone. A reader for `/2` can be added later, when
+someone needs one (ADR-0022 §7), without changing a trace.
 
 ### 7. Conservation and invariants
 
@@ -408,18 +467,30 @@ here; ADR-0025 §2's table gains:
 
 | Metric | Unit | `over` | Rows | Definition |
 | --- | --- | --- | --- | --- |
-| `inspected(<id>)` | `items` | window | one, plus one per outcome, always all three, label `{outcome: passed \| rework \| scrap}` | inspections whose outcome was decided in the window, in all and by outcome |
+| `inspected(<id>)` | `outcomes` | window | one, plus one per outcome, always all three, label `{outcome: passed \| rework \| scrap}` | inspections whose outcome was decided in the window, in all and by outcome. The unit counts outcomes, not items: a part inspected twice counts twice |
 | `outcome_shares(<id>)` | `share` | window | one per outcome, always all three, labels `{resource, outcome}` | that outcome's count ÷ inspections, in the window; undefined if none, left out as `lead_time` is (ADR-0025 §2) |
 
-Both come from `InspectionDecision` records through the fold of ADR-0022 §9, as new `Kpi`
-variants (`Inspections`, `OutcomeShares`) registered with `with_kpi`, matched exhaustively in
-`taktsim-stats` and the run layer (ADR-0025 §2). The accuracy of a replicated value is
-ADR-0024 §4's. The shares are ISO 22400's scrap ratio and rework ratio read with the
+**How an outcome reaches the fold.** The fold in `taktsim-stats` has no factory word
+(ADR-0025 §1), so it learns of outcomes in neutral words, the way it learns of states:
+
+| Piece | Where | What |
+| --- | --- | --- |
+| `ComponentType::OUTCOMES: &'static [&'static str]`, default empty | `taktsim-components` | the names of the outcomes a type decides, as `STATES` names its states. An Inspection's are `passed`, `rework`, `scrap`, in that order, the order of tag 22's `outcome` |
+| `MessageFact::Outcome { name: &'static str }` | `taktsim-components` | what `Domain::read_message` gives for an `InspectionDecision`: the record's `by` decided this outcome. `name` is one of its type's `OUTCOMES` |
+| `Fact::Outcome { time, item, resource, outcome }` | `taktsim-stats` | `resource` decided `outcome`, a position in what its type declares, for `item`. The bridge maps the name to its position, as it does for `Fact::State` |
+| `PlaceSpec::outcomes: u16` | `taktsim-stats` | how many outcomes its type declares; with none it writes no `Fact::Outcome`, and the fold refuses a position past the count |
+| `Kpi::Outcomes`, `Kpi::OutcomeShares` | `taktsim-components` | the computations: outcomes decided in the window, in all and per name; each name's count over the total. They name computations, as `Deliveries` and `Occupancy` do; the words `inspected` and `outcome_shares` are the package's, given to `with_kpi` |
+
+`item` is carried so that M18 can say which machine a scrapped part counts against; the M17
+KPIs do not read it. `outcomes` is the unit the run layer gives `Kpi::Outcomes`, a neutral
+word for what it counts. Both `Kpi` variants are matched exhaustively in `taktsim-stats` and
+the run layer (ADR-0025 §2). The accuracy of a replicated value is ADR-0024 §4's. The shares are ISO 22400's scrap ratio and rework ratio read with the
 inspections as the produced quantity; M18 settles OEE's quality factor and which machine a
 scrapped part counts against. `state_shares`, `utilization` and `wip` also accept an
 Inspection.
 
-A model without an Inspection gets none of these rows, so its result document does not change.
+A model without an Inspection gets none of these rows, so its metrics do not change; its
+`runs[].trace.message_format` and run ids do, once, from the format (§6).
 
 ### 9. Validation errors
 
@@ -431,16 +502,16 @@ Each with a field path, what was found, what is allowed and an example, through
 | `components[i].inspection_time` | missing; a constant `0s` | a duration above zero, `40s` |
 | `…scrap_rate`, `…rework_rate`, `…retest.*` | a bare number | `BareShare`, `2%` |
 | the same | below 0 % or above 100 % | 0 % to 100 %, `2%` |
-| the entry, or `…retest` | `scrap_rate` + `rework_rate` above 100 % | at most 100 % together |
+| the entry, or `…retest` | `scrap_rate` + `rework_rate` above 100 % by more than 10⁻⁹ percentage points | at most 100 % together |
 | the entry | `rework_rate` without `rework_to`, or the other way | both or neither, as `mtbf` and `mttr` |
 | `…rework_to` | an unknown id | a component id, with "did you mean" |
 | `…rework_to` | the Inspection itself; a Source, Sink or Buffer | a station before it on the flow; for a Buffer, the machine after it |
 | `…rework_to` | a station from which flow does not lead back to this Inspection | a station upstream of it, built from the model's own ids |
-| `…rework_to`, `flow` | a loop that breaks ADR-0023 §8: an edge leaving the Inspection stays in the loop, new parts enter elsewhere, two return targets | ADR-0023's errors and fixes |
+| `…rework_to` (or the flow edge at fault) | a loop that breaks ADR-0023 §8 as §4 reads it: an edge leaving the Inspection stays in the loop, new parts enter elsewhere, two return targets | ADR-0023's errors and fixes, at `components[i].rework_to` when the loop is found through it |
 | `…rework_rate`, `…retest.rework_rate` | 100 % with nothing that ends the loop (§3) | `max_reworks`, or a `retest` below 100 % |
 | `…retest` | without rework; `{}`; one key missing | both keys, `{scrap_rate: 0%, rework_rate: 0%}`, on an Inspection with `rework_rate` |
 | `…max_reworks` | 0, above 65,535, not an integer, or without rework | 1 to 65,535, `2` |
-| `flow[j].when` | `quality` or `reworks` in a model without an Inspection | unknown path; the fix: add an Inspection |
+| `flow[j].when` | `quality` or `reworks` in a model without a component that sets the quality state | unknown path; the fix names the types that state `sets_quality` (Inspection) |
 | any | an unknown key, e.g. `cycle_time` | an unknown key; the Inspection's keys, `inspection_time` among them |
 
 Every rule that rejects can be relaxed later without changing a model that loads.
@@ -460,14 +531,19 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
 - **Spec §4**, the Inspection row: its parameters gain `retest`, `max_reworks`, `capacity`,
   MTBF and MTTR as a Machine's; its invariant reads per inspection. "Routing and control
   logic": a condition reads quality state as `quality` and the rework count as `reworks`.
-- **ADR-0022 §5:** an Inspection's transition table. **§7:** `ItemAttrs` carries the quality
+- **ADR-0022 §5:** an Inspection uses the table and never enters `setup`; a part it scraps or
+  sends back passes through `blocked` for zero time. **§7:** `ItemAttrs` carries the quality
   state, which only an Inspection changes. **§8:** the Inspection's streams. **§9:** tags 20 to
   22 and the encoding rule of B2. **§10:** the Inspection's invariants.
 - **ADR-0023 §2:** `quality` and `reworks` in the environment, with an Inspection; disagreement
-  4 resolved. **§3:** attributes do not change while a part is in a holder. **§8:** an
-  Inspection's `rework_to` is a gate's way back; the reason for "a condition alone is no exit"
-  reworded. **§13:** facts `rework_to` and `sets_quality`.
-- **ADR-0025 §2:** the two KPIs, and the signatures that accept an Inspection.
+  4 resolved. **§3:** attributes do not change while a part is in a holder. **§8:** loops are
+  found over flow and every `rework_to`; an Inspection's flow edges with its `rework_to` count
+  as one exit edge with a way back, as a split's; `rework_to` is a gate's back edge (rule 3);
+  errors found through it point at `components[i].rework_to`; the reason for "a condition alone
+  is no exit" reworded. **§13:** facts `rework_to` and `sets_quality`.
+- **ADR-0025 §1:** `MessageFact::Outcome`, `Fact::Outcome`, `PlaceSpec::outcomes`,
+  `ComponentType::OUTCOMES`. **§2:** the two KPIs, `Kpi::Outcomes` and `Kpi::OutcomeShares`,
+  and the signatures that accept an Inspection.
 
 ## Tests
 
@@ -485,8 +561,17 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
 - **Golden:** `m17_rework`, page 12's line C with 2 % scrap and 5 % rework, and `m17_retest`, the
   leak test above.
 - **Unchanged:** `models_without_inspection_keep_their_records`, every existing golden case's
-  record lines and stream hash; `m5_event_lines_are_unchanged` stands;
-  `a_model_without_rules_moves_no_larger_message_than_it_did` stands.
+  record lines, stream hash and metrics; `m5_event_lines_are_unchanged` stands;
+  `a_model_without_rules_moves_no_larger_message_than_it_did` stands. **Changed, and the commit
+  says why:** each golden snapshot's `messages:` line, the CLI snapshots' `message_format`, and
+  every pinned run id (`ids.rs`), all from the move to `/3` (§6).
+- **The fold:** `Fact::Outcome` counts by position; a position past `PlaceSpec::outcomes` is
+  refused; `inspected` and `outcome_shares` against hand counts from a written list of facts.
+- **States:** `inspection_never_enters_setup`; a scrapped or reworked part writes the zero-time
+  `blocked` note, as a Machine's returning part does.
+- **Tag 22:** the decoder refuses each disagreeing combination of §6;
+  `rework_takes_what_rounding_leaves` with 30 % and 70 %, and with shares whose binary64 sum
+  falls short of 1.
 - **Conditions:** `quality` and `reworks` route as written; `reworks > 0` on an Inspection's
   edge sends exactly the repaired parts; an unknown path without an Inspection.
 - **Determinism and streams:** `stream_purposes_are_pinned` gains `inspection_time` and
@@ -502,8 +587,10 @@ Written where they stand, with this ADR's acceptance, each marked "Amended by AD
 - An agent writes scrap, rework, a retest after repair and a limit on repairs in the model,
   and routes by a part's history with `quality` and `reworks`.
 - Core, the record format and the trace framing do not change. A model without an Inspection
-  writes the same records and the same result; its golden snapshots change only in the
-  `messages:` line, once for v0.2.
+  writes the same records and the same metrics. Once for v0.2 and for every model, the move to
+  `taktsim-components/3` changes the trace header's message format, each result's
+  `runs[].trace.message_format` and every run id, so no earlier stored run is reused, and
+  `trace query` refuses traces written before the move (§6).
 - Concept page 12 drops its "planned" label and writes shares with units; its sentence that a
   part's attributes never change is corrected. The glossary's quality words point to the type.
 - M18 reads outcomes from `InspectionDecision` and states from the Inspection's notes.
@@ -518,10 +605,13 @@ The cost below is after v0.2 ships; before that each costs a code change and reg
 | Meaning of the outcome: one per inspection; scrap if u < s, rework if u < s + rr; retest rates for a part whose quality is `rework`; `max_reworks` over the part's life turns a rework into scrap | every result with an inspection | silently different results; only a new key is honest | `retest_applies_to_a_part_back_from_rework`, `max_reworks_counts_the_part_s_life`, the B9 cases, `shares_converge_to_the_declared_rates` |
 | `rework_to` as an edge for the loop rule: re-inspected, a return target, the Inspection a gate | which rework models load | relaxing is free; tightening breaks models | `rework_to_must_lead_back`, `rework_to_is_the_return_target`, loop corpus |
 | Condition paths `quality` (enum `unchecked`, `passed`, `rework`) and `reworks` (int, the part's life), only with an Inspection | every condition on history | a format migration | `conditions_read_the_quality_state`, `reworks_counts_every_rework` |
-| Inspection states: Machine's minus `setup`, with `busy` → `idle` and `busy` → `starved`; `STATES` of five | state shares, M18 | every state share of an inspection | `inspection_transitions_are_in_its_table`, `inspection_never_enters_setup` |
+| Inspection states: Machine's `MachineState` and table, never `setup`; a part that leaves at once passes through `blocked` for zero time; `STATES` of five | state shares, M18 | every state share of an inspection | `inspection_transitions_are_in_its_table`, `inspection_never_enters_setup` |
+| The outcome bounds c₁, c₂ in binary64, c₂ = 1 when the shares sum to 100 % within 10⁻⁹ pp | every outcome drawn | every result with an inspection | `rework_takes_what_rounding_leaves`, `shares_converge_to_the_declared_rates` |
 | Streams `inspection_time` and `outcome`; a draw only for an uncertain outcome; one per inspection in end order | common random numbers, exact models | every draw of every model with an inspection | `stream_purposes_are_pinned`, `certain_outcomes_draw_nothing` |
-| Tags 20 and 21: the quality only for a part whose quality is not the initial one; tag 22 `InspectionDecision` and its fields; format `taktsim-components/3` | trace contract, M18, `explain` | a new `FORMAT`, every trace with an inspection | `messages_round_trip`, `the_byte_layout_is_pinned`, `every_record_recomputes_its_own_choice`, `models_without_inspection_keep_their_records` |
-| KPIs `inspected` and `outcome_shares`, their rows, labels and units; `Kpi::Inspections`, `Kpi::OutcomeShares` | scripts and `compare` reading results | a deprecation | `kpis_match_hand_counts`, CLI snapshots |
+| Tags 20 and 21: the quality only for a part whose quality is not the initial one; tag 22 `InspectionDecision`, its fields and the combinations the decoder refuses | trace contract, M18, `explain` | a new `FORMAT`, every trace with an inspection | `messages_round_trip`, `the_byte_layout_is_pinned`, `every_record_recomputes_its_own_choice`, `tag_22_has_one_encoding_per_meaning` |
+| Format `taktsim-components/3`: changes the header, each result's `runs[].trace.message_format` and every run id once, for every model; records, stream hashes and metrics of a model without an Inspection stay; `trace query` refuses `/2` | every stored run, every run id, every reader | a new `FORMAT` again; reading `/2` can be added later | `models_without_inspection_keep_their_records`, `ids.rs`, CLI snapshots, `a_trace_of_another_message_format_is_refused` |
+| KPIs `inspected` (unit `outcomes`) and `outcome_shares`, their rows, labels and units; `Kpi::Outcomes`, `Kpi::OutcomeShares` | scripts and `compare` reading results | a deprecation | `kpis_match_hand_counts`, CLI snapshots |
+| The neutral path of an outcome: `ComponentType::OUTCOMES`, `MessageFact::Outcome { name }`, `Fact::Outcome { time, item, resource, outcome }`, `PlaceSpec::outcomes` | every later package that decides outcomes; the fold | every package (semver major) | doc tests, `flow_reads_every_message`, `outcome_facts_count_by_position` |
 | Facts `rework_to` and `sets_quality` on `StationFacts`; `ItemAttrs::quality` | later packages and stations | every package | doc tests, `a_rule_on_a_type_without_the_facts_is_rejected` |
 | No core change, no new external crate | the small core, the bill of materials | none | `ci/check-crates.sh`, `cargo deny check`, `Cargo.lock` diff |
 
@@ -534,9 +624,15 @@ Machine, and the packing of `Quality` in memory.
 | --- | --- | --- | --- |
 | 1 | Spec §4's row lists four parameters; an inspection station also fails, has places, and needs a rule for parts that come back | spec §4 | add `retest`, `max_reworks`, `capacity`, MTBF, MTTR (amendment) |
 | 2 | ADR-0023 §3 and §8 rest on "attributes never change" | ADR-0023 | true within a holder; amended, and the loop rule kept |
-| 3 | ADR-0022 §5 says `busy` never goes straight to `idle` or `starved` | ADR-0022 §5 | true for a Machine; an Inspection's table adds both (amendment) |
+| 3 | ADR-0022 §5 says `busy` never goes straight to `idle` or `starved`, while a scrapped or reworked part leaves as its inspection ends | ADR-0022 §5 | it passes through `blocked` for zero time, as a Machine's returning part does; the table stays |
 | 4 | Page 12 writes `scrap_rate: 0.02`, which ADR-0020 §10 rejects | `docs/concepts/12-scrap-rework.md` | write `2%` and `5%` in the M17 pull request, with the page's run |
 | 5 | ADR-0024 §3 says no component in the catalog scraps | ADR-0024 §3 | an Inspection does; the rule is unchanged, so no amendment |
+| 6 | ADR-0034 (M15c, open) says `taktsim-components/2` stays | ADR-0034 | true for M15c alone; with this ADR the format is `/3` for v0.2 (§6) |
+
+**Other v0.2 tracks.** ADR-0033 (M14, open) adds `Domain::MESSAGES`, the names a trace filter
+compares `message` with: it needs `inspection_decision` for tag 22, while tags 20 and 21 keep
+the names `arrive` and `return`. Whichever of the two pull requests merges second adds it. Both
+edit ADR-0025's status line; the second to merge rebases that line.
 
 ## Order of work
 
@@ -544,7 +640,7 @@ Machine, and the packing of `Quality` in memory.
 2. Components: `Quality` in `ItemAttrs`, tags 20 to 22, the format; the type, its keys and
    decoder; facts; the outcome step on Machine's code; the checks of §9 in `flow.rs`, with
    `rework_to` in the loop rule; conditions.
-3. Stats and the run layer: the two KPIs.
+3. Stats and the run layer: `Fact::Outcome`, `PlaceSpec::outcomes`, the two KPIs.
 4. Schemas, stubs, `describe`, the malformed corpus, golden cases, property tests, page 12.
 
 ## Questions for the owner
