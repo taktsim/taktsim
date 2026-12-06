@@ -1,7 +1,7 @@
 //! The streaming trace reader (ADR-0004, ADR-0021).
 
 use std::fmt;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::marker::PhantomData;
 use std::ops::Range;
 
@@ -74,6 +74,9 @@ pub struct TraceReader<R: Read, M> {
     /// Bytes read from `source`.
     offset: u64,
     hasher: Sha256,
+    /// Whether whole chunks were skipped unread, so the stream hash and the
+    /// event count cannot be checked at the end.
+    skipped: bool,
     state: State,
     _message: PhantomData<fn() -> M>,
 }
@@ -140,6 +143,7 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
             chunks: 0,
             offset: 0,
             hasher: Sha256::new(),
+            skipped: false,
             state: State::Records,
             _message: PhantomData,
         };
@@ -210,6 +214,31 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
             State::End(summary) => Some(summary),
             State::Records | State::Failed => None,
         }
+    }
+
+    /// The index of the record [`next_record`](Self::next_record) returns next,
+    /// counted from 0: the records read or skipped so far.
+    ///
+    /// ```
+    /// use taktsim_trace::{Header, ModelHash, SystemHash, TraceReader, TraceWriter};
+    /// # use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
+    /// # #[derive(Debug)] struct Tick;
+    /// # impl taktsim_core::Message for Tick {}
+    /// # impl TraceMessage for Tick {
+    /// #     const FORMAT: &'static str = "tick/1";
+    /// #     fn encode(&self, _: &mut Encoder<'_>) {}
+    /// #     fn decode(_: &mut Decoder<'_>) -> Result<Self, DecodeError> { Ok(Tick) }
+    /// # }
+    ///
+    /// let header = Header::new::<Tick>(ModelHash::default(), SystemHash::default(), Some(1), vec![]);
+    /// let (bytes, _) = TraceWriter::<_, Tick>::new(Vec::new(), &header)?.finish()?;
+    /// let reader = TraceReader::<_, Tick>::new(bytes.as_slice())?;
+    /// assert_eq!(reader.next_index(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn next_index(&self) -> u64 {
+        self.peeked.as_ref().map_or(self.records, |raw| raw.index)
     }
 
     /// The next record, or `None` after the last one, once the end marker
@@ -423,6 +452,11 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
         hash.copy_from_slice(&end[25..57]);
         let hash = TraceHash::from_bytes(hash);
         let counted = TraceHash::from_bytes(self.hasher.clone().finalize().into());
+        if self.skipped {
+            // Skipped chunks were not read: their events are not counted and their
+            // bytes not hashed, so the end marker states both.
+            self.events = le_u64(&end[9..17]);
+        }
         let checks = [
             ("records", le_u64(&end[1..9]), self.records),
             ("events", le_u64(&end[9..17]), self.events),
@@ -435,7 +469,7 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
                 counted: counted.to_string(),
             });
         }
-        if hash != counted {
+        if hash != counted && !self.skipped {
             return Err(ReadError::EndMismatch {
                 what: "stream hash",
                 stated: hash.to_string(),
@@ -594,6 +628,106 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
         }
         self.offset += got as u64;
         Ok(got)
+    }
+}
+
+impl<R: Read + Seek, M: TraceMessage> TraceReader<R, M> {
+    /// Skips every whole chunk before the one that holds record `index`, reading
+    /// only the chunk headers, which carry the index of their first record
+    /// (ADR-0021); the next record read is the first of the chunk that holds
+    /// `index`, or the end. Their CRCs are not checked, and the end marker's
+    /// stream hash and event count, which cover every record, are no longer
+    /// checked; its record and chunk counts still are (ADR-0033 §3). Does nothing
+    /// in the middle of a chunk, or once the trace has ended or failed. A chunk
+    /// header that does not read is left for the next read to report.
+    ///
+    /// # Errors
+    ///
+    /// [`ReadError::Io`] if the source cannot seek or read.
+    ///
+    /// ```
+    /// use std::io::Cursor;
+    /// use taktsim_core::{ComponentId, ItemId, TraceRecord, TraceSink};
+    /// use taktsim_trace::{CHUNK_CAPACITY, Header, ModelHash, Record, SystemHash, TraceReader, TraceWriter};
+    /// # use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
+    /// # #[derive(Debug, PartialEq)] struct Tick;
+    /// # impl taktsim_core::Message for Tick {}
+    /// # impl TraceMessage for Tick {
+    /// #     const FORMAT: &'static str = "tick/1";
+    /// #     fn encode(&self, _: &mut Encoder<'_>) {}
+    /// #     fn decode(_: &mut Decoder<'_>) -> Result<Self, DecodeError> { Ok(Tick) }
+    /// # }
+    ///
+    /// let header = Header::new::<Tick>(ModelHash::default(), SystemHash::default(), Some(1), vec!["source".into()]);
+    /// let mut writer = TraceWriter::new(Vec::new(), &header)?;
+    /// let source = ComponentId::from_index(0);
+    /// // Enough records for several chunks.
+    /// let n = 3 * CHUNK_CAPACITY as u64 / 10;
+    /// for i in 0..n {
+    ///     writer.record(&TraceRecord::<Tick>::ItemCreated { time: "1s".parse()?, item: ItemId::from_raw(i), by: source });
+    /// }
+    /// let (bytes, _) = writer.finish()?;
+    ///
+    /// let mut reader = TraceReader::<_, Tick>::new(Cursor::new(bytes))?;
+    /// reader.skip_to(n - 1)?;
+    /// let rest: Vec<Record<Tick>> = reader.by_ref().collect::<Result<_, _>>()?;
+    /// assert!(rest.len() < CHUNK_CAPACITY && !rest.is_empty());
+    /// assert!(matches!(rest.last(), Some(Record::ItemCreated { item, .. }) if *item == ItemId::from_raw(n - 1)));
+    /// assert_eq!(reader.summary().map(|s| s.records), Some(n));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn skip_to(&mut self, index: u64) -> Result<(), ReadError> {
+        if self.peeked.is_some() || self.pos != self.chunk.len() {
+            return Ok(());
+        }
+        match self.state {
+            State::Records => {}
+            State::End(_) | State::Failed => return Ok(()),
+        }
+        self.skip_chunks(index)
+            .inspect_err(|_| self.state = State::Failed)
+    }
+
+    fn skip_chunks(&mut self, index: u64) -> Result<(), ReadError> {
+        loop {
+            let start = self.offset;
+            let mut head = [0; 1 + CHUNK_HEADER];
+            let got = self.read_up_to(&mut head)?;
+            let len = usize::try_from(le_u32(&head[1..5])).unwrap_or(usize::MAX);
+            let records = le_u32(&head[5..9]);
+            let first = le_u64(&head[9..17]);
+            let skip = got == head.len()
+                && head[0] == CHUNK_TAG
+                && (1..=CHUNK_CAPACITY).contains(&len)
+                && records > 0
+                && first == self.records
+                && first.saturating_add(u64::from(records)) <= index;
+            if !skip {
+                // Read it again as usual, which reports what is wrong with it.
+                self.seek_to(start)?;
+                return Ok(());
+            }
+            let len = len as u64;
+            let offset = self.offset;
+            self.source
+                .seek(SeekFrom::Current(i64::try_from(len).unwrap_or(i64::MAX)))
+                .map_err(|source| ReadError::Io { offset, source })?;
+            self.offset += len;
+            self.records += u64::from(records);
+            self.chunks += 1;
+            self.skipped = true;
+        }
+    }
+
+    /// Moves back to byte `offset`, before the current position.
+    fn seek_to(&mut self, offset: u64) -> Result<(), ReadError> {
+        let back = i64::try_from(self.offset - offset).unwrap_or(i64::MAX);
+        let at = self.offset;
+        self.source
+            .seek(SeekFrom::Current(-back))
+            .map_err(|source| ReadError::Io { offset: at, source })?;
+        self.offset = offset;
+        Ok(())
     }
 }
 
