@@ -603,10 +603,11 @@ fn validated(dir: &Dir, model: &str) -> (i32, Option<String>) {
 }
 
 /// Every model on the try-it page loads and runs, so a model there that stops loading
-/// fails CI: its four whole models, and step 5's `experiment` in place of the first
+/// fails CI: its five whole models, and step 5's `experiment` in place of the first
 /// one's. The mistakes the page asks for, written as changes to a valid model, are
 /// refused as it says, step 7's steady-state run states the warm-up the page shows,
-/// and step 8's queue prints the lines the page compares with the formula.
+/// step 8's queue prints the lines the page compares with the formula, and step 12's
+/// Inspection the lines the page shows.
 #[test]
 fn every_model_on_the_try_it_page_runs() {
     let text = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
@@ -623,7 +624,7 @@ fn every_model_on_the_try_it_page_runs() {
     // A new block must be one of these three kinds, or this test must learn it.
     assert_eq!(
         (models.len(), experiments.len(), sources.len(), blocks.len()),
-        (4, 1, 1, 6),
+        (5, 1, 1, 7),
         "{blocks:?}"
     );
     let dir = Dir::new();
@@ -708,6 +709,70 @@ fn every_model_on_the_try_it_page_runs() {
 
     step_8_prints_what_the_page_compares(&dir, models[3], &text);
     step_10_prints_what_the_page_shows_for_each_order(&dir, line, sources[0], &text);
+    step_12_prints_what_the_page_shows(&dir, models[4], &text);
+}
+
+/// Step 12: line C prints the lines the page shows, its trace query finds the
+/// Inspection's decisions and its diagram names `rework_to`; a retest loads, and
+/// `rework_to: sink` is refused with `weld` as the fix (ADR-0035).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_12_prints_what_the_page_shows(dir: &Dir, model: &str, page: &str) {
+    assert_eq!(validated(dir, model), (0, None), "{model}");
+    let outcome = dir.taktsim(&["run", "page.yaml"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let step = page.split("## 12. ").nth(1).unwrap();
+    let shown = step
+        .split("```text\n")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    assert_eq!(shown.lines().count(), 3, "{shown}");
+    for line in shown.lines() {
+        assert!(
+            outcome.stdout.lines().any(|l| l == line),
+            "the page shows `{line}`, the run says:\n{}",
+            outcome.stdout
+        );
+    }
+    // The query and the diagram the step asks for.
+    let outcome = dir.taktsim(&["run", "page.yaml", "--format", "json"]);
+    let id = outcome.json()["runs"][0]["run_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let filter = "message == 'inspection_decision'";
+    assert!(step.contains(&format!("--filter \"{filter}\" --limit 3")));
+    let outcome = dir.taktsim(&["trace", "query", &id, "--filter", filter, "--limit", "3"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let decisions: Vec<&str> = outcome
+        .stdout
+        .lines()
+        .filter(|l| l.contains(" decision qc"))
+        .collect();
+    assert_eq!(decisions.len(), 3, "{}", outcome.stdout);
+    let outcome = dir.taktsim(&["render", "page.yaml"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.stdout.contains("rework_to: weld"),
+        "{}",
+        outcome.stdout
+    );
+    let retest = model.replace(
+        "rework_to: weld}",
+        "rework_to: weld, retest: {scrap_rate: 0%, rework_rate: 0%}}",
+    );
+    assert_ne!(retest, model);
+    assert_eq!(validated(dir, &retest), (0, None), "{retest}");
+    let sink = model.replace("rework_to: weld", "rework_to: sink");
+    assert_ne!(sink, model);
+    assert_eq!(
+        validated(dir, &sink),
+        (1, Some("model.not_allowed".to_owned()))
+    );
+    let outcome = dir.taktsim(&["validate", "page.yaml", "--format", "json"]);
+    assert_eq!(outcome.lines()[0]["example"], "weld", "{}", outcome.stderr);
 }
 
 /// Step 10: the first line with a changeover on `weld` and each of the three
