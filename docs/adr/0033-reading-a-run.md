@@ -269,6 +269,36 @@ the time of the first page, the deepest page and the whole walk. If paging with 
 too slow there, a later reader can carry creation times in a side index; the cursor and the
 page do not change.
 
+**Measured (M14a).** `crates/taktsim-run/examples/paging.rs`, run once on the CI proxy
+runner (Linux x86-64, 4 CPUs, 15.3 GiB; Actions run 47674506153, from a workflow that the
+pull request carried only for this measurement). One run of each walk, so these are single
+readings, not the median of ten. Pages of 100 records; "`age` named" is the filter `age >= 0s or index >= 0`,
+which matches every record and makes every page read from the start:
+
+| Trace | Filter | Pages | First page | Deepest page | Slowest page | Whole walk |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `tandem_rho90`, the largest: 665,441 records, 22.4 MiB | no `age` | 6,655 | 0.59 ms | 0.67 ms | 1.01 ms | 3.6 s |
+| | `age` named | 6,655 | 0.43 ms | 49 ms | 50 ms | 165 s |
+| `line_20`, the reference line: 55,001 records, 1.9 MiB | no `age` | 551 | 0.87 ms | 0.66 ms | 0.87 ms | 0.40 s |
+| | `age` named | 551 | 0.74 ms | 4.4 ms | 4.4 ms | 1.4 s |
+
+The bound holds. Without `age`, the deepest page costs what the first does, and the whole
+walk is about one read of the trace. With `age`, a page costs one read from the start to
+where it stops, so the whole walk grows with the square of the trace's length. Still, the
+deepest page of the largest reference trace takes 50 ms, well within what one call of an
+agent or a person may take. So no side index now; a trace a hundred times longer would make
+the deepest page with `age` take seconds, and is the case for one.
+
+To measure again, on the CI proxy runner or a machine like it, from a checkout:
+
+```sh
+cargo run --release -p taktsim-run --example paging -- benchmarks/models/tandem_rho90.yaml
+cargo run --release -p taktsim-run --example paging -- benchmarks/models/line_20.yaml
+```
+
+Each prints the table above for one trace (an optional second argument sets the records a
+page). There is no standing CI job; one would be its own pull request, as a gate change.
+
 Every record returned comes from a chunk whose CRC was checked. The stream hash covers
 every record, so only a page that read from the first record to the end checks it, with
 the end marker; a page that skipped chunks checks the end marker's record and chunk counts
