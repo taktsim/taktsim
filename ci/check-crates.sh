@@ -3,7 +3,8 @@
 # license, and declares forbid(unsafe_code) and deny(missing_docs) at its root
 # (spec §7 Layer 1). Workspace crates depend in one direction only, dev
 # dependencies included (ADR-0022 §2, ADR-0024 §1): units <- core <- model, trace
-# <- components <- run <- cli, python.
+# <- components <- run <- cli, python; units <- adapters <- run (ADR-0036 §2), and a
+# crate that uses adapters switches on only the features it is allowed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,6 +44,27 @@ allowed() {
   done
 }
 
+# features <crate> <dependency> <features of the dependency it may switch on>
+# Counts the features named on the dependency, its default features unless they
+# are turned off, and the crate's own features that switch one on
+# ("<dependency>/<feature>"). Adapters are opt-in features (CLAUDE.md,
+# Architecture): a crate allowed CSV must not switch on a network adapter later.
+features() {
+  local crate=$1 dep=$2 may=$3 f
+  for f in $(jq -r --arg c "$crate" --arg d "$dep" '
+      ([.packages[] | select(.name == $d) | .features.default // []] | add // []) as $defaults
+      | .packages[] | select(.name == $c)
+      | ((.dependencies[] | select(.name == $d)
+          | .features[], (if .uses_default_features then $defaults[] else empty end)),
+         (.features[][] | select(startswith($d + "/") or startswith($d + "?/"))
+          | sub("^[^/]*/"; "")))' <<<"$metadata" | sort -u); do
+    case " $may " in
+      *" $f "*) ;;
+      *) err "$crate switches on feature $f of $dep (allowed: ${may:-none}; ADR-0036 §2)" ;;
+    esac
+  done
+}
+
 metadata=$(cargo metadata --no-deps --format-version 1)
 allowed taktsim-units ""
 allowed taktsim-core "taktsim-units"
@@ -51,7 +73,10 @@ allowed taktsim-stats "taktsim-units taktsim-core"
 allowed taktsim-model "taktsim-units taktsim-core"
 allowed taktsim-trace "taktsim-units taktsim-core"
 allowed taktsim-components "taktsim-units taktsim-core taktsim-model taktsim-trace"
-allowed taktsim-run "taktsim-units taktsim-core taktsim-model taktsim-trace taktsim-components taktsim-stats"
+allowed taktsim-adapters "taktsim-units"
+# Adapters for CSV reading only, its `csv` feature (ADR-0036 §2, owner 2026-12-06).
+allowed taktsim-run "taktsim-units taktsim-core taktsim-model taktsim-trace taktsim-components taktsim-stats taktsim-adapters"
+features taktsim-run taktsim-adapters "csv"
 allowed taktsim-cli "taktsim-units taktsim-model taktsim-components taktsim-run"
 
 exit "$fail"
