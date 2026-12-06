@@ -49,7 +49,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
       - if: steps.site.outputs.build != 'false'
-        uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: mdbook@0.5.4,mdbook-mermaid@0.17.1,lychee@0.24.2
       # mdbook-katex publishes no binaries for this version: build it from
