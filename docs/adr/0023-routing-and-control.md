@@ -1,7 +1,8 @@
 # ADR-0023: Routing and control
 
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
-  recommendation; amends spec §4, ADR-0020 §8 and ADR-0022)
+  recommendation; amends spec §4, ADR-0020 §8 and ADR-0022); §2, §3, §8 and §13
+  amended by ADR-0035 (Inspection)
 - Date: 2026-11-08
 - Blocks: M6; used by M7 (`taktsim run`), M8 (KPIs from traces), the later
   `explain` command, and every later component package with an outlet
@@ -154,6 +155,11 @@ and the rules of ADR-0009 hold by construction. Spec §4 also names product and
 quality state; nothing sets either before v0.2, and adding a path later breaks no
 model. ADR-0022 §7 expected quality state in M6; see disagreement 4.
 
+*Amended by ADR-0035 §2:* when some component states `sets_quality` (an Inspection), the
+environment also has `quality`, an enum of `unchecked`, `passed` and `rework`, and
+`reworks`, an int: how many times the part was sent to rework in its life. Without such a
+component, naming either is an unknown path.
+
 **Normalized form.** `when` becomes `Expr`'s canonical text, so spelling changes no
 hash. `split` is a mapping, so its keys sort. A written `choose: first_free` stays
 written (N1, ADR-0022 §1). Absent keys and an absent `control` are left out, so no
@@ -169,7 +175,9 @@ Machine key, would keep the list but contradict spec §4's example.
 Two steps, in this order, so that each mechanism has one meaning:
 
 1. **Which edge:** the first whose `when` holds. Attributes do not change, so this
-   is decided once and never again.
+   is decided once and never again. (*Amended by ADR-0035 §2:* attributes do not change
+   while a part is in a holder; only an Inspection changes them, as an inspection ends and
+   before the part is ready to leave, so the route is still decided once per holder.)
 2. **Which target on that edge:** one target, or `split`, or a `choose` rule.
 
 Step 1 and a `split` happen when the part becomes ready to leave: created at a
@@ -441,7 +449,10 @@ every other (strongly connected, two or more components):
 1. An **exit edge** has all its targets outside the part, or is a `split` with a target
    outside. A **gate** is a component of the part whose leaving edges are all exit
    edges. `when` alone is no exit, since a part's attributes never change: a matching
-   part would circle for ever.
+   part would circle for ever. (*Amended by ADR-0035 §2, §4:* they change only at an
+   Inspection, and a `when` is still no exit. An Inspection's `rework_to` counts as an edge
+   from it to that station: the Inspection must be a gate, and `rework_to` the return
+   target.)
 2. Every cycle passes a gate.
 3. All edges from gates back into the part go to one station T, the **return target**.
 4. Every edge entering the part from outside enters at T.
@@ -659,6 +670,10 @@ and `TakerPlan` are built from facts, never from a Machine's parameters, and the
 | `setup` means by variant pair; empty is a stated "no setups" | none | `minimum_setup` |
 | `takes_returns`: has a return lane | no | a return target (§8) |
 
+*Amended by ADR-0035 §1, §4:* two more facts. `rework_to`, a station the type sends parts
+back to, is an edge for the loop rule (§8); `sets_quality` puts `quality` and `reworks` in
+the condition environment (§2). An Inspection states both, and Machine's facts besides.
+
 A rule on a type lacking a fact is an error at load, naming the type, the fact and the rule.
 `first_free` and a plain edge need nothing, so `a_registered_stand_in_loads_and_builds` stands
 and the stand-in simply cannot be given a rule. Machine states all but `status: always room`;
@@ -699,7 +714,7 @@ after v0.1 ships.
 | 1 | Spec §4 writes every control decision with its candidates; a queue above 1,024 lists 1,024 and undeclared orders write none | spec §4, §9 here | question 1, 2; add the two limits to the spec's sentence | no |
 | 2 | `SYSTEM_SECTIONS` is exactly three sections, and a dispatching rule belongs to the system | ADR-0020 §8, `hash.rs`, §2 here | add `control`, absent left out | no |
 | 3 | ADR-0022 §3's table has `Offer` carrying attributes and `Accept` the rule and variant | ADR-0022 §3, §6 here | O1 and A1: the table is a sketch for M6, and bare messages keep M5's bytes | no |
-| 4 | ADR-0022 §7 lists quality state among M6's attributes and spec §4 names it, but nothing can set it before Inspection (v0.2) | ADR-0022 §7, §2 here | leave it to v0.2, additive | no |
+| 4 | ADR-0022 §7 lists quality state among M6's attributes and spec §4 names it, but nothing can set it before Inspection (v0.2) | ADR-0022 §7, §2 here | leave it to v0.2, additive. *Resolved by ADR-0035 §2:* `quality` and `reworks` | no |
 | 5 | ADR-0022 §7 says finished units leave in finish order, and §4 that room is always promised before a part moves; routes and returns change both | ADR-0022 §4, §7, §3 and §8 here | amend ADR-0022's sentences with this ADR's acceptance; no M5 model is affected | no |
 | 6 | Spec §4's example has no edge leaving `paint`, so as written it fails ADR-0022's connection rule; `pack` is also unstated | spec §4 | complete the example in the spec with `[paint, pack]` and its entries; M6's test uses the completed form | no |
 | 7 | `first_free` in ADR-0022 §3 says "the spec's first free rule"; the same-instant case follows event order, not list order | ADR-0022 §3 | keep; `preferred` is the rule for list order | no |
