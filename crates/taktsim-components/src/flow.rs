@@ -690,12 +690,17 @@ fn check_conditions(
             continue;
         };
         if let Err(error) = Condition::new(expr, &env) {
-            let reads_quality = !with_quality
-                && condition_env(document, true)
-                    .is_ok_and(|wider| Condition::new(expr, &wider).is_ok());
-            if reads_quality {
-                let types: Vec<&str> = roles.deciding().collect();
-                let first = types.first().copied().unwrap_or("Inspection");
+            let types: Vec<&str> = roles.deciding().collect();
+            // The first type that sets the quality state, and an entry of it.
+            let setter = types
+                .first()
+                .and_then(|first| roles.example(first))
+                .filter(|_| {
+                    !with_quality
+                        && condition_env(document, true)
+                            .is_ok_and(|wider| Condition::new(expr, &wider).is_ok())
+                });
+            if let Some(example) = setter {
                 not_allowed(
                     findings,
                     (place, path),
@@ -708,7 +713,7 @@ fn check_conditions(
                          quality state: add a component of type {}; nothing else sets it",
                         fixes::names(&types)
                     ),
-                    &format!("{{id: qc, type: {first}, inspection_time: 40s}}"),
+                    example,
                 );
                 continue;
             }
@@ -775,25 +780,25 @@ fn check_rework_to(
             continue;
         };
         // With no station before it, the fix needs one added: the example names the
-        // station the Inspection's own example sends back to.
-        let (upstream, none) = station_upstream(document, graph, facts, c.id()).map_or(
-            (
-                "weld",
-                "; this model has none: add one, such as a Machine `weld` that flow leads \
-                 from to the Inspection",
-            ),
-            |id| (id, ""),
+        // station `weld`, as an example entry of a type with `rework_to` does.
+        let none = format!(
+            "; this model has none: add one, such as a Machine `weld` that flow leads from \
+             to `{}`",
+            c.id()
         );
+        let (upstream, none) = station_upstream(document, graph, facts, c.id())
+            .map_or(("weld", none.as_str()), |id| (id, ""));
         let at = (to.place(), to.path());
         let leads_back = |from: &str| graph.reached(from, |_| true).contains(c.id());
         if to.id() == c.id() {
             not_allowed(
                 findings,
                 at,
-                format!("`rework_to: {}`, the Inspection itself", to.id()),
+                format!("`rework_to: {}`, the component itself", to.id()),
                 &format!(
-                    "a station before the Inspection on the flow, from which flow leads back to \
-                     it: a part is reworked there, then inspected again{none}"
+                    "a station before `{}` on the flow, from which flow leads back to it: a part \
+                     is reworked there, then inspected again{none}",
+                    c.id()
                 ),
                 upstream,
             );
@@ -813,8 +818,9 @@ fn check_rework_to(
                 ),
                 None => (
                     format!(
-                        "a station before the Inspection on the flow that takes returns, such as \
-                         a Machine{none}"
+                        "a station before `{}` on the flow that takes returns, such as a \
+                         Machine{none}",
+                        c.id()
                     ),
                     upstream,
                 ),
@@ -839,8 +845,8 @@ fn check_rework_to(
                     c.id()
                 ),
                 &format!(
-                    "a station upstream of the Inspection, so a reworked part is inspected \
-                     again{none}"
+                    "a station upstream of `{}`, so a reworked part is inspected again{none}",
+                    c.id()
                 ),
                 upstream,
             );
@@ -1305,8 +1311,8 @@ fn no_gate_at(findings: &mut Findings, back: &ComponentRef, cycle: &str, end: &s
         findings,
         (back.place(), back.path()),
         format!("a loop without an exit: {cycle}"),
-        "every loop through a gate: an Inspection is one when every flow edge leaving it \
-         leaves the loop",
+        "every loop through a gate: a component with `rework_to` is one when every flow edge \
+         leaving it leaves the loop",
         end,
     );
 }

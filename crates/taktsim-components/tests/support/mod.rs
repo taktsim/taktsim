@@ -114,6 +114,9 @@ pub struct Run {
     pub report: RunReport,
     pub bytes: Vec<u8>,
     pub end: SimTime,
+    /// Where each component with a `rework_to` sends its reworked parts; filled by
+    /// `run_model`, empty after `read`.
+    pub rework_to: BTreeMap<ComponentId, ComponentId>,
 }
 
 /// An event as it was delivered.
@@ -144,7 +147,13 @@ pub fn run_model(model: &Model, seed: u64) -> Run {
         .build(model.document(), EngineConfig::new(seed))
         .unwrap();
     replay(TraceReader::new(bytes.as_slice()).unwrap(), &mut engine).unwrap();
-    read(bytes, report)
+    let mut r = read(bytes, report);
+    for c in model.document().components() {
+        if let Some(to) = registry.roles().facts(c).rework_to {
+            r.rework_to.insert(r.id(c.id()), r.id(to.id()));
+        }
+    }
+    r
 }
 
 pub fn read(bytes: Vec<u8>, report: RunReport) -> Run {
@@ -161,6 +170,7 @@ pub fn read(bytes: Vec<u8>, report: RunReport) -> Run {
         report,
         bytes,
         end,
+        rework_to: BTreeMap::new(),
     }
 }
 
@@ -518,7 +528,7 @@ pub fn check_records(r: &Run) {
 
 /// The trace facts of an Inspection (ADR-0035 §6, §7): each outcome record gives its own
 /// outcome; a rework is followed at its instant by the part's `Return` from the
-/// Inspection, a scrap by its disposal there; a part's `reworks` never falls, and is what
+/// Inspection to its `rework_to`, a scrap by its disposal there; a part's `reworks` never falls, and is what
 /// each record states before its inspection; quality `rework` is carried only between a
 /// rework outcome and the part's next inspection. Returns the records checked.
 pub fn check_inspections(r: &Run) -> usize {
@@ -547,13 +557,15 @@ pub fn check_inspections(r: &Run) -> usize {
                 match d.outcome {
                     Outcome::Pass => {}
                     Outcome::Rework => {
+                        let back = r.rework_to.get(by).copied();
+                        assert!(back.is_some(), "{} has no rework_to", r.name(*by));
                         assert!(
                             same_instant.any(|later| matches!(
                                 later,
-                                Record::Event { from, item: Some(item), message: FlowMessage::Return(_), .. }
-                                    if from == by && *item == d.item
+                                Record::Event { from, target, item: Some(item), message: FlowMessage::Return(_), .. }
+                                    if from == by && Some(*target) == back && *item == d.item
                             )),
-                            "no return at {time} after {d:?}"
+                            "no return to its rework_to at {time} after {d:?}"
                         );
                         sent_back.insert(d.item);
                         reworks.insert(d.item, d.reworks + 1);

@@ -414,6 +414,7 @@ struct Role<F> {
     hold_fewer: Option<&'static str>,
     summary: &'static [&'static str],
     outcomes: &'static [&'static str],
+    example: &'static str,
 }
 
 impl<F> Clone for Role<F> {
@@ -427,6 +428,7 @@ impl<F> Clone for Role<F> {
             hold_fewer: self.hold_fewer,
             summary: self.summary,
             outcomes: self.outcomes,
+            example: self.example,
         }
     }
 }
@@ -566,6 +568,20 @@ impl<F> Roles<F> {
     #[must_use]
     pub fn outcomes(&self, name: &str) -> &'static [&'static str] {
         self.types.get(name).map_or(&[], |role| role.outcomes)
+    }
+
+    /// An entry of type `name`, its [`ComponentParams::EXAMPLE`]; none if it is not
+    /// registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().example("Sink"), Some("{id: sink, type: Sink}"));
+    /// assert_eq!(registry.roles().example("Nothing"), None);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn example(&self, name: &str) -> Option<&'static str> {
+        self.types.get(name).map(|role| role.example)
     }
 
     /// The registered types that decide outcomes, sorted: in the standard catalog,
@@ -898,6 +914,7 @@ impl<D: Domain> Registry<D> {
                 hold_fewer: T::HOLD_FEWER,
                 summary: T::SUMMARY,
                 outcomes: T::OUTCOMES,
+                example: T::EXAMPLE,
             },
         );
         self.builders.insert(T::TYPE, build_entry::<D, T>);
