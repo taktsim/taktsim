@@ -169,8 +169,8 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): M14, M15c and
    M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b, M16
-   and M18 are accepted (0036, 0038, 0037, 0039). M15a's
-   code comes next; M15b's and M16's code follow it, side by side, and M18's
+   and M18 are accepted (0036, 0038, 0037, 0039). M15a's code is done
+   (PR #116); M15b's and M16's code follow, side by side, and M18's
    follows M16 and M17. M20's performance measurement runs beside them
    (ADR-0040, being written). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
@@ -492,9 +492,8 @@ result whose trace is gone.
 
 ### M15 — `compare`: a run against measured data, and against another run
 
-Status: M15a: ADR-0036 accepted (PR #107, 2026-12-06); its code comes in its
-own pull request after the gate change. M15b: ADR-0038 accepted (PR #112,
-2026-12-06); its code comes after M15a's.
+Status: M15a: done (PR #116, 2026-12-06); `compare` per ADR-0036. M15b: ADR-0038
+accepted (PR #112, 2026-12-06); its code comes after M15a's.
 
 Delivered in two pull requests, as M2 was.
 
