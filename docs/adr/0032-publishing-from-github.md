@@ -60,12 +60,15 @@ release that needs it, and is deleted once trusted publishing is configured.
 `gh workflow run publish.yml --ref v0.2.0` (the input `auth` defaults to
 `trusted`). Two jobs:
 
-1. **verify**, with no token and no environment: the run is on a tag `v*`; the
-   tagged commit is on `main`, so its workflow and code went through a reviewed
-   pull request; the tag's version is the version of every crate; the crates the
-   workflow publishes are exactly those whose manifests say `publish = true`
-   (ADR-0031 §5); and `ci/publish-dry-run.sh`, the rehearsal of ADR-0031 §4,
-   builds every package from its package alone.
+1. **verify**, with no token and no environment, before the owner is asked: the
+   run is on a tag `v*`; the tagged commit is on `main`; the tag's version is the
+   version of every crate; the crates the workflow publishes are exactly those
+   whose manifests say `publish = true` (ADR-0031 §5); with `auth: trusted`,
+   every crate already exists on crates.io (a new crate needs `auth: token`,
+   §4); `ci/release-guard.sh` passes; and `ci/publish-dry-run.sh`, the rehearsal
+   of ADR-0031 §4, builds every package from its package alone. These checks
+   live in the tagged commit's own `publish.yml`, so they catch mistakes, not
+   an attacker who wrote that file (see Security).
 2. **publish**, in the environment `crates-io`, which waits for the owner's
    approval. It takes the token: the auth action's for `auth: trusted`, the
    environment secret `CRATES_IO_TOKEN` for `auth: token`. Then, one crate at a
@@ -90,9 +93,16 @@ in the verify job, on another machine, without a token; the publish job only
 packages and uploads, which runs no code from the dependencies. Both jobs check
 out the same commit, and packaging it is the same both times.
 
-The publish job uses no cache (a cache restored from another run could plant a
-binary that later runs beside the token), checks out without keeping GitHub's
-credentials, and pins every action by commit SHA, as the other workflows do.
+**Why the publish job runs so little.** With `id-token: write`, any step of the
+job, not only the publish step, can ask GitHub for the signed statement and
+trade it for a crates.io token; in token mode, an earlier step could leave a
+program behind that the publish step runs with the token. So the publish job
+runs only the checkout (without keeping GitHub's credentials), the auth action,
+`cargo metadata --no-deps` (reads the manifests; builds and runs nothing) and
+`cargo publish --locked --no-verify`, with `curl` and `jq` to ask crates.io what
+is there. It restores no cache: a cache restored from another run could plant a
+binary that runs beside the token. Every action is pinned by commit SHA, as in
+the other workflows. The guard enforces all of this (§2).
 
 ### 2. The guard
 
@@ -102,27 +112,37 @@ missing:
 
 - the only trigger is `workflow_dispatch`: no push, pull request, schedule or call
   from another workflow, and no `pull_request_target`;
-- top-level permissions are exactly `contents: read`;
+- top-level permissions are exactly `contents: read`, and the only top-level
+  keys are name, run-name, on, permissions, concurrency, env and jobs (so no
+  `defaults` that could change how every step runs);
 - a job that publishes (that mentions `cargo publish`, `CARGO_REGISTRY_TOKEN`, a
   secret, `id-token` or the auth action) runs in `environment: crates-io`, with
-  `if: startsWith(github.ref, 'refs/tags/v')`, on a GitHub-hosted `ubuntu-*`
-  runner (a self-hosted runner keeps state between jobs), with job permissions of
-  `contents: read` and `id-token: write` only, and with no job keys beyond name,
-  if, needs, environment, runs-on, timeout-minutes, permissions, concurrency, env
-  and steps (so no container, services or reusable workflow);
+  `if: startsWith(github.ref, 'refs/tags/v')` and `needs: verify`, on a
+  GitHub-hosted `ubuntu-*` runner (a self-hosted runner keeps state between
+  jobs), with job permissions of `contents: read` and `id-token: write` only,
+  and with no job keys beyond name, if, needs, environment, runs-on,
+  timeout-minutes, permissions, concurrency, env and steps (so no container,
+  services or reusable workflow);
+- the steps of such a job (§1, "Why the publish job runs so little"): actions
+  only from `actions/checkout`, with `persist-credentials: false`, and
+  `rust-lang/crates-io-auth-action`, owner and repository both checked, so no
+  cache action; cargo only as `cargo publish --locked --no-verify` and `cargo
+  metadata --no-deps`, so no build, check, test, run, install, clippy, doc,
+  bench, package or `publish --dry-run`; and no script from `ci/`;
+- a job `verify`, which does not publish, runs `ci/publish-dry-run.sh` and
+  `ci/release-guard.sh`;
 - nothing that publishes stands outside such a job (in the workflow's `env`, for
   example), so `id-token: write` is only on the publishing job;
 - `CARGO_REGISTRY_TOKEN` is set from `secrets.CRATES_IO_TOKEN` or
   `steps.auth.outputs.token` (and the input that chooses between them), and no
   other secret is named, nor `secrets: inherit`;
-- `cargo publish` carries `--no-verify` (§1);
 - every action is pinned by a full commit SHA, and the file has no YAML anchors,
   aliases or merge keys, which would let a job take its keys from elsewhere.
 
 It still matches text: a second line of defence, as ADR-0031 §4 says. Anything in
 `publish.yml` it does not recognise fails, so a rewrite it cannot read fails
-instead of passing. Its test, `ci/release-guard-test.sh`, has 66 cases: the 20
-of ADR-0031, a clean publishing workflow and four allowed variants, and at least
+instead of passing. Its test, `ci/release-guard-test.sh`, has 98 cases: the 20
+of ADR-0031, a clean publishing workflow and six allowed variants, and at least
 one failing case for each condition above. A pull request that changes
 `publish.yml` runs the release workflow, whose first job is the guard.
 
@@ -139,9 +159,14 @@ creates it (their clicks are in `docs/releasing.md`):
   even one whose `publish.yml` was edited to drop the `if:`.
 - **the secret `CRATES_IO_TOKEN`**, for the first version only (§4).
 
-Recommended, not required: a tag ruleset on the repository that lets only the
-owner create tags `v*`, so that a tag the owner did not push cannot reach the
-approval prompt at all.
+The owner also creates, once and before the first release, **a tag ruleset**
+that lets only repository admins create, move or delete tags `v*`. It is
+required, not optional: the environment accepts any tag `v*`, and the checks of
+the verify job live in the tagged commit's own `publish.yml`. Without the
+ruleset, anyone with write access (an agent or the bot included) could tag a
+commit outside `main` whose `publish.yml` drops those checks, start it, and
+reach the owner's approval prompt; only the owner's judgement there would stop
+it. With it, a run can only come from a tag the owner pushed.
 
 ### 4. The first version: an API token
 
@@ -204,9 +229,15 @@ draft. The tag must come after this workflow is on `main`: a run uses
 
 ## Security
 
-- **Who can publish.** Only a run the owner approves, on a tag `v*` whose commit
-  is on `main`, through the one workflow the guard allows. Before: only the owner,
-  from their machine.
+- **Who can publish.** Only a run the owner approves, on a tag `v*`, through the
+  workflow `publish.yml` at that tag. Before: only the owner, from their machine.
+- **What stops a tag on another commit.** Not the verify job: its check that the
+  commit is on `main`, and the guard's conditions, live in the tagged commit's
+  own `publish.yml`, which whoever made the commit wrote. Two things stop it: the
+  tag ruleset (§3), so only the owner creates tags `v*`, and the owner's
+  judgement at the approval prompt: approve only a run you started yourself,
+  just now, on the tag you pushed. The run's page shows who started it and the
+  commit. Without the ruleset, that judgement is the only barrier.
 - **What the token can do, and for how long.** The first token: publish new
   versions and new crates whose names match `taktsim*` (the eight and
   `taktsim`), for seven days at most, deleted after 0.1.0. Later tokens: the
@@ -217,19 +248,24 @@ draft. The tag must come after this workflow is on `main`: a run uses
   report. A token on the owner's machine, the alternative, is readable by every
   program the owner runs, agents included, for as long as it lives.
 - **If the repository is compromised.** With write access only (a leaked bot or
-  agent credential): the attacker can push branches and tags and start the
-  workflow, but gets no token without the owner's approval; the owner approves
-  only a run they started, on a tag they pushed, and the run's page shows its
-  commit. With admin rights or the owner's GitHub account: the attacker can change
+  agent credential): the attacker can push branches and start the workflow, but
+  cannot create a tag `v*` (the ruleset, §3), and gets no token without the
+  owner's approval; the owner approves only a run they started, on a tag they
+  pushed, and the run's page shows who started it and its commit. With admin rights or the owner's GitHub account: the attacker can change
   the environment and publish, within the token's pattern; this is the same
   exposure as the owner's crates.io account, and two-factor authentication on
   both is the defence.
 - **After trusted publishing** there is no secret to steal: crates.io issues a
   token only to a job that GitHub vouches for as this repository, this workflow
-  file and this environment, and it lives 30 minutes.
-- **Code that runs beside the token**: the runner image, the checkout and auth
-  actions pinned by SHA, cargo packaging and uploading (§1); no dependency's build
-  script or macro, and no cached file.
+  file and this environment, and it lives 30 minutes. A run that waits long on
+  rate limits can outlive it and fail on authentication; it is safe to rerun.
+- **Code that runs beside the token.** The token is not confined to the publish
+  step: in trusted mode, `id-token: write` lets any step of the job obtain one,
+  and in token mode the secret is given to the job. So the whole job is kept
+  small (§1) and the guard enforces it (§2): the runner image, the checkout and
+  auth actions pinned by SHA, `cargo metadata --no-deps`, cargo packaging and
+  uploading, `curl` and `jq`; no dependency's build script or macro, no script
+  from `ci/`, and no cached file.
 
 ## Consequences
 
@@ -260,7 +296,8 @@ stricter.
 1. **Publishing from GitHub** (changes your answer to ADR-0031 question 1). May the
    crates be published by `publish.yml` on GitHub, never from your machine: the
    first version, 0.1.0, with a crates.io API token kept only as a secret of the
-   GitHub environment `crates-io` (required reviewer: you; tags `v*` only), and
+   GitHub environment `crates-io` (required reviewer: you; tags `v*` only; a tag
+   ruleset so that only you create tags `v*`), and
    from then on by trusted publishing, after which the token is deleted? The same
    run reserves `taktsim` with the placeholder crate of §6, as you asked. Each
    release still starts with you: you push the tag, start the workflow and approve
