@@ -82,12 +82,12 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     // taktsim from `taktsim schema Machine` can predict a run without trying it.
     // Pinned in behaviour by failures.rs and setup.rs.
     assert!(mtbf.contains("a failure can strike while"), "{mtbf}");
-    assert!(mtbf.contains("never counts time down"), "{mtbf}");
+    assert!(mtbf.contains("never counts the time it is down"), "{mtbf}");
     let mttr = machine["properties"]["mttr"]["description"]
         .as_str()
         .unwrap();
     assert!(
-        mttr.contains("starts nothing and passes nothing on"),
+        mttr.contains("starts nothing, takes nothing in and passes nothing on"),
         "{mttr}"
     );
     assert!(mttr.contains("resumes with the time it had left"), "{mttr}");
