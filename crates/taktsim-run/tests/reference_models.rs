@@ -123,6 +123,104 @@ fn every_reference_model_reproduces_its_golden_trace() {
     }
 }
 
+/// The SHA-256 of each reference model's metrics, as reported under
+/// `taktsim-components/2`, before ADR-0035 added the Inspection. A model without one
+/// keeps every metric, value, row and accuracy (ADR-0035 §6, §8).
+const KEPT_METRICS: [(&str, &str); 15] = [
+    (
+        "chain",
+        "d41cef48c3d4b296c65194b6f4916530e16d3497e6ab54334a80242779df5eb3",
+    ),
+    (
+        "chain_failures",
+        "b71a038e073ec529b008a8fe1db3f92ff38bf5b0bdd12f9dfdb982ce29c0a1cd",
+    ),
+    (
+        "fill_steady_state",
+        "6ecd4f9381a614eb34f93e9f99853755e879225134c2034c90a818dbdf59da0e",
+    ),
+    (
+        "line_20",
+        "3372a38ad775efbd2538d9874cade58cf5a2521b41efdcc3fb721b5093c58beb",
+    ),
+    (
+        "mm1",
+        "67dcd043adcc7500170d237fac61e9f01bc8fa4c830eef1caa6a725e2fd37bb2",
+    ),
+    (
+        "mm1_rho50",
+        "f20ec6f8c6cf88ecd0161e8baeace7f5209d91256ec82c4aa270a48c9b42a51e",
+    ),
+    (
+        "mm1_rho80",
+        "95b58cc2c3cb21a10af85a8df55565724de446e7992d20554441677fc1dafa38",
+    ),
+    (
+        "mm1_rho90",
+        "194d7e0da12f2c8a9f2d98568ca9141de23b02fdf34053727569fdaa59b3f9a9",
+    ),
+    (
+        "mm3_pool_rho80",
+        "5ba747f5641a12b5cafb561b2bfb01e07a4fdc82fcfda2899b32ebcb5e0ab460",
+    ),
+    (
+        "mm3_rho50",
+        "510a209ab3e4b519ee63f558cac6604965a8e5d6d39b5bbf3a276e8881615080",
+    ),
+    (
+        "mm3_rho80",
+        "0715b3054d8d41ab15650382e552c82bf9f68c2a31e3b315f6dcd588e5c7ce82",
+    ),
+    (
+        "mm3_rho90",
+        "af4c34636a97b6e0def69338fd6b549fe7d9ae09e8f2a2cc9e2cf9a2d9bda3d2",
+    ),
+    (
+        "tandem_rho50",
+        "9b7929b2744f2c8c1a7e77f882003fb2afadf2d4ac702fa6e198d332ea35c391",
+    ),
+    (
+        "tandem_rho80",
+        "753ca1338c0d3ac832b7e28f69516ddf3248695cbababa5fd203cbea7aab9a88",
+    ),
+    (
+        "tandem_rho90",
+        "d79d728e4cced1496eefdd3663156585462cf4f57d47eaca59891e18c2ff96dd",
+    ),
+];
+
+#[test]
+fn models_without_inspection_keep_their_metrics() {
+    let registry = standard().unwrap();
+    let mut checked = 0;
+    for (stem, path) in models() {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let response = run(
+            &registry,
+            ModelSource::Path(&path),
+            &RunRequest::new(),
+            &store,
+        )
+        .unwrap();
+        let metrics = taktsim_model::Json::Array(
+            response
+                .result
+                .metrics
+                .iter()
+                .map(taktsim_model::Encode::encode)
+                .collect(),
+        );
+        let hash = taktsim_trace::TraceHash::sha256(metrics.to_pretty().as_bytes()).to_string();
+        if let Some((_, pinned)) = KEPT_METRICS.iter().find(|(name, _)| *name == stem) {
+            assert_eq!(hash, *pinned, "{stem}: a metric changed");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, KEPT_METRICS.len());
+    assert_eq!(checked, 15);
+}
+
 /// Where a model claims to draw nothing, two seeds give one trace. Over the
 /// reference models and the fixture, whose `seed:` must make no difference.
 #[test]
