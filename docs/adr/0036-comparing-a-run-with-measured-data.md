@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-06, PR #107). Questions 1 and 2 by the owner, explicitly:
   answered in the lead session on 2026-12-06 ("A", "Warning is enough", "Yes"); the rest
   by review; §8 amended by ADR-0038 (`against` gets no `run`); §3, §5, §7, §9 and §13
-  amended by ADR-0037 (shift calendars)
+  amended by ADR-0037 (shift calendars); §3, §5 and §9 amended by ADR-0039 (OEE and
+  setup share)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Blocks: M15a; M16 (it builds on the start date, §1 and §13); used by M15b (the
   comparison document, §8), M18 (OEE joins the comparable KPIs), M19 (the tutorial ends
@@ -301,6 +302,10 @@ keys are errors, as in a model:
   component on a calendar; and `observations.naive_offset` may be `run`, reading naive
   timestamps in the run's local time (its start's offset and its offset changes), a time in
   a missing hour an error with row and column, `observations.missing_local_time`.
+- *Amended by ADR-0039 §10:* `data.kind` may be `reported`, with `interval` and `stamped`
+  as for `interval_counts`, for `oee` and `setup_share` only; a check of `oee(<id>)` takes
+  `factor` (`availability`, `performance`, `quality`, `oee` by default), refused for any
+  other metric.
 
 **Which data each comparable KPI takes:**
 
@@ -315,6 +320,9 @@ keys are errors, as in a model:
 (ADR-0024 §3). Per-variant throughput rows, `held` and `utilization` are not comparable in
 M15a; a check for one is refused, so making them comparable later breaks no file. M16 to
 M18 add theirs (roadmap): planned time off, OEE, inspection outcomes.
+
+*Amended by ADR-0039 §10:* `Oee`, `oee(<id>)`, the row of `factor`, and `ChangeoverShare`,
+`setup_share(<id>)`, are comparable, kind `reported`, rows a share (`%` or `1`).
 
 ## 4. Reading the CSV
 
@@ -412,6 +420,11 @@ a window, with the kinds' rules above, and the shifts are not independent period
 measured value is the mean over the compared shifts with a defined value (p = 1), and each
 replication's simulated value the mean over the same shifts. Rows outside every compared
 shift are unused, `outside_shifts`.
+
+*Amended by ADR-0039 §10:* the kind `reported`: a row is a value the plant computed over
+its span; a period's value is the one row whose span is exactly the period's window
+(whole shifts only, with calendar periods), undefined `no_reported_value` without one;
+two rows with one span are `compare.repeated_report`, exit 1.
 
 The measured values of a check are y₁ … y_p, one per defined period, `p` at most the number
 of periods.
@@ -655,6 +668,7 @@ below, then entity, then signal (byte order).
 | `outside_shifts` | *amended by ADR-0037 §10:* with calendar periods, lies outside every compared shift's window, and is not the held value at one's start |
 | `in_warm_up` | lies in a compared period before its metrics' window: the warm-up |
 | `straddles_window` | an interval count whose interval crosses a window's edge |
+| `span_mismatch` | *amended by ADR-0039 §10:* a reported value whose span is no compared window |
 | `period_undefined` | lies in a window whose value is undefined for every check that names it (§5) |
 
 A row unused by every check takes the first reason that applies in this order. A row used

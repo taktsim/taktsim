@@ -4,7 +4,8 @@
   and 7 (dependencies) by the owner, explicitly, with the recommendations, on approving
   the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033;
   §1 and §2 amended by ADR-0035 (outcomes and their KPIs); §4 amended by ADR-0038;
-  §1 and §2 amended by ADR-0037 (the state `off`, KPIs per shift)
+  §1 and §2 amended by ADR-0037 (the state `off`, KPIs per shift); §1, §2 and §5 amended
+  by ADR-0039 (OEE and setup share)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -97,6 +98,13 @@ its `STATES`, and `PlaceSpec::states` counts the states its component can enter:
 undeclared state. `KpiFold::with_windows` also folds a sorted list of non-overlapping
 windows, a calendar's shifts, in the same pass.
 
+*Amended by ADR-0039 §8:* `ComponentType::TIME_ROLES` names which of a type's `STATES` is
+productive, a changeover and planned time off; `ComponentType::ideal_time` gives the ideal
+time per unit by variant. `MessageFact::Finished { item }` (a `CycleDone` delivered) and
+`MessageFact::Change { dimension, from, to }` (tag 28) reach the fold as `Fact::Finished`
+and `Fact::Change`. `PlaceSpec` gains `roles`, `ideal` and `decides`. The fold keeps, per
+living item, its class and its cycles awaiting a verdict.
+
 **The fold learns its end last.** A stored trace states its end in the last record, and a live
 `TraceSink` does not know it until the run stops. So `new` takes the start only, and `finish(end)`
 the end. Levels are integrated exactly, as integer item-nanoseconds in a `u128`, which cannot
@@ -156,6 +164,14 @@ each outcome's count by them, undefined when there are none. They are `Kpi::Outc
 enter: its type's `STATES`, without `off` for a component on no calendar, so a model without
 a calendar keeps its rows. `state_shares` also accepts a `ShiftCalendar`, whose rows are
 `working`, `break` and `off`.
+
+*Amended by ADR-0039 §1 to §7:* `oee(<id>)` (`share`, rows `availability`, `performance`,
+`quality`, `oee`, labels `{resource, factor}`; accepts Machine and Inspection, `Kpi::Oee`),
+`setup_share(<id>)` (`share`, one row: `setup` time ÷ planned time; accepts Machine,
+`Kpi::ChangeoverShare`) and `setups(<id>)` (`setups`, a total row and one per change of
+variant `{from, to}` that some counted run made; accepts Machine, `Kpi::Changeovers`).
+Planned time is the window less the resource's `off` time. A row ADR-0039 §5 leaves
+undefined is left out, as `lead_time` is.
 
 **`busy` is not utilization.** ADR-0022 §5: any unit in a cycle makes a machine `busy`. At capacity 2
 and ρ = 0.8, M/M/2 gives `state_shares{busy}` = P(N ≥ 1) = 8/9 and `utilization` = 0.8. So both are
@@ -336,7 +352,9 @@ detail}`, whatever the first entry says. Its mean is over runs that delivered so
 that and biased against an unconditional mean; the entry states it, in the way §3's `censored` does.
 
 A **target row** is one that a declared `precision` covers, among: `throughput(<id>)` total, `wip()`,
-`wip(<id>)`, `held(<id>)`, `utilization(<id>)`, the mean row of `lead_time`, and every row of `state_shares`. So a rare
+`wip(<id>)`, `held(<id>)`, `utilization(<id>)`, the mean row of `lead_time`, and every row of `state_shares`
+(*amended by ADR-0039 §6, §7:* and the `oee` row of `oee(<id>)` and `setup_share(<id>)`; `setups` rows
+are rows of the changes some counted run made, 0 in the others, as `scrapped` rows). So a rare
 state's share may never reach 2 %, and the result then says so through `budget_exhausted`. One
 `ReplicationControl` runs per target row, and the experiment stops when none says `Continue` (ADR-0014 §3). A row
 undefined in some replication never reaches its target.

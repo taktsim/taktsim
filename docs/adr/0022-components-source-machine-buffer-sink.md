@@ -4,7 +4,7 @@
   recommendation; amends spec §4's Source, Machine and Sink rows, ADR-0018,
   ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028;
   §5, §7, §8, §9 and §10 amended by ADR-0035 (Inspection); §5, §6, §8, §9 and
-  §10 amended by ADR-0037 (shift calendars)
+  §10 amended by ADR-0037 (shift calendars); §9 amended by ADR-0039 (tag 28)
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component
@@ -747,6 +747,10 @@ An Inspection writes `MachineState` notes, never with state `setup`. The format 
 calendar's `CalendarTick` (timer), `OffBegins` and `OffEnds` (calendar to resource),
 `CalendarState` (note: state, shift, period) and `ShiftName` (note); `MachineState` gains
 state code 6 and `SourceState` code 2, `off`. Added to `taktsim-components/3`.
+
+*Amended by ADR-0039 §7:* tag 28 (or the next free one when it lands) is `Changeover`, a
+note a Machine writes when a changeover begins, before that instant's `setup` note: from
+u16 and to u16, variant ids, never equal. Added to `taktsim-components/3`.
 
 **States are not in today's trace.** A component's state is internal; the
 existing records show events and items only (ADR-0021).

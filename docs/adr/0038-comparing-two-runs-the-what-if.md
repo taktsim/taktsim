@@ -1,6 +1,7 @@
 # ADR-0038: Comparing two runs: the what-if
 
-- Status: accepted (2026-12-06, PR #112), by review
+- Status: accepted (2026-12-06, PR #112), by review; §6 amended by ADR-0039 (the default
+  rows)
 - Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)
@@ -354,7 +355,8 @@ both, and asking the one question (`--metric`) is the fix it names.
 every target row present in both results, which ADR-0025 §5 already defines from each
 metric's `Kpi`: the total row of `throughput`, `wip()` and each `wip(<id>)`, `held(<id>)`,
 `utilization(<id>)`, the mean row of `lead_time`, every row of `state_shares` (and of
-`outcome_shares`, ADR-0035). Rows that do not vary drop out of k (§4). The text's last
+`outcome_shares`, ADR-0035; *amended by ADR-0039 §6:* and the `oee` row of each `oee(<id>)`
+and each `setup_share(<id>)`). Rows that do not vary drop out of k (§4). The text's last
 line names the cost: "15 values judged at once; ask about one with --metric for a sharper
 verdict." Target rows of only one result (a component only in one model) are listed in
 `not_compared` with the reason `only_in_base` or `only_in_other`.
