@@ -1,0 +1,1827 @@
+//! `compare`: a stored run or experiment against measured data, check by check
+//! (ADR-0036). Reads one result, one model, one checks file and one CSV; writes
+//! nothing.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use taktsim_adapters::csv::{
+    FieldError, FieldRef, Import, Problem, QualityIssue, ReadError, ReadOptions, Stopped,
+    read_observations,
+};
+use taktsim_adapters::observation::{Name, SourceOffset, Unit};
+use taktsim_components::{Domain, Kpi, Registry};
+use taktsim_model::{Format, Model, Value, parse};
+use taktsim_stats::{
+    Basis, ConfidenceInterval, ConfidenceLevel, LeadTimes, NotJudged, Probability, Side, Verdict,
+    basis, judge,
+};
+
+use crate::checks::{Check, Checks, DataKind, Threshold, load_checks};
+use crate::comparison::{
+    Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, DataEntry,
+    ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, SideEntry,
+    ThresholdEntry, Undefined, UnusedGroup,
+};
+use crate::diagnostic::{Diagnostic, Failure, FailureClass};
+use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
+use crate::result::{Accuracy, AccuracyKind, Over, ResultDocument, SamplingInterval};
+use crate::store::{MODEL_FILE, RESULT_FILE, Store};
+use crate::{ModelSource, check_filed_under, stored_model, stored_run_differs};
+
+/// The level for the whole comparison (ADR-0036 §7); fixed in M15a.
+const ALPHA: f64 = 0.05;
+
+/// The most errors one stage reports, as the CSV reader collects (ADR-0017).
+const MAX_ERRORS: usize = 100;
+
+/// The provenance fields ADR-0024 §3 requires.
+const PROVENANCE_FIELDS: [&str; 8] = [
+    "engine",
+    "engine_version",
+    "package",
+    "package_version",
+    "model_hash",
+    "system_hash",
+    "platform",
+    "seeds",
+];
+
+/// Where the observations come from.
+///
+/// ```
+/// use taktsim_run::ObservationSource;
+///
+/// let source = ObservationSource::Text("timestamp,entity,signal,value,unit\n");
+/// assert!(matches!(source, ObservationSource::Text(_)));
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub enum ObservationSource<'a> {
+    /// A CSV file.
+    Path(&'a Path),
+    /// CSV text.
+    Text(&'a str),
+}
+
+/// What to compare: a stored run or experiment, the observations and the checks file.
+///
+/// ```
+/// use taktsim_model::Format;
+/// use taktsim_run::{CompareRequest, ModelSource, ObservationSource, StoredId};
+///
+/// let id: StoredId = format!("exp-{}", "0".repeat(64)).parse()?;
+/// let request = CompareRequest {
+///     id: &id,
+///     observations: ObservationSource::Text("timestamp,entity,signal,value,unit\n"),
+///     checks: ModelSource::Text("format: taktsim-checks/1\n", Format::Yaml),
+/// };
+/// assert!(matches!(request.id, StoredId::Experiment(_)));
+/// # Ok::<(), taktsim_run::ParseIdError>(())
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub struct CompareRequest<'a> {
+    /// The stored run or experiment.
+    pub id: &'a StoredId,
+    /// The measured data.
+    pub observations: ObservationSource<'a>,
+    /// The checks file, YAML or JSON.
+    pub checks: ModelSource<'a>,
+}
+
+/// A comparison: the document, its text, whether it passed, and its warnings.
+///
+/// ```
+/// use taktsim_run::CompareResponse;
+///
+/// fn exit_code(response: &CompareResponse) -> u8 { if response.passed { 0 } else { 5 } }
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompareResponse {
+    /// The comparison document.
+    pub result: ComparisonDocument,
+    /// Its text, as printed with `--format json`.
+    pub text: String,
+    /// True exactly when no value differs and every value was judged (exit 0).
+    pub passed: bool,
+    /// A `compare.not_shown_within` warning per agreement the data cannot show to be
+    /// within its threshold.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// Compares the stored run or experiment `request.id` with the observations, check by
+/// check, under the rule of ADR-0036 §7. Nothing is written.
+///
+/// # Errors
+///
+/// A [`Failure`], with every error of the first stage that has any (the id, the checks
+/// file, the CSV, the rows against the checks): `Invalid` (exit 1) for an unknown id
+/// (`store.unknown_id`), a model without `experiment.start` (`compare.no_start`), a
+/// stored result without provenance (`compare.provenance`), a checks file that does
+/// not load (`checks.*`), a malformed CSV (`observations.*`), a row in the wrong unit
+/// (`compare.unit_mismatch`) or with a code no check names (`compare.unmapped_state`);
+/// `RunFailed` (exit 2) for a stored result that is not its run's
+/// (`run.stored_run_differs`); `Io` (exit 7) for a file that cannot be read
+/// (`store.*`, `checks.io`, `observations.io`).
+///
+/// ```
+/// use taktsim_model::Format;
+/// use taktsim_run::{CompareRequest, ModelSource, ObservationSource, RunRequest, Store, StoredId, compare, run};
+///
+/// let registry = taktsim_components::standard()?;
+/// let dir = std::env::temp_dir().join(format!("taktsim-doc-compare-{}", std::process::id()));
+/// let store = Store::open(&dir)?;
+/// let model = "format: \"1.0\"\nmodel: {name: m}\n\
+///              experiment: {type: terminating, horizon: 1h, start: \"2026-03-02T06:00:00Z\"}\n\
+///              components: [{id: source, type: Source, interarrival: 1min}, {id: sink, type: Sink}]\n\
+///              flow: [[source, sink]]\n";
+/// let response = run(&registry, ModelSource::Text(model, Format::Yaml), &RunRequest::new(), &store)?;
+/// let id = StoredId::Run(response.result.runs[0].run_id.clone().ok_or("kept")?);
+/// let csv = "timestamp,entity,signal,value,unit\n\
+///            2026-03-02T06:30:00Z,Line,good,30,parts\n\
+///            2026-03-02T07:00:00Z,Line,good,25,parts\n";
+/// let checks = "format: taktsim-checks/1\n\
+///               checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}]\n";
+/// let request = CompareRequest {
+///     id: &id,
+///     observations: ObservationSource::Text(csv),
+///     checks: ModelSource::Text(checks, Format::Yaml),
+/// };
+/// let comparison = compare(&registry, &store, &request)?;
+/// // A model that draws nothing, against one period: no interval exists.
+/// assert!(!comparison.passed);
+/// assert_eq!(comparison.result.checks[0].reason.as_deref(), Some("no_spread"));
+/// assert_eq!(comparison.result.against.observations.used, 2);
+/// # std::fs::remove_dir_all(&dir)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn compare<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    request: &CompareRequest<'_>,
+) -> Result<CompareResponse, Failure> {
+    let stored = read_stored(registry, store, request.id)?;
+    let document = stored.model.document();
+    let Some(start) = document.experiment().start() else {
+        return Err(no_start(request.id));
+    };
+    let checks = read_checks(registry, &stored.model, request.checks)?;
+    let (bytes, file, import) = read_csv(request.observations, &checks)?;
+    let rows = Rows::of(&import, &checks);
+    rows.check_against(&checks, file.as_deref())?;
+    let frame = Frame {
+        start: i128::from(start.instant().as_unix_nanos()),
+        horizon: i128::from(document.experiment().horizon().as_nanos()),
+        every: i128::from(checks.periods.every),
+        count: checks.periods.count,
+        except: checks.periods.except.clone(),
+    };
+    let windows: Vec<(i128, i128)> = checks
+        .list
+        .iter()
+        .map(|check| window_of(&stored.result, &check.metric, frame.horizon))
+        .collect();
+    let mut measure = Measure::new(&rows, &frame, &checks, &windows);
+    let measured: Vec<Measured> = checks
+        .list
+        .iter()
+        .enumerate()
+        .map(|(c, check)| measure.check(c, check))
+        .collect();
+    let unused = measure.unused_groups();
+    let judged = judge_all(&checks, &measured, &stored.result)?;
+    let used = measure.used_count();
+    let total = u64::try_from(rows.all.len()).unwrap_or(u64::MAX);
+    let periods = frame
+        .compared()
+        .map(|i| PeriodEntry {
+            index: i,
+            from: instant_text(frame.period_start(i), start.offset()),
+            to: instant_text(frame.period_start(i) + frame.horizon, start.offset()),
+            rows: measure.period_rows.get(&i).copied().unwrap_or(0),
+        })
+        .collect();
+    let counts = judged.counts();
+    let passed = counts.differ == 0 && counts.not_judged == 0;
+    let warnings = judged.warnings();
+    let k = judged.k;
+    let result = ComparisonDocument {
+        passed,
+        compared: Compared {
+            id: request.id.to_string(),
+            complete: stored.result.complete,
+            stop_reason: stored.result.stop_reason.clone(),
+            replications: stored.replications,
+            start: start.to_string(),
+            horizon: document.experiment().horizon(),
+            provenance: stored.result.provenance.clone(),
+        },
+        against: Against {
+            observations: ObservationsSummary {
+                rows: total,
+                used,
+                unused: total - used,
+                sha256: sha256_bytes_hex(&bytes),
+                source_offsets: import
+                    .table
+                    .source_offsets()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+            },
+        },
+        checks_file: ChecksFileHash {
+            sha256: sha256_bytes_hex(&checks.bytes),
+        },
+        periods,
+        error_rate: ErrorRate {
+            stated: ALPHA,
+            judged: k,
+            per_value: if k == 0 { ALPHA } else { ALPHA / f64::from(k) },
+            correction: "bonferroni".to_owned(),
+            assumes: assumptions(&checks, stored.sequential),
+        },
+        checks: judged.entries,
+        counts,
+        not_compared: not_compared(&checks),
+        unused,
+        taktsim_version: D::PACKAGE_VERSION.to_owned(),
+    };
+    let text = result.to_text();
+    Ok(CompareResponse {
+        result,
+        text,
+        passed,
+        warnings,
+    })
+}
+
+/// The assumptions of the claim, in words (ADR-0036 §5, §7).
+fn assumptions(checks: &Checks, sequential: bool) -> Vec<String> {
+    let mut assumes = vec![
+        "each period is like one run of the model, starting as it starts".to_owned(),
+        "periods are independent of each other".to_owned(),
+    ];
+    for check in checks.list.iter().filter(|c| !c.ignored.is_empty()) {
+        let codes: Vec<String> = check.ignored.keys().map(ToString::to_string).collect();
+        assumes.push(format!(
+            "the time in codes {} of {} is left out of its measured shares; the model does not stop for it",
+            codes.join(", "),
+            check.entity.as_str()
+        ));
+    }
+    if sequential {
+        assumes.push(
+            "the runs stopped sequentially, so the level is nominal (ADR-0025 §7)".to_owned(),
+        );
+    }
+    assumes
+}
+
+/// The states of mapped components named by no code.
+fn not_compared(checks: &Checks) -> Vec<NotCompared> {
+    checks
+        .list
+        .iter()
+        .flat_map(|check| {
+            check.unnamed_states.iter().map(|state| NotCompared {
+                metric: check.metric.clone(),
+                reason: "no_code".to_owned(),
+                state: (*state).to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// A stored result and the model of its first run.
+struct Stored {
+    result: ResultDocument,
+    model: Model,
+    replications: u32,
+    sequential: bool,
+}
+
+fn unknown_id(id: &StoredId) -> Failure {
+    Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "store.unknown_id",
+            format!("no run or experiment {id} in the store"),
+        )
+        .at("<id>")
+        .found(id.to_string())
+        .allowed("the id of a run or an experiment in the store")
+        .example("taktsim compare exp-1f… measured.csv --checks line.checks.yaml"),
+    )
+}
+
+fn no_start(id: &StoredId) -> Failure {
+    Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "compare.no_start",
+            format!(
+                "the model of {id} states no `experiment.start`, so its times cannot be matched with the data's; add it and run again (the run id changes, since the model does)"
+            ),
+        )
+        .at("<id>")
+        .found("no experiment.start")
+        .allowed("a model with experiment.start")
+        .example("experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}"),
+    )
+}
+
+/// Refuses a stored result without provenance, or lacking a field of it, before it is
+/// read as a result (ADR-0036 §10).
+fn check_provenance(path: &Path, id: &StoredId) -> Result<(), Failure> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        // Reading again below reports why.
+        return Ok(());
+    };
+    let Ok(node) = parse(&text, Format::Json) else {
+        return Ok(());
+    };
+    let Value::Map(entries) = node.value() else {
+        return Ok(());
+    };
+    let provenance = entries.iter().find(|e| e.key() == "provenance");
+    let missing: Vec<&str> = match provenance.map(|e| e.value().value()) {
+        Some(Value::Map(fields)) => PROVENANCE_FIELDS
+            .iter()
+            .copied()
+            .filter(|key| !fields.iter().any(|f| f.key() == *key))
+            .collect(),
+        None
+        | Some(
+            Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Str(_)
+            | Value::List(_),
+        ) => vec!["provenance"],
+    };
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut line = Diagnostic::error(
+        "compare.provenance",
+        format!(
+            "the stored result of {id} has no provenance or lacks {}; a comparison without the provenance of what it compared is refused; remove the entry and run the model again",
+            missing.join(", ")
+        ),
+    )
+    .at("<id>")
+    .found(format!("missing: {}", missing.join(", ")))
+    .allowed(format!("a result whose provenance states {}", PROVENANCE_FIELDS.join(", ")))
+    .example("taktsim store remove <ID>, then taktsim run <MODEL>");
+    line.file = Some(path.display().to_string());
+    Err(Failure::one(FailureClass::Invalid, line))
+}
+
+/// The file `path`, given as `argument`, could not be read: exit code 7.
+fn file_failure(type_name: &str, argument: &str, path: &Path, error: &std::io::Error) -> Failure {
+    let mut line = Diagnostic::error(type_name, format!("{}: {error}", path.display()))
+        .at(argument)
+        .found(error.kind().to_string())
+        .allowed("a file that can be read");
+    line.file = Some(path.display().to_string());
+    Failure::one(FailureClass::Io, line)
+}
+
+fn read_stored<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    id: &StoredId,
+) -> Result<Stored, Failure> {
+    let path = match id {
+        StoredId::Run(run) => store.run_file(run, RESULT_FILE),
+        StoredId::Experiment(experiment) => store.experiment_file(experiment, RESULT_FILE),
+    };
+    check_provenance(&path, id)?;
+    let read = match id {
+        StoredId::Run(run) => store.read_result(run)?,
+        StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
+    };
+    let Some(stored) = read else {
+        return Err(unknown_id(id));
+    };
+    let result = stored.document;
+    let first = match id {
+        StoredId::Run(run) => run.clone(),
+        StoredId::Experiment(_) => result
+            .runs
+            .first()
+            .and_then(|r| r.run_id.clone())
+            .ok_or_else(|| {
+                stored_run_differs(format!("the experiment {id} names no stored run"))
+            })?,
+    };
+    let model = stored_model(registry, store, &first)?;
+    match id {
+        StoredId::Run(run) => check_filed_under(&result, run, &model)?,
+        StoredId::Experiment(experiment) => {
+            let ids: Option<Vec<_>> = result.runs.iter().map(|r| r.run_id.clone()).collect();
+            if ids.map(ExperimentId::over).and_then(Result::ok).as_ref() != Some(experiment) {
+                return Err(stored_run_differs(format!(
+                    "the result filed under experiment {id} is not that experiment's: its runs compute to another id"
+                )));
+            }
+            if result.provenance.model_hash != model.hash()
+                || result.provenance.system_hash != model.system_hash()
+            {
+                return Err(stored_run_differs(format!(
+                    "the result filed under experiment {id} does not state the hashes of its model, {}",
+                    store.run_file(&first, MODEL_FILE).display()
+                )));
+            }
+        }
+    }
+    let replications = u32::try_from(result.runs.len()).unwrap_or(u32::MAX);
+    let sequential = result.metrics.iter().flat_map(|m| &m.values).any(|v| {
+        v.accuracy
+            .iter()
+            .any(|a| matches!(&a.kind, AccuracyKind::Sampling(s) if s.stopping.is_some()))
+    });
+    Ok(Stored {
+        result,
+        model,
+        replications,
+        sequential,
+    })
+}
+
+fn read_checks<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    source: ModelSource<'_>,
+) -> Result<Checks, Failure> {
+    match source {
+        ModelSource::Path(path) => {
+            let bytes =
+                std::fs::read(path).map_err(|e| file_failure("checks.io", "--checks", path, &e))?;
+            let file = path.display().to_string();
+            let text = String::from_utf8(bytes.clone()).map_err(|_| {
+                let mut line = Diagnostic::error("checks.syntax", format!("{file} is not UTF-8"))
+                    .at("<checks>")
+                    .found("bytes that are not UTF-8")
+                    .allowed("a UTF-8 YAML or JSON file")
+                    .example("format: taktsim-checks/1");
+                line.file = Some(file.clone());
+                Failure::one(FailureClass::Invalid, line)
+            })?;
+            let format = Format::from_path(path).unwrap_or(Format::Yaml);
+            load_checks(
+                registry,
+                model.document(),
+                &text,
+                format,
+                Some(&file),
+                bytes,
+            )
+        }
+        ModelSource::Text(text, format) => load_checks(
+            registry,
+            model.document(),
+            text,
+            format,
+            None,
+            text.as_bytes().to_vec(),
+        ),
+    }
+}
+
+/// The observations' bytes, file name and table.
+fn read_csv(
+    source: ObservationSource<'_>,
+    checks: &Checks,
+) -> Result<(Vec<u8>, Option<String>, Import), Failure> {
+    let (bytes, file) = match source {
+        ObservationSource::Path(path) => (
+            std::fs::read(path)
+                .map_err(|e| file_failure("observations.io", "<observations>", path, &e))?,
+            Some(path.display().to_string()),
+        ),
+        ObservationSource::Text(text) => (text.as_bytes().to_vec(), None),
+    };
+    let mut options = ReadOptions::default();
+    options.naive_timestamps = checks.naive;
+    let import = read_observations(bytes.as_slice(), &options)
+        .map_err(|error| csv_failure(&error, file.as_deref()))?;
+    Ok((bytes, file, import))
+}
+
+/// The word of a CSV problem, from an exhaustive match (ADR-0036 §4).
+fn problem_word(problem: &Problem) -> &'static str {
+    match problem {
+        Problem::MissingHeader => "missing_header",
+        Problem::Delimiter { .. } => "delimiter",
+        Problem::UnknownColumn => "unknown_column",
+        Problem::DuplicateColumn => "duplicate_column",
+        Problem::MissingColumn => "missing_column",
+        Problem::FieldCount { .. } => "field_count",
+        Problem::RowTooLong { .. } => "row_too_long",
+        Problem::StrayQuote => "stray_quote",
+        Problem::TextAfterQuote => "text_after_quote",
+        Problem::UnterminatedQuote => "unterminated_quote",
+        Problem::InvalidUtf8 => "invalid_utf8",
+        Problem::Whitespace => "whitespace",
+        Problem::Timestamp(_) => "timestamp",
+        Problem::Name(_) => "name",
+        Problem::Value(_) => "value",
+        Problem::Unit(_) => "unit",
+        // A problem of a later reader.
+        _ => "invalid",
+    }
+}
+
+fn field_path(error: &FieldError) -> String {
+    match error.field {
+        FieldRef::Column(column) => format!("observations[{}].{}", error.row, column.name()),
+        FieldRef::Position(n) => format!("observations[{}].field {n}", error.row),
+        FieldRef::Row => format!("observations[{}]", error.row),
+    }
+}
+
+fn csv_failure(error: &ReadError, file: Option<&str>) -> Failure {
+    let (errors, stopped) = match error {
+        ReadError::Io(io) => {
+            let mut line = Diagnostic::error("observations.io", format!("the observations: {io}"))
+                .at("<OBSERVATIONS>")
+                .found(io.kind().to_string())
+                .allowed("a readable file");
+            line.file = file.map(str::to_owned);
+            return Failure::one(FailureClass::Io, line);
+        }
+        ReadError::Invalid { errors, stopped } => (errors, *stopped),
+        // An error of a later reader.
+        _ => {
+            return Failure::one(
+                FailureClass::Invalid,
+                Diagnostic::error("observations.invalid", error.to_string()).at("<OBSERVATIONS>"),
+            );
+        }
+    };
+    let mut lines: Vec<Diagnostic> = errors
+        .iter()
+        .map(|e| {
+            let mut line = Diagnostic::error(
+                &format!("observations.{}", problem_word(&e.problem)),
+                e.to_string(),
+            )
+            .at(field_path(e))
+            .found(e.found.clone())
+            .allowed(e.allowed())
+            .example(e.example());
+            line.file = file.map(str::to_owned);
+            line.line = Some(e.row);
+            line
+        })
+        .collect();
+    if let Some(stopped) = stopped {
+        let (word, why) = match stopped {
+            Stopped::InvalidHeader => ("observations.header", "the header is invalid"),
+            Stopped::ErrorLimit => ("observations.stopped", "the error limit was reached"),
+            Stopped::UnclosedQuote => ("observations.stopped", "a quote is never closed"),
+            Stopped::RowTooLong => ("observations.stopped", "a row is too long"),
+            // A reason of a later reader.
+            _ => ("observations.stopped", "reading stopped early"),
+        };
+        let mut line = Diagnostic::error(word, format!("reading stopped: {why}"))
+            .at("observations")
+            .found(why)
+            .allowed("a file read to its end")
+            .example("timestamp,entity,signal,value,unit");
+        line.file = file.map(str::to_owned);
+        lines.push(line);
+    }
+    Failure::new(FailureClass::Invalid, lines)
+}
+
+/// One data row of the file.
+struct Row {
+    /// Unix nanoseconds.
+    t: i128,
+    line: u64,
+    entity: Name,
+    signal: Name,
+    /// The value in the base unit of its dimension, and its unit; `None` for a missing
+    /// value.
+    value: Option<(f64, Unit)>,
+    implausible: bool,
+}
+
+/// The base-unit factor of a unit: seconds for a duration, the unit itself otherwise.
+const fn factor(unit: Unit) -> f64 {
+    match unit {
+        Unit::Millisecond => 0.001,
+        Unit::Second | Unit::Parts | Unit::PartsPerSecond | Unit::One => 1.0,
+        Unit::Minute | Unit::PartsPerMinute => 60.0,
+        Unit::Hour | Unit::PartsPerHour => 3600.0,
+        Unit::Day => 86_400.0,
+        Unit::Percent => 0.01,
+    }
+}
+
+/// Rows per minute or hour are divided by the factor, not multiplied.
+fn base_value(value: f64, unit: Unit) -> f64 {
+    match unit {
+        Unit::PartsPerMinute | Unit::PartsPerHour => value / factor(unit),
+        Unit::Millisecond
+        | Unit::Second
+        | Unit::Minute
+        | Unit::Hour
+        | Unit::Day
+        | Unit::Parts
+        | Unit::PartsPerSecond
+        | Unit::Percent
+        | Unit::One => value * factor(unit),
+    }
+}
+
+/// The data rows and, for each check, the plausible rows of its entity and signal.
+struct Rows {
+    all: Vec<Row>,
+    /// For each check, its rows in time order.
+    series: Vec<Vec<usize>>,
+    /// For each row, the checks naming its entity and signal.
+    named_by: Vec<Vec<usize>>,
+}
+
+impl Rows {
+    fn of(import: &Import, checks: &Checks) -> Self {
+        let implausible: BTreeSet<usize> = import
+            .flags
+            .iter()
+            .filter(|f| matches!(f.issue, QualityIssue::Implausible { .. }))
+            .filter_map(|f| f.table_index)
+            .collect();
+        let mut rows: Vec<Row> = import
+            .table
+            .iter()
+            .enumerate()
+            .map(|(i, o)| Row {
+                t: i128::from(o.timestamp.as_unix_nanos()),
+                line: import.rows.get(i).copied().unwrap_or_default(),
+                entity: o.entity.clone(),
+                signal: o.signal.clone(),
+                value: Some((o.measurement.value(), o.measurement.unit())),
+                implausible: implausible.contains(&i),
+            })
+            .collect();
+        for flag in &import.flags {
+            if flag.table_index.is_none() {
+                rows.push(Row {
+                    t: i128::from(flag.timestamp.as_unix_nanos()),
+                    line: flag.row,
+                    entity: flag.entity.clone(),
+                    signal: flag.signal.clone(),
+                    value: None,
+                    implausible: false,
+                });
+            }
+        }
+        let mut series = vec![Vec::new(); checks.list.len()];
+        let mut named_by = vec![Vec::new(); rows.len()];
+        for (r, row) in rows.iter().enumerate() {
+            for (c, check) in checks.list.iter().enumerate() {
+                if row.entity == check.entity && row.signal == check.signal {
+                    named_by[r].push(c);
+                    if row.value.is_some() && !row.implausible {
+                        series[c].push(r);
+                    }
+                }
+            }
+        }
+        Self {
+            all: rows,
+            series,
+            named_by,
+        }
+    }
+
+    /// The value of row `r` in its base unit.
+    fn value(&self, r: usize) -> f64 {
+        self.all[r]
+            .value
+            .map_or(0.0, |(value, unit)| base_value(value, unit))
+    }
+
+    /// The rows against the checks: units and codes (ADR-0036 §4).
+    fn check_against(&self, checks: &Checks, file: Option<&str>) -> Result<(), Failure> {
+        let mut lines = Vec::new();
+        for (c, check) in checks.list.iter().enumerate() {
+            for &r in &self.series[c] {
+                if lines.len() >= MAX_ERRORS {
+                    break;
+                }
+                let row = &self.all[r];
+                let Some((value, unit)) = row.value else {
+                    continue;
+                };
+                let mut line = if unit.dimension() == check.dimension() {
+                    if check.kpi != Kpi::StateShares {
+                        continue;
+                    }
+                    let code = (value >= 0.0 && value.fract() == 0.0).then_some(value);
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    // A whole number at least 0; one too large for u64 names no code.
+                    let code = code.map(|v| v as u64);
+                    if code.is_some_and(|code| {
+                        check.codes.iter().any(|s| s.code == code)
+                            || check.ignored.contains_key(&code)
+                    }) {
+                        continue;
+                    }
+                    Diagnostic::error(
+                        "compare.unmapped_state",
+                        format!(
+                            "row {}: code {value} of {} {} is named neither under `states` nor under `ignore_codes` of checks[{}]",
+                            row.line,
+                            row.entity.as_str(),
+                            row.signal.as_str(),
+                            check.index
+                        ),
+                    )
+                    .at(format!("observations[{}].value", row.line))
+                    .found(value.to_string())
+                    .allowed(format!(
+                        "a code of checks[{}].states or checks[{}].ignore_codes",
+                        check.index, check.index
+                    ))
+                    .example(format!(
+                        "checks[{}].states: {{\"{value}\": <state>}}, or checks[{}].ignore_codes: {{\"{value}\": <label>}}",
+                        check.index, check.index
+                    ))
+                } else {
+                    let allowed: Vec<&str> = Unit::ALL
+                        .iter()
+                        .filter(|u| u.dimension() == check.dimension())
+                        .map(|u| u.as_str())
+                        .collect();
+                    Diagnostic::error(
+                        "compare.unit_mismatch",
+                        format!(
+                            "row {}: {} {} is in {}, but {} reads {}",
+                            row.line,
+                            row.entity.as_str(),
+                            row.signal.as_str(),
+                            unit.as_str(),
+                            check.metric,
+                            allowed.join(", ")
+                        ),
+                    )
+                    .at(format!("observations[{}].unit", row.line))
+                    .found(unit.as_str())
+                    .allowed(allowed.join(", "))
+                    .example(allowed.first().copied().unwrap_or("parts"))
+                };
+                line.file = file.map(str::to_owned);
+                line.line = Some(row.line);
+                lines.push(line);
+            }
+        }
+        if lines.is_empty() {
+            Ok(())
+        } else {
+            Err(Failure::new(FailureClass::Invalid, lines))
+        }
+    }
+}
+
+/// The periods in time: Unix nanoseconds.
+struct Frame {
+    start: i128,
+    horizon: i128,
+    every: i128,
+    count: u32,
+    except: BTreeSet<u32>,
+}
+
+/// Where a time lies among the periods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Before,
+    After,
+    Between,
+    In(u32),
+}
+
+impl Frame {
+    fn period_start(&self, i: u32) -> i128 {
+        self.start + i128::from(i) * self.every
+    }
+
+    fn compared(&self) -> impl Iterator<Item = u32> + '_ {
+        (0..self.count).filter(|i| !self.except.contains(i))
+    }
+
+    /// A row on the boundary of two adjacent periods counts in the earlier one.
+    fn place(&self, t: i128) -> Placement {
+        if t < self.start {
+            return Placement::Before;
+        }
+        let since = t - self.start;
+        let mut i = since / self.every;
+        if i >= 1 && since % self.every == 0 && self.every == self.horizon {
+            i -= 1;
+        }
+        let Ok(i) = u32::try_from(i) else {
+            return Placement::After;
+        };
+        if i >= self.count {
+            Placement::After
+        } else if t > self.period_start(i) + self.horizon {
+            if i + 1 >= self.count {
+                Placement::After
+            } else {
+                Placement::Between
+            }
+        } else {
+            Placement::In(i)
+        }
+    }
+}
+
+/// A time of the periods as RFC 3339 in `offset`.
+#[allow(clippy::cast_possible_truncation)]
+fn instant_text(t: i128, offset: taktsim_adapters::observation::UtcOffset) -> String {
+    // Periods end at most 10,000 × every after a start that fits i64.
+    let nanos = t.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
+    taktsim_adapters::observation::Timestamp::from_unix_nanos(nanos)
+        .rfc3339(SourceOffset::Known(offset))
+        .to_string()
+}
+
+/// A metric's window within its run, in nanoseconds from the start.
+fn window_of(result: &ResultDocument, metric: &str, horizon: i128) -> (i128, i128) {
+    match result
+        .metrics
+        .iter()
+        .find(|m| m.name == metric)
+        .map(|m| m.over)
+    {
+        Some(Over::Window { from, to }) => (i128::from(from.as_nanos()), i128::from(to.as_nanos())),
+        Some(Over::At { at }) => (i128::from(at.as_nanos()), i128::from(at.as_nanos())),
+        None => (0, horizon),
+    }
+}
+
+/// The measured values of one check: per value (one per code for state shares) and
+/// per compared period.
+struct Measured {
+    /// `values[v][p]`: value `v` in the `p`-th compared period.
+    values: Vec<Vec<Option<f64>>>,
+    undefined: Vec<Undefined>,
+    /// The seconds in ignored codes, per compared period.
+    ignored: Option<Vec<f64>>,
+}
+
+/// Why a row is not used, in order of priority (ADR-0036 §9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Reason {
+    MissingValue,
+    Implausible,
+    Unmapped,
+    IgnoredCode,
+    BeforeStart,
+    AfterEnd,
+    ExceptedPeriod,
+    BetweenPeriods,
+    InWarmUp,
+    StraddlesWindow,
+    PeriodUndefined,
+}
+
+impl Reason {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::MissingValue => "missing_value",
+            Self::Implausible => "implausible",
+            Self::Unmapped => "unmapped",
+            Self::IgnoredCode => "ignored_code",
+            Self::BeforeStart => "before_start",
+            Self::AfterEnd => "after_end",
+            Self::ExceptedPeriod => "excepted_period",
+            Self::BetweenPeriods => "between_periods",
+            Self::InWarmUp => "in_warm_up",
+            Self::StraddlesWindow => "straddles_window",
+            Self::PeriodUndefined => "period_undefined",
+        }
+    }
+}
+
+struct Measure<'a> {
+    rows: &'a Rows,
+    frame: &'a Frame,
+    checks: &'a Checks,
+    windows: &'a [(i128, i128)],
+    used: Vec<bool>,
+    /// Compared periods without a row of any mapped entity and signal in a window.
+    no_rows: BTreeSet<u32>,
+    period_rows: BTreeMap<u32, u64>,
+}
+
+impl<'a> Measure<'a> {
+    fn new(
+        rows: &'a Rows,
+        frame: &'a Frame,
+        checks: &'a Checks,
+        windows: &'a [(i128, i128)],
+    ) -> Self {
+        let mut period_rows = BTreeMap::new();
+        let mut has_rows = BTreeSet::new();
+        for (r, row) in rows.all.iter().enumerate() {
+            let Placement::In(i) = frame.place(row.t) else {
+                continue;
+            };
+            *period_rows.entry(i).or_insert(0) += 1;
+            let plausible = row.value.is_some() && !row.implausible;
+            let in_window = rows.named_by[r].iter().any(|&c| {
+                let (from, to) = windows[c];
+                let s = frame.period_start(i);
+                (s + from..=s + to).contains(&row.t)
+            });
+            if plausible && in_window {
+                has_rows.insert(i);
+            }
+        }
+        let no_rows = frame.compared().filter(|i| !has_rows.contains(i)).collect();
+        Self {
+            rows,
+            frame,
+            checks,
+            windows,
+            used: vec![false; rows.all.len()],
+            no_rows,
+            period_rows,
+        }
+    }
+
+    fn used_count(&self) -> u64 {
+        self.used.iter().filter(|u| **u).count() as u64
+    }
+
+    /// The window of check `c` in period `i`.
+    fn window(&self, c: usize, i: u32) -> (i128, i128) {
+        let (from, to) = self.windows[c];
+        let s = self.frame.period_start(i);
+        (s + from, s + to)
+    }
+
+    fn check(&mut self, c: usize, check: &Check) -> Measured {
+        let width = if check.kpi == Kpi::StateShares {
+            check.codes.len()
+        } else {
+            1
+        };
+        let periods: Vec<u32> = self.frame.compared().collect();
+        let mut values = vec![Vec::with_capacity(periods.len()); width];
+        let mut undefined = Vec::new();
+        let mut ignored = Vec::new();
+        for &i in &periods {
+            let result = if self.no_rows.contains(&i) {
+                Err("no_rows")
+            } else {
+                self.period(c, check, i)
+            };
+            match result {
+                Ok((period_values, used, ignored_secs)) => {
+                    for r in used {
+                        self.used[r] = true;
+                    }
+                    for (v, value) in period_values.into_iter().enumerate() {
+                        values[v].push(Some(value));
+                    }
+                    ignored.push(ignored_secs);
+                }
+                Err(reason) => {
+                    for column in &mut values {
+                        column.push(None);
+                    }
+                    undefined.push(Undefined {
+                        period: i,
+                        reason: reason.to_owned(),
+                    });
+                    ignored.push(0.0);
+                }
+            }
+        }
+        Measured {
+            values,
+            undefined,
+            ignored: (!check.ignored.is_empty()).then_some(ignored),
+        }
+    }
+
+    /// The values of check `c` in period `i`, the rows they read, and the seconds in
+    /// ignored codes.
+    #[allow(clippy::type_complexity)]
+    #[allow(clippy::many_single_char_names)] // a, b, c, i, r: a window's bounds, a check, a period, a row (ADR-0036 §5).
+    fn period(
+        &self,
+        c: usize,
+        check: &Check,
+        i: u32,
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), &'static str> {
+        let (a, b) = self.window(c, i);
+        if b <= a {
+            return Err("empty_window");
+        }
+        #[allow(clippy::cast_precision_loss)]
+        // A window of up to 584 years in nanoseconds; seconds as f64 are exact enough.
+        let length = (b - a) as f64 / 1e9;
+        let series = &self.rows.series[c];
+        let inside: Vec<usize> = series
+            .iter()
+            .copied()
+            .filter(|&r| (a..=b).contains(&self.rows.all[r].t))
+            .collect();
+        // An event on the boundary of two adjacent periods counts in the earlier one; a
+        // counter's reading there is a reading at both bounds.
+        let events = || -> Vec<usize> {
+            inside
+                .iter()
+                .copied()
+                .filter(|&r| self.frame.place(self.rows.all[r].t) == Placement::In(i))
+                .collect()
+        };
+        match check.kind {
+            DataKind::Events if check.kpi == Kpi::Transit => {
+                let inside = events();
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                // Durations at least 0, below 584 years: ADR-0017 flags the rest.
+                let nanos: Vec<u64> = inside
+                    .iter()
+                    .map(|&r| (self.rows.value(r) * 1e9).round() as u64)
+                    .collect();
+                let times = LeadTimes::new(nanos);
+                let value = match check.statistic {
+                    Some((_, Some(p))) => times
+                        .percentile(p)
+                        .map(taktsim_units::SimDuration::as_secs_f64),
+                    Some(("min", None)) => times.min().map(taktsim_units::SimDuration::as_secs_f64),
+                    Some(("max", None)) => times.max().map(taktsim_units::SimDuration::as_secs_f64),
+                    Some(_) | None => times.mean_secs(),
+                };
+                value.map(|v| (vec![v], inside, 0.0)).ok_or("no_events")
+            }
+            DataKind::Events => {
+                let inside = events();
+                let sum: f64 = inside.iter().map(|&r| self.rows.value(r)).sum::<f64>() + 0.0;
+                Ok((vec![sum / length], inside, 0.0))
+            }
+            DataKind::IntervalCounts { interval, at_end } => {
+                let interval = i128::from(interval);
+                let mut used = Vec::new();
+                let mut covered = a;
+                let mut exact = true;
+                let mut sum = 0.0;
+                for &r in series {
+                    let t = self.rows.all[r].t;
+                    let lo = if at_end { t - interval } else { t };
+                    let hi = lo + interval;
+                    if lo >= a && hi <= b {
+                        exact &= lo == covered;
+                        covered = hi;
+                        sum += self.rows.value(r);
+                        used.push(r);
+                    }
+                }
+                if exact && covered == b {
+                    Ok((vec![sum / length], used, 0.0))
+                } else {
+                    Err("gap")
+                }
+            }
+            DataKind::Counter => {
+                let first = inside
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|&r| self.rows.all[r].t == a);
+                let last = inside
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|&r| self.rows.all[r].t == b);
+                let (Some(first), Some(last)) = (first, last) else {
+                    return Err("no_reading_at_bound");
+                };
+                let decreased = inside
+                    .windows(2)
+                    .any(|w| self.rows.value(w[1]) < self.rows.value(w[0]));
+                if decreased {
+                    return Err("counter_decreased");
+                }
+                let count = self.rows.value(last) - self.rows.value(first);
+                Ok((vec![count / length], inside, 0.0))
+            }
+            DataKind::Held => self.held(check, series, a, b, length),
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn held(
+        &self,
+        check: &Check,
+        series: &[usize],
+        a: i128,
+        b: i128,
+        length: f64,
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), &'static str> {
+        let Some(setter) = series
+            .iter()
+            .rev()
+            .copied()
+            .find(|&r| self.rows.all[r].t <= a)
+        else {
+            return Err("unknown_at_start");
+        };
+        let mut segments: Vec<(f64, f64)> = Vec::new();
+        let (mut value, mut since) = (self.rows.value(setter), a);
+        let mut read = vec![setter];
+        for &r in series {
+            let t = self.rows.all[r].t;
+            if t > a && t <= b {
+                #[allow(clippy::cast_precision_loss)]
+                segments.push((value, (t - since) as f64 / 1e9));
+                value = self.rows.value(r);
+                since = t;
+            }
+            if (a..=b).contains(&t) && r != setter {
+                read.push(r);
+            }
+        }
+        #[allow(clippy::cast_precision_loss)]
+        segments.push((value, (b - since) as f64 / 1e9));
+        if check.kpi != Kpi::StateShares {
+            let area: f64 = segments.iter().map(|(v, d)| v * d).sum::<f64>() + 0.0;
+            return Ok((vec![area / length], read, 0.0));
+        }
+        let code_of = |v: f64| -> Option<u64> {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            // Checked against the codes before: a whole number at least 0.
+            let code = v as u64;
+            (v >= 0.0 && v.fract() == 0.0).then_some(code)
+        };
+        let ignored_secs: f64 = segments
+            .iter()
+            .filter(|(v, _)| code_of(*v).is_some_and(|c| check.ignored.contains_key(&c)))
+            .map(|(_, d)| d)
+            .sum::<f64>()
+            + 0.0;
+        let counted = length - ignored_secs;
+        if counted <= 0.0 {
+            return Err("all_ignored");
+        }
+        let shares = check
+            .codes
+            .iter()
+            .map(|code| {
+                let held: f64 = segments
+                    .iter()
+                    .filter(|(v, _)| code_of(*v) == Some(code.code))
+                    .map(|(_, d)| d)
+                    .sum::<f64>()
+                    + 0.0;
+                held / counted
+            })
+            .collect();
+        read.retain(|&r| {
+            code_of(self.rows.value(r)).is_none_or(|c| !check.ignored.contains_key(&c))
+        });
+        Ok((shares, read, ignored_secs))
+    }
+
+    /// The first reason that applies to an unused row (ADR-0036 §9).
+    #[allow(clippy::many_single_char_names)] // a, b, c, i, r: a window's bounds, a check, a period, a row (ADR-0036 §5).
+    fn reason(&self, r: usize) -> (Reason, Option<(u64, String)>) {
+        let row = &self.rows.all[r];
+        let named = &self.rows.named_by[r];
+        if row.value.is_none() {
+            return (Reason::MissingValue, None);
+        }
+        if row.implausible {
+            return (Reason::Implausible, None);
+        }
+        if named.is_empty() {
+            return (Reason::Unmapped, None);
+        }
+        let value = self.rows.value(r);
+        for &c in named {
+            let check = &self.checks.list[c];
+            if check.kpi == Kpi::StateShares && value >= 0.0 && value.fract() == 0.0 {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                // A whole number at least 0.
+                let code = value as u64;
+                if let Some(label) = check.ignored.get(&code) {
+                    return (Reason::IgnoredCode, Some((code, label.clone())));
+                }
+            }
+        }
+        let i = match self.frame.place(row.t) {
+            Placement::Before => return (Reason::BeforeStart, None),
+            Placement::After => return (Reason::AfterEnd, None),
+            Placement::Between => return (Reason::BetweenPeriods, None),
+            Placement::In(i) if self.frame.except.contains(&i) => {
+                return (Reason::ExceptedPeriod, None);
+            }
+            Placement::In(i) => i,
+        };
+        let s = self.frame.period_start(i);
+        let mut straddles = false;
+        for &c in named {
+            let (a, b) = self.window(c, i);
+            match self.checks.list[c].kind {
+                DataKind::IntervalCounts { interval, at_end } => {
+                    let lo = if at_end {
+                        row.t - i128::from(interval)
+                    } else {
+                        row.t
+                    };
+                    let hi = lo + i128::from(interval);
+                    if hi <= a && lo >= s {
+                        return (Reason::InWarmUp, None);
+                    }
+                    straddles |= lo < a || hi > b;
+                }
+                DataKind::Events | DataKind::Counter | DataKind::Held => {
+                    if row.t < a {
+                        return (Reason::InWarmUp, None);
+                    }
+                }
+            }
+        }
+        if straddles {
+            (Reason::StraddlesWindow, None)
+        } else {
+            (Reason::PeriodUndefined, None)
+        }
+    }
+
+    fn unused_groups(&self) -> Vec<UnusedGroup> {
+        type Key = (Reason, String, String, Option<u64>);
+        let mut groups: BTreeMap<Key, (u64, u64, u64, Option<String>)> = BTreeMap::new();
+        for (r, row) in self.rows.all.iter().enumerate() {
+            if self.used[r] {
+                continue;
+            }
+            let (reason, code) = self.reason(r);
+            let key = (
+                reason,
+                row.entity.as_str().to_owned(),
+                row.signal.as_str().to_owned(),
+                code.as_ref().map(|(c, _)| *c),
+            );
+            let group = groups
+                .entry(key)
+                .or_insert((0, row.line, row.line, code.map(|(_, l)| l)));
+            group.0 += 1;
+            group.1 = group.1.min(row.line);
+            group.2 = group.2.max(row.line);
+        }
+        groups
+            .into_iter()
+            .map(
+                |((reason, entity, signal, code), (count, first, last, label))| UnusedGroup {
+                    reason: reason.word().to_owned(),
+                    entity,
+                    signal,
+                    count,
+                    first_row: first,
+                    last_row: last,
+                    code,
+                    label,
+                },
+            )
+            .collect()
+    }
+}
+
+/// The verdicts of every value.
+struct Judged {
+    entries: Vec<CheckEntry>,
+    /// The place of each entry's check in the checks file.
+    places: Vec<usize>,
+    k: u32,
+}
+
+impl Judged {
+    fn counts(&self) -> Counts {
+        let mut counts = Counts {
+            agree: 0,
+            agree_not_shown: 0,
+            differ: 0,
+            not_judged: 0,
+        };
+        for entry in &self.entries {
+            match entry.verdict.as_str() {
+                "agrees" => {
+                    counts.agree += 1;
+                    if entry.shown_within_threshold == Some(false) {
+                        counts.agree_not_shown += 1;
+                    }
+                }
+                "differs" => counts.differ += 1,
+                _ => counts.not_judged += 1,
+            }
+        }
+        counts
+    }
+
+    fn warnings(&self) -> Vec<Diagnostic> {
+        self.entries
+            .iter()
+            .zip(&self.places)
+            .filter(|(e, _)| e.verdict == "agrees" && e.shown_within_threshold == Some(false))
+            .map(|(e, i)| {
+                let beyond = short(e.differs_beyond.unwrap_or_default());
+                let threshold = threshold_text(&e.threshold, &e.unit);
+                Diagnostic::warning(
+                    "compare.not_shown_within",
+                    format!(
+                        "{}{} agrees, but these data cannot show it is within its threshold of {threshold}: a gap up to {beyond} {} would not show; run more seeds or compare more periods",
+                        e.metric,
+                        row_text(&e.row),
+                        e.unit
+                    ),
+                )
+                .at(format!("checks[{i}]"))
+                .found(format!("differs_beyond {beyond} {}", e.unit))
+                .allowed(format!("a gap shown within {threshold}"))
+                .example("more seeds (--seed 1..30) or more periods")
+            })
+            .collect()
+    }
+}
+
+/// `v` to six decimals without trailing zeros: `0.000742`, `47.95207`, `5`.
+fn short(v: f64) -> String {
+    let text = format!("{v:.6}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".to_owned()
+    } else {
+        text.to_owned()
+    }
+}
+
+/// A threshold in words: `5 % (0.000742 items/s)` or `0.05 share`.
+fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
+    match threshold.relative {
+        Some(r) => format!("{} % ({} {unit})", short(r * 100.0), short(threshold.value)),
+        None => format!("{} {unit}", short(threshold.value)),
+    }
+}
+
+/// The row of a value in words, for a person: ` code 2`, ` p90`.
+pub(crate) fn row_text(row: &RowEntry) -> String {
+    match (&row.statistic, row.code) {
+        (Some(statistic), _) => format!(" {statistic}"),
+        (None, Some(code)) => match &row.states {
+            Some(states) => format!(" code {code} ({})", states.join(", ")),
+            None => format!(" code {code}"),
+        },
+        (None, None) => String::new(),
+    }
+}
+
+/// The simulated values of one value of a check: per replication, or exact.
+struct Simulated {
+    values: Vec<Option<f64>>,
+    exact: bool,
+    /// The stored statement of a single row, carried over.
+    accuracy: Option<Vec<Accuracy>>,
+    unit: String,
+}
+
+fn simulated(result: &ResultDocument, check: &Check, states: Option<&[String]>) -> Simulated {
+    let Some(metric) = result.metrics.iter().find(|m| m.name == check.metric) else {
+        return Simulated {
+            values: vec![],
+            exact: false,
+            accuracy: None,
+            unit: String::new(),
+        };
+    };
+    let rows: Vec<_> = metric
+        .values
+        .iter()
+        .filter(|v| match (check.kpi, &v.labels) {
+            (Kpi::StateShares, Some(labels)) => {
+                states.is_some_and(|s| labels.get("state").is_some_and(|state| s.contains(state)))
+            }
+            (Kpi::Transit, Some(labels)) => {
+                labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
+            }
+            (Kpi::Deliveries | Kpi::Occupancy, labels) => labels.is_none(),
+            _ => false,
+        })
+        .collect();
+    let exact = rows.iter().any(|v| {
+        v.accuracy.iter().any(
+            |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if reason == "no_random_draws"),
+        )
+    });
+    let replications = rows
+        .first()
+        .and_then(|v| v.per_replication.as_ref())
+        .map(|p| p.values.len());
+    let values = replications.map_or_else(
+        || {
+            let sum: Option<f64> = rows.iter().map(|v| v.value.as_f64()).sum();
+            if rows.is_empty() { vec![] } else { vec![sum] }
+        },
+        |n| {
+            (0..n)
+                .map(|j| {
+                    rows.iter()
+                        .map(|v| {
+                            v.per_replication
+                                .as_ref()
+                                .and_then(|p| p.values.get(j).copied().flatten())
+                                .and_then(crate::result::Scalar::as_f64)
+                        })
+                        .sum()
+                })
+                .collect()
+        },
+    );
+    Simulated {
+        values,
+        exact,
+        accuracy: (rows.len() == 1).then(|| rows[0].accuracy.clone()),
+        unit: metric.unit.clone(),
+    }
+}
+
+/// What can be said about one side's error, from its values (ADR-0024 §4).
+fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<Accuracy> {
+    if exact {
+        return vec![Accuracy::none(
+            "no_random_draws",
+            "the model draws nothing, so the number is exact for this model",
+        )];
+    }
+    let defined: Vec<f64> = values.iter().flatten().copied().collect();
+    let mut out = Vec::new();
+    let all_equal = defined.windows(2).all(|w| w[0].to_bits() == w[1].to_bits());
+    match defined.len() {
+        0 => out.push(Accuracy::none("undefined", "no value is defined")),
+        1 => out.push(Accuracy::none(one.0, one.1)),
+        _ if all_equal => out.push(Accuracy::none(
+            "no_variation_observed",
+            "every value is the same; an interval of width zero would not be certainty",
+        )),
+        _ => {
+            if let Ok(interval) =
+                ConfidenceInterval::from_values(&defined, ConfidenceLevel::DEFAULT)
+            {
+                out.push(Accuracy {
+                    kind: AccuracyKind::Sampling(SamplingInterval::from(&interval)),
+                    target: None,
+                    reached: None,
+                });
+            }
+        }
+    }
+    let undefined = values.len() - defined.len();
+    if undefined > 0 && !defined.is_empty() {
+        let (undefined, of) = (
+            u32::try_from(undefined).unwrap_or(u32::MAX),
+            u32::try_from(values.len()).unwrap_or(u32::MAX),
+        );
+        out.push(Accuracy {
+            kind: AccuracyKind::PartlyUndefined {
+                undefined,
+                of,
+                detail: format!("{undefined} of {of} values are undefined and left out"),
+            },
+            target: None,
+            reached: None,
+        });
+    }
+    out
+}
+
+fn mean(values: &[f64]) -> Option<f64> {
+    #[allow(clippy::cast_precision_loss)]
+    // At most 10,000 periods or replications.
+    let n = values.len() as f64;
+    (!values.is_empty()).then(|| (values.iter().sum::<f64>() + 0.0) / n)
+}
+
+/// One value of a check, ready to judge.
+struct Value_ {
+    check: usize,
+    row: RowEntry,
+    simulated: Simulated,
+    measured: Vec<Option<f64>>,
+}
+
+/// Every value asked for, in the checks file's order, and within a check by code.
+fn values_of(checks: &Checks, measured: &[Measured], result: &ResultDocument) -> Vec<Value_> {
+    let mut values = Vec::new();
+    for (index, check) in checks.list.iter().enumerate() {
+        if check.kpi == Kpi::StateShares {
+            for (v, code) in check.codes.iter().enumerate() {
+                values.push(Value_ {
+                    check: index,
+                    row: RowEntry {
+                        statistic: None,
+                        code: Some(code.code),
+                        states: Some(code.states.clone()),
+                    },
+                    simulated: simulated(result, check, Some(&code.states)),
+                    measured: measured[index].values[v].clone(),
+                });
+            }
+        } else {
+            values.push(Value_ {
+                check: index,
+                row: RowEntry {
+                    statistic: check.statistic.map(|s| s.0.to_owned()),
+                    code: None,
+                    states: None,
+                },
+                simulated: simulated(result, check, None),
+                measured: measured[index].values.first().cloned().unwrap_or_default(),
+            });
+        }
+    }
+    values
+}
+
+impl Value_ {
+    /// The defined simulated and measured values.
+    fn defined(&self) -> (Vec<f64>, Vec<f64>) {
+        (
+            self.simulated.values.iter().flatten().copied().collect(),
+            self.measured.iter().flatten().copied().collect(),
+        )
+    }
+
+    /// The simulated side for the rule: exact, or the values.
+    fn side<'s>(&self, simulated: &'s [f64]) -> Side<'s> {
+        match (self.simulated.exact, simulated.first()) {
+            (true, Some(&exact)) => Side::Exact(exact),
+            (true, None) | (false, _) => Side::Values(simulated),
+        }
+    }
+}
+
+fn judge_all(
+    checks: &Checks,
+    measured: &[Measured],
+    result: &ResultDocument,
+) -> Result<Judged, Failure> {
+    let values = values_of(checks, measured, result);
+    let with_interval = values
+        .iter()
+        .filter(|value| {
+            let (sim, meas) = value.defined();
+            matches!(
+                basis(value.side(&sim), Side::Values(&meas)),
+                Basis::Interval(_)
+            )
+        })
+        .count();
+    let judged = u32::try_from(with_interval).unwrap_or(u32::MAX);
+    let alpha = Probability::new(ALPHA).map_err(|e| internal(&e))?;
+    let mut entries = Vec::with_capacity(values.len());
+    let mut places = Vec::with_capacity(values.len());
+    for value in values {
+        let check = &checks.list[value.check];
+        places.push(check.index);
+        let (sim, meas) = value.defined();
+        let measured_mean = mean(&meas);
+        let threshold = match check.threshold {
+            Threshold::Absolute(t) => t,
+            Threshold::Relative(r) => r * measured_mean.unwrap_or(0.0).abs(),
+        };
+        let judgement = judge(
+            value.side(&sim),
+            Side::Values(&meas),
+            threshold,
+            alpha,
+            judged,
+        )
+        .map_err(|e| internal(&e))?;
+        entries.push(entry(
+            check,
+            &measured[value.check],
+            value,
+            &judgement,
+            threshold,
+        ));
+    }
+    Ok(Judged {
+        entries,
+        places,
+        k: judged,
+    })
+}
+
+/// The document's entry of one judged value.
+fn entry(
+    check: &Check,
+    measured: &Measured,
+    value: Value_,
+    judgement: &taktsim_stats::Judgement,
+    threshold: f64,
+) -> CheckEntry {
+    let (sim, meas) = value.defined();
+    let (verdict, shown, reason) = match judgement.verdict() {
+        Verdict::Agrees {
+            shown_within_threshold,
+        } => ("agrees", Some(shown_within_threshold), None),
+        Verdict::Differs => ("differs", Some(false), None),
+        Verdict::NotJudged(why) => (
+            "not_judged",
+            None,
+            Some(match why {
+                NotJudged::NoSpread => "no_spread",
+                NotJudged::NoSimulatedValue => "undefined_in_run",
+                NotJudged::NoMeasuredValue => "no_measured_value",
+            }),
+        ),
+    };
+    let gap = match (judgement.interval(), sim.is_empty() || meas.is_empty()) {
+        (Some(interval), _) => Some(Gap {
+            value: judgement.gap(),
+            half_width: Some(interval.half_width()),
+            level: Some(interval.level().level()),
+            degrees_of_freedom: Some(interval.degrees_of_freedom()),
+            method: Some(interval.method().as_str().to_owned()),
+        }),
+        (None, false) => Some(Gap {
+            value: judgement.gap(),
+            half_width: None,
+            level: None,
+            degrees_of_freedom: None,
+            method: None,
+        }),
+        (None, true) => None,
+    };
+    let simulated_accuracy = value.simulated.accuracy.clone().unwrap_or_else(|| {
+        side_accuracy(
+            &value.simulated.values,
+            value.simulated.exact,
+            (
+                "single_replication",
+                "one replication has no interval; run several seeds",
+            ),
+        )
+    });
+    let measured_accuracy = side_accuracy(
+        &value.measured,
+        false,
+        (
+            "single_period",
+            "one period has no interval; compare more periods",
+        ),
+    );
+    let (relative, absolute) = match check.threshold {
+        Threshold::Relative(r) => (Some(r), None),
+        Threshold::Absolute(t) => (None, Some(t)),
+    };
+    CheckEntry {
+        metric: check.metric.clone(),
+        data: DataEntry {
+            entity: check.entity.as_str().to_owned(),
+            signal: check.signal.as_str().to_owned(),
+            kind: check.kind.word().to_owned(),
+        },
+        row: value.row,
+        unit: value.simulated.unit,
+        simulated: SideEntry {
+            value: if value.simulated.exact {
+                sim.first().copied()
+            } else {
+                mean(&sim)
+            },
+            values: value.simulated.values,
+            accuracy: simulated_accuracy,
+            undefined: None,
+            ignored: None,
+        },
+        measured: SideEntry {
+            value: mean(&meas),
+            values: value.measured,
+            accuracy: measured_accuracy,
+            undefined: Some(measured.undefined.clone()),
+            ignored: measured.ignored.clone(),
+        },
+        gap,
+        threshold: ThresholdEntry {
+            relative,
+            absolute,
+            value: threshold,
+        },
+        verdict: verdict.to_owned(),
+        shown_within_threshold: shown,
+        differs_beyond: judgement.differs_beyond(),
+        reason: reason.map(str::to_owned),
+    }
+}
+
+fn internal(error: &taktsim_stats::StatsError) -> Failure {
+    Failure::one(
+        FailureClass::RunFailed,
+        Diagnostic::error("internal.compare", error.to_string()),
+    )
+}
+
+/// The text view of a comparison, for a person: the verdict first.
+///
+/// ```
+/// use taktsim_run::{ComparisonDocument, comparison_text};
+///
+/// fn show(document: &ComparisonDocument) -> String { comparison_text(document) }
+/// ```
+#[must_use]
+pub fn comparison_text(document: &ComparisonDocument) -> String {
+    use std::fmt::Write as _;
+    let c = &document.counts;
+    let total = c.agree + c.differ + c.not_judged;
+    let mut text = if document.passed && c.agree_not_shown > 0 {
+        format!(
+            "passed, but {} of {total} values could not be shown within their thresholds\n",
+            c.agree_not_shown
+        )
+    } else if document.passed {
+        format!("passed: all {total} values agree\n")
+    } else {
+        format!(
+            "failed: {} of {total} values differ, {} not judged\n",
+            c.differ, c.not_judged
+        )
+    };
+    let _ = writeln!(
+        text,
+        "compared {} ({} replications) with {} rows over {} periods",
+        document.compared.id,
+        document.compared.replications,
+        document.against.observations.rows,
+        document.periods.len()
+    );
+    for entry in &document.checks {
+        let number =
+            |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), |v| format!("{v:.6}"));
+        let verdict = match (entry.verdict.as_str(), entry.shown_within_threshold) {
+            ("agrees", Some(true)) => format!(
+                "agrees (shown within {})",
+                threshold_text(&entry.threshold, &entry.unit)
+            ),
+            ("agrees", _) => format!(
+                "agrees, but these data cannot show it is within {}: a gap up to {} {} would not show",
+                threshold_text(&entry.threshold, &entry.unit),
+                short(entry.differs_beyond.unwrap_or_default()),
+                entry.unit
+            ),
+            ("not_judged", _) => format!(
+                "not judged: {}",
+                entry.reason.as_deref().unwrap_or("no interval")
+            ),
+            (other, _) => other.to_owned(),
+        };
+        let gap = entry.gap.as_ref().map_or_else(String::new, |g| {
+            g.half_width.map_or_else(
+                || format!(", gap {:.6}", g.value),
+                |h| format!(", gap {:.6} ± {h:.6}", g.value),
+            )
+        });
+        let _ = writeln!(
+            text,
+            "  {}{}: simulated {}, measured {} {}{gap}: {verdict}",
+            entry.metric,
+            row_text(&entry.row),
+            number(entry.simulated.value),
+            number(entry.measured.value),
+            entry.unit
+        );
+    }
+    let o = &document.against.observations;
+    let _ = writeln!(
+        text,
+        "rows: {} used, {} unused of {}",
+        o.used, o.unused, o.rows
+    );
+    for group in &document.unused {
+        let _ = writeln!(
+            text,
+            "  {} rows {}: {} {} (rows {} to {}){}",
+            group.count,
+            group.reason,
+            group.entity,
+            group.signal,
+            group.first_row,
+            group.last_row,
+            group
+                .label
+                .as_ref()
+                .map_or_else(String::new, |l| format!(", {l}"))
+        );
+    }
+    text
+}

@@ -1,0 +1,1386 @@
+//! The checks file, `taktsim-checks/1` (ADR-0036 §3): which signal of which entity is
+//! which observable of which component, the periods, and how close is close enough.
+//! Read with the model's decoder, then checked against the run's stored model.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use taktsim_adapters::observation::{Dimension, NaiveTimestamps, Name, UtcOffset};
+use taktsim_components::{Domain, Kpi, Registry};
+use taktsim_model::expr::{ExprKind, parse as parse_expr};
+use taktsim_model::{
+    Decode, Decoder, Document, Fields, Format, Json, LoadError, Location, Node, Record, Schemas,
+    Segment, Value, decode_str, parse, record_schema,
+};
+use taktsim_units::{Rate, Ratio, SimDuration};
+
+use crate::diagnostic::{Diagnostic, Failure, FailureClass};
+use crate::result::format_word;
+
+/// The format of a checks file.
+///
+/// ```
+/// assert_eq!(taktsim_run::CHECKS_FORMAT, "taktsim-checks/1");
+/// ```
+pub const CHECKS_FORMAT: &str = "taktsim-checks/1";
+
+format_word!(ChecksFormat, CHECKS_FORMAT);
+
+/// The most periods a checks file may ask for.
+const MAX_PERIODS: u32 = 10_000;
+
+/// The statistics of a lead time a check may compare, with their percentile.
+pub(crate) const STATISTICS: [(&str, Option<u8>); 7] = [
+    ("mean", None),
+    ("min", None),
+    ("p50", Some(50)),
+    ("p90", Some(90)),
+    ("p95", Some(95)),
+    ("p99", Some(99)),
+    ("max", None),
+];
+
+/// Where a value was written, if it was.
+fn at(fields: &Fields<'_, '_>, key: &str) -> Option<Location> {
+    fields.entry(key).map(|entry| entry.value().start())
+}
+
+/// A name as ADR-0017 allows it.
+struct DataName(Name);
+
+impl Decode for DataName {
+    const EXPECTED: &'static str =
+        "a name: 1 to 256 bytes of UTF-8, no control characters, no surrounding spaces";
+    const EXAMPLE: &'static str = "Line 1";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::Str(text) = node.value() else {
+            cx.wrong_type::<Self>(node);
+            return None;
+        };
+        match Name::new(text) {
+            Ok(name) => Some(Self(name)),
+            Err(error) => {
+                cx.not_allowed(node, error.to_string(), Self::EXPECTED, Self::EXAMPLE);
+                None
+            }
+        }
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("string")),
+            ("minLength", Json::from(1)),
+            ("maxLength", Json::from(256)),
+        ])
+    }
+}
+
+/// A UTC offset: `Z` or `±hh:mm`.
+struct Offset(UtcOffset);
+
+const OFFSET_PATTERN: &str = "^(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$";
+
+fn parse_offset(text: &str) -> Option<UtcOffset> {
+    if text == "Z" {
+        return Some(UtcOffset::UTC);
+    }
+    let bytes = text.as_bytes();
+    let [sign, h1, h2, b':', m1, m2] = *bytes else {
+        return None;
+    };
+    let digit = |b: u8| b.is_ascii_digit().then(|| i16::from(b - b'0'));
+    let hours = digit(h1)? * 10 + digit(h2)?;
+    let minutes = digit(m1)? * 10 + digit(m2)?;
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    let total = hours * 60 + minutes;
+    match sign {
+        b'+' => UtcOffset::from_minutes(total),
+        b'-' => UtcOffset::from_minutes(-total),
+        _ => None,
+    }
+}
+
+impl Decode for Offset {
+    const EXPECTED: &'static str = "a UTC offset: `Z` or `±hh:mm`";
+    const EXAMPLE: &'static str = "+01:00";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::Str(text) = node.value() else {
+            cx.wrong_type::<Self>(node);
+            return None;
+        };
+        let parsed = parse_offset(text);
+        if parsed.is_none() {
+            cx.not_allowed(node, text.clone(), Self::EXPECTED, Self::EXAMPLE);
+        }
+        parsed.map(Self)
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("string")),
+            ("pattern", Json::from(OFFSET_PATTERN)),
+        ])
+    }
+}
+
+/// One word of a fixed set.
+macro_rules! word {
+    ($name:ident, $expected:expr, $example:expr, [$($word:literal => $variant:ident),+ $(,)?]) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(crate) enum $name {
+            $($variant),+
+        }
+
+        impl $name {
+            pub(crate) const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $word),+
+                }
+            }
+        }
+
+        impl Decode for $name {
+            const EXPECTED: &'static str = $expected;
+            const EXAMPLE: &'static str = $example;
+
+            fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+                let Value::Str(text) = node.value() else {
+                    cx.wrong_type::<Self>(node);
+                    return None;
+                };
+                match text.as_str() {
+                    $($word => Some(Self::$variant),)+
+                    other => {
+                        cx.not_allowed(node, other, Self::EXPECTED, Self::EXAMPLE);
+                        None
+                    }
+                }
+            }
+
+            fn schema(_: &mut Schemas) -> Json {
+                Json::object([(
+                    "enum",
+                    Json::Array(vec![$(Json::from($word)),+]),
+                )])
+            }
+        }
+    };
+}
+
+word!(KindWord, "one of events, interval_counts, counter, held", "events", [
+    "events" => Events,
+    "interval_counts" => IntervalCounts,
+    "counter" => Counter,
+    "held" => Held,
+]);
+
+word!(Stamped, "start or end", "end", ["start" => Start, "end" => End]);
+
+/// A state code as the data write it: a whole number in decimal, with no leading zero.
+fn parse_code(text: &str) -> Option<u64> {
+    let canonical = text == "0" || (!text.starts_with('0') && !text.is_empty());
+    if canonical && text.bytes().all(|b| b.is_ascii_digit()) {
+        text.parse().ok()
+    } else {
+        None
+    }
+}
+
+const CODE_EXPECTED: &str = "a state code: a whole number in decimal, such as `2`";
+
+/// A mapping with free keys, each a state code, read with `value` for each entry.
+fn code_map<T>(
+    node: &Node,
+    cx: &mut Decoder,
+    expected: &'static str,
+    mut value: impl FnMut(&Node, &mut Decoder) -> Option<T>,
+) -> Option<Vec<Keyed<T>>> {
+    let Value::Map(entries) = node.value() else {
+        let kind = taktsim_model::LoadErrorKind::WrongType {
+            expected,
+            example: "{\"1\": busy}",
+            found: node.found(),
+        };
+        cx.error(node.start(), kind);
+        return None;
+    };
+    let mut out = Vec::with_capacity(entries.len());
+    let mut ok = true;
+    for entry in entries {
+        let read = cx.within(Segment::Key(entry.key().to_owned()), |cx| {
+            let Some(code) = parse_code(entry.key()) else {
+                let kind = taktsim_model::LoadErrorKind::NotAllowed {
+                    found: entry.key().to_owned(),
+                    allowed: CODE_EXPECTED.to_owned(),
+                    example: "2".to_owned(),
+                };
+                cx.error(entry.key_start(), kind);
+                return None;
+            };
+            Some(Keyed {
+                code,
+                at: entry.key_start(),
+                value: value(entry.value(), cx)?,
+            })
+        });
+        match read {
+            Some(code) => out.push(code),
+            None => ok = false,
+        }
+    }
+    ok.then_some(out)
+}
+
+/// One entry of a mapping keyed by state code.
+#[derive(Debug, Clone)]
+struct Keyed<T> {
+    code: u64,
+    at: Location,
+    value: T,
+}
+
+/// `states`: each code to one state name of the component's type or a list of them.
+struct StateMap(Vec<Keyed<Vec<String>>>);
+
+impl Decode for StateMap {
+    const EXPECTED: &'static str =
+        "a mapping from each state code to a state name or a list of state names";
+    const EXAMPLE: &'static str = "{\"1\": busy, \"2\": [idle, starved]}";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        code_map(node, cx, Self::EXPECTED, |value, cx| match value.value() {
+            Value::Str(name) => Some(vec![name.clone()]),
+            Value::List(_) => {
+                let names = Vec::<String>::decode(value, cx)?;
+                if names.is_empty() {
+                    cx.not_allowed(
+                        value,
+                        "an empty list",
+                        "at least one state name",
+                        "[idle, starved]",
+                    );
+                    return None;
+                }
+                Some(names)
+            }
+            Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Map(_) => {
+                cx.wrong_type::<String>(value);
+                None
+            }
+        })
+        .map(Self)
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        let name = Json::object([("type", Json::from("string"))]);
+        Json::object([
+            ("type", Json::from("object")),
+            (
+                "propertyNames",
+                Json::object([("pattern", Json::from("^(0|[1-9][0-9]*)$"))]),
+            ),
+            (
+                "additionalProperties",
+                Json::object([(
+                    "anyOf",
+                    Json::Array(vec![
+                        name.clone(),
+                        Json::object([
+                            ("type", Json::from("array")),
+                            ("items", name),
+                            ("minItems", Json::from(1)),
+                        ]),
+                    ]),
+                )]),
+            ),
+        ])
+    }
+}
+
+/// `ignore_codes`: each code to a short label of the user's.
+struct IgnoreMap(Vec<Keyed<String>>);
+
+impl Decode for IgnoreMap {
+    const EXPECTED: &'static str =
+        "a mapping from each state code to a label of 1 to 64 characters";
+    const EXAMPLE: &'static str = "{\"8\": break}";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        code_map(node, cx, Self::EXPECTED, |value, cx| {
+            let label = String::decode(value, cx)?;
+            let length = label.chars().count();
+            if length == 0 || length > 64 {
+                cx.not_allowed(value, label, "a label of 1 to 64 characters", "break");
+                return None;
+            }
+            Some(label)
+        })
+        .map(Self)
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("object")),
+            (
+                "propertyNames",
+                Json::object([("pattern", Json::from("^(0|[1-9][0-9]*)$"))]),
+            ),
+            (
+                "additionalProperties",
+                Json::object([
+                    ("type", Json::from("string")),
+                    ("minLength", Json::from(1)),
+                    ("maxLength", Json::from(64)),
+                ]),
+            ),
+        ])
+    }
+}
+
+/// `observations`: what belongs to the data.
+struct RawObservations {
+    naive_offset: Option<UtcOffset>,
+}
+
+impl Record for RawObservations {
+    const EXPECTED: &'static str = "how to read the data";
+    const EXAMPLE: &'static str = "{naive_offset: \"+01:00\"}";
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let naive_offset = fields.optional::<Offset>("naive_offset");
+        Some(Self {
+            naive_offset: naive_offset?.map(|o| o.0),
+        })
+    }
+}
+
+/// `periods`, as written.
+struct RawPeriods {
+    every: SimDuration,
+    every_at: Option<Location>,
+    count: u32,
+    count_at: Option<Location>,
+    except: Vec<u32>,
+    except_at: Option<Location>,
+}
+
+impl Record for RawPeriods {
+    const EXPECTED: &'static str = "the periods to compare";
+    const EXAMPLE: &'static str = "{every: 24h, count: 10, except: [5, 6]}";
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let (every_at, count_at, except_at) = (
+            at(fields, "every"),
+            at(fields, "count"),
+            at(fields, "except"),
+        );
+        let every = fields.required("every");
+        let count = fields.required("count");
+        let except = fields.optional("except");
+        Some(Self {
+            every: every?,
+            every_at,
+            count: count?,
+            count_at,
+            except: except?.unwrap_or_default(),
+            except_at,
+        })
+    }
+}
+
+/// `data`, as written.
+struct RawData {
+    entity: Name,
+    signal: Name,
+    kind: KindWord,
+    kind_at: Option<Location>,
+    interval: Option<SimDuration>,
+    interval_at: Option<Location>,
+    stamped: Option<Stamped>,
+    stamped_at: Option<Location>,
+}
+
+impl Record for RawData {
+    const EXPECTED: &'static str = "the entity, signal and kind of the rows";
+    const EXAMPLE: &'static str = "{entity: \"Line 1\", signal: good, kind: events}";
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let (kind_at, interval_at, stamped_at) = (
+            at(fields, "kind"),
+            at(fields, "interval"),
+            at(fields, "stamped"),
+        );
+        let entity = fields.required::<DataName>("entity");
+        let signal = fields.required::<DataName>("signal");
+        let kind = fields.required("kind");
+        let interval = fields.optional("interval");
+        let stamped = fields.optional("stamped");
+        Some(Self {
+            entity: entity?.0,
+            signal: signal?.0,
+            kind: kind?,
+            kind_at,
+            interval: interval?,
+            interval_at,
+            stamped: stamped?,
+            stamped_at,
+        })
+    }
+}
+
+/// `threshold`, as written: exactly one of `relative` and `absolute`.
+struct RawThreshold {
+    relative: Option<Ratio>,
+    absolute: Option<String>,
+    at: Option<Location>,
+    absolute_at: Option<Location>,
+}
+
+impl Record for RawThreshold {
+    const EXPECTED: &'static str = "a threshold: `{relative: 3%}` or `{absolute: 5 parts/h}`";
+    const EXAMPLE: &'static str = "{relative: 3%}";
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let absolute_at = at(fields, "absolute");
+        let relative = fields.optional("relative");
+        let absolute = fields.optional("absolute");
+        Some(Self {
+            relative: relative?,
+            absolute: absolute?,
+            at: None,
+            absolute_at,
+        })
+    }
+}
+
+/// One entry of `checks`, as written.
+struct RawCheck {
+    metric: String,
+    metric_at: Option<Location>,
+    data: RawData,
+    states: Option<StateMap>,
+    states_at: Option<Location>,
+    ignore_codes: Option<IgnoreMap>,
+    ignore_at: Option<Location>,
+    statistic: Option<String>,
+    statistic_at: Option<Location>,
+    threshold: RawThreshold,
+}
+
+impl Record for RawCheck {
+    const EXPECTED: &'static str = "a check: a metric, its data and its threshold";
+    const EXAMPLE: &'static str = "{metric: throughput(sink), data: {entity: \"Line 1\", signal: good, kind: events}, threshold: {relative: 3%}}";
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let metric_at = at(fields, "metric");
+        let states_at = at(fields, "states");
+        let ignore_at = at(fields, "ignore_codes");
+        let statistic_at = at(fields, "statistic");
+        let threshold_at = at(fields, "threshold");
+        let metric = fields.required("metric");
+        let data = fields.required("data");
+        let states = fields.optional("states");
+        let ignore_codes = fields.optional("ignore_codes");
+        let statistic = fields.optional("statistic");
+        let threshold = fields.required::<RawThreshold>("threshold");
+        let mut threshold = threshold?;
+        threshold.at = threshold_at;
+        Some(Self {
+            metric: metric?,
+            metric_at,
+            data: data?,
+            states: states?,
+            states_at,
+            ignore_codes: ignore_codes?,
+            ignore_at,
+            statistic: statistic?,
+            statistic_at,
+            threshold,
+        })
+    }
+}
+
+/// A list of checks with at least one entry.
+struct CheckList(Vec<RawCheck>);
+
+impl Decode for CheckList {
+    const EXPECTED: &'static str = "a list of at least one check";
+    const EXAMPLE: &'static str = <RawCheck as Record>::EXAMPLE;
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let list = Vec::<RawCheck>::decode(node, cx)?;
+        if list.is_empty() {
+            cx.not_allowed(
+                node,
+                "an empty list",
+                Self::EXPECTED,
+                "[{metric: throughput(sink), …}]",
+            );
+            return None;
+        }
+        Some(Self(list))
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("array")),
+            ("items", schemas.of::<RawCheck>()),
+            ("minItems", Json::from(1)),
+        ])
+    }
+}
+
+/// A checks file as written, before it is checked against a model.
+struct ChecksFile {
+    observations: Option<RawObservations>,
+    periods: Option<RawPeriods>,
+    periods_at: Option<Location>,
+    checks: Vec<RawCheck>,
+}
+
+impl Record for ChecksFile {
+    const EXPECTED: &'static str = "a checks file";
+    const EXAMPLE: &'static str = "{format: taktsim-checks/1, checks: [{metric: throughput(sink), data: {entity: \"Line 1\", signal: good, kind: events}, threshold: {relative: 3%}}]}";
+    const SCHEMA_NAME: Option<&'static str> = Some("Checks");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "A checks file (ADR-0036 §3): which signal of which entity is which observable of which component, the periods to compare, and each value's threshold. Read by `taktsim compare --checks`.",
+    );
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let periods_at = at(fields, "periods");
+        let format = fields.required::<ChecksFormat>("format");
+        let observations = fields.optional("observations");
+        let periods = fields.optional("periods");
+        let checks = fields.required::<CheckList>("checks");
+        format?;
+        Some(Self {
+            observations: observations?,
+            periods: periods?,
+            periods_at,
+            checks: checks?.0,
+        })
+    }
+}
+
+/// The JSON Schema of a checks file.
+///
+/// ```
+/// let schema = taktsim_run::checks_schema();
+/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-checks/1");
+/// ```
+#[must_use]
+pub fn checks_schema() -> Json {
+    record_schema::<ChecksFile>().with("title", &CHECKS_FORMAT)
+}
+
+/// How the rows of a check are read (ADR-0036 §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DataKind {
+    Events,
+    IntervalCounts {
+        /// The length of each interval, in nanoseconds.
+        interval: u64,
+        /// Whether a row is stamped at its interval's end.
+        at_end: bool,
+    },
+    Counter,
+    Held,
+}
+
+impl DataKind {
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Events => "events",
+            Self::IntervalCounts { .. } => "interval_counts",
+            Self::Counter => "counter",
+            Self::Held => "held",
+        }
+    }
+}
+
+/// A threshold, in the metric's base unit or as a share of the measured value.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Threshold {
+    Relative(f64),
+    Absolute(f64),
+}
+
+/// One code of a state-share check and the states it stands for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StateCode {
+    pub(crate) code: u64,
+    pub(crate) states: Vec<String>,
+}
+
+/// One check, checked against the model.
+#[derive(Debug, Clone)]
+pub(crate) struct Check {
+    /// Its position in the file.
+    pub(crate) index: usize,
+    /// The metric's name in a result, e.g. `throughput(sink)`.
+    pub(crate) metric: String,
+    pub(crate) kpi: Kpi,
+    pub(crate) entity: Name,
+    pub(crate) signal: Name,
+    pub(crate) kind: DataKind,
+    /// The codes, in numeric order; empty but for state shares.
+    pub(crate) codes: Vec<StateCode>,
+    /// The ignored codes and their labels.
+    pub(crate) ignored: BTreeMap<u64, String>,
+    /// The lead time's statistic: its word and percentile.
+    pub(crate) statistic: Option<(&'static str, Option<u8>)>,
+    pub(crate) threshold: Threshold,
+    /// The states of the component named by no code.
+    pub(crate) unnamed_states: Vec<&'static str>,
+}
+
+impl Check {
+    /// The dimension of its rows' units.
+    pub(crate) const fn dimension(&self) -> Dimension {
+        match self.kpi {
+            Kpi::Deliveries | Kpi::Occupancy => Dimension::Count,
+            Kpi::StateShares => Dimension::Dimensionless,
+            Kpi::Transit => Dimension::Duration,
+            // Not comparable: never in a checked file.
+            Kpi::AwaitingRelease | Kpi::InProgress | Kpi::Outcomes | Kpi::OutcomeShares => {
+                Dimension::Ratio
+            }
+        }
+    }
+}
+
+/// The periods to compare.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Periods {
+    /// From one period's start to the next, in nanoseconds.
+    pub(crate) every: u64,
+    pub(crate) count: u32,
+    pub(crate) except: BTreeSet<u32>,
+}
+
+/// A checks file checked against a model.
+#[derive(Debug, Clone)]
+pub(crate) struct Checks {
+    pub(crate) naive: NaiveTimestamps,
+    pub(crate) periods: Periods,
+    pub(crate) list: Vec<Check>,
+    /// The checks file's bytes.
+    pub(crate) bytes: Vec<u8>,
+}
+
+/// Where errors in the checks file point.
+struct Place<'a> {
+    file: Option<&'a str>,
+}
+
+impl Place<'_> {
+    fn error(
+        &self,
+        type_name: &str,
+        message: String,
+        path: &str,
+        at: Option<Location>,
+    ) -> Diagnostic {
+        let mut line = Diagnostic::error(type_name, message).at(path);
+        line.file = self.file.map(str::to_owned);
+        if let Some(at) = at {
+            line.line = Some(at.line() as u64);
+            line.column = Some(at.column() as u64);
+        }
+        line
+    }
+
+    fn load_error(&self, error: &LoadError) -> Diagnostic {
+        let mut line = Diagnostic::from(error);
+        line.type_name = line.type_name.replacen("model.", "checks.", 1);
+        if line.path.as_deref() == Some("<model>") || line.path.as_deref() == Some("") {
+            line.path = Some(if error.kind().is_io() {
+                "--checks".to_owned()
+            } else {
+                "<checks>".to_owned()
+            });
+        }
+        line.file = self.file.map(str::to_owned);
+        line
+    }
+}
+
+/// The comparable KPIs, for an error's `allowed`.
+fn comparable_names<D: Domain>(registry: &Registry<D>) -> String {
+    let names: Vec<String> = registry
+        .kpis()
+        .filter(|(_, _, kpi)| is_comparable(*kpi))
+        .map(|(name, _, _)| format!("{name}(<id>)"))
+        .collect();
+    names.join(", ")
+}
+
+pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
+    match kpi {
+        Kpi::Deliveries | Kpi::StateShares | Kpi::Occupancy | Kpi::Transit => true,
+        Kpi::AwaitingRelease | Kpi::InProgress | Kpi::Outcomes | Kpi::OutcomeShares => false,
+    }
+}
+
+/// The kinds of data a KPI takes.
+const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
+    match kpi {
+        Kpi::Deliveries => &["events", "interval_counts", "counter"],
+        Kpi::StateShares | Kpi::Occupancy => &["held"],
+        Kpi::Transit => &["events"],
+        Kpi::AwaitingRelease | Kpi::InProgress | Kpi::Outcomes | Kpi::OutcomeShares => &[],
+    }
+}
+
+/// Reads and checks a checks file against `document`: every error of the first stage
+/// that has any (decoding, then the checks against the model).
+pub(crate) fn load_checks<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    text: &str,
+    format: Format,
+    file: Option<&str>,
+    bytes: Vec<u8>,
+) -> Result<Checks, Failure> {
+    let place = Place { file };
+    let invalid = |lines: Vec<Diagnostic>| Failure::new(FailureClass::Invalid, lines);
+    let node = parse(text, format)
+        .map_err(|errors| invalid(errors.iter().map(|e| place.load_error(e)).collect()))?;
+    if let Value::Map(entries) = node.value() {
+        let format_entry = entries.iter().find(|e| e.key() == "format");
+        let found = format_entry.map(|e| match e.value().value() {
+            Value::Str(text) => text.clone(),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::List(_)
+            | Value::Map(_) => e.value().found().to_string(),
+        });
+        if found.as_deref() != Some(CHECKS_FORMAT) {
+            let at = format_entry.map_or_else(|| node.start(), |e| e.value().start());
+            let found = found.unwrap_or_else(|| "no `format`".to_owned());
+            return Err(invalid(vec![
+                place
+                    .error(
+                        "checks.format",
+                        format!("this is not a checks file this build reads: format {found}"),
+                        "format",
+                        Some(at),
+                    )
+                    .found(found)
+                    .allowed(CHECKS_FORMAT)
+                    .example(format!("format: {CHECKS_FORMAT}")),
+            ]));
+        }
+    }
+    let raw = decode_str::<ChecksFile>(text, format)
+        .map_err(|errors| invalid(errors.iter().map(|e| place.load_error(e)).collect()))?;
+    let mut errors = Vec::new();
+    let periods = resolve_periods(&raw, document, &place, &mut errors);
+    let mut checks = Vec::new();
+    let mut seen = BTreeMap::new();
+    for (index, check) in raw.checks.iter().enumerate() {
+        if let Some(resolved) = resolve_check(registry, document, index, check, &place, &mut errors)
+        {
+            let key = (resolved.metric.clone(), resolved.statistic.map(|s| s.0));
+            if let Some(first) = seen.insert(key, index) {
+                errors.push(
+                    place
+                        .error(
+                            "checks.duplicate",
+                            format!(
+                                "checks {first} and {index} both compare {}; two thresholds for one value would contradict each other",
+                                resolved.metric
+                            ),
+                            &format!("checks[{index}].metric"),
+                            check.metric_at,
+                        )
+                        .found(resolved.metric.clone())
+                        .allowed("each metric and statistic once")
+                        .example("one entry per metric"),
+                );
+            }
+            checks.push(resolved);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(invalid(errors));
+    }
+    Ok(Checks {
+        naive: raw
+            .observations
+            .and_then(|o| o.naive_offset)
+            .map_or(NaiveTimestamps::Reject, NaiveTimestamps::AtOffset),
+        periods: periods.unwrap_or(Periods {
+            every: document.experiment().horizon().as_nanos(),
+            count: 1,
+            except: BTreeSet::new(),
+        }),
+        list: checks,
+        bytes,
+    })
+}
+
+fn resolve_periods(
+    raw: &ChecksFile,
+    document: &Document,
+    place: &Place<'_>,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<Periods> {
+    let periods = raw.periods.as_ref()?;
+    let horizon = document.experiment().horizon();
+    let before = errors.len();
+    let mut error =
+        |path: &str, at: Option<Location>, found: String, allowed: String, message: String| {
+            errors.push(
+                place
+                    .error("checks.periods", message, path, at.or(raw.periods_at))
+                    .found(found)
+                    .allowed(allowed)
+                    .example("periods: {every: 24h, count: 10, except: [5, 6]}"),
+            );
+        };
+    if periods.every < horizon {
+        error(
+            "periods.every",
+            periods.every_at,
+            periods.every.to_string(),
+            format!("at least the run's horizon, {horizon}, so periods do not overlap"),
+            format!(
+                "periods every {} would overlap: the run's horizon is {horizon}",
+                periods.every
+            ),
+        );
+    }
+    if periods.count == 0 || periods.count > MAX_PERIODS {
+        error(
+            "periods.count",
+            periods.count_at,
+            periods.count.to_string(),
+            format!("1 to {MAX_PERIODS}"),
+            format!("{} periods: allowed are 1 to {MAX_PERIODS}", periods.count),
+        );
+    }
+    let mut except = BTreeSet::new();
+    for (i, &number) in periods.except.iter().enumerate() {
+        if number >= periods.count || !except.insert(number) {
+            error(
+                &format!("periods.except[{i}]"),
+                periods.except_at,
+                number.to_string(),
+                format!(
+                    "a period number from 0 to {}, each once",
+                    periods.count.saturating_sub(1)
+                ),
+                format!("period {number} cannot be left out: it is out of range or listed twice"),
+            );
+        }
+    }
+    if periods.count > 0 && except.len() as u64 >= u64::from(periods.count) {
+        error(
+            "periods.except",
+            periods.except_at,
+            format!("{} of {} periods", except.len(), periods.count),
+            "at least one period left to compare".to_owned(),
+            "every period is left out".to_owned(),
+        );
+    }
+    (errors.len() == before).then(|| Periods {
+        every: periods.every.as_nanos(),
+        count: periods.count,
+        except,
+    })
+}
+
+/// The metric's KPI name and component, from its canonical text.
+fn metric_call(text: &str) -> Option<(String, Vec<String>)> {
+    let expr = parse_expr(text).ok()?;
+    let ExprKind::Call(call) = expr.into_kind() else {
+        return None;
+    };
+    let args = call
+        .args
+        .iter()
+        .map(|arg| arg.value.as_str().to_owned())
+        .collect();
+    Some((call.name.value.as_str().to_owned(), args))
+}
+
+#[allow(clippy::too_many_lines)] // One rule after another of ADR-0036 §3, in its order.
+fn resolve_check<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    index: usize,
+    raw: &RawCheck,
+    place: &Place<'_>,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<Check> {
+    let path = |key: &str| format!("checks[{index}].{key}");
+    let before = errors.len();
+    let Some((name, args)) = metric_call(&raw.metric) else {
+        errors.push(
+            place
+                .error(
+                    "checks.not_comparable",
+                    format!("`{}` is not a KPI that can be compared", raw.metric),
+                    &path("metric"),
+                    raw.metric_at,
+                )
+                .found(raw.metric.clone())
+                .allowed(comparable_names(registry))
+                .example("throughput(sink)"),
+        );
+        return None;
+    };
+    let kpi = registry
+        .kpis()
+        .find(|(kpi_name, _, _)| *kpi_name == name)
+        .filter(|(_, _, kpi)| is_comparable(*kpi));
+    let Some((_, signature, kpi)) = kpi else {
+        errors.push(
+            place
+                .error(
+                    "checks.not_comparable",
+                    format!("`{name}` cannot be compared with data in this version"),
+                    &path("metric"),
+                    raw.metric_at,
+                )
+                .found(raw.metric.clone())
+                .allowed(comparable_names(registry))
+                .example("throughput(sink)"),
+        );
+        return None;
+    };
+    let allows_system = signature.arity().allows(0) && kpi == Kpi::Occupancy;
+    let (subject, type_name) = match args.as_slice() {
+        [] if allows_system => (String::new(), None),
+        [id] => {
+            let Some(entry) = document.components().iter().find(|c| c.id() == id) else {
+                let ids: Vec<&str> = document
+                    .components()
+                    .iter()
+                    .map(taktsim_model::Component::id)
+                    .collect();
+                errors.push(
+                    place
+                        .error(
+                            "checks.unknown_component",
+                            format!("the model has no component `{id}`"),
+                            &path("metric"),
+                            raw.metric_at,
+                        )
+                        .found(id.clone())
+                        .allowed(ids.join(", "))
+                        .example(format!(
+                            "{name}({})",
+                            ids.first().copied().unwrap_or("sink")
+                        )),
+                );
+                return None;
+            };
+            let accepted = signature
+                .accepts()
+                .is_none_or(|types| types.contains(entry.type_name()));
+            if !accepted {
+                let types: Vec<&str> = signature
+                    .accepts()
+                    .map(|t| t.iter().map(String::as_str).collect())
+                    .unwrap_or_default();
+                errors.push(
+                    place
+                        .error(
+                            "checks.not_accepted",
+                            format!("`{name}` does not take `{id}`, a {}", entry.type_name()),
+                            &path("metric"),
+                            raw.metric_at,
+                        )
+                        .found(format!("{id}, a {}", entry.type_name()))
+                        .allowed(format!("a component of type {}", types.join(", ")))
+                        .example(format!("{name}(<id>)")),
+                );
+                return None;
+            }
+            (id.clone(), Some(entry.type_name().to_owned()))
+        }
+        _ => {
+            errors.push(
+                place
+                    .error(
+                        "checks.not_comparable",
+                        format!(
+                            "`{}` names {} components; each check is one metric of one component",
+                            raw.metric,
+                            args.len()
+                        ),
+                        &path("metric"),
+                        raw.metric_at,
+                    )
+                    .found(raw.metric.clone())
+                    .allowed("one check per component")
+                    .example(format!("{name}(<id>)")),
+            );
+            return None;
+        }
+    };
+    let metric = format!("{name}({subject})");
+    let not_allowed =
+        |key: &str, at: Option<Location>, found: String, allowed: String, example: &str| {
+            place
+                .error(
+                    "checks.not_allowed",
+                    format!("{}: {found} is not allowed for {metric}", path(key)),
+                    &path(key),
+                    at,
+                )
+                .found(found)
+                .allowed(allowed)
+                .example(example)
+        };
+    let missing = |key: &str, at: Option<Location>, allowed: &str, example: &str| {
+        place
+            .error(
+                "checks.missing_field",
+                format!("{} is required for {metric}", path(key)),
+                &path(key),
+                at,
+            )
+            .found(format!("no `{key}`"))
+            .allowed(allowed)
+            .example(example)
+    };
+    // The kind of data.
+    let data = &raw.data;
+    let kinds = kinds_of(kpi);
+    if !kinds.contains(&data.kind.as_str()) {
+        errors.push(not_allowed(
+            "data.kind",
+            data.kind_at,
+            data.kind.as_str().to_owned(),
+            kinds.join(", "),
+            kinds.first().copied().unwrap_or("events"),
+        ));
+    }
+    let kind = match data.kind {
+        KindWord::IntervalCounts => {
+            if data.interval.is_none() {
+                errors.push(missing(
+                    "data.interval",
+                    raw.metric_at,
+                    "a duration above zero",
+                    "interval: 15min",
+                ));
+            }
+            if data.stamped.is_none() {
+                errors.push(missing(
+                    "data.stamped",
+                    raw.metric_at,
+                    "start or end",
+                    "stamped: end",
+                ));
+            }
+            if data.interval.is_some_and(|i| i.as_nanos() == 0) {
+                errors.push(not_allowed(
+                    "data.interval",
+                    data.interval_at,
+                    "0s".to_owned(),
+                    "a duration above zero".to_owned(),
+                    "15min",
+                ));
+            }
+            DataKind::IntervalCounts {
+                interval: data.interval.map_or(0, SimDuration::as_nanos),
+                at_end: data.stamped == Some(Stamped::End),
+            }
+        }
+        KindWord::Events | KindWord::Counter | KindWord::Held => {
+            if let Some(interval) = data.interval {
+                errors.push(not_allowed(
+                    "data.interval",
+                    data.interval_at,
+                    interval.to_string(),
+                    "no `interval`: only interval_counts has one".to_owned(),
+                    "kind: interval_counts",
+                ));
+            }
+            if let Some(stamped) = data.stamped {
+                errors.push(not_allowed(
+                    "data.stamped",
+                    data.stamped_at,
+                    stamped.as_str().to_owned(),
+                    "no `stamped`: only interval_counts has one".to_owned(),
+                    "kind: interval_counts",
+                ));
+            }
+            match data.kind {
+                KindWord::Events => DataKind::Events,
+                KindWord::Counter => DataKind::Counter,
+                KindWord::Held | KindWord::IntervalCounts => DataKind::Held,
+            }
+        }
+    };
+    // States and ignored codes.
+    let type_states: &'static [&'static str] = type_name
+        .as_deref()
+        .map_or(&[], |t| registry.roles().states(t));
+    let mut codes = Vec::new();
+    let mut ignored = BTreeMap::new();
+    let mut unnamed_states = Vec::new();
+    if kpi == Kpi::StateShares {
+        match &raw.states {
+            None => errors.push(missing(
+                "states",
+                raw.metric_at,
+                "a mapping from each state code to the states it stands for",
+                "states: {\"1\": busy, \"2\": idle}",
+            )),
+            Some(StateMap(entries)) => {
+                let mut named: BTreeMap<&str, u64> = BTreeMap::new();
+                for entry in entries {
+                    for state in &entry.value {
+                        let state_path = path(&format!("states.{}", entry.code));
+                        if !type_states.contains(&state.as_str()) {
+                            errors.push(
+                                place
+                                    .error(
+                                        "checks.unknown_state",
+                                        format!("`{state}` is not a state of `{subject}`"),
+                                        &state_path,
+                                        Some(entry.at),
+                                    )
+                                    .found(state.clone())
+                                    .allowed(type_states.join(", "))
+                                    .example(type_states.first().copied().unwrap_or("busy")),
+                            );
+                        } else if let Some(first) = named.insert(state.as_str(), entry.code) {
+                            errors.push(
+                                place
+                                    .error(
+                                        "checks.duplicate",
+                                        format!(
+                                            "state `{state}` is named under codes {first} and {}",
+                                            entry.code
+                                        ),
+                                        &state_path,
+                                        Some(entry.at),
+                                    )
+                                    .found(state.clone())
+                                    .allowed("each state under one code")
+                                    .example("states: {\"2\": [idle, starved]}"),
+                            );
+                        }
+                    }
+                    codes.push(StateCode {
+                        code: entry.code,
+                        states: entry.value.clone(),
+                    });
+                }
+                unnamed_states = type_states
+                    .iter()
+                    .copied()
+                    .filter(|s| !named.contains_key(s))
+                    .collect();
+            }
+        }
+        if let Some(IgnoreMap(entries)) = &raw.ignore_codes {
+            for entry in entries {
+                if codes.iter().any(|c| c.code == entry.code) {
+                    errors.push(
+                        place
+                            .error(
+                                "checks.duplicate",
+                                format!(
+                                    "code {} is under both `states` and `ignore_codes`",
+                                    entry.code
+                                ),
+                                &path(&format!("ignore_codes.{}", entry.code)),
+                                Some(entry.at),
+                            )
+                            .found(entry.code.to_string())
+                            .allowed("a code under one of the two")
+                            .example("ignore_codes: {\"8\": break}"),
+                    );
+                }
+                ignored.insert(entry.code, entry.value.clone());
+            }
+        }
+        codes.sort_by_key(|c| c.code);
+    } else {
+        if raw.states.is_some() {
+            errors.push(not_allowed(
+                "states",
+                raw.states_at,
+                "states".to_owned(),
+                "no `states`: only a state-share check has them".to_owned(),
+                "metric: state_shares(<id>)",
+            ));
+        }
+        if raw.ignore_codes.is_some() {
+            errors.push(not_allowed(
+                "ignore_codes",
+                raw.ignore_at,
+                "ignore_codes".to_owned(),
+                "no `ignore_codes`: only a state-share check has them".to_owned(),
+                "metric: state_shares(<id>)",
+            ));
+        }
+    }
+    // The statistic of a lead time.
+    let statistic = if kpi == Kpi::Transit {
+        let word = raw.statistic.as_deref().unwrap_or("mean");
+        let found = STATISTICS.iter().find(|(w, _)| *w == word).copied();
+        if found.is_none() {
+            let words: Vec<&str> = STATISTICS.iter().map(|(w, _)| *w).collect();
+            errors.push(not_allowed(
+                "statistic",
+                raw.statistic_at,
+                word.to_owned(),
+                words.join(", "),
+                "p90",
+            ));
+        }
+        found
+    } else {
+        if let Some(word) = &raw.statistic {
+            errors.push(not_allowed(
+                "statistic",
+                raw.statistic_at,
+                word.clone(),
+                "no `statistic`: only a lead time has one".to_owned(),
+                "metric: lead_time(<id>)",
+            ));
+        }
+        None
+    };
+    let threshold = resolve_threshold(kpi, &raw.threshold, &path, place, errors);
+    if errors.len() > before {
+        return None;
+    }
+    Some(Check {
+        index,
+        metric,
+        kpi,
+        entity: data.entity.clone(),
+        signal: data.signal.clone(),
+        kind,
+        codes,
+        ignored,
+        statistic,
+        threshold: threshold?,
+        unnamed_states,
+    })
+}
+
+/// A number of parts, where a fraction is allowed: `1.5 parts`.
+fn parse_parts(text: &str) -> Option<f64> {
+    let number = text
+        .strip_suffix("parts")
+        .or_else(|| text.strip_suffix("part"))?
+        .trim_end();
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    number.parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+fn resolve_threshold(
+    kpi: Kpi,
+    raw: &RawThreshold,
+    path: &dyn Fn(&str) -> String,
+    place: &Place<'_>,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<Threshold> {
+    match (raw.relative, &raw.absolute) {
+        (Some(ratio), None) => Some(Threshold::Relative(ratio.as_fraction())),
+        (None, Some(text)) => {
+            let (value, allowed, example) = match kpi {
+                Kpi::Deliveries => (
+                    text.parse::<Rate>().ok().map(Rate::as_per_second),
+                    "a rate: parts/s, parts/min or parts/h",
+                    "5 parts/h",
+                ),
+                Kpi::StateShares => (
+                    text.parse::<Ratio>().ok().map(Ratio::as_fraction),
+                    "a share in points: `2%`",
+                    "2%",
+                ),
+                Kpi::Transit => (
+                    text.parse::<SimDuration>()
+                        .ok()
+                        .map(SimDuration::as_secs_f64),
+                    "a duration: d, h, min, s, ms",
+                    "30s",
+                ),
+                Kpi::Occupancy
+                | Kpi::AwaitingRelease
+                | Kpi::InProgress
+                | Kpi::Outcomes
+                | Kpi::OutcomeShares => (
+                    parse_parts(text),
+                    "a number of parts, a fraction allowed",
+                    "1.5 parts",
+                ),
+            };
+            if value.is_none() {
+                errors.push(
+                    place
+                        .error(
+                            "checks.not_allowed",
+                            format!("threshold {text} is not in the metric's dimension"),
+                            &path("threshold.absolute"),
+                            raw.absolute_at,
+                        )
+                        .found(text.clone())
+                        .allowed(allowed)
+                        .example(example),
+                );
+            }
+            value.map(Threshold::Absolute)
+        }
+        (Some(_), Some(_)) | (None, None) => {
+            errors.push(
+                place
+                    .error(
+                        "checks.not_allowed",
+                        "a threshold is `relative` or `absolute`, exactly one".to_owned(),
+                        &path("threshold"),
+                        raw.at,
+                    )
+                    .found(if raw.relative.is_some() {
+                        "both `relative` and `absolute`"
+                    } else {
+                        "neither `relative` nor `absolute`"
+                    })
+                    .allowed("exactly one of `relative` and `absolute`")
+                    .example("threshold: {relative: 3%}"),
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offsets_and_codes_read_as_written() {
+        assert_eq!(parse_offset("Z"), Some(UtcOffset::UTC));
+        assert_eq!(parse_offset("+01:00").map(UtcOffset::minutes), Some(60));
+        assert_eq!(parse_offset("-09:30").map(UtcOffset::minutes), Some(-570));
+        assert_eq!(parse_offset("+24:00"), None);
+        assert_eq!(parse_offset("01:00"), None);
+        assert_eq!(parse_code("0"), Some(0));
+        assert_eq!(parse_code("12"), Some(12));
+        assert_eq!(parse_code("012"), None);
+        assert_eq!(parse_code("-1"), None);
+        assert_eq!(parse_code(""), None);
+        assert_eq!(parse_parts("1.5 parts"), Some(1.5));
+        assert_eq!(parse_parts("2part"), Some(2.0));
+        assert_eq!(parse_parts("-1 parts"), None);
+        assert_eq!(parse_parts("parts"), None);
+    }
+}
