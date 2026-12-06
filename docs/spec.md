@@ -100,6 +100,8 @@ shifts:                                # v0.2
   - { calendar: two-shift, applies_to: [cut, weld] }
 ```
 
+From v0.2, an experiment may also state the calendar date and time its run starts at, as an RFC 3339 date-time with its offset, `start: "2026-03-02T06:00:00+01:00"` beside `horizon`, so that measured timestamps and the simulation clock line up; a model without it is unchanged (amended by ADR-0036 §1).
+
 **Rules**
 
 - Every quantity carries a unit (`42s`, `6h`, `20 parts`). Unit mismatches are load-time errors.
@@ -242,7 +244,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | `render` | model document | Mermaid or SVG of the flow | agents show the model to people |
 | `run` | model, seed(s), horizon, observables | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel |
 | `trace query` | run id, filter, limit, cursor | one page of events and the next cursor | never the whole trace at once |
-| `compare` | run id, observed data reference, metrics | per-metric error, pass/fail against thresholds | the accuracy report |
+| `compare` | run or experiment id, a CSV of observations, a checks file (the mapping from the data's names to the model, and a threshold per metric) | per value: the simulated value with its interval, the measured value, the gap with its interval, the threshold and the verdict; every unused observation with its reason | the accuracy report; exit 5 when a value differs or cannot be judged (amended by ADR-0036 §3, §7 to §11) |
 | `calibrate` | model, observed data, free parameters, budget | fitted model, accuracy report, change log | see section 6 |
 | `optimize` | model, decision variables, objective, constraints, budget | Pareto set or best design, run ids for evidence | see section 6 |
 | `experiment` | model, factor grid, budget | results table | design of experiments for what-if questions |
@@ -358,7 +360,7 @@ Adapters convert outside data into one internal observation format, so calibrati
 | In | AutomationML | v1.0 | import of line topology from engineering tools |
 | In | Asset Administration Shell (AAS) | after v1.0 | machine master data and capabilities |
 | Out | JSON Schema | v0.1 | the model format and every tool contract |
-| Out | CSV | v0.2, if `trace query` and the JSON result leave a need | results and traces |
+| Out | CSV | not in v0.2: JSON results and `trace query` pages leave no need (amended by ADR-0036 §12); later if one shows | results and traces |
 | Out | Parquet | later (section 11) | results, traces, calibration reports |
 | Out | Mermaid, SVG | v0.1 | rendered model diagrams |
 | Out | FMI 3.0 (co-simulation) | after v1.0 | embedding the engine in other simulators |
