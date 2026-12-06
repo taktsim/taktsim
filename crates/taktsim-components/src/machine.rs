@@ -446,6 +446,7 @@ impl ComponentParams for Machine {
 impl ComponentType<Flow> for Machine {
     const STATION: bool = true;
     const STATES: &'static [&'static str] = &MachineState::NAMES;
+    const SUMMARY: &'static [&'static str] = &["cycle_time", "capacity", "mtbf", "mttr", "setup"];
     const CREATION: Creation = Creation::Never;
 
     /// Its capacity: at most 65,535 units, which fits.

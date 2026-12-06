@@ -2359,6 +2359,11 @@ struct Lax;
 
 impl Domain for Lax {
     type Message = FlowMessage;
+    const MESSAGES: &'static [&'static str] =
+        <taktsim_components::Flow as taktsim_components::Domain>::MESSAGES;
+    fn message_name(message: &taktsim_components::FlowMessage) -> &'static str {
+        <taktsim_components::Flow as taktsim_components::Domain>::message_name(message)
+    }
     type Shared = ();
     type Facts = ();
     const PACKAGE: &'static str = "lax";
@@ -2606,6 +2611,11 @@ struct Routed;
 
 impl Domain for Routed {
     type Message = FlowMessage;
+    const MESSAGES: &'static [&'static str] =
+        <taktsim_components::Flow as taktsim_components::Domain>::MESSAGES;
+    fn message_name(message: &taktsim_components::FlowMessage) -> &'static str {
+        <taktsim_components::Flow as taktsim_components::Domain>::message_name(message)
+    }
     type Shared = ();
     type Facts = ();
     const PACKAGE: &'static str = "routed";

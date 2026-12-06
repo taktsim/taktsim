@@ -255,3 +255,26 @@ fn a_kpi_name_is_refused_as_an_observable_name_would_be() {
     let refused = Registry::<Flow>::new().with_kpi("not a name", signature, Kpi::Occupancy);
     assert!(refused.is_err());
 }
+
+/// Every message has a name in `MESSAGES`, every name is distinct, and every
+/// listed name is some message's (ADR-0033 §1).
+#[test]
+fn every_message_name_is_listed() {
+    let names: Vec<&str> = every_message()
+        .iter()
+        .map(|(message, _)| Flow::message_name(message))
+        .collect();
+    for name in &names {
+        assert!(Flow::MESSAGES.contains(name), "{name}");
+    }
+    let listed: std::collections::BTreeSet<&str> = Flow::MESSAGES.iter().copied().collect();
+    assert_eq!(listed.len(), Flow::MESSAGES.len(), "the names are distinct");
+    let given: std::collections::BTreeSet<&str> = names.into_iter().collect();
+    assert_eq!(given, listed, "every listed name is some message's");
+    for name in Flow::MESSAGES {
+        assert!(
+            name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+            "{name} is in snake case"
+        );
+    }
+}
