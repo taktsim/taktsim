@@ -1295,6 +1295,7 @@ fn replay_of_a_missing_trace_is_not_kept() {
     // `trace.not_kept`, exit 1, with the command that gives the trace back.
     assert_eq!(failure.class, FailureClass::Invalid);
     assert_eq!(failure.diagnostics[0].type_name, "trace.not_kept");
+    assert_eq!(failure.diagnostics[0].path.as_deref(), Some("<run-id>"));
     let example = failure.diagnostics[0].example.as_deref().unwrap();
     assert!(
         example.ends_with(&format!("--no-reuse --store {}", store.root().display())),

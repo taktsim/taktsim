@@ -1379,6 +1379,33 @@ fn removing_an_experiment_keeps_shared_runs() {
     assert_eq!(shown, b.text);
 }
 
+/// A run two experiments share, named with only one of them, is refused: the other
+/// experiment still counts it.
+#[test]
+fn a_shared_run_named_with_one_experiment_is_refused() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let a = run_seeds(&drawing_model(""), &[1, 2], &store);
+    let b = run_seeds(&drawing_model(""), &[2, 3], &store);
+    let shared = run_ids(&a)[1].clone();
+    let before = list_store(&store).unwrap();
+    let refused =
+        remove_from_store(&store, &[StoredId::Run(shared.clone()), experiment_of(&a)]).unwrap_err();
+    assert_eq!(types(&refused), ["store.run_in_experiment"]);
+    let b_id = experiment_of(&b).to_string();
+    assert!(
+        refused.diagnostics[0].message.contains(&b_id),
+        "{}",
+        refused.diagnostics[0].message
+    );
+    assert!(
+        !refused.diagnostics[0]
+            .message
+            .contains(&experiment_of(&a).to_string())
+    );
+    assert_eq!(list_store(&store).unwrap(), before);
+}
+
 /// Every id is checked before anything moves: one unknown or refused id, and nothing
 /// is removed; each is reported.
 #[test]
@@ -1605,6 +1632,39 @@ fn a_trace_given_back_has_the_same_file_hash() {
         ModelHash::of(&bytes)
     );
     assert!(replay_stored(&standard().unwrap(), &store, &id).is_ok());
+}
+
+/// A stored run whose result is not what the run gives gets no trace back from
+/// `--no-reuse`: the comparison fails first, and the trace stays out of the store.
+#[test]
+fn a_run_that_differs_gets_no_trace_back() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_without_traces(&drawing_model(""), &[8], true, &store);
+    let [id] = run_ids(&first).try_into().unwrap();
+    let result = store
+        .root()
+        .join("runs")
+        .join(id.as_str())
+        .join("result.json");
+    let text = std::fs::read_to_string(&result).unwrap();
+    let changed = text.replacen(
+        "\"stop_reason\": \"horizon\"",
+        "\"stop_reason\": \"idle\"",
+        1,
+    );
+    assert_ne!(changed, text);
+    std::fs::write(&result, changed).unwrap();
+    let request = RunRequest {
+        seeds: &[8],
+        reuse: false,
+        ..RunRequest::new()
+    };
+    let failure = run_text(&drawing_model(""), &request, &store).unwrap_err();
+    assert_eq!(failure.class, FailureClass::RunFailed);
+    assert_eq!(types(&failure), ["run.store_differs"]);
+    assert!(!trace_file(&store, &id).exists());
+    assert_eq!(listing(&store.root().join("tmp")).len(), 0);
 }
 
 /// Only `store remove` removes: `--no-traces` leaves a trace already stored, reused
