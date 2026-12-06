@@ -70,3 +70,4 @@
   - [0036 Comparing a run with measured data](adr/0036-comparing-a-run-with-measured-data.md)
   - [0037 Shift calendars](adr/0037-shift-calendars.md)
   - [0038 Comparing two runs: the what-if](adr/0038-comparing-two-runs-the-what-if.md)
+  - [0039 OEE and setup share](adr/0039-oee-and-setup-share.md)

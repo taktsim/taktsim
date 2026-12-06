@@ -53,6 +53,7 @@ measurements.
 | [0036](0036-comparing-a-run-with-measured-data.md) | Comparing a run with measured data | accepted | M15a |
 | [0037](0037-shift-calendars.md) | Shift calendars | accepted | M16 |
 | [0038](0038-comparing-two-runs-the-what-if.md) | Comparing two runs: the what-if | accepted | M15b |
+| [0039](0039-oee-and-setup-share.md) | OEE and setup share | accepted | M18 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters

@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0038 accepted, the latest on 2026-12-06. Each ADR's
+Status: ADR-0001 to ADR-0039 accepted, the latest on 2026-12-06. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -168,8 +168,8 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05). In this order:
 
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): M14, M15c and
-   M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b and
-   M16 are accepted (0036, 0038, 0037); M18's (0039) is in review. M15a's
+   M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b, M16
+   and M18 are accepted (0036, 0038, 0037, 0039). M15a's
    code comes next; M15b's and M16's code follow it, side by side, and M18's
    follows M16 and M17. M20's performance measurement runs beside them
    (ADR-0040, being written). Each ADR is reviewed before its code. The owner's release steps are done
@@ -705,7 +705,7 @@ trace messages, and what limits a unit's rework passes. Among its cases
 
 ### M18 — OEE and setup share
 
-Status: ADR-0039 in review (PR #114); its code comes after M16's.
+Status: ADR-0039 accepted (PR #114, 2026-12-06); its code comes after M16's.
 
 - OEE per machine as availability × performance × quality (ISO 22400),
   with planned time from the shift calendar and quality from inspection.

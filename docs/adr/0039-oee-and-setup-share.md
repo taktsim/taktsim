@@ -1,6 +1,6 @@
 # ADR-0039: OEE and setup share
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-06, PR #114), by review
 - Date: 2026-12-06
 - Blocks: M18; used by M19 (the tutorial reads a line's OEE), the reality check after M15c
   (a plant's reported OEE is the first number to check a model against)
