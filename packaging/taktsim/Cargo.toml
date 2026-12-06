@@ -1,0 +1,24 @@
+# The crate `taktsim`: the project's name on crates.io (ADR-0031 question 2,
+# ADR-0032 §6). It will become the crate that gathers taktsim's crates; until
+# then it has no items and no dependencies, and says so on its page.
+#
+# A workspace of its own (the empty `[workspace]` below), so cargo never takes
+# it for a member of the repository's workspace, and the workspace's
+# publishable crates stay ADR-0031's eight. Its own version, 0.0.0, apart from
+# the workspace's. ci/publish-dry-run.sh packages and checks it after the eight,
+# and checks that its rust-version is the workspace's.
+[package]
+name = "taktsim"
+description = "The taktsim project's name: discrete-event simulation of production lines. For now, use taktsim-cli (the command) or taktsim-run (the library)."
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/taktsim/taktsim"
+authors = ["The taktsim contributors"]
+readme = "README.md"
+publish = true
+
+[workspace]
+
+[dependencies]
