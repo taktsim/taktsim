@@ -244,3 +244,21 @@ fn m6_rework() {
     );
     case("m6_rework", 63, "1h", &yaml);
 }
+
+/// A planned order of variants (ADR-0034): an even order with a run in it, a
+/// priority drawn per part, a route on the variant and changeovers behind it.
+#[test]
+fn m15c_sequence() {
+    let yaml = document(
+        "2h",
+        "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 90s}, \
+         sequence: [large, small, small, large, {variant: small, count: 2 parts}, large, small, small, small, medium], \
+         priority_mix: [{priority: 1, share: 20%}, {priority: 0, share: 80%}]}\n  \
+         - {id: buf, type: Buffer, capacity: 8 parts}\n  \
+         - {id: weld, type: Machine, cycle_time: {dist: uniform, min: 30s, max: 50s}, setup: {per_variant: 1min, matrix: [{from: small, to: medium, time: 0s}]}}\n  \
+         - {id: paint, type: Machine, cycle_time: 40s}\n  - {id: sink, type: Sink}",
+        "  - [source, buf, weld]\n  - {from: weld, to: paint, when: \"variant == 'large'\"}\n  \
+         - {from: weld, to: sink}\n  - [paint, sink]",
+    );
+    case("m15c_sequence", 34, "2h", &yaml);
+}

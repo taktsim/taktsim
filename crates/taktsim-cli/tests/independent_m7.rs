@@ -2267,6 +2267,7 @@ fn schema_of_a_type_stands_alone() {
                 "interarrival",
                 "batch",
                 "variants",
+                "sequence",
                 "priority",
                 "priority_mix",
                 "due_in",

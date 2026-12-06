@@ -1,0 +1,9 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min, sequence: [a, "b c"]}
+  - {id: sink, type: Sink}
+flow:
+  - [source, sink]
+# expect: components[0].sequence[1] @ 5:66 NotAllowed
