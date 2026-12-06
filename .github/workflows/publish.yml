@@ -7,9 +7,11 @@
 #   gh workflow run publish.yml --ref v0.1.0 -f auth=token   # the first release
 #   gh workflow run publish.yml --ref v0.2.0                 # trusted publishing
 #
-# verify, with no token: the run is on a tag whose commit is on main, the
-# tag's version is every crate's, and every package builds from its package
-# alone (ci/publish-dry-run.sh, the rehearsal of release.yml).
+# verify, with no token, before the owner is asked: the run is on a tag whose
+# commit is on main, the tag's version is every crate's, with auth=trusted
+# every crate already exists on crates.io, the release guard passes, and every
+# package builds from its package alone (ci/publish-dry-run.sh, the rehearsal
+# of release.yml).
 # publish, with the token: one crate at a time, in ADR-0031's order, then the
 # placeholder `taktsim` (ADR-0032 §6); a version already on crates.io is
 # skipped, so a rerun is safe; on HTTP 429 it waits, up to 60 minutes in all.
@@ -45,6 +47,8 @@ env:
   # the manifests); the placeholder `taktsim` follows them.
   CRATES: taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace taktsim-components taktsim-run taktsim-cli
   PLACEHOLDER: packaging/taktsim/Cargo.toml
+  # crates.io asks API clients for a User-Agent that says who they are.
+  USER_AGENT: taktsim release workflow (${{ github.server_url }}/${{ github.repository }})
 
 jobs:
   verify:
@@ -93,6 +97,29 @@ jobs:
             fi
           done
           exit "$fail"
+      # Trusted publishing works only for a crate that exists: a new one needs
+      # the token (docs/releasing.md). Checked here, before the owner is asked.
+      - name: with trusted publishing, every crate already exists
+        if: inputs.auth == 'trusted'
+        shell: bash
+        run: |
+          fail=0
+          for c in $CRATES taktsim; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 -A "$USER_AGENT" \
+              "https://crates.io/api/v1/crates/$c") || code=000
+            case "$code" in
+              200) ;;
+              404)
+                echo "::error::$c: this crate is new on crates.io, and trusted publishing cannot create one: run with auth=token (docs/releasing.md)"
+                fail=1 ;;
+              *)
+                echo "::error::crates.io answered HTTP $code about $c"
+                fail=1 ;;
+            esac
+          done
+          exit "$fail"
+      - name: the release guard passes
+        run: ci/release-guard.sh
       - name: every package builds from its package alone (the rehearsal)
         shell: bash
         run: ci/publish-dry-run.sh | tee -a "$GITHUB_STEP_SUMMARY"
@@ -131,7 +158,6 @@ jobs:
         shell: bash
         env:
           CARGO_REGISTRY_TOKEN: ${{ inputs.auth == 'token' && secrets.CRATES_IO_TOKEN || steps.auth.outputs.token }}
-          USER_AGENT: taktsim release workflow (${{ github.server_url }}/${{ github.repository }})
         run: |
           version=${GITHUB_REF_NAME#v}
           placeholder_version=$(cargo metadata --no-deps --format-version 1 --locked --manifest-path "$PLACEHOLDER" | jq -r '.packages[0].version')
@@ -184,7 +210,8 @@ jobs:
               fi
               sleep 10
             done
-            echo "::error::$name $version is on crates.io but not in its index after 5 minutes; rerun this workflow"
+            record "$name" "$version" "uploaded, not yet in the index"
+            echo "::error::$name $version is uploaded but not in crates.io's index after 5 minutes; rerun this workflow, it skips what is uploaded"
             exit 1
           }
 
