@@ -79,7 +79,10 @@ A campaign, the same shares in runs:
   lists will use the word for a customer's order; `pattern` says less;
   `variant_sequence` is longer and the Source has no other sequence.
 - **A run's `count` carries `parts`**, as `batch` and `capacity` do (spec §4: every
-  quantity carries a unit). A bare name is a run of `1 parts`.
+  quantity carries a unit). A bare name is a run of `1 parts`. A count goes from 1
+  up to the limit of a pass (§7), not to `batch`'s 65,535: the normalized form merges
+  adjacent runs (§8) and must load again (ADR-0020 §7), so two runs of 60,000 parts
+  of one variant must make a run that loads.
 - **The variants a Source makes are the names in its sequence.** No separate
   declaration: `when`, `cycle_time_by_variant` and setup matrices see them exactly
   as they see the keys of `variants` (§6).
@@ -209,12 +212,12 @@ Paths are written for the Source at `components[0]`.
 | Mistake | Path | Found | Allowed | Example |
 | --- | --- | --- | --- | --- |
 | `sequence` and `variants` | `components[0].sequence` | `` `sequence` together with `variants` `` | one of them: a stated order, or shares drawn at random | `{id: source, type: Source, interarrival: 1min, sequence: [large, small, small]}` |
-| `sequence` and `batch` | `components[0].batch` | `` `batch` together with `sequence` `` | `sequence` makes one part at a time; for parts of one variant in a row write a run | `{variant: large, count: 4 parts}` |
+| `sequence` and `batch` | `components[0].batch` | `` `batch` together with `sequence` `` | `sequence` makes one part at a time; for parts of one variant in a row write a run | `{id: source, type: Source, interarrival: 1min, sequence: [{variant: large, count: 4 parts}, small]}` |
 | an empty list | `components[0].sequence` | 0 entries | at least 1 (`TooFew`) | `[large, small, small]` |
 | not a list, such as counts `{large: 3, small: 7}` | `components[0].sequence` | a mapping | a list in the order of release; counts are not spread for you, so write the order out | `[large, small, small]` |
 | an entry that is neither a name nor a run | `components[0].sequence[2]` | its type | a variant name, or a run | `{variant: large, count: 4 parts}` |
 | a name that breaks the variant-name rule | `components[0].sequence[2]` or `….sequence[2].variant` | the name | the rule `variants` already uses (`VARIANT_NAME_RULE`) | `large` |
-| a run's count below 1, or not in `parts` | `components[0].sequence[2].count` | the value | a count of at least 1 part | `4 parts` |
+| a run's count below 1, above the pass limit, or not in `parts` | `components[0].sequence[2].count` | the value | a count from 1 to 4,294,967,295 parts | `4 parts` |
 | a run without `variant` or `count`, or with another key | `components[0].sequence[2]` | the missing or unknown key | the record's keys, as every record reports them | `{variant: large, count: 4 parts}` |
 | more than 65,535 entries | `components[0].sequence` | the number of entries | at most 65,535 written entries; a longer plan is an order list | `[large, small, small]` |
 | a pass longer than 4,294,967,295 parts | `components[0].sequence` | the parts in one pass | at most 4,294,967,295 | `[{variant: large, count: 30 parts}, {variant: small, count: 70 parts}]` |
@@ -308,9 +311,12 @@ of two runs, which does not exist yet, so the step says so and M15b adds that pa
 ## Amendments, written with the acceptance
 
 - **Spec §4, the Source row** (written in this change): its parameters read
-  "variant mix, or a stated order of variants that repeats (`sequence`; ADR-0034)",
-  and its invariants add "with a sequence, the variants released follow it, from its
-  first entry, repeating (ADR-0034)".
+  "variant mix, or a stated order of variants that repeats (`sequence`; amended by
+  ADR-0034)", and its invariants add "with a sequence, the variants released follow
+  it, from its first entry, repeating (amended by ADR-0034)".
+- **ADR-0022 §10**, the Source's invariants (written in this change): with a
+  sequence, the cursor lies inside the list and its position in the pass equals the
+  parts taken modulo the length of a pass (§5).
 - **ADR-0022 §8**, the `variant` stream row: never taken with `sequence`.
 - **ADR-0024 §5**, what `Source::draws_random` answers: a `sequence` draws nothing.
 
