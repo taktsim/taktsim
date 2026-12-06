@@ -50,6 +50,7 @@ measurements.
 | [0033](0033-reading-a-run.md) | Reading a run | accepted | M14 |
 | [0034](0034-a-planned-order-of-variants.md) | A planned order of variants | accepted | M15c |
 | [0035](0035-inspection-scrap-and-rework.md) | Inspection: scrap and rework | accepted | M17 |
+| [0036](0036-comparing-a-run-with-measured-data.md) | Comparing a run with measured data | accepted | M15a |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters

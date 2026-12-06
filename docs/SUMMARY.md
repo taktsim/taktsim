@@ -67,3 +67,4 @@
   - [0033 Reading a run](adr/0033-reading-a-run.md)
   - [0034 A planned order of variants](adr/0034-a-planned-order-of-variants.md)
   - [0035 Inspection: scrap and rework](adr/0035-inspection-scrap-and-rework.md)
+  - [0036 Comparing a run with measured data](adr/0036-comparing-a-run-with-measured-data.md)
