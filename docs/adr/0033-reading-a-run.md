@@ -423,7 +423,7 @@ flag breaks nothing.
   type, then one line `key: value` per key of its type's `SUMMARY` that the normalized
   document holds, and `dispatch: <rule>` when `control.dispatch` names one. A value is its
   normalized form in YAML flow style with sorted keys (`{dist: lognormal, mean: 42s, sigma:
-  0.08}`). `Flow` names: Source `interarrival`, `variants`, `batch`; Machine `cycle_time`,
+  0.08}`). `Flow` names: Source `interarrival`, `variants`, `sequence` (ADR-0034), `batch`; Machine `cycle_time`,
   `capacity`, `mtbf`, `mttr`, `setup`; Buffer `capacity`, `discipline`; Sink none.
 - **Shapes** come from the type's `Ports` (ADR-0022 §3), not its name: a stadium `([…])`
   for a type with only an outlet or only an inlet, where units enter or leave; a rectangle
@@ -647,8 +647,15 @@ that step proves a burden; nothing in W1 stands in its way.
   alone: `taktsim run <store>/runs/<id>/model.json --seed <seed> --no-reuse` (no `--seed` for
   a run without one). The stored model hashes to the model hash, so it runs to the same id
   (`the_stored_model_reproduces_the_run` already pins it). `trace query` itself never runs
-  anything: it is a read (spec §5, "idempotent reads, explicit writes"). `replay_stored`
-  gives the same error.
+  anything: it is a read (spec §5, "idempotent reads, explicit writes"). From M14b,
+  `replay_stored` gives the same error.
+- **In M14a**, before `--no-reuse` puts a trace back, a run lacks its trace only when
+  someone removed the file by hand, and `trace.not_kept` gives the fix that holds then:
+  `taktsim run <store>/runs/<id>/model.json --seed <seed> --store fresh-store`, which
+  runs the stored model into a fresh store, to the same id, with its trace; the message
+  says to query it there with `--store fresh-store`. M14b changes the example to the
+  `--no-reuse` command above, and its tests run that example and check that the trace is
+  back. `replay_stored` keeps its existing error for a missing trace until M14b.
 - `store_format` stays 1, and no file is added to a run's directory. A build that does not
   know `--no-traces` reuses a single run without opening its trace (ADR-0024 §8), and from
   the 0.2.0 release on its run ids differ. One case remains, between M14b and that release:
@@ -670,7 +677,7 @@ New error types, each with `path`, `found`, `allowed` and, for exit 1, `example`
 | --- | --- | --- | --- |
 | `trace.filter` | 1 | `trace query` | the filter does not parse or type-check (§2); with `line` and `column` |
 | `trace.cursor` | 1 | `trace query` | a cursor that does not read, of another format, run, filter or index, or past the end (§3) |
-| `trace.not_kept` | 1 | `trace query`, and `replay_stored` | the run is stored without its trace (§7); from M14a for a store edited by hand |
+| `trace.not_kept` | 1 | `trace query`; `replay_stored` from M14b | the run is stored without its trace (§7); in M14a only for a store edited by hand, with the fix of §7's M14a note |
 | `run.no_traces_with_detected_warm_up` | 1 | `run` (M14b) | `--no-traces` on a model whose warm-up MSER-5 detects (§7) |
 | `trace.format` | 7 | `trace query` | the stored trace's record or message format is not this build's (§3) |
 | `trace.read` | 7 | `trace query` | the stored trace is damaged: the block, the byte offset, what was found (ADR-0021), or a header whose component ids differ from its model's |
