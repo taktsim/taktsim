@@ -53,15 +53,21 @@ environment secret.** Name: `CRATES_IO_TOKEN`. Value: the token. Click **Add
 secret**. Do not add it as a repository secret: then any workflow on any branch
 could read it.
 
-### 4. Recommended: only you create release tags
+### 4. Only you create release tags (required)
 
 On GitHub: **Settings → Rules → Rulesets → New ruleset → New tag ruleset.**
 Name: `release tags`. Enforcement status: **Active**. Under **Bypass list**,
 add **Repository admin**. Under **Target tags**, **Add target → Include by
 pattern**: `v*`. Under **Rules**, tick **Restrict creations**, **Restrict
-updates** and **Restrict deletions**. Click **Create**. Then a tag `v*` can
-only come from you, so no one else can start a run that asks for your
-approval.
+updates** and **Restrict deletions**. Click **Create**.
+
+What it protects against: the environment accepts any tag `v*`, and the checks
+that run before your approval (the tag is on `main`, the versions match) are
+written in the tagged commit's own `publish.yml`. Without this ruleset, anyone
+who can push to the repository, an agent or the bot included, could tag a
+commit outside `main` whose `publish.yml` skips those checks, start it, and
+reach your approval prompt; your judgement there would be the only barrier.
+With it, a tag `v*` can only come from you.
 
 ## Each release
 
@@ -80,16 +86,27 @@ approval.
    **token** for 0.1.0 and **trusted** (the default) for every later release.
    Click **Run workflow**. Or in a terminal:
    `gh workflow run publish.yml --ref v0.1.0 -f auth=token`.
-5. **Approve it.** The job `verify` runs first, without any token: it checks
-   that the tag is on `main` and matches every crate's version, and builds every
-   package. Then the job `publish` shows **Waiting for review**. Click **Review
-   deployments**, tick **crates-io**, then **Approve and deploy**.
+5. **Approve it, if it is yours.** The job `verify` runs first, without any
+   token: it checks that the tag is on `main` and matches every crate's version,
+   that the guard passes, with **trusted** that every crate already exists, and
+   builds every package. Then the job `publish` shows **Waiting for review**.
+   Before you approve, check on the run's page:
+   - you started this run yourself, just now (the page says who triggered it);
+   - it runs on the tag you pushed (`v0.1.0`), and its commit is the one you
+     tagged on `main`.
+
+   If so, click **Review deployments**, tick **crates-io**, then **Approve and
+   deploy**. If anything differs, or you did not start it, click **Reject**
+   instead and find out who did.
 6. **Watch it publish.** It publishes one crate at a time. crates.io lets an
    account create only a few new crates at once, then about one every ten
    minutes, so 0.1.0, with nine new crates, can take 40 minutes or more; the
    job waits by itself, up to an hour in all. Its summary lists each crate as
-   published, already on crates.io, or not published. If it fails, fix the
-   cause and run it again the same way: it skips what is already published.
+   published, already on crates.io, uploaded but not yet in the index, or not
+   published. If it fails, fix the cause and run it again the same way: it
+   skips what is already on crates.io. With **trusted**, the token lasts 30
+   minutes, so a run that waits long on crates.io's limits can fail on
+   authentication; that is safe, run it again.
 7. **Publish the draft release.** **Releases → the draft → Edit → Publish
    release.**
 
@@ -116,3 +133,9 @@ Then delete the token, in both places:
 
 From then on, each run gets a token from crates.io that lasts 30 minutes and is
 revoked when the job ends; start later releases with **auth: trusted**.
+
+A release that adds a crate which does not exist on crates.io yet cannot use
+trusted publishing for it: `verify` stops before asking you, saying "this crate
+is new on crates.io ... run with auth=token". Then create a token as in step 2
+of the one-time setup, store it as `CRATES_IO_TOKEN`, run with **auth: token**,
+add the new crate's trusted publisher, and delete the token again.
