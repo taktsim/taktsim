@@ -4,7 +4,7 @@ expression: masked(&document)
 ---
 {
   "complete": true,
-  "experiment_id": "exp-ac99c521e66b77563c4e52d695ad0647fbc46ed422911478d32c9b2d4203c689",
+  "experiment_id": "exp-12f711a85bce56c746e972c5937327b1ea316a9cbecf8d16ff5d33b849d1d7c8",
   "format": "taktsim-result/1",
   "metrics": [
     {
@@ -716,10 +716,10 @@ expression: masked(&document)
   ],
   "provenance": {
     "engine": "taktsim-core",
-    "engine_version": "0.0.0",
+    "engine_version": "0.1.0",
     "model_hash": "91167dba1193fc200bb4a19a4df6e280619cae1d00d9a4ba00213779bb3050d7",
     "package": "taktsim-components",
-    "package_version": "0.0.0",
+    "package_version": "0.1.0",
     "platform": "<platform>",
     "seeds": [
       1,
@@ -743,13 +743,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13446,
       "records": 21013,
-      "run_id": "taktsim-core-732e867cbdba103eaa0648c058eeb6c6a642edb52cce572c5ff74351e6854562",
+      "run_id": "taktsim-core-c532a0bb4f8257e36e9834f3e17a2e16f4eafb091a9661edb8cec53ba52b24f9",
       "seed": 1,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 729980,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-732e867cbdba103eaa0648c058eeb6c6a642edb52cce572c5ff74351e6854562/trace.takt",
+        "path": "runs/taktsim-core-c532a0bb4f8257e36e9834f3e17a2e16f4eafb091a9661edb8cec53ba52b24f9/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "0261a232df678a378cd9f0c7da575df2d0ea672f9e1926b4de2b2bf7508b2f06",
         "trace_format": 3
@@ -760,13 +760,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13394,
       "records": 20932,
-      "run_id": "taktsim-core-73aaa748590254b5c9bf4ad0397a9317690537337d221d9eebea08229d891a2c",
+      "run_id": "taktsim-core-af11b461c945cc22f13f977e57932e507eb15f07f8db9180c34af3f36c00b9e2",
       "seed": 2,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 727177,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-73aaa748590254b5c9bf4ad0397a9317690537337d221d9eebea08229d891a2c/trace.takt",
+        "path": "runs/taktsim-core-af11b461c945cc22f13f977e57932e507eb15f07f8db9180c34af3f36c00b9e2/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "1482ce46999ac5a80ad07db3af4e6750b2c903534bd4decbf0ccf98f96ed765f",
         "trace_format": 3
@@ -777,13 +777,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13574,
       "records": 21212,
-      "run_id": "taktsim-core-3ad0a2df4ae4d4ee613dd1f504def6107cc52abe1be3fca3284873197e8c84d8",
+      "run_id": "taktsim-core-0cd24d8d5924f1ce01e570e2e5efadd3ab8c541fb805e98dba57f9f427503632",
       "seed": 3,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 736927,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-3ad0a2df4ae4d4ee613dd1f504def6107cc52abe1be3fca3284873197e8c84d8/trace.takt",
+        "path": "runs/taktsim-core-0cd24d8d5924f1ce01e570e2e5efadd3ab8c541fb805e98dba57f9f427503632/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "4bcf2a4ba268684f20c61bfe2662b7edec84925d4f88dbce38ed86b011a2f280",
         "trace_format": 3
@@ -794,13 +794,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13592,
       "records": 21240,
-      "run_id": "taktsim-core-56fe809ab2d6810f30d7011ffcf3587db113756d91ec1c5bf8ab13eb470833cf",
+      "run_id": "taktsim-core-f9be0d775da55f367377269063cb13f17189da97ca4341738998d73e95aa8833",
       "seed": 4,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 737902,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-56fe809ab2d6810f30d7011ffcf3587db113756d91ec1c5bf8ab13eb470833cf/trace.takt",
+        "path": "runs/taktsim-core-f9be0d775da55f367377269063cb13f17189da97ca4341738998d73e95aa8833/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "4b97e83490c2ab801b16efb94cfd4f8f9b5e171c9f3a08b6278b48c46a996134",
         "trace_format": 3
@@ -811,13 +811,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13476,
       "records": 21059,
-      "run_id": "taktsim-core-e625314b7def1611e094db1f5fac8db1084296be2bd46b3e68672cd801b8f063",
+      "run_id": "taktsim-core-d4c9670d97736b87c37201c07e37d3eb51c2b5e1cdcd89e1886650e4b2c57877",
       "seed": 5,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 731580,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-e625314b7def1611e094db1f5fac8db1084296be2bd46b3e68672cd801b8f063/trace.takt",
+        "path": "runs/taktsim-core-d4c9670d97736b87c37201c07e37d3eb51c2b5e1cdcd89e1886650e4b2c57877/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "5e74f48a9ac82ee2efb374696b7a1511dffef0081ea58f57a26a34eb3da5b3ba",
         "trace_format": 3
@@ -828,13 +828,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13536,
       "records": 21153,
-      "run_id": "taktsim-core-dbbcd3040d39638e1aace1360943f766dacb799eb0c125f7e0afd7a92625573e",
+      "run_id": "taktsim-core-6e3c6e06882559b84c955182b84506421a7d95635138ce9621e3958db2fe2934",
       "seed": 6,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 734855,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-dbbcd3040d39638e1aace1360943f766dacb799eb0c125f7e0afd7a92625573e/trace.takt",
+        "path": "runs/taktsim-core-6e3c6e06882559b84c955182b84506421a7d95635138ce9621e3958db2fe2934/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "9c801d524a0037db8f8d99976fe9bc22610a0686818a26691a4b2bb5f07b6d0b",
         "trace_format": 3
@@ -845,13 +845,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13270,
       "records": 20740,
-      "run_id": "taktsim-core-e54272de14a40584674e7de00b7521f3b1054c5ee4396c5f361870a15acd4dbf",
+      "run_id": "taktsim-core-316751e4e1e2e93d58b51d9be99d9cd41aca70faa5ec664e21ffc7082592b928",
       "seed": 7,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 720441,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-e54272de14a40584674e7de00b7521f3b1054c5ee4396c5f361870a15acd4dbf/trace.takt",
+        "path": "runs/taktsim-core-316751e4e1e2e93d58b51d9be99d9cd41aca70faa5ec664e21ffc7082592b928/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "357ee22889b2df3ad47bb052a2f78c9cd7c4db4ba74ab6b704e3b671250e7aa2",
         "trace_format": 3
@@ -862,13 +862,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13480,
       "records": 21065,
-      "run_id": "taktsim-core-0158ca3a48847aaaf1a1fa1dc4b410be89c10eec80be32baf6e0a0ff98278501",
+      "run_id": "taktsim-core-00fad8c21d6f3a325162c032e28779676ad76a5256cd8835968be426797d43c6",
       "seed": 8,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 731812,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-0158ca3a48847aaaf1a1fa1dc4b410be89c10eec80be32baf6e0a0ff98278501/trace.takt",
+        "path": "runs/taktsim-core-00fad8c21d6f3a325162c032e28779676ad76a5256cd8835968be426797d43c6/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "a869c56e4bd3a944b4bbe656f97a901fd7813aa3941d6d130aeb0fd87010610a",
         "trace_format": 3
@@ -879,13 +879,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13324,
       "records": 20824,
-      "run_id": "taktsim-core-00383e3103f0866723a803188bf979127225afa9ac79fa016f3eb47dee577ece",
+      "run_id": "taktsim-core-9b05105a418a34dd2bc049b6026f7cda252be6ab41ad7f923f1a690939e72282",
       "seed": 9,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 723395,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-00383e3103f0866723a803188bf979127225afa9ac79fa016f3eb47dee577ece/trace.takt",
+        "path": "runs/taktsim-core-9b05105a418a34dd2bc049b6026f7cda252be6ab41ad7f923f1a690939e72282/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "3e765644a82fb555bee51f5b8c335f0b5297e5b74c86eca766715013627b0f66",
         "trace_format": 3
@@ -896,13 +896,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13558,
       "records": 21188,
-      "run_id": "taktsim-core-9feca44b6b345e4b4b25293411794ea47733d01c43a7eecb5759439e57331ddb",
+      "run_id": "taktsim-core-89db484ee1eafc9512498d8ab660ffd6d02c659466498628b700d20a30cfa999",
       "seed": 10,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 736070,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-9feca44b6b345e4b4b25293411794ea47733d01c43a7eecb5759439e57331ddb/trace.takt",
+        "path": "runs/taktsim-core-89db484ee1eafc9512498d8ab660ffd6d02c659466498628b700d20a30cfa999/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "ff03b4cc5e332649c39c37adda57609566774020f1095affce663777b769a0e4",
         "trace_format": 3
@@ -913,13 +913,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13432,
       "records": 20992,
-      "run_id": "taktsim-core-06bee60a095106b6bd2021d42213ebb1a0151bf627ecd4cf41eb5fc889ec109c",
+      "run_id": "taktsim-core-9242b8d54244faf24b320d29136f0539138c81dbc0823f58bfb948ca16b08245",
       "seed": 11,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 729245,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-06bee60a095106b6bd2021d42213ebb1a0151bf627ecd4cf41eb5fc889ec109c/trace.takt",
+        "path": "runs/taktsim-core-9242b8d54244faf24b320d29136f0539138c81dbc0823f58bfb948ca16b08245/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "1533ee6c70d85c764caf001fc511890490922d488b3f18ffde8a97eab5d8fb34",
         "trace_format": 3
@@ -930,13 +930,13 @@ expression: masked(&document)
       "end_time": "1d",
       "events": 13228,
       "records": 20673,
-      "run_id": "taktsim-core-c9b1d446b03f0198563b389eff5973e360fcf97acd74bbf987553a38a6fe6ee2",
+      "run_id": "taktsim-core-5ff01af96ae312c7a35d8b21ac64522f58242c4c92e11947cdf7537dea078076",
       "seed": 12,
       "stop_reason": "horizon",
       "trace": {
         "bytes": 718133,
         "message_format": "taktsim-components/2",
-        "path": "runs/taktsim-core-c9b1d446b03f0198563b389eff5973e360fcf97acd74bbf987553a38a6fe6ee2/trace.takt",
+        "path": "runs/taktsim-core-5ff01af96ae312c7a35d8b21ac64522f58242c4c92e11947cdf7537dea078076/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "641fa391e975497f7c4050ebab58a7bb8367c4ef0cfa98b122673789cf526063",
         "trace_format": 3
