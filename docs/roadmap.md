@@ -145,11 +145,13 @@ with them. M11, with result and trace export, left v0.1 (owner,
 M0 to M10 and M13 are done; M11, the CSV adapter, and M12, the Python
 bindings, left v0.1 (owner, 2026-12-05). In this order:
 
-1. **Release v0.1.0** (ADR-0031 §4 and §7): a release pull request sets
-   every crate to 0.1.0, and the release rehearsal is dispatched by hand on
-   its branch. After it merges, the owner pushes the tag `v0.1.0`, publishes
-   the eight crates with their own crates.io token, reserves `taktsim`, and
-   publishes the drafted release.
+1. **Release v0.1.0** (ADR-0031 §4 and §7, ADR-0032): every crate is at
+   0.1.0 on `main`. The owner sets up the GitHub environment `crates-io` and
+   its token once, pushes the tag `v0.1.0`, checks the drafted release, starts
+   `publish.yml` on the tag and approves it, which publishes the eight crates
+   and the placeholder `taktsim` from GitHub, then publishes the draft. After
+   that, trusted publishing for each crate, and the token is deleted. Every
+   click is in [Releasing](releasing.md).
 2. **v0.2** (M14 on), as planned below.
 
 Waiting for the owner (do not do without a go-ahead): making
