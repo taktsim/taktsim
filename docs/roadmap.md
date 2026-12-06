@@ -580,14 +580,16 @@ difference more than noise (M15b).
 ADR:** the key and its form; how it goes with `batch`, `priority_mix` and
 `variants`; where the order starts in each replication.
 
-**Reality check after M15a to M15c.** Up to here `compare` has only
+### Reality check after M15a to M15c
+
+Up to here `compare` has only
 seen data that taktsim made itself, and M16 to M18 are a bet on what a
 real line needs first. Nobody outside the project uses taktsim yet (owner,
 2026-12-05), so the first real line comes from public data. Before M16
 starts, an agent looks for measured data of a real factory that is public
 and whose licence allows the use, builds a model of that line and runs
 `compare`. Its report says how far the model was from the data and what
-the model could not say (shifts, scrap, orders, assembly). The model goes
+the model could not say (shifts, scrap, order lists, assembly). The model goes
 into `benchmarks/`, and the data too if its licence allows publishing it
 under CC-BY-4.0; otherwise the report links to it. The report recommends
 what comes next: the order below, M17 before M16 (M18 needs both), or a
