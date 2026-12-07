@@ -170,6 +170,21 @@ fn models_without_inspection_keep_their_records() {
     assert_eq!(KEPT_RECORDS.len(), 9);
 }
 
+/// ADR-0039 §7: a model without setups keeps its trace bytes, its stream hash pinned in
+/// `KEPT_RECORDS`; a model with setups gains the changeover's note and nothing else,
+/// since [`case`] pins the hash of every other line, unchanged since before ADR-0039.
+#[test]
+fn models_keep_their_dynamics() {
+    let with_setups = ["m5_setup_mix", "m6_branch_merge"];
+    let kept_bytes = KEPT_RECORDS
+        .iter()
+        .filter(|(name, _, _)| !with_setups.contains(name))
+        .count();
+    assert_eq!(kept_bytes, 7);
+    models_without_inspection_keep_their_records();
+    m15c_sequence();
+}
+
 /// Every case of M5 passes through [`case`], which compares its lines.
 #[test]
 fn m5_event_lines_are_unchanged() {
