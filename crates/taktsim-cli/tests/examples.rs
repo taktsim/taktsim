@@ -668,7 +668,7 @@ fn every_model_on_the_try_it_page_runs() {
     // A new block must be one of these three kinds, or this test must learn it.
     assert_eq!(
         (models.len(), experiments.len(), sources.len(), blocks.len()),
-        (5, 2, 1, 8),
+        (6, 2, 1, 9),
         "{blocks:?}"
     );
     let dir = Dir::new();
@@ -755,6 +755,60 @@ fn every_model_on_the_try_it_page_runs() {
     step_10_prints_what_the_page_shows_for_each_order(&dir, line, sources[0], &text);
     step_11_queries_the_id_the_text_prints(&dir, line, &text);
     step_12_prints_what_the_page_shows(&dir, models[4], &text);
+    step_15_prints_what_the_page_shows(&dir, models[5], &text);
+}
+
+/// Step 15: the line on two shifts prints the lines the page shows, and the three
+/// changes it asks for do what it says (ADR-0037).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_15_prints_what_the_page_shows(dir: &Dir, model: &str, page: &str) {
+    assert_eq!(validated(dir, model), (0, None), "{model}");
+    let outcome = dir.taktsim(&["run", "page.yaml"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let step = step_of(page, "15");
+    let shown: Vec<&str> = step
+        .split("```text\n")
+        .skip(1)
+        .flat_map(|block| block.split("```").next().unwrap().lines())
+        .collect();
+    assert_eq!(shown.len(), 7, "{shown:?}");
+    for line in shown {
+        assert!(
+            outcome.stdout.lines().any(|l| l == line),
+            "the page shows `{line}`, the run says:\n{}",
+            outcome.stdout
+        );
+    }
+    // `work: finish` loads and runs.
+    let finish = model.replace("work: pause", "work: finish");
+    assert_ne!(finish, model);
+    assert!(step.contains("`work: finish`"));
+    assert_eq!(validated(dir, &finish), (0, None), "{finish}");
+    let outcome = dir.taktsim(&["run", "page.yaml"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    // A holiday on Wednesday takes its two shifts out of the table.
+    let holiday = r#"holidays: ["2026-03-25"]"#;
+    assert!(step.contains(&format!("`{holiday}`")));
+    let free = model.replace(
+        "    type: ShiftCalendar\n",
+        &format!("    type: ShiftCalendar\n    {holiday}\n"),
+    );
+    assert_ne!(free, model);
+    assert_eq!(validated(dir, &free), (0, None), "{free}");
+    let outcome = dir.taktsim(&["run", "page.yaml"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(!outcome.stdout.contains("2026-03-25"), "{}", outcome.stdout);
+    assert!(outcome.stdout.contains("2026-03-26"), "{}", outcome.stdout);
+    // MSER-5 with a calendar is refused, with a fixed warm-up as the example.
+    let detect = model.replace(
+        "type: terminating, horizon: 7d",
+        "type: steady_state, horizon: 7d, warm_up: {detect: mser5}",
+    );
+    assert_ne!(detect, model);
+    assert_eq!(
+        validated(dir, &detect),
+        (1, Some("model.not_allowed".to_owned()))
+    );
 }
 
 /// The run id as `run`'s text output prints it, on its last line, in full: what a

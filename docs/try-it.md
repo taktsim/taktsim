@@ -623,7 +623,73 @@ period included.
 have needed more? Were the "cannot show" lines helpful or noise? Was writing
 `line.checks.yaml` (or reading it) clear?
 
-## 15. Tell us
+## 15. Run it on two shifts (M16)
+
+A real line does not run around the clock. Save this as `shifts.yaml`: a cutting
+machine that breaks down, a buffer and a welder, on two shifts of eight hours with
+breaks, Monday to Friday, over one week that starts on Monday 23 March 2026 at 6:00.
+
+```yaml
+format: "1.0"
+model: {name: two-shifts, seed: 42}
+experiment: {type: terminating, horizon: 7d, start: "2026-03-23T06:00:00+01:00"}
+components:
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:15"}, {from: "11:45", to: "12:15"}]}
+      - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 40s}}
+  - {id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, mttr: 12min}
+  - {id: buf1, type: Buffer, capacity: 20 parts}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buf1, weld, sink]
+shifts:
+  - {calendar: two-shift, applies_to: [cut, weld], work: pause, repairs: pause, failures: pause}
+```
+
+The calendar is a component with no edges; `shifts:` says who follows it and what
+happens when working time ends: `work: pause` stops a cycle under way and finishes
+it when work begins again (`finish` would run it on into the night), and `repairs`
+and `failures` say whether a repair and the time to the next failure go on while
+the line is off. Times are local: `start` gives the offset, and
+`experiment.offset_changes` the instants it changes, such as summer time. Run it
+(`taktsim run shifts.yaml`):
+
+```text
+Machine  idle  busy  starved  down   off
+cut      11 %  32 %        –  <1 %  56 %
+weld        –  35 %      9 %     –  56 %
+```
+
+`off` is planned time off: breaks, nights and the weekend. Below it, one row per
+shift:
+
+```text
+Shifts of two-shift
+#  shift  date        throughput(sink)
+0  early  2026-03-23      57.9 items/h
+1  late   2026-03-23      59.1 items/h
+```
+
+Throughput is per hour of the shift, breaks included. The Source is on no calendar:
+at night it makes one part and holds it until `cut` takes it in the morning, and the
+parts left in the machines at 22:00 wait there until 6:00, which is why the mean lead
+time is longer than the time 90 % of the parts take.
+
+Three changes to try. Write `work: finish` and compare the `off` shares. Add
+`holidays: ["2026-03-25"]` to the calendar (beside `pattern`): Wednesday's shifts are
+gone from the table. Then add `warm_up: {detect: mser5}` with `type: steady_state`:
+taktsim refuses it, since a line that stops every night never settles into one
+level, and suggests a fixed warm-up of whole weeks.
+
+**Look for:** Are the per-shift rows what you would want from a week of shifts, or
+would you rather read a rate per hour of working time? With `--format json`, each
+shift is an entry of `shifts` with every metric of the run: is that easy to use?
+
+## 16. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -631,5 +697,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13 or 14?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15?
 - What would you ask next about a line of your own?
