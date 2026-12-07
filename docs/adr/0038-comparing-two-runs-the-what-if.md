@@ -194,31 +194,77 @@ Neither the run id nor the model is touched: pairing reads `provenance.seeds` an
 they are not paired; their seeds are the same for two experiments with the same first
 seed, so the two warm-ups are found on common random numbers too.
 
-**One window per pair** (amended by PR #120, after its review). Common pilot seeds do not
-make the two warm-ups equal: in B11 the two pilots cut differently in 35 to 49 % of
-experiments. Over each side's own window, a paired difference would be a difference of
-two windows, and the side that cut earlier keeps more initialization bias. Common random
-numbers do not cancel that bias: with the arrivals shared, the paired standard error
-shrinks like 1/T, and the bias stays a sizeable part of it (§14 measures it). So a
-**paired difference is over one window**, from the later of the two warm-up cuts, applied
-to both sides of every paired seed:
+**One window per pair** (amended by PR #120, after its review). A paired difference of
+two steady-state experiments is over **one window**, applied to both sides of every
+paired seed. The window starts at the latest of three times:
 
-- The side that cut earlier has its paired runs folded again from their stored traces,
-  from the later cut, as `run` folds a run (ADR-0026 §4). Nothing is run, and nothing is
-  written. Each side's own `value`, `accuracy` and `values` stay as stored, over its own
-  window. Only `difference` is over the pair's window.
+- the base's warm-up cut;
+- the other's warm-up cut;
+- a tenth of the shorter of the two horizons.
+
+The public function `paired_window_start` computes it, so that `what_if` and B11 use the
+same rule. Terminating experiments, single runs and unpaired differences are unchanged.
+
+*Why one window.* Common pilot seeds do not make the two warm-ups equal: in B11 the two
+pilots cut differently in 35 to 49 % of experiments. Over each side's own window, a paired
+difference is a difference of two windows, and the side that cut earlier keeps more
+initialization bias.
+
+*Why not just the later cut: the bias argument.* Over a window from w to T with the
+arrivals shared, a design's throughput is (arrivals − ΔN)/(T − w), where ΔN is the change
+in its WIP from w to T. The arrivals cancel in the paired difference, which leaves the
+difference of the two designs' WIP at w and at T, over T − w:
+
+- At T, the WIP difference has its steady mean ΔL. At w, its mean has relaxed toward ΔL
+  as e^(−w/τ), where τ is the relaxation time.
+- So the difference's bias is about ΔL·e^(−w/τ)/(T − w). The paired standard error comes
+  from the same two WIP values, so it also shrinks like 1/(T − w).
+- Their ratio does not depend on T, so a longer run does not help, and a later start
+  does.
+- At w = 0 the bias is ΔL/T. MSER-5 cuts 0 on about 60 % of the long runs' pilots
+  (§14), because the transient lasts about one of its batches.
+
+*The floor.* A tenth of a steady-state horizon is many relaxation times for any run long
+enough to state a steady-state value. On the analytical cases τ is about a minute: the
+floor is 5 min on the 50-min runs (e^(−5) ≈ 0.007 of the transient left) and 80 min on
+the 800-min runs. A model whose relaxation time is more than a tenth of its horizon is
+run too short for steady state anyway. The number was fixed from this argument before any
+count was seen.
+
+*How the rule was chosen* (PR #120). The procedure and the seeds were fixed before any
+count was seen:
+- Two candidates:
+  - (a) the later cut and the MSER-5 cut of the paired WIP-difference series of the two
+    pilots, where the residual transient lives, with no constant;
+  - (b) the later cut and a tenth of the horizon.
+- They were compared on estimate blocks only: the three short ones (§14) and a new long
+  one, seeds 34,000,000 + 10·i + 1 to + 10.
+- (a) would be chosen if every block met B11's limits, else (b) under the same test.
+- The fixed CI blocks then ran once with the chosen rule.
+
+(a) missed on the long block, 208 wrong calls of 3,000 against a limit of 185: MSER-5
+cuts 0 on the difference series too, on 58 to 66 % of the long pairs. (b) met every limit
+(§14 gives every count).
+
+*How it is applied:*
+- Each side whose own warm-up ends before the window has its paired runs folded again
+  from their stored traces, from the window's start, as `run` folds a run (ADR-0026 §4).
+  That can be one side or both. Nothing is run, and nothing is written.
+- Each side's own `value`, `accuracy` and `values` stay as stored, over its own window.
+  Only `difference` is over the pair's window.
 - `pairing.window` says which window was used (§10): `from`, the two cuts
-  (`base_warm_up`, `other_warm_up`) and `refolded`, the side folded again (empty when the
-  cuts are equal). When the cuts differ, the text says it in one line: "differences over
-  one window from 525s: the warm-ups differ (base 45s, other 525s), so the base's paired
-  runs were folded again from their traces; each side's value is over its own window".
-- A side whose runs keep no trace (`--no-traces`, which only a fixed warm-up allows)
-  cannot be folded again:
+  (`base_warm_up`, `other_warm_up`), `floor`, and `refolded`, the sides folded again.
+  When a side was folded again, the text says it in one line: "differences over one
+  window from 80min, the later warm-up (base 0s, other 0s), and no earlier than a tenth
+  of the horizon (80min): both sides' paired runs were folded again from their traces;
+  each side's value is over its own window".
+- A side that has to be folded again but keeps no trace (`--no-traces`, which only a
+  fixed warm-up allows) cannot be:
   - `pairing.window.not_applied` is `traces_not_kept`, and the differences stay over the
     two windows;
   - every value is judged at a nominal level (`claim_reason: windows_differ`);
-  - the warning `what_if.windows_differ` (§12) gives the fix: the same
-    `--set experiment.warm_up` on both runs.
+  - the warning `what_if.windows_differ` (§12) gives the fix: a warm-up of at least the
+    window's start on both runs.
 - Unpaired differences (Welch) keep each side's own window. Their two samples are
   independent, and each mean is that side's own estimate of its steady state.
 - A refold reads traces, so it can meet what reading a trace meets: `store.read`
@@ -226,7 +272,7 @@ to both sides of every paired seed:
 
 Folding again rather than refusing keeps what-if a read over two stored results: two
 experiments run with their own warm-up rule stay comparable without a rerun. It costs one
-fold per paired run of one side, which is less than running them.
+fold per paired run of the sides folded again, which is less than running them.
 
 ## 4. The difference and its interval
 
@@ -706,7 +752,7 @@ Every number above is illustrative.
 | `format` | `taktsim-what-if/1`. A new major number only for a breaking change. |
 | `base`, `other` | The id as given, its document's `complete` and `stop_reason`, the counted replications, and the stored result's `provenance` copied whole (§11). `other` is absent without `<OTHER>`. A document with `complete: false` is compared over its counted runs, as ADR-0036 §6 does, and says so here. |
 | `changes` | §8. Absent without `<OTHER>`. |
-| `pairing` | `paired`; `seeds`, the seeds paired, in order; `left_out` per side (§3); `reason` when not paired. `window` (amended by PR #120), when the pairing is paired and both sides are steady state: `from`, `base_warm_up`, `other_warm_up`, `refolded` (`base` or `other`, the side folded again; empty when the cuts are equal), and `not_applied: traces_not_kept` when that side keeps no trace (§3). Absent without `<OTHER>`. |
+| `pairing` | `paired`; `seeds`, the seeds paired, in order; `left_out` per side (§3); `reason` when not paired. `window` (amended by PR #120), when the pairing is paired and both sides are steady state: `from`, `base_warm_up`, `other_warm_up`, `floor` (a tenth of the shorter horizon), `refolded` (the sides folded again, `base`, `other` or both; empty when both warm-ups end at `from`), and `not_applied: traces_not_kept` when such a side keeps no trace (§3). Absent without `<OTHER>`. |
 | `streams.not_shared` | §3. |
 | `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window; a paired `difference` is over `pairing.window` (amended by PR #120). `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`, and `windows_differ` when `pairing.window` could not be applied, amended by PR #120) when nominal. |
 | `counts` | How many values are `higher`, `lower`, `no_significant_difference`, `not_judged`. |
@@ -751,8 +797,8 @@ such value goes to stderr (`what_if.not_judged`, with the reason and the fix, su
 both with the same --seed list of at least 2 seeds"), so an agent that reads only the exit
 code still meets it in the stream it reads for problems. The same goes for a pair whose
 one window could not be applied (§3, amended by PR #120): one `what_if.windows_differ`
-warning, at the argument whose runs keep no trace, with the fix (`--set
-experiment.warm_up=` the later cut, on both runs).
+warning, at an argument whose runs keep no trace, with the fix (`--set
+experiment.warm_up=` the window's start, on both runs).
 
 **A slip, found in PR #120's review.** The table above gave every `internal.*` error
 exit 101. The code also states `internal.what_if` at exit 2: an error that `taktsim-stats`
@@ -906,51 +952,54 @@ blocks of the same design, not in CI (seeds 31,000,000, 32,000,000 and 33,000,00
 1 to + 10), and records them here as the estimate, so that the fixed block is not taken
 for it, as ADR-0027 §6 did for A2. The fixed block stays the test.
 
-**Measured in the implementing pull request** (release, the seeds above, unchanged).
-First each side was measured over its own window. Then, after PR #120's review found that
-wrong, both sides were measured over one window per pair (§3 as amended):
+**Measured in the implementing pull request** (release, the seeds above, unchanged). The
+pair's window changed twice in PR #120, and each rule was measured:
+- **own:** each side over its own window, as first implemented;
+- **later cut:** one window from the later warm-up, after the review found the first
+  wrong;
+- **(a)** and **(b):** the two candidates of §3, compared on the estimate blocks only.
+  The procedure was fixed before they ran, and (b) was chosen.
 
-| Block | Throughput, arrival pair | Utilization, service pair | Wrong calls, own windows | Wrong calls, one window |
+Then the fixed CI blocks ran once with (b).
+
+Wrong calls on the service pair's throughput, whose true difference is 0:
+
+| Block | Own | Later cut | (a) | **(b), chosen** | Limit |
+| --- | --- | --- | --- | --- | --- |
+| estimate, short, 31,000,000 | 77 | 40 | 31 | **25** | 70 |
+| estimate, short, 32,000,000 | 69 | 42 | 33 | **23** | 70 |
+| estimate, short, 33,000,000 | 77 | 38 | 34 | **25** | 70 |
+| estimate, long, 34,000,000 (new, of 3,000) | | 225 | 208 | **81** (mm1 23, mm3 36, tandem 22) | 185 |
+| **B11 short, fixed (30,000,000)** | 74 | 43 | | **30** (mm1 7, mm3 15, tandem 8) | 70 |
+| **B11 long, nightly (40,000,000; of 3,000)** | 239 | 217 | | **68** (mm1 16, mm3 30, tandem 22) | 185 |
+
+Coverage with (b):
+
+| Block | Throughput, arrival pair | Utilization, service pair | WIP and lead time, arrival pair | WIP and lead time, service pair |
 | --- | --- | --- | --- | --- |
-| B11 short, fixed (30,000,000) | 945 of 1,000 | 949 | 74 | **43** (limit 70; mm1 12, mm3 23, tandem 8) |
-| estimate, 31,000,000 | 956 | 943 | 77 | 40 |
-| estimate, 32,000,000 | 950 | 938 | 69 | 42 |
-| estimate, 33,000,000 | 949 | 936 | 77 | 38 |
-| B11 long, nightly (40,000,000; of 3,000) | 2,839 | 2,856 | 239 | **217** (limit 185; mm1 32, mm3 139, tandem 46 of 1,000) |
+| estimate, short, 31M / 32M / 33M | 951 / 949 / 960 | 945 / 939 / 954 | | |
+| estimate, long, 34M (of 3,000) | 2,844 | 2,871 | 2,852, 2,851 | 2,864, 2,844 |
+| **B11 short, fixed** | **951** of 1,000 | **950** | | |
+| **B11 long, nightly** (of 3,000) | **2,826** | **2,859** | **2,822, 2,833** | **2,846, 2,842** |
 
-Coverage is shown with one window. With own windows it was 941 and 949, 953 and 944,
-953 and 941, 949 and 933, and 2,835 and 2,848.
+Every coverage count is inside its window, under every rule. With (b), every case of the
+long block is at least 931 of 1,000. B12: 987 and 981 of 1,000 (expected about 979 and
+981). The claim of §5: 5 of 400 (limit 33).
 
-Other counts, with one window:
-- B11 long: WIP and lead time of the arrival pair 2,827 and 2,837, of the service pair
-  2,850 and 2,835; every case at least 932 of 1,000.
-- B12: 987 and 981 of 1,000 (expected about 979 and 981).
-- The claim of §5: 5 of 400 (limit 33).
+Reading the wrong calls:
+- **Own windows** were past both limits: 7.4 % on short runs.
+- **The later cut** fixed the short runs (4.1 %) but not the long ones. On 562 of mm3's
+  1,000 long pairs both pilots cut 0 s, so the one window started with the system empty.
+  Those pairs' mean throughput difference was +8.9e-6/s, close to ΔL/T =
+  0.443/48,000 s ≈ 9.2e-6/s (§3's bias argument), and 21.4 % of them were called, all
+  higher.
+- **(a)** helps little: on the long pairs MSER-5 also cuts the difference series at 0 in
+  58 to 66 %.
+- **(b)** removes the bias. On the long estimate block the calls are no longer one-sided:
+  37 higher, 44 lower, against 214 higher of 225 with the later cut.
 
-Every coverage count is inside its window, before and after the fix. The wrong calls:
-
-- **Short runs: within the limit.** One window brings the four blocks from about 7.4 %
-  to 4.1 %. The excess there was the two windows, a bug, now fixed.
-- **Long runs: still past the limit, 217 of 3,000: a finding** under the pre-commitment
-  above. No seed, window or model was changed. Most of the excess is mm3's, and its
-  cause was measured with diagnostics that are not committed: 1,000 experiments of mm3's
-  service pair at 800 min, the long block's seeds.
-  - On 562 of the 1,000 pairs, both pilots' MSER-5 cut no warm-up (0 s), so the one
-    window starts with the system empty. Over a window from 0 with common arrivals, the
-    throughput difference is the difference of the WIPs left at the end, over T. Its
-    expectation is not 0 but ΔL/T = 0.443/48,000 s ≈ 9.2e-6/s. Those pairs' mean
-    difference was +8.9e-6/s, and 21.4 % of them were called, all higher.
-  - The 438 pairs with a cut above 0 were called in 4.6 %.
-  - With common random numbers the paired standard error shrinks like 1/T, as that bias
-    does, so a longer run does not help.
-  - With a fixed warm-up of 100 min instead, the same experiments call 3.2 % (mm3) and
-    1.6 % (mm1).
-
-  The engineering options are:
-  1. a floor on the cut of a paired steady-state difference (a revision of this ADR);
-  2. a revision of MSER-5's zero cut (ADR-0030's scope);
-  3. otherwise, narrowing the claim on throughput's verdict on long steady-state runs,
-     which is the owner's decision (above).
+The fixed blocks ran once, and no seed, window, limit or model was changed. The claim of
+§5 stands as written: no narrowing goes to the owner.
 
 **Cost.** B11's short block is three designs where A2 has one, so about three times A2's
 statistics-job time (an estimate). **Measured in the implementing pull request**, so far

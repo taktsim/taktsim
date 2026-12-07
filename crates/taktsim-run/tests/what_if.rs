@@ -14,6 +14,7 @@ use taktsim_run::{
     Failure, FailureClass, ModelSource, RunRequest, Store, StoredId, ValueEntry, WhatIfDocument,
     WhatIfRequest, WhatIfResponse, parse_what_if_args, run, validate_with, what_if,
 };
+use taktsim_units::SimDuration;
 
 /// A line that draws: exponential arrivals, a machine with a normal cycle, one hour.
 const LINE: &str = "format: \"1.0\"\nmodel: {name: line, seed: 1}\n\
@@ -777,41 +778,48 @@ fn stored_steady(
     )
 }
 
-/// Ten seeds from `first` for which mm3 and its faster design cut different warm-ups,
-/// the first of 40 lists tried; the warm-ups, base then faster.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn seeds_with_different_cuts(store: &Store) -> (Vec<u64>, String, String) {
-    let model = mm3();
-    (0..40)
-        .map(|i| seeds(80_000_001 + 10 * i..=80_000_010 + 10 * i))
-        .find_map(|list| {
-            let (_, base) = stored_steady(store, &model, &list, &[], false);
-            let (_, faster) = stored_steady(store, &model, &list, &[FASTER], false);
-            (base != faster).then_some((list, base, faster))
-        })
-        .unwrap()
+/// `document`'s differences are those of `reference`, value for value.
+fn same_differences(document: &WhatIfDocument, reference: &WhatIfDocument) {
+    assert_eq!(document.values.len(), reference.values.len());
+    for (got, want) in document.values.iter().zip(&reference.values) {
+        assert_eq!(got.metric, want.metric);
+        assert_eq!(
+            got.difference.values, want.difference.values,
+            "{}",
+            got.metric
+        );
+        assert_eq!(got.verdict, want.verdict, "{}", got.metric);
+    }
 }
 
 /// PR #120's fix (ADR-0038 §3 as amended): when two paired steady-state experiments cut
-/// different warm-ups, every paired difference is over one window, from the later cut:
-/// exactly the differences of the same two designs run with that warm-up fixed. The
-/// side that cut earlier is folded again from its traces, and the document says so.
+/// different warm-ups, every paired difference is over one window, from the later cut
+/// (here past a tenth of the horizon): exactly the differences of the same two designs
+/// run with that warm-up fixed. The side that cut earlier is folded again from its
+/// traces, and the document says so.
 #[test]
 #[allow(clippy::unwrap_used)]
 fn a_paired_what_if_uses_one_window() {
     let dir = TempDir::new();
     let store = dir.store();
     let model = mm3();
-    let (list, base_cut, faster_cut) = seeds_with_different_cuts(&store);
-    let (base, _) = stored_steady(&store, &model, &list, &[], false);
-    let (other, _) = stored_steady(&store, &model, &list, &[FASTER], false);
+    let tenth: SimDuration = "5min".parse().unwrap();
+    // Found by trying lists of ten from 80,000,001 on: the first whose cuts differ with
+    // the later one past a tenth of the horizon.
+    let list = seeds(80_000_271..=80_000_280);
+    let (base, base_cut) = stored_steady(&store, &model, &list, &[], false);
+    let (other, faster_cut) = stored_steady(&store, &model, &list, &[FASTER], false);
+    let (base_cut, faster_cut): (SimDuration, SimDuration) =
+        (base_cut.parse().unwrap(), faster_cut.parse().unwrap());
+    assert!(base_cut != faster_cut && base_cut.max(faster_cut) > tenth);
     let asked = ["throughput(sink)", "wip()", "utilization(server)"];
     let document = compared(&store, &base, &other, &asked);
     let window = document.pairing.as_ref().unwrap().window.clone().unwrap();
-    assert_eq!(window.base_warm_up.to_string(), base_cut);
-    assert_eq!(window.other_warm_up.to_string(), faster_cut);
-    assert_eq!(window.from, window.base_warm_up.max(window.other_warm_up));
-    let earlier = if window.base_warm_up < window.other_warm_up {
+    assert_eq!(window.base_warm_up, base_cut);
+    assert_eq!(window.other_warm_up, faster_cut);
+    assert_eq!(window.floor, tenth);
+    assert_eq!(window.from, base_cut.max(faster_cut));
+    let earlier = if base_cut < faster_cut {
         "base"
     } else {
         "other"
@@ -825,23 +833,70 @@ fn a_paired_what_if_uses_one_window() {
     let (fixed_other, _) = stored_steady(&store, &model, &list, &[FASTER, &fixed], false);
     let reference = compared(&store, &fixed_base, &fixed_other, &asked);
     assert_eq!(
-        reference.pairing.unwrap().window.unwrap().refolded,
+        reference
+            .pairing
+            .as_ref()
+            .unwrap()
+            .window
+            .as_ref()
+            .unwrap()
+            .refolded,
         Vec::<String>::new()
     );
-    for (got, want) in document.values.iter().zip(&reference.values) {
-        assert_eq!(got.metric, want.metric);
-        assert_eq!(
-            got.difference.values, want.difference.values,
-            "{}",
-            got.metric
-        );
-        assert_eq!(got.verdict, want.verdict, "{}", got.metric);
-    }
+    same_differences(&document, &reference);
     // Each side's own value stays as stored, over its own window.
     let stored_side = compared(&store, &base, &base, &asked);
     assert_eq!(
         value(&document, "throughput(sink)").base.value,
         value(&stored_side, "throughput(sink)").base.value
+    );
+}
+
+/// The case behind B11's long-run finding (ADR-0038 §14): mm3 at 800 min, where MSER-5
+/// cuts no warm-up on either pilot. Over a window from 0 a throughput difference keeps
+/// the WIP the two designs fill up to; so both sides are folded again from a tenth of
+/// the horizon, 80 min, exactly as the same designs run with that warm-up fixed.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn when_both_pilots_cut_nothing_the_pair_starts_at_a_tenth_of_the_horizon() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = mm3();
+    let long = "experiment.horizon=800min";
+    // The first list of three from 80,000,001 on, as the long block of B11 meets it in
+    // most of mm3's experiments.
+    let list = seeds(80_000_001..=80_000_003);
+    let (base, base_cut) = stored_steady(&store, &model, &list, &[long], false);
+    let (other, other_cut) = stored_steady(&store, &model, &list, &[long, FASTER], false);
+    assert_eq!((base_cut.as_str(), other_cut.as_str()), ("0s", "0s"));
+    let asked = ["throughput(sink)", "wip()"];
+    let document = compared(&store, &base, &other, &asked);
+    let window = document.pairing.as_ref().unwrap().window.clone().unwrap();
+    assert_eq!(window.from.to_string(), "80min");
+    assert_eq!(window.floor.to_string(), "80min");
+    assert_eq!(window.refolded, ["base", "other"]);
+
+    let fixed = "experiment.warm_up=80min";
+    let (fixed_base, _) = stored_steady(&store, &model, &list, &[long, fixed], false);
+    let (fixed_other, _) = stored_steady(&store, &model, &list, &[long, FASTER, fixed], false);
+    same_differences(
+        &document,
+        &compared(&store, &fixed_base, &fixed_other, &asked),
+    );
+    // The stored values stay over each side's own window, from 0.
+    let own = compared(&store, &base, &base, &asked);
+    assert_eq!(
+        value(&document, "throughput(sink)").other.value,
+        value(
+            &compared(&store, &other, &other, &asked),
+            "throughput(sink)"
+        )
+        .base
+        .value
+    );
+    assert_eq!(
+        value(&document, "wip()").base.value,
+        value(&own, "wip()").base.value
     );
 }
 
