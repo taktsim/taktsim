@@ -126,7 +126,13 @@ fn pairing_notes(pairing: &Pairing) -> String {
             "the later warm-up (base {}, other {}), and no earlier than a tenth of the horizon ({})",
             window.base_warm_up, window.other_warm_up, window.floor
         );
-        if window.not_applied.is_some() {
+        if window.not_applied.is_some() && window.base_warm_up == window.other_warm_up {
+            let _ = writeln!(
+                text,
+                "both sides are over one window from their warm-up, {}, but it could not start at a tenth of the horizon ({}): a side kept no traces, so each difference may still hold the transient, judged at a nominal level. Give both a warm-up of at least {}: --set experiment.warm_up={}",
+                window.base_warm_up, window.floor, window.from, window.from
+            );
+        } else if window.not_applied.is_some() {
             let _ = writeln!(
                 text,
                 "one window from {}, {why}, could not be applied: a side whose warm-up ends earlier keeps no trace, so each difference is over the two sides' own windows, judged at a nominal level. Give both a warm-up of at least {}: --set experiment.warm_up={}",

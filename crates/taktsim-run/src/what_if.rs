@@ -813,6 +813,21 @@ impl OneWindow {
     const fn not_applied(&self) -> bool {
         self.entry.not_applied.is_some()
     }
+
+    /// Why the claim is nominal when the window could not be applied: `windows_differ`
+    /// when the two sides' own windows differ, so each difference is over two windows;
+    /// `floor_not_applied` when they are one window, but it starts before a tenth of
+    /// the horizon. `None` when the window was applied.
+    fn unapplied(&self) -> Option<&'static str> {
+        let entry = &self.entry;
+        entry.not_applied.as_ref().map(|_| {
+            if entry.base_warm_up == entry.other_warm_up {
+                "floor_not_applied"
+            } else {
+                "windows_differ"
+            }
+        })
+    }
 }
 
 /// Where every paired difference of two steady-state experiments starts (ADR-0038 §3,
@@ -958,23 +973,29 @@ fn windows_differ(window: &OneWindow) -> Diagnostic {
     } else {
         "<OTHER>"
     };
-    Diagnostic::warning(
-        "what_if.windows_differ",
+    let reason = window.unapplied().unwrap_or("windows_differ");
+    let message = if reason == "floor_not_applied" {
+        format!(
+            "the pair's window could not start at a tenth of the horizon ({}) because a side kept no traces: both sides are over one window from their warm-up, {}, which may still hold the transient, so each difference is judged at a nominal level",
+            entry.floor, entry.base_warm_up
+        )
+    } else {
         format!(
             "every paired difference should be over one window from {} (the later warm-up, base {} and other {}, and no earlier than a tenth of the horizon, {}), but a side whose warm-up ends earlier keeps no trace to fold again: each difference is over the two sides' own windows, judged at a nominal level",
             entry.from, entry.base_warm_up, entry.other_warm_up, entry.floor
-        ),
-    )
-    .at(argument)
-    .found(format!(
-        "warm-ups of {} and {}, a window from {}",
-        entry.base_warm_up, entry.other_warm_up, entry.from
-    ))
-    .allowed("both runs with a warm-up of at least the window's start, or with their traces")
-    .example(format!(
-        "taktsim run <MODEL> --seed 1..20 --set experiment.warm_up={}",
-        entry.from
-    ))
+        )
+    };
+    Diagnostic::warning(&format!("what_if.{reason}"), message)
+        .at(argument)
+        .found(format!(
+            "warm-ups of {} and {}, a window from {}",
+            entry.base_warm_up, entry.other_warm_up, entry.from
+        ))
+        .allowed("both runs with a warm-up of at least the window's start, or with their traces")
+        .example(format!(
+            "taktsim run <MODEL> --seed 1..20 --set experiment.warm_up={}",
+            entry.from
+        ))
 }
 
 /// The difference of one row's values.
@@ -1353,7 +1374,7 @@ fn judge(
     let alpha = Probability::new(ALPHA).map_err(|e| internal(&e))?;
     let sequential = base.stored.sequential || other.stored.sequential;
     let steady = base.steady || other.steady;
-    let unaligned = window.is_some_and(OneWindow::not_applied);
+    let unaligned = window.and_then(OneWindow::unapplied);
     let mut judged = Judged {
         k,
         ..Judged::default()
@@ -1385,17 +1406,17 @@ fn judge(
 }
 
 /// Whether the claim covers a value, or holds at a nominal level only, and why
-/// (ADR-0038 §5; `windows_differ` amended by PR #120).
+/// (ADR-0038 §5; `windows_differ` and `floor_not_applied` amended by PR #120).
 fn claim_of(
     sequential: bool,
-    unaligned: bool,
+    unaligned: Option<&'static str>,
     steady: bool,
     kpi: Option<Kpi>,
 ) -> (&'static str, Option<&'static str>) {
     if sequential {
         ("nominal", Some("sequential_stopping"))
-    } else if unaligned {
-        ("nominal", Some("windows_differ"))
+    } else if let Some(reason) = unaligned {
+        ("nominal", Some(reason))
     } else if steady && !matches!(kpi, Some(Kpi::Deliveries | Kpi::InProgress)) {
         ("nominal", Some("steady_state_short_run_coverage"))
     } else {
@@ -1463,7 +1484,11 @@ fn value_entry(
 }
 
 /// The assumptions of the claim, in words (ADR-0038 §5).
-fn assumptions(sequential: bool, unaligned: bool, nominal_steady: bool) -> Vec<String> {
+fn assumptions(
+    sequential: bool,
+    unaligned: Option<&'static str>,
+    nominal_steady: bool,
+) -> Vec<String> {
     let mut assumes = vec![
         "replications are independent across seeds".to_owned(),
         "each side's values are what its document counted".to_owned(),
@@ -1472,8 +1497,10 @@ fn assumptions(sequential: bool, unaligned: bool, nominal_steady: bool) -> Vec<S
     if sequential {
         assumes.push("the level is nominal under sequential stopping".to_owned());
     }
-    if unaligned {
-        assumes.push("the two sides' warm-ups differ and could not be made one window, so each difference also holds the WIP each side carries at its own cut: the level is nominal".to_owned());
+    match unaligned {
+        Some("floor_not_applied") => assumes.push("the two sides' window starts before a tenth of the horizon and could not be moved there, so each difference may still hold the transient: the level is nominal".to_owned()),
+        Some(_) => assumes.push("the two sides' warm-ups differ and could not be made one window, so each difference also holds the WIP each side carries at its own cut: the level is nominal".to_owned()),
+        None => {}
     }
     if nominal_steady {
         assumes.push("WIP, lead time and other values of a steady-state experiment are judged at a nominal level: their intervals cover 95 % on long runs (ADR-0027), less on short ones".to_owned());

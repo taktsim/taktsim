@@ -221,18 +221,42 @@ difference of the two designs' WIP at w and at T, over T − w:
   from the same two WIP values, so it also shrinks like 1/(T − w).
 - Their ratio does not depend on T, so a longer run does not help, and a later start
   does.
+
+This holds when the arrivals are shared and the source never blocks, as in the analytical
+cases. Then the arrivals cancel exactly, and only the two WIP values are left. When the
+source blocks, or the two designs' arrivals differ, the throughput difference also holds
+the difference of the counts that entered. Its standard error then shrinks like
+1/√(T − w), faster than the bias, so a longer run does help there. The floor still
+removes the bias; it is only less needed.
 - At w = 0 the bias is ΔL/T. MSER-5 cuts 0 on about 60 % of the long runs' pilots
   (§14), because the transient lasts about one of its batches.
 
 *The floor.* A tenth of a steady-state horizon is many relaxation times for any run long
 enough to state a steady-state value. On the analytical cases τ is about a minute: the
 floor is 5 min on the 50-min runs (e^(−5) ≈ 0.007 of the transient left) and 80 min on
-the 800-min runs. A model whose relaxation time is more than a tenth of its horizon is
-run too short for steady state anyway. The number was fixed from this argument before any
-count was seen.
+the 800-min runs. The value 1/10 was fixed from this argument before the counts of the
+candidates were seen (the procedure below).
 
-*How the rule was chosen* (PR #120). The procedure and the seeds were fixed before any
-count was seen:
+- **What it assumes:** the transient dies out well within a tenth of the horizon.
+- **When it does not** (a slow transient): give a fixed warm-up longer than a tenth of the
+  horizon, which the rule honours because it takes the latest of the three times; or run
+  a longer horizon. A model whose relaxation time is more than a tenth of its horizon is
+  run too short for steady state anyway.
+- **What it costs:** a paired difference drops up to a tenth of each run, even after a
+  fixed warm-up the user gave, so its interval is wider. Dropping a tenth widens it by
+  about 5 % when the standard error shrinks like 1/√(T − w), and by about 11 % when it
+  shrinks like 1/(T − w). Each side's own value is not affected.
+- **Two different horizons:** the floor is a tenth of the shorter one, and each side is
+  folded to its own end. So the window starts at one time on both sides, but it does not
+  end at one: a fold has no end before the trace's, and adding one is a change to the
+  fold, not to `what-if`. Past the transient, both windows estimate the same steady-state
+  means, so the difference stays unbiased; the pairing only gains less. Comparing two
+  horizons is better done by giving both runs the same one.
+
+*How the rule was chosen* (PR #120). The floor itself was an idea that came from
+diagnosing the fixed long block (40,000,000) under the earlier rule, the later cut alone:
+mm3's 562 pairs with zero cuts. What was fixed before its counts were seen was the
+choice between the candidates, the value 1/10, and the new estimate seeds:
 - Two candidates:
   - (a) the later cut and the MSER-5 cut of the paired WIP-difference series of the two
     pilots, where the residual transient lives, with no constant;
@@ -259,12 +283,14 @@ cuts 0 on the difference series too, on 58 to 66 % of the long pairs. (b) met ev
   of the horizon (80min): both sides' paired runs were folded again from their traces;
   each side's value is over its own window".
 - A side that has to be folded again but keeps no trace (`--no-traces`, which only a
-  fixed warm-up allows) cannot be:
-  - `pairing.window.not_applied` is `traces_not_kept`, and the differences stay over the
-    two windows;
-  - every value is judged at a nominal level (`claim_reason: windows_differ`);
-  - the warning `what_if.windows_differ` (§12) gives the fix: a warm-up of at least the
-    window's start on both runs.
+  fixed warm-up allows) cannot be. `pairing.window.not_applied` is `traces_not_kept`,
+  every value is judged at a nominal level, and a warning (§12) gives the fix, a warm-up
+  of at least the window's start on both runs. The reason names the case:
+  - `windows_differ` when the two warm-ups differ: each difference is over the two sides'
+    own windows (claim reason and warning `what_if.windows_differ`);
+  - `floor_not_applied` when they are equal: the two sides are one window, but it starts
+    before a tenth of the horizon and may still hold the transient (claim reason and
+    warning `what_if.floor_not_applied`).
 - Unpaired differences (Welch) keep each side's own window. Their two samples are
   independent, and each mean is that side's own estimate of its steady state.
 - A refold reads traces, so it can meet what reading a trace meets: `store.read`
@@ -754,7 +780,7 @@ Every number above is illustrative.
 | `changes` | §8. Absent without `<OTHER>`. |
 | `pairing` | `paired`; `seeds`, the seeds paired, in order; `left_out` per side (§3); `reason` when not paired. `window` (amended by PR #120), when the pairing is paired and both sides are steady state: `from`, `base_warm_up`, `other_warm_up`, `floor` (a tenth of the shorter horizon), `refolded` (the sides folded again, `base`, `other` or both; empty when both warm-ups end at `from`), and `not_applied: traces_not_kept` when such a side keeps no trace (§3). Absent without `<OTHER>`. |
 | `streams.not_shared` | §3. |
-| `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window; a paired `difference` is over `pairing.window` (amended by PR #120). `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`, and `windows_differ` when `pairing.window` could not be applied, amended by PR #120) when nominal. |
+| `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window; a paired `difference` is over `pairing.window` (amended by PR #120). `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`, and, when `pairing.window` could not be applied, `windows_differ` or `floor_not_applied`, amended by PR #120) when nominal. |
 | `counts` | How many values are `higher`, `lower`, `no_significant_difference`, `not_judged`. |
 | `error_rate` | §5's claim: `stated` (0.05), `judged` (k), `covered` and `nominal` (how many of the k values the claim covers, and how many are judged at a nominal level), `per_value` (α/k), `correction`, `scope` (`one_comparison`) and `assumes`, in words, with "the level is nominal under sequential stopping" when either side stopped so, and the line on steady-state values of §5 when one is judged. |
 | `not_compared` | Target rows of only one side (`only_in_base`, `only_in_other`); information. |
@@ -797,8 +823,8 @@ such value goes to stderr (`what_if.not_judged`, with the reason and the fix, su
 both with the same --seed list of at least 2 seeds"), so an agent that reads only the exit
 code still meets it in the stream it reads for problems. The same goes for a pair whose
 one window could not be applied (§3, amended by PR #120): one `what_if.windows_differ`
-warning, at an argument whose runs keep no trace, with the fix (`--set
-experiment.warm_up=` the window's start, on both runs).
+or `what_if.floor_not_applied` warning, at an argument whose runs keep no trace, with the
+fix (`--set experiment.warm_up=` the window's start, on both runs).
 
 **A slip, found in PR #120's review.** The table above gave every `internal.*` error
 exit 101. The code also states `internal.what_if` at exit 2: an error that `taktsim-stats`
@@ -995,7 +1021,8 @@ Reading the wrong calls:
   higher.
 - **(a)** helps little: on the long pairs MSER-5 also cuts the difference series at 0 in
   58 to 66 %.
-- **(b)** removes the bias. On the long estimate block the calls are no longer one-sided:
+- **(b)** removes the bias. It was conceived from the fixed long block's diagnosis
+  (§3), and its value and the choice were then fixed before the estimate blocks ran. On the long estimate block the calls are no longer one-sided:
   37 higher, 44 lower, against 214 higher of 225 with the later cut.
 
 The fixed blocks ran once, and no seed, window, limit or model was changed. The claim of

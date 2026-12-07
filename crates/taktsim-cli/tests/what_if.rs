@@ -699,6 +699,34 @@ fn different_warm_ups_are_said_in_the_text() {
         "{}",
         outcome.stderr
     );
+
+    // Equal warm-ups without traces: one window, but before the floor.
+    let two = ["--set", "experiment.warm_up=2min", "--no-traces"];
+    let early = mm3_experiment(&bare, &two);
+    let faster = [
+        two[0],
+        two[1],
+        two[2],
+        "--set",
+        "components.server.cycle_time={dist: exponential, mean: 12s}",
+    ];
+    let late = mm3_experiment(&bare, &faster);
+    let outcome = bare.taktsim(&["what-if", &early, &late, "--metric", "throughput(sink)"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.stdout.contains(
+            "both sides are over one window from their warm-up, 2min, but it could not start at a tenth of the horizon (5min): a side kept no traces, so each difference may still hold the transient, judged at a nominal level. Give both a warm-up of at least 5min: --set experiment.warm_up=5min\n"
+        ),
+        "{}",
+        outcome.stdout
+    );
+    assert!(
+        outcome
+            .stderr
+            .starts_with("warning[what_if.floor_not_applied] <BASE>: "),
+        "{}",
+        outcome.stderr
+    );
 }
 
 /// ADR-0038 §3: a renamed component shares no random numbers, and the text says so.
