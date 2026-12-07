@@ -625,8 +625,12 @@ impl<'a> Run<'a> {
             | Kpi::AwaitingRelease
             | Kpi::StateShares
             | Kpi::InProgress
-            | Kpi::OutcomeShares => true,
+            | Kpi::OutcomeShares
+            | Kpi::ChangeoverShare => true,
             Kpi::Transit => labels.is_some_and(|l| l.get("statistic").is_some_and(|s| s == "mean")),
+            // `oee`'s product, not its factors (ADR-0038 §6 as ADR-0039 §6 amends it).
+            Kpi::Oee => labels.is_some_and(|l| l.get("factor").is_some_and(|f| f == "oee")),
+            Kpi::Changeovers => false,
         }
     }
 
@@ -1175,8 +1179,11 @@ fn difference_accuracy(
                     detail: Some(detail.clone()),
                     ..blank("partly_undefined")
                 }),
+                // Whether a side states its ideal time is in that side's own document;
+                // the difference does not repeat it.
                 AccuracyKind::Sampling(_)
                 | AccuracyKind::None { .. }
+                | AccuracyKind::IdealTimeNotStated { .. }
                 | AccuracyKind::Unknown { .. } => {}
             }
         }

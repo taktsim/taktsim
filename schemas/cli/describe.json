@@ -685,31 +685,31 @@
             "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
             "properties": {
               "detail": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "interval": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "kind": {
                 "type": "string"
               },
               "of": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "reached": {
                 "type": "boolean"
               },
               "reason": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "target": {
                 "$ref": "#/$defs/AccuracyTarget"
               },
               "undefined": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "units_inside": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               }
             },
             "required": [
@@ -1601,31 +1601,31 @@
             "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
             "properties": {
               "detail": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "interval": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "kind": {
                 "type": "string"
               },
               "of": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "reached": {
                 "type": "boolean"
               },
               "reason": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "target": {
                 "$ref": "#/$defs/AccuracyTarget"
               },
               "undefined": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "units_inside": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               }
             },
             "required": [
@@ -2465,36 +2465,58 @@
                     "detail"
                   ]
                 }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "ideal_time_not_stated"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
               }
             ],
             "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
             "properties": {
               "detail": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "interval": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "kind": {
                 "type": "string"
               },
               "of": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "reached": {
                 "type": "boolean"
               },
               "reason": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "target": {
                 "$ref": "#/$defs/AccuracyTarget"
               },
               "undefined": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "units_inside": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               }
             },
             "required": [
@@ -4078,31 +4100,31 @@
             "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
             "properties": {
               "detail": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "interval": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "kind": {
                 "type": "string"
               },
               "of": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "reached": {
                 "type": "boolean"
               },
               "reason": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "target": {
                 "$ref": "#/$defs/AccuracyTarget"
               },
               "undefined": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               },
               "units_inside": {
-                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too."
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
               }
             },
             "required": [

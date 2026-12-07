@@ -366,6 +366,7 @@ fn sampling_half_width(accuracy: &[Accuracy]) -> Option<f64> {
         | AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
     })
 }

@@ -154,9 +154,9 @@ fn step_16_prints_what_the_page_shows() {
     // Every main value, at the level the page states.
     let every = dir.taktsim(&["what-if", &first, &second]);
     assert_eq!(every.code, 0, "{}", every.stderr);
-    let level = "16 values judged, each verdict at 99.6875 % so that all hold together at 95 %";
+    let level = "18 values judged, each verdict at 99.7222 % so that all hold together at 95 %";
     assert!(
-        step.contains("16 here, each verdict read at 99.6875 %"),
+        step.contains("18 here, each verdict read at 99.7222 %"),
         "{step}"
     );
     assert!(every.stdout.contains(level), "{}", every.stdout);
@@ -166,8 +166,10 @@ fn step_16_prints_what_the_page_shows() {
         "; ask about one with --metric for a sharper verdict.",
         "a ± that leaves out 0 can still be no significant difference.",
         "wip(): no significant difference: the true difference lies between ",
-        " items (99.6875 %, 16 values at once)",
-        "not counted among the values judged: state_shares(cut)[resource=cut,state=starved] (the same in every pair), ",
+        " items (99.7222 %, 18 values at once)",
+        "not counted among the values judged: setup_share(cut) (the same in every pair), \
+         setup_share(weld) (the same in every pair), \
+         state_shares(cut)[resource=cut,state=starved] (the same in every pair), ",
     ] {
         assert!(every.stdout.contains(said), "{said}:\n{}", every.stdout);
     }

@@ -1982,7 +1982,7 @@ impl Decode for Accuracy {
                     Json::object([(
                         "description",
                         Json::from(
-                            "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too.",
+                            "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`.",
                         ),
                     )]),
                 );

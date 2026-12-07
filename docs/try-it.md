@@ -747,7 +747,7 @@ run's own. The target line says how often a shift delivers 450 parts, with what
 twenty shifts can tell: somewhere between 41 and 85 %, not "65 %".
 
 Then try two things. Without `--metric`, every main value of both runs is judged at
-once: 16 here, each verdict read at 99.6875 % so that all of them hold together at
+once: 18 here, each verdict read at 99.7222 % so that all of them hold together at
 95 %, a wider interval for each. And run the bigger buffer with `--seed 21..40`
 instead: the what-if says `not paired: no seed in common`, and the throughput's
 interval doubles, to ±1.1 items/h.
