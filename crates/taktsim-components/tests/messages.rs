@@ -564,6 +564,51 @@ fn state_codes_are_pinned_and_the_table_is_ads_table() {
     );
 }
 
+/// ADR-0037 §6: the calendar's timers and messages are at priority 2, after a failure
+/// and a repair and before everything else; no other message is at 2, and every
+/// other message moved up by one from ADR-0022 §8, so any two of them are ordered as
+/// before.
+#[test]
+fn priorities_keep_their_order() {
+    let calendar = |m: &FlowMessage| {
+        matches!(
+            m,
+            FlowMessage::CalendarTick | FlowMessage::OffBegins | FlowMessage::OffEnds
+        )
+    };
+    let all = every_message();
+    for (message, priority, _) in &all {
+        assert_eq!(message.priority(), *priority, "{message:?}");
+        assert_eq!(calendar(message), *priority == 2, "{message:?}");
+    }
+    // Before ADR-0037: the same, one down from 3 on.
+    let before = |p: u8| if p >= 3 { p - 1 } else { p };
+    let old: Vec<(&FlowMessage, u8)> = all
+        .iter()
+        .filter(|(m, _, _)| {
+            !calendar(m)
+                && !matches!(
+                    m,
+                    FlowMessage::CalendarState(_) | FlowMessage::ShiftName { .. }
+                )
+        })
+        .map(|(m, p, _)| (m, *p))
+        .collect();
+    for (a, pa) in &old {
+        for (b, pb) in &old {
+            assert_eq!(pa.cmp(pb), before(*pa).cmp(&before(*pb)), "{a:?} and {b:?}");
+        }
+    }
+    assert!(FlowMessage::Repaired.priority() < FlowMessage::OffBegins.priority());
+    assert!(
+        FlowMessage::OffBegins.priority()
+            < FlowMessage::CycleDone {
+                item: ItemId::from_raw(0)
+            }
+            .priority()
+    );
+}
+
 /// Tags 23 to 27 (ADR-0037 §6): three timers and messages with no fields; a calendar
 /// state u8, has-shift u8, shift u16 and period u32; a shift name u16 and text.
 #[test]
