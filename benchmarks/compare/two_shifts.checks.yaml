@@ -1,0 +1,22 @@
+# The checks of ADR-0037's `calendar_periods_keep_the_error_rate` over
+# benchmarks/compare/two_shifts.yaml: every shift of the week but the first, in which
+# the line fills from empty; throughput, both machines' state shares with a code for
+# `off`, the buffer's WIP, every threshold 0. The data are made from one run by
+# crates/taktsim-run/tests/support/observations.rs.
+format: taktsim-checks/1
+periods: {calendar: two-shift, except: [0]}
+checks:
+  - metric: throughput(sink)
+    data: {entity: Line 1, signal: good, kind: events}
+    threshold: {relative: 0%}
+  - metric: state_shares(cut)
+    data: {entity: Cut, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "5": down, "6": "off"}
+    threshold: {absolute: 0%}
+  - metric: state_shares(weld)
+    data: {entity: Weld, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "6": "off"}
+    threshold: {absolute: 0%}
+  - metric: wip(buf1)
+    data: {entity: Buffer, signal: level, kind: held}
+    threshold: {absolute: 0 parts}

@@ -45,6 +45,15 @@ pub const TRY_IT: Naming<'static> = Naming {
     states: &["busy", "idle", "starved", "blocked", "down"],
 };
 
+/// The line of `benchmarks/compare/two_shifts.yaml` (ADR-0037 §10): as [`LINE`], with
+/// code 6 for planned time off.
+pub const TWO_SHIFTS: Naming<'static> = Naming {
+    sink: ("sink", "Line 1"),
+    machines: &[("cut", "Cut"), ("weld", "Weld")],
+    buffers: &[("buf1", "Buffer")],
+    states: &["busy", "idle", "starved", "blocked", "down", "off"],
+};
+
 /// The code of `state` under `naming`: its place from 1.
 pub fn code(naming: &Naming<'_>, state: &str) -> u32 {
     let place = naming.states.iter().position(|s| *s == state);

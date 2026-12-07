@@ -1,0 +1,39 @@
+# The line of ADR-0037's `compare` test (§10, "Tests"): the vocabulary's line on two
+# shifts with breaks, over one week with Europe's spring change, as
+# benchmarks/models/two_shifts_spring_change.yaml. Seven days end at 07:00 summer time
+# on Monday 30 March, so that morning's shift is cut and not compared.
+format: "1.0"
+model: {name: compare-two-shifts}
+experiment:
+  type: terminating
+  start: "2026-03-23T06:00:00+01:00"
+  offset_changes: ["2026-03-29T03:00:00+02:00"]
+  horizon: 7d
+components:
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - shift: early
+        days: [mon, tue, wed, thu, fri]
+        from: "06:00"
+        to: "14:00"
+        breaks: [{from: "09:00", to: "09:15"}, {from: "11:45", to: "12:15"}]
+      - shift: late
+        days: [mon, tue, wed, thu, fri]
+        from: "14:00"
+        to: "22:00"
+        breaks: [{from: "18:00", to: "18:30"}]
+    holidays: ["2026-04-03", "2026-04-06"]
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 40s}}
+  - {id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, mttr: 12min}
+  - {id: buf1, type: Buffer, capacity: 20 parts}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buf1, weld, sink]
+shifts:
+  - calendar: two-shift
+    applies_to: [cut, weld]
+    work: pause
+    repairs: pause
+    failures: pause
