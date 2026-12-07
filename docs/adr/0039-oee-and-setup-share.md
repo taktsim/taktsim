@@ -305,6 +305,17 @@ judges each Machine's and Inspection's `oee` row and each Machine's `setup_share
 `setup_share` that is 0 in every run (a machine without `setup`) does not vary and drops
 out of the correction.
 
+*Slips settled by the code in PR #125:* the text view prints `ideal_time_not_stated` as one
+note below the tables, `Performance: no ideal time is stated, so it is measured against the
+mean time ...`, not beside each value: the reason is the same for every resource, and a
+mark in each cell would widen the table without saying more; the JSON carries the entry on
+each value, as above. And across replications the `censored` count on `quality` and `oee`
+is the mean over the runs that define the row, where lead time's is over every run: a run
+whose ended cycles are all censored has neither row in its document, so its count is not
+kept, and the row's `partly_undefined` entry counts that run instead. Keeping it would
+need the run's fold again, as lead time reads its units inside from the trace; that can
+come if the difference matters.
+
 ### 7. Setup share and the number of setups
 
 **`setup_share(<id>)`, one row: time in `setup` ÷ planned time** (§1), the roadmap's
@@ -362,6 +373,17 @@ its end time lies in: the run's and, with `with_windows` (ADR-0037 §8), its shi
 by a binary search over the sorted windows. Every new match is exhaustive, in the fold and
 the run layer.
 
+*Slips settled by the code in PR #125:* `ideal_time` returns an `IdealTime`, the means per
+variant together with which of them a key states, since the run layer needs both: the ideal
+time, and whether to mark the value `ideal_time_not_stated` (§6). The keys name variants,
+the fold counts classes, so the run layer reads each variant's class id through a new
+`Domain::classes` hook (a list of class names per dimension, `variant` for the flow
+package), as it already reads class names from the trace. A unit consumed by an assembly
+was a `Fact::Removed`, like a scrap; §4 judges the two differently (consumed: good;
+scrapped without an outcome: not good), so the bridge gives a new `Fact::Consumed`. And a
+verdict is good when the outcome is the first of the type's outcomes (`passed` for the
+Inspection), which is how the fold reads "passed" without the word.
+
 ### 9. Model keys: validation
 
 Each with its path, what was found, what is allowed and one valid example (principle 2).
@@ -374,6 +396,10 @@ No new type names.
 | `components[i].ideal_cycle_time` (or an entry of the mapping) | above the mean cycle time of a variant it applies to | `model.not_allowed` | the mean, which the message gives; the reason says performance would exceed 100 % in expectation |
 | `components[i].ideal_inspection_time` | above the mean inspection time | `model.not_allowed` | the mean |
 | `ideal_*` on a type that does not take it | | `model.unknown_field` | the type's keys |
+
+*Slip settled by the code in PR #125:* a value that is not a duration is `model.unit`, as
+for every duration key of the catalog, not `model.wrong_type`; a distribution in place of
+the constant is `model.wrong_type`, as the table says.
 
 The keys sit in `components`, so in the system hash as every component key is (ADR-0020
 §8): absent, each is left out, and no existing canonical text, hash or run id moves.
