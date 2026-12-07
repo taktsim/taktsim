@@ -165,9 +165,10 @@ enter: its type's `STATES`, without `off` for a component on no calendar, so a m
 a calendar keeps its rows. `state_shares` also accepts a `ShiftCalendar`, whose rows are
 `working`, `break` and `off`.
 
-*Amended by ADR-0041 §8:* a calendar that declares planned stops has a fourth row,
-`planned_stop`; a component whose calendar has a stop that counts as a loss has a last row,
-`stopped`. Models without them keep their rows.
+*Amended by ADR-0041 §5, §8:* a calendar that declares planned stops has a row
+`planned_stop`, after `break`; a component whose calendar has a stop that counts as a loss
+has a row `stopped`, just before `off`. The rows are dropped by name where the component
+cannot enter them, so models without them keep their rows.
 
 *Amended by ADR-0039 §1 to §7:* `oee(<id>)` (`share`, rows `availability`, `performance`,
 `quality`, `oee`, labels `{resource, factor}`; accepts Machine and Inspection, `Kpi::Oee`),

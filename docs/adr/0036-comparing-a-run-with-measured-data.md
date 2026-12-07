@@ -318,7 +318,8 @@ keys are errors, as in a model:
 - *Amended by ADR-0037 §10:* `periods` may instead be `{calendar, shifts, except}`, a
   calendar of the run's model, names of its shifts (default all) and shift numbers of the
   run left out, exclusive with `every` and `count`; `states` may map a code to `off` for a
-  component on a calendar; and `observations.naive_offset` may be `run`, reading naive
+  component on a calendar (*amended by ADR-0041 §9:* and to `stopped` for one whose
+  calendar has a planned stop that counts as a loss); and `observations.naive_offset` may be `run`, reading naive
   timestamps in the run's local time (its start's offset and its offset changes), a time in
   a missing hour an error with row and column, `observations.missing_local_time`.
 - *Amended by ADR-0039 §10:* `data.kind` may be `reported`, with `interval` and `stamped`

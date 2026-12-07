@@ -211,7 +211,7 @@ KPI definitions follow ISO 22400 where it defines them, so results are comparabl
 | KPI | Definition | Notes |
 | --- | --- | --- |
 | Throughput | units delivered per time unit | per product and material |
-| State shares | share of time busy, idle, blocked, starved, down, in setup, and off (planned time off, for a resource on a calendar; amended by ADR-0037) | per resource; also per shift (ADR-0037 §8) |
+| State shares | share of time busy, idle, blocked, starved, down, in setup, and off (planned time off, for a resource on a calendar; amended by ADR-0037), and stopped (a planned stop that counts as a loss; amended by ADR-0041) | per resource; also per shift (ADR-0037 §8) |
 | OEE | availability × performance × quality, reported beside its three factors | per machine and inspection; planned time is the time the resource is not off, from its ShiftCalendar, overtime included, so a planned stop that counts as a loss is inside it; quality from the Inspection's outcomes (amended by ADR-0039, ADR-0041) |
 | Lead time | release to completion, per order when an order list exists, otherwise per unit | reported as a distribution, not only a mean |
 | On-time delivery | share of orders completed by due date; mean and maximum lateness | requires an order list |
