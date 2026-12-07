@@ -473,3 +473,24 @@ fn every_example_has_the_shape_of_the_value_at_its_path() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A calendar's pattern holds at most 65,535 entries, since an entry's number travels
+/// as a `u16` (ADR-0037 §2, §11): one more is refused at the list, before its entries
+/// are read.
+#[test]
+fn a_pattern_past_65535_entries_is_refused() {
+    let entry = "{shift: s, days: [mon], from: \"06:00\", to: \"07:00\"}";
+    let pattern = vec![entry; 65_536].join(", ");
+    let yaml = format!(
+        "format: \"1.0\"\nmodel: {{name: bad}}\n\
+         experiment: {{type: terminating, start: \"2026-03-02T06:00:00+01:00\", horizon: 1d}}\n\
+         components:\n  - {{id: cal, type: ShiftCalendar, pattern: [{pattern}]}}\n  \
+         - {{id: source, type: Source, interarrival: 1h}}\n  - {{id: sink, type: Sink}}\n\
+         flow:\n  - [source, sink]\n"
+    );
+    let errors = try_load(&yaml).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors}");
+    let e = errors.first();
+    assert_eq!(e.path().to_string(), "components[0].pattern");
+    assert_eq!(e.kind().found().as_deref(), Some("65536 entries"));
+}
