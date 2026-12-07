@@ -825,3 +825,123 @@ fn outcome_facts_count_by_position() {
         [0_u64; 0]
     );
 }
+
+/// Cut points into sorted windows `[from, to)`, each with time in it, some apart and
+/// some touching.
+fn windows_of(cuts: &[(u64, bool)]) -> Vec<(SimTime, SimTime)> {
+    let mut points: Vec<(u64, bool)> = cuts.to_vec();
+    points.sort_unstable();
+    points.dedup_by_key(|(at, _)| *at);
+    let mut windows = Vec::new();
+    let mut previous: Option<u64> = None;
+    for (at, touch) in points {
+        if let Some(from) = previous {
+            windows.push((t(from), t(at)));
+            // The next window starts where this one ends, or after a gap.
+            previous = touch.then_some(at);
+        } else {
+            previous = Some(at);
+        }
+    }
+    windows
+}
+
+/// A place with states, beside the four of `four_places`.
+fn five_places() -> [PlaceSpec; 5] {
+    let [a, b, c, d] = four_places();
+    [
+        a,
+        b,
+        c,
+        d,
+        PlaceSpec {
+            states: 3,
+            creation: Creation::Never,
+            outcomes: 0,
+        },
+    ]
+}
+
+proptest! {
+    /// ADR-0037 §8: each window of `with_windows` reports what a fold with its start,
+    /// given the facts before its end and finished there, reports; the run's own
+    /// report does not change; and a window cut by the end ends there.
+    #[test]
+    fn each_window_is_the_fold_of_its_own_window(
+        plans in prop::collection::vec(item_plan(), 0..30),
+        changes in prop::collection::vec((0_u64..1_400, 0_u16..3), 0..20),
+        cuts in prop::collection::vec((0_u64..1_500, any::<bool>()), 0..8),
+        start in 0_u64..200,
+    ) {
+        let (mut facts, last) = facts_of(&plans);
+        facts.push((0, 0, Fact::State { time: t(0), resource: 4, state: 0, in_progress: 0 }));
+        for (at, state) in &changes {
+            facts.push((*at, 3, Fact::State { time: t(*at), resource: 4, state: *state, in_progress: 0 }));
+        }
+        facts.sort_by_key(|(time, order, fact)| (*time, item_of(fact), *order));
+        let end = last.max(1_400) + 1;
+        let windows: Vec<(SimTime, SimTime)> = windows_of(&cuts)
+            .into_iter()
+            .filter(|(from, _)| *from >= t(start))
+            .collect();
+        let places = five_places();
+        let mut plain = KpiFold::new(&places, t(start));
+        let mut windowed = KpiFold::new(&places, t(start)).with_windows(&windows).unwrap();
+        for (_, _, fact) in &facts {
+            plain.push(*fact).unwrap();
+            windowed.push(*fact).unwrap();
+        }
+        let report = windowed.finish(t(end)).unwrap();
+        let plain = plain.finish(t(end)).unwrap();
+        prop_assert_eq!(report.places(), plain.places());
+        prop_assert_eq!(report.wip_integral(), plain.wip_integral());
+        prop_assert_eq!(report.windows().len(), windows.len());
+        for (got, (from, to)) in report.windows().iter().zip(&windows) {
+            // A window past the end is empty there.
+            let mut alone = KpiFold::new(&places, (*from).min(t(end)));
+            for (time, _, fact) in &facts {
+                if t(*time) < *to {
+                    alone.push(*fact).unwrap();
+                }
+            }
+            let want = alone.finish((*to).min(t(end))).unwrap();
+            prop_assert_eq!((got.start(), got.end()), (want.start(), want.end()));
+            prop_assert_eq!(got.places(), want.places());
+            prop_assert_eq!(got.wip_integral(), want.wip_integral());
+            prop_assert_eq!(got.wip_end(), want.wip_end());
+            prop_assert_eq!(got.items_alive(), want.items_alive());
+            prop_assert!(got.windows().is_empty());
+        }
+    }
+}
+
+/// The windows' own rules: each has time in it, they do not overlap, and none starts
+/// before the fold's window.
+#[test]
+fn windows_out_of_order_are_refused() {
+    let fold = || KpiFold::new(&[], t(10));
+    assert!(matches!(
+        fold().with_windows(&[(t(20), t(20))]),
+        Err(StatsError::EmptyWindow { .. })
+    ));
+    assert!(matches!(
+        fold().with_windows(&[(t(20), t(30)), (t(25), t(40))]),
+        Err(StatsError::TimesOutOfOrder { index: 1, .. })
+    ));
+    assert!(matches!(
+        fold().with_windows(&[(t(5), t(30))]),
+        Err(StatsError::TimesOutOfOrder { index: 0, .. })
+    ));
+    // Touching windows, and a window past the end, which is empty there.
+    let report = fold()
+        .with_windows(&[(t(10), t(20)), (t(20), t(30)), (t(50), t(60))])
+        .unwrap()
+        .finish(t(40))
+        .unwrap();
+    let ends: Vec<(SimTime, SimTime)> = report
+        .windows()
+        .iter()
+        .map(|w| (w.start(), w.end()))
+        .collect();
+    assert_eq!(ends, [(t(10), t(20)), (t(20), t(30)), (t(40), t(40))]);
+}
