@@ -132,9 +132,10 @@ pub trait Domain: 'static {
         Vec::new()
     }
 
-    /// The names of the planned stops of `document` that count as a loss in OEE, each
-    /// once, in model order; `None` for a model without planned stops: what a
-    /// comparison of OEE states it assumes (ADR-0041 §9). By default `None`.
+    /// The names of the planned stops that count as a loss in OEE on the calendar
+    /// `component` follows, each once, in the calendar's order; `None` when it follows
+    /// no calendar with planned stops: what a comparison of its OEE states it assumes
+    /// (ADR-0041 §9). By default `None`.
     ///
     /// ```
     /// use taktsim_components::{Domain, Flow};
@@ -147,12 +148,13 @@ pub trait Domain: 'static {
     ///      flow: [[source, sink]]\n",
     ///     Format::Yaml,
     /// )?;
-    /// assert_eq!(Flow::loss_stops(model.document()), None);
+    /// let sink = &model.document().components()[1];
+    /// assert_eq!(Flow::loss_stops(model.document(), sink), None);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    fn loss_stops(document: &Document) -> Option<Vec<String>> {
-        let _ = document;
+    fn loss_stops(document: &Document, component: &Entry) -> Option<Vec<String>> {
+        let _ = (document, component);
         None
     }
 

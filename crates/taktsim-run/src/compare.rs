@@ -293,7 +293,15 @@ fn oee_assumptions(checks: &Checks) -> Vec<String> {
     let mut assumes = vec![
         "planned time is time not off: breaks and time between shifts are outside it, overtime inside it (ADR-0039 §1)".to_owned(),
     ];
-    if let Some(names) = &checks.loss_stops {
+    // The stops on the calendars the checked components follow, each once.
+    let followed: Vec<&Vec<String>> = oee.iter().filter_map(|c| c.loss_stops.as_ref()).collect();
+    if !followed.is_empty() {
+        let mut names: Vec<&str> = Vec::new();
+        for name in followed.iter().flat_map(|n| n.iter()) {
+            if !names.contains(&name.as_str()) {
+                names.push(name);
+            }
+        }
         let names = if names.is_empty() {
             "none".to_owned()
         } else {
@@ -1511,7 +1519,7 @@ impl<'a> Measure<'a> {
 
     /// The values of check `c` in period `i`, the rows they read, and the seconds in
     /// ignored codes.
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity)] // Three plain parts, named here; a type for them would be used once.
     #[allow(clippy::many_single_char_names)] // a, b, c, i, r: a window's bounds, a check, a period, a row (ADR-0036 §5).
     fn period(
         &self,
@@ -1619,7 +1627,7 @@ impl<'a> Measure<'a> {
 
     /// The value of the one row whose span is the window (ADR-0039 §10); two are
     /// refused before this.
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity)] // `period`'s result, as it returns it.
     fn reported(
         &self,
         check: &Check,
@@ -1636,7 +1644,9 @@ impl<'a> Measure<'a> {
         }
     }
 
-    #[allow(clippy::type_complexity)]
+    /// The time-weighted level, or each code's share of the time not ignored, over
+    /// `[a, b]` (ADR-0036 §5).
+    #[allow(clippy::type_complexity)] // `period`'s result, as it returns it.
     fn held(
         &self,
         check: &Check,

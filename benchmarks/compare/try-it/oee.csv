@@ -1,0 +1,11 @@
+timestamp,entity,signal,value,unit
+2026-03-02T14:00:00+01:00,Weld,oee,64.6,%
+2026-03-02T14:00:00+01:00,Weld,availability,72.8,%
+2026-03-03T14:00:00+01:00,Weld,oee,57.1,%
+2026-03-03T14:00:00+01:00,Weld,availability,64.8,%
+2026-03-04T14:00:00+01:00,Weld,oee,61.8,%
+2026-03-04T14:00:00+01:00,Weld,availability,68.8,%
+2026-03-05T14:00:00+01:00,Weld,oee,61.8,%
+2026-03-05T14:00:00+01:00,Weld,availability,70.3,%
+2026-03-06T14:00:00+01:00,Weld,oee,57.9,%
+2026-03-06T14:00:00+01:00,Weld,availability,65.1,%

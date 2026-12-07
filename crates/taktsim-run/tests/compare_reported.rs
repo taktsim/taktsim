@@ -566,12 +566,13 @@ fn factor_only_for_oee() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The stops a comparison names are those that count as a loss, each once, in model
-/// order: calendar by calendar, entry by entry, as written (ADR-0041 §9); a model
-/// without planned stops has none to name.
+/// The stops a comparison names are those that count as a loss on the calendar the
+/// checked component follows, each once, in the calendar's order (ADR-0041 §9): none
+/// to name for a component on no calendar or on one without planned stops, and "none"
+/// for one whose stops are all planned downtime.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
-fn loss_stops_are_named_once_in_model_order() {
+fn loss_stops_are_those_of_the_calendar_followed() {
     use taktsim_components::{Domain, Flow};
     let stop = |name: &str, from: &str, counts: &str| {
         let to = later(from);
@@ -590,10 +591,13 @@ fn loss_stops_are_named_once_in_model_order() {
     let yaml = format!(
         "format: \"1.0\"\nmodel: {{name: m}}\n\
          experiment: {{type: terminating, horizon: 12h, start: \"2026-03-02T06:00:00Z\"}}\n\
-         components: [{}, {}, {{id: source, type: Source, interarrival: 1min}}, \
-         {{id: cut, type: Machine, cycle_time: 30s}}, {{id: sink, type: Sink}}]\n\
-         flow: [[source, cut, sink]]\n\
-         shifts: [{{calendar: one, applies_to: [cut], work: pause}}]\n",
+         components: [{}, {}, {}, {{id: source, type: Source, interarrival: 1min}}, \
+         {{id: cut, type: Machine, cycle_time: 30s}}, {{id: weld, type: Machine, cycle_time: 30s}}, \
+         {{id: pack, type: Machine, cycle_time: 30s}}, {{id: sink, type: Sink}}]\n\
+         flow: [[source, cut, weld, pack, sink]]\n\
+         shifts: [{{calendar: one, applies_to: [cut], work: pause}}, \
+         {{calendar: two, applies_to: [weld], work: pause}}, \
+         {{calendar: three, applies_to: [pack], work: pause}}]\n",
         calendar(
             "one",
             [
@@ -605,23 +609,131 @@ fn loss_stops_are_named_once_in_model_order() {
             "two",
             [
                 stop("clean", "07:00", "loss"),
-                stop("wash", "13:00", "loss")
+                stop("clean", "13:00", "loss")
+            ]
+        ),
+        calendar(
+            "three",
+            [
+                stop("meeting", "07:00", "planned_downtime"),
+                stop("meeting", "13:00", "planned_downtime")
             ]
         ),
     );
     let registry = taktsim_components::standard().unwrap();
     let loader = taktsim_model::Loader::new(registry.catalog());
     let model = loader.load_str(&yaml, Format::Yaml).unwrap();
-    assert_eq!(
-        Flow::loss_stops(model.document()),
-        Some(vec!["wash".to_owned(), "clean".to_owned()])
-    );
+    let document = model.document();
+    let of = |id: &str| {
+        let entry = document.components().iter().find(|c| c.id() == id).unwrap();
+        Flow::loss_stops(document, entry)
+    };
+    assert_eq!(of("cut"), Some(vec!["wash".to_owned()]));
+    assert_eq!(of("weld"), Some(vec!["clean".to_owned()]));
+    assert_eq!(of("pack"), Some(vec![]));
+    assert_eq!(of("source"), None);
     let plain = loader.load_str(DAYS, Format::Yaml).unwrap();
-    assert_eq!(Flow::loss_stops(plain.document()), None);
+    let cut = &plain.document().components()[1];
+    assert_eq!(Flow::loss_stops(plain.document(), cut), None);
+
+    // A comparison of `cut` and `weld` names the stops of both calendars, of `pack` none.
+    let lines = |ids: &[&str]| -> Vec<String> {
+        let entries: String = ids
+            .iter()
+            .map(|id| reported(&format!("oee({id})"), "", id, "12h", "end"))
+            .collect();
+        let (document, _) = compared(&yaml, &[], "", &checks("", &entries));
+        document
+            .unwrap()
+            .error_rate
+            .assumes
+            .into_iter()
+            .filter(|l| l.starts_with("planned stops"))
+            .collect()
+    };
+    let line = |names: &str| {
+        vec![format!(
+            "planned stops are outside planned time, except those that count as a loss: {names} (ADR-0041 §5)"
+        )]
+    };
+    assert_eq!(lines(&["cut", "weld"]), line("wash, clean"));
+    assert_eq!(lines(&["pack"]), line("none"));
 }
 
 /// An hour after `hh:mm`.
 fn later(clock: &str) -> String {
     let hour: u32 = clock[..2].parse().unwrap_or_default();
     format!("{:02}{}", hour + 1, &clock[2..])
+}
+
+fn try_it(name: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/compare/try-it")
+        .join(name)
+}
+
+/// The welder's OEE and availability "as the plant reports them", for docs/try-it.md
+/// step 18: five runs of step 14's line, one per day from Monday 2 March 2026, in which
+/// the plant counts the welder's speed against a rated 40 s (`ideal_cycle_time: 40s`),
+/// each figure rounded to a tenth of a point and stamped at the shift's end, 14:00.
+/// Set `TAKTSIM_RECORD=1` to write it again after an intended engine change.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn the_try_it_oee_is_recorded() {
+    let model = std::fs::read_to_string(try_it("line.yaml")).unwrap();
+    let plant = model.replace("mttr: 10min}", "mttr: 10min, ideal_cycle_time: 40s}");
+    assert_ne!(plant, model);
+    let registry = taktsim_components::standard().unwrap();
+    let dir = TempDir::new();
+    let store = dir.store();
+    let mut csv = HEADER.to_owned();
+    for (day, seed) in (101..=105).enumerate() {
+        let response = run(
+            &registry,
+            ModelSource::Text(&plant, Format::Yaml),
+            &RunRequest {
+                seeds: &[seed],
+                ..RunRequest::new()
+            },
+            &store,
+        )
+        .unwrap();
+        let metric = response
+            .result
+            .metrics
+            .iter()
+            .find(|m| m.name == "oee(weld)")
+            .unwrap();
+        for signal in ["oee", "availability"] {
+            let value = metric
+                .values
+                .iter()
+                .find(|v| {
+                    v.labels
+                        .as_ref()
+                        .and_then(|l| l.get("factor"))
+                        .map(String::as_str)
+                        == Some(signal)
+                })
+                .and_then(|v| v.value.as_f64())
+                .unwrap();
+            writeln!(
+                csv,
+                "2026-03-0{}T14:00:00+01:00,Weld,{signal},{:.1},%",
+                day + 2,
+                value * 100.0
+            )
+            .unwrap();
+        }
+    }
+    let path = try_it("oee.csv");
+    if std::env::var_os("TAKTSIM_RECORD").is_some() {
+        std::fs::write(&path, &csv).unwrap();
+    }
+    let committed = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        committed == csv,
+        "benchmarks/compare/try-it/oee.csv is stale; write it again with\n  \
+         TAKTSIM_RECORD=1 cargo nextest run -p taktsim-run --test compare_reported -E 'test(the_try_it_oee)'"
+    );
 }
