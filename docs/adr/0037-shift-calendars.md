@@ -228,6 +228,11 @@ left out (ADR-0020 §7).
 one week), holidays that repeat every year, breaks that float, a calendar built from
 another. A different Saturday is already a second entry.
 
+*Amended by ADR-0041 §1, §2:* a pattern entry may list `planned_stops` beside `breaks`: each
+a named stop that begins in a `window` of its shift, at a `start` drawn from a bounded
+distribution, lasts a drawn `duration`, happens with a `chance`, and `counts_as`
+`planned_downtime` or `loss`. That covers breaks that float.
+
 ### 3. Local time: the start, daylight saving, the weekday
 
 **`start` is required with a calendar.**
@@ -352,6 +357,12 @@ resource is working, though outside its calendar.
 The calendar's own states split planned time off into breaks and the rest, which M18 needs
 (open points): `state_shares(two-shift)` is the planned time of the week, read by hand.
 
+*Amended by ADR-0041 §4, §5:* a calendar with planned stops has a fourth state,
+`planned_stop` (a break wins over it). Its followers are `off` during a stop that counts as
+planned downtime, and in a new state, `stopped`, during one that counts as a loss: code 7
+in `MachineState`, 3 in `SourceState`, listed last and only for a follower whose calendar
+has such a stop.
+
 **Transitions** (ADR-0022 §5's table): every state may go to `off`, and `off` may go to
 every other state, since what the resource holds when working time begins decides which
 (a paused cycle makes it `busy`, a finished part `blocked`, a repair not yet done `down`).
@@ -448,6 +459,11 @@ changeover runs only while the resource is neither down nor `off`. So **no draw 
 calendar takes no stream, every stream is drawn at the same moments of the resource's own
 history, and a model that draws nothing still draws nothing.
 
+*Amended by ADR-0041 §3, §4:* a calendar with a random planned stop takes its own streams,
+`planned_stop/<name>/{chance,start,duration}`, drawn at each shift occurrence's start; no
+other component's draw moves. In `stopped` a resource does what it does in `off`, and a
+clock whose key says `pause` stands still while the state is `off` or `stopped`.
+
 **The same instant.** The calendar's messages (§6) come after `Failure` and `Repaired` and
 before completions:
 
@@ -515,6 +531,12 @@ the period changes. `OffBegins` and `OffEnds` alternate for each resource, and a
 never receives them from a calendar it does not follow; property tests read both from the
 trace.
 
+*Amended by ADR-0041 §4, §6:* tags 29 to 32 are `StopBegins`, `StopEnds` (priority 2),
+`PlannedStopEdge` and `PlannedStopName`; `CalendarState` gains code 3, `planned_stop`, with
+a shift; `MachineState` code 7 and `SourceState` code 3, `stopped`. With a stop that counts
+as a loss, `OffBegins` and `OffEnds` no longer simply alternate: each message moves a
+follower between `working`, `off` and `stopped` as ADR-0041 §4's table says.
+
 **What changes for a model without `shifts:` and without a calendar: nothing.**
 
 | What | Changes | Why |
@@ -540,6 +562,11 @@ Added to ADR-0022 §10 (on own state, first violation returned):
 
 Across components, read from the trace by property tests (§Tests): each follower's `off`
 intervals and its calendar's.
+
+*Amended by ADR-0041 §7:* a calendar's taken stops begin in their windows and end by their
+shift's end, its state is `planned_stop` exactly when in no break and in a taken stop, and
+what holds for a follower while `off` holds while `stopped`. Across components, a
+follower's `off` and `stopped` intervals together are its calendar's.
 
 ### 8. KPIs per shift: the result
 
@@ -598,7 +625,8 @@ shifts, whether `shifts:` names it or not (§1). Work after a shift's end (overt
 `finish`, or a resource on no calendar working at night) belongs to no shift: it is in the
 run's metrics only. So the identities hold that make hand checks possible: the shifts'
 `delivered` and the deliveries outside every shift add up to the run's `delivered`, and a
-calendar's `working` and `break` shares of a shift sum to one.
+calendar's `working` and `break` shares of a shift sum to one. (*Amended by ADR-0041 §8:*
+`working`, `break` and `planned_stop`, for a calendar with planned stops.)
 
 **Limit.** At most 10,000 shifts per calendar meet the run (nine years of three shifts a
 day). More is refused at load, `model.too_many_shifts` at `experiment.horizon`, with the
