@@ -1,4 +1,5 @@
-# The output of `python3 -I simulate.py all --cases 4000` (Python 3.13), 2026-12-07:
+# The output of `python3 -I simulate.py all --cases 4000` (Python 3.13), 2026-12-07,
+# then of `simulate.py rechoose --cases 4000 --line <runs>` and `the_line.py <runs> ...`:
 # the evidence for ADR-0042 §2 to §4. Rates are error rates (choose, limits, constant)
 # or warning rates (warning); see simulate.py for the setting.
 # choose, 4000 cases a cell
@@ -119,3 +120,55 @@ n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=2.0 ρ_d=0.0  ratio  98.6 %  autocor
 n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  ratio 100.0 %  autocorrelation   0.5 %  either 100.0 %
 n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  ratio  22.9 %  autocorrelation   7.8 %  either  27.4 %
 n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  ratio  15.3 %  autocorrelation  18.9 %  either  27.1 %
+# rechoose, 4000 cases a cell
+# the grid: false calls
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: the model  old   4.8 %  S   2.8 %  Bstar   2.9 %  M   2.0 %  V   2.8 %  B5   2.8 %  B5V   2.8 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old  13.5 %  S   3.5 %  Bstar   5.8 %  M   2.4 %  V   3.2 %  B5   3.5 %  B5V   3.2 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  24.4 %  S   9.8 %  Bstar   9.0 %  M   5.7 %  V   7.8 %  B5   9.8 %  B5V   7.8 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  36.7 %  S  20.3 %  Bstar  14.5 %  M  11.7 %  V  16.0 %  B5  20.3 %  B5V  16.0 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  53.8 %  S   5.1 %  Bstar   5.7 %  M   2.9 %  V   4.0 %  B5   5.1 %  B5V   4.0 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  68.0 %  S  21.0 %  Bstar   6.5 %  M   8.6 %  V  15.1 %  B5  21.0 %  B5V  15.1 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  77.9 %  S  46.3 %  Bstar  11.5 %  M  15.6 %  V  36.0 %  B5  46.3 %  B5V  36.0 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: the model  old   4.3 %  S   3.3 %  Bstar   2.4 %  M   2.4 %  V   2.8 %  B5   3.3 %  B5V   2.8 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old   9.8 %  S   4.8 %  Bstar   4.3 %  M   3.1 %  V   4.1 %  B5   4.8 %  B5V   4.1 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  14.1 %  S   9.1 %  Bstar   6.5 %  M   5.9 %  V   7.5 %  B5   9.1 %  B5V   7.5 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  20.8 %  S  16.2 %  Bstar   9.3 %  M   9.3 %  V  12.7 %  B5  16.2 %  B5V  12.7 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  34.6 %  S   4.3 %  Bstar   5.1 %  M   3.0 %  V   3.8 %  B5   4.3 %  B5V   3.8 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  53.1 %  S  21.8 %  Bstar   7.0 %  M   9.6 %  V  16.9 %  B5  21.8 %  B5V  16.9 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  64.8 %  S  45.3 %  Bstar  15.8 %  M  18.0 %  V  36.4 %  B5  45.3 %  B5V  36.4 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: the model  old   4.9 %  S   3.4 %  Bstar   2.8 %  M   2.2 %  V   3.1 %  B5   2.8 %  B5V   2.8 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old  13.1 %  S   4.2 %  Bstar   3.6 %  M   2.5 %  V   3.1 %  B5   3.6 %  B5V   3.6 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  26.5 %  S  14.0 %  Bstar   5.2 %  M   5.1 %  V   8.1 %  B5   5.2 %  B5V   5.2 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  44.5 %  S  32.1 %  Bstar  10.5 %  M  11.1 %  V  19.9 %  B5  10.5 %  B5V  10.5 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  53.7 %  S   5.4 %  Bstar   4.1 %  M   3.2 %  V   4.4 %  B5   4.1 %  B5V   4.1 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  69.7 %  S  24.1 %  Bstar   7.4 %  M   7.7 %  V  13.5 %  B5   7.4 %  B5V   7.4 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  81.2 %  S  51.2 %  Bstar  18.3 %  M  18.6 %  V  35.1 %  B5  18.3 %  B5V  18.3 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: the model  old   5.5 %  S   4.8 %  Bstar   3.5 %  M   3.4 %  V   4.0 %  B5   3.5 %  B5V   3.5 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old   7.6 %  S   4.2 %  Bstar   3.1 %  M   2.9 %  V   3.8 %  B5   3.1 %  B5V   3.1 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  14.1 %  S  10.2 %  Bstar   4.5 %  M   4.8 %  V   7.6 %  B5   4.5 %  B5V   4.5 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  24.8 %  S  20.3 %  Bstar   9.6 %  M  10.0 %  V  15.8 %  B5   9.6 %  B5V   9.6 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  33.9 %  S   5.0 %  Bstar   4.0 %  M   3.0 %  V   4.1 %  B5   4.0 %  B5V   4.0 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  53.5 %  S  21.4 %  Bstar   7.1 %  M   7.6 %  V  12.7 %  B5   7.1 %  B5V   7.1 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  70.0 %  S  48.2 %  Bstar  18.6 %  M  18.8 %  V  34.0 %  B5  18.6 %  B5V  18.6 %
+# power: the plant as the model, its mean shifted
+m= 9 level=0.0056 shift=2.0  old  95.7 %  S  70.3 %  Bstar  57.6 %  M  48.9 %  V  63.6 %  B5  70.3 %  B5V  63.6 %
+m= 9 level=0.0056 shift=3.0  old 100.0 %  S  91.8 %  Bstar  64.2 %  M  64.4 %  V  79.3 %  B5  91.8 %  B5V  79.3 %
+m=29 level=0.0100 shift=0.4  old  18.5 %  S  12.5 %  Bstar  10.5 %  M   8.3 %  V  11.2 %  B5  10.5 %  B5V  10.5 %
+m=29 level=0.0100 shift=0.6  old  48.5 %  S  38.8 %  Bstar  28.8 %  M  25.8 %  V  33.9 %  B5  28.8 %  B5V  28.8 %
+# the choice
+S: worst power loss 25.3 points, worst independent 5.4 %, worst at correlation 0.5 24.1 %, mean power 53.3 %, line 96 of 100, not eligible
+Bstar: worst power loss 38.1 points, worst independent 5.8 %, worst at correlation 0.5 9.0 %, mean power 40.3 %, line 75 of 100, not eligible
+M: worst power loss 46.7 points, worst independent 3.4 %, worst at correlation 0.5 9.6 %, mean power 36.9 %, line 77 of 100, not eligible
+V: worst power loss 32.0 points, worst independent 4.4 %, worst at correlation 0.5 16.9 %, mean power 47.0 %, line 88 of 100, not eligible
+B5: worst power loss 25.3 points, worst independent 5.1 %, worst at correlation 0.5 21.8 %, mean power 50.3 %, line 96 of 100, not eligible
+B5V: worst power loss 32.0 points, worst independent 4.1 %, worst at correlation 0.5 16.9 %, mean power 45.6 %, line 88 of 100, not eligible
+chosen: none meets the bounds
+# the_line.py, the two calendar tests predicted from the line's own runs
+m = 9 compared shifts, 13 values
+old: the wrong cycle time found in 100 of 100; 12 of 500 comparisons of the right model failed
+S: the wrong cycle time found in 96 of 100; 5 of 500 comparisons of the right model failed
+Bstar: the wrong cycle time found in 75 of 100; 5 of 500 comparisons of the right model failed
+M: the wrong cycle time found in 77 of 100; 3 of 500 comparisons of the right model failed
+V: the wrong cycle time found in 88 of 100; 5 of 500 comparisons of the right model failed
+B5: the wrong cycle time found in 96 of 100; 5 of 500 comparisons of the right model failed
+B5V: the wrong cycle time found in 88 of 100; 5 of 500 comparisons of the right model failed

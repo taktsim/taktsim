@@ -1,7 +1,7 @@
 # ADR-0042: `compare` over shifts: both spreads, and the guards
 
 - Status: proposed (accepted by review when its pull request merges)
-- Date: 2026-12-07, revised the same day after the first review of PR #128
+- Date: 2026-12-07, revised the same day after the first and second reviews of PR #128
 - Blocks: the code that follows it (M16's `compare` over calendar periods, after PR #123);
   M18 and M19 build on a `compare` that a real plant can pass
 - Amends: ADR-0036 §3 (`ignore_codes`), §7 (the methods, the assumptions), §8 (the
@@ -12,8 +12,8 @@
   §6 (t intervals over skewed values), ADR-0036 §3, §5, §7, §8, §14 (B5) and question 1,
   ADR-0037 §10; the v0.2 reality check (`docs/reality-check-v0.2.md`, PR #126) and its
   review
-- Evidence: `benchmarks/statistics/adr-0042/simulate.py` (Python's standard library
-  only) and its output, `results.txt` beside it
+- Evidence: `benchmarks/statistics/adr-0042/simulate.py` and `the_line.py` (Python's
+  standard library only) and their output, `results.txt` beside them
 
 ## Why acceptance by review
 
@@ -91,15 +91,17 @@ varies more, which is the case (b) found.
 
 **The rule.** With m ≥ 2 shifts in J and n ≥ 2 replications:
 
-> c = (s²_e,batch − (1 + 1/n) · s²_r,batch) / b, used only when c > 0;
+> c = (s²_e − (1 + 1/n) · s²_r) / (columns), used only when c > 0;
 >
-> SE² = (1 + 1/n) · s²_x̄ + c.
+> SE² = (1 + 1/n) · s²_x̄ + c,
 
-With 2 to 4 shifts there are only two batches; there c is the larger of the batch value
-above and the same expression over single shifts, (s²_e,shift − (1 + 1/n) s²_r,shift) / m
-("How the procedure was chosen" says why). When c ≤ 0 the plant varies no more than the
-model, and the value is judged exactly as ADR-0037 §10 judges it,
-`prediction_from_simulated`. When c > 0, `method` is `prediction_both_spreads`.
+the spreads taken over **single shifts** (m columns) when m ≤ 16, and over **b = ⌈√m⌉
+batches** of consecutive shifts (b columns) from m = 17, where b ≥ 5. When c ≤ 0 the plant
+varies no more than the model, and the value is judged exactly as ADR-0037 §10 judges it,
+`prediction_from_simulated`. When c > 0, `method` is `prediction_both_spreads`. "How the
+procedure was chosen" gives the two rounds that led here; **the second round's declared
+bounds were met by no candidate, so this rule is the review's and the owner summary's
+trade-off, not the output of a declared rule.**
 
 **Why the dependence argument stays sound.** Let each replication's values over J be
 μ + wᵢ, with wᵢ independent between replications and any covariance Σ between the shifts of
@@ -117,88 +119,98 @@ dependence cancels, because both spreads are estimated the same way, over the sa
 of a week, with the same bias. Under the model (d = 0) the expectation is zero, and the
 interval is ADR-0037 §10's on average. The dependence between shifts is still taken from
 the replications (s²_x̄); only the size of the plant's extra spread comes from the plant.
-When the batch means of d are independent of each other with variance δ²_batch, E[c] =
-δ²_batch / b, the extra Var(ȳ) they cause.
+When the columns' means of d are independent of each other, E[c] is the extra Var(ȳ) they
+cause: over single shifts that needs d independent from shift to shift; over batches, only
+that its correlation dies out within a batch of about √m shifts.
 
-**What that last condition costs, and its size.** Over single shifts (the first draft) the
-condition was that d is independent from shift to shift. Product mix runs in campaigns, so
-that is the case most likely to fail: with neighbouring shifts' extra variation correlated
-0.5, single shifts failed a correct model 21 to 24 % of the time (table below). Batch means
-need only the batches' means of d to be nearly independent, which holds for correlation
-that dies out within a batch of about √m shifts, and fails gradually beyond. The error
-rate under correlated extra variation is stated in `error_rate.assumes` as a number:
+**The price, both ways.** Estimating the plant's spread costs power, because c is above
+zero by chance about half the time on a correct model, and then the interval widens;
+fewer columns cost more (two batches of a short week leave c on one or two degrees of
+freedom). Not estimating it, or estimating it over single shifts, costs the error rate
+when the plant's extra variation runs in campaigns. No rule measured here keeps both.
+
+The error rate (false `differs`, threshold 0, k = 1, α = 5 %) under the proposed rule,
+stated in `error_rate.assumes` as a number:
 
 | Shifts in J | Extra variation independent | correlated 0.5 between neighbours | correlated 0.8 |
 | --- | --- | --- | --- |
 | 2 | up to 13 % | up to 19 % | not measured |
-| 3 to 4 | about 5 % | up to 12 % | not measured |
-| 5 to 8 | about 6 % | up to 14 % | not measured |
-| 9 or more | up to 6 % | up to 9 % | up to 18 % |
+| 3 | up to 7.4 % | up to 18 % | not measured |
+| 4 to 16 | up to 5.7 % | up to 22 % | up to 46 % (measured at 9) |
+| 17 or more | up to 4.1 % | up to 7.4 % | up to 19 % (measured at 29) |
 
-(n = 10 and 30, the worst over the model's own shifts independent or correlated 0.8;
-`results.txt`.) `error_rate.assumes` gains, for a value judged `prediction_both_spreads`:
-"the plant's variation beyond the model's is taken as independent between batches of about
-√m shifts; if it runs in longer campaigns the error rate is higher: with m shifts, measured
-up to X % with neighbouring shifts correlated 0.5 (Y % at 0.8)", X and Y from the row for
-m, and for m = 2: "with two shifts the plant's spread rests on one degree of freedom:
-measured up to 13 % even with independent shifts".
+(n = 10 and 30, the worst over the model's own shifts independent or correlated 0.5 or
+0.8; `results.txt`.) ADR-0037 §10's rule gave 8 to 54 % with independent extra variation
+and 14 to 82 % with correlated. `error_rate.assumes` gains, for a value judged
+`prediction_both_spreads`: "the plant's variation beyond the model's is taken as
+independent from shift to shift (between batches of about √m shifts, from 17 shifts); if
+it runs in campaigns the error rate is higher: with m shifts, measured up to X % with
+neighbouring shifts correlated 0.5 (Y % at 0.8)", X and Y from the row for m, and for
+m = 2: "with two shifts the plant's spread rests on one degree of freedom: measured up to
+13 % even with independent shifts".
 
-**How the procedure was chosen.** Fixed before the grid was run, in `simulate.py`'s
+The power cost (the plant as the model, its mean shifted by Δ per-shift standard
+deviations, n = 10; `results.txt`, "rechoose"; the line's count predicted by
+`the_line.py` from the line's own runs):
+
+| Setting | ADR-0037 §10 | **Proposed** | S everywhere | B (first round) | V |
+| --- | --- | --- | --- | --- | --- |
+| m = 9, α/9, Δ = 2.0 | 95.7 % | **70.3 %** | 70.3 % | 57.6 % | 63.6 % |
+| m = 9, α/9, Δ = 3.0 | 100.0 % | **91.8 %** | 91.8 % | 64.2 % | 79.3 % |
+| m = 29, 1 %, Δ = 0.4 | 18.5 % | **10.5 %** | 12.5 % | 10.5 % | 11.2 % |
+| m = 29, 1 %, Δ = 0.6 | 48.5 % | **28.8 %** | 38.8 % | 28.8 % | 33.9 % |
+| `calendar_periods_find_a_wrong_cycle_time`, of 100 | 100 | **96** | 96 | 75 | 88 |
+| `calendar_periods_keep_the_error_rate`, failed of 500 | 12 | **5** | 5 | 5 | 5 |
+
+So on a one-week line (9 compared shifts) the proposed rule finds a gap of two per-shift
+standard deviations 70 % of the time where ADR-0037 §10 found it 96 %, and keeps the
+asserted wrong-cycle-time test (96 predicted against its limit of 90); over 29 shifts at a
+1 % level it finds a gap of 0.6 standard deviations 29 % of the time against 49 %, in
+exchange for 7 % instead of 24 % false calls when the plant's extra variation runs in
+campaigns.
+
+**How the procedure was chosen.**
+
+*First round* (the first revision). Fixed before the grid was run, in `simulate.py`'s
 docstring: four candidates for c, each clipped at zero and with the floor below,
 S (single shifts), B (batch means, b = ⌈√m⌉), M (the larger of S and B) and H (a Bartlett
 lag window over ⌊4 (m/100)^(2/9)⌋ lags, Newey and West's rule, on both sides alike). H
-was added after a smoke run of the constant-model table (200 cases a cell) showed batch
-means still far from 5 % with correlated shifts, and before any run of the grid. The grid:
-n = 10, m ∈ {9, 29}, the model's shifts independent or AR(1) 0.5, and the plant as the
-model, or with extra variation of sd 1 or 3.5, independent or AR(1) 0.5 or 0.8 between
-neighbours (28 cells, 4,000 cases each). The rule: the lowest worst error rate over the
-grid; candidates within one point of it separated by the narrower median half-width under
-the model alone.
+was added after a smoke run of the constant-model table (200 cases a cell), before any run
+of the grid. The grid: n = 10, m ∈ {9, 29}, the model's shifts independent or AR(1) 0.5,
+and the plant as the model, or with extra variation of sd 1 or 3.5, independent or AR(1)
+0.5 or 0.8 (28 cells, 4,000 cases each). The rule: the lowest worst error rate, ties by
+the narrower median half-width under the model. It chose B (worst 17.9 %, against S
+51.1 %, M 18.1 %, H 27.2 %), with M for 2 to 4 shifts. The second review showed that the
+median half-width hid B's power loss: the_line.py then predicted 75 of 100 for the
+wrong-cycle-time test (S 96, M 77, ADR-0037 §10 100), below its limit of 90, which may not
+be loosened.
 
-| Candidate | Worst error over the grid | Summed median half-width under the model |
-| --- | --- | --- |
-| S, single shifts | 51.1 % | 3.418 |
-| **B, batch means** | **17.9 %** | 3.804 |
-| M, the larger of S and B | 18.1 % | 3.940 |
-| H, lag window | 27.2 % | 3.677 |
+*Second round.* Fixed in its own commit (52d14fd), pushed before its run, with that
+prediction already in its docstring. Candidates: S; the first choice; M; V, S with c
+multiplied by 1 + 2ρ̂, ρ̂ the lag-1 autocorrelation of the plant's variation beyond the
+model's over all m shifts, clipped to [0, 1]; B5, batch means from 5 batches (m ≥ 17) and S
+below; B5V, the same with V below. Bounds: power at most 10 points below ADR-0037 §10's at
+the four power cells above; false calls at most 7 % with independent extra variation; at
+least 90 of 100 predicted for the wrong-cycle-time test. The choice: the lowest worst
+false-call rate at correlation 0.5, ties by mean power.
 
-So B. The grid had no m below 9. With 2 to 4 shifts B has two batches, one degree of
-freedom, and the limits table shows it worse than single shifts even with independent
-extra variation (8.1 to 12.6 % against 3.4 to 7.4 %); M is at least as good as either
-there in every row (3.4 % independent, up to 12.2 % correlated 0.5, against S's 18.2 %).
-So with 2 to 4 shifts the rule takes M: a choice made on the numbers after seeing them, for
-a range the declared grid did not cover, and the more conservative one. At m = 2 all
-three are the same (batches of one shift).
-
-Selected rows (error rate at threshold 0, k = 1, α = 5 %, n = 10; "δ" the sd of the
-plant's extra variation, "ρ_d" its correlation between neighbouring shifts; the model's
-own shifts independent):
-
-| Plant | m | ADR-0037 §10 | S | **B** | M | H |
-| --- | --- | --- | --- | --- | --- | --- |
-| the model | 9 / 29 | 5.2 / 4.8 % | 3.0 / 3.0 % | **3.2 / 2.6 %** | 2.2 / 2.0 % | 3.1 / 2.9 % |
-| δ = 1, independent | 9 / 29 | 14.2 / 13.0 % | 3.5 / 4.2 % | **5.5 / 3.8 %** | 2.3 / 2.8 % | 4.2 / 3.5 % |
-| δ = 3.5, independent | 9 / 29 | 51.2 / 53.5 % | 4.7 / 5.5 % | **5.0 / 3.8 %** | 2.9 / 3.3 % | 2.4 / 5.0 % |
-| δ = 3.5, ρ_d = 0.5 | 9 / 29 | 68.2 / 70.8 % | 22.3 / 24.2 % | **6.2 / 6.6 %** | 9.2 / 7.0 % | 9.7 / 10.9 % |
-| δ = 3.5, ρ_d = 0.8 | 9 / 29 | 78.0 / 81.9 % | 46.3 / 51.1 % | **11.6 / 17.9 %** | 15.5 / 18.1 % | 25.6 / 26.7 % |
-
-With few shifts (the chosen rule: M for m = 2 to 4, B for 5; n = 10 / 30; "ρ" the model's
-own correlation between neighbouring shifts):
-
-| Plant | m = 2 | m = 3 | m = 4 | m = 5 |
+| Candidate | Worst power loss | Worst false calls, independent | at correlation 0.5 | Wrong cycle time, predicted |
 | --- | --- | --- | --- | --- |
-| the model, ρ = 0 | 3.1 / 3.5 % | 2.5 / 2.8 % | 2.2 / 2.2 % | 3.6 / 3.4 % |
-| δ = 3.5, independent, ρ = 0 | 13.0 / 12.7 % | 3.4 / 3.8 % | 2.8 / 2.0 % | 4.8 / 5.1 % |
-| δ = 3.5, independent, ρ = 0.8 | 8.9 / 11.5 % | 3.9 / 5.2 % | 3.4 / 4.0 % | 5.3 / 6.2 % |
-| δ = 3.5, ρ_d = 0.5, ρ = 0 | 18.7 / 19.0 % | 8.4 / 7.5 % | 7.5 / 8.8 % | 9.2 / 9.4 % |
-| δ = 3.5, ρ_d = 0.5, ρ = 0.8 | 17.1 / 19.4 % | 11.5 / 12.2 % | 11.2 / 12.2 % | 13.8 / 14.0 % |
+| S | 25.3 points | 5.4 % | 24.1 % | 96 |
+| first choice (B, M below 5) | 38.1 points | 5.8 % | 9.0 % | 75 |
+| M | 46.7 points | 3.4 % | 9.6 % | 77 |
+| V | 32.0 points | 4.4 % | 16.9 % | 88 |
+| **B5** | 25.3 points | 5.1 % | 21.8 % (7.4 % from 17 shifts) | 96 |
+| B5V | 32.0 points | 4.1 % | 16.9 % | 88 |
 
-ADR-0037 §10's rule gave 29 to 70 % in the same rows with extra variation. Under the model
-the new rule is a little conservative (it never narrows the interval); with a plant that
-varies more, the error rate comes back to about 5 % when the extra variation is
-independent between batches, and stays far below the old rule's when it is not. Single
-shifts (the first draft) were better only for independent extra variation, and much worse
-for campaigns.
+**No candidate met the power bound**: even S, which estimates c on the most degrees of
+freedom, loses 25 points at m = 9, Δ = 2.0. The bound of 10 points was not reachable by any
+rule that estimates the plant's spread from one week. Only S and B5 keep the
+wrong-cycle-time test. Between them, B5 is proposed: they are the same rule below 17
+shifts, and from 17 shifts B5 trades 10 points of power at the 1 % level for a third of the
+false calls under campaigns (7.4 % against 24.1 %), which is the reality check's case (29
+to 43 shifts, variation on the scale of a week). Choosing between S, B5 and the old rule's
+power is the trade-off for the review and the owner's summary.
 
 **Why c is used only when positive, and the interval never narrower than before.** With
 few columns, s²_e rests on few degrees of freedom and is often small by chance; letting c
@@ -216,8 +228,7 @@ so `half_width`, `degrees_of_freedom` and `method` always describe the same inte
 
 **Degrees of freedom.** Satterthwaite over the three estimated terms of SE²,
 (1 + 1/n) s²_x̄ on n − 1, s²_e/c on c − 1 and (1 + 1/n) s²_r/c on (n − 1)(c − 1) degrees of
-freedom, c the columns that gave the value of c (b batches, or m shifts when M takes the
-single-shift value):
+freedom, c the columns (m shifts up to 16, b batches from 17):
 
 > ν = SE⁴ / [ ((1 + 1/n) s²_x̄)² / (n − 1) + (s²_e/c)² / (c − 1) + ((1 + 1/n) s²_r/c)² / ((n − 1)(c − 1)) ],
 
@@ -237,8 +248,8 @@ Satterthwaite's denominator with its square, as here.
   s²_e/c columns when positive, judged `prediction_both_spreads`; `spread_ratio` is absent
   (it would divide by zero), and when s²_e > 0 the warning of §3 comes with the text of §4's
   constant model ("the model's shifts do not vary within a run").
-- **Zero means zero within rounding**: a spread counts as zero when it is below
-  10⁻⁹ · max(1, |x̄|). The reality check's shares sum to 1 in floating point, and the
+- **Zero means zero within rounding**: a spread counts as zero when its standard deviation
+  (not its variance), in the value's SI unit, is below 10⁻⁹ · max(1, |x̄|). The reality check's shares sum to 1 in floating point, and the
   replications' `off` shares differ in the 17th digit (s_x̄ ≈ 2 · 10⁻¹⁷); bit-for-bit
   equality would call that a spread and print a ratio of 10¹⁶. No real spread is that
   small.
@@ -257,7 +268,8 @@ Over every value of the three stretches (good pieces and four state shares), the
 lag-1 autocorrelation around the model's shift levels lies between −0.36 and +0.29, at most
 0.34 above the model's own: no strong day-to-day campaigns in these data, but the
 ratio over batches (1.6 to 2.7 for good pieces) shows variation on the scale of a week,
-which single shifts missed and batch means count. The held-out gap agrees, not shown
+which single shifts miss and batch means count: these stretches have 29 to 43 shifts, so
+the proposed rule takes batches. The held-out gap agrees, not shown
 within 5 %, with its warning: the honest statement the report asked for.
 
 ## 3. The spread warning (answers (b), the part an interval cannot)
@@ -285,7 +297,7 @@ most α/k per value, the level the verdicts use:
    a correct model whose shifts are correlated.
 2. **In longer runs:** the lag-1 autocorrelation of eⱼ (centred) exceeds the model's own,
    pooled over its replications' interaction residuals, by more than
-   max(z(1 − α/(2k)) / √m, 0.3). This is the case §2's batch means handle only in part.
+   max(z(1 − α/(2k)) / √m, 0.3). This is the case §2's rule handles only in part (from 17 shifts) or not at all.
 
 Measured, n = 10, k = 4, 4,000 cases a cell, the share of comparisons that warn (by the
 ratio / by the autocorrelation / either):
@@ -329,25 +341,25 @@ bisection (ADR-0013, ADR-0014). No new dependency; nothing new becomes public bu
 When the model draws nothing, or when n ≥ 2 replications give the same value (§2's
 "within rounding") in each shift of J, as a fixed break's `off` share does, the model says
 nothing about how the shifts vary or depend on each other; the plant does. With m ≥ 2 and
-s_e > 0 the value is judged on the plant's spread alone, by the same batches as §2:
+s_e > 0 the value is judged on the plant's spread alone, over the same columns as §2:
 
-> SE² = s²_e,batch / b, b − 1 degrees of freedom, `method` `measured_only`;
+> SE² = s²_e / (columns), (columns) − 1 degrees of freedom, `method` `measured_only`,
 
-with 2 to 4 shifts, the larger of that and s²_e,shift / m on m − 1 (the half-width of the
-wider). eⱼ = yⱼ − xⱼ is the plant against the model's fixed value in each shift. This is
-ADR-0036 §7's `measured_only` row, as over `every` periods, made robust to campaigns as §2
-is; for independent normal shifts it is an exact t interval over batch means. Measured
-(n = 10, the plant's shifts correlated ρ between neighbours, `results.txt`):
+over single shifts up to 16 and over b = ⌈√m⌉ batches from 17. eⱼ = yⱼ − xⱼ is the plant
+against the model's fixed value in each shift. This is ADR-0036 §7's `measured_only` row,
+as over `every` periods; for independent normal columns it is an exact t interval.
+Measured (n = 10, the plant's shifts correlated ρ between neighbours, `results.txt`):
 
-| m | independent | ρ = 0.5 | ρ = 0.8 | single shifts (first draft), the same three |
+| m | columns | independent | ρ = 0.5 | ρ = 0.8 |
 | --- | --- | --- | --- | --- |
-| 3 | 1.7 % | 4.6 % | 10.3 % | 5.3 / 13.2 / 30.6 % |
-| 9 | 5.5 % | 8.6 % | 18.6 % | 5.1 / 24.8 / 52.6 % |
-| 29 | 4.7 % | 8.2 % | 19.9 % | 4.8 / 25.2 / 52.9 % |
+| 3 | shifts | 5.3 % | 13.2 % | 30.6 % |
+| 9 | shifts | 5.1 % | 24.8 % | 52.6 % |
+| 29 | batches | 4.7 % | 8.2 % | 19.9 % |
 
 `error_rate.assumes` adds: "the model holds this value constant, so the measured shifts
-are taken as independent between batches of about √m shifts: measured up to 9 % if
-neighbouring shifts are correlated 0.5, 20 % at 0.8". It always comes with
+are taken as independent (between batches of about √m shifts, from 17 shifts): measured
+up to 25 % if neighbouring shifts are correlated 0.5 and 53 % at 0.8 below 17 shifts, 8 %
+and 20 % from 17". It always comes with
 `compare.measured_varies_more`, its text saying instead that "the model holds this value
 constant (5.05 % in every replication) while the measured shifts vary (spread 0.9 % per
 shift)", and the fix: model what varies, or accept the value as judged on the plant's
@@ -402,15 +414,17 @@ mapping mistake the warning names.
 ## 6. Warnings in the document
 
 The warnings went to stderr only, so an agent that reads only the comparison document
-(`--format json` on stdout) missed them. `taktsim-comparison/1` gains `warnings`: every
-warning the comparison gives (`compare.not_shown_within`, `compare.measured_varies_more`,
-`compare.unequal_totals`), each with its code, path, message, `found`, `allowed` and
-example, in the order stderr shows them. stderr keeps them too.
+(`--format json` on stdout) missed them. `taktsim-comparison/1` gains `warnings`, an
+optional key of an open record (ADR-0024 §2): every warning the comparison gives
+(`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), each
+in the shape of the diagnostic stderr prints (ADR-0024 §9: code, path, message, `found`,
+`allowed`, example), in the order stderr shows them. stderr keeps them too.
 
 ## 7. What changes for a user
 
 - Over calendar periods, a value whose plant varies more than the model gets a wider,
-  honest interval (`prediction_both_spreads`), and a warning naming the ratio when the
+  honest interval (`prediction_both_spreads`); the price is power, about 25 points on a
+  one-week line at the per-value level (§2's table), and a warning naming the ratio when the
   excess is large and clear, or when the plant's shifts run in longer stretches. A value
   the model holds constant is judged on the plant's spread (`measured_only`), with a
   warning. `gap.spread_ratio` shows the ratio; `error_rate.assumes` gives the error rate
@@ -447,8 +461,9 @@ Nothing here touches the owner's answer, so there is no question for the owner.
 ## Decision
 
 1. Over calendar periods with m ≥ 2 and n ≥ 2, the standard error adds the plant's spread
-   beyond the model's, c, when positive, over b = ⌈√m⌉ batches of consecutive shifts (with
-   2 to 4 shifts, the larger of the batch and single-shift values) (§2); method
+   beyond the model's, c, when positive, over single shifts up to 16 shifts and over
+   b = ⌈√m⌉ batches of consecutive shifts from 17 (§2), a trade-off between power and
+   campaigns that no candidate settled within the declared bounds; method
    `prediction_both_spreads`; Satterthwaite's degrees of freedom; the half-width never
    below `prediction_from_simulated`'s, and the floor's `method` and degrees of freedom
    reported when it wins. With m = 1, n = 1 or c ≤ 0, ADR-0037 §10's rule unchanged.
@@ -457,7 +472,7 @@ Nothing here touches the owner's answer, so there is no question for the owner.
    autocorrelation exceeds the model's beyond chance at α/(2k) and by 0.3 (§3).
 3. A value the model holds constant (drawing nothing, or n ≥ 2 replications equal within
    rounding in every shift), against m ≥ 2 shifts that vary, is judged `measured_only` on
-   the plant's batch means, with the warning (§4).
+   the plant's spread over the same columns, with the warning (§4).
 4. `compare.unequal_totals` warns when ignored codes hold rows and a state named by no code
    holds time (§5).
 5. `error_rate.assumes` gains the lines of §2 and §4, with the measured error rates as
@@ -477,12 +492,12 @@ is a finding reported in the pull request, never a reason to change a seed or a 
 
 | Test | Kind | What it proves |
 | --- | --- | --- |
-| `both_spreads_keep_the_error_rate` (taktsim-stats, statistics job, release) | coverage, seeded `Stream` | 2,000 cases each, n = 10, threshold 0, k = 1. The model's shifts AR(1) where named, applied to the replications and to the plant's model part w₀; the plant's extra variation d independent of it. **Asserted at most 140 of 2,000** (7 %: the measured worst of these cells, 5.5 %, plus three standard errors): the plant as the model with independent shifts (m = 9, 29), AR(1) 0.5 (m = 9), a run effect (m = 9); extra sd 1 and 3.5, independent, at m = 9 and 29; a constant model against independent shifts (m = 9, 29). **Asserted at looser limits:** m = 3, extra sd 3.5 independent, at most 140 (7 %); m = 2, extra sd 3.5 independent, at most 320 (16 %). **Printed:** extra variation correlated 0.5 and 0.8 at m = 9 and 29; the model's shifts AR(1) 0.8 with extra sd 3.5 |
+| `both_spreads_keep_the_error_rate` (taktsim-stats, statistics job, release) | coverage, seeded `Stream` | 2,000 cases each, n = 10, threshold 0, k = 1. The model's shifts AR(1) where named, applied to the replications and to the plant's model part w₀; the plant's extra variation d independent of it. **Asserted at most 140 of 2,000** (7 %: more than three standard errors above the measured worst of these cells, 5.1 % under the proposed rule): the plant as the model with independent shifts (m = 9, 29), AR(1) 0.5 (m = 9), a run effect (m = 9); extra sd 1 and 3.5, independent, at m = 9 and 29; a constant model against independent shifts (m = 9, 29). **Asserted at looser limits:** m = 3, extra sd 3.5 independent, at most 140 (7 %); m = 2, extra sd 3.5 independent, at most 320 (16 %). **Printed:** extra variation correlated 0.5 and 0.8 at m = 9 and 29; the model's shifts AR(1) 0.8 with extra sd 3.5 |
 | `the_spread_warning_is_rare_under_the_model` (same job) | coverage | n = 10, k = 4: independent shifts, m = 9: at most 40 of 2,000 warn (α/k = 1.25 % plus three standard errors), asserted; extra sd 3.5, independent, at m = 9 and m = 29: at least 1,900 of 2,000 warn, asserted; the autocorrelation test's rates printed |
-| unit tests of the judgement over shifts | unit, `rstest` | a hand case of the batches, c, SE, ν and h; c ≤ 0 gives `prediction_from_simulated` bit for bit; m = 1 and n = 1 likewise (n = 1 `no_spread`); the floor reports its own ν and method; m = 2 to 4 take the larger of the two values; a constant model gives `measured_only`, and a constant model within rounding (s_x̄ ≈ 10⁻¹⁷) too; a constant plant against a constant, different model is `no_spread`; the two edge cases of §2 |
+| unit tests of the judgement over shifts | unit, `rstest` | a hand case of c, SE, ν and h over single shifts and one over batches (m = 17 and 29); c ≤ 0 gives `prediction_from_simulated` bit for bit; m = 1 and n = 1 likewise (n = 1 `no_spread`); the floor reports its own ν and method; m = 16 takes single shifts and m = 17 batches; a constant model gives `measured_only`, and a constant model within rounding (s_x̄ ≈ 10⁻¹⁷) too; a constant plant against a constant, different model is `no_spread`; the two edge cases of §2 |
 | `both_spreads_never_narrow_the_interval` | `proptest` | over random values, h is at least `prediction_from_simulated`'s |
 | `f_quantiles` | reference | the internal F quantile against values computed independently with mpmath at 60 digits, as `t_quantiles.rs` does, its script in the test's header |
-| `calendar_periods_keep_the_error_rate`, `calendar_periods_find_a_wrong_cycle_time` | coverage, rerun unchanged | at most 39 of 500 and at least 90 of 100, as ADR-0037 fixed them. The second will lose a little power: c is above zero by chance about half the time, and over 9 shifts the batches give few degrees of freedom; PR #123 found 100 of 100, so there is room, and a miss is reported |
+| `calendar_periods_keep_the_error_rate`, `calendar_periods_find_a_wrong_cycle_time` | coverage, rerun unchanged | at most 39 of 500 and at least 90 of 100, as ADR-0037 fixed them. `the_line.py` predicts 5 of 500 and 96 of 100 under the proposed rule (ADR-0037 §10: 12 and 100), from the line's own runs; the comparison's counts can differ by a case or two. A miss is reported |
 | `b5_false_failures_stay_within_the_error_rate`, `b5_a_wrong_cycle_time_is_found` | coverage, rerun unchanged | every-period frames are untouched: the same counts as before |
 | `one_calendar_case_reads_every_check` | unit | its method check accepts `prediction_both_spreads` beside `prediction_from_simulated` (an intended change) |
 | `a_fixed_break_against_a_varying_plant_is_judged` | unit | the two-shift line against a week whose breaks vary by day: the weld's `off` share is judged `measured_only`, with `compare.measured_varies_more`, its assumption line and the warning in the document's `warnings` |
@@ -501,9 +516,14 @@ lists the two warnings) are regenerated in the same pull request as the code.
 - Over few shifts, or with campaigns longer than the batches, the stated error rate is
   approximate, and the document says by how much.
 - `compare` over calendar periods gives wider intervals on noisy plants, so more values
-  "agree, not shown within" their thresholds: A's accepted cost, flagged as before. Batch
-  means cost some width under the model (about 11 % over single shifts on the grid), the
-  price of robustness to campaigns.
+  "agree, not shown within" their thresholds: A's accepted cost, flagged as before.
+- **The power cost, as numbers** (§2): on a one-week line (9 shifts, per-value level
+  α/9) a gap of two per-shift standard deviations is found 70 % of the time instead of
+  96 %, three standard deviations 92 % instead of 100 %; the line's wrong weld cycle is
+  predicted found in 96 of 100 cases instead of 100. Over 29 shifts at 1 %, a gap of 0.6
+  standard deviations is found 29 % of the time instead of 49 % (39 % had single shifts
+  been kept there, at 24 % false calls under campaigns instead of 7 %). These belong in the
+  milestone summary to the owner.
 
 ## Amendments
 
@@ -524,7 +544,7 @@ None ships before the v0.2 release; the cost below is after it.
 
 | Door | Commits to | Cost to reverse | Test that proves it |
 | --- | --- | --- | --- |
-| The rule over shifts: c over ⌈√m⌉ batches (the larger with single shifts for 2 to 4 shifts), clipped at zero, the half-width never below `prediction_from_simulated`'s, Satterthwaite's ν; `measured_only` over batches for a constant model value; the edge cases; zero within 10⁻⁹; the assumptions in `error_rate.assumes`, with their numbers | what taktsim claims over calendar periods | every comparison over a calendar changes its verdicts | `both_spreads_keep_the_error_rate`, `calendar_periods_keep_the_error_rate`, the unit tests |
+| The rule over shifts: c over single shifts up to 16 and ⌈√m⌉ batches from 17, clipped at zero, the half-width never below `prediction_from_simulated`'s, Satterthwaite's ν; `measured_only` over the same columns for a constant model value; the edge cases; zero within 10⁻⁹; the assumptions in `error_rate.assumes`, with their numbers | what taktsim claims over calendar periods | every comparison over a calendar changes its verdicts | `both_spreads_keep_the_error_rate`, `calendar_periods_keep_the_error_rate`, the unit tests |
 | The method word `prediction_both_spreads` | every reader of `gap.method` | a comparison format change | CLI snapshots, schema freshness |
 | `gap.spread_ratio`, its definition; the document's `warnings` | every reader of the comparison document | a comparison format change | schema freshness, unit tests |
 | The warning names `compare.measured_varies_more` and `compare.unequal_totals`, their paths | every script and agent that reads warnings | semver major (ADR-0019) | `describe_is_fresh`, the unit tests |
@@ -546,3 +566,13 @@ the floor's `method` and degrees of freedom are reported when it wins; the F qua
 a reference test, and `StudentT`'s method is described as it is; `unequal_totals` states
 what it does not catch, and the warnings join the document (§6); the wrong-cycle-time
 test's power is discussed; and the simulation is committed with its output.
+
+The second review (CHANGES NEEDED) found that batch means lose much power when c is above
+zero by chance on few batches (m = 9: 66 % against the old rule's 100 % at a shift of 3),
+which the median-width tie-break hid, and that the asserted wrong-cycle-time test was at
+risk. `the_line.py` predicted it at 75 of 100 under the first choice. A second round of
+candidates, bounds and rule was committed before it ran (52d14fd); no candidate met its
+power bound, and the ADR now proposes B5 (single shifts up to 16, batches from 17), with
+the power cost as numbers in §2 and "Consequences" and the choice left to the review and
+the owner's summary. Also: `warnings` reuses the stderr diagnostic's shape, and the 10⁻⁹
+rule applies to standard deviations in SI units.
