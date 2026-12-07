@@ -886,7 +886,9 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 24, ..ProptestConfig::default() })]
 
     /// Where all three factors are defined, `oee` is their product bit for bit, in the
-    /// run and in every shift; availability and quality lie in [0, 1].
+    /// run and in every shift; availability and quality lie in [0, 1], and agree with
+    /// `state_shares`. Each factor against the fold's integers, within 1 ulp, is
+    /// `availability_reads_from_state_shares` in `src/metrics.rs`, which sees them.
     #[test]
     fn oee_is_the_product_of_its_factors(yaml in generated_line()) {
         let doc = result(&yaml, &[]);
@@ -894,14 +896,6 @@ proptest! {
         for shift in doc.shifts.iter().flatten() {
             check_identities(&shift.metrics, &["cut", "qc"]);
         }
-    }
-
-    /// Availability and setup share are `busy` and `setup` over the planned time: within
-    /// 4 ulps of the rounded `state_shares` over 1 − `off`.
-    #[test]
-    fn availability_reads_from_state_shares(yaml in generated_line()) {
-        let doc = result(&yaml, &[]);
-        check_identities(&doc.metrics, &["cut"]);
     }
 
     /// An Inspection's quality is `outcome_shares{passed}`, exactly.

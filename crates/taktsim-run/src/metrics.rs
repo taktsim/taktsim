@@ -1129,6 +1129,7 @@ pub(crate) fn targets(document: &Document) -> Targets {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
     use taktsim_components::{Flow, FlowMessage, RunOptions, standard};
     use taktsim_model::{Format, Loader};
     use taktsim_units::Count;
@@ -1272,5 +1273,253 @@ mod tests {
         assert!(every.len() > 2 * RECENT, "{} records", every.len());
         assert_eq!(folded.recent.len(), RECENT);
         assert_eq!(folded.recent, every[every.len() - RECENT..]);
+    }
+
+    /// Whether `x` lies within one unit in its last place of `n / d`, in exact
+    /// integer arithmetic: (m − 1) · 2^e ≤ n / d ≤ (m + 1) · 2^e for x = m · 2^e.
+    fn within_one_ulp(value: f64, numerator: u128, denominator: u128) -> bool {
+        assert!(denominator > 0);
+        if numerator == 0 {
+            return value == 0.0;
+        }
+        let bits = value.to_bits();
+        let field = (bits >> 52) & 0x7ff;
+        // A ratio of nanoseconds or counts is positive, normal and below 2^53.
+        assert!(value > 0.0 && field > 0 && field < 1075, "{value}");
+        let mantissa = u128::from((bits & ((1 << 52) - 1)) | (1 << 52));
+        let shift = u32::try_from(1075 - field).unwrap();
+        let scaled = numerator
+            .checked_mul(1_u128.checked_shl(shift).unwrap())
+            .unwrap();
+        (mantissa - 1) * denominator <= scaled && scaled <= (mantissa + 1) * denominator
+    }
+
+    /// `value` within 4 ulps of a state's rounded share over 1 − `off`'s.
+    fn assert_near_shares(value: f64, state: Option<f64>, off: Option<f64>) {
+        let from_shares = state.unwrap() / (1.0 - off.unwrap_or(0.0));
+        assert!(
+            (value - from_shares).abs() <= 4.0 * f64::EPSILON * value.max(f64::MIN_POSITIVE),
+            "{value} against {from_shares}"
+        );
+    }
+
+    #[test]
+    fn within_one_ulp_is_exact() {
+        assert!(within_one_ulp(1.0 / 3.0, 1, 3));
+        assert!(within_one_ulp(
+            f64::from_bits((1.0_f64 / 3.0).to_bits() + 1),
+            1,
+            3
+        ));
+        assert!(!within_one_ulp(
+            f64::from_bits((1.0_f64 / 3.0).to_bits() + 2),
+            1,
+            3
+        ));
+        assert!(!within_one_ulp(0.5, 1, 3));
+        assert!(within_one_ulp(0.0, 0, 7) && !within_one_ulp(0.1, 0, 7));
+    }
+
+    /// A line drawn from ADR-0039 §5's cases, with a seed and where its KPIs start:
+    /// capacity 1 to 3, two variants with setups or none, failures or none, an
+    /// Inspection or none, a calendar or none, and a warm-up of up to 30 min.
+    fn generated_line() -> impl Strategy<Value = (String, u64, u64, bool)> {
+        (
+            1_u8..=3,
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+            0_u64..1000,
+            0_u64..1800,
+        )
+            .prop_map(
+                |(capacity, variants, failures, inspection, calendar, seed, warm_up)| {
+                    let source = if variants {
+                        "{id: source, type: Source, interarrival: {dist: exponential, mean: 40s}, variants: {a: 60%, b: 40%}}"
+                    } else {
+                        "{id: source, type: Source, interarrival: {dist: exponential, mean: 40s}}"
+                    };
+                    let setup = if variants { ", setup: {per_variant: 20s}" } else { "" };
+                    let fails = if failures {
+                        ", mtbf: {dist: exponential, mean: 40min}, mttr: {dist: exponential, mean: 4min}"
+                    } else {
+                        ""
+                    };
+                    let mut components = vec![
+                        source.to_owned(),
+                        "{id: buf, type: Buffer, capacity: 5 parts}".to_owned(),
+                        format!(
+                            "{{id: cut, type: Machine, cycle_time: {{dist: exponential, mean: 50s}}, \
+                             capacity: {capacity} parts{setup}{fails}}}"
+                        ),
+                    ];
+                    let mut flow = "source, buf, cut".to_owned();
+                    if inspection {
+                        components.push(
+                            "{id: qc, type: Inspection, inspection_time: 20s, scrap_rate: 10%, \
+                             rework_rate: 10%, rework_to: cut}"
+                                .to_owned(),
+                        );
+                        flow.push_str(", qc");
+                    }
+                    components.push("{id: sink, type: Sink}".to_owned());
+                    flow.push_str(", sink");
+                    let mut experiment = "horizon: 2h".to_owned();
+                    let mut shifts = String::new();
+                    if calendar {
+                        components.insert(
+                            0,
+                            "{id: cal, type: ShiftCalendar, pattern: [\
+                             {shift: early, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"07:00\", breaks: [{from: \"06:30\", to: \"06:40\"}]}, \
+                             {shift: late, days: [mon, tue, wed, thu, fri], from: \"07:00\", to: \"07:30\"}]}"
+                                .to_owned(),
+                        );
+                        experiment.push_str(", start: \"2026-03-23T06:00:00+01:00\"");
+                        let applies = if inspection { "[cut, qc]" } else { "[cut]" };
+                        let clocks = if failures { ", repairs: pause, failures: pause" } else { "" };
+                        shifts = format!(
+                            "shifts:\n  - {{calendar: cal, applies_to: {applies}, work: pause{clocks}}}\n"
+                        );
+                    }
+                    let yaml = format!(
+                        "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{type: terminating, {experiment}}}\n\
+                         components:\n  - {}\nflow:\n  - [{flow}]\n{shifts}",
+                        components.join("\n  - ")
+                    );
+                    (yaml, seed, warm_up, variants)
+                },
+            )
+    }
+
+    /// One report's OEE and setup share against the fold's own integers (ADR-0039 §1
+    /// to §5, §7): planned time is the window less the state `off`, each factor is
+    /// within 1 ulp of its integer ratio, availability and setup share within 4 ulps
+    /// of the rounded `state_shares` over 1 − `off`, and `oee` the product bit for bit.
+    fn check_report(specs: &[KpiSpec], facts: &KpiFacts, variants: bool) {
+        let report = &facts.report;
+        let span = u128::from(report.end().as_nanos() - report.start().as_nanos());
+        for spec in specs {
+            let Some(place) = spec.place.and_then(|index| report.place(index)) else {
+                continue;
+            };
+            let state = |name: &str| spec.states.iter().position(|s| *s == name);
+            let nanos = |name: &str| state(name).map_or(0, |i| u128::from(place.state_nanos()[i]));
+            let planned = span - nanos("off");
+            let busy = nanos("busy");
+            let setup = nanos("setup");
+            let rows = kpi_rows(spec, facts);
+            let row = |factor: &str| {
+                rows.iter()
+                    .find(|(labels, _)| {
+                        labels
+                            .as_ref()
+                            .is_some_and(|l| l.get(FACTOR).is_some_and(|f| f == factor))
+                    })
+                    .map(|(_, value)| *value)
+            };
+            let share = |name: &str| {
+                state(name).and_then(|i| place.state_share(report, u16::try_from(i).unwrap()))
+            };
+            match spec.kpi {
+                Kpi::Oee => {
+                    // The getters are the state integrals of the roles.
+                    assert_eq!(u128::from(place.planned_nanos(report)), planned);
+                    assert_eq!(u128::from(place.productive_nanos()), busy);
+                    let availability = row("availability");
+                    assert_eq!(availability.is_some(), planned > 0);
+                    if let Some(a) = availability {
+                        assert!(within_one_ulp(a, busy, planned), "{a}: {busy} / {planned}");
+                        assert!((0.0..=1.0).contains(&a));
+                        assert_near_shares(a, share("busy"), share("off"));
+                    }
+                    let capacity = u128::from(spec.places);
+                    let ideal = place.ideal_nanos();
+                    if !variants {
+                        // One ideal time: the mean, 50 s at `cut`, 20 s at `qc`.
+                        let each = if spec.outcomes.is_empty() { 50 } else { 20 };
+                        assert_eq!(ideal, u128::from(place.cycles()) * each * 1_000_000_000);
+                    }
+                    let performance = row("performance");
+                    assert_eq!(performance.is_some(), busy > 0);
+                    if let Some(p) = performance {
+                        assert!(within_one_ulp(p, ideal, capacity * busy), "{p}");
+                    }
+                    let (n, d) = if spec.outcomes.is_empty() {
+                        let (judged, good) = place.judged();
+                        (good, judged)
+                    } else {
+                        let outcomes = place.outcomes();
+                        (outcomes[0], outcomes.iter().sum())
+                    };
+                    let quality = row("quality");
+                    assert_eq!(quality.is_some(), d > 0);
+                    if let Some(q) = quality {
+                        assert!(within_one_ulp(q, n.into(), d.into()), "{q}: {n} / {d}");
+                        assert!((0.0..=1.0).contains(&q));
+                    }
+                    let oee = row("oee");
+                    if planned > 0 && place.cycles() == 0 {
+                        assert_eq!(oee, Some(0.0));
+                    } else if let (Some(a), Some(p), Some(q)) = (availability, performance, quality)
+                    {
+                        assert_eq!(oee.map(f64::to_bits), Some((a * p * q).to_bits()));
+                    } else {
+                        assert_eq!(oee, None);
+                    }
+                }
+                Kpi::ChangeoverShare => {
+                    assert_eq!(u128::from(place.changeover_nanos()), setup);
+                    let value = rows.first().map(|(_, value)| *value);
+                    assert_eq!(value.is_some(), planned > 0);
+                    if let Some(s) = value {
+                        assert!(within_one_ulp(s, setup, planned), "{s}");
+                        assert_near_shares(s, share("setup"), share("off"));
+                    }
+                }
+                Kpi::Deliveries
+                | Kpi::Occupancy
+                | Kpi::AwaitingRelease
+                | Kpi::StateShares
+                | Kpi::InProgress
+                | Kpi::Transit
+                | Kpi::Outcomes
+                | Kpi::OutcomeShares
+                | Kpi::Changeovers => {}
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..ProptestConfig::default() })]
+
+        /// ADR-0039's `availability_reads_from_state_shares`, and the half of
+        /// `oee_is_the_product_of_its_factors` that needs the fold's integers: in the
+        /// run's window and every shift, each factor and the setup share against the
+        /// integers of the fold (`PlaceKpis`' nanoseconds and counts).
+        #[test]
+        fn availability_reads_from_state_shares(line in generated_line()) {
+            let (yaml, seed, warm_up, variants) = line;
+            let registry = standard().unwrap();
+            let model = Loader::new(registry.catalog()).load_str(&yaml, Format::Yaml).unwrap();
+            let (trace, _) = registry
+                .prepare(&model, RunOptions::new().seed(seed))
+                .unwrap()
+                .run_traced(Vec::new())
+                .unwrap();
+            let places = Places::of(&registry, model.document());
+            let start = SimTime::from_nanos(warm_up * 1_000_000_000);
+            let folded = fold::<_, Flow>(
+                TraceReader::<_, FlowMessage>::new(trace.as_slice()).unwrap(),
+                &places,
+                Window::from(start),
+            )
+            .unwrap();
+            let specs = kpi_specs(&registry, model.document());
+            check_report(&specs, &folded.kpis, variants);
+            for report in folded.kpis.shifts.iter().flatten() {
+                check_report(&specs, &folded.kpis.over(report), variants);
+            }
+        }
     }
 }
