@@ -10,8 +10,9 @@ twenty times and get an error bar, send parts different ways depending on what
 they are, leave out the hours a line takes to fill, check a run against a
 formula, run variants in a planned order, ask a run what happened inside it,
 draw the line as a diagram, inspect parts, scrapping some and sending others back
-for rework, see what is stored, free its space, run without keeping traces, and
-compare a run with a week of measured data.
+for rework, see what is stored, free its space, run without keeping traces,
+compare a run with a week of measured data, and read each machine's OEE and
+the factor that costs most.
 
 ## 1. Install
 
@@ -758,7 +759,57 @@ To keep the bigger buffer as a file, `taktsim validate line.yaml --set
 **Look for:** Were the one change and the verdict clear? Did the target's interval
 change how you read "65 %"? Did `--set` feel safe to use?
 
-## 17. Tell us
+## 17. The OEE of the line (M18)
+
+OEE is the number a plant reports for each machine: availability × performance ×
+quality, the share of planned time that made good parts at full speed. taktsim now
+reports it for every Machine and Inspection, with no change to the model.
+
+A store keeps what the taktsim that made it computed, and an older one had no OEE,
+so start from a fresh store: delete `.taktsim/` beside `line.yaml` (or add
+`--store` with a new folder). Then, with step 2's `line.yaml`:
+
+```sh
+taktsim run line.yaml --seed 1..20
+```
+
+Below the machine states there is a new table:
+
+```text
+OEE   availability     performance  quality           oee
+cut   60.9 ± 1.0 %  99.91 ± 0.04 %    100 %  60.8 ± 1.0 %
+weld  68.3 ± 1.1 %    99.9 ± 0.3 %    100 %  68.2 ± 1.1 %
+Lowest factor: availability of cut, 60.9 ± 1.0 %
+```
+
+Availability is the time `busy` over the planned time (here the whole shift, since
+nothing in the model is off). Every other moment is a loss, whatever the reason, and
+the machine table above says which: `cut` waits for parts 35 % of the time, so the
+factor that costs most on this line is `cut`'s availability, though `cut` never
+breaks down. Performance compares the parts made with the time `busy`, against an
+ideal time; with none stated it is the mean cycle time, so performance is about 100 %
+by construction (below it here only by the cycle under way when the shift ends), and
+the notes say so. Quality is 100 %: no Inspection, so no part is ever found bad.
+
+Now say what `weld` should take at its rated speed: add `ideal_cycle_time: 40s` to its
+line (beside `mttr: 10min`) and run the twenty seeds again. Its row becomes
+
+```text
+weld  68.3 ± 1.1 %    88.8 ± 0.3 %    100 %  60.7 ± 1.0 %
+```
+
+since it takes about 45 s for a part it should make in 40. An ideal time above the
+mean cycle time is refused: performance would exceed 100 % on average. With step 12's
+Inspection in the line, a part it scraps or sends back counts against every machine
+that worked on it since the last inspection. With step 15's calendar, the planned
+time leaves out breaks and nights, and each shift has its own OEE in
+`--format json`. A machine with setups also reports `setup_share` and the number of
+changeovers, by change of variant: try it on step 10's `even.yaml`.
+
+**Look for:** Is "Lowest factor" the question you would ask first? Does counting the
+time `cut` waits for parts against its availability match how your plant counts it?
+
+## 18. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -766,5 +817,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17?
 - What would you ask next about a line of your own?
