@@ -566,6 +566,116 @@ fn factor_only_for_oee() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A factor or share the model holds constant meets ADR-0042 §4: with no Inspection,
+/// quality is 1 in every shift of every replication, and with no setups the setup share
+/// is 0, while the plant's figures vary from shift to shift. Each is judged on the
+/// plant's spread alone, `measured_only`, not left `not_judged` for `no_spread`, with
+/// the warning `compare.measured_varies_more` and the assumption it rests on.
+#[test]
+fn a_share_the_model_holds_constant_is_judged_on_the_plants_spread() {
+    let csv = "2026-03-02T11:00:00Z,Cut,quality,99,%\n\
+               2026-03-02T14:00:00Z,Cut,quality,97,%\n\
+               2026-03-02T11:00:00Z,Cut,setup,1,%\n\
+               2026-03-02T14:00:00Z,Cut,setup,3,%\n";
+    let entries = format!(
+        "{}{}",
+        reported("oee(cut)", "factor: quality, ", "quality", "2h", "end"),
+        reported("setup_share(cut)", "", "setup", "2h", "end"),
+    );
+    let (document, result) = compared(
+        SHIFTS,
+        &[1, 2, 3, 4, 5],
+        csv,
+        &checks("periods: {calendar: plan, shifts: [a, b, c]}\n", &entries),
+    );
+    let document = document.unwrap();
+    for (c, (factor, held, measured)) in [
+        (Some("quality"), 1.0, f64::midpoint(0.99, 0.97)),
+        (None, 0.0, f64::midpoint(0.01, 0.03)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // The model's value is the same in each compared shift of every replication.
+        for number in [1, 2] {
+            let shift = result
+                .shifts
+                .iter()
+                .flatten()
+                .find(|s| s.number == number)
+                .unwrap();
+            let values = row(&shift.metrics, factor)
+                .per_replication
+                .as_ref()
+                .unwrap();
+            assert!(
+                values
+                    .values
+                    .iter()
+                    .all(|v| v.and_then(Scalar::as_f64) == Some(held)),
+                "{factor:?} in shift {number}"
+            );
+        }
+        let check = &document.checks[c];
+        assert_eq!(check.simulated.value, Some(held), "{factor:?}");
+        assert!(close(check.measured.value, measured), "{factor:?}");
+        let method = check.gap.as_ref().and_then(|g| g.method.as_deref());
+        assert_eq!(method, Some("measured_only"), "{factor:?}: {check:?}");
+        assert_ne!(check.verdict, "not_judged", "{factor:?}: {check:?}");
+        let warned = document.warnings.iter().any(|w| {
+            w.type_name == "compare.measured_varies_more"
+                && w.path.as_deref() == Some(&format!("checks[{c}]"))
+        });
+        assert!(warned, "{factor:?}: {:?}", document.warnings);
+    }
+    assert!(
+        document.error_rate.assumes.iter().any(|a| a.starts_with(
+            "oee(cut) quality, setup_share(cut): the model holds this value constant"
+        )),
+        "{:?}",
+        document.error_rate.assumes
+    );
+}
+
+/// The `assumes` lines come in one order: how the values are judged (the shifts, a
+/// value the model holds constant), then what the two sides are taken to mean (an OEE
+/// figure's conventions).
+#[test]
+fn the_assumptions_come_in_one_order() {
+    let csv = "2026-03-02T11:00:00Z,Cut,quality,99,%\n2026-03-02T14:00:00Z,Cut,quality,97,%\n";
+    let (document, _) = compared(
+        SHIFTS,
+        &[1, 2, 3],
+        csv,
+        &checks(
+            "periods: {calendar: plan, shifts: [a, b, c]}\n",
+            &reported("oee(cut)", "factor: quality, ", "quality", "2h", "end"),
+        ),
+    );
+    let assumes = document.unwrap().error_rate.assumes;
+    let kinds: Vec<&str> = assumes
+        .iter()
+        .map(|a| {
+            if a.starts_with("the measured shifts") {
+                "shifts"
+            } else if a.starts_with("oee(cut) quality: the model holds this value constant") {
+                "constant"
+            } else if a.starts_with("planned time") {
+                "planned time"
+            } else if a.starts_with("a scrap or rework") {
+                "scrap"
+            } else {
+                "other"
+            }
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        ["shifts", "constant", "planned time", "scrap"],
+        "{assumes:?}"
+    );
+}
+
 /// The stops a comparison names are those that count as a loss on the calendar the
 /// checked component follows, each once, in the calendar's order (ADR-0041 §9): none
 /// to name for a component on no calendar or on one without planned stops, and "none"
