@@ -37,17 +37,23 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Print every command with its inputs, outputs and errors, as one JSON document.
     Describe,
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
         name: String,
     },
-    /// Check a model without running it.
+    /// Check a model without running it; with `--set`, return the new version.
     Validate {
         /// The model file, `.yaml`, `.yml` or `.json`.
         #[arg(value_name = "MODEL")]
         model: PathBuf,
+        /// A value changed before the model is checked, `<PATH>=<VALUE>`, such as
+        /// `components.buffer.capacity=40 parts`: a new version of the model, with its own
+        /// hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a
+        /// component's `id` and `type`, cannot be set: edit the file.
+        #[arg(long = "set", value_name = "OVERRIDE")]
+        set: Vec<String>,
     },
     /// Run a model and keep the run in the run store.
     Run(RunArgs),
@@ -56,9 +62,17 @@ pub(crate) enum Command {
         /// The model file, `.yaml`, `.yml` or `.json`.
         #[arg(value_name = "MODEL")]
         model: PathBuf,
+        /// A value changed before the model is checked, `<PATH>=<VALUE>`, such as
+        /// `components.buffer.capacity=40 parts`: a new version of the model, with its own
+        /// hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a
+        /// component's `id` and `type`, cannot be set: edit the file.
+        #[arg(long = "set", value_name = "OVERRIDE")]
+        set: Vec<String>,
     },
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
+    /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
+    WhatIf(WhatIfArgs),
     /// Read a stored run's trace.
     #[command(subcommand_required = true)]
     Trace {
@@ -171,6 +185,31 @@ pub(crate) struct CompareArgs {
     pub(crate) store: Option<PathBuf>,
 }
 
+/// The arguments of `what-if`.
+#[derive(Debug, Args)]
+pub(crate) struct WhatIfArgs {
+    /// The base run or experiment: a result's `runs[].run_id` or its `experiment_id`.
+    /// Every difference is other − base.
+    #[arg(value_name = "BASE")]
+    pub(crate) base: StoredId,
+    /// The other run or experiment; without it, only the targets are reported.
+    #[arg(value_name = "OTHER")]
+    pub(crate) other: Option<StoredId>,
+    /// A value to judge: a metric's name, with labels in brackets for some of its rows,
+    /// such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every
+    /// target row in both results.
+    #[arg(long, value_name = "METRIC")]
+    pub(crate) metric: Vec<String>,
+    /// A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as
+    /// `delivered(sink) >= 450 parts`; the share of replications that reach it, with
+    /// its interval. Repeat it for more.
+    #[arg(long, value_name = "TARGET")]
+    pub(crate) target: Vec<String>,
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
+}
+
 /// The arguments of `run`.
 #[derive(Debug, Args)]
 pub(crate) struct RunArgs {
@@ -185,6 +224,13 @@ pub(crate) struct RunArgs {
     /// Another horizon: a new version of the model, with its own hash.
     #[arg(long, value_name = "DURATION")]
     pub(crate) horizon: Option<SimDuration>,
+    /// A value changed before the model is checked, `<PATH>=<VALUE>`, such as
+    /// `components.buffer.capacity=40 parts`: a new version of the model, with its own
+    /// hash, the same as the file edited the same way. Repeat it for more. `format`,
+    /// `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot
+    /// be set: edit the file.
+    #[arg(long = "set", value_name = "OVERRIDE")]
+    pub(crate) set: Vec<String>,
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,

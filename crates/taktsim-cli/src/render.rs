@@ -352,6 +352,7 @@ mod tests {
             errors: vec![],
             model_hash: None,
             system_hash: None,
+            model: None,
         };
         assert_eq!(validation_text(&report), "valid\n");
         let hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";

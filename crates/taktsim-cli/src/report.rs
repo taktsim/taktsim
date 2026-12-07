@@ -1120,7 +1120,7 @@ fn scalar_text(value: &MetricValue) -> String {
 /// The decimal places that show `half_width` to one significant digit, two if that
 /// digit would be a 1: `0.96` → 1 (`1.0`), `14.05` → 0 (`14`), `61.8` → -1 (`60`).
 /// Read from Rust's own decimal rendering, so no platform math is involved.
-fn decimals_for(half_width: f64) -> Option<i32> {
+pub(crate) fn decimals_for(half_width: f64) -> Option<i32> {
     let text = format!("{half_width:.1e}");
     let (mantissa, exponent) = text.split_once('e')?;
     let mantissa: f64 = mantissa.parse().ok()?;
@@ -1153,7 +1153,7 @@ fn fixed(x: f64, decimals: i32) -> String {
 
 /// A number without an error bar: whole from 100, one decimal from 1, otherwise one
 /// significant digit, two if that digit would be a 1 (`0.9`, `0.012`).
-fn number_plain(x: f64) -> String {
+pub(crate) fn number_plain(x: f64) -> String {
     let size = x.abs();
     if size == 0.0 {
         return "0".to_owned();
@@ -1172,7 +1172,7 @@ fn number_plain(x: f64) -> String {
 }
 
 /// A number, with `± half_width` rounded to it if there is one.
-fn number(x: f64, half_width: Option<f64>) -> String {
+pub(crate) fn number(x: f64, half_width: Option<f64>) -> String {
     match half_width.and_then(|h| decimals_for(h).map(|d| (h, d))) {
         Some((h, d)) => format!("{} ± {}", fixed(x, d), fixed(h, d)),
         None => number_plain(x),
