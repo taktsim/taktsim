@@ -9,7 +9,7 @@ use taktsim_adapters::csv::{
     FieldError, FieldRef, Import, Problem, QualityIssue, ReadError, ReadOptions, Stopped,
     read_observations,
 };
-use taktsim_adapters::observation::{Name, SourceOffset, Unit};
+use taktsim_adapters::observation::{Name, SourceOffset, Timestamp, TimestampError, Unit};
 use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_model::{Format, Model, Value, parse};
 use taktsim_stats::{
@@ -17,15 +17,15 @@ use taktsim_stats::{
     basis, judge,
 };
 
-use crate::checks::{Check, Checks, DataKind, Threshold, load_checks};
+use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
 use crate::comparison::{
     Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, DataEntry,
-    ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, SideEntry,
+    ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry,
     ThresholdEntry, Undefined, UnusedGroup,
 };
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
-use crate::result::{Accuracy, AccuracyKind, Over, ResultDocument, SamplingInterval};
+use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
 use crate::{ModelSource, check_filed_under, stored_model, stored_run_differs};
 
@@ -168,13 +168,12 @@ pub fn compare<D: Domain>(
     let (bytes, file, import) = read_csv(request.observations, &checks)?;
     let rows = Rows::of(&import, &checks);
     rows.check_against(&checks, file.as_deref())?;
-    let frame = Frame {
-        start: i128::from(start.instant().as_unix_nanos()),
-        horizon: i128::from(document.experiment().horizon().as_nanos()),
-        every: i128::from(checks.periods.every),
-        count: checks.periods.count,
-        except: checks.periods.except.clone(),
-    };
+    let frame = Frame::of(
+        &checks.periods,
+        i128::from(start.instant().as_unix_nanos()),
+        i128::from(document.experiment().horizon().as_nanos()),
+        &stored.result,
+    )?;
     let windows: Vec<(i128, i128)> = checks
         .list
         .iter()
@@ -188,18 +187,10 @@ pub fn compare<D: Domain>(
         .map(|(c, check)| measure.check(c, check))
         .collect();
     let unused = measure.unused_groups();
-    let judged = judge_all(&checks, &measured, &stored.result)?;
+    let judged = judge_all(&checks, &measured, &stored.result, &frame)?;
     let used = measure.used_count();
     let total = u64::try_from(rows.all.len()).unwrap_or(u64::MAX);
-    let periods = frame
-        .compared()
-        .map(|i| PeriodEntry {
-            index: i,
-            from: instant_text(frame.period_start(i), start.offset()),
-            to: instant_text(frame.period_start(i) + frame.horizon, start.offset()),
-            rows: measure.period_rows.get(&i).copied().unwrap_or(0),
-        })
-        .collect();
+    let periods = frame.entries(start.offset(), &measure.period_rows);
     let counts = judged.counts();
     let passed = counts.differ == 0 && counts.not_judged == 0;
     let warnings = judged.warnings();
@@ -238,7 +229,7 @@ pub fn compare<D: Domain>(
             judged: k,
             per_value: if k == 0 { ALPHA } else { ALPHA / f64::from(k) },
             correction: "bonferroni".to_owned(),
-            assumes: assumptions(&checks, stored.sequential),
+            assumes: assumptions(&checks, &frame, stored.sequential),
         },
         checks: judged.entries,
         counts,
@@ -255,12 +246,17 @@ pub fn compare<D: Domain>(
     })
 }
 
-/// The assumptions of the claim, in words (ADR-0036 §5, §7).
-fn assumptions(checks: &Checks, sequential: bool) -> Vec<String> {
-    let mut assumes = vec![
-        "each period is like one run of the model, starting as it starts".to_owned(),
-        "periods are independent of each other".to_owned(),
-    ];
+/// The assumptions of the claim, in words (ADR-0036 §5, §7; ADR-0037 §10).
+fn assumptions(checks: &Checks, frame: &Frame, sequential: bool) -> Vec<String> {
+    let mut assumes = match frame.kind {
+        FrameKind::Every { .. } => vec![
+            "each period is like one run of the model, starting as it starts".to_owned(),
+            "periods are independent of each other".to_owned(),
+        ],
+        FrameKind::Shifts(_) => vec![
+            "the measured shifts, together, are distributed as the same shifts of one run of the model from its start; the run starts empty (ADR-0027), so the first shifts are left out with `except` when the line takes them to fill".to_owned(),
+        ],
+    };
     for check in checks.list.iter().filter(|c| !c.ignored.is_empty()) {
         let codes: Vec<String> = check.ignored.keys().map(ToString::to_string).collect();
         assumes.push(format!(
@@ -520,7 +516,7 @@ fn read_csv(
         ObservationSource::Text(text) => (text.as_bytes().to_vec(), None),
     };
     let mut options = ReadOptions::default();
-    options.naive_timestamps = checks.naive;
+    options.naive_timestamps = checks.naive.clone();
     let import = read_observations(bytes.as_slice(), &options)
         .map_err(|error| csv_failure(&error, file.as_deref()))?;
     Ok((bytes, file, import))
@@ -541,6 +537,7 @@ fn problem_word(problem: &Problem) -> &'static str {
         Problem::UnterminatedQuote => "unterminated_quote",
         Problem::InvalidUtf8 => "invalid_utf8",
         Problem::Whitespace => "whitespace",
+        Problem::Timestamp(TimestampError::MissingLocalTime { .. }) => "missing_local_time",
         Problem::Timestamp(_) => "timestamp",
         Problem::Name(_) => "name",
         Problem::Value(_) => "value",
@@ -624,6 +621,9 @@ struct Row {
     /// value.
     value: Option<(f64, Unit)>,
     implausible: bool,
+    /// A naive local time in a repeated hour: `t` is the first of its instants, and the
+    /// row has no value (ADR-0037 §10).
+    ambiguous: bool,
 }
 
 /// The base-unit factor of a unit: seconds for a duration, the unit itself otherwise.
@@ -682,6 +682,7 @@ impl Rows {
                 signal: o.signal.clone(),
                 value: Some((o.measurement.value(), o.measurement.unit())),
                 implausible: implausible.contains(&i),
+                ambiguous: false,
             })
             .collect();
         for flag in &import.flags {
@@ -693,6 +694,7 @@ impl Rows {
                     signal: flag.signal.clone(),
                     value: None,
                     implausible: false,
+                    ambiguous: matches!(flag.issue, QualityIssue::AmbiguousLocalTime),
                 });
             }
         }
@@ -808,9 +810,42 @@ impl Rows {
 struct Frame {
     start: i128,
     horizon: i128,
-    every: i128,
-    count: u32,
-    except: BTreeSet<u32>,
+    kind: FrameKind,
+}
+
+enum FrameKind {
+    /// `count` periods as long as the run, one every `every` (ADR-0036 §5).
+    Every {
+        every: i128,
+        count: u32,
+        except: BTreeSet<u32>,
+    },
+    /// The run's shifts of one calendar with a compared name, in time order
+    /// (ADR-0037 §10).
+    Shifts(Vec<FrameShift>),
+}
+
+/// One shift of the run with a compared name.
+struct FrameShift {
+    number: u32,
+    name: String,
+    /// Its window, `[from, to)`, as the run folds it (ADR-0037 §8).
+    from: i128,
+    to: i128,
+    from_text: String,
+    to_text: String,
+    state: ShiftState,
+    /// Its place in the result's `shifts`.
+    entry: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShiftState {
+    Compared,
+    /// Left out by `except`.
+    Excepted,
+    /// Cut by the run's window, `whole: false`: neither compared nor excepted.
+    Cut,
 }
 
 /// Where a time lies among the periods.
@@ -823,37 +858,229 @@ enum Placement {
 }
 
 impl Frame {
-    fn period_start(&self, i: u32) -> i128 {
-        self.start + i128::from(i) * self.every
-    }
-
-    fn compared(&self) -> impl Iterator<Item = u32> + '_ {
-        (0..self.count).filter(|i| !self.except.contains(i))
-    }
-
-    /// A row on the boundary of two adjacent periods counts in the earlier one.
-    fn place(&self, t: i128) -> Placement {
-        if t < self.start {
-            return Placement::Before;
-        }
-        let since = t - self.start;
-        let mut i = since / self.every;
-        if i >= 1 && since % self.every == 0 && self.every == self.horizon {
-            i -= 1;
-        }
-        let Ok(i) = u32::try_from(i) else {
-            return Placement::After;
-        };
-        if i >= self.count {
-            Placement::After
-        } else if t > self.period_start(i) + self.horizon {
-            if i + 1 >= self.count {
-                Placement::After
-            } else {
-                Placement::Between
+    /// The periods of the checks file over the stored result: with a calendar, the
+    /// result's shifts of it with a compared name; one of them at least is compared,
+    /// whole and not excepted.
+    fn of(
+        periods: &Periods,
+        start: i128,
+        horizon: i128,
+        result: &ResultDocument,
+    ) -> Result<Self, Failure> {
+        let kind = match periods {
+            Periods::Every {
+                every,
+                count,
+                except,
+            } => FrameKind::Every {
+                every: i128::from(*every),
+                count: *count,
+                except: except.clone(),
+            },
+            Periods::Calendar {
+                calendar,
+                shifts,
+                except,
+            } => {
+                let mut listed = Vec::new();
+                for (entry, shift) in result.shifts.iter().flatten().enumerate() {
+                    if &shift.calendar != calendar || !shifts.contains(&shift.shift) {
+                        continue;
+                    }
+                    let instant = |text: &str| {
+                        Timestamp::parse_rfc3339(text)
+                            .map(|(t, _)| i128::from(t.as_unix_nanos()))
+                            .map_err(|e| {
+                                Failure::one(
+                                    FailureClass::RunFailed,
+                                    Diagnostic::error(
+                                        "internal.compare",
+                                        format!("a stored shift's time {text}: {e}"),
+                                    ),
+                                )
+                            })
+                    };
+                    let state = if except.contains(&shift.number) {
+                        ShiftState::Excepted
+                    } else if shift.whole {
+                        ShiftState::Compared
+                    } else {
+                        ShiftState::Cut
+                    };
+                    listed.push(FrameShift {
+                        number: shift.number,
+                        name: shift.shift.clone(),
+                        from: instant(&shift.from)?,
+                        to: instant(&shift.to)?,
+                        from_text: shift.from.clone(),
+                        to_text: shift.to.clone(),
+                        state,
+                        entry,
+                    });
+                }
+                if !listed.iter().any(|s| s.state == ShiftState::Compared) {
+                    return Err(Failure::one(
+                        FailureClass::Invalid,
+                        Diagnostic::error(
+                            "checks.periods",
+                            format!(
+                                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name"
+                            ),
+                        )
+                        .at("periods")
+                        .found(format!(
+                            "{} shifts with a compared name, none whole and compared",
+                            listed.len()
+                        ))
+                        .allowed("at least one whole shift of the run to compare")
+                        .example("a shorter warm-up, or fewer shifts in `except`"),
+                    ));
+                }
+                FrameKind::Shifts(listed)
             }
-        } else {
-            Placement::In(i)
+        };
+        Ok(Self {
+            start,
+            horizon,
+            kind,
+        })
+    }
+
+    /// The shift numbered `i`.
+    fn shift(&self, i: u32) -> Option<&FrameShift> {
+        match &self.kind {
+            FrameKind::Every { .. } => None,
+            FrameKind::Shifts(shifts) => shifts
+                .binary_search_by_key(&i, |s| s.number)
+                .ok()
+                .and_then(|k| shifts.get(k)),
+        }
+    }
+
+    fn period_start(&self, i: u32) -> i128 {
+        match &self.kind {
+            FrameKind::Every { every, .. } => self.start + i128::from(i) * every,
+            FrameKind::Shifts(_) => self.shift(i).map_or(self.start, |s| s.from),
+        }
+    }
+
+    /// A check's window, `(from, to)` from a period's start, in period `i`; a compared
+    /// shift is whole, so the window is the shift's.
+    fn window(&self, (from, to): (i128, i128), i: u32) -> (i128, i128) {
+        match &self.kind {
+            FrameKind::Every { .. } => {
+                let s = self.period_start(i);
+                (s + from, s + to)
+            }
+            FrameKind::Shifts(_) => self
+                .shift(i)
+                .map_or((self.start, self.start), |s| (s.from, s.to)),
+        }
+    }
+
+    fn is_excepted(&self, i: u32) -> bool {
+        match &self.kind {
+            FrameKind::Every { except, .. } => except.contains(&i),
+            FrameKind::Shifts(_) => self
+                .shift(i)
+                .is_some_and(|s| s.state == ShiftState::Excepted),
+        }
+    }
+
+    fn compared(&self) -> Vec<u32> {
+        match &self.kind {
+            FrameKind::Every { count, except, .. } => {
+                (0..*count).filter(|i| !except.contains(i)).collect()
+            }
+            FrameKind::Shifts(shifts) => shifts
+                .iter()
+                .filter(|s| s.state == ShiftState::Compared)
+                .map(|s| s.number)
+                .collect(),
+        }
+    }
+
+    /// Where `t` lies. With `every`, a row on the boundary of two adjacent periods counts
+    /// in the earlier one (ADR-0036 §5). With a calendar, before and after are the run's
+    /// own start and end, and anything else outside a compared or excepted shift is
+    /// between; a shift's window is `[from, to)`, as the run folds it, so a row at a
+    /// shift's end belongs to the shift that starts there (ADR-0037 §8).
+    fn place(&self, t: i128) -> Placement {
+        match &self.kind {
+            FrameKind::Every {
+                every,
+                count,
+                except: _,
+            } => {
+                if t < self.start {
+                    return Placement::Before;
+                }
+                let since = t - self.start;
+                let mut i = since / every;
+                if i >= 1 && since % every == 0 && *every == self.horizon {
+                    i -= 1;
+                }
+                let Ok(i) = u32::try_from(i) else {
+                    return Placement::After;
+                };
+                if i >= *count {
+                    Placement::After
+                } else if t > self.period_start(i) + self.horizon {
+                    if i + 1 >= *count {
+                        Placement::After
+                    } else {
+                        Placement::Between
+                    }
+                } else {
+                    Placement::In(i)
+                }
+            }
+            FrameKind::Shifts(shifts) => {
+                if t < self.start {
+                    return Placement::Before;
+                }
+                if t >= self.start + self.horizon {
+                    return Placement::After;
+                }
+                let k = shifts.partition_point(|s| s.to <= t);
+                match shifts.get(k) {
+                    Some(s) if s.from <= t && s.state != ShiftState::Cut => Placement::In(s.number),
+                    Some(_) | None => Placement::Between,
+                }
+            }
+        }
+    }
+
+    /// The compared periods, for the document.
+    fn entries(
+        &self,
+        offset: taktsim_adapters::observation::UtcOffset,
+        rows: &BTreeMap<u32, u64>,
+    ) -> Vec<PeriodEntry> {
+        let count = |i: u32| rows.get(&i).copied().unwrap_or(0);
+        match &self.kind {
+            FrameKind::Every { .. } => self
+                .compared()
+                .into_iter()
+                .map(|i| PeriodEntry {
+                    index: i,
+                    from: instant_text(self.period_start(i), offset),
+                    to: instant_text(self.period_start(i) + self.horizon, offset),
+                    rows: count(i),
+                    shift: None,
+                })
+                .collect(),
+            FrameKind::Shifts(shifts) => shifts
+                .iter()
+                .filter(|s| s.state == ShiftState::Compared)
+                .map(|s| PeriodEntry {
+                    index: s.number,
+                    from: s.from_text.clone(),
+                    to: s.to_text.clone(),
+                    rows: count(s.number),
+                    shift: Some(s.name.clone()),
+                })
+                .collect(),
         }
     }
 }
@@ -897,12 +1124,14 @@ struct Measured {
 enum Reason {
     MissingValue,
     Implausible,
+    AmbiguousLocalTime,
     Unmapped,
     IgnoredCode,
     BeforeStart,
     AfterEnd,
     ExceptedPeriod,
     BetweenPeriods,
+    OutsideShifts,
     InWarmUp,
     StraddlesWindow,
     PeriodUndefined,
@@ -913,12 +1142,14 @@ impl Reason {
         match self {
             Self::MissingValue => "missing_value",
             Self::Implausible => "implausible",
+            Self::AmbiguousLocalTime => "ambiguous_local_time",
             Self::Unmapped => "unmapped",
             Self::IgnoredCode => "ignored_code",
             Self::BeforeStart => "before_start",
             Self::AfterEnd => "after_end",
             Self::ExceptedPeriod => "excepted_period",
             Self::BetweenPeriods => "between_periods",
+            Self::OutsideShifts => "outside_shifts",
             Self::InWarmUp => "in_warm_up",
             Self::StraddlesWindow => "straddles_window",
             Self::PeriodUndefined => "period_undefined",
@@ -947,21 +1178,28 @@ impl<'a> Measure<'a> {
         let mut period_rows = BTreeMap::new();
         let mut has_rows = BTreeSet::new();
         for (r, row) in rows.all.iter().enumerate() {
+            // A row without an instant lies in no period.
+            if row.ambiguous {
+                continue;
+            }
             let Placement::In(i) = frame.place(row.t) else {
                 continue;
             };
             *period_rows.entry(i).or_insert(0) += 1;
             let plausible = row.value.is_some() && !row.implausible;
             let in_window = rows.named_by[r].iter().any(|&c| {
-                let (from, to) = windows[c];
-                let s = frame.period_start(i);
-                (s + from..=s + to).contains(&row.t)
+                let (a, b) = frame.window(windows[c], i);
+                (a..=b).contains(&row.t)
             });
             if plausible && in_window {
                 has_rows.insert(i);
             }
         }
-        let no_rows = frame.compared().filter(|i| !has_rows.contains(i)).collect();
+        let no_rows = frame
+            .compared()
+            .into_iter()
+            .filter(|i| !has_rows.contains(i))
+            .collect();
         Self {
             rows,
             frame,
@@ -979,9 +1217,7 @@ impl<'a> Measure<'a> {
 
     /// The window of check `c` in period `i`.
     fn window(&self, c: usize, i: u32) -> (i128, i128) {
-        let (from, to) = self.windows[c];
-        let s = self.frame.period_start(i);
-        (s + from, s + to)
+        self.frame.window(self.windows[c], i)
     }
 
     fn check(&mut self, c: usize, check: &Check) -> Measured {
@@ -990,7 +1226,7 @@ impl<'a> Measure<'a> {
         } else {
             1
         };
-        let periods: Vec<u32> = self.frame.compared().collect();
+        let periods: Vec<u32> = self.frame.compared();
         let mut values = vec![Vec::with_capacity(periods.len()); width];
         let mut undefined = Vec::new();
         let mut ignored = Vec::new();
@@ -1215,6 +1451,10 @@ impl<'a> Measure<'a> {
         let row = &self.rows.all[r];
         let named = &self.rows.named_by[r];
         if row.value.is_none() {
+            // The reader flags a missing value before an ambiguous time.
+            if row.ambiguous {
+                return (Reason::AmbiguousLocalTime, None);
+            }
             return (Reason::MissingValue, None);
         }
         if row.implausible {
@@ -1238,8 +1478,14 @@ impl<'a> Measure<'a> {
         let i = match self.frame.place(row.t) {
             Placement::Before => return (Reason::BeforeStart, None),
             Placement::After => return (Reason::AfterEnd, None),
-            Placement::Between => return (Reason::BetweenPeriods, None),
-            Placement::In(i) if self.frame.except.contains(&i) => {
+            Placement::Between => {
+                let reason = match self.frame.kind {
+                    FrameKind::Every { .. } => Reason::BetweenPeriods,
+                    FrameKind::Shifts(_) => Reason::OutsideShifts,
+                };
+                return (reason, None);
+            }
+            Placement::In(i) if self.frame.is_excepted(i) => {
                 return (Reason::ExceptedPeriod, None);
             }
             Placement::In(i) => i,
@@ -1425,8 +1671,8 @@ struct Simulated {
     unit: String,
 }
 
-fn simulated(result: &ResultDocument, check: &Check, states: Option<&[String]>) -> Simulated {
-    let Some(metric) = result.metrics.iter().find(|m| m.name == check.metric) else {
+fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Simulated {
+    let Some(metric) = metrics.iter().find(|m| m.name == check.metric) else {
         return Simulated {
             values: vec![],
             exact: false,
@@ -1554,40 +1800,162 @@ struct Value_ {
     row: RowEntry,
     simulated: Simulated,
     measured: Vec<Option<f64>>,
+    /// With calendar periods, each shift of J (ADR-0037 §10).
+    per_shift: Option<Vec<ShiftValue>>,
 }
 
 /// Every value asked for, in the checks file's order, and within a check by code.
-fn values_of(checks: &Checks, measured: &[Measured], result: &ResultDocument) -> Vec<Value_> {
+fn values_of(
+    checks: &Checks,
+    measured: &[Measured],
+    result: &ResultDocument,
+    frame: &Frame,
+) -> Vec<Value_> {
     let mut values = Vec::new();
     for (index, check) in checks.list.iter().enumerate() {
+        let mut push = |row: RowEntry, states: Option<&[String]>, measured: &[Option<f64>]| {
+            let value = match &frame.kind {
+                FrameKind::Every { .. } => Value_ {
+                    check: index,
+                    row,
+                    simulated: simulated(&result.metrics, check, states),
+                    measured: measured.to_vec(),
+                    per_shift: None,
+                },
+                FrameKind::Shifts(_) => {
+                    let (simulated, measured, per_shift) =
+                        over_shifts(frame, result, check, states, measured);
+                    Value_ {
+                        check: index,
+                        row,
+                        simulated,
+                        measured,
+                        per_shift: Some(per_shift),
+                    }
+                }
+            };
+            values.push(value);
+        };
         if check.kpi == Kpi::StateShares {
             for (v, code) in check.codes.iter().enumerate() {
-                values.push(Value_ {
-                    check: index,
-                    row: RowEntry {
+                push(
+                    RowEntry {
                         statistic: None,
                         code: Some(code.code),
                         states: Some(code.states.clone()),
                     },
-                    simulated: simulated(result, check, Some(&code.states)),
-                    measured: measured[index].values[v].clone(),
-                });
+                    Some(&code.states),
+                    &measured[index].values[v],
+                );
             }
         } else {
-            values.push(Value_ {
-                check: index,
-                row: RowEntry {
+            push(
+                RowEntry {
                     statistic: check.statistic.map(|s| s.0.to_owned()),
                     code: None,
                     states: None,
                 },
-                simulated: simulated(result, check, None),
-                measured: measured[index].values.first().cloned().unwrap_or_default(),
-            });
+                None,
+                measured[index]
+                    .values
+                    .first()
+                    .map_or(&[][..], Vec::as_slice),
+            );
         }
     }
     values
 }
+
+/// A value over the compared shifts (ADR-0037 §10): J is the shifts with a defined
+/// measured value; the measured side is one value, ȳ, their mean; each replication's
+/// simulated value is its mean over the same shifts, undefined if any of them is; and
+/// each shift of J is shown with its own values.
+fn over_shifts(
+    frame: &Frame,
+    result: &ResultDocument,
+    check: &Check,
+    states: Option<&[String]>,
+    measured: &[Option<f64>],
+) -> (Simulated, Vec<Option<f64>>, Vec<ShiftValue>) {
+    let FrameKind::Shifts(shifts) = &frame.kind else {
+        return (
+            simulated(&result.metrics, check, states),
+            measured.to_vec(),
+            Vec::new(),
+        );
+    };
+    let compared: Vec<&FrameShift> = shifts
+        .iter()
+        .filter(|s| s.state == ShiftState::Compared)
+        .collect();
+    let entries = result.shifts.as_deref().unwrap_or_default();
+    let of = |shift: &FrameShift| {
+        entries.get(shift.entry).map_or_else(
+            || simulated(&[], check, states),
+            |e| simulated(&e.metrics, check, states),
+        )
+    };
+    let j: Vec<(&FrameShift, f64)> = compared
+        .iter()
+        .zip(measured)
+        .filter_map(|(s, y)| y.map(|y| (*s, y)))
+        .collect();
+    let ys: Vec<f64> = j.iter().map(|(_, y)| *y).collect();
+    // Without J, the simulated side is still shown, over every compared shift.
+    let over: Vec<&FrameShift> = if j.is_empty() {
+        compared
+    } else {
+        j.iter().map(|(s, _)| *s).collect()
+    };
+    let each: Vec<Simulated> = over.iter().map(|s| of(s)).collect();
+    let n = each.iter().map(|s| s.values.len()).max().unwrap_or(0);
+    let values = (0..n)
+        .map(|i| {
+            let row: Option<Vec<f64>> = each
+                .iter()
+                .map(|s| s.values.get(i).copied().flatten())
+                .collect();
+            row.and_then(|row| mean(&row))
+        })
+        .collect();
+    let combined = Simulated {
+        values,
+        exact: !each.is_empty() && each.iter().all(|s| s.exact),
+        accuracy: None,
+        unit: each
+            .iter()
+            .map(|s| s.unit.clone())
+            .find(|u| !u.is_empty())
+            .unwrap_or_default(),
+    };
+    let per_shift = j
+        .iter()
+        .zip(&each)
+        .map(|((shift, y), sim)| {
+            let defined: Vec<f64> = sim.values.iter().flatten().copied().collect();
+            ShiftValue {
+                number: shift.number,
+                shift: shift.name.clone(),
+                from: shift.from_text.clone(),
+                to: shift.to_text.clone(),
+                measured: *y,
+                simulated: if sim.exact {
+                    defined.first().copied()
+                } else {
+                    mean(&defined)
+                },
+                accuracy: side_accuracy(&sim.values, sim.exact, SINGLE_REPLICATION),
+            }
+        })
+        .collect();
+    (combined, vec![mean(&ys)], per_shift)
+}
+
+/// The statement of one replication's value.
+const SINGLE_REPLICATION: (&str, &str) = (
+    "single_replication",
+    "one replication has no interval; run several seeds",
+);
 
 impl Value_ {
     /// The defined simulated and measured values.
@@ -1611,8 +1979,9 @@ fn judge_all(
     checks: &Checks,
     measured: &[Measured],
     result: &ResultDocument,
+    frame: &Frame,
 ) -> Result<Judged, Failure> {
-    let values = values_of(checks, measured, result);
+    let values = values_of(checks, measured, result, frame);
     let with_interval = values
         .iter()
         .filter(|value| {
@@ -1704,20 +2073,21 @@ fn entry(
         side_accuracy(
             &value.simulated.values,
             value.simulated.exact,
-            (
-                "single_replication",
-                "one replication has no interval; run several seeds",
-            ),
+            SINGLE_REPLICATION,
         )
     });
-    let measured_accuracy = side_accuracy(
-        &value.measured,
-        false,
+    let one = if value.per_shift.is_some() {
+        (
+            "single_realization",
+            "the compared shifts of the data are one realization of a run, so one value; it is judged against the spread of the replications' means",
+        )
+    } else {
         (
             "single_period",
             "one period has no interval; compare more periods",
-        ),
-    );
+        )
+    };
+    let measured_accuracy = side_accuracy(&value.measured, false, one);
     let (relative, absolute) = match check.threshold {
         Threshold::Relative(r) => (Some(r), None),
         Threshold::Absolute(t) => (None, Some(t)),
@@ -1759,6 +2129,7 @@ fn entry(
         shown_within_threshold: shown,
         differs_beyond: judgement.differs_beyond(),
         reason: reason.map(str::to_owned),
+        per_shift: value.per_shift,
     }
 }
 
@@ -1794,9 +2165,14 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
             c.differ, c.not_judged
         )
     };
+    let periods = if document.periods.iter().any(|p| p.shift.is_some()) {
+        "shifts"
+    } else {
+        "periods"
+    };
     let _ = writeln!(
         text,
-        "compared {} ({} replications) with {} rows over {} periods",
+        "compared {} ({} replications) with {} rows over {} {periods}",
         document.compared.id,
         document.compared.replications,
         document.against.observations.rows,
@@ -1836,6 +2212,17 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
             number(entry.measured.value),
             entry.unit
         );
+        // Shown, not judged (ADR-0037 §10).
+        for shift in entry.per_shift.iter().flatten() {
+            let _ = writeln!(
+                text,
+                "    shift {} {}: simulated {}, measured {}",
+                shift.number,
+                shift.shift,
+                number(shift.simulated),
+                fixed(shift.measured)
+            );
+        }
     }
     let o = &document.against.observations;
     let _ = writeln!(

@@ -155,6 +155,9 @@ pub trait Domain: 'static {
 pub struct CalendarShifts {
     /// The calendar's id.
     pub calendar: String,
+    /// The names of its pattern entries, in pattern order, each once: what a checks
+    /// file's `periods.shifts` may name (ADR-0037 §10).
+    pub names: Vec<String>,
     /// Its shifts that meet the run, in time order; a shift's number is its position.
     pub shifts: Vec<ShiftWindow>,
 }
