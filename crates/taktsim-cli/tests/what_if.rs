@@ -160,6 +160,17 @@ fn step_15_prints_what_the_page_shows() {
         "{step}"
     );
     assert!(every.stdout.contains(level), "{}", every.stdout);
+    // PR #120's review: what each "no significant difference" could hide, why a ± that
+    // leaves out 0 can stand beside it, the rows not judged, and the sharper question.
+    for said in [
+        "; ask about one with --metric for a sharper verdict.",
+        "a ± that leaves out 0 can still be no significant difference.",
+        "wip(): no significant difference: the true difference lies between ",
+        " items (99.6875 %, 16 values at once)",
+        "not counted among the values judged: state_shares(cut)[resource=cut,state=starved] (the same in every pair), ",
+    ] {
+        assert!(every.stdout.contains(said), "{said}:\n{}", every.stdout);
+    }
 
     // Other seeds: not paired, and the interval the page gives.
     let unpaired_run = commands[1].replace("--seed 1..20", "--seed 21..40");
@@ -182,6 +193,26 @@ fn step_15_prints_what_the_page_shows() {
         .find(|l| l.starts_with("throughput(sink)"))
         .unwrap();
     assert!(throughput.contains(" ± 1.1 items/h "), "{throughput}");
+    assert!(
+        unpaired.stdout.contains(
+            "could not pair: the runs have no seed in common; the interval is wider than a paired one. Run both with the same --seed list.\n"
+        ),
+        "{}",
+        unpaired.stdout
+    );
+
+    // A prefix: the differences over the paired seeds, the means over each side's own.
+    let prefix_run = commands[1].replace("--seed 1..20", "--seed 1..10");
+    let fourth = experiment_in_the_text(&run_line(&dir, &prefix_run));
+    let prefix = dir.taktsim(&["what-if", &first, &fourth, "--metric", "throughput(sink)"]);
+    assert_eq!(prefix.code, 0, "{}", prefix.stderr);
+    assert!(
+        prefix
+            .stdout
+            .contains("differences over 10 paired seeds; the means above are over 20 and 10\n"),
+        "{}",
+        prefix.stdout
+    );
 
     // The new version as a file: the same experiment.
     let set =
@@ -606,4 +637,92 @@ fn a_value_not_judged_warns_and_exits_0() {
     assert_eq!(warnings.len(), 1, "{}", outcome.stderr);
     assert_eq!(warnings[0]["kind"], "warning");
     assert_eq!(warnings[0]["type"], "what_if.not_judged");
+}
+
+/// Runs mm3 with these seeds and arguments in `dir`: the experiment's id.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn mm3_experiment(dir: &Dir, args: &[&str]) -> String {
+    let mut all = vec!["run", "mm3.yaml", "--seed", "1..3", "--format", "json"];
+    all.extend_from_slice(args);
+    let outcome = dir.taktsim(&all);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    outcome.json()["experiment_id"].as_str().unwrap().to_owned()
+}
+
+/// PR #120's fix (ADR-0038 §3 as amended): two steady-state experiments with different
+/// warm-ups are compared over one window, and the text says which, and why; without
+/// the earlier side's traces it says that the window could not be applied, a warning
+/// gives the fix, and the exit is still 0.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn different_warm_ups_are_said_in_the_text() {
+    let dir = Dir::new();
+    dir.write(
+        "mm3.yaml",
+        &std::fs::read_to_string(repo(&["benchmarks", "models", "mm3_rho50.yaml"])).unwrap(),
+    );
+    let early = mm3_experiment(&dir, &["--set", "experiment.warm_up=1min"]);
+    let late = mm3_experiment(&dir, &["--set", "experiment.warm_up=5min"]);
+    let outcome = dir.taktsim(&["what-if", &early, &late, "--metric", "throughput(sink)"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.stdout.contains(
+            "differences over one window from 5min: the warm-ups differ (base 1min, other 5min), so the base's paired runs were folded again from their traces; each side's value is over its own window\n"
+        ),
+        "{}",
+        outcome.stdout
+    );
+    let json = dir.taktsim(&["what-if", &early, &late, "--format", "json"]);
+    assert_eq!(json.json()["pairing"]["window"]["from"], "5min");
+    assert_eq!(json.json()["pairing"]["window"]["refolded"][0], "base");
+
+    let bare = Dir::new();
+    bare.write(
+        "mm3.yaml",
+        &std::fs::read_to_string(repo(&["benchmarks", "models", "mm3_rho50.yaml"])).unwrap(),
+    );
+    let early = mm3_experiment(&bare, &["--set", "experiment.warm_up=1min", "--no-traces"]);
+    let late = mm3_experiment(&bare, &["--set", "experiment.warm_up=5min", "--no-traces"]);
+    let outcome = bare.taktsim(&["what-if", &early, &late, "--metric", "throughput(sink)"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.stdout.contains(
+            "the warm-ups differ (base 1min, other 5min) and the base's runs keep no trace: each difference is over the two sides' own windows, judged at a nominal level. Give both the same warm-up: --set experiment.warm_up=5min\n"
+        ),
+        "{}",
+        outcome.stdout
+    );
+    assert!(
+        outcome
+            .stderr
+            .starts_with("warning[what_if.windows_differ] <BASE>: "),
+        "{}",
+        outcome.stderr
+    );
+}
+
+/// ADR-0038 §3: a renamed component shares no random numbers, and the text says so.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn a_renamed_component_is_said_to_share_no_random_numbers() {
+    let dir = Dir::new();
+    let model = line();
+    assert!(model.contains("weld"));
+    dir.write("line.yaml", &model);
+    dir.write("renamed.yaml", &model.replace("weld", "join"));
+    let mut ids = Vec::new();
+    for file in ["line.yaml", "renamed.yaml"] {
+        let outcome = dir.taktsim(&["run", file, "--seed", "1..2", "--format", "json"]);
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        ids.push(outcome.json()["experiment_id"].as_str().unwrap().to_owned());
+    }
+    let outcome = dir.taktsim(&["what-if", &ids[0], &ids[1], "--metric", "throughput(sink)"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.stdout.contains(
+            "`join` (only in other) and `weld` (only in base) share no random numbers: a renamed component counts as changed.\n"
+        ),
+        "{}",
+        outcome.stdout
+    );
 }
