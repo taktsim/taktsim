@@ -104,7 +104,7 @@ pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seed
 pub use store::Store;
 pub use what_if::{
     MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,
-    parse_what_if_args, what_if,
+    paired_window_start, parse_what_if_args, what_if,
 };
 pub use what_if_document::{
     ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,

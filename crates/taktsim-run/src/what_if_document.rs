@@ -113,30 +113,41 @@ record! {
 
 record! {
     /// The one window a paired difference of two steady-state experiments is over
-    /// (ADR-0038 §3, amended by PR #120): the later of the two warm-up cuts, applied to
-    /// both sides of every paired seed. A side that cut earlier has its paired runs
-    /// folded again from their stored traces over this window.
+    /// (ADR-0038 §3, amended by PR #120): from the later of the two warm-up cuts, and
+    /// no earlier than a tenth of the shorter horizon, applied to both sides of every
+    /// paired seed. A side whose own warm-up ends earlier has its paired runs folded
+    /// again from their stored traces over this window.
     ///
     /// ```
     /// use taktsim_run::PairWindow;
     ///
-    /// let w = PairWindow { from: "525s".parse()?, base_warm_up: "45s".parse()?, other_warm_up: "525s".parse()?, refolded: vec!["base".into()], not_applied: None };
-    /// assert_eq!(w.from, w.other_warm_up);
+    /// let w = PairWindow {
+    ///     from: "5min".parse()?,
+    ///     base_warm_up: "45s".parse()?,
+    ///     other_warm_up: "0s".parse()?,
+    ///     floor: "5min".parse()?,
+    ///     refolded: vec!["base".into(), "other".into()],
+    ///     not_applied: None,
+    /// };
+    /// assert_eq!(w.from, w.floor);
     /// # Ok::<(), taktsim_units::UnitError>(())
     /// ```
-    pub struct PairWindow ("the window of a paired difference", "{from: 525s, base_warm_up: 45s, other_warm_up: 525s, refolded: [base]}") {
-        /// Where the window starts: the later of the two warm-ups.
+    pub struct PairWindow ("the window of a paired difference", "{from: 5min, base_warm_up: 45s, other_warm_up: 0s, floor: 5min, refolded: [base, other]}") {
+        /// Where the window starts: the latest of the two warm-ups and `floor`.
         req from: SimDuration,
         /// The warm-up the base experiment found or was given.
         req base_warm_up: SimDuration,
         /// The other's.
         req other_warm_up: SimDuration,
-        /// The sides folded again over the window, `base` or `other`; empty when the
-        /// two warm-ups agree.
+        /// A tenth of the shorter of the two horizons: no paired difference starts
+        /// earlier.
+        req floor: SimDuration,
+        /// The sides folded again over the window, `base`, `other` or both; empty when
+        /// both warm-ups end at `from`.
         req refolded: Vec<String>,
         /// Why the window could not be applied, when it could not: `traces_not_kept`,
-        /// a side cut earlier and its runs keep no trace. The differences are then over
-        /// each side's own window, and their claim is nominal.
+        /// a side whose warm-up ends earlier keeps no trace. The differences are then
+        /// over each side's own window, and their claim is nominal.
         opt not_applied: Option<String>,
     }
 }

@@ -2826,6 +2826,9 @@
                   "base_warm_up": {
                     "$ref": "#/$defs/Duration"
                   },
+                  "floor": {
+                    "$ref": "#/$defs/Duration"
+                  },
                   "from": {
                     "$ref": "#/$defs/Duration"
                   },
@@ -2846,6 +2849,7 @@
                   "from",
                   "base_warm_up",
                   "other_warm_up",
+                  "floor",
                   "refolded"
                 ],
                 "type": "object"

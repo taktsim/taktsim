@@ -649,8 +649,8 @@ fn mm3_experiment(dir: &Dir, args: &[&str]) -> String {
     outcome.json()["experiment_id"].as_str().unwrap().to_owned()
 }
 
-/// PR #120's fix (ADR-0038 §3 as amended): two steady-state experiments with different
-/// warm-ups are compared over one window, and the text says which, and why; without
+/// PR #120's fix (ADR-0038 §3 as amended): two paired steady-state experiments are
+/// compared over one window, and the text says which, and why; without
 /// the earlier side's traces it says that the window could not be applied, a warning
 /// gives the fix, and the exit is still 0.
 #[test]
@@ -667,7 +667,7 @@ fn different_warm_ups_are_said_in_the_text() {
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     assert!(
         outcome.stdout.contains(
-            "differences over one window from 5min: the warm-ups differ (base 1min, other 5min), so the base's paired runs were folded again from their traces; each side's value is over its own window\n"
+            "differences over one window from 5min, the later warm-up (base 1min, other 5min), and no earlier than a tenth of the horizon (5min): the base's paired runs were folded again from their traces; each side's value is over its own window\n"
         ),
         "{}",
         outcome.stdout
@@ -687,7 +687,7 @@ fn different_warm_ups_are_said_in_the_text() {
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     assert!(
         outcome.stdout.contains(
-            "the warm-ups differ (base 1min, other 5min) and the base's runs keep no trace: each difference is over the two sides' own windows, judged at a nominal level. Give both the same warm-up: --set experiment.warm_up=5min\n"
+            "one window from 5min, the later warm-up (base 1min, other 5min), and no earlier than a tenth of the horizon (5min), could not be applied: a side whose warm-up ends earlier keeps no trace, so each difference is over the two sides' own windows, judged at a nominal level. Give both a warm-up of at least 5min: --set experiment.warm_up=5min\n"
         ),
         "{}",
         outcome.stdout

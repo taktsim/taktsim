@@ -4,7 +4,6 @@
 //! of replications that reach a target is stated with its Clopper–Pearson interval. It
 //! reads the store and writes nothing.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{Domain, Kpi, Registry};
@@ -756,7 +755,6 @@ fn pair(base: &Run<'_>, other: &Run<'_>) -> (Pairs, Pairing) {
     )
 }
 
-/// A side of a what-if.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SideName {
     Base,
@@ -772,27 +770,30 @@ impl SideName {
     }
 }
 
-/// The runs of the side that cut its warm-up earlier, folded again over the pair's
-/// window.
+/// The paired runs of one side folded again over the pair's window.
 struct Refold {
-    side: SideName,
     plan: RowPlan,
     /// Per position of a paired run, its metrics over the window.
     runs: BTreeMap<usize, Vec<Metric>>,
 }
 
 /// The one window of two paired steady-state experiments (ADR-0038 §3, amended by PR
-/// #120), and the runs folded again over it.
+/// #120), and each side's runs folded again over it.
 struct OneWindow {
     entry: PairWindow,
-    refold: Option<Refold>,
+    base: Option<Refold>,
+    other: Option<Refold>,
 }
 
 impl OneWindow {
     /// A row's values on `side` as its paired differences take them: over the window.
     fn values(&self, side: SideName, row: &Row<'_>, stored: &[Option<f64>]) -> Vec<Option<f64>> {
-        match &self.refold {
-            Some(refold) if refold.side == side => stored
+        let refold = match side {
+            SideName::Base => &self.base,
+            SideName::Other => &self.other,
+        };
+        match refold {
+            Some(refold) => stored
                 .iter()
                 .enumerate()
                 .map(|(i, v)| match refold.runs.get(&i) {
@@ -804,7 +805,7 @@ impl OneWindow {
                     None => *v,
                 })
                 .collect(),
-            Some(_) | None => stored.to_vec(),
+            None => stored.to_vec(),
         }
     }
 
@@ -814,11 +815,44 @@ impl OneWindow {
     }
 }
 
-/// For two paired steady-state experiments whose warm-ups differ, the later cut as the
-/// window of every paired difference: the earlier side's paired runs are folded again
-/// from their stored traces, as `run` folds a run moved to a later warm-up (ADR-0026
-/// §4). Otherwise the difference would carry the WIP each side holds at its own cut.
-/// `None` when not paired, or when a side is not a steady-state experiment.
+/// Where every paired difference of two steady-state experiments starts (ADR-0038 §3,
+/// amended by PR #120): the later of their two warm-ups, and no earlier than a tenth of
+/// the shorter horizon.
+///
+/// Over a window from w to T with the arrivals shared, a throughput difference is the
+/// difference of the WIP the two designs hold at w and at T, over T − w. Its bias,
+/// the part of the WIP difference at w still short of its steady value, shrinks like
+/// e^(−w/τ) in the relaxation time τ, while the paired standard error shrinks like
+/// 1/(T − w) like the bias itself: so a longer run does not help, a later start does.
+/// A tenth of a steady-state horizon is many relaxation times for any run long enough
+/// to state a steady-state value, and MSER-5 alone often cuts nothing (ADR-0038 §14).
+///
+/// ```
+/// use taktsim_units::SimDuration;
+///
+/// let start = |b: &str, o: &str, h: &str| -> Result<String, Box<dyn std::error::Error>> {
+///     Ok(taktsim_run::paired_window_start(b.parse()?, o.parse()?, h.parse()?).to_string())
+/// };
+/// assert_eq!(start("0s", "0s", "800min")?, "80min");
+/// assert_eq!(start("45s", "525s", "50min")?, "525s");
+/// assert_eq!(start("0s", "2h", "800min")?, "2h");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn paired_window_start(
+    base_warm_up: SimDuration,
+    other_warm_up: SimDuration,
+    horizon: SimDuration,
+) -> SimDuration {
+    let floor = SimDuration::from_nanos(horizon.as_nanos() / 10);
+    base_warm_up.max(other_warm_up).max(floor)
+}
+
+/// For two paired steady-state experiments, the one window of every paired difference
+/// ([`paired_window_start`]): each side whose own warm-up ends earlier has its paired
+/// runs folded again from their stored traces, as `run` folds a run moved to a later
+/// warm-up (ADR-0026 §4). `None` when not paired, or when a side is not a steady-state
+/// experiment.
 fn one_window<D: Domain>(
     registry: &Registry<D>,
     store: &Store,
@@ -841,24 +875,58 @@ fn one_window<D: Domain>(
     let (Some(base_cut), Some(other_cut)) = (cut(base), cut(other)) else {
         return Ok(None);
     };
+    let horizon = |run: &Run<'_>| run.stored.model.document().experiment().horizon();
+    let shorter = horizon(base).min(horizon(other));
+    let from = paired_window_start(base_cut, other_cut, shorter);
     let mut entry = PairWindow {
-        from: base_cut.max(other_cut),
+        from,
         base_warm_up: base_cut,
         other_warm_up: other_cut,
+        floor: SimDuration::from_nanos(shorter.as_nanos() / 10),
         refolded: Vec::new(),
         not_applied: None,
     };
-    let (side, run, positions) = match base_cut.cmp(&other_cut) {
-        Ordering::Equal => {
+    let mut refolds = [None, None];
+    for (slot, (side, run, positions, own)) in [
+        (SideName::Base, base, base_at, base_cut),
+        (SideName::Other, other, other_at, other_cut),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if own >= from {
+            continue;
+        }
+        let Some(folded) = refold(registry, store, run, positions, from)? else {
+            entry.refolded.clear();
+            entry.not_applied = Some("traces_not_kept".to_owned());
             return Ok(Some(OneWindow {
                 entry,
-                refold: None,
+                base: None,
+                other: None,
             }));
-        }
-        Ordering::Less => (SideName::Base, base, base_at),
-        Ordering::Greater => (SideName::Other, other, other_at),
-    };
-    let start = SimTime::from_nanos(entry.from.as_nanos());
+        };
+        entry.refolded.push(side.as_str().to_owned());
+        refolds[slot] = Some(folded);
+    }
+    let [base_refold, other_refold] = refolds;
+    Ok(Some(OneWindow {
+        entry,
+        base: base_refold,
+        other: other_refold,
+    }))
+}
+
+/// The paired runs of `run` at `positions` folded again from `from`; `None` if one of
+/// them keeps no trace.
+fn refold<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    run: &Run<'_>,
+    positions: &[usize],
+    from: SimDuration,
+) -> Result<Option<Refold>, Failure> {
+    let start = SimTime::from_nanos(from.as_nanos());
     let document = run.stored.model.document();
     let mut runs = BTreeMap::new();
     for &position in positions {
@@ -868,11 +936,7 @@ fn one_window<D: Domain>(
             .map(|id| store.run_file(id, TRACE_FILE))
             .filter(|path| path.is_file());
         let Some(trace) = trace else {
-            entry.not_applied = Some("traces_not_kept".to_owned());
-            return Ok(Some(OneWindow {
-                entry,
-                refold: None,
-            }));
+            return Ok(None);
         };
         let seed = counted.and_then(|r| r.seed);
         runs.insert(
@@ -880,38 +944,33 @@ fn one_window<D: Domain>(
             crate::metrics_from(registry, document, &trace, seed, start)?,
         );
     }
-    entry.refolded.push(side.as_str().to_owned());
-    Ok(Some(OneWindow {
-        entry,
-        refold: Some(Refold {
-            side,
-            plan: RowPlan::of(registry, document),
-            runs,
-        }),
+    Ok(Some(Refold {
+        plan: RowPlan::of(registry, document),
+        runs,
     }))
 }
 
 /// The warning of a pair whose window could not be applied.
 fn windows_differ(window: &OneWindow) -> Diagnostic {
     let entry = &window.entry;
-    let (earlier, argument) = if entry.base_warm_up < entry.other_warm_up {
-        ("base", "<BASE>")
+    let argument = if entry.base_warm_up < entry.from {
+        "<BASE>"
     } else {
-        ("other", "<OTHER>")
+        "<OTHER>"
     };
     Diagnostic::warning(
         "what_if.windows_differ",
         format!(
-            "the two experiments cut different warm-ups (base {}, other {}) and the {earlier}'s runs keep no trace to fold again from {}: each difference is over the two sides' own windows, judged at a nominal level",
-            entry.base_warm_up, entry.other_warm_up, entry.from
+            "every paired difference should be over one window from {} (the later warm-up, base {} and other {}, and no earlier than a tenth of the horizon, {}), but a side whose warm-up ends earlier keeps no trace to fold again: each difference is over the two sides' own windows, judged at a nominal level",
+            entry.from, entry.base_warm_up, entry.other_warm_up, entry.floor
         ),
     )
     .at(argument)
     .found(format!(
-        "warm-ups of {} and {}",
-        entry.base_warm_up, entry.other_warm_up
+        "warm-ups of {} and {}, a window from {}",
+        entry.base_warm_up, entry.other_warm_up, entry.from
     ))
-    .allowed("one window for both sides: the same warm-up, or the traces of the side that cut earlier")
+    .allowed("both runs with a warm-up of at least the window's start, or with their traces")
     .example(format!(
         "taktsim run <MODEL> --seed 1..20 --set experiment.warm_up={}",
         entry.from

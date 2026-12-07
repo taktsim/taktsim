@@ -11,7 +11,7 @@
 //!
 //! For speed, B11 does not go through the store or `what_if`: it reproduces what
 //! `run` and a paired `what_if` do (each design's pilot and MSER-5 warm-up, both sides
-//! of a pair folded over one window from the later warm-up), then calls
+//! of a pair folded over one window from `paired_window_start`), then calls
 //! `paired_difference` and `verdict`. So it tests the statistics, not `what_if`'s
 //! pairing or row selection; `tests/what_if.rs` tests those, and
 //! `a_paired_what_if_uses_one_window` checks that `what_if` gives exactly the
@@ -28,7 +28,7 @@ use taktsim_components::{Flow, Registry, RunOptions, standard};
 use taktsim_model::{Format, Loader, Model, Override, parse_overrides};
 use taktsim_run::{
     ModelSource, RunRequest, Store, StoredId, WhatIfDocument, WhatIfRequest, detect_warm_up,
-    metrics_of_trace, parse_what_if_args, run, what_if,
+    metrics_of_trace, paired_window_start, parse_what_if_args, run, what_if,
 };
 use taktsim_stats::{
     ConfidenceLevel, DifferenceVerdict, Probability, clopper_pearson, paired_difference, verdict,
@@ -243,6 +243,7 @@ fn value_of(metrics: &[taktsim_run::Metric], name: &str) -> f64 {
 /// 2^52, not counted, ADR-0030), and the trace of each counted run, in seed order.
 struct Design {
     sets: Vec<String>,
+    horizon: SimDuration,
     warm_up: SimDuration,
     traces: Vec<Vec<u8>>,
 }
@@ -261,6 +262,7 @@ fn design(registry: &Registry<Flow>, text: &str, sets: Vec<String>, seeds: &[u64
         .map(|&seed| trace(registry, &model, seed))
         .collect();
     Design {
+        horizon: model.document().experiment().horizon(),
         sets,
         warm_up,
         traces,
@@ -297,16 +299,17 @@ fn over(
         .collect()
 }
 
-/// A pair of designs as a paired what-if compares them: both over one window, from the
-/// later of their two warm-ups (ADR-0038 §3 as amended by PR #120;
-/// `a_paired_what_if_uses_one_window` checks that `what_if` folds them so).
+/// A pair of designs as a paired what-if compares them: both over one window, from
+/// `paired_window_start`, the later of their two warm-ups and no earlier than a tenth
+/// of the horizon (ADR-0038 §3 as amended by PR #120; `a_paired_what_if_uses_one_window`
+/// checks that `what_if` folds them so).
 fn pair_over(
     registry: &Registry<Flow>,
     text: &str,
     (base, other): (&Design, &Design),
     bottleneck: &str,
 ) -> (Vec<[f64; 4]>, Vec<[f64; 4]>) {
-    let from = base.warm_up.max(other.warm_up);
+    let from = paired_window_start(base.warm_up, other.warm_up, base.horizon.min(other.horizon));
     (
         over(registry, text, base, bottleneck, from),
         over(registry, text, other, bottleneck, from),
@@ -486,6 +489,28 @@ fn measure_b11_short_blocks() {
             )
         );
     }
+}
+
+/// The long estimate block on which PR #120 chose the pair's window (ADR-0038 §3 and
+/// §14), beside the three short ones: the long block's design on seeds 34,000,000 +
+/// 10·i + 1 to + 10, fixed before it was run. Not in CI. Run with `cargo nextest run
+/// --release -p taktsim-run --test what_if_coverage --run-ignored ignored-only -E
+/// 'test(measure_b11_long_block)' --no-capture`.
+#[allow(clippy::print_stderr)] // Its report.
+#[test]
+#[ignore = "the measurement of ADR-0038 §14; run by hand in release"]
+fn measure_b11_long_block() {
+    let each = b11(Some("800min"), 34_000_000, [1_000, 1_000, 1_000]);
+    let picks: [Pick<'_>; 7] = [
+        ("throughput, arrival pair", &|o| o.arrival[0]),
+        ("WIP, arrival pair", &|o| o.arrival[2]),
+        ("lead time, arrival pair", &|o| o.arrival[3]),
+        ("utilization, service pair", &|o| o.service[1]),
+        ("WIP, service pair", &|o| o.service[2]),
+        ("lead time, service pair", &|o| o.service[3]),
+        ("wrong calls, service pair's throughput", &|o| o.wrong_call),
+    ];
+    eprintln!("{}", report("B11 long, block 34000000", &each, &picks));
 }
 
 /// B11, long runs, nightly (ADR-0038 §14): 1,000 experiments per case at 800 min, seeds

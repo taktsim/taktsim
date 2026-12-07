@@ -106,8 +106,8 @@ fn pairing_text(pairing: &Pairing) -> String {
 }
 
 /// What a person needs to know of the pairing beyond the first line: the fix for runs
-/// that could not pair (ADR-0038 §3), and the one window of two steady-state
-/// experiments whose warm-ups differ (amended by PR #120).
+/// that could not pair (ADR-0038 §3), and the one window of two paired steady-state
+/// experiments, when a side was folded again over it (amended by PR #120).
 fn pairing_notes(pairing: &Pairing) -> String {
     let mut text = String::new();
     if !pairing.paired {
@@ -122,22 +122,25 @@ fn pairing_notes(pairing: &Pairing) -> String {
         }
     }
     if let Some(window) = &pairing.window {
-        let earlier = if window.base_warm_up < window.other_warm_up {
-            "base"
-        } else {
-            "other"
-        };
+        let why = format!(
+            "the later warm-up (base {}, other {}), and no earlier than a tenth of the horizon ({})",
+            window.base_warm_up, window.other_warm_up, window.floor
+        );
         if window.not_applied.is_some() {
             let _ = writeln!(
                 text,
-                "the warm-ups differ (base {}, other {}) and the {earlier}'s runs keep no trace: each difference is over the two sides' own windows, judged at a nominal level. Give both the same warm-up: --set experiment.warm_up={}",
-                window.base_warm_up, window.other_warm_up, window.from
+                "one window from {}, {why}, could not be applied: a side whose warm-up ends earlier keeps no trace, so each difference is over the two sides' own windows, judged at a nominal level. Give both a warm-up of at least {}: --set experiment.warm_up={}",
+                window.from, window.from, window.from
             );
         } else if !window.refolded.is_empty() {
+            let sides = match window.refolded.as_slice() {
+                [one] => format!("the {one}'s paired runs were"),
+                _ => "both sides' paired runs were".to_owned(),
+            };
             let _ = writeln!(
                 text,
-                "differences over one window from {}: the warm-ups differ (base {}, other {}), so the {earlier}'s paired runs were folded again from their traces; each side's value is over its own window",
-                window.from, window.base_warm_up, window.other_warm_up
+                "differences over one window from {}, {why}: {sides} folded again from their traces; each side's value is over its own window",
+                window.from
             );
         }
     }
