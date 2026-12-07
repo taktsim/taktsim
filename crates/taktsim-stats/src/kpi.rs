@@ -102,6 +102,21 @@ pub enum Fact {
     },
 }
 
+impl Fact {
+    /// When it happened; `None` for a class, which has no time of its own.
+    const fn time(&self) -> Option<SimTime> {
+        match *self {
+            Self::Created { time, .. }
+            | Self::Moved { time, .. }
+            | Self::Delivered { time, .. }
+            | Self::Removed { time, .. }
+            | Self::State { time, .. }
+            | Self::Outcome { time, .. } => Some(time),
+            Self::Class { .. } => None,
+        }
+    }
+}
+
 /// When an item a place creates counts as work in progress (ADR-0025 §1).
 ///
 /// ```
@@ -246,6 +261,14 @@ pub struct KpiFold {
     peak_alive: u64,
     /// System WIP over intervals from time zero, if asked for.
     wip_series: Option<SeriesBuilder>,
+    /// The windows also reported, sorted and apart (ADR-0037 §8).
+    windows: Vec<(SimTime, SimTime)>,
+    /// The first window not yet opened.
+    next_window: usize,
+    /// The window being folded, and its end.
+    open: Option<(Box<KpiFold>, SimTime)>,
+    /// The reports of the windows closed, in order.
+    window_reports: Vec<KpiReport>,
 }
 
 impl KpiFold {
@@ -286,7 +309,144 @@ impl KpiFold {
             items: BTreeMap::new(),
             peak_alive: 0,
             wip_series: None,
+            windows: Vec::new(),
+            next_window: 0,
+            open: None,
+            window_reports: Vec::new(),
         }
+    }
+
+    /// The same fold, which also reports each of `windows`, `[from, to)`, in the same
+    /// pass: the shifts of a calendar (ADR-0037 §8). The windows are sorted, apart, each
+    /// with time in it, and none starts before the fold's own window. A fact at a
+    /// window's end belongs to the next one, so windows that touch share nothing; the
+    /// last report of a window cut by the end is over `[from, end]`. Each report reads
+    /// as a run's: the items and states known at its start, and only the time in it;
+    /// its peak of items alive is the peak inside it. Call it before the first fact.
+    ///
+    /// # Errors
+    ///
+    /// [`StatsError::EmptyWindow`] for a window that does not end after it starts, and
+    /// [`StatsError::TimesOutOfOrder`] for one that starts before the window before it
+    /// ends, or the first before the fold's start.
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let t = |s: &str| s.parse::<SimTime>();
+    /// let places = [
+    ///     PlaceSpec { states: 0, creation: Creation::InSystem, outcomes: 0 },
+    ///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 },
+    /// ];
+    /// // Two shifts of 8 h; a part made at 1 h is delivered at 9 h, in the second.
+    /// let mut fold = KpiFold::new(&places, SimTime::START)
+    ///     .with_windows(&[(t("0h")?, t("8h")?), (t("8h")?, t("16h")?)])?;
+    /// fold.push(Fact::Created { time: t("1h")?, item: 1, by: 0 })?;
+    /// fold.push(Fact::Moved { time: t("9h")?, item: 1, from: 0, to: 1 })?;
+    /// fold.push(Fact::Delivered { time: t("9h")?, item: 1, by: 1 })?;
+    /// let report = fold.finish(t("24h")?)?;
+    ///
+    /// let [first, second] = report.windows() else { panic!() };
+    /// assert_eq!((first.start(), first.end()), (t("0h")?, t("8h")?));
+    /// assert_eq!(first.mean_wip(), Some(7.0 / 8.0));
+    /// assert_eq!(second.place(1).map(|p| p.delivered()), Some(1));
+    /// assert_eq!(second.mean_wip(), Some(1.0 / 8.0));
+    /// assert!(KpiFold::new(&places, SimTime::START).with_windows(&[(t("8h")?, t("8h")?)]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_windows(mut self, windows: &[(SimTime, SimTime)]) -> Result<Self, StatsError> {
+        let mut previous = self.start;
+        for (index, &(from, to)) in windows.iter().enumerate() {
+            if to <= from {
+                return Err(StatsError::EmptyWindow {
+                    start: from,
+                    end: to,
+                });
+            }
+            if from < previous {
+                return Err(StatsError::TimesOutOfOrder {
+                    what: "KPI windows",
+                    index,
+                    previous,
+                    found: from,
+                });
+            }
+            previous = to;
+        }
+        self.windows = windows.to_vec();
+        Ok(self)
+    }
+
+    /// A fold of the window from `from`, knowing what this one knows now: no time
+    /// before `from` is counted, and nothing that happened before it.
+    fn window_from(&self, from: SimTime) -> Self {
+        let rebase = |level: &Level| Level {
+            value: level.value,
+            since: from,
+            integral: 0,
+        };
+        let places = self
+            .places
+            .iter()
+            .map(|place| PlaceFold {
+                spec: place.spec,
+                level: rebase(&place.level),
+                held: rebase(&place.held),
+                in_progress: rebase(&place.in_progress),
+                state: place.state.map(|(state, _)| (state, from)),
+                state_nanos: vec![0; place.state_nanos.len()],
+                first_state: place.state.map(|_| from),
+                delivered: 0,
+                removed: 0,
+                created: 0,
+                by_class: BTreeMap::new(),
+                lead_times: Vec::new(),
+                outcomes: vec![0; place.outcomes.len()],
+            })
+            .collect();
+        Self {
+            start: from,
+            now: self.now,
+            places,
+            wip: rebase(&self.wip),
+            items: self.items.clone(),
+            peak_alive: u64::try_from(self.items.len()).unwrap_or(u64::MAX),
+            wip_series: None,
+            windows: Vec::new(),
+            next_window: 0,
+            open: None,
+            window_reports: Vec::new(),
+        }
+    }
+
+    /// Time has come to `time`: the windows that end by it close, and those that
+    /// start by it open, before any fact at `time` is added.
+    fn roll_windows(&mut self, time: SimTime) -> Result<(), StatsError> {
+        loop {
+            if let Some((_, to)) = &self.open {
+                let to = *to;
+                if time < to {
+                    return Ok(());
+                }
+                self.close_window(to)?;
+            } else if let Some(&(from, to)) = self.windows.get(self.next_window) {
+                if time < from {
+                    return Ok(());
+                }
+                self.next_window += 1;
+                self.open = Some((Box::new(self.window_from(from)), to));
+            } else {
+                return Ok(());
+            }
+        }
+    }
+
+    fn close_window(&mut self, end: SimTime) -> Result<(), StatsError> {
+        if let Some((fold, _)) = self.open.take() {
+            self.window_reports.push(fold.finish(end)?);
+        }
+        Ok(())
     }
 
     /// The same fold, which also averages system WIP over each `interval` from time
@@ -343,6 +503,12 @@ impl KpiFold {
     /// assert!(matches!(refused, Err(StatsError::CreatedAtNoCreator { item: 1, by: 0, .. })));
     /// ```
     pub fn push(&mut self, fact: Fact) -> Result<(), StatsError> {
+        if let Some(time) = fact.time() {
+            self.roll_windows(time)?;
+        }
+        if let Some((window, _)) = &mut self.open {
+            window.push(fact)?;
+        }
         match fact {
             Fact::Created { time, item, by } => self.created(time, item, by),
             Fact::Moved {
@@ -406,6 +572,17 @@ impl KpiFold {
                 found: end,
             });
         }
+        // The windows that met the run, each cut at its end.
+        if let Some((_, to)) = &self.open {
+            let to = (*to).min(end);
+            self.close_window(to)?;
+        }
+        while let Some(&(from, to)) = self.windows.get(self.next_window) {
+            self.next_window += 1;
+            let from = from.min(end);
+            self.open = Some((Box::new(self.window_from(from)), to));
+            self.close_window(to.min(end))?;
+        }
         let has_time = end > self.start;
         for place in &mut self.places {
             if has_time && place.spec.states > 0 {
@@ -440,6 +617,7 @@ impl KpiFold {
             items_alive,
             peak_alive: self.peak_alive,
             wip_series,
+            windows: self.window_reports,
             places: self
                 .places
                 .into_iter()
@@ -727,6 +905,7 @@ pub struct KpiReport {
     items_alive: u64,
     peak_alive: u64,
     wip_series: Option<LevelSeries>,
+    windows: Vec<KpiReport>,
     places: Vec<PlaceKpis>,
 }
 
@@ -757,6 +936,25 @@ impl KpiReport {
     #[must_use]
     pub const fn end(&self) -> SimTime {
         self.end
+    }
+
+    /// The report of each window that [`KpiFold::with_windows`] was given, in order;
+    /// empty without.
+    ///
+    /// ```
+    /// use taktsim_stats::KpiFold;
+    /// use taktsim_units::SimTime;
+    ///
+    /// let fold = KpiFold::new(&[], SimTime::START).with_windows(&[("1h".parse()?, "3h".parse()?)])?;
+    /// let report = fold.finish("2h".parse()?)?;
+    /// // The window cut by the end of the run.
+    /// assert_eq!(report.windows()[0].end().to_string(), "2h");
+    /// assert!(KpiFold::new(&[], SimTime::START).finish("1s".parse()?)?.windows().is_empty());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn windows(&self) -> &[KpiReport] {
+        &self.windows
     }
 
     /// The window's length.
