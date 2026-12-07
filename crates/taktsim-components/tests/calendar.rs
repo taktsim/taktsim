@@ -577,11 +577,225 @@ fn a_machine_finishing_in_overtime_sends_a_return_at_once() {
     let weld = machine_states(&r, "weld");
     if chosen == "weld" {
         assert_eq!(back, [h(18.0)]);
+        // Through `blocked` for zero time, as inside working time.
+        assert_eq!(notes_at(&r, "back", h(18.0)), [Blocked, Off]);
         assert_eq!(weld.last(), Some(&(h(19.0), Blocked)), "{weld:?}");
     } else {
         assert_eq!((back.as_slice(), chosen), ([].as_slice(), "sink"));
     }
     assert_eq!(r.delivered(), []);
+}
+
+/// The states `name` notes at `time`, in order, each one.
+fn notes_at(r: &Run, name: &str, time: SimTime) -> Vec<MachineState> {
+    r.machine_notes(name)
+        .into_iter()
+        .filter(|(at, _)| *at == time)
+        .map(|(_, note)| note.state)
+        .collect()
+}
+
+/// A Source with an interval of 2 h into `m`, on `day` under `finish` with a cycle of
+/// 5 h and capacity 1 or 2, into a Sink.
+///
+/// Capacity 1: p1 (2 h) runs 2 to 7 h, p2 7 to 12 h, p3 12 to 17 h, in overtime from
+/// 16 h. Its part stays in `m`, which is `busy` to 17 h and `off` from then, and leaves
+/// at 24 h, when p4, held by the Source since 16 h, starts.
+///
+/// Capacity 2: p1 runs 2 to 7 h, p2 4 to 9 h, p3 7 to 12 h, p4 9 to 14 h, p5 12 to
+/// 17 h and p6 14 to 19 h. At 16 h p5 and p6 run on; p5's part, finished at 17 h,
+/// stays while p6 runs, and `m` is `busy` until p6 ends at 19 h, then `off`. Both
+/// leave at 24 h, p5 first. Nothing enters `m` from 16 h to 24 h.
+#[test]
+fn finish_runs_into_the_night() {
+    use MachineState::{Busy, Idle, Off};
+    let yaml = |capacity: u32| {
+        model(
+            MONDAY,
+            "",
+            "25h",
+            &format!(
+                "{DAY}\n  - {{id: source, type: Source, interarrival: 2h}}\n  \
+                 - {{id: m, type: Machine, cycle_time: 5h, capacity: {capacity} parts}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [source, m, sink]",
+            "  - {calendar: day, applies_to: [m], work: finish}",
+        )
+    };
+    let r = run(&yaml(1), 1);
+    let delivered: Vec<SimTime> = r.delivered().iter().map(|(time, _)| *time).collect();
+    assert_eq!(delivered, [h(7.0), h(12.0), h(24.0)]);
+    assert_eq!(
+        machine_states(&r, "m"),
+        [
+            (h(0.0), Idle),
+            (h(2.0), Busy),
+            (h(17.0), Off),
+            (h(24.0), Busy)
+        ]
+    );
+    let into_m = r.times("m", arrive);
+    assert_eq!(into_m, [2.0, 7.0, 12.0, 24.0].map(h));
+
+    let r = run(&yaml(2), 1);
+    let delivered: Vec<(SimTime, ItemId)> = r.delivered();
+    let created: Vec<ItemId> = r
+        .records
+        .iter()
+        .filter_map(|record| match record {
+            Record::ItemCreated { item, .. } => Some(*item),
+            Record::Event { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => None,
+        })
+        .collect();
+    let times: Vec<SimTime> = delivered.iter().map(|(time, _)| *time).collect();
+    assert_eq!(times, [7.0, 9.0, 12.0, 14.0, 24.0, 24.0].map(h));
+    // p5 and p6, in that order.
+    assert_eq!(delivered[4].1, created[4]);
+    assert_eq!(delivered[5].1, created[5]);
+    assert_eq!(
+        machine_states(&r, "m"),
+        [
+            (h(0.0), Idle),
+            (h(2.0), Busy),
+            (h(19.0), Off),
+            (h(24.0), Busy)
+        ]
+    );
+    // p5 ends in overtime with p6 still running: one unit in its cycle from 17 h.
+    let at_17 = r
+        .machine_notes("m")
+        .into_iter()
+        .rfind(|(time, _)| *time == h(17.0))
+        .unwrap()
+        .1;
+    assert_eq!((at_17.state, at_17.units_in_cycle), (Busy, 1));
+    let into_m = r.times("m", arrive);
+    assert!(
+        into_m
+            .iter()
+            .all(|time| *time < h(16.0) || *time >= h(24.0)),
+        "{into_m:?}"
+    );
+}
+
+/// An `Accept` that crosses the end of working time is declined, and the part waits
+/// for 06:00.
+///
+/// `m`, on `day` under `finish`, has a cycle of 5 h and a saturated Source; `b`, on no
+/// calendar, has a cycle of 1 min and fails, while empty, at 14 h for 2 h. `m`'s third
+/// part is finished at 15 h and waits, offered to `b`, which is down. At 16 h `b` is
+/// repaired first (a repair comes before the calendar) and accepts; `m` goes off next,
+/// withdraws its offer and declines the `Accept` when it comes. The part leaves at
+/// 24 h, and `m` starts its next cycle.
+#[test]
+fn an_accept_across_the_end_of_working_time_is_declined() {
+    let yaml = model(
+        MONDAY,
+        "",
+        "25h",
+        &format!(
+            "{DAY}\n  - {{id: source, type: Source}}\n  \
+             - {{id: m, type: Machine, cycle_time: 5h}}\n  \
+             - {{id: b, type: Machine, cycle_time: 1min, mtbf: 14h, mttr: 2h}}\n  \
+             - {{id: sink, type: Sink}}"
+        ),
+        "  - [source, m, b, sink]",
+        "  - {calendar: day, applies_to: [m], work: finish}",
+    );
+    let r = run(&yaml, 1);
+    let at_16: Vec<(String, String, String)> = r
+        .events()
+        .into_iter()
+        .filter(|e| e.time == h(16.0))
+        .map(|e| {
+            let name = format!("{:?}", e.message);
+            let word = name
+                .split(['(', ' ', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            (e.from, e.to, word)
+        })
+        .collect();
+    let position = |from: &str, to: &str, word: &str| {
+        at_16
+            .iter()
+            .position(|(f, t, w)| f == from && t == to && w == word)
+            .unwrap_or_else(|| panic!("{from} -> {to} {word}: {at_16:?}"))
+    };
+    let repaired = position("b", "b", "Repaired");
+    let off = position("day", "m", "OffBegins");
+    let accept = position("b", "m", "Accept");
+    let decline = position("m", "b", "Decline");
+    assert!(
+        repaired < off && off < accept && accept < decline,
+        "{at_16:?}"
+    );
+    assert_eq!(r.times("b", arrive), [5.0, 10.0, 24.0].map(h));
+    assert_eq!(
+        machine_states(&r, "m"),
+        [
+            (h(0.0), MachineState::Busy),
+            (h(15.0), MachineState::Blocked),
+            (h(16.0), MachineState::Off),
+            (h(24.0), MachineState::Busy)
+        ]
+    );
+}
+
+/// An Inspection on `day` under `finish`, inspecting for 5 h a part made every 2 h:
+/// p3's inspection runs 12 to 17 h, into overtime. Scrapped, the part leaves at once
+/// and the Inspection passes through `blocked` for zero time to `off`. Passed, the part
+/// stays, and the Inspection goes from `busy` to `off`; the part leaves at 24 h.
+#[test]
+fn an_inspection_ending_in_overtime_scraps_at_once_and_keeps_a_pass() {
+    use MachineState::{Blocked, Busy, Off};
+    let yaml = |rate: &str| {
+        model(
+            MONDAY,
+            "",
+            "25h",
+            &format!(
+                "{DAY}\n  - {{id: source, type: Source, interarrival: 2h}}\n  \
+                 - {{id: qc, type: Inspection, inspection_time: 5h, scrap_rate: {rate}}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [source, qc, sink]",
+            "  - {calendar: day, applies_to: [qc], work: finish}",
+        )
+    };
+    let r = run(&yaml("100%"), 1);
+    assert_eq!(notes_at(&r, "qc", h(17.0)), [Blocked, Off]);
+    assert_eq!(r.report.items.scrapped.get(), 3);
+    let scrapped_at: Vec<SimTime> = r
+        .records
+        .iter()
+        .filter_map(|record| match record {
+            Record::ItemDisposed { time, how, .. } if *how == taktsim_core::Disposal::Scrapped => {
+                Some(*time)
+            }
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => None,
+        })
+        .collect();
+    assert_eq!(scrapped_at, [7.0, 12.0, 17.0].map(h));
+    let states = machine_states(&r, "qc");
+    assert!(
+        states.contains(&(h(2.0), Busy)) && states.contains(&(h(17.0), Off)),
+        "{states:?}"
+    );
+
+    let r = run(&yaml("0%"), 1);
+    assert_eq!(notes_at(&r, "qc", h(17.0)), [Off]);
+    let delivered: Vec<SimTime> = r.delivered().iter().map(|(time, _)| *time).collect();
+    assert_eq!(delivered, [h(7.0), h(12.0), h(24.0)]);
 }
 
 /// One Source into a Sink, and a calendar no resource follows: only its notes matter.

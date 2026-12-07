@@ -565,9 +565,9 @@ fn state_codes_are_pinned_and_the_table_is_ads_table() {
 }
 
 /// ADR-0037 §6: the calendar's timers and messages are at priority 2, after a failure
-/// and a repair and before everything else; no other message is at 2, and every
-/// other message moved up by one from ADR-0022 §8, so any two of them are ordered as
-/// before.
+/// and a repair and before everything else; no other message is at 2, and any two
+/// other messages are ordered as by ADR-0022 §8's table, written out here by tag as it
+/// stood before ADR-0037, so an edit that moves one onto another's priority fails.
 #[test]
 fn priorities_keep_their_order() {
     let calendar = |m: &FlowMessage| {
@@ -581,9 +581,24 @@ fn priorities_keep_their_order() {
         assert_eq!(message.priority(), *priority, "{message:?}");
         assert_eq!(calendar(message), *priority == 2, "{message:?}");
     }
-    // Before ADR-0037: the same, one down from 3 on.
-    let before = |p: u8| if p >= 3 { p - 1 } else { p };
-    let old: Vec<(&FlowMessage, u8)> = all
+    // ADR-0022 §8 before ADR-0037, by tag: Failure 0, Repaired 1, CycleDone and
+    // SetupDone 2, NextArrival 3, Arrive, Status and Return 4, Accept 5, Decline 6,
+    // Offer, Withdraw and OfferOf 7, Pick and the notes and decisions 8.
+    let before = |tag: u8| -> u8 {
+        match tag {
+            0 => 0,
+            1 => 1,
+            2 | 3 => 2,
+            4 => 3,
+            5 | 13 | 15 | 20 | 21 => 4,
+            6 => 5,
+            7 => 6,
+            8 | 12 | 14 => 7,
+            9 | 10 | 11 | 16..=19 | 22 => 8,
+            other => panic!("tag {other} came with ADR-0037"),
+        }
+    };
+    let old: Vec<(&FlowMessage, u8, u8)> = all
         .iter()
         .filter(|(m, _, _)| {
             !calendar(m)
@@ -592,11 +607,12 @@ fn priorities_keep_their_order() {
                     FlowMessage::CalendarState(_) | FlowMessage::ShiftName { .. }
                 )
         })
-        .map(|(m, p, _)| (m, *p))
+        .map(|(m, p, tag)| (m, *p, *tag))
         .collect();
-    for (a, pa) in &old {
-        for (b, pb) in &old {
-            assert_eq!(pa.cmp(pb), before(*pa).cmp(&before(*pb)), "{a:?} and {b:?}");
+    for (a, pa, ta) in &old {
+        assert_eq!(a.priority(), *pa, "{a:?}");
+        for (b, pb, tb) in &old {
+            assert_eq!(pa.cmp(pb), before(*ta).cmp(&before(*tb)), "{a:?} and {b:?}");
         }
     }
     assert!(FlowMessage::Repaired.priority() < FlowMessage::OffBegins.priority());
