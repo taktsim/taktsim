@@ -686,7 +686,7 @@ below, then entity, then signal (byte order).
 | --- | --- |
 | `missing_value` | has no value (ADR-0017's flag; it is not in the table) |
 | `implausible` | has a value ADR-0017 flags as implausible: a negative count, a count that is not whole |
-| `ambiguous_local_time` | *amended by ADR-0037 §10:* a naive timestamp read with `naive_offset: run` that falls in a repeated hour, so its instant cannot be told |
+| `ambiguous_local_time` | *amended by ADR-0037 §10:* a naive timestamp read with `naive_offset: run` that falls in a repeated hour, so its instant cannot be told; *settled by PR #123:* such a row with an implausible value is `ambiguous_local_time`, since only a row in the table, which has an instant, is flagged implausible (a missing value still comes first) |
 | `unmapped` | has an entity and signal that no check names |
 | `ignored_code` | holds a code the check lists under `ignore_codes` (§3); the group also carries the code and its label |
 | `before_start` | lies before the first period starts, and is not the held value at a window's start |

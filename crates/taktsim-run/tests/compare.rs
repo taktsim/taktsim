@@ -1514,6 +1514,22 @@ fn every_calendar_periods_error_names_its_field() {
             wrong.push(format!("{name}: {line:?}"));
         }
     }
+    // A run that ends at 10:30 cuts late: no whole shift is left once the result is read.
+    let cut = CALENDAR.replace("horizon: 6h", "horizon: 270min");
+    assert_ne!(cut, CALENDAR);
+    let dir = TempDir::new();
+    let store = dir.store();
+    let id = stored(&store, &cut);
+    let periods = "periods: {calendar: plan, shifts: [late]}\n";
+    match compare_with(&store, &id, HEADER, &checks(periods, THROUGHPUT)) {
+        Err(failure)
+            if failure.diagnostics[0].type_name == "checks.periods"
+                && failure.diagnostics[0].path.as_deref() == Some("periods")
+                && failure.diagnostics[0].example.as_deref()
+                    == Some("periods: {calendar: plan}")
+                && failure.diagnostics[0].message.contains("shorter warm-up") => {}
+        other => wrong.push(format!("late cut by the run's end: {other:?}")),
+    }
     // A model without a calendar has none to name.
     let refused = failure("", &checks("periods: {calendar: plan}\n", THROUGHPUT));
     let line = &refused.diagnostics[0];
@@ -1526,4 +1542,137 @@ fn every_calendar_periods_error_names_its_field() {
         wrong.push(format!("no calendar: {line:?}"));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// `CALENDAR` with parts arriving every 90 min on average, so that some replications
+/// deliver nothing in a shift and its lead time is undefined there.
+fn sparse_calendar() -> String {
+    CALENDAR.replace(
+        "{id: source, type: Source, interarrival: 1min}",
+        "{id: source, type: Source, interarrival: {dist: exponential, mean: 90min}}",
+    )
+}
+
+/// One row of a metric in a stored shift, per replication: the row with the label
+/// `statistic: mean` for a lead time, the only row otherwise.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn per_replication(
+    result: &taktsim_run::ResultDocument,
+    number: u32,
+    metric: &str,
+) -> Vec<Option<f64>> {
+    let shift = result
+        .shifts
+        .iter()
+        .flatten()
+        .find(|s| s.number == number)
+        .unwrap();
+    let metric = shift.metrics.iter().find(|m| m.name == metric).unwrap();
+    let row = metric
+        .values
+        .iter()
+        .find(|v| {
+            v.labels
+                .as_ref()
+                .is_none_or(|l| l.get("statistic").map(String::as_str) == Some("mean"))
+        })
+        .unwrap();
+    row.per_replication
+        .as_ref()
+        .unwrap()
+        .values
+        .iter()
+        .map(|v| v.and_then(taktsim_run::Scalar::as_f64))
+        .collect()
+}
+
+/// Over several replications, each one's simulated value is its mean over the compared
+/// shifts, read from the result's `per_replication` values of each shift; a replication
+/// in which a shift of J is undefined is dropped and counted, `partly_undefined`
+/// (ADR-0037 §10). Eight seeds, fixed here; with them, a lead time is undefined in some
+/// shift of at least one replication.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn each_replication_is_its_mean_over_the_same_shifts() {
+    let model = sparse_calendar();
+    assert_ne!(model, CALENDAR);
+    let dir = TempDir::new();
+    let store = dir.store();
+    let registry = taktsim_components::standard().unwrap();
+    let seeds: Vec<u64> = (1..=8).collect();
+    let response = run(
+        &registry,
+        ModelSource::Text(&model, Format::Yaml),
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &store,
+    )
+    .unwrap();
+    let id = StoredId::Experiment(response.result.experiment_id.clone().unwrap());
+    let csv = format!(
+        "{HEADER}2026-03-02T06:30:00Z,Line,good,1,parts\n2026-03-02T06:30:00Z,Line,lead_time,60,s\n\
+         2026-03-02T09:30:00Z,Line,good,1,parts\n2026-03-02T09:30:00Z,Line,lead_time,70,s\n"
+    );
+    let entries = format!(
+        "{THROUGHPUT}  - {{metric: lead_time(sink), data: {{entity: Line, signal: lead_time, kind: events}}, threshold: {{relative: 5%}}}}\n"
+    );
+    let document = compare(
+        &registry,
+        &store,
+        &CompareRequest {
+            id: &id,
+            observations: ObservationSource::Text(&csv),
+            checks: ModelSource::Text(
+                &checks("periods: {calendar: plan}\n", &entries),
+                Format::Yaml,
+            ),
+        },
+    )
+    .unwrap()
+    .result;
+    let mut dropped = 0;
+    for (check, metric) in document
+        .checks
+        .iter()
+        .zip(["throughput(sink)", "lead_time(sink)"])
+    {
+        let (early, late) = (
+            per_replication(&response.result, 0, metric),
+            per_replication(&response.result, 1, metric),
+        );
+        assert_eq!(early.len(), 8, "{metric}");
+        let expected: Vec<Option<f64>> = early
+            .iter()
+            .zip(&late)
+            .map(|(a, b)| Some(f64::midpoint((*a)?, (*b)?)))
+            .collect();
+        assert_eq!(check.simulated.values.len(), expected.len(), "{metric}");
+        for (got, want) in check.simulated.values.iter().zip(&expected) {
+            match want {
+                Some(want) => assert!(close(*got, *want), "{metric}: {got:?} for {want}"),
+                None => assert_eq!(*got, None, "{metric}"),
+            }
+        }
+        let undefined = expected.iter().filter(|v| v.is_none()).count();
+        let counted = check.simulated.accuracy.iter().any(|a| {
+            matches!(
+                &a.kind,
+                taktsim_run::AccuracyKind::PartlyUndefined { undefined: u, of: 8, .. }
+                    if usize::try_from(*u).unwrap() == undefined
+            )
+        });
+        assert_eq!(
+            counted,
+            undefined > 0,
+            "{metric}: {:?}",
+            check.simulated.accuracy
+        );
+        dropped += undefined;
+    }
+    assert!(
+        dropped > 0,
+        "no replication left a lead time undefined in a shift"
+    );
 }

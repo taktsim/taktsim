@@ -924,7 +924,7 @@ impl Frame {
                         Diagnostic::error(
                             "checks.periods",
                             format!(
-                                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name"
+                                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name; use a shorter warm-up, or fewer shifts in `except`"
                             ),
                         )
                         .at("periods")
@@ -933,7 +933,7 @@ impl Frame {
                             listed.len()
                         ))
                         .allowed("at least one whole shift of the run to compare")
-                        .example("a shorter warm-up, or fewer shifts in `except`"),
+                        .example(format!("periods: {{calendar: {calendar}}}")),
                     ));
                 }
                 FrameKind::Shifts(listed)

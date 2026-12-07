@@ -772,7 +772,8 @@ offsets at the source. In `taktsim_units::instant`, `NaiveTimestamps` gains the 
 - **The checks are checked at load against the model's calendars**: the calendar, the
   names and the range of `except` (the shift numbers that meet the run, from 0); a
   calendar with no whole shift left once the result is read is `checks.periods` at
-  `periods`. Without `every` or `count` and without `calendar`, `periods` is
+  `periods`, its example `periods: {calendar: <id>}` and its fix, a shorter warm-up or
+  fewer shifts in `except`, in the message. Without `every` or `count` and without `calendar`, `periods` is
   `checks.missing_field`, as before.
 - **The measured side's statement** is `none`, `single_realization`: the compared
   shifts are one realization of a run, one value, judged against the spread of the
@@ -785,10 +786,13 @@ offsets at the source. In `taktsim_units::instant`, `NaiveTimestamps` gains the 
   instant is not in it. A missing value still comes first. The reader flags such a row
   as `QualityIssue::AmbiguousLocalTime`, its timestamp the first of the two instants.
 - **The wrong-parameter seeds** of the last test row: case i simulates seeds 9,000,000 +
-  100·i + 1 to + 10 and measures 9,000,000 + 100·i + 50, as B5 does (ADR-0036 §14);
-  the row names the base only. It is a test of its own,
+  100·i + 1 to + 10 and measures 9,000,000 + 100·i + 50, a fixed offset in the case's
+  block of 100 past its simulated seeds, as B5 measures from + 51 (ADR-0036 §14); the
+  row names the base only. It is a test of its own,
   `calendar_periods_find_a_wrong_cycle_time`, beside
-  `calendar_periods_keep_the_error_rate`.
+  `calendar_periods_keep_the_error_rate`. `each_replication_is_its_mean_over_the_same_shifts`
+  checks each replication's mean against the result's per-shift values, and the drop
+  of a replication with an undefined shift.
 - **ADR-0039 §10** (accepted after this ADR): `whole: false` shifts are not compared, as
   above. Its `reported` kind does not exist yet; placing its rows by their span comes
   with M18's code.

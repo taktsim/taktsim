@@ -120,8 +120,9 @@ fn calendar_periods_keep_the_error_rate() {
 }
 
 /// The model's weld cycle 20 % longer than the data's (54 s for 45 s), 100 cases from
-/// seed 9,000,000 + 100·i: case i simulates + 1 to + 10 and measures + 50, as B5 does
-/// (ADR-0037 §10, "Tests", which names the base only). At least 90 fail, each naming
+/// seed 9,000,000 + 100·i: case i simulates + 1 to + 10 and measures + 50, past its
+/// simulated seeds as B5's measured seeds are (+ 51 on); ADR-0037 §10, "Tests", names
+/// the base only. At least 90 fail, each naming
 /// `throughput(sink)` or a state share of `weld` among the values that differ.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
