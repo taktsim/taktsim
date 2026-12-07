@@ -1,7 +1,7 @@
 # ADR-0038: Comparing two runs: the what-if
 
 - Status: accepted (2026-12-06, PR #112), by review; §6 amended by ADR-0039 (the default
-  rows)
+  rows); §3, §10, §12 and §14 amended by PR #120 (one window per pair, found by its review)
 - Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)
@@ -68,7 +68,7 @@ the first by more than noise. What exists:
   that scope.
 - **Warm-ups** (ADR-0026, ADR-0030): each experiment finds its own, on a pilot of ten runs
   from seeds s + 2^52. Two designs can cut different warm-ups; each side's values are over
-  its own window.
+  its own window (a paired difference is over one, §3 as amended by PR #120).
 - **The comparison with data** (ADR-0036): `taktsim compare <ID> <OBSERVATIONS> --checks`,
   the document `taktsim-comparison/1` with `passed` as its reader's only test, verdicts
   `agrees`, `differs`, `not_judged`, Bonferroni at 5 % over the judged values. Its §8 left
@@ -193,6 +193,40 @@ Neither the run id nor the model is touched: pairing reads `provenance.seeds` an
 `runs[].seed` of the two stored documents. A pilot's runs (ADR-0030) are not counted, so
 they are not paired; their seeds are the same for two experiments with the same first
 seed, so the two warm-ups are found on common random numbers too.
+
+**One window per pair** (amended by PR #120, after its review). Common pilot seeds do not
+make the two warm-ups equal: in B11 the two pilots cut differently in 35 to 49 % of
+experiments. Over each side's own window, a paired difference would be a difference of
+two windows, and the side that cut earlier keeps more initialization bias. Common random
+numbers do not cancel that bias: with the arrivals shared, the paired standard error
+shrinks like 1/T, and the bias stays a sizeable part of it (§14 measures it). So a
+**paired difference is over one window**, from the later of the two warm-up cuts, applied
+to both sides of every paired seed:
+
+- The side that cut earlier has its paired runs folded again from their stored traces,
+  from the later cut, as `run` folds a run (ADR-0026 §4). Nothing is run, and nothing is
+  written. Each side's own `value`, `accuracy` and `values` stay as stored, over its own
+  window. Only `difference` is over the pair's window.
+- `pairing.window` says which window was used (§10): `from`, the two cuts
+  (`base_warm_up`, `other_warm_up`) and `refolded`, the side folded again (empty when the
+  cuts are equal). When the cuts differ, the text says it in one line: "differences over
+  one window from 525s: the warm-ups differ (base 45s, other 525s), so the base's paired
+  runs were folded again from their traces; each side's value is over its own window".
+- A side whose runs keep no trace (`--no-traces`, which only a fixed warm-up allows)
+  cannot be folded again:
+  - `pairing.window.not_applied` is `traces_not_kept`, and the differences stay over the
+    two windows;
+  - every value is judged at a nominal level (`claim_reason: windows_differ`);
+  - the warning `what_if.windows_differ` (§12) gives the fix: the same
+    `--set experiment.warm_up` on both runs.
+- Unpaired differences (Welch) keep each side's own window. Their two samples are
+  independent, and each mean is that side's own estimate of its steady state.
+- A refold reads traces, so it can meet what reading a trace meets: `store.read`
+  (exit 7) and `run.kpi_*` (exit 2, §12).
+
+Folding again rather than refusing keeps what-if a read over two stored results: two
+experiments run with their own warm-up rule stay comparable without a rerun. It costs one
+fold per paired run of one side, which is less than running them.
 
 ## 4. The difference and its interval
 
@@ -672,9 +706,9 @@ Every number above is illustrative.
 | `format` | `taktsim-what-if/1`. A new major number only for a breaking change. |
 | `base`, `other` | The id as given, its document's `complete` and `stop_reason`, the counted replications, and the stored result's `provenance` copied whole (§11). `other` is absent without `<OTHER>`. A document with `complete: false` is compared over its counted runs, as ADR-0036 §6 does, and says so here. |
 | `changes` | §8. Absent without `<OTHER>`. |
-| `pairing` | `paired`; `seeds`, the seeds paired, in order; `left_out` per side (§3); `reason` when not paired. Absent without `<OTHER>`. |
+| `pairing` | `paired`; `seeds`, the seeds paired, in order; `left_out` per side (§3); `reason` when not paired. `window` (amended by PR #120), when the pairing is paired and both sides are steady state: `from`, `base_warm_up`, `other_warm_up`, `refolded` (`base` or `other`, the side folded again; empty when the cuts are equal), and `not_applied: traces_not_kept` when that side keeps no trace (§3). Absent without `<OTHER>`. |
 | `streams.not_shared` | §3. |
-| `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window. `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`) when nominal. |
+| `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window; a paired `difference` is over `pairing.window` (amended by PR #120). `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`, and `windows_differ` when `pairing.window` could not be applied, amended by PR #120) when nominal. |
 | `counts` | How many values are `higher`, `lower`, `no_significant_difference`, `not_judged`. |
 | `error_rate` | §5's claim: `stated` (0.05), `judged` (k), `covered` and `nominal` (how many of the k values the claim covers, and how many are judged at a nominal level), `per_value` (α/k), `correction`, `scope` (`one_comparison`) and `assumes`, in words, with "the level is nominal under sequential stopping" when either side stopped so, and the line on steady-state values of §5 when one is judged. |
 | `not_compared` | Target rows of only one side (`only_in_base`, `only_in_other`); information. |
@@ -707,7 +741,7 @@ the provenance of what it compared.
 | --- | --- |
 | 0 | the document was made, whatever its verdicts: a what-if has no pass or fail |
 | 1 | `args.*`; `store.unknown_id`; `what_if.*`; for `validate`, `render` and `run`, `set.*` |
-| 2 | `run.stored_run_differs` (§11) |
+| 2 | `run.stored_run_differs` (§11); `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end` from a side folded again over the pair's window (§3, amended by PR #120); `internal.what_if` (the slip below) |
 | 7 | `io.stdout`; `store.format`, `store.read`, `store.result` |
 | 101 | `internal.*` (ADR-0007) |
 
@@ -715,7 +749,20 @@ the provenance of what it compared.
 check. A value that could not be judged is in the document, and one `warning` line per
 such value goes to stderr (`what_if.not_judged`, with the reason and the fix, such as "run
 both with the same --seed list of at least 2 seeds"), so an agent that reads only the exit
-code still meets it in the stream it reads for problems.
+code still meets it in the stream it reads for problems. The same goes for a pair whose
+one window could not be applied (§3, amended by PR #120): one `what_if.windows_differ`
+warning, at the argument whose runs keep no trace, with the fix (`--set
+experiment.warm_up=` the later cut, on both runs).
+
+**A slip, found in PR #120's review.** The table above gave every `internal.*` error
+exit 101. The code also states `internal.what_if` at exit 2: an error that `taktsim-stats`
+returns where the inputs should make it impossible, such as an interval of a share with
+more replications reaching it than counted, or a difference, interval or verdict over
+values that always allow one. Such an error is returned, not a panic. ADR-0007's 101
+stays for violated invariants caught on its single panic path, and an error the library
+returns is said with the run's other failures, at exit 2, never dropped. `describe`
+already listed `internal.what_if` under exit 2. The code is right, and the table now says
+so.
 
 Errors, each with `path` (the argument: `<OTHER>`, `--metric[1]`, `--target[0]`,
 `--set[0]`), `found`, `allowed` and `example` (principle 2):

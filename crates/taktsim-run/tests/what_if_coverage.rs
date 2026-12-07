@@ -8,6 +8,14 @@
 //!
 //! B11 and B12 run thousands of experiments: in release, in the `statistics` job
 //! (`ci/statistics-filter.sh`), never in the debug test jobs.
+//!
+//! For speed, B11 does not go through the store or `what_if`: it reproduces what
+//! `run` and a paired `what_if` do (each design's pilot and MSER-5 warm-up, both sides
+//! of a pair folded over one window from the later warm-up), then calls
+//! `paired_difference` and `verdict`. So it tests the statistics, not `what_if`'s
+//! pairing or row selection; `tests/what_if.rs` tests those, and
+//! `a_paired_what_if_uses_one_window` checks that `what_if` gives exactly the
+//! differences of the same window.
 
 mod support;
 
@@ -25,6 +33,7 @@ use taktsim_run::{
 use taktsim_stats::{
     ConfidenceLevel, DifferenceVerdict, Probability, clopper_pearson, paired_difference, verdict,
 };
+use taktsim_units::SimDuration;
 
 /// The mean gap between arrivals of the analytical cases at ρ = 0.5, seconds.
 const GAP: f64 = 10.0;
@@ -229,34 +238,54 @@ fn value_of(metrics: &[taktsim_run::Metric], name: &str) -> f64 {
     value.value.as_f64().unwrap()
 }
 
-/// One design of an experiment, as `taktsim run --seed` runs a steady-state model:
-/// MSER-5 on its pilot (ten runs from the first seed + 2^52, not counted, ADR-0030),
-/// then each counted run from that warm-up on. Per counted run, in seed order:
-/// throughput, the bottleneck's utilization, WIP and lead time.
+/// One design of an experiment, as `taktsim run --seed` runs a steady-state model: its
+/// overrides, the warm-up MSER-5 finds on its pilot (ten runs from the first seed +
+/// 2^52, not counted, ADR-0030), and the trace of each counted run, in seed order.
+struct Design {
+    sets: Vec<String>,
+    warm_up: SimDuration,
+    traces: Vec<Vec<u8>>,
+}
+
 #[allow(clippy::unwrap_used)] // Test helper.
-fn design(
-    registry: &Registry<Flow>,
-    text: &str,
-    sets: &[String],
-    bottleneck: &str,
-    seeds: &[u64],
-) -> Vec<[f64; 4]> {
-    let model = load(registry, text, sets);
+fn design(registry: &Registry<Flow>, text: &str, sets: Vec<String>, seeds: &[u64]) -> Design {
+    let model = load(registry, text, &sets);
     let pilot: Vec<Vec<u8>> = (0..PILOT)
         .map(|j| trace(registry, &model, seeds[0] + PILOT_OFFSET + j))
         .collect();
     let warm_up = detect_warm_up(registry, &model, pilot.iter().map(Vec::as_slice))
         .unwrap()
         .length;
-    // A fixed warm-up of that length gives the windows the experiment folds.
-    let mut fixed_sets = sets.to_vec();
-    fixed_sets.push(format!("experiment.warm_up={warm_up}"));
+    let traces = seeds
+        .iter()
+        .map(|&seed| trace(registry, &model, seed))
+        .collect();
+    Design {
+        sets,
+        warm_up,
+        traces,
+    }
+}
+
+/// Per counted run of `design`, in seed order, over the window from `from` (a fixed
+/// warm-up of that length gives the window the experiment folds): throughput, the
+/// bottleneck's utilization, WIP and lead time.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn over(
+    registry: &Registry<Flow>,
+    text: &str,
+    design: &Design,
+    bottleneck: &str,
+    from: SimDuration,
+) -> Vec<[f64; 4]> {
+    let mut fixed_sets = design.sets.clone();
+    fixed_sets.push(format!("experiment.warm_up={from}"));
     let fixed = load(registry, text, &fixed_sets);
     let utilization = format!("utilization({bottleneck})");
-    seeds
+    design
+        .traces
         .iter()
-        .map(|&seed| {
-            let bytes = trace(registry, &model, seed);
+        .map(|bytes| {
             let (metrics, _) = metrics_of_trace(registry, &fixed, bytes.as_slice()).unwrap();
             [
                 value_of(&metrics, "throughput(sink)"),
@@ -266,6 +295,22 @@ fn design(
             ]
         })
         .collect()
+}
+
+/// A pair of designs as a paired what-if compares them: both over one window, from the
+/// later of their two warm-ups (ADR-0038 §3 as amended by PR #120;
+/// `a_paired_what_if_uses_one_window` checks that `what_if` folds them so).
+fn pair_over(
+    registry: &Registry<Flow>,
+    text: &str,
+    (base, other): (&Design, &Design),
+    bottleneck: &str,
+) -> (Vec<[f64; 4]>, Vec<[f64; 4]>) {
+    let from = base.warm_up.max(other.warm_up);
+    (
+        over(registry, text, base, bottleneck, from),
+        over(registry, text, other, bottleneck, from),
+    )
 }
 
 /// What one experiment of B11 gives, per counted KPI of each pair: whether the 95 %
@@ -296,16 +341,18 @@ fn covers(base: &[f64], other: &[f64], truth: f64) -> bool {
 fn experiment(registry: &Registry<Flow>, case: Case, text: &str, seeds: &[u64]) -> Outcome {
     let [base, arrival, service] = case
         .designs()
-        .map(|sets| design(registry, text, &sets, case.bottleneck, seeds));
+        .map(|sets| design(registry, text, sets, seeds));
+    let (base_a, arrival) = pair_over(registry, text, (&base, &arrival), case.bottleneck);
+    let (base_s, service) = pair_over(registry, text, (&base, &service), case.bottleneck);
     let (true_arrival, true_service) = case.differences();
     let column = |rows: &[[f64; 4]], j: usize| rows.iter().map(|r| r[j]).collect::<Vec<f64>>();
     let arrival_covers =
-        std::array::from_fn(|j| covers(&column(&base, j), &column(&arrival, j), true_arrival[j]));
+        std::array::from_fn(|j| covers(&column(&base_a, j), &column(&arrival, j), true_arrival[j]));
     let service_covers =
-        std::array::from_fn(|j| covers(&column(&base, j), &column(&service, j), true_service[j]));
+        std::array::from_fn(|j| covers(&column(&base_s, j), &column(&service, j), true_service[j]));
     let wrap = |v: Vec<f64>| v.into_iter().map(Some).collect::<Vec<_>>();
     let throughput =
-        paired_difference(&wrap(column(&base, 0)), &wrap(column(&service, 0))).unwrap();
+        paired_difference(&wrap(column(&base_s, 0)), &wrap(column(&service, 0))).unwrap();
     let judged = verdict(&throughput, 1, Probability::new(0.05).unwrap()).unwrap();
     Outcome {
         arrival: arrival_covers,

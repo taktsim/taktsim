@@ -736,6 +736,154 @@ fn a_value_not_judged_warns() {
     );
 }
 
+/// The M/M/3 reference model, steady state with MSER-5 on its pilot.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn mm3() -> String {
+    std::fs::read_to_string(reference("mm3_rho50")).unwrap()
+}
+
+/// The service design of B11's mm3 case: a faster server, the same arrivals.
+const FASTER: &str = "components.server.cycle_time={dist: exponential, mean: 12s}";
+
+/// A steady-state experiment of `model` stored with `seeds` and `sets`, without its
+/// traces when `no_traces`: its id and the warm-up it cut.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn stored_steady(
+    store: &Store,
+    model: &str,
+    seeds: &[u64],
+    sets: &[&str],
+    no_traces: bool,
+) -> (StoredId, String) {
+    let registry = taktsim_components::standard().unwrap();
+    let overrides = parse_overrides(sets).unwrap();
+    let request = RunRequest {
+        seeds,
+        overrides: &overrides,
+        no_traces,
+        ..RunRequest::new()
+    };
+    let response = run(
+        &registry,
+        ModelSource::Text(model, Format::Yaml),
+        &request,
+        store,
+    )
+    .unwrap();
+    let warm_up = response.result.warm_up.as_ref().unwrap().length.to_string();
+    (
+        StoredId::Experiment(response.result.experiment_id.unwrap()),
+        warm_up,
+    )
+}
+
+/// Ten seeds from `first` for which mm3 and its faster design cut different warm-ups,
+/// the first of 40 lists tried; the warm-ups, base then faster.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn seeds_with_different_cuts(store: &Store) -> (Vec<u64>, String, String) {
+    let model = mm3();
+    (0..40)
+        .map(|i| seeds(80_000_001 + 10 * i..=80_000_010 + 10 * i))
+        .find_map(|list| {
+            let (_, base) = stored_steady(store, &model, &list, &[], false);
+            let (_, faster) = stored_steady(store, &model, &list, &[FASTER], false);
+            (base != faster).then_some((list, base, faster))
+        })
+        .unwrap()
+}
+
+/// PR #120's fix (ADR-0038 §3 as amended): when two paired steady-state experiments cut
+/// different warm-ups, every paired difference is over one window, from the later cut:
+/// exactly the differences of the same two designs run with that warm-up fixed. The
+/// side that cut earlier is folded again from its traces, and the document says so.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn a_paired_what_if_uses_one_window() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = mm3();
+    let (list, base_cut, faster_cut) = seeds_with_different_cuts(&store);
+    let (base, _) = stored_steady(&store, &model, &list, &[], false);
+    let (other, _) = stored_steady(&store, &model, &list, &[FASTER], false);
+    let asked = ["throughput(sink)", "wip()", "utilization(server)"];
+    let document = compared(&store, &base, &other, &asked);
+    let window = document.pairing.as_ref().unwrap().window.clone().unwrap();
+    assert_eq!(window.base_warm_up.to_string(), base_cut);
+    assert_eq!(window.other_warm_up.to_string(), faster_cut);
+    assert_eq!(window.from, window.base_warm_up.max(window.other_warm_up));
+    let earlier = if window.base_warm_up < window.other_warm_up {
+        "base"
+    } else {
+        "other"
+    };
+    assert_eq!(window.refolded, [earlier]);
+    assert_eq!(window.not_applied, None);
+
+    // The same designs and seeds with the later warm-up given: the same differences.
+    let fixed = format!("experiment.warm_up={}", window.from);
+    let (fixed_base, _) = stored_steady(&store, &model, &list, &[&fixed], false);
+    let (fixed_other, _) = stored_steady(&store, &model, &list, &[FASTER, &fixed], false);
+    let reference = compared(&store, &fixed_base, &fixed_other, &asked);
+    assert_eq!(
+        reference.pairing.unwrap().window.unwrap().refolded,
+        Vec::<String>::new()
+    );
+    for (got, want) in document.values.iter().zip(&reference.values) {
+        assert_eq!(got.metric, want.metric);
+        assert_eq!(
+            got.difference.values, want.difference.values,
+            "{}",
+            got.metric
+        );
+        assert_eq!(got.verdict, want.verdict, "{}", got.metric);
+    }
+    // Each side's own value stays as stored, over its own window.
+    let stored_side = compared(&store, &base, &base, &asked);
+    assert_eq!(
+        value(&document, "throughput(sink)").base.value,
+        value(&stored_side, "throughput(sink)").base.value
+    );
+}
+
+/// Without the earlier side's traces the window cannot be applied: the differences
+/// stay over the two windows, judged at a nominal level, with a warning that gives the
+/// fix. Only a fixed warm-up can be run without traces (MSER-5 reads them), so both
+/// sides fix theirs here.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn without_traces_the_window_is_not_applied_and_said() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = mm3();
+    let list = seeds(1..=10);
+    let (base, _) = stored_steady(&store, &model, &list, &["experiment.warm_up=1min"], true);
+    let (other, _) = stored_steady(
+        &store,
+        &model,
+        &list,
+        &[FASTER, "experiment.warm_up=5min"],
+        true,
+    );
+    let response = ask(&store, &base, Some(&other), &["throughput(sink)"], &[]).unwrap();
+    let window = response.result.pairing.unwrap().window.unwrap();
+    assert_eq!(window.not_applied.as_deref(), Some("traces_not_kept"));
+    assert_eq!(window.refolded, Vec::<String>::new());
+    assert_eq!(response.result.values[0].claim, "nominal");
+    assert_eq!(
+        response.result.values[0].claim_reason.as_deref(),
+        Some("windows_differ")
+    );
+    let warning = &response.warnings[0];
+    assert_eq!(warning.type_name, "what_if.windows_differ");
+    assert!(
+        warning
+            .example
+            .as_deref()
+            .unwrap()
+            .ends_with(&format!("--set experiment.warm_up={}", window.from))
+    );
+}
+
 /// The run id of `model` with `request`.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn run_id(model: &Path, request: &RunRequest<'_>) -> String {
@@ -879,57 +1027,105 @@ fn the_same_change_by_set_and_by_file_reuses_one_run() {
     assert_eq!(by_set, by_file);
 }
 
-/// A change to a reference model: a component, one of its keys, and the value, as
-/// `--set` writes it and as JSON.
-fn change() -> impl Strategy<Value = (usize, &'static str, String, Json)> {
-    let duration = (1_u32..600).prop_map(|s| (format!("{s}s"), Json::from(format!("{s}s"))));
-    let exponential = (1_u32..600).prop_map(|s| {
-        (
-            format!("{{dist: exponential, mean: {s}s}}"),
-            Json::object([
-                ("dist", Json::from("exponential")),
-                ("mean", Json::from(format!("{s}s"))),
-            ]),
-        )
-    });
+/// Where a change goes: a key of a component (the Source for `interarrival`, the
+/// first Buffer for `capacity`), or a key of `model` or `experiment`.
+#[derive(Debug, Clone, Copy)]
+enum Place {
+    Component(&'static str),
+    Section(&'static str, &'static str),
+}
+
+/// A change to a reference model: which model, where, and the value, as `--set` writes
+/// it and as JSON.
+fn change() -> impl Strategy<Value = (usize, Place, String, Json)> {
+    let time = prop_oneof![
+        (1_u32..600).prop_map(|s| (format!("{s}s"), Json::from(format!("{s}s")))),
+        (1_u32..600).prop_map(|s| {
+            (
+                format!("{{dist: exponential, mean: {s}s}}"),
+                Json::object([
+                    ("dist", Json::from("exponential")),
+                    ("mean", Json::from(format!("{s}s"))),
+                ]),
+            )
+        }),
+    ];
     let parts =
         (1_u32..2000).prop_map(|n| (format!("{n} parts"), Json::from(format!("{n} parts"))));
-    (0_usize..7, prop_oneof![duration, exponential], parts).prop_map(|(model, time, parts)| {
-        // Each model's keys: `interarrival` of its first component, the Source.
-        if model % 2 == 0 {
-            (model, "interarrival", time.0, time.1)
-        } else {
-            (model, "capacity", parts.0, parts.1)
-        }
-    })
+    let horizon = (1_u32..48).prop_map(|h| (format!("{h}h"), Json::from(format!("{h}h"))));
+    let seed = (0_u64..1_000_000).prop_map(|n| (n.to_string(), Json::from(n)));
+    let name = "[a-z][a-z0-9-]{0,11}".prop_map(|n| (n.clone(), Json::from(n)));
+    let model = 0_usize..PINNED_RUN_IDS.len();
+    prop_oneof![
+        (model.clone(), time).prop_map(|(m, (t, j))| (m, Place::Component("interarrival"), t, j)),
+        (model.clone(), parts).prop_map(|(m, (t, j))| (m, Place::Component("capacity"), t, j)),
+        (model.clone(), horizon).prop_map(|(m, (t, j))| (
+            m,
+            Place::Section("experiment", "horizon"),
+            t,
+            j
+        )),
+        (model.clone(), seed).prop_map(|(m, (t, j))| (m, Place::Section("model", "seed"), t, j)),
+        (model, name).prop_map(|(m, (t, j))| (m, Place::Section("model", "name"), t, j)),
+    ]
 }
+
+/// `edited` with `json` written where `place` says, and the `--set` path of that place;
+/// `None` for a model without the component.
+fn edit(edited: &mut Json, place: Place, json: Json) -> Option<String> {
+    let (section, at, key) = match place {
+        Place::Component(key) => {
+            let components = edited["components"].as_array()?;
+            let kind = if key == "interarrival" {
+                "Source"
+            } else {
+                "Buffer"
+            };
+            let at = components.iter().position(|c| c["type"] == kind)?;
+            (
+                format!("components.{}", components[at]["id"].as_str()?),
+                Some(at),
+                key,
+            )
+        }
+        Place::Section(section, key) => (section.to_owned(), None, key),
+    };
+    let target = match at {
+        Some(at) => match field(edited, "components") {
+            Some(Json::Array(list)) => list.get_mut(at),
+            _ => None,
+        },
+        None => field(edited, &section),
+    };
+    if let Some(Json::Object(fields)) = target {
+        fields.insert(key.to_owned(), json);
+    }
+    Some(format!("{section}.{key}"))
+}
+
+/// A model whose components are in an include, and the include.
+const MAIN: &str = "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 8h}\n\
+                    include: [lib/line.yaml]\ncomponents: [{id: sink, type: Sink}]\n";
+const PART: &str = "components:\n  - {id: source, type: Source, interarrival: {dist: exponential, mean: 1min}}\n  \
+                    - {id: weld, type: Machine, cycle_time: 42s}\nflow: [[source, weld, sink]]\n";
 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
 
     /// `--set` gives the model that editing the file the same way gives: the same
-    /// canonical text and both hashes (ADR-0038 §7). The edit is made in the model's
-    /// normalized form, itself a valid model of the same hash (ADR-0020 §7).
+    /// canonical text and both hashes (ADR-0038 §7), for a component's key, `model.`
+    /// and `experiment.`. The edit is made in the model's normalized form, itself a
+    /// valid model of the same hash (ADR-0020 §7).
     #[test]
-    fn an_override_equals_the_same_edit_in_the_file((model, key, text, json) in change()) {
+    fn an_override_equals_the_same_edit_in_the_file((model, place, text, json) in change()) {
         let (name, _, _) = PINNED_RUN_IDS[model];
         let registry = taktsim_components::standard().unwrap();
         let loader = Loader::new(registry.catalog());
         let original = loader.load_file(&reference(name)).unwrap();
         let mut edited = original.normalized_json();
-        let components = edited["components"].as_array().unwrap();
-        let at = if key == "interarrival" {
-            0
-        } else {
-            components.iter().position(|c| c["type"] == "Buffer").unwrap_or(0)
-        };
-        let id = components[at]["id"].as_str().unwrap().to_owned();
-        if let Some(Json::Array(list)) = field(&mut edited, "components")
-            && let Json::Object(fields) = &mut list[at]
-        {
-            fields.insert(key.to_owned(), json);
-        }
-        let set = format!("components.{id}.{key}={text}");
+        let path = edit(&mut edited, place, json);
+        prop_assume!(path.is_some(), "{} has no such component", name);
+        let set = format!("{}={text}", path.unwrap_or_default());
         let sets = parse_overrides(&[set.as_str()]).unwrap();
         let by_set = loader.with_overrides(&sets).load_file(&reference(name));
         let by_file = Loader::new(registry.catalog()).load_str(&edited.to_pretty(), Format::Json);
@@ -946,5 +1142,45 @@ proptest! {
             }
             (a, b) => prop_assert!(false, "{set}: {:?} against {:?}", a.err(), b.err()),
         }
+    }
+
+    /// An override of a component in an include gives the model that editing the
+    /// include gives (ADR-0038 §7: overrides apply per file tree); the include's own
+    /// bytes, and so its hash, stay as they are.
+    #[test]
+    fn an_override_in_an_include_equals_the_same_edit_there(
+        cycle in 1_u32..600,
+        mean in 1_u32..600,
+        weld in any::<bool>(),
+    ) {
+        let registry = taktsim_components::standard().unwrap();
+        let (set, part) = if weld {
+            (
+                format!("components.weld.cycle_time={cycle}s"),
+                PART.replace("cycle_time: 42s", &format!("cycle_time: {cycle}s")),
+            )
+        } else {
+            (
+                format!("components.source.interarrival={{dist: exponential, mean: {mean}s}}"),
+                PART.replace("mean: 1min", &format!("mean: {mean}s")),
+            )
+        };
+        let load = |part: &str, sets: &[&str]| {
+            let files = BTreeMap::from([("lib/line.yaml".to_owned(), part.to_owned())]);
+            let overrides = parse_overrides(sets).unwrap();
+            Loader::new(registry.catalog())
+                .with_resolver(&files)
+                .with_overrides(&overrides)
+                .load_str(MAIN, Format::Yaml)
+                .unwrap()
+        };
+        let by_set = load(PART, &[set.as_str()]);
+        let by_file = load(&part, &[]);
+        let unchanged = load(PART, &[]);
+        prop_assert_eq!(by_set.canonical_json(), by_file.canonical_json());
+        prop_assert_eq!(
+            by_set.includes()[0].sha256(),
+            unchanged.includes()[0].sha256()
+        );
     }
 }

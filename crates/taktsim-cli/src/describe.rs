@@ -319,13 +319,22 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
-/// The exit codes of `trace query`, with the error types of each.
 /// The exit codes of `what-if`, with the error types of each (ADR-0038 §12). Nothing
 /// passes or fails: no 5.
 const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
     (1, &["args.*", "store.unknown_id", "what_if.*"]),
-    (2, &["run.stored_run_differs", "internal.what_if"]),
+    // A side folded again over the pair's one window reads its stored traces (PR #120).
+    (
+        2,
+        &[
+            "run.stored_run_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+            "internal.what_if",
+        ],
+    ),
     (
         7,
         &["io.stdout", "store.format", "store.read", "store.result"],
@@ -333,6 +342,7 @@ const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `trace query`, with the error types of each.
 const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
     (

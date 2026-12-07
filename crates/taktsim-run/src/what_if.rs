@@ -4,6 +4,7 @@
 //! of replications that reach a target is stated with its Clopper–Pearson interval. It
 //! reads the store and writes nothing.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{Domain, Kpi, Registry};
@@ -12,19 +13,20 @@ use taktsim_stats::{
     ConfidenceLevel, Difference, DifferenceMethod, DifferenceVerdict, NoInterval, Probability,
     Side, clopper_pearson, paired_difference, verdict, welch_difference,
 };
-use taktsim_units::{Rate, Ratio, SimDuration};
+use taktsim_units::{Rate, Ratio, SimDuration, SimTime};
 
 use crate::checks::parse_parts;
 use crate::compare::{Reader, Stored, read_stored};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
+use crate::experiment::RowPlan;
 use crate::id::StoredId;
 use crate::metrics::kpi_specs;
 use crate::result::{AccuracyKind, Metric, MetricValue, Scalar};
-use crate::store::Store;
+use crate::store::{Store, TRACE_FILE};
 use crate::what_if_document::{
     ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,
-    OverPair, Pairing, ShareAccuracy, ShareIntervalEntry, Streams, TargetEntry, TargetSide,
-    ValueEntry, VerdictIntervalEntry, WhatIfCounts, WhatIfDocument, WhatIfErrorRate,
+    OverPair, PairWindow, Pairing, ShareAccuracy, ShareIntervalEntry, Streams, TargetEntry,
+    TargetSide, ValueEntry, VerdictIntervalEntry, WhatIfCounts, WhatIfDocument, WhatIfErrorRate,
     WhatIfNotCompared, WhatIfRun, WhatIfSide,
 };
 
@@ -675,6 +677,7 @@ fn pair(base: &Run<'_>, other: &Run<'_>) -> (Pairs, Pairing) {
                 seeds: Vec::new(),
                 left_out: empty,
                 reason: Some("no_random_draws".to_owned()),
+                window: None,
             },
         );
     }
@@ -717,6 +720,7 @@ fn pair(base: &Run<'_>, other: &Run<'_>) -> (Pairs, Pairing) {
                     other: left_other,
                 },
                 reason: None,
+                window: None,
             },
         );
     }
@@ -747,8 +751,171 @@ fn pair(base: &Run<'_>, other: &Run<'_>) -> (Pairs, Pairing) {
                 other: left_other,
             },
             reason: Some(reason.to_owned()),
+            window: None,
         },
     )
+}
+
+/// A side of a what-if.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SideName {
+    Base,
+    Other,
+}
+
+impl SideName {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Base => "base",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// The runs of the side that cut its warm-up earlier, folded again over the pair's
+/// window.
+struct Refold {
+    side: SideName,
+    plan: RowPlan,
+    /// Per position of a paired run, its metrics over the window.
+    runs: BTreeMap<usize, Vec<Metric>>,
+}
+
+/// The one window of two paired steady-state experiments (ADR-0038 §3, amended by PR
+/// #120), and the runs folded again over it.
+struct OneWindow {
+    entry: PairWindow,
+    refold: Option<Refold>,
+}
+
+impl OneWindow {
+    /// A row's values on `side` as its paired differences take them: over the window.
+    fn values(&self, side: SideName, row: &Row<'_>, stored: &[Option<f64>]) -> Vec<Option<f64>> {
+        match &self.refold {
+            Some(refold) if refold.side == side => stored
+                .iter()
+                .enumerate()
+                .map(|(i, v)| match refold.runs.get(&i) {
+                    Some(metrics) => {
+                        refold
+                            .plan
+                            .value_in(&row.metric.name, row.value.labels.as_ref(), metrics)
+                    }
+                    None => *v,
+                })
+                .collect(),
+            Some(_) | None => stored.to_vec(),
+        }
+    }
+
+    /// The window could not be applied: the differences are over each side's own.
+    const fn not_applied(&self) -> bool {
+        self.entry.not_applied.is_some()
+    }
+}
+
+/// For two paired steady-state experiments whose warm-ups differ, the later cut as the
+/// window of every paired difference: the earlier side's paired runs are folded again
+/// from their stored traces, as `run` folds a run moved to a later warm-up (ADR-0026
+/// §4). Otherwise the difference would carry the WIP each side holds at its own cut.
+/// `None` when not paired, or when a side is not a steady-state experiment.
+fn one_window<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    base: &Run<'_>,
+    other: &Run<'_>,
+    pairs: &Pairs,
+) -> Result<Option<OneWindow>, Failure> {
+    let Pairs::Paired {
+        base: base_at,
+        other: other_at,
+        ..
+    } = pairs
+    else {
+        return Ok(None);
+    };
+    if !(base.steady && other.steady) {
+        return Ok(None);
+    }
+    let cut = |run: &Run<'_>| run.stored.result.warm_up.as_ref().map(|w| w.length);
+    let (Some(base_cut), Some(other_cut)) = (cut(base), cut(other)) else {
+        return Ok(None);
+    };
+    let mut entry = PairWindow {
+        from: base_cut.max(other_cut),
+        base_warm_up: base_cut,
+        other_warm_up: other_cut,
+        refolded: Vec::new(),
+        not_applied: None,
+    };
+    let (side, run, positions) = match base_cut.cmp(&other_cut) {
+        Ordering::Equal => {
+            return Ok(Some(OneWindow {
+                entry,
+                refold: None,
+            }));
+        }
+        Ordering::Less => (SideName::Base, base, base_at),
+        Ordering::Greater => (SideName::Other, other, other_at),
+    };
+    let start = SimTime::from_nanos(entry.from.as_nanos());
+    let document = run.stored.model.document();
+    let mut runs = BTreeMap::new();
+    for &position in positions {
+        let counted = run.stored.result.runs.get(position);
+        let trace = counted
+            .and_then(|r| r.run_id.as_ref())
+            .map(|id| store.run_file(id, TRACE_FILE))
+            .filter(|path| path.is_file());
+        let Some(trace) = trace else {
+            entry.not_applied = Some("traces_not_kept".to_owned());
+            return Ok(Some(OneWindow {
+                entry,
+                refold: None,
+            }));
+        };
+        let seed = counted.and_then(|r| r.seed);
+        runs.insert(
+            position,
+            crate::metrics_from(registry, document, &trace, seed, start)?,
+        );
+    }
+    entry.refolded.push(side.as_str().to_owned());
+    Ok(Some(OneWindow {
+        entry,
+        refold: Some(Refold {
+            side,
+            plan: RowPlan::of(registry, document),
+            runs,
+        }),
+    }))
+}
+
+/// The warning of a pair whose window could not be applied.
+fn windows_differ(window: &OneWindow) -> Diagnostic {
+    let entry = &window.entry;
+    let (earlier, argument) = if entry.base_warm_up < entry.other_warm_up {
+        ("base", "<BASE>")
+    } else {
+        ("other", "<OTHER>")
+    };
+    Diagnostic::warning(
+        "what_if.windows_differ",
+        format!(
+            "the two experiments cut different warm-ups (base {}, other {}) and the {earlier}'s runs keep no trace to fold again from {}: each difference is over the two sides' own windows, judged at a nominal level",
+            entry.base_warm_up, entry.other_warm_up, entry.from
+        ),
+    )
+    .at(argument)
+    .found(format!(
+        "warm-ups of {} and {}",
+        entry.base_warm_up, entry.other_warm_up
+    ))
+    .allowed("one window for both sides: the same warm-up, or the traces of the side that cut earlier")
+    .example(format!(
+        "taktsim run <MODEL> --seed 1..20 --set experiment.warm_up={}",
+        entry.from
+    ))
 }
 
 /// The difference of one row's values.
@@ -1012,7 +1179,12 @@ pub fn what_if<D: Domain>(
     // A selector wrong the same way on both sides is said once.
     errors.dedup();
     if !errors.is_empty() {
-        return Err(Failure::new(FailureClass::Invalid, errors));
+        let class = if errors.iter().any(|e| e.type_name.starts_with("internal.")) {
+            FailureClass::RunFailed
+        } else {
+            FailureClass::Invalid
+        };
+        return Err(Failure::new(class, errors));
     }
     let targets: Vec<TargetEntry> = targets.into_iter().flatten().collect();
     let Some(other) = other.as_ref() else {
@@ -1031,11 +1203,19 @@ pub fn what_if<D: Domain>(
             warnings: Vec::new(),
         });
     };
-    let (pairs, pairing) = pair(&base, other);
-    let judged = judge(&base, other, selected, &pairs)?;
+    let (pairs, mut pairing) = pair(&base, other);
+    let window = one_window(registry, store, &base, other, &pairs)?;
+    pairing.window = window.as_ref().map(|w| w.entry.clone());
+    let judged = judge(&base, other, selected, &pairs, window.as_ref())?;
     let mut change_list = model_changes(&base, other);
     change_list.extend(provenance_changes(&base, other));
-    let warnings = judged.warnings.clone();
+    let mut warnings: Vec<Diagnostic> = window
+        .as_ref()
+        .filter(|w| w.not_applied())
+        .map(windows_differ)
+        .into_iter()
+        .collect();
+    warnings.extend(judged.warnings.iter().cloned());
     let result = document_of(
         &base,
         Some((other, change_list, pairing, not_shared(&base, other))),
@@ -1071,6 +1251,7 @@ fn judge(
     other: &Run<'_>,
     selected: Selected<'_>,
     pairs: &Pairs,
+    window: Option<&OneWindow>,
 ) -> Result<Judged, Failure> {
     let paired_of = match pairs {
         Pairs::Paired { seeds, .. } => seeds.len(),
@@ -1081,10 +1262,19 @@ fn judge(
         let (Ok(base_values), Ok(other_values)) = (b.values(), o.values()) else {
             continue;
         };
+        // The differences are over the pair's one window; each side's own values, as
+        // stored, over its own.
+        let (base_over, other_over) = match window {
+            Some(w) => (
+                w.values(SideName::Base, &b, &base_values),
+                w.values(SideName::Other, &o, &other_values),
+            ),
+            None => (base_values.clone(), other_values.clone()),
+        };
         let difference = difference_of(
             pairs,
-            (&base_values, b.stored_value(), base.exact),
-            (&other_values, o.stored_value(), other.exact),
+            (&base_over, b.stored_value(), base.exact),
+            (&other_over, o.stored_value(), other.exact),
         )?;
         compared.push(Compared {
             base: b,
@@ -1104,13 +1294,15 @@ fn judge(
     let alpha = Probability::new(ALPHA).map_err(|e| internal(&e))?;
     let sequential = base.stored.sequential || other.stored.sequential;
     let steady = base.steady || other.steady;
+    let unaligned = window.is_some_and(OneWindow::not_applied);
     let mut judged = Judged {
         k,
         ..Judged::default()
     };
     let mut nominal_steady = false;
     for c in compared {
-        let (claim, claim_reason) = claim_of(sequential, steady, base.kpi(&c.base.metric.name));
+        let (claim, claim_reason) =
+            claim_of(sequential, unaligned, steady, base.kpi(&c.base.metric.name));
         if c.difference.standard_error().is_some() {
             if claim_reason.is_none() {
                 judged.covered += 1;
@@ -1129,19 +1321,22 @@ fn judge(
             &mut judged.warnings,
         )?);
     }
-    judged.assumes = assumptions(sequential, nominal_steady);
+    judged.assumes = assumptions(sequential, unaligned, nominal_steady);
     Ok(judged)
 }
 
 /// Whether the claim covers a value, or holds at a nominal level only, and why
-/// (ADR-0038 §5).
+/// (ADR-0038 §5; `windows_differ` amended by PR #120).
 fn claim_of(
     sequential: bool,
+    unaligned: bool,
     steady: bool,
     kpi: Option<Kpi>,
 ) -> (&'static str, Option<&'static str>) {
     if sequential {
         ("nominal", Some("sequential_stopping"))
+    } else if unaligned {
+        ("nominal", Some("windows_differ"))
     } else if steady && !matches!(kpi, Some(Kpi::Deliveries | Kpi::InProgress)) {
         ("nominal", Some("steady_state_short_run_coverage"))
     } else {
@@ -1209,7 +1404,7 @@ fn value_entry(
 }
 
 /// The assumptions of the claim, in words (ADR-0038 §5).
-fn assumptions(sequential: bool, nominal_steady: bool) -> Vec<String> {
+fn assumptions(sequential: bool, unaligned: bool, nominal_steady: bool) -> Vec<String> {
     let mut assumes = vec![
         "replications are independent across seeds".to_owned(),
         "each side's values are what its document counted".to_owned(),
@@ -1217,6 +1412,9 @@ fn assumptions(sequential: bool, nominal_steady: bool) -> Vec<String> {
     ];
     if sequential {
         assumes.push("the level is nominal under sequential stopping".to_owned());
+    }
+    if unaligned {
+        assumes.push("the two sides' warm-ups differ and could not be made one window, so each difference also holds the WIP each side carries at its own cut: the level is nominal".to_owned());
     }
     if nominal_steady {
         assumes.push("WIP, lead time and other values of a steady-state experiment are judged at a nominal level: their intervals cover 95 % on long runs (ADR-0027), less on short ones".to_owned());
@@ -1649,7 +1847,14 @@ fn share_side(
             "the model draws nothing: every replication gives the same value, so the share is exact",
         )
     } else {
-        let interval = clopper_pearson(reached, of, ConfidenceLevel::DEFAULT).ok()?;
+        let interval = match clopper_pearson(reached, of, ConfidenceLevel::DEFAULT) {
+            Ok(interval) => interval,
+            Err(error) => {
+                // Unreachable for 0 < of and reached ≤ of; said, never dropped.
+                errors.push(Diagnostic::error("internal.what_if", error.to_string()).at(path));
+                return None;
+            }
+        };
         ShareAccuracy {
             kind: "binomial".to_owned(),
             method: Some("clopper_pearson".to_owned()),
