@@ -519,6 +519,14 @@ lists the two warnings) are regenerated in the same pull request as the code.
   debug build), and the statistics job's list is a gate file (`ci/`). Their cells, sizes
   and limits are as declared above; their seeds (42,000 and 45,000 onward) were fixed in
   the test before its first run.
+- **`the_reality_check_is_judged`** runs in the ordinary test jobs, beside the reality
+  check's own tests in `taktsim-cli`, over the held-out stretch's first week (five
+  shifts) with seeds 1 to 3, not the whole stretch with 30 seeds. The whole stretch takes
+  about seven minutes in a debug build, and the statistics job's list is a gate file.
+  Its checks are those above, except that the spread ratio is asserted above 2.5 rather
+  than between 3 and 4: this week gives 3.62. The whole stretch with 30 seeds was run on
+  the code by hand: ratio 3.45, as in the table above, and the extruder's `off`
+  `measured_only` with the warning.
 - **`describe` lists warnings** in a new key of each command, `warning_types`, beside
   `exit_codes`: `compare` gives `compare.not_shown_within`,
   `compare.measured_varies_more` and `compare.unequal_totals`; `run`, `what-if` and
