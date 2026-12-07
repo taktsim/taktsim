@@ -72,3 +72,4 @@
   - [0038 Comparing two runs: the what-if](adr/0038-comparing-two-runs-the-what-if.md)
   - [0039 OEE and setup share](adr/0039-oee-and-setup-share.md)
   - [0040 The engine's performance and model-size targets at v0.2](adr/0040-performance-and-model-size-at-v0.2.md)
+  - [0041 Planned stops at varying times](adr/0041-planned-stops-at-varying-times.md)

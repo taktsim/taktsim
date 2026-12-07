@@ -1,6 +1,6 @@
 # ADR-0041: Planned stops at varying times
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-07, PR #127), by review
 - Date: 2026-12-07
 - Blocks: the code of planned stops (before M18's code); used by M18 (planned time for OEE
   and setup share), M19 (a tutorial on real data), the reality check's model
