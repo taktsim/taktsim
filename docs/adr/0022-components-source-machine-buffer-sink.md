@@ -456,6 +456,12 @@ before `down`, so planned time is never counted as a failure. Every state may go
 Source, whose states become `waiting`, `blocked`, `off`). A resource on no calendar never
 enters it, and its `state_shares` rows leave it out.
 
+*Amended by ADR-0041 §5:* a resource whose calendar has a planned stop that counts as a
+loss has one more state, `stopped`, during such a stop. It comes first in the rule with
+`off`, behaves as `off`, and is inside planned time. Every state may go to `stopped` and
+come from it, `stopped` and `off` go to each other. Its note code is 7 (3 for a Source); it
+is listed last, and only for such a resource.
+
 A Source has two states: `waiting` (its interval runs) and `blocked` (it holds
 parts). A Buffer has no state; its fill says everything.
 
@@ -751,6 +757,12 @@ state code 6 and `SourceState` code 2, `off`. Added to `taktsim-components/3`.
 *Amended by ADR-0039 §7:* tag 28 (or the next free one when it lands) is `Changeover`, a
 note a Machine writes when a changeover begins, before that instant's `setup` note: from
 u16 and to u16, variant ids, never equal. Added to `taktsim-components/3`.
+
+*Amended by ADR-0041 §6:* tags 29 to 32 (or the next free ones when it lands) are
+`StopBegins` and `StopEnds` (calendar to resource), `PlannedStopEdge` (note: entry, stop,
+begins) and `PlannedStopName` (note); `CalendarState` gains state code 3, `planned_stop`;
+`MachineState` gains code 7 and `SourceState` code 3, `stopped`. Added to
+`taktsim-components/3`.
 
 **States are not in today's trace.** A component's state is internal; the
 existing records show events and items only (ADR-0021).

@@ -126,6 +126,11 @@ is ISO 22400's planned busy time (PBT):
   belongs to no shift, as ADR-0037 §8 already says, so it is in the run's planned time
   only.
 
+*Amended by ADR-0041 §5:* a planned stop at a varying time is planned downtime, outside
+planned time like a break, unless it `counts_as: loss`. Then the resource is `stopped`,
+not `off`, so the stop is inside planned time. Planned time is still the window less the
+resource's own `off` time.
+
 The cost: a plant that counts breaks as lost time (T3) reports a lower availability than
 the model, and a check against its number would differ. A `breaks: planned` option for that
 convention can be added later without changing a model; the plant's convention is the
@@ -144,6 +149,8 @@ window, undefined when the planned time is zero (a window the resource spent who
 `off`). Every planned moment not in a cycle is a loss: `setup`, `down`, `blocked`,
 `starved`, `idle`. The factor says how much, and `state_shares` in the same result says
 which. That is the answer to the roadmap's "which factor costs most", and then "why".
+*Amended by ADR-0041 §5:* and `stopped`, a planned stop that counts as a loss; it has no
+time role (§8).
 
 **Capacity above one.** `busy` means at least one unit in a cycle (ADR-0022 §5), so
 availability is the share of planned time with any work. A furnace with two places that
@@ -471,6 +478,8 @@ plant's figure must share to be compared:
 - "the ideal time of <id> is its mean cycle time, so performance is about 1 by
   construction (ADR-0039 §3)", when no key states it and the factor is `performance` or
   `oee`.
+- *Amended by ADR-0041 §9:* "planned stops are outside planned time, except those that
+  count as a loss: <names> (ADR-0041 §5)", when the model has planned stops.
 
 ## Amendments
 
@@ -607,7 +616,9 @@ None ships before the v0.2 release; the cost below is after it.
   metric** from a changeover log.
 - **A rate per hour of working time** (ADR-0037's open point) stays open: no M18 KPI needs
   it.
-- **Conventions as keys**: breaks as loss, starving as planned. Each additive.
+- **Conventions as keys**: breaks as loss, starving as planned. Each additive. (*Amended by
+  ADR-0041 §5:* a planned stop says how it counts, with `counts_as`; breaks as loss could
+  reuse its state `stopped`.)
 - **TEEP** (OEE over all time, not planned time) is availability × the planned share; it
   can come as a row if asked.
 

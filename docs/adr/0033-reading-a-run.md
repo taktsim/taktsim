@@ -85,7 +85,8 @@ component type:
 `machine_state`, `source_state`, `variant_name`, `status`, `offer_of`, `return`,
 `route_decision`, `dispatch_decision`, `edge_condition`, `pick` (*amended by ADR-0035:*
 and `inspection_decision`; *amended by ADR-0037 §6:* and `calendar_tick`, `off_begins`,
-`off_ends`, `calendar_state`, `shift_name`). A test requires every
+`off_ends`, `calendar_state`, `shift_name`; *amended by ADR-0041 §6:* and `stop_begins`,
+`stop_ends`, `planned_stop_edge`, `planned_stop_name`). A test requires every
 name `message_name` returns to be in `MESSAGES`, and every entry to be distinct.
 `taktsim-components` 0.1.0 is published, so the two required items are a breaking change of
 that crate; v0.2 releases it as 0.2.0 (ADR-0031 §7).
@@ -134,7 +135,7 @@ does not type-check is refused with its position whether or not the trace is kep
 | `age` | duration | the same records as `item` | `time` minus the time the item was created: 0 s on `item_created` |
 | `how` | enum: `delivered`, `scrapped`, `consumed` | `item_disposed` | how the item left |
 | `message` | enum of `Domain::MESSAGES` | events, notes, decisions | `Domain::message_name` |
-| `state` | enum of every `STATES` entry of the registry's types, sorted, without duplicates | records whose message states one (`MessageFact::State`, ADR-0025 §1) | the state the component is in from now. *Amended by ADR-0037 §4:* `Flow`'s gain `off`, `working` and `break` |
+| `state` | enum of every `STATES` entry of the registry's types, sorted, without duplicates | records whose message states one (`MessageFact::State`, ADR-0025 §1) | the state the component is in from now. *Amended by ADR-0037 §4:* `Flow`'s gain `off`, `working` and `break`. *Amended by ADR-0041 §5, §6:* and `planned_stop` and `stopped` |
 
 So `kind == 'item_disposed' and age > 20min` finds the parts that took longer than 20
 minutes from creation to leaving, and `component == 'cut' and state == 'down'` when `cut`
