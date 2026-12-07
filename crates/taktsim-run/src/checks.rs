@@ -14,6 +14,7 @@ use taktsim_model::{
 use taktsim_units::{Rate, Ratio, SimDuration};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
+use crate::facts::Places;
 use crate::result::format_word;
 
 /// The format of a checks file.
@@ -179,11 +180,19 @@ macro_rules! word {
     };
 }
 
-word!(KindWord, "one of events, interval_counts, counter, held", "events", [
+word!(KindWord, "one of events, interval_counts, counter, held, reported", "events", [
     "events" => Events,
     "interval_counts" => IntervalCounts,
     "counter" => Counter,
     "held" => Held,
+    "reported" => Reported,
+]);
+
+word!(FactorWord, "one of availability, performance, quality, oee", "oee", [
+    "availability" => Availability,
+    "performance" => Performance,
+    "quality" => Quality,
+    "oee" => Oee,
 ]);
 
 word!(Stamped, "start or end", "end", ["start" => Start, "end" => End]);
@@ -493,6 +502,8 @@ struct RawCheck {
     ignore_at: Option<Location>,
     statistic: Option<String>,
     statistic_at: Option<Location>,
+    factor: Option<FactorWord>,
+    factor_at: Option<Location>,
     threshold: RawThreshold,
 }
 
@@ -505,12 +516,14 @@ impl Record for RawCheck {
         let states_at = at(fields, "states");
         let ignore_at = at(fields, "ignore_codes");
         let statistic_at = at(fields, "statistic");
+        let factor_at = at(fields, "factor");
         let threshold_at = at(fields, "threshold");
         let metric = fields.required("metric");
         let data = fields.required("data");
         let states = fields.optional("states");
         let ignore_codes = fields.optional("ignore_codes");
         let statistic = fields.optional("statistic");
+        let factor = fields.optional("factor");
         let threshold = fields.required::<RawThreshold>("threshold");
         let mut threshold = threshold?;
         threshold.at = threshold_at;
@@ -524,6 +537,8 @@ impl Record for RawCheck {
             ignore_at,
             statistic: statistic?,
             statistic_at,
+            factor: factor?,
+            factor_at,
             threshold,
         })
     }
@@ -614,6 +629,14 @@ pub(crate) enum DataKind {
     },
     Counter,
     Held,
+    /// A value the plant computed over the span of `interval` that ends (or starts) at
+    /// the row's timestamp (ADR-0039 §10).
+    Reported {
+        /// The length of each span, in nanoseconds.
+        interval: u64,
+        /// Whether a row is stamped at its span's end.
+        at_end: bool,
+    },
 }
 
 impl DataKind {
@@ -623,6 +646,19 @@ impl DataKind {
             Self::IntervalCounts { .. } => "interval_counts",
             Self::Counter => "counter",
             Self::Held => "held",
+            Self::Reported { .. } => "reported",
+        }
+    }
+
+    /// The span `[lo, hi]` of a row at `t` of an interval count or a reported value.
+    pub(crate) fn span(self, t: i128) -> Option<(i128, i128)> {
+        match self {
+            Self::IntervalCounts { interval, at_end } | Self::Reported { interval, at_end } => {
+                let interval = i128::from(interval);
+                let lo = if at_end { t - interval } else { t };
+                Some((lo, lo + interval))
+            }
+            Self::Events | Self::Counter | Self::Held => None,
         }
     }
 }
@@ -658,27 +694,36 @@ pub(crate) struct Check {
     pub(crate) ignored: BTreeMap<u64, String>,
     /// The lead time's statistic: its word and percentile.
     pub(crate) statistic: Option<(&'static str, Option<u8>)>,
+    /// An OEE check's factor, the label of its row (ADR-0039 §10); `oee` by default.
+    pub(crate) factor: Option<&'static str>,
+    /// For an OEE check: whether some variant of the component takes its mean time as
+    /// its ideal time, since no key states one (ADR-0039 §3).
+    pub(crate) ideal_not_stated: bool,
     pub(crate) threshold: Threshold,
     /// The states of the component named by no code.
     pub(crate) unnamed_states: Vec<&'static str>,
 }
 
 impl Check {
-    /// The dimension of its rows' units.
-    pub(crate) const fn dimension(&self) -> Dimension {
+    /// The dimensions of its rows' units: a share is `%` or `1` (ADR-0039 §10).
+    pub(crate) const fn dimensions(&self) -> &'static [Dimension] {
         match self.kpi {
-            Kpi::Deliveries | Kpi::Occupancy => Dimension::Count,
-            Kpi::StateShares => Dimension::Dimensionless,
-            Kpi::Transit => Dimension::Duration,
+            Kpi::Deliveries | Kpi::Occupancy => &[Dimension::Count],
+            Kpi::StateShares => &[Dimension::Dimensionless],
+            Kpi::Transit => &[Dimension::Duration],
+            Kpi::Oee | Kpi::ChangeoverShare => &[Dimension::Ratio, Dimension::Dimensionless],
             // Not comparable: never in a checked file.
             Kpi::AwaitingRelease
             | Kpi::InProgress
             | Kpi::Outcomes
             | Kpi::OutcomeShares
-            | Kpi::Oee
-            | Kpi::ChangeoverShare
-            | Kpi::Changeovers => Dimension::Ratio,
+            | Kpi::Changeovers => &[],
         }
+    }
+
+    /// Whether its rows may be in `dimension`.
+    pub(crate) fn takes(&self, dimension: Dimension) -> bool {
+        self.dimensions().contains(&dimension)
     }
 }
 
@@ -708,6 +753,9 @@ pub(crate) struct Checks {
     pub(crate) naive: NaiveTimestamps,
     pub(crate) periods: Periods,
     pub(crate) list: Vec<Check>,
+    /// The names of the model's planned stops that count as a loss, each once; `None`
+    /// for a model without planned stops (ADR-0041 §9).
+    pub(crate) loss_stops: Option<Vec<String>>,
     /// The checks file's bytes.
     pub(crate) bytes: Vec<u8>,
 }
@@ -761,13 +809,16 @@ fn comparable_names<D: Domain>(registry: &Registry<D>) -> String {
 
 pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
     match kpi {
-        Kpi::Deliveries | Kpi::StateShares | Kpi::Occupancy | Kpi::Transit => true,
+        Kpi::Deliveries
+        | Kpi::StateShares
+        | Kpi::Occupancy
+        | Kpi::Transit
+        | Kpi::Oee
+        | Kpi::ChangeoverShare => true,
         Kpi::AwaitingRelease
         | Kpi::InProgress
         | Kpi::Outcomes
         | Kpi::OutcomeShares
-        | Kpi::Oee
-        | Kpi::ChangeoverShare
         | Kpi::Changeovers => false,
     }
 }
@@ -778,12 +829,11 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
         Kpi::Deliveries => &["events", "interval_counts", "counter"],
         Kpi::StateShares | Kpi::Occupancy => &["held"],
         Kpi::Transit => &["events"],
+        Kpi::Oee | Kpi::ChangeoverShare => &["reported"],
         Kpi::AwaitingRelease
         | Kpi::InProgress
         | Kpi::Outcomes
         | Kpi::OutcomeShares
-        | Kpi::Oee
-        | Kpi::ChangeoverShare
         | Kpi::Changeovers => &[],
     }
 }
@@ -833,28 +883,41 @@ pub(crate) fn load_checks<D: Domain>(
     let raw = decode_str::<ChecksFile>(text, format)
         .map_err(|errors| invalid(errors.iter().map(|e| place.load_error(e)).collect()))?;
     let mut errors = Vec::new();
+    let places = Places::of(registry, document);
     let calendars = D::calendars(document);
     let periods = resolve_periods(&raw, document, &calendars, &place, &mut errors);
     let mut checks = Vec::new();
     let mut seen = BTreeMap::new();
     for (index, check) in raw.checks.iter().enumerate() {
-        if let Some(resolved) = resolve_check(registry, document, index, check, &place, &mut errors)
-        {
-            let key = (resolved.metric.clone(), resolved.statistic.map(|s| s.0));
+        if let Some(resolved) = resolve_check(
+            registry,
+            document,
+            &places,
+            index,
+            check,
+            &place,
+            &mut errors,
+        ) {
+            let key = (
+                resolved.metric.clone(),
+                resolved.statistic.map(|s| s.0),
+                resolved.factor,
+            );
             if let Some(first) = seen.insert(key, index) {
                 errors.push(
                     place
                         .error(
                             "checks.duplicate",
                             format!(
-                                "checks {first} and {index} both compare {}; two thresholds for one value would contradict each other",
-                                resolved.metric
+                                "checks {first} and {index} both compare {}{}; two thresholds for one value would contradict each other",
+                                resolved.metric,
+                                resolved.factor.map_or_else(String::new, |f| format!(" {f}"))
                             ),
                             &format!("checks[{index}].metric"),
                             check.metric_at,
                         )
                         .found(resolved.metric.clone())
-                        .allowed("each metric and statistic once")
+                        .allowed("each metric, with its statistic or factor, once")
                         .example("one entry per metric"),
                 );
             }
@@ -882,6 +945,7 @@ pub(crate) fn load_checks<D: Domain>(
             except: BTreeSet::new(),
         }),
         list: checks,
+        loss_stops: D::loss_stops(document),
         bytes,
     })
 }
@@ -1157,6 +1221,7 @@ fn metric_call(text: &str) -> Option<(String, Vec<String>)> {
 fn resolve_check<D: Domain>(
     registry: &Registry<D>,
     document: &Document,
+    places: &Places,
     index: usize,
     raw: &RawCheck,
     place: &Place<'_>,
@@ -1308,7 +1373,7 @@ fn resolve_check<D: Domain>(
         ));
     }
     let kind = match data.kind {
-        KindWord::IntervalCounts => {
+        KindWord::IntervalCounts | KindWord::Reported => {
             if data.interval.is_none() {
                 errors.push(missing(
                     "data.interval",
@@ -1334,9 +1399,14 @@ fn resolve_check<D: Domain>(
                     "15min",
                 ));
             }
-            DataKind::IntervalCounts {
-                interval: data.interval.map_or(0, SimDuration::as_nanos),
-                at_end: data.stamped == Some(Stamped::End),
+            let (interval, at_end) = (
+                data.interval.map_or(0, SimDuration::as_nanos),
+                data.stamped == Some(Stamped::End),
+            );
+            if data.kind == KindWord::Reported {
+                DataKind::Reported { interval, at_end }
+            } else {
+                DataKind::IntervalCounts { interval, at_end }
             }
         }
         KindWord::Events | KindWord::Counter | KindWord::Held => {
@@ -1345,7 +1415,7 @@ fn resolve_check<D: Domain>(
                     "data.interval",
                     data.interval_at,
                     interval.to_string(),
-                    "no `interval`: only interval_counts has one".to_owned(),
+                    "no `interval`: only interval_counts and reported have one".to_owned(),
                     "kind: interval_counts",
                 ));
             }
@@ -1354,14 +1424,14 @@ fn resolve_check<D: Domain>(
                     "data.stamped",
                     data.stamped_at,
                     stamped.as_str().to_owned(),
-                    "no `stamped`: only interval_counts has one".to_owned(),
+                    "no `stamped`: only interval_counts and reported have one".to_owned(),
                     "kind: interval_counts",
                 ));
             }
             match data.kind {
                 KindWord::Events => DataKind::Events,
                 KindWord::Counter => DataKind::Counter,
-                KindWord::Held | KindWord::IntervalCounts => DataKind::Held,
+                KindWord::Held | KindWord::IntervalCounts | KindWord::Reported => DataKind::Held,
             }
         }
     };
@@ -1503,6 +1573,27 @@ fn resolve_check<D: Domain>(
         }
         None
     };
+    // The factor of an OEE check (ADR-0039 §10).
+    let factor = if kpi == Kpi::Oee {
+        Some(raw.factor.unwrap_or(FactorWord::Oee).as_str())
+    } else {
+        if let Some(word) = raw.factor {
+            errors.push(not_allowed(
+                "factor",
+                raw.factor_at,
+                word.as_str().to_owned(),
+                "no `factor`: only an OEE check has one".to_owned(),
+                "metric: oee(<id>)",
+            ));
+        }
+        None
+    };
+    let ideal_not_stated = kpi == Kpi::Oee
+        && document
+            .components()
+            .iter()
+            .position(|c| c.id() == subject)
+            .is_some_and(|position| places.ideal_not_stated(position));
     let threshold = resolve_threshold(kpi, &raw.threshold, &path, place, errors);
     if errors.len() > before {
         return None;
@@ -1517,6 +1608,8 @@ fn resolve_check<D: Domain>(
         codes,
         ignored,
         statistic,
+        factor,
+        ideal_not_stated,
         threshold: threshold?,
         unnamed_states,
     })

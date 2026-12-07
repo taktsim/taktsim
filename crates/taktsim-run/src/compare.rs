@@ -10,7 +10,7 @@ use taktsim_adapters::csv::{
     read_observations,
 };
 use taktsim_adapters::observation::{Name, SourceOffset, Timestamp, TimestampError, Unit};
-use taktsim_components::{Domain, Kpi, Registry};
+use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
 use taktsim_model::{Format, Model, Value, parse};
 use taktsim_stats::{
     Basis, ConfidenceInterval, ConfidenceLevel, Judgement, LeadTimes, Method, NotJudged,
@@ -177,6 +177,7 @@ pub fn compare<D: Domain>(
         i128::from(start.instant().as_unix_nanos()),
         i128::from(document.experiment().horizon().as_nanos()),
         &stored.result,
+        &D::calendars(document),
     )?;
     let windows: Vec<(i128, i128)> = checks
         .list
@@ -273,10 +274,56 @@ fn assumptions(checks: &Checks, frame: &Frame, sequential: bool) -> Vec<String> 
             check.entity.as_str()
         ));
     }
+    assumes.extend(oee_assumptions(checks));
     if sequential {
         assumes.push(
             "the runs stopped sequentially, so the level is nominal (ADR-0025 §7)".to_owned(),
         );
+    }
+    assumes
+}
+
+/// The conventions a plant's OEE figure must share to be compared, once each, for the
+/// `oee` checks (ADR-0039 §10, ADR-0041 §9).
+fn oee_assumptions(checks: &Checks) -> Vec<String> {
+    let oee: Vec<&Check> = checks.list.iter().filter(|c| c.kpi == Kpi::Oee).collect();
+    if oee.is_empty() {
+        return Vec::new();
+    }
+    let mut assumes = vec![
+        "planned time is time not off: breaks and time between shifts are outside it, overtime inside it (ADR-0039 §1)".to_owned(),
+    ];
+    if let Some(names) = &checks.loss_stops {
+        let names = if names.is_empty() {
+            "none".to_owned()
+        } else {
+            names.join(", ")
+        };
+        assumes.push(format!(
+            "planned stops are outside planned time, except those that count as a loss: {names} (ADR-0041 §5)"
+        ));
+    }
+    let factor = |check: &Check, of: &[&str]| check.factor.is_some_and(|f| of.contains(&f));
+    if oee.iter().any(|c| factor(c, &["quality", "oee"])) {
+        assumes.push(
+            "a scrap or rework counts against every station that worked on the unit since its last inspection (ADR-0039 §4)".to_owned(),
+        );
+    }
+    for check in &oee {
+        if !check.ideal_not_stated || !factor(check, &["performance", "oee"]) {
+            continue;
+        }
+        let id = check
+            .metric
+            .strip_prefix("oee(")
+            .and_then(|m| m.strip_suffix(')'))
+            .unwrap_or(&check.metric);
+        let line = format!(
+            "the ideal time of {id} is its mean cycle time, so performance is about 1 by construction (ADR-0039 §3)"
+        );
+        if !assumes.contains(&line) {
+            assumes.push(line);
+        }
     }
     assumes
 }
@@ -711,10 +758,12 @@ const fn factor(unit: Unit) -> f64 {
     }
 }
 
-/// Rows per minute or hour are divided by the factor, not multiplied.
+/// Rows per minute or hour are divided by the factor, not multiplied; a percentage is
+/// divided by 100, so `61 %` is the share nearest 0.61 (ADR-0039 §10: converted exactly).
 fn base_value(value: f64, unit: Unit) -> f64 {
     match unit {
         Unit::PartsPerMinute | Unit::PartsPerHour => value / factor(unit),
+        Unit::Percent => value / 100.0,
         Unit::Millisecond
         | Unit::Second
         | Unit::Minute
@@ -722,7 +771,6 @@ fn base_value(value: f64, unit: Unit) -> f64 {
         | Unit::Day
         | Unit::Parts
         | Unit::PartsPerSecond
-        | Unit::Percent
         | Unit::One => value * factor(unit),
     }
 }
@@ -797,9 +845,11 @@ impl Rows {
             .map_or(0.0, |(value, unit)| base_value(value, unit))
     }
 
-    /// The rows against the checks: units and codes (ADR-0036 §4).
+    /// The rows against the checks: units and codes (ADR-0036 §4), and one reported
+    /// value per span (ADR-0039 §10).
     fn check_against(&self, checks: &Checks, file: Option<&str>) -> Result<(), Failure> {
         let mut lines = Vec::new();
+        self.repeated_reports(checks, file, &mut lines);
         for (c, check) in checks.list.iter().enumerate() {
             for &r in &self.series[c] {
                 if lines.len() >= MAX_ERRORS {
@@ -809,7 +859,7 @@ impl Rows {
                 let Some((value, unit)) = row.value else {
                     continue;
                 };
-                let mut line = if unit.dimension() == check.dimension() {
+                let mut line = if check.takes(unit.dimension()) {
                     if check.kpi != Kpi::StateShares {
                         continue;
                     }
@@ -846,7 +896,7 @@ impl Rows {
                 } else {
                     let allowed: Vec<&str> = Unit::ALL
                         .iter()
-                        .filter(|u| u.dimension() == check.dimension())
+                        .filter(|u| check.takes(u.dimension()))
                         .map(|u| u.as_str())
                         .collect();
                     Diagnostic::error(
@@ -877,6 +927,52 @@ impl Rows {
             Err(Failure::new(FailureClass::Invalid, lines))
         }
     }
+
+    /// Two rows of one entity and signal that report the same span contradict each
+    /// other: `compare.repeated_report` at the later row, naming the earlier one
+    /// (ADR-0039 §10).
+    fn repeated_reports(&self, checks: &Checks, file: Option<&str>, lines: &mut Vec<Diagnostic>) {
+        let mut reported = BTreeSet::new();
+        for (c, check) in checks.list.iter().enumerate() {
+            let DataKind::Reported { .. } = check.kind else {
+                continue;
+            };
+            let mut series = self.series[c].clone();
+            series.sort_by_key(|&r| self.all[r].line);
+            let mut first: BTreeMap<(i128, i128), u64> = BTreeMap::new();
+            for r in series {
+                let row = &self.all[r];
+                let Some(span) = check.kind.span(row.t) else {
+                    continue;
+                };
+                let Some(&other) = first.get(&span) else {
+                    first.insert(span, row.line);
+                    continue;
+                };
+                if lines.len() >= MAX_ERRORS || !reported.insert(row.line) {
+                    continue;
+                }
+                let utc = taktsim_adapters::observation::UtcOffset::UTC;
+                let (from, to) = (instant_text(span.0, utc), instant_text(span.1, utc));
+                let mut line = Diagnostic::error(
+                    "compare.repeated_report",
+                    format!(
+                        "row {}: {} {} reports the span {from} to {to}, as row {other} does; two figures for one span contradict each other",
+                        row.line,
+                        row.entity.as_str(),
+                        row.signal.as_str(),
+                    ),
+                )
+                .at(format!("observations[{}].timestamp", row.line))
+                .found(format!("rows {other} and {} for {from} to {to}", row.line))
+                .allowed("one row per entity, signal and span")
+                .example(format!("keep one of rows {other} and {}", row.line));
+                line.file = file.map(str::to_owned);
+                line.line = Some(row.line);
+                lines.push(line);
+            }
+        }
+    }
 }
 
 /// The periods in time: Unix nanoseconds.
@@ -884,6 +980,21 @@ struct Frame {
     start: i128,
     horizon: i128,
     kind: FrameKind,
+    /// With a calendar, the whole window of each of its shifts that is not compared or
+    /// excepted: cut by the run's window, of a name not compared, or before it, where a
+    /// `reported` row is `outside_shifts` (ADR-0039 §10).
+    not_compared: Vec<(i128, i128)>,
+}
+
+/// Where the span of a `reported` row lies (ADR-0039 §10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SpanPlace {
+    /// The window of a compared or excepted period.
+    Period(u32),
+    /// The whole window of a shift not compared.
+    NotCompared,
+    /// No period's window.
+    Mismatch,
 }
 
 enum FrameKind {
@@ -939,7 +1050,9 @@ impl Frame {
         start: i128,
         horizon: i128,
         result: &ResultDocument,
+        calendars: &[CalendarShifts],
     ) -> Result<Self, Failure> {
+        let mut not_compared = Vec::new();
         let kind = match periods {
             Periods::Every {
                 every,
@@ -991,6 +1104,23 @@ impl Frame {
                         entry,
                     });
                 }
+                let windows = calendars
+                    .iter()
+                    .filter(|c| &c.calendar == calendar)
+                    .flat_map(|c| &c.shifts)
+                    .map(|s| {
+                        (
+                            i128::from(s.from.0.as_unix_nanos()),
+                            i128::from(s.to.0.as_unix_nanos()),
+                        )
+                    });
+                not_compared = windows
+                    .filter(|&(from, to)| {
+                        !listed
+                            .iter()
+                            .any(|s| s.state != ShiftState::Cut && (s.from, s.to) == (from, to))
+                    })
+                    .collect();
                 if !listed.iter().any(|s| s.state == ShiftState::Compared) {
                     return Err(Failure::one(
                         FailureClass::Invalid,
@@ -1016,7 +1146,35 @@ impl Frame {
             start,
             horizon,
             kind,
+            not_compared,
         })
+    }
+
+    /// The period whose window, for a check of window `(from, to)` from a period's
+    /// start, is exactly `span` (ADR-0039 §10): a `reported` row is placed by its span,
+    /// not its timestamp.
+    fn span_place(&self, (from, to): (i128, i128), span: (i128, i128)) -> SpanPlace {
+        match &self.kind {
+            FrameKind::Every { every, count, .. } => {
+                let since = span.0 - self.start - from;
+                if span.1 - span.0 != to - from || since < 0 || since % every != 0 {
+                    return SpanPlace::Mismatch;
+                }
+                match u32::try_from(since / every) {
+                    Ok(i) if i < *count => SpanPlace::Period(i),
+                    Ok(_) | Err(_) => SpanPlace::Mismatch,
+                }
+            }
+            FrameKind::Shifts(shifts) => {
+                let listed = shifts.iter().find(|s| (s.from, s.to) == span);
+                match listed {
+                    Some(s) if s.state != ShiftState::Cut => SpanPlace::Period(s.number),
+                    Some(_) => SpanPlace::NotCompared,
+                    None if self.not_compared.contains(&span) => SpanPlace::NotCompared,
+                    None => SpanPlace::Mismatch,
+                }
+            }
+        }
     }
 
     /// The shift numbered `i`.
@@ -1207,6 +1365,7 @@ enum Reason {
     OutsideShifts,
     InWarmUp,
     StraddlesWindow,
+    SpanMismatch,
     PeriodUndefined,
 }
 
@@ -1225,6 +1384,7 @@ impl Reason {
             Self::OutsideShifts => "outside_shifts",
             Self::InWarmUp => "in_warm_up",
             Self::StraddlesWindow => "straddles_window",
+            Self::SpanMismatch => "span_mismatch",
             Self::PeriodUndefined => "period_undefined",
         }
     }
@@ -1253,6 +1413,17 @@ impl<'a> Measure<'a> {
         for (r, row) in rows.all.iter().enumerate() {
             // A row without an instant lies in no period.
             if row.ambiguous {
+                continue;
+            }
+            // A `reported` row lies in the period whose window is its span.
+            if let Some(c) = reported_check(rows, checks, r) {
+                let span = checks.list[c].kind.span(row.t);
+                if let Some(SpanPlace::Period(i)) = span.map(|s| frame.span_place(windows[c], s)) {
+                    *period_rows.entry(i).or_insert(0) += 1;
+                    if row.value.is_some() && !row.implausible {
+                        has_rows.insert(i);
+                    }
+                }
                 continue;
             }
             let Placement::In(i) = frame.place(row.t) else {
@@ -1442,6 +1613,26 @@ impl<'a> Measure<'a> {
                 Ok((vec![count / length], inside, 0.0))
             }
             DataKind::Held => self.held(check, series, a, b, length),
+            DataKind::Reported { .. } => self.reported(check, series, (a, b)),
+        }
+    }
+
+    /// The value of the one row whose span is the window (ADR-0039 §10); two are
+    /// refused before this.
+    #[allow(clippy::type_complexity)]
+    fn reported(
+        &self,
+        check: &Check,
+        series: &[usize],
+        window: (i128, i128),
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), &'static str> {
+        let mut spanning = series
+            .iter()
+            .copied()
+            .filter(|&r| check.kind.span(self.rows.all[r].t) == Some(window));
+        match (spanning.next(), spanning.next()) {
+            (Some(r), None) => Ok((vec![self.rows.value(r)], vec![r], 0.0)),
+            (None, _) | (Some(_), Some(_)) => Err("no_reported_value"),
         }
     }
 
@@ -1548,6 +1739,16 @@ impl<'a> Measure<'a> {
                 }
             }
         }
+        if let Some(c) = reported_check(self.rows, self.checks, r) {
+            let span = self.checks.list[c].kind.span(row.t);
+            let reason = match span.map(|s| self.frame.span_place(self.windows[c], s)) {
+                Some(SpanPlace::Period(i)) if self.frame.is_excepted(i) => Reason::ExceptedPeriod,
+                Some(SpanPlace::Period(_)) => Reason::PeriodUndefined,
+                Some(SpanPlace::NotCompared) => Reason::OutsideShifts,
+                Some(SpanPlace::Mismatch) | None => Reason::SpanMismatch,
+            };
+            return (reason, None);
+        }
         let i = match self.frame.place(row.t) {
             Placement::Before => return (Reason::BeforeStart, None),
             Placement::After => return (Reason::AfterEnd, None),
@@ -1580,7 +1781,10 @@ impl<'a> Measure<'a> {
                     }
                     straddles |= lo < a || hi > b;
                 }
-                DataKind::Events | DataKind::Counter | DataKind::Held => {
+                DataKind::Events
+                | DataKind::Counter
+                | DataKind::Held
+                | DataKind::Reported { .. } => {
                     if row.t < a {
                         return (Reason::InWarmUp, None);
                     }
@@ -1631,6 +1835,14 @@ impl<'a> Measure<'a> {
             )
             .collect()
     }
+}
+
+/// The first check of kind `reported` that names row `r`'s entity and signal.
+fn reported_check(rows: &Rows, checks: &Checks, r: usize) -> Option<usize> {
+    rows.named_by[r]
+        .iter()
+        .copied()
+        .find(|&c| matches!(checks.list[c].kind, DataKind::Reported { .. }))
 }
 
 /// The verdicts of every value.
@@ -1844,6 +2056,9 @@ fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
 
 /// The row of a value in words, for a person: ` code 2`, ` p90`.
 pub(crate) fn row_text(row: &RowEntry) -> String {
+    if let Some(factor) = &row.factor {
+        return format!(" {factor}");
+    }
     match (&row.statistic, row.code) {
         (Some(statistic), _) => format!(" {statistic}"),
         (None, Some(code)) => match &row.states {
@@ -1882,14 +2097,16 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
             Kpi::Transit => v.labels.as_ref().is_some_and(|labels| {
                 labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
             }),
-            Kpi::Deliveries | Kpi::Occupancy => v.labels.is_none(),
+            Kpi::Deliveries | Kpi::Occupancy | Kpi::ChangeoverShare => v.labels.is_none(),
+            Kpi::Oee => v
+                .labels
+                .as_ref()
+                .is_some_and(|labels| labels.get("factor").map(String::as_str) == check.factor),
             // Not comparable (§3): the checks file refuses them before this.
             Kpi::InProgress
             | Kpi::AwaitingRelease
             | Kpi::Outcomes
             | Kpi::OutcomeShares
-            | Kpi::Oee
-            | Kpi::ChangeoverShare
             | Kpi::Changeovers => false,
         })
         .collect();
@@ -2057,6 +2274,7 @@ fn values_of(
                 push(
                     RowEntry {
                         statistic: None,
+                        factor: None,
                         code: Some(code.code),
                         states: Some(code.states.clone()),
                     },
@@ -2068,6 +2286,7 @@ fn values_of(
             push(
                 RowEntry {
                     statistic: check.statistic.map(|s| s.0.to_owned()),
+                    factor: check.factor.map(str::to_owned),
                     code: None,
                     states: None,
                 },

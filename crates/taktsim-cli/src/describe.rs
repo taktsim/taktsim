@@ -299,6 +299,7 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
             "observations.*",
             "compare.no_start",
             "compare.provenance",
+            "compare.repeated_report",
             "compare.unit_mismatch",
             "compare.unmapped_state",
         ],

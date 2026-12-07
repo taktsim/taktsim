@@ -233,12 +233,15 @@ record! {
     /// Which row of the metric a value is.
     ///
     /// ```
-    /// let row = taktsim_run::RowEntry { statistic: None, code: Some(2), states: Some(vec!["idle".into()]) };
+    /// let row = taktsim_run::RowEntry { statistic: None, factor: None, code: Some(2), states: Some(vec!["idle".into()]) };
     /// assert_eq!(row.code, Some(2));
     /// ```
     pub struct RowEntry ("the row of a metric", "{code: 2, states: [idle, starved]}") {
         /// A lead time's statistic.
         opt statistic: Option<String>,
+        /// An OEE check's factor: `availability`, `performance`, `quality` or `oee`
+        /// (ADR-0039 §10).
+        opt factor: Option<String>,
         /// A state code.
         opt code: Option<u64>,
         /// The states the code stands for.
@@ -256,7 +259,7 @@ record! {
     /// let entry = CheckEntry {
     ///     metric: "throughput(sink)".into(),
     ///     data: DataEntry { entity: "Line 1".into(), signal: "good".into(), kind: "events".into() },
-    ///     row: RowEntry { statistic: None, code: None, states: None },
+    ///     row: RowEntry { statistic: None, factor: None, code: None, states: None },
     ///     unit: "items/s".into(),
     ///     simulated: side.clone(),
     ///     measured: side,
