@@ -2,6 +2,15 @@
 source: crates/taktsim-run/tests/without_shifts.rs
 expression: picked
 ---
+compare/two_shifts.yaml
+  canonical 86ea10f71ca00955e1dffceb5493ebf63bddd5cfd668987f9208e6cc19cfb4ab
+  model 86ea10f71ca00955e1dffceb5493ebf63bddd5cfd668987f9208e6cc19cfb4ab
+  system 762caa269ed0fbea2aa61ef3f83f73da76c816d88e78a4310e197b4bfe1e0daf
+  experiment exp-04849a753222c06364b8000f506b5773ebebc8b6972a1a7fb7295738e862d2a3
+  result c40f875d1d78eeccc6884720fc91bbf7db3126c689c994f086ea7dddaada61fb
+  run taktsim-core-78bb31420e26e65261468c94c6bce640f849123ef9f5d3d7b8fa45960d763e65
+    records 118732
+    stream 47eff4d4feb300f430b489dd6f5a12f68f821f66a0dd5c25394f7f9f752dce4a
 models/two_shifts_spring_change.yaml
   canonical 9d6a168170fe122b0f1ad2ec39b857f8feb3c5a18e1f83e03c43f6acc270d9d2
   model 9d6a168170fe122b0f1ad2ec39b857f8feb3c5a18e1f83e03c43f6acc270d9d2
