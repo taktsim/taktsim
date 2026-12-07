@@ -1126,6 +1126,55 @@ fn the_same_change_by_set_and_by_file_reuses_one_run() {
     assert_eq!(by_set, by_file);
 }
 
+/// The lowercase words that start with a letter and that YAML does not read as text:
+/// the booleans of YAML 1.1 that the loader refuses as ambiguous, `true` and `false`,
+/// and `null`. `name` in [`change`] leaves them out (issue #129).
+const NOT_TEXT: [&str; 9] = ["y", "n", "yes", "no", "on", "off", "true", "false", "null"];
+
+/// Issue #129: `--set model.name=n` is not the edit `name: "n"`, since a bare `n` is an
+/// ambiguous YAML boolean, refused with its path; quoted, it is text, and gives the
+/// model that the edit gives. The property test above drew `n` once; each word it now
+/// leaves out is refused bare here, and equals the edit quoted.
+#[test]
+fn a_name_yaml_reads_as_no_text_is_refused_bare_and_equal_quoted() {
+    let registry = taktsim_components::standard().unwrap();
+    let loader = Loader::new(registry.catalog());
+    let (name, _, _) = PINNED_RUN_IDS[0];
+    let original = loader.load_file(&reference(name)).unwrap();
+    for word in NOT_TEXT {
+        let bare = format!("model.name={word}");
+        let refused = parse_overrides(&[bare.as_str()])
+            .map_err(|_| ())
+            .and_then(|sets| {
+                loader
+                    .with_overrides(&sets)
+                    .load_file(&reference(name))
+                    .map_err(|_| ())
+            });
+        assert!(refused.is_err(), "{bare} is accepted");
+        let quoted = format!("model.name=\"{word}\"");
+        let sets = parse_overrides(&[quoted.as_str()]).unwrap();
+        let by_set = loader
+            .with_overrides(&sets)
+            .load_file(&reference(name))
+            .unwrap();
+        let mut edited = original.normalized_json();
+        edit(
+            &mut edited,
+            Place::Section("model", "name"),
+            Json::from(word),
+        )
+        .unwrap();
+        let by_file = loader.load_str(&edited.to_pretty(), Format::Json).unwrap();
+        assert_eq!(
+            by_set.canonical_json(),
+            by_file.canonical_json(),
+            "{quoted}"
+        );
+        assert_eq!(by_set.hash(), by_file.hash(), "{quoted}");
+    }
+}
+
 /// Where a change goes: a key of a component (the Source for `interarrival`, the
 /// first Buffer for `capacity`), or a key of `model` or `experiment`.
 #[derive(Debug, Clone, Copy)]
@@ -1153,7 +1202,13 @@ fn change() -> impl Strategy<Value = (usize, Place, String, Json)> {
         (1_u32..2000).prop_map(|n| (format!("{n} parts"), Json::from(format!("{n} parts"))));
     let horizon = (1_u32..48).prop_map(|h| (format!("{h}h"), Json::from(format!("{h}h"))));
     let seed = (0_u64..1_000_000).prop_map(|n| (n.to_string(), Json::from(n)));
-    let name = "[a-z][a-z0-9-]{0,11}".prop_map(|n| (n.clone(), Json::from(n)));
+    // A name that `--set` reads as text: not a word YAML reads as something else
+    // (issue #129).
+    let name = "[a-z][a-z0-9-]{0,11}"
+        .prop_filter("a word YAML does not read as text", |n| {
+            !NOT_TEXT.contains(&n.as_str())
+        })
+        .prop_map(|n| (n.clone(), Json::from(n)));
     let model = 0_usize..PINNED_RUN_IDS.len();
     prop_oneof![
         (model.clone(), time).prop_map(|(m, (t, j))| (m, Place::Component("interarrival"), t, j)),
