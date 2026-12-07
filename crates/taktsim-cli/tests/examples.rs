@@ -763,6 +763,72 @@ fn every_model_on_the_try_it_page_runs() {
     step_11_queries_the_id_the_text_prints(&dir, line, &text);
     step_12_prints_what_the_page_shows(&dir, models[4], &text);
     step_15_prints_what_the_page_shows(&dir, models[5], &text);
+    step_17_prints_what_the_page_shows(&dir, line, &text);
+}
+
+/// Step 17: twenty runs of step 2's line print the OEE table the page shows, and the
+/// ideal time it asks for gives `weld` the row it shows (ADR-0039).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_17_prints_what_the_page_shows(dir: &Dir, line: &str, page: &str) {
+    let step = step_of(page, "17");
+    let blocks: Vec<&str> = step
+        .split("```text\n")
+        .skip(1)
+        .map(|block| block.split("```").next().unwrap())
+        .collect();
+    assert_eq!(blocks.len(), 2, "{step}");
+    let command = sh_commands(step);
+    assert_eq!(command, ["taktsim run line.yaml --seed 1..20"]);
+    assert_eq!(validated(dir, line), (0, None), "{line}");
+    let outcome = dir.taktsim(&["run", "page.yaml", "--seed", "1..20"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(blocks[0].lines().count(), 4, "{}", blocks[0]);
+    for shown in blocks[0].lines() {
+        assert!(
+            outcome.stdout.lines().any(|l| l == shown),
+            "the page shows `{shown}`, the run says:\n{}",
+            outcome.stdout
+        );
+    }
+    // The page's reading of the machine table: `cut` waits for parts 35 % of the time.
+    assert!(
+        outcome
+            .stdout
+            .lines()
+            .any(|l| l.starts_with("cut      34.6 ± 0.9 %")),
+        "{}",
+        outcome.stdout
+    );
+    assert!(step.contains("`cut` waits for parts 35 % of the time"));
+    // The notes say why performance is about 100 %.
+    assert!(
+        outcome
+            .stdout
+            .contains("Performance: no ideal time is stated"),
+        "{}",
+        outcome.stdout
+    );
+    // `ideal_cycle_time: 40s` beside `mttr: 10min`.
+    let key = "ideal_cycle_time: 40s";
+    assert!(step.contains(&format!("`{key}`")) && step.contains("`mttr: 10min`"));
+    let ideal = line.replace("mttr: 10min}", &format!("mttr: 10min, {key}}}"));
+    assert_ne!(ideal, line);
+    assert_eq!(validated(dir, &ideal), (0, None), "{ideal}");
+    let outcome = dir.taktsim(&["run", "page.yaml", "--seed", "1..20"]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let row = blocks[1].trim_end();
+    assert!(row.starts_with("weld ") && !row.contains('\n'), "{row}");
+    assert!(
+        outcome.stdout.lines().any(|l| l == row),
+        "the page shows `{row}`, the run says:\n{}",
+        outcome.stdout
+    );
+    // An ideal time above the mean is refused, as the page says.
+    let above = line.replace("mttr: 10min}", "mttr: 10min, ideal_cycle_time: 50s}");
+    assert_eq!(
+        validated(dir, &above),
+        (1, Some("model.not_allowed".to_owned()))
+    );
 }
 
 /// Step 15: the line on two shifts prints the lines the page shows, and the three
