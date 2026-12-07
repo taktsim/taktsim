@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use taktsim_model::{Encode, Fields, Json, Record, record_schema};
+use taktsim_units::SimDuration;
 
 use crate::comparison::{Maybe, encode_values, record};
 use crate::result::{Accuracy, AnyJson, Labels, Over, Provenance, format_word};
@@ -111,12 +112,42 @@ record! {
 }
 
 record! {
+    /// The one window a paired difference of two steady-state experiments is over
+    /// (ADR-0038 §3, amended by PR #120): the later of the two warm-up cuts, applied to
+    /// both sides of every paired seed. A side that cut earlier has its paired runs
+    /// folded again from their stored traces over this window.
+    ///
+    /// ```
+    /// use taktsim_run::PairWindow;
+    ///
+    /// let w = PairWindow { from: "525s".parse()?, base_warm_up: "45s".parse()?, other_warm_up: "525s".parse()?, refolded: vec!["base".into()], not_applied: None };
+    /// assert_eq!(w.from, w.other_warm_up);
+    /// # Ok::<(), taktsim_units::UnitError>(())
+    /// ```
+    pub struct PairWindow ("the window of a paired difference", "{from: 525s, base_warm_up: 45s, other_warm_up: 525s, refolded: [base]}") {
+        /// Where the window starts: the later of the two warm-ups.
+        req from: SimDuration,
+        /// The warm-up the base experiment found or was given.
+        req base_warm_up: SimDuration,
+        /// The other's.
+        req other_warm_up: SimDuration,
+        /// The sides folded again over the window, `base` or `other`; empty when the
+        /// two warm-ups agree.
+        req refolded: Vec<String>,
+        /// Why the window could not be applied, when it could not: `traces_not_kept`,
+        /// a side cut earlier and its runs keep no trace. The differences are then over
+        /// each side's own window, and their claim is nominal.
+        opt not_applied: Option<String>,
+    }
+}
+
+record! {
     /// How the two runs are paired (ADR-0038 §3).
     ///
     /// ```
     /// use taktsim_run::{LeftOut, Pairing};
     ///
-    /// let p = Pairing { paired: false, seeds: vec![], left_out: LeftOut { base: vec![], other: vec![] }, reason: Some("no_common_seeds".into()) };
+    /// let p = Pairing { paired: false, seeds: vec![], left_out: LeftOut { base: vec![], other: vec![] }, reason: Some("no_common_seeds".into()), window: None };
     /// assert!(!p.paired);
     /// ```
     pub struct Pairing ("the pairing", "{paired: true, seeds: [1, 2]}") {
@@ -128,6 +159,9 @@ record! {
         req left_out: LeftOut,
         /// Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.
         opt reason: Option<String>,
+        /// For two paired steady-state experiments, the one window their differences
+        /// are over.
+        opt window: Option<PairWindow>,
     }
 }
 

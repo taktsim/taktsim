@@ -528,6 +528,18 @@ impl RowPlan {
         }
     }
 
+    /// A run's value on the row `name` with `labels`, as an experiment folds it into its
+    /// `per_replication` column; `None` also for a metric the plan does not have.
+    pub(crate) fn value_in(
+        &self,
+        name: &str,
+        labels: Option<&Labels>,
+        metrics: &[Metric],
+    ) -> Option<f64> {
+        let metric = self.metrics.iter().find(|m| m.name == name)?;
+        Self::value_of(metric, labels, metrics)
+    }
+
     /// A run's values on the target rows.
     pub(crate) fn target_values(&self, result: &ResultDocument) -> Vec<Option<f64>> {
         self.target_rows()

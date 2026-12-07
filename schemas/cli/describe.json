@@ -2283,6 +2283,9 @@
           "code": 2,
           "error_types": [
             "run.stored_run_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
             "internal.what_if"
           ]
         },
@@ -2817,6 +2820,35 @@
                   "type": "integer"
                 },
                 "type": "array"
+              },
+              "window": {
+                "properties": {
+                  "base_warm_up": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "from": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "not_applied": {
+                    "type": "string"
+                  },
+                  "other_warm_up": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "refolded": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "from",
+                  "base_warm_up",
+                  "other_warm_up",
+                  "refolded"
+                ],
+                "type": "object"
               }
             },
             "required": [

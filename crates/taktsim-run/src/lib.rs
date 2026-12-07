@@ -108,8 +108,8 @@ pub use what_if::{
 };
 pub use what_if_document::{
     ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,
-    OverPair, Pairing, ShareAccuracy, ShareIntervalEntry, Streams, TargetEntry, TargetSide,
-    ValueEntry, VerdictIntervalEntry, WHAT_IF_FORMAT, WhatIfCounts, WhatIfDocument,
+    OverPair, PairWindow, Pairing, ShareAccuracy, ShareIntervalEntry, Streams, TargetEntry,
+    TargetSide, ValueEntry, VerdictIntervalEntry, WHAT_IF_FORMAT, WhatIfCounts, WhatIfDocument,
     WhatIfErrorRate, WhatIfNotCompared, WhatIfRun, WhatIfSide, what_if_schema,
 };
 
