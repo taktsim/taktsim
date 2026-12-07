@@ -764,6 +764,12 @@ fit; five model types are new, and `compare` adds `checks.unknown_calendar` and
 
 Every rule that refuses can be relaxed later without changing a model that loads.
 
+*Slip settled by the code in PR #121:* a day or a date listed twice is reported at its
+list, `…pattern[j].days` or `components[i].holidays`, not at `holidays[k]`, so the example
+is that list with the value once (`[mon]`, `["2026-04-03"]`), as every other list in a
+model reports a repeat. A rule on `experiment.horizon` or `experiment.warm_up` points at
+that key in the model, where the fix goes.
+
 ### 12. Hashes, schema, `describe`, `render`
 
 - A new type, a new optional section and a new optional key: absent, each is left out, so

@@ -743,6 +743,18 @@
       "allOf": [
         {
           "if": {
+            "required": [
+              "offset_changes"
+            ]
+          },
+          "then": {
+            "required": [
+              "start"
+            ]
+          }
+        },
+        {
+          "if": {
             "properties": {
               "type": {
                 "const": "steady_state"
@@ -1071,9 +1083,9 @@
           "type": "string"
         },
         "shift": {
+          "$ref": "#/$defs/ComponentId",
           "description": "The shift's name, as a component id; several entries may share it.",
-          "maxLength": 255,
-          "type": "string"
+          "maxLength": 255
         },
         "to": {
           "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
@@ -1091,6 +1103,15 @@
     },
     "ShiftRule": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": {
+            "applies_to": {
+              "minItems": 1
+            }
+          }
+        }
+      ],
       "description": "The components that follow a calendar, and what they do when working time ends (ADR-0037 §1): `work` where a component does work, `repairs` and `failures` where one can fail.",
       "properties": {
         "applies_to": {
