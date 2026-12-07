@@ -170,14 +170,14 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): M14, M15c and
    M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b, M16
    and M18 are accepted (0036, 0038, 0037, 0039). M15a's and M15b's code
-   is done (PRs #116 and #120), and M16's part 1 (PR #121: shift calendars,
-   the state `off`, KPIs per shift), and M18's part 1 (PR #125: OEE and setup
-   share in every result); M16's part 2, `compare` with a calendar
-   (ADR-0037 §10), follows, and then M18's part 2, `compare` of a plant's
-   reported OEE. M20's performance measurement runs beside them
-   (ADR-0040). Planned stops at varying times come into v0.2 (owner,
-   2026-12-07, after the reality check): ADR-0041 is accepted (PR #127), and
-   its code is done (PR #131, 2026-12-07). Each ADR is reviewed before its code. The owner's release steps are done
+   is done (PRs #116 and #120), and M16's (PRs #121 and #123: shift
+   calendars, the state `off`, KPIs per shift, and `compare` with shift
+   calendars), and M18's part 1 (PR #125: OEE and setup share in every
+   result); M18's part 2, `compare` of a plant's reported OEE, follows. M20's
+   performance measurement runs beside them (ADR-0040). Planned stops at
+   varying times come into v0.2 (owner, 2026-12-07, after the reality
+   check): ADR-0041 is accepted (PR #127), and its code is done (PR #131,
+   2026-12-07). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -651,9 +651,9 @@ start and end of each step along a flow of several stations).
 
 ### M16 — Shift calendars
 
-Status: M16 part 1 done (PR #121, 2026-12-07): shift calendars, the state
-`off`, KPIs per shift (ADR-0037 §1–§9, §11, §12); `compare` with a calendar
-(§10) comes in a second pull request.
+Status: done (2026-12-07). Part 1 in PR #121: shift calendars, the state
+`off`, KPIs per shift; part 2 in PR #123: `compare` with shift calendars
+(ADR-0037).
 
 Planned stops at varying times (owner, 2026-12-07, after the reality
 check): a minimal form comes into v0.2, as part of the shift calendar; full
@@ -718,8 +718,8 @@ trace messages, and what limits a unit's rework passes. Among its cases
 Status: ADR-0039 accepted (PR #114, 2026-12-06). Part 1 is done (PR #125): OEE,
 setup share and setups in every result, the ideal-time keys, tag 28, the what-if's
 default rows (ADR-0038 §6) and Try it step 17. Part 2, `compare`'s kind `reported` and
-key `factor` (ADR-0039 §10), follows M16's part 2 (PR #123), on whose comparison over
-shifts it builds.
+key `factor` (ADR-0039 §10), follows; it builds on M16's comparison over shifts
+(PR #123).
 
 - OEE per machine as availability × performance × quality (ISO 22400),
   with planned time from the shift calendar and quality from inspection.
