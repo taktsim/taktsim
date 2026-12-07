@@ -608,7 +608,7 @@ fn state_codes_are_pinned_and_the_table_is_ads_table() {
     }
     assert_eq!(MachineState::from_code(8), None);
     // `stopped` came after `off` with ADR-0041, so it is code 7, but comes before
-    // `off` in the list of states, which ends with `off` (ADR-0041 §6).
+    // `off` in the list of states, which ends with `off` (ADR-0041 §5).
     assert_eq!(
         MachineState::ALL,
         [Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Off]

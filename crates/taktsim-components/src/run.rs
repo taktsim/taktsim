@@ -134,7 +134,7 @@ pub trait Domain: 'static {
 
     /// The states of `component` that no run of `document` can enter, by name, beyond
     /// `off` for a component on no calendar, which every domain drops: a `state_shares`
-    /// row lists only the states a run can reach (ADR-0041 §6). By default none.
+    /// row lists only the states a run can reach (ADR-0041 §5, §8). By default none.
     #[must_use]
     fn unreachable_states(document: &Document, component: &Entry) -> Vec<&'static str> {
         let _ = (document, component);
@@ -719,7 +719,7 @@ impl<F> Roles<F> {
     /// The states `component` can enter, in the order of its `state_shares` rows: its
     /// type's [`STATES`](ComponentType::STATES), without `off` when its type can follow
     /// a calendar and `shifts` names it in no entry (ADR-0037 §4, L2), and without what
-    /// the domain says no run of `document` reaches, by name (ADR-0041 §6).
+    /// the domain says no run of `document` reaches, by name (ADR-0041 §5).
     ///
     /// ```
     /// use taktsim_model::{Format, Loader};

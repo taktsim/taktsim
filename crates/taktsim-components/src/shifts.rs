@@ -164,7 +164,7 @@ struct Context<'d> {
 
 /// Why `id`, of type `type_name`, may not follow the calendar of `rule`, if that
 /// calendar has a planned stop that counts as a loss and the type has no state
-/// `stopped` for it (ADR-0041 §6).
+/// `stopped` for it (ADR-0041 §5, §11).
 fn loss_refusal(
     cx: &Context<'_>,
     rule: &taktsim_model::ShiftRule,
@@ -343,7 +343,7 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
     (plans, follows)
 }
 
-/// The states of `component` no run of `document` reaches (ADR-0041 §6): a calendar's
+/// The states of `component` no run of `document` reaches (ADR-0041 §5, §8): a calendar's
 /// `planned_stop` when it declares no planned stop; anyone else's `stopped` unless the
 /// calendar it follows has a stop that counts as a loss.
 pub(crate) fn unreachable_states(

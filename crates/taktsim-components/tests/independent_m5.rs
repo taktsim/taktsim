@@ -495,7 +495,7 @@ impl Walk {
 }
 
 /// ADR-0022 §5's table, copied by hand, so a change on either side is seen; with
-/// ADR-0037 §4's `off` and ADR-0041 §6's `stopped`, each reachable from every state
+/// ADR-0037 §4's `off` and ADR-0041 §5's `stopped`, each reachable from every state
 /// and reaching every other.
 fn table(from: MachineState) -> Vec<MachineState> {
     use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
