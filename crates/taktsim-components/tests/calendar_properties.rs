@@ -1,0 +1,939 @@
+//! Shift calendars on generated models (ADR-0037 §12): the calendar against an
+//! expansion written here with no shared code, and lines of Machines, Inspections and
+//! Sources that follow it, checked from the trace alone (B7).
+//!
+//! A generated calendar has 1 to 4 entries, each on some days of the week, on a
+//! 5-minute grid, with 0 to 2 breaks; the last may run past midnight. Entries never
+//! overlap on the week by construction. Up to two holidays, a start on any weekday at
+//! any time of day with one of six offsets, up to two offset changes drawn only as
+//! §3's order rule admits, and a horizon of 1 to 21 days.
+
+mod support;
+
+use proptest::prelude::*;
+use support::{Run, load, run_model};
+use taktsim_components::{CalendarState, FlowMessage, MachineState, SourceState};
+use taktsim_trace::Record;
+use taktsim_units::SimTime;
+
+/// Minutes in a day, and 5-minute slots in one.
+const DAY: i64 = 1440;
+const SLOTS: u32 = 288;
+/// Nanoseconds in a minute.
+const MINUTE: u64 = 60_000_000_000;
+
+/// One entry of a generated pattern, in minutes.
+#[derive(Debug, Clone)]
+struct Entry {
+    /// Monday 0 to Sunday 6, in order.
+    days: Vec<u8>,
+    /// Its start, from midnight.
+    from: i64,
+    /// Its length; past midnight for a night shift.
+    len: i64,
+    /// Its breaks, from the shift's start, in order.
+    breaks: Vec<(i64, i64)>,
+}
+
+/// A generated calendar and the run's local time.
+#[derive(Debug, Clone)]
+struct Cal {
+    entries: Vec<Entry>,
+    /// Local dates, as days after the start's date.
+    holidays: Vec<i64>,
+    /// The start's date, as days after Monday 2 March 2026.
+    start_day: i64,
+    /// The start's local time of day and offset, in minutes.
+    start_minute: i64,
+    offset: i64,
+    /// Each change: when, in minutes after the start, and the new offset.
+    changes: Vec<(i64, i64)>,
+    /// The horizon in hours.
+    hours: i64,
+}
+
+impl Cal {
+    fn horizon(&self) -> i64 {
+        self.hours * 60
+    }
+
+    /// The offset in force `u` minutes after the start.
+    fn offset_at(&self, u: i64) -> i64 {
+        self.changes
+            .iter()
+            .take_while(|(at, _)| *at <= u)
+            .last()
+            .map_or(self.offset, |(_, o)| *o)
+    }
+
+    /// Local time `u` minutes after the start, as minutes from the start's local
+    /// midnight.
+    fn local(&self, u: i64) -> i64 {
+        self.start_minute + u + self.offset_at(u) - self.offset
+    }
+
+    /// The instant of local time `l` (minutes from the start's local midnight), in
+    /// minutes after the start: the first if it comes twice, the change if it is
+    /// skipped (G1).
+    fn instant(&self, l: i64) -> Option<i64> {
+        let mut bounds = vec![(i64::MIN, self.offset)];
+        bounds.extend(self.changes.iter().copied());
+        let mut first = None;
+        for (i, &(lo, o)) in bounds.iter().enumerate() {
+            let hi = bounds.get(i + 1).map_or(i64::MAX, |(at, _)| *at);
+            let u = l - self.start_minute + self.offset - o;
+            if lo <= u && u < hi {
+                first = Some(first.map_or(u, |f: i64| f.min(u)));
+            }
+        }
+        if first.is_some() {
+            return first;
+        }
+        for i in 1..bounds.len() {
+            let (at, after) = bounds[i];
+            let before = bounds[i - 1].1;
+            let shift = self.start_minute - self.offset + at;
+            if before < after && shift + before <= l && l < shift + after {
+                return Some(at);
+            }
+        }
+        // Neither met nor skipped: the expansion here is wrong.
+        None
+    }
+
+    /// The shifts that meet the run, in time order: entry, start, end and breaks, in
+    /// minutes after the start.
+    fn shifts(&self) -> Option<Vec<Occurrence>> {
+        let last = self.local(self.horizon()).div_euclid(DAY) + 1;
+        let mut out = Vec::new();
+        for date in -2..=last {
+            if self.holidays.contains(&date) {
+                continue;
+            }
+            let weekday = (self.start_day + date).rem_euclid(7);
+            for (j, e) in (0_u16..).zip(&self.entries) {
+                if !e.days.iter().any(|d| i64::from(*d) == weekday) {
+                    continue;
+                }
+                let base = date * DAY + e.from;
+                let (from, to) = (self.instant(base)?, self.instant(base + e.len)?);
+                if from >= to || from >= self.horizon() || to <= 0 {
+                    continue;
+                }
+                let mut breaks = Vec::new();
+                for (b, f) in &e.breaks {
+                    let (b, f) = (self.instant(base + b)?, self.instant(base + f)?);
+                    if b < f {
+                        breaks.push((b, f));
+                    }
+                }
+                out.push(Occurrence {
+                    entry: j,
+                    from,
+                    to,
+                    breaks,
+                });
+            }
+        }
+        out.sort_by_key(|o| o.from);
+        Some(out)
+    }
+
+    /// The calendar's state from each time it changes, read from [`Self::shifts`].
+    fn expected(&self) -> Option<Vec<Note>> {
+        let shifts = self.shifts()?;
+        let mut times = vec![0];
+        for o in &shifts {
+            times.extend([o.from, o.to]);
+            times.extend(o.breaks.iter().flat_map(|(b, f)| [*b, *f]));
+        }
+        times.retain(|t| (0..self.horizon()).contains(t));
+        times.sort_unstable();
+        times.dedup();
+        let mut notes: Vec<Note> = Vec::new();
+        for t in times {
+            let inside: Vec<(u32, &Occurrence)> = (0_u32..)
+                .zip(&shifts)
+                .filter(|(_, o)| o.from <= t && t < o.to)
+                .collect();
+            if inside.len() > 1 {
+                // Shifts never overlap (§2): the expansion here is wrong.
+                return None;
+            }
+            let note = inside.first().map_or((CalendarState::Off, None), |(n, o)| {
+                let state = if o.breaks.iter().any(|(b, f)| *b <= t && t < *f) {
+                    CalendarState::Break
+                } else {
+                    CalendarState::Working
+                };
+                (state, Some((o.entry, *n)))
+            });
+            if notes.last().is_none_or(|last| (last.1, last.2) != note) {
+                notes.push((minutes(t), note.0, note.1));
+            }
+        }
+        Some(notes)
+    }
+
+    /// The calendar component, `cal`.
+    fn component(&self) -> String {
+        let hhmm = |m: i64| format!("\"{:02}:{:02}\"", m.rem_euclid(DAY) / 60, m.rem_euclid(60));
+        let names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+        let entries: Vec<String> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(j, e)| {
+                let days: Vec<&str> = e.days.iter().map(|d| names[usize::from(*d)]).collect();
+                let breaks = if e.breaks.is_empty() {
+                    String::new()
+                } else {
+                    let list: Vec<String> = e
+                        .breaks
+                        .iter()
+                        .map(|(b, f)| {
+                            format!("{{from: {}, to: {}}}", hhmm(e.from + b), hhmm(e.from + f))
+                        })
+                        .collect();
+                    format!(", breaks: [{}]", list.join(", "))
+                };
+                format!(
+                    "{{shift: s{j}, days: [{}], from: {}, to: {}{breaks}}}",
+                    days.join(", "),
+                    hhmm(e.from),
+                    hhmm(e.from + e.len)
+                )
+            })
+            .collect();
+        let holidays = if self.holidays.is_empty() {
+            String::new()
+        } else {
+            let list: Vec<String> = self
+                .holidays
+                .iter()
+                .map(|d| format!("\"{}\"", date(self.start_day + d)))
+                .collect();
+            format!(", holidays: [{}]", list.join(", "))
+        };
+        format!(
+            "  - {{id: cal, type: ShiftCalendar, pattern: [{}]{holidays}}}",
+            entries.join(", ")
+        )
+    }
+
+    /// The experiment: `start`, `offset_changes` and the horizon.
+    fn experiment(&self) -> String {
+        let start = stamp(self.start_day * DAY + self.start_minute, self.offset);
+        let changes = if self.changes.is_empty() {
+            String::new()
+        } else {
+            let list: Vec<String> = self
+                .changes
+                .iter()
+                .map(|&(at, o)| {
+                    let local = self.start_day * DAY + self.start_minute + at + o - self.offset;
+                    format!("\"{}\"", stamp(local, o))
+                })
+                .collect();
+            format!(", offset_changes: [{}]", list.join(", "))
+        };
+        format!(
+            "experiment: {{type: terminating, start: \"{start}\"{changes}, horizon: {}h}}",
+            self.hours
+        )
+    }
+}
+
+/// A shift of the expansion, in minutes after the start.
+#[derive(Debug, Clone)]
+struct Occurrence {
+    entry: u16,
+    from: i64,
+    to: i64,
+    breaks: Vec<(i64, i64)>,
+}
+
+/// A calendar's note: when, its state, and its shift as (entry, number).
+type Note = (SimTime, CalendarState, Option<(u16, u32)>);
+
+fn minutes(m: i64) -> SimTime {
+    SimTime::from_nanos(m.unsigned_abs() * MINUTE)
+}
+
+/// The date `days` after Monday 2 March 2026, by the civil-from-days algorithm
+/// (H. Hinnant), with no date code of the crate.
+fn date(days: i64) -> String {
+    let z = 20_514 + days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year}-{month:02}-{day:02}")
+}
+
+/// The RFC 3339 text of local time `local` (minutes after Monday 2 March 2026,
+/// 00:00) at `offset`.
+fn stamp(local: i64, offset: i64) -> String {
+    let sign = if offset < 0 { '-' } else { '+' };
+    let (day, minute) = (local.div_euclid(DAY), local.rem_euclid(DAY));
+    format!(
+        "{}T{:02}:{:02}:00{sign}{:02}:{:02}",
+        date(day),
+        minute / 60,
+        minute % 60,
+        offset.abs() / 60,
+        offset.abs() % 60
+    )
+}
+
+/// An entry from its days, its start and end slots, and its break slots inside it.
+fn entry(days: Vec<u8>, from: u32, to: u32, breaks: &[u32]) -> Entry {
+    let breaks = breaks
+        .chunks(2)
+        .map(|b| (i64::from(b[0] - from) * 5, i64::from(b[1] - from) * 5))
+        .collect();
+    Entry {
+        days,
+        from: i64::from(from) * 5,
+        len: i64::from(to - from) * 5,
+        breaks,
+    }
+}
+
+/// Breaks inside the slots `from` to `to`: none, one or two, starting after the shift
+/// and ending before it.
+fn breaks_in(from: u32, to: u32) -> impl Strategy<Value = Vec<u32>> {
+    let inside: Vec<u32> = (from + 1..to).collect();
+    let most = (inside.len() / 2).min(2);
+    (0..=most).prop_flat_map(move |n| proptest::sample::subsequence(inside.clone(), 2 * n))
+}
+
+fn days() -> impl Strategy<Value = Vec<u8>> {
+    proptest::sample::subsequence((0..7_u8).collect::<Vec<_>>(), 1..=7)
+}
+
+/// 1 to 4 entries on disjoint stretches of the day; the last may run past midnight,
+/// up to the first one's start.
+fn entries() -> impl Strategy<Value = Vec<Entry>> {
+    (1..=4_usize)
+        .prop_flat_map(|k| {
+            (
+                proptest::sample::subsequence((0..=SLOTS).collect::<Vec<_>>(), 2 * k),
+                any::<bool>(),
+                0..=SLOTS,
+            )
+        })
+        .prop_flat_map(|(points, night, end)| {
+            let k = points.len() / 2;
+            let spans: Vec<(u32, u32)> = (0..k)
+                .map(|i| {
+                    let (from, to) = (points[2 * i], points[2 * i + 1]);
+                    // Past midnight, to at most the first start the next day, and
+                    // shorter than a day.
+                    let past = SLOTS + end.min(points[0]);
+                    if night && i == k - 1 && past - from < SLOTS {
+                        (from, past)
+                    } else {
+                        (from, to)
+                    }
+                })
+                .collect();
+            spans
+                .into_iter()
+                .map(|(from, to)| {
+                    (days(), breaks_in(from, to))
+                        .prop_map(move |(days, breaks)| entry(days, from, to, &breaks))
+                })
+                .collect::<Vec<_>>()
+        })
+}
+
+/// Up to two changes, each of half an hour to two hours either way, the second's
+/// stretch of local time beginning at or after the end of the first's (§3).
+fn changes(offset: i64) -> impl Strategy<Value = Vec<(i64, i64)>> {
+    let delta = proptest::sample::select(vec![-120_i64, -60, -30, 30, 60, 120]);
+    (
+        0..=2_usize,
+        1..=23 * i64::from(SLOTS),
+        1..=10 * i64::from(SLOTS),
+        delta.clone(),
+        delta,
+    )
+        .prop_map(move |(n, first, gap, d1, d2)| {
+            let (o1, o2) = (offset + d1, offset + d1 + d2);
+            let c1 = first * 5;
+            let needed = offset.max(o1) - o1.min(o2);
+            let c2 = c1 + (gap * 5).max(needed).max(5);
+            [(c1, o1), (c2, o2)].into_iter().take(n).collect()
+        })
+}
+
+fn calendar() -> impl Strategy<Value = Cal> {
+    (
+        proptest::sample::select(vec![-420_i64, -300, 0, 60, 120, 330]),
+        0..7_i64,
+        0..i64::from(SLOTS),
+        24..=21 * 24_i64,
+    )
+        .prop_flat_map(|(offset, start_day, slot, hours)| {
+            (
+                entries(),
+                proptest::collection::btree_set(-1..=22_i64, 0..=2),
+                changes(offset),
+            )
+                .prop_map(move |(entries, holidays, changes)| Cal {
+                    entries,
+                    holidays: holidays.into_iter().collect(),
+                    start_day,
+                    start_minute: slot * 5,
+                    offset,
+                    changes,
+                    hours,
+                })
+        })
+}
+
+/// The time of a record.
+fn time_of(record: &Record<FlowMessage>) -> SimTime {
+    match record {
+        Record::Event { time, .. }
+        | Record::ItemCreated { time, .. }
+        | Record::ItemDisposed { time, .. }
+        | Record::Note { time, .. }
+        | Record::Decision { time, .. } => *time,
+    }
+}
+
+/// The notes of the calendar `cal`, the last of each instant, each different from the
+/// one before.
+fn calendar_notes(r: &Run) -> Vec<Note> {
+    let id = r.id("cal");
+    let notes = r.records.iter().filter_map(|record| match record {
+        Record::Note {
+            time,
+            by,
+            message: FlowMessage::CalendarState(note),
+        } if *by == id => Some((
+            *time,
+            (note.state(), note.shift().map(|s| (s.entry, s.number))),
+        )),
+        Record::Event { .. }
+        | Record::ItemCreated { .. }
+        | Record::ItemDisposed { .. }
+        | Record::Note { .. }
+        | Record::Decision { .. } => None,
+    });
+    at_ends(notes)
+        .into_iter()
+        .map(|(time, (state, shift))| (time, state, shift))
+        .collect()
+}
+
+/// The state at the end of each instant, from notes in order; a state that goes on is
+/// left out.
+fn at_ends<S: PartialEq + Copy>(notes: impl Iterator<Item = (SimTime, S)>) -> Vec<(SimTime, S)> {
+    let mut ends: Vec<(SimTime, S)> = Vec::new();
+    for (time, state) in notes {
+        match ends.last_mut() {
+            Some(last) if last.0 == time => last.1 = state,
+            Some(_) | None => ends.push((time, state)),
+        }
+    }
+    let mut states: Vec<(SimTime, S)> = Vec::new();
+    for (time, state) in ends {
+        if states.last().is_none_or(|(_, last)| *last != state) {
+            states.push((time, state));
+        }
+    }
+    states
+}
+
+/// The stretches `[from, to)` in which `is` holds, from states at the ends of instants,
+/// up to `end`.
+fn stretches<S: Copy>(
+    states: &[(SimTime, S)],
+    end: SimTime,
+    is: impl Fn(S) -> bool,
+) -> Vec<(SimTime, SimTime)> {
+    let mut out: Vec<(SimTime, SimTime)> = Vec::new();
+    for (i, &(from, state)) in states.iter().enumerate() {
+        if from >= end || !is(state) {
+            continue;
+        }
+        let to = states.get(i + 1).map_or(end, |(t, _)| (*t).min(end));
+        match out.last_mut() {
+            Some(last) if last.1 == from => last.1 = to,
+            Some(_) | None => out.push((from, to)),
+        }
+    }
+    out
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// The calendar's notes give the pattern's shifts, breaks and holidays on local
+    /// dates and weekdays, with G1 on change days, as an expansion written here reads
+    /// them.
+    #[test]
+    fn the_calendar_follows_its_pattern(cal in calendar()) {
+        let yaml = format!(
+            "format: \"1.0\"\nmodel: {{name: test}}\n{}\ncomponents:\n{}\n  \
+             - {{id: source, type: Source, interarrival: 1d}}\n  - {{id: sink, type: Sink}}\n\
+             flow:\n  - [source, sink]\n",
+            cal.experiment(),
+            cal.component()
+        );
+        let r = run_model(&load(&yaml), 1);
+        let end = minutes(cal.horizon());
+        let got: Vec<Note> = calendar_notes(&r).into_iter().filter(|n| n.0 < end).collect();
+        prop_assert_eq!(Some(got), cal.expected(), "{}", yaml);
+    }
+}
+
+/// How a follower's work, repairs or failures go while off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rule {
+    Pause,
+    Other,
+}
+
+/// A station of a generated line.
+#[derive(Debug, Clone)]
+struct Station {
+    /// A constant cycle (or inspection) time, in minutes.
+    cycle: u32,
+    capacity: u32,
+    /// `mtbf` in hours and `mttr` in minutes.
+    failures: Option<(u32, u32)>,
+    /// `work`, `repairs` and `failures` if it follows the calendar.
+    follows: Option<(Rule, Rule, Rule)>,
+}
+
+/// A line: a Source, `a`, a buffer, the Inspection `qc`, `b`, a Sink.
+#[derive(Debug, Clone)]
+struct Line {
+    cal: Cal,
+    interarrival: u32,
+    exponential: bool,
+    source_follows: bool,
+    a: Station,
+    buffer: u32,
+    qc: Station,
+    scrap: u32,
+    b: Station,
+    seed: u64,
+}
+
+impl Line {
+    fn stations(&self) -> [(&'static str, &Station); 3] {
+        [("a", &self.a), ("qc", &self.qc), ("b", &self.b)]
+    }
+
+    fn yaml(&self) -> String {
+        let failures = |s: &Station| {
+            s.failures.map_or(String::new(), |(mtbf, mttr)| {
+                format!(", mtbf: {mtbf}h, mttr: {mttr}min")
+            })
+        };
+        let interarrival = if self.exponential {
+            format!("{{dist: exponential, mean: {}min}}", self.interarrival)
+        } else {
+            format!("{}min", self.interarrival)
+        };
+        let word = |rule: Rule, other: &str| match rule {
+            Rule::Pause => "pause".to_owned(),
+            Rule::Other => other.to_owned(),
+        };
+        let mut shifts = Vec::new();
+        if self.source_follows {
+            shifts.push("  - {calendar: cal, applies_to: [source]}".to_owned());
+        }
+        for (name, s) in self.stations() {
+            if let Some((work, repairs, fails)) = s.follows {
+                let clocks = if s.failures.is_some() {
+                    format!(
+                        ", repairs: {}, failures: {}",
+                        word(repairs, "continue"),
+                        word(fails, "continue")
+                    )
+                } else {
+                    String::new()
+                };
+                shifts.push(format!(
+                    "  - {{calendar: cal, applies_to: [{name}], work: {}{clocks}}}",
+                    word(work, "finish")
+                ));
+            }
+        }
+        let shifts = if shifts.is_empty() {
+            String::new()
+        } else {
+            format!("shifts:\n{}\n", shifts.join("\n"))
+        };
+        format!(
+            "format: \"1.0\"\nmodel: {{name: test}}\n{}\ncomponents:\n{}\n  \
+             - {{id: source, type: Source, interarrival: {interarrival}}}\n  \
+             - {{id: a, type: Machine, cycle_time: {}min, capacity: {} parts{}}}\n  \
+             - {{id: buf, type: Buffer, capacity: {} parts}}\n  \
+             - {{id: qc, type: Inspection, inspection_time: {}min, scrap_rate: {}%{}}}\n  \
+             - {{id: b, type: Machine, cycle_time: {}min{}}}\n  \
+             - {{id: sink, type: Sink}}\n\
+             flow:\n  - [source, a, buf, qc, b, sink]\n{shifts}",
+            self.cal.experiment(),
+            self.cal.component(),
+            self.a.cycle,
+            self.a.capacity,
+            failures(&self.a),
+            self.buffer,
+            self.qc.cycle,
+            self.scrap,
+            failures(&self.qc),
+            self.b.cycle,
+            failures(&self.b),
+        )
+    }
+
+    /// The components that follow the calendar.
+    fn followers(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.source_follows {
+            out.push("source");
+        }
+        for (name, s) in self.stations() {
+            if s.follows.is_some() {
+                out.push(name);
+            }
+        }
+        out
+    }
+}
+
+fn rule() -> impl Strategy<Value = Rule> {
+    prop_oneof![Just(Rule::Pause), Just(Rule::Other)]
+}
+
+fn station(capacities: std::ops::RangeInclusive<u32>) -> impl Strategy<Value = Station> {
+    (
+        1..=90_u32,
+        capacities,
+        proptest::option::of((2..=30_u32, 5..=180_u32)),
+        proptest::option::weighted(0.8, (rule(), rule(), rule())),
+    )
+        .prop_map(|(cycle, capacity, failures, follows)| Station {
+            cycle,
+            capacity,
+            failures,
+            follows,
+        })
+}
+
+fn line() -> impl Strategy<Value = Line> {
+    (
+        calendar(),
+        (1..=60_u32, any::<bool>(), any::<bool>()),
+        station(1..=2),
+        1..=3_u32,
+        station(1..=1),
+        0..=30_u32,
+        station(1..=1),
+        any::<u64>(),
+    )
+        .prop_map(
+            |(cal, (interarrival, exponential, source_follows), a, buffer, qc, scrap, b, seed)| {
+                Line {
+                    cal,
+                    interarrival,
+                    exponential,
+                    source_follows,
+                    a,
+                    buffer,
+                    qc,
+                    scrap,
+                    b,
+                    seed,
+                }
+            },
+        )
+}
+
+/// The calendar's stretches outside working time (`break` and `off`), up to `end`.
+fn time_off(r: &Run, end: SimTime) -> Vec<(SimTime, SimTime)> {
+    let states: Vec<(SimTime, CalendarState)> = calendar_notes(r)
+        .into_iter()
+        .map(|(t, s, _)| (t, s))
+        .collect();
+    stretches(&states, end, |s| s != CalendarState::Working)
+}
+
+fn machine_states(r: &Run, name: &str) -> Vec<(SimTime, MachineState)> {
+    at_ends(r.machine_notes(name).into_iter().map(|(t, n)| (t, n.state)))
+}
+
+fn source_states(r: &Run) -> Vec<(SimTime, SourceState)> {
+    at_ends(
+        r.source_notes("source")
+            .into_iter()
+            .map(|(t, n)| (t, n.state)),
+    )
+}
+
+/// B7 from the trace: each follower's `off` against the calendar, and what moves while
+/// the calendar is outside working time.
+fn check_b7(line: &Line, r: &Run) -> Result<(), TestCaseError> {
+    let end = r.end;
+    let off = time_off(r, end);
+    // Under `pause`, and for a Source, `off` is the calendar's time off, instant for
+    // instant; under `finish` each `off` lies in one, from its start or later, to its
+    // end.
+    if line.source_follows {
+        let own = stretches(&source_states(r), end, |s| s == SourceState::Off);
+        prop_assert_eq!(&own, &off, "source");
+    }
+    for (name, s) in line.stations() {
+        let Some((work, _, _)) = s.follows else {
+            continue;
+        };
+        let states = machine_states(r, name);
+        let own = stretches(&states, end, |s| s == MachineState::Off);
+        match work {
+            Rule::Pause => prop_assert_eq!(&own, &off, "{}", name),
+            Rule::Other => {
+                for &(from, to) in &own {
+                    let within = off.iter().find(|(f, t)| *f <= from && to == *t);
+                    prop_assert!(
+                        within.is_some(),
+                        "{} off {:?}..{:?} in {:?}",
+                        name,
+                        from,
+                        to,
+                        off
+                    );
+                    if within.is_some_and(|(f, _)| *f < from) {
+                        // Overtime: the last work under way ended then.
+                        let before = states
+                            .iter()
+                            .rev()
+                            .find(|(t, _)| *t < from)
+                            .map(|(_, s)| *s);
+                        prop_assert!(
+                            matches!(before, Some(MachineState::Busy | MachineState::Down)),
+                            "{} off at {:?} after {:?}",
+                            name,
+                            from,
+                            before
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // From the messages: `OffBegins` and `OffEnds` alternate; while a follower is off by
+    // its calendar it sends no `Accept`, takes a part only on an `Accept` sent before
+    // (or a return), sends none on, and a Source creates none.
+    let starts_off = calendar_notes(r)
+        .first()
+        .is_none_or(|n| n.1 != CalendarState::Working);
+    for name in line.followers() {
+        let id = r.id(name);
+        // Whether it is off, and the sequence number of the `OffBegins` that made it so:
+        // what it schedules later is sent while off (none from build).
+        let (mut is_off, mut since, mut promised) = (starts_off, None::<u64>, 0_u32);
+        for record in &r.records {
+            match record {
+                Record::Event {
+                    seq,
+                    target,
+                    from,
+                    message,
+                    ..
+                } => {
+                    let (to_it, by_it) = (*target == id, *from == id);
+                    let sent_off = is_off && since.is_none_or(|s| *seq > s);
+                    let arrive = matches!(message, FlowMessage::Arrive(_));
+                    if to_it && matches!(message, FlowMessage::OffBegins) {
+                        prop_assert!(!is_off, "{} OffBegins twice", name);
+                        (is_off, since) = (true, Some(*seq));
+                    } else if to_it && matches!(message, FlowMessage::OffEnds) {
+                        prop_assert!(is_off, "{} OffEnds twice", name);
+                        is_off = false;
+                    } else if by_it && matches!(message, FlowMessage::Accept) {
+                        // An `Accept` sent before working time ended may arrive after it,
+                        // to be declined (§5).
+                        prop_assert!(!sent_off, "{} accepts while off at {}", name, seq);
+                        promised += 1;
+                    } else if to_it && matches!(message, FlowMessage::Decline) {
+                        promised = promised.saturating_sub(1);
+                    } else if to_it && arrive {
+                        prop_assert!(
+                            !is_off || promised > 0,
+                            "{} takes an unpromised part while off at {}",
+                            name,
+                            seq
+                        );
+                        promised = promised.saturating_sub(1);
+                    } else if by_it && arrive {
+                        prop_assert!(!sent_off, "{} sends a part on while off at {}", name, seq);
+                    }
+                }
+                Record::ItemCreated { by, .. } if *by == id => {
+                    prop_assert!(!is_off, "{} creates a part while off", name);
+                }
+                Record::ItemCreated { .. }
+                | Record::ItemDisposed { .. }
+                | Record::Note { .. }
+                | Record::Decision { .. } => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// No work lost: at a station of capacity 1 with a constant time, each finished cycle
+/// was `busy` for exactly that time, summed over its pieces between pauses.
+fn check_work(line: &Line, r: &Run) -> Result<(), TestCaseError> {
+    for (name, s) in line.stations() {
+        if s.capacity != 1 {
+            continue;
+        }
+        let id = r.id(name);
+        let cycle = u64::from(s.cycle) * MINUTE;
+        let (mut busy, mut last, mut state, mut cycles) = (0_u64, 0_u64, None, 0_u32);
+        for record in &r.records {
+            let now = time_of(record).as_nanos();
+            match record {
+                Record::Note {
+                    by,
+                    message: FlowMessage::MachineState(note),
+                    ..
+                } if *by == id => {
+                    if state == Some(MachineState::Busy) {
+                        busy += now - last;
+                    }
+                    (last, state) = (now, Some(note.state));
+                }
+                Record::Event {
+                    target,
+                    message: FlowMessage::CycleDone { .. },
+                    ..
+                } if *target == id => {
+                    if state == Some(MachineState::Busy) {
+                        busy += now - last;
+                    }
+                    last = now;
+                    prop_assert_eq!(busy, cycle, "{} cycle {} at {}", name, cycles, now);
+                    busy = 0;
+                    cycles += 1;
+                }
+                Record::Event { .. }
+                | Record::ItemCreated { .. }
+                | Record::ItemDisposed { .. }
+                | Record::Note { .. }
+                | Record::Decision { .. } => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// No follower sleeps: at the end of each instant before the horizon, no part that could
+/// move sits beside a neighbour with room.
+fn check_awake(line: &Line, r: &Run) -> Result<(), TestCaseError> {
+    let ids = ["source", "a", "buf", "qc", "b"].map(|n| r.id(n));
+    let (mut source, mut a, mut qc, mut b) = (None, None, None, None);
+    let mut level = 0_u32;
+    let room =
+        |s: Option<MachineState>| matches!(s, Some(MachineState::Idle | MachineState::Starved));
+    let blocked = |s: Option<MachineState>| s == Some(MachineState::Blocked);
+    for (i, record) in r.records.iter().enumerate() {
+        match record {
+            Record::Note {
+                by,
+                message: FlowMessage::SourceState(n),
+                ..
+            } if *by == ids[0] => {
+                source = Some(n.state);
+            }
+            Record::Note {
+                by,
+                message: FlowMessage::MachineState(n),
+                ..
+            } => {
+                if *by == ids[1] {
+                    a = Some(n.state);
+                } else if *by == ids[3] {
+                    qc = Some(n.state);
+                } else if *by == ids[4] {
+                    b = Some(n.state);
+                }
+            }
+            Record::Event {
+                target,
+                from,
+                message: FlowMessage::Arrive(_),
+                ..
+            } => {
+                if *target == ids[2] {
+                    level += 1;
+                }
+                if *from == ids[2] {
+                    level -= 1;
+                }
+            }
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => {}
+        }
+        let now = time_of(record);
+        let instant_ends = r.records.get(i + 1).is_none_or(|next| time_of(next) != now);
+        if !instant_ends || now >= r.end {
+            continue;
+        }
+        let asleep = [
+            (
+                source == Some(SourceState::Blocked) && room(a),
+                "source beside a",
+            ),
+            (blocked(a) && level < line.buffer, "a beside buf"),
+            (level > 0 && room(qc), "buf beside qc"),
+            (blocked(qc) && room(b), "qc beside b"),
+        ];
+        for (stuck, what) in asleep {
+            prop_assert!(!stuck, "{} at {:?}", what, now);
+        }
+    }
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// B7: a resource is off exactly when its calendar says, and nothing moves outside
+    /// working time but what may.
+    #[test]
+    fn a_resource_is_off_exactly_when_its_calendar_says(line in line()) {
+        let r = run_model(&load(&line.yaml()), line.seed);
+        check_b7(&line, &r)?;
+    }
+
+    /// Each finished cycle ran for its time, summed over its pieces between pauses.
+    #[test]
+    fn no_work_is_lost_inside_working_time(line in line()) {
+        let r = run_model(&load(&line.yaml()), line.seed);
+        check_work(&line, &r)?;
+    }
+
+    /// §5's stall argument: at the end of each instant in working time, nothing that
+    /// could move waits beside room for it.
+    #[test]
+    fn no_follower_sleeps_through_working_time(line in line()) {
+        let r = run_model(&load(&line.yaml()), line.seed);
+        check_awake(&line, &r)?;
+    }
+}

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c8d14c3b9b724d48a9ca30088af77a01cdbba746838e149a6993943fe464ddae # shrinks to line = Line { cal: Cal { entries: [Entry { days: [6], from: 240, len: 700, breaks: [] }, Entry { days: [2], from: 950, len: 75, breaks: [] }, Entry { days: [1], from: 1090, len: 20, breaks: [(5, 15)] }, Entry { days: [0, 1, 2, 3, 4, 5, 6], from: 1140, len: 195, breaks: [(90, 125), (130, 170)] }], holidays: [7, 16], start_day: 3, start_minute: 300, offset: 330, changes: [(18260, 300), (22370, 270)], hours: 172 }, interarrival: 9, exponential: false, source_follows: true, a: Station { cycle: 38, capacity: 1, failures: Some((4, 95)), follows: Some((Other, Pause, Other)) }, buffer: 3, qc: Station { cycle: 2, capacity: 1, failures: None, follows: Some((Other, Other, Other)) }, scrap: 5, b: Station { cycle: 82, capacity: 1, failures: Some((18, 58)), follows: Some((Other, Pause, Pause)) }, seed: 16102255912037603443 }
