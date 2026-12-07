@@ -699,6 +699,10 @@ pub(crate) struct Check {
     /// For an OEE check: whether some variant of the component takes its mean time as
     /// its ideal time, since no key states one (ADR-0039 §3).
     pub(crate) ideal_not_stated: bool,
+    /// For an OEE check: the names of the planned stops that count as a loss on the
+    /// calendar the component follows, each once; `None` when it follows no calendar
+    /// with planned stops (ADR-0041 §9).
+    pub(crate) loss_stops: Option<Vec<String>>,
     pub(crate) threshold: Threshold,
     /// The states of the component named by no code.
     pub(crate) unnamed_states: Vec<&'static str>,
@@ -753,9 +757,6 @@ pub(crate) struct Checks {
     pub(crate) naive: NaiveTimestamps,
     pub(crate) periods: Periods,
     pub(crate) list: Vec<Check>,
-    /// The names of the model's planned stops that count as a loss, each once; `None`
-    /// for a model without planned stops (ADR-0041 §9).
-    pub(crate) loss_stops: Option<Vec<String>>,
     /// The checks file's bytes.
     pub(crate) bytes: Vec<u8>,
 }
@@ -945,7 +946,6 @@ pub(crate) fn load_checks<D: Domain>(
             except: BTreeSet::new(),
         }),
         list: checks,
-        loss_stops: D::loss_stops(document),
         bytes,
     })
 }
@@ -1588,12 +1588,12 @@ fn resolve_check<D: Domain>(
         }
         None
     };
-    let ideal_not_stated = kpi == Kpi::Oee
-        && document
-            .components()
-            .iter()
-            .position(|c| c.id() == subject)
-            .is_some_and(|position| places.ideal_not_stated(position));
+    let position = document.components().iter().position(|c| c.id() == subject);
+    let oee_of = position.filter(|_| kpi == Kpi::Oee);
+    let ideal_not_stated = oee_of.is_some_and(|position| places.ideal_not_stated(position));
+    let loss_stops = oee_of
+        .and_then(|position| document.components().get(position))
+        .and_then(|entry| D::loss_stops(document, entry));
     let threshold = resolve_threshold(kpi, &raw.threshold, &path, place, errors);
     if errors.len() > before {
         return None;
@@ -1610,6 +1610,7 @@ fn resolve_check<D: Domain>(
         statistic,
         factor,
         ideal_not_stated,
+        loss_stops,
         threshold: threshold?,
         unnamed_states,
     })

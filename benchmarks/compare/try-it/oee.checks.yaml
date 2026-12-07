@@ -1,0 +1,12 @@
+# The checks of docs/try-it.md step 18: the welder's OEE and availability as the plant
+# reports them, one figure per shift of five days.
+format: taktsim-checks/1
+periods: {every: 24h, count: 5}
+checks:
+  - metric: oee(weld)
+    data: {entity: Weld, signal: oee, kind: reported, interval: 8h, stamped: end}
+    threshold: {absolute: 2%}
+  - metric: oee(weld)
+    factor: availability
+    data: {entity: Weld, signal: availability, kind: reported, interval: 8h, stamped: end}
+    threshold: {absolute: 2%}

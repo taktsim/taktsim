@@ -483,8 +483,10 @@ plant's figure must share to be compared:
 
 *Slips settled by the code in PR #141:* each line is written once per comparison, however
 many `oee` checks need it, and the ideal-time line once per component. The planned-stop
-line names the stops of every calendar of the model that count as a loss, each once in
-model order; the domain gives them through a new `Domain::loss_stops`, `None` by default.
+line is written when a checked component follows a calendar with planned stops, and names
+the stops of the calendars the checked components follow that count as a loss, each once,
+in the order of the checks and then of each calendar; the domain gives them per component
+through a new `Domain::loss_stops`, `None` by default.
 The comparison's row records an `oee` check's factor as `row.factor`, and the text view
 prints it after the metric (`oee(cut) availability`). `%` is divided by 100, so `61 %` is
 the share nearest 0.61. The window of a shift not compared, for `outside_shifts`, is its

@@ -364,17 +364,20 @@ pub(crate) fn unreachable_states(
     }
 }
 
-/// The names of the planned stops of `document` that count as a loss, each once, in
-/// model order; `None` for a model without planned stops (ADR-0041 §9).
-pub(crate) fn loss_stops(document: &Document) -> Option<Vec<String>> {
+/// The names of the planned stops that count as a loss on the calendar `component`
+/// follows, each once, in the calendar's order; `None` when it follows no calendar
+/// with planned stops (ADR-0041 §9).
+pub(crate) fn loss_stops(
+    document: &Document,
+    component: &taktsim_model::Component,
+) -> Option<Vec<String>> {
+    let calendar = calendar_of(document, component.id())?;
     let mut any = false;
     let mut names: Vec<String> = Vec::new();
-    for (_, calendar) in calendars(document) {
-        for (name, loss) in calendar.stop_names() {
-            any = true;
-            if loss && !names.iter().any(|n| n == name) {
-                names.push(name.to_owned());
-            }
+    for (name, loss) in calendar.stop_names() {
+        any = true;
+        if loss && !names.iter().any(|n| n == name) {
+            names.push(name.to_owned());
         }
     }
     any.then_some(names)

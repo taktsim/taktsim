@@ -2085,9 +2085,10 @@ impl Domain for Flow {
         crate::shifts::shifts(document)
     }
 
-    /// Every calendar's planned stops that count as a loss (ADR-0041 §9).
-    fn loss_stops(document: &Document) -> Option<Vec<String>> {
-        crate::shifts::loss_stops(document)
+    /// The planned stops that count as a loss on the calendar a component follows
+    /// (ADR-0041 §9).
+    fn loss_stops(document: &Document, component: &Entry) -> Option<Vec<String>> {
+        crate::shifts::loss_stops(document, component)
     }
 
     /// A calendar without planned stops is never in `planned_stop`, and a follower
