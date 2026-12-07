@@ -1,0 +1,10 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, variants: {basic: 60%, premium: 40%}}
+  - {id: m, type: Machine, cycle_time: 42s, ideal_cycle_time_by_variant: {premium: 0s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, m, sink]
+# expect: components[1].ideal_cycle_time_by_variant.premium @ 6:84 NotAllowed
