@@ -201,8 +201,7 @@ pub fn compare<D: Domain>(
     let mut warnings = judged.warnings();
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
     let k = judged.k;
-    let mut assumes = assumptions(&checks, &frame, stored.sequential);
-    assumes.extend(judged.assumes.iter().cloned());
+    let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
     let result = ComparisonDocument {
         passed,
         compared: Compared {
@@ -256,7 +255,12 @@ pub fn compare<D: Domain>(
 }
 
 /// The assumptions of the claim, in words (ADR-0036 §5, §7; ADR-0037 §10).
-fn assumptions(checks: &Checks, frame: &Frame, sequential: bool) -> Vec<String> {
+///
+/// In one order, settled once: first how the values are judged (the periods or shifts,
+/// a value the model holds constant, ADR-0042 §4, and runs that stopped sequentially),
+/// then what the two sides are taken to mean (codes left out of the measured shares,
+/// then the conventions of an OEE figure, ADR-0039 §10).
+fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], sequential: bool) -> Vec<String> {
     let mut assumes = match frame.kind {
         FrameKind::Every { .. } => vec![
             "each period is like one run of the model, starting as it starts".to_owned(),
@@ -266,6 +270,12 @@ fn assumptions(checks: &Checks, frame: &Frame, sequential: bool) -> Vec<String> 
             "the measured shifts, together, are distributed as the same shifts of one run of the model from its start; the run starts empty (ADR-0027), so the first shifts are left out with `except` when the line takes them to fill".to_owned(),
         ],
     };
+    assumes.extend(judged.iter().cloned());
+    if sequential {
+        assumes.push(
+            "the runs stopped sequentially, so the level is nominal (ADR-0025 §7)".to_owned(),
+        );
+    }
     for check in checks.list.iter().filter(|c| !c.ignored.is_empty()) {
         let codes: Vec<String> = check.ignored.keys().map(ToString::to_string).collect();
         assumes.push(format!(
@@ -275,11 +285,6 @@ fn assumptions(checks: &Checks, frame: &Frame, sequential: bool) -> Vec<String> 
         ));
     }
     assumes.extend(oee_assumptions(checks));
-    if sequential {
-        assumes.push(
-            "the runs stopped sequentially, so the level is nominal (ADR-0025 §7)".to_owned(),
-        );
-    }
     assumes
 }
 
