@@ -170,8 +170,9 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): M14, M15c and
    M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b, M16
    and M18 are accepted (0036, 0038, 0037, 0039). M15a's code is done
-   (PR #116); M15b's and M16's code follow, side by side, and M18's
-   follows M16 and M17. M20's performance measurement runs beside them
+   (PR #116), and M16's part 1 (PR #121: shift calendars, the state `off`,
+   KPIs per shift); M15b's code and M16's part 2, `compare` with a calendar
+   (ADR-0037 §10), follow, side by side, and M18's follows M16 and M17. M20's performance measurement runs beside them
    (ADR-0040). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
@@ -646,8 +647,9 @@ start and end of each step along a flow of several stations).
 
 ### M16 — Shift calendars
 
-Status: ADR-0037 accepted (PR #113, 2026-12-06); its code comes after M15a's
-code (it needs `experiment.start` and the time types).
+Status: M16 part 1 done (PR #121, 2026-12-07): shift calendars, the state
+`off`, KPIs per shift (ADR-0037 §1–§9, §11, §12); `compare` with a calendar
+(§10) comes in a second pull request.
 
 - `ShiftCalendar`: shift pattern, breaks and holidays; `shifts:` applies a
   calendar to resources (spec §4).
