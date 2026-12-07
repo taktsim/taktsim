@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0041 accepted, the latest on 2026-12-07. Each ADR's
+Status: ADR-0001 to ADR-0042 accepted, the latest on 2026-12-08. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -178,7 +178,10 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
    varying times come into v0.2 (owner, 2026-12-07, after the reality
    check): ADR-0041 is accepted (PR #127), and its code is done (PR #131,
    2026-12-07). The v0.2 reality check is done (PR #126, 2026-12-07):
-   `docs/reality-check-v0.2.md`. Each ADR is reviewed before its code. The owner's release steps are done
+   `docs/reality-check-v0.2.md`. Its faults in `compare` over shifts are
+   fixed by ADR-0042 and its code (PR #128, 2026-12-08): both spreads, a
+   constant model value judged on the plant's spread, and two new warnings.
+   Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -656,7 +659,10 @@ start and end of each step along a flow of several stations).
 
 Status: done (2026-12-07). Part 1 in PR #121: shift calendars, the state
 `off`, KPIs per shift; part 2 in PR #123: `compare` with shift calendars
-(ADR-0037).
+(ADR-0037). ADR-0042 and its code (PR #128, 2026-12-08), after the reality
+check: `compare` over shifts judges both spreads, a value the model holds
+constant is judged on the plant's spread, and the warnings
+`compare.measured_varies_more` and `compare.unequal_totals`.
 
 Planned stops at varying times (owner, 2026-12-07, after the reality
 check): a minimal form comes into v0.2, as part of the shift calendar; full
