@@ -177,7 +177,8 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
    performance measurement runs beside them (ADR-0040). Planned stops at
    varying times come into v0.2 (owner, 2026-12-07, after the reality
    check): ADR-0041 is accepted (PR #127), and its code is done (PR #131,
-   2026-12-07). Each ADR is reviewed before its code. The owner's release steps are done
+   2026-12-07). The v0.2 reality check is done (PR #126, 2026-12-07):
+   `docs/reality-check-v0.2.md`. Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -621,6 +622,8 @@ ADR:** the key and its form; how it goes with `batch`, `priority_mix` and
 `variants`; where the order starts in each replication.
 
 ### Reality check after M15a to M15c
+
+Status: done (PR #126, 2026-12-07): [`docs/reality-check-v0.2.md`](reality-check-v0.2.md).
 
 Up to here `compare` has only seen data that taktsim made itself. Nobody
 outside the project uses taktsim yet (owner, 2026-12-05), so the first
