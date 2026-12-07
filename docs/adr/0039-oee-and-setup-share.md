@@ -481,6 +481,17 @@ plant's figure must share to be compared:
 - *Amended by ADR-0041 §9:* "planned stops are outside planned time, except those that
   count as a loss: <names> (ADR-0041 §5)", when the model has planned stops.
 
+*Slips settled by the code in PR #141:* each line is written once per comparison, however
+many `oee` checks need it, and the ideal-time line once per component. The planned-stop
+line names the stops of every calendar of the model that count as a loss, each once in
+model order; the domain gives them through a new `Domain::loss_stops`, `None` by default.
+The comparison's row records an `oee` check's factor as `row.factor`, and the text view
+prints it after the metric (`oee(cut) availability`). `%` is divided by 100, so `61 %` is
+the share nearest 0.61. The window of a shift not compared, for `outside_shifts`, is its
+whole window from the model's calendar: a shift the run cut, or one of a name not
+compared. A period where some mapped row lies but none spans the check's window is
+`no_reported_value`; one with no mapped row at all stays `no_rows`, as for every kind.
+
 ## Amendments
 
 Each written where it belongs, marked "Amended by ADR-0039", when this is accepted:
