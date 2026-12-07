@@ -1174,6 +1174,7 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "proptest",
+ "rstest",
  "taktsim-core",
  "taktsim-units",
  "thiserror",

@@ -13,8 +13,9 @@ use taktsim_adapters::observation::{Name, SourceOffset, Timestamp, TimestampErro
 use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_model::{Format, Model, Value, parse};
 use taktsim_stats::{
-    Basis, ConfidenceInterval, ConfidenceLevel, LeadTimes, NotJudged, Probability, Side, Verdict,
-    basis, judge,
+    Basis, ConfidenceInterval, ConfidenceLevel, Judgement, LeadTimes, Method, NotJudged,
+    Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis, basis_over_shifts, judge,
+    judge_over_shifts,
 };
 
 use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
@@ -103,8 +104,11 @@ pub struct CompareResponse {
     pub text: String,
     /// True exactly when no value differs and every value was judged (exit 0).
     pub passed: bool,
-    /// A `compare.not_shown_within` warning per agreement the data cannot show to be
-    /// within its threshold.
+    /// Its warnings, as in the document's `warnings` (ADR-0042 §6): a
+    /// `compare.not_shown_within` per agreement the data cannot show to be within its
+    /// threshold, a `compare.measured_varies_more` per value whose measured shifts vary
+    /// clearly more than the model's or in longer runs, and a `compare.unequal_totals`
+    /// per check whose ignored codes leave out time a state named by no code holds.
     pub warnings: Vec<Diagnostic>,
 }
 
@@ -193,8 +197,11 @@ pub fn compare<D: Domain>(
     let periods = frame.entries(start.offset(), &measure.period_rows);
     let counts = judged.counts();
     let passed = counts.differ == 0 && counts.not_judged == 0;
-    let warnings = judged.warnings();
+    let mut warnings = judged.warnings();
+    warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
     let k = judged.k;
+    let mut assumes = assumptions(&checks, &frame, stored.sequential);
+    assumes.extend(judged.assumes.iter().cloned());
     let result = ComparisonDocument {
         passed,
         compared: Compared {
@@ -229,13 +236,14 @@ pub fn compare<D: Domain>(
             judged: k,
             per_value: if k == 0 { ALPHA } else { ALPHA / f64::from(k) },
             correction: "bonferroni".to_owned(),
-            assumes: assumptions(&checks, &frame, stored.sequential),
+            assumes,
         },
         checks: judged.entries,
         counts,
         not_compared: not_compared(&checks),
         unused,
         taktsim_version: D::PACKAGE_VERSION.to_owned(),
+        warnings: warnings.clone(),
     };
     let text = result.to_text();
     Ok(CompareResponse {
@@ -286,6 +294,71 @@ fn not_compared(checks: &Checks) -> Vec<NotCompared> {
             })
         })
         .collect()
+}
+
+/// `compare.unequal_totals` (ADR-0042 §5): for each state-share check whose ignored
+/// codes hold time in the compared periods, the states named by no code that hold time
+/// in the model, whose shares then compare over unequal totals.
+fn unequal_totals(
+    checks: &Checks,
+    measured: &[Measured],
+    result: &ResultDocument,
+    frame: &Frame,
+) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (check, measured) in checks.list.iter().zip(measured) {
+        let held = measured
+            .ignored
+            .as_ref()
+            .is_some_and(|seconds| seconds.iter().any(|s| *s > 0.0));
+        if check.kpi != Kpi::StateShares || !held {
+            continue;
+        }
+        let shares: Vec<(&str, f64)> = check
+            .unnamed_states
+            .iter()
+            .filter_map(|state| {
+                let one = [(*state).to_owned()];
+                let simulated = match &frame.kind {
+                    FrameKind::Every { .. } => simulated(&result.metrics, check, Some(&one)),
+                    FrameKind::Shifts(_) => over_shifts(frame, result, check, Some(&one), &[]).0,
+                };
+                let values: Vec<f64> = simulated.values.iter().flatten().copied().collect();
+                mean(&values)
+                    .filter(|share| *share > 0.0)
+                    .map(|share| (*state, share))
+            })
+            .collect();
+        let Some((first, _)) = shares.first() else {
+            continue;
+        };
+        let codes: Vec<String> = check
+            .ignored
+            .iter()
+            .map(|(code, label)| format!("{code}: {label}"))
+            .collect();
+        let states: Vec<String> = shares
+            .iter()
+            .map(|(state, share)| format!("`{state}` ({} %)", short(share * 100.0)))
+            .collect();
+        out.push(
+            Diagnostic::warning(
+                "compare.unequal_totals",
+                format!(
+                    "{}: the measured shares of {} leave out the time of the ignored codes ({}), but the model's include {}, named by no code, so the shares compare over unequal totals and the stated error rate does not cover them; if an ignored code is the plant's record of `{first}`, map it under `states`",
+                    check.metric,
+                    check.entity.as_str(),
+                    codes.join(", "),
+                    states.join(", "),
+                ),
+            )
+            .at(format!("checks[{}].ignore_codes", check.index))
+            .found(format!("{} named by no code", states.join(", ")))
+            .allowed("no time in a model state named by no code while codes are ignored")
+            .example(format!("states: {{<code>: [{first}]}} in place of ignore_codes")),
+        );
+    }
+    out
 }
 
 /// A stored result and the model of its first run.
@@ -1565,6 +1638,10 @@ struct Judged {
     entries: Vec<CheckEntry>,
     /// The place of each entry's check in the checks file.
     places: Vec<usize>,
+    /// Over calendar shifts: each entry's spreads and the warning's tests (ADR-0042 §3).
+    spreads: Vec<Option<ShiftSpread>>,
+    /// The assumptions the methods used over shifts add (ADR-0042 §2, §4).
+    assumes: Vec<String>,
     k: u32,
 }
 
@@ -1591,29 +1668,140 @@ impl Judged {
         counts
     }
 
+    /// The warnings of each value in turn: `compare.not_shown_within`, then
+    /// `compare.measured_varies_more`.
     fn warnings(&self) -> Vec<Diagnostic> {
-        self.entries
-            .iter()
-            .zip(&self.places)
-            .filter(|(e, _)| e.verdict == "agrees" && e.shown_within_threshold == Some(false))
-            .map(|(e, i)| {
+        let mut out = Vec::new();
+        for ((e, i), spread) in self.entries.iter().zip(&self.places).zip(&self.spreads) {
+            if e.verdict == "agrees" && e.shown_within_threshold == Some(false) {
                 let beyond = short(e.differs_beyond.unwrap_or_default());
                 let threshold = threshold_text(&e.threshold, &e.unit);
-                Diagnostic::warning(
-                    "compare.not_shown_within",
-                    format!(
-                        "{}{} agrees, but these data cannot show it is within its threshold of {threshold}: a gap up to {beyond} {} would not show; run more seeds or compare more periods",
-                        e.metric,
-                        row_text(&e.row),
-                        e.unit
-                    ),
-                )
-                .at(format!("checks[{i}]"))
-                .found(format!("differs_beyond {beyond} {}", e.unit))
-                .allowed(format!("a gap shown within {threshold}"))
-                .example("more seeds (--seed 1..30) or more periods")
-            })
-            .collect()
+                out.push(
+                    Diagnostic::warning(
+                        "compare.not_shown_within",
+                        format!(
+                            "{}{} agrees, but these data cannot show it is within its threshold of {threshold}: a gap up to {beyond} {} would not show; run more seeds or compare more periods",
+                            e.metric,
+                            row_text(&e.row),
+                            e.unit
+                        ),
+                    )
+                    .at(format!("checks[{i}]"))
+                    .found(format!("differs_beyond {beyond} {}", e.unit))
+                    .allowed(format!("a gap shown within {threshold}"))
+                    .example("more seeds (--seed 1..30) or more periods"),
+                );
+            }
+            if let Some(spread) = spread.filter(ShiftSpread::warns) {
+                out.push(varies_more(e, *i, &spread));
+            }
+        }
+        out
+    }
+}
+
+/// `compare.measured_varies_more` (ADR-0042 §3, §4): the measured shifts vary clearly
+/// more than the model's, or in longer runs, or the model holds the value constant.
+fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic {
+    let value = format!("{}{}", e.metric, row_text(&e.row));
+    let unit = &e.unit;
+    let measured = short(spread.measured_spread());
+    let allowed = "a ratio below 1.5, or within chance; runs no longer than the model's";
+    let (message, found) = if spread.model_constant() {
+        let held = short(e.simulated.value.unwrap_or_default());
+        (
+            format!(
+                "{value}: the model holds this value constant ({held} {unit} in every replication) while the measured shifts vary (spread {measured} {unit} per shift); it is judged on the plant's spread alone: model what varies, or accept the value as judged on the plant's spread"
+            ),
+            format!("a constant model against a measured spread of {measured} {unit} per shift"),
+        )
+    } else if let Some(ratio) = spread.ratio() {
+        let mut parts = Vec::new();
+        let mut found = Vec::new();
+        if spread.varies_more() {
+            parts.push(format!(
+                "the measured shifts vary {} times as much as the model's around its shift levels ({measured} against {} {unit} per shift); the interval allows for it, but the model is missing a source of variation, or its shift levels differ from the plant's: see `per_shift`, then model what varies (a product mix, a varying stop) or compare a stretch where it is constant",
+                short_ratio(ratio),
+                short(spread.simulated_spread()),
+            ));
+            found.push(format!("spread_ratio {}", short_ratio(ratio)));
+        }
+        if let (true, Some((plant, model))) = (spread.longer_runs(), spread.lag1()) {
+            parts.push(format!(
+                "the measured shifts run in longer stretches than the model's (lag-1 autocorrelation {} against {} around its shift levels); campaigns longer than about √m shifts make the interval too narrow (see `error_rate.assumes`)",
+                short_ratio(plant),
+                short_ratio(model),
+            ));
+            found.push(format!(
+                "lag-1 autocorrelation {} against {}",
+                short_ratio(plant),
+                short_ratio(model)
+            ));
+        }
+        (
+            format!("{value}: {}", parts.join("; also, ")),
+            found.join("; "),
+        )
+    } else {
+        (
+            format!(
+                "{value}: the model's shifts do not vary within a run while the measured shifts do (spread {measured} {unit} per shift); the interval allows for it, but the model is missing a source of variation: see `per_shift`, then model what varies (a product mix, a varying stop)"
+            ),
+            format!("a measured spread of {measured} {unit} per shift, the model's 0"),
+        )
+    };
+    Diagnostic::warning("compare.measured_varies_more", message)
+        .at(format!("checks[{index}]"))
+        .found(found)
+        .allowed(allowed)
+        .example("a model whose shifts vary as the plant's do, a spread_ratio near 1")
+}
+
+/// A ratio or a correlation to two decimals: `3.45`, `-0.12`.
+fn short_ratio(v: f64) -> String {
+    let text = format!("{v:.2}");
+    if text == "-0.00" {
+        "0.00".to_owned()
+    } else {
+        text
+    }
+}
+
+/// The error rate under campaigns, measured for `prediction_both_spreads` with `m`
+/// shifts (ADR-0042 §2): at correlation 0.5 between neighbours, and at 0.8.
+const fn campaign_rates(m: usize) -> (&'static str, &'static str) {
+    match m {
+        0..=2 => ("19 %", "not measured at 0.8"),
+        3 => ("18 %", "not measured at 0.8"),
+        4..=16 => ("22 %", "46 % at 0.8, measured at 9 shifts"),
+        _ => ("7.4 %", "19 % at 0.8, measured at 29 shifts"),
+    }
+}
+
+/// The assumption a value judged over `m` shifts by `method` adds (ADR-0042 §2, §4).
+fn shift_assumption(method: Method, m: usize) -> Option<String> {
+    match method {
+        Method::PredictionBothSpreads => {
+            let (half, strong) = campaign_rates(m);
+            let mut text = format!(
+                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 ({strong})"
+            );
+            if m == 2 {
+                text.push_str("; with two shifts the plant's spread rests on one degree of freedom: measured up to 13 % even with independent shifts");
+            }
+            Some(text)
+        }
+        Method::MeasuredOnly => Some(if m >= 17 {
+            "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): measured up to 8 % if neighbouring shifts are correlated 0.5 and 20 % at 0.8".to_owned()
+        } else {
+            format!(
+                "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): with {m} shifts, measured up to 25 % if neighbouring shifts are correlated 0.5 and 53 % at 0.8"
+            )
+        }),
+        Method::Welch
+        | Method::PredictionFromSimulated
+        | Method::PredictionFromMeasured
+        | Method::SimulatedOnly => None,
     }
 }
 
@@ -1802,6 +1990,28 @@ struct Value_ {
     measured: Vec<Option<f64>>,
     /// With calendar periods, each shift of J (ADR-0037 §10).
     per_shift: Option<Vec<ShiftValue>>,
+    /// With calendar periods and a shift in J: the values per replication and shift,
+    /// judged over shifts (ADR-0042).
+    shifts: Option<ShiftTable>,
+}
+
+/// The values of one value over the compared shifts J (ADR-0042 §1).
+struct ShiftTable {
+    /// One row per replication with a value in every shift of J.
+    rows: Vec<Vec<f64>>,
+    /// A model that draws nothing: its value in each shift of J; empty if one is
+    /// undefined.
+    exact: Option<Vec<f64>>,
+    /// The plant's value in each shift of J.
+    plant: Vec<f64>,
+}
+
+impl ShiftTable {
+    fn side(&self) -> Shifts<'_> {
+        self.exact
+            .as_deref()
+            .map_or(Shifts::Replications(&self.rows), Shifts::Exact)
+    }
 }
 
 /// Every value asked for, in the checks file's order, and within a check by code.
@@ -1821,9 +2031,10 @@ fn values_of(
                     simulated: simulated(&result.metrics, check, states),
                     measured: measured.to_vec(),
                     per_shift: None,
+                    shifts: None,
                 },
                 FrameKind::Shifts(_) => {
-                    let (simulated, measured, per_shift) =
+                    let (simulated, measured, per_shift, table) =
                         over_shifts(frame, result, check, states, measured);
                     Value_ {
                         check: index,
@@ -1831,6 +2042,7 @@ fn values_of(
                         simulated,
                         measured,
                         per_shift: Some(per_shift),
+                        shifts: (!table.plant.is_empty()).then_some(table),
                     }
                 }
             };
@@ -1869,19 +2081,25 @@ fn values_of(
 /// A value over the compared shifts (ADR-0037 §10): J is the shifts with a defined
 /// measured value; the measured side is one value, ȳ, their mean; each replication's
 /// simulated value is its mean over the same shifts, undefined if any of them is; and
-/// each shift of J is shown with its own values.
+/// each shift of J is shown with its own values. The table holds the values per
+/// replication and shift of J, for the rule over shifts (ADR-0042).
 fn over_shifts(
     frame: &Frame,
     result: &ResultDocument,
     check: &Check,
     states: Option<&[String]>,
     measured: &[Option<f64>],
-) -> (Simulated, Vec<Option<f64>>, Vec<ShiftValue>) {
+) -> (Simulated, Vec<Option<f64>>, Vec<ShiftValue>, ShiftTable) {
     let FrameKind::Shifts(shifts) = &frame.kind else {
         return (
             simulated(&result.metrics, check, states),
             measured.to_vec(),
             Vec::new(),
+            ShiftTable {
+                rows: Vec::new(),
+                exact: None,
+                plant: Vec::new(),
+            },
         );
     };
     let compared: Vec<&FrameShift> = shifts
@@ -1918,9 +2136,27 @@ fn over_shifts(
             row.and_then(|row| mean(&row))
         })
         .collect();
+    let exact = !each.is_empty() && each.iter().all(|s| s.exact);
+    let rows: Vec<Vec<f64>> = (0..n)
+        .filter_map(|i| {
+            each.iter()
+                .map(|s| s.values.get(i).copied().flatten())
+                .collect()
+        })
+        .collect();
+    let table = ShiftTable {
+        exact: exact.then(|| {
+            each.iter()
+                .map(|s| s.values.first().copied().flatten())
+                .collect::<Option<Vec<f64>>>()
+                .unwrap_or_default()
+        }),
+        rows,
+        plant: ys.clone(),
+    };
     let combined = Simulated {
         values,
-        exact: !each.is_empty() && each.iter().all(|s| s.exact),
+        exact,
         accuracy: None,
         unit: each
             .iter()
@@ -1948,7 +2184,7 @@ fn over_shifts(
             }
         })
         .collect();
-    (combined, vec![mean(&ys)], per_shift)
+    (combined, vec![mean(&ys)], per_shift, table)
 }
 
 /// The statement of one replication's value.
@@ -1973,6 +2209,26 @@ impl Value_ {
             (true, None) | (false, _) => Side::Values(simulated),
         }
     }
+
+    /// What the value can be judged on: over shifts by ADR-0042's rule, otherwise by
+    /// ADR-0036 §7's.
+    fn basis(&self) -> Basis {
+        if let Some(table) = &self.shifts {
+            basis_over_shifts(table.side(), &table.plant)
+        } else {
+            let (sim, meas) = self.defined();
+            basis(self.side(&sim), Side::Values(&meas))
+        }
+    }
+
+    fn judge(&self, threshold: f64, alpha: Probability, k: u32) -> Result<Judgement, StatsError> {
+        if let Some(table) = &self.shifts {
+            judge_over_shifts(table.side(), &table.plant, threshold, alpha, k)
+        } else {
+            let (sim, meas) = self.defined();
+            judge(self.side(&sim), Side::Values(&meas), threshold, alpha, k)
+        }
+    }
 }
 
 fn judge_all(
@@ -1984,35 +2240,39 @@ fn judge_all(
     let values = values_of(checks, measured, result, frame);
     let with_interval = values
         .iter()
-        .filter(|value| {
-            let (sim, meas) = value.defined();
-            matches!(
-                basis(value.side(&sim), Side::Values(&meas)),
-                Basis::Interval(_)
-            )
-        })
+        .filter(|value| matches!(value.basis(), Basis::Interval(_)))
         .count();
     let judged = u32::try_from(with_interval).unwrap_or(u32::MAX);
     let alpha = Probability::new(ALPHA).map_err(|e| internal(&e))?;
     let mut entries = Vec::with_capacity(values.len());
     let mut places = Vec::with_capacity(values.len());
+    let mut spreads = Vec::with_capacity(values.len());
+    // Each assumption once, with the values it covers, in order of first use.
+    let mut assumed: Vec<(String, Vec<String>)> = Vec::new();
     for value in values {
         let check = &checks.list[value.check];
         places.push(check.index);
-        let (sim, meas) = value.defined();
+        let (_, meas) = value.defined();
         let measured_mean = mean(&meas);
         let threshold = match check.threshold {
             Threshold::Absolute(t) => t,
             Threshold::Relative(r) => r * measured_mean.unwrap_or(0.0).abs(),
         };
-        let judgement = judge(
-            value.side(&sim),
-            Side::Values(&meas),
-            threshold,
-            alpha,
-            judged,
-        )
-        .map_err(|e| internal(&e))?;
+        let judgement = value
+            .judge(threshold, alpha, judged)
+            .map_err(|e| internal(&e))?;
+        spreads.push(judgement.spread());
+        let assumption = value.shifts.as_ref().and_then(|table| {
+            let method = judgement.interval()?.method();
+            shift_assumption(method, table.plant.len())
+        });
+        if let Some(text) = assumption {
+            let name = format!("{}{}", check.metric, row_text(&value.row));
+            match assumed.iter_mut().find(|(t, _)| *t == text) {
+                Some((_, names)) => names.push(name),
+                None => assumed.push((text, vec![name])),
+            }
+        }
         entries.push(entry(
             check,
             &measured[value.check],
@@ -2024,6 +2284,11 @@ fn judge_all(
     Ok(Judged {
         entries,
         places,
+        spreads,
+        assumes: assumed
+            .into_iter()
+            .map(|(text, names)| format!("{}: {text}", names.join(", ")))
+            .collect(),
         k: judged,
     })
 }
@@ -2033,7 +2298,7 @@ fn entry(
     check: &Check,
     measured: &Measured,
     value: Value_,
-    judgement: &taktsim_stats::Judgement,
+    judgement: &Judgement,
     threshold: f64,
 ) -> CheckEntry {
     let (sim, meas) = value.defined();
@@ -2059,6 +2324,7 @@ fn entry(
             level: Some(interval.level().level()),
             degrees_of_freedom: Some(interval.degrees_of_freedom()),
             method: Some(interval.method().as_str().to_owned()),
+            spread_ratio: judgement.spread_ratio(),
         }),
         (None, false) => Some(Gap {
             value: judgement.gap(),
@@ -2066,6 +2332,7 @@ fn entry(
             level: None,
             degrees_of_freedom: None,
             method: None,
+            spread_ratio: judgement.spread_ratio(),
         }),
         (None, true) => None,
     };
@@ -2079,7 +2346,7 @@ fn entry(
     let one = if value.per_shift.is_some() {
         (
             "single_realization",
-            "the compared shifts of the data are one realization of a run, so one value; it is judged against the spread of the replications' means",
+            "the compared shifts of the data are one realization of a run, so one value; it is judged against the spread of the replications' means and, over two or more shifts, the plant's own spread beyond the model's",
         )
     } else {
         (

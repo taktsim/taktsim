@@ -47,12 +47,15 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod beta;
 mod difference;
 mod error;
+mod f_dist;
 mod interval;
 mod judge;
 mod kpi;
 mod level;
+mod over_shifts;
 mod sequential;
 mod series;
 mod share;
@@ -71,6 +74,7 @@ pub use kpi::{
     Creation, Fact, Ideal, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpec, StateRoles,
 };
 pub use level::{ConfidenceLevel, Probability};
+pub use over_shifts::{ShiftSpread, Shifts, basis_over_shifts, judge_over_shifts};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};
 pub use series::LevelSeries;
 pub use share::{ShareInterval, beta_quantile, clopper_pearson, regularized_incomplete_beta};

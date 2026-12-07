@@ -532,6 +532,39 @@ fn what_if_facts() -> Facts {
     }
 }
 
+/// The warning types a command can print; it goes on after each. Exhaustive, so a new
+/// command states its own.
+const fn warnings(command: &Command) -> &'static [&'static str] {
+    match command {
+        Command::Compare(_) => &[
+            "compare.not_shown_within",
+            "compare.measured_varies_more",
+            "compare.unequal_totals",
+        ],
+        Command::Run(_) => &[
+            "run.flag_unused",
+            "run.seed_unused",
+            "run.no_signal_handler",
+        ],
+        Command::WhatIf(_) => &[
+            "what_if.not_judged",
+            "what_if.windows_differ",
+            "what_if.floor_not_applied",
+        ],
+        Command::Store {
+            command: StoreCommand::Remove(_),
+        } => &["store.tmp_left"],
+        Command::Store {
+            command: StoreCommand::List(_) | StoreCommand::Show(_),
+        }
+        | Command::Render { .. }
+        | Command::Trace { .. }
+        | Command::Describe
+        | Command::Schema { .. }
+        | Command::Validate { .. } => &[],
+    }
+}
+
 /// The facts of the commands of `store` (ADR-0033 §6, §8).
 fn store_facts(command: &StoreCommand) -> Facts {
     match command {
@@ -848,6 +881,7 @@ struct CommandInfo {
     input_schemas: Vec<InputSchema>,
     result_schema: AnyJson,
     exit_codes: Vec<CommandExit>,
+    warning_types: Vec<String>,
     example: String,
 }
 
@@ -864,6 +898,7 @@ impl Encode for CommandInfo {
             .with("input_schemas", &self.input_schemas)
             .with("result_schema", &self.result_schema)
             .with("exit_codes", &self.exit_codes)
+            .with("warning_types", &self.warning_types)
             .with("example", &self.example)
     }
 }
@@ -885,6 +920,7 @@ impl Record for CommandInfo {
         let input_schemas = fields.required("input_schemas");
         let result_schema = fields.required("result_schema");
         let exit_codes = fields.required("exit_codes");
+        let warning_types = fields.optional::<Vec<String>>("warning_types");
         let example = fields.required("example");
         Some(Self {
             name: name?,
@@ -897,6 +933,7 @@ impl Record for CommandInfo {
             input_schemas: input_schemas?,
             result_schema: result_schema?,
             exit_codes: exit_codes?,
+            warning_types: warning_types?.unwrap_or_default(),
             example: example?,
         })
     }
@@ -1081,6 +1118,7 @@ pub(crate) fn describe() -> Describe {
                         error_types: types.iter().map(|t| (*t).to_owned()).collect(),
                     })
                     .collect(),
+                warning_types: warnings(command).iter().map(|t| (*t).to_owned()).collect(),
                 example: facts.example.to_owned(),
             })
         })
