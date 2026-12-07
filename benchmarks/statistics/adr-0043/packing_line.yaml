@@ -1,0 +1,24 @@
+# ADR-0043's packing line (issue #142): a press that breaks down, a buffer and a
+# packing station on one day shift, over two weeks: the line on which issue #142
+# was found. Compared with one more of its own runs, ADR-0042's Satterthwaite ν fell to
+# 1 for several values, which means a run's mean over the shifts varies much less than
+# its shifts' spread over their number (likely because the packing station is the
+# bottleneck and a shift's leftover work carries into the next). packing_line.py
+# compares runs of it with one more of its runs.
+format: "1.0"
+model: {name: packing-line}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 272h}
+components:
+  - id: day-shift
+    type: ShiftCalendar
+    pattern:
+      - {shift: day, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "10:00", to: "10:30"}]}
+  - {id: supply, type: Source, interarrival: {dist: exponential, mean: 45s}}
+  - {id: press, type: Machine, cycle_time: 38s, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 10min}}
+  - {id: buffer, type: Buffer, capacity: 8 parts}
+  - {id: pack, type: Machine, cycle_time: {dist: normal, mean: 50s, sd: 3s}}
+  - {id: packed, type: Sink}
+flow:
+  - [supply, press, buffer, pack, packed]
+shifts:
+  - {calendar: day-shift, applies_to: [press, pack], work: pause, repairs: pause, failures: pause}
