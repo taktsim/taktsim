@@ -12,26 +12,26 @@ after M15a to M15c"). The model and the data are in
 
 - **The data.** A real brick plant in Cyprus. The data cover one station of the
   line, 105 working days in two campaigns, one shift a day, and every stop with
-  its reason. They are
-  under CC BY 4.0, so the derived files are committed with credit to the
-  authors.
-- **How far off.** On the stop pattern (the share of time running, down and in
-  changeover) the model is within about 3.5 percentage points of the plant, on
-  the weeks it was fitted on and on the held-out weeks. On good pieces a day
-  it is 6 % high on the fitted weeks, 1 % high on the held-out weeks and 6 % high
-  after the plant's improvement cycle.
+  its reason. They are under CC BY 4.0, so the derived files are committed
+  with credit to the authors.
+- **How far off.** On the share of time running, down and in changeover, the
+  model is within 4 percentage points of the plant on every stretch. `compare`
+  could not show those gaps are within its 3-point threshold, except for
+  changeovers. On good pieces a day the model is 7 % high on the fitted weeks,
+  2 % high on the held-out weeks and 7 % high after the plant's improvement
+  cycle.
 - **What that is worth.** Less than those numbers suggest. The plant's output
   swings far more from day to day than the model's (about 40 % against 11 %),
   because its products run at very different speeds and the data do not say
   which product ran when. `compare` judges the gap against the model's own
-  spread, so its ± understates the real uncertainty by about three times.
+  spread, so its ± understates the real uncertainty by more than three times.
 - **`compare` says "failed"** (exit code 5) on every stretch. No value differs;
   the failure comes from one value that cannot be judged: planned time off,
   which the model can only hold fixed (as a break), so it has no spread.
-- **Missing before M18 and the tutorial.** Planned stops at varying times;
-  time off decided on the day; scrap as a metric `compare` can check; and
-  fixes to `compare` itself (issues 3 to 7). All of them are engineering. One of them may touch
-  scope: the owner's question is at the end.
+- **Missing before M18 and the tutorial.** Planned stops at varying times,
+  which the owner has placed in v0.2 (2026-12-07); time off decided on the day;
+  scrap as a metric `compare` can check; and fixes to `compare` itself (issues 3
+  to 7). All of them are engineering.
 
 ## 1. The data and their licence
 
@@ -75,7 +75,7 @@ run with `python3 -I`.
 
 ```text
 clay (Source) → extruder (Machine) → quality (Inspection) → packed (Sink)
-                  └ one-shift (ShiftCalendar): 07:15–15:30, Mon–Fri, holidays
+                  └ one-shift (ShiftCalendar): 07:15 to 15:30 (Wed 15:15, Fri 15:00), holidays
 ```
 
 **Fit and comparison.** The model was fitted on the first seven weeks (22
@@ -88,16 +88,19 @@ fit weeks.
 
 | Part of the model | Value | From |
 | --- | --- | --- |
-| cycle time | 657 ms | the stop log's running time ÷ total pieces |
+| cycle time | 639 ms | the stop log's running time ÷ total pieces; the authors' run time gives the same |
 | time between failures | exponential, mean 58.4 min of up time | up time ÷ 211 unplanned stops |
 | repair time | lognormal, mean 14.4 min, σ 0.80 | the 211 unplanned stops |
 | changeover | lognormal, mean 16.6 min, σ 0.48 | the 42 material changeovers |
 | when changeovers happen | every 24,116 pieces: two variants alternating (`sequence`) | total pieces ÷ changeovers |
 | scrap | 1.28 % | 1 − good ÷ total |
-| cleaning and quality control | a 25-minute break, 14:50–15:15 | their 25.1 minutes a day |
+| cleaning and quality control | a 25-minute break before the shift's last 15 minutes | their 25.1 minutes a day |
 
 **Shifts and dates.**
 
+- The shift runs from 07:15 to 15:30, but to 15:15 on Wednesdays and to 15:00 on
+  Fridays: the plant's stop log ends there on every such day, and the authors'
+  run time agrees. That is three `pattern` entries with one shift name.
 - Holidays: 1 and 28 October 2025, and 23 February, 25 March and 1 April 2026.
 - Clock changes: Cyprus left summer time on 26 October 2025 and entered it on
   29 March 2026, each one an `offset_changes` entry.
@@ -106,7 +109,8 @@ fit weeks.
 
 **What `compare` checks.** Over each day's shift:
 
-- good pieces per second, within 5 %;
+- good pieces per second, within 5 %. The good pieces are a counter read at each
+  shift's start and end, since the shifts are not all equally long;
 - the station's share of time in each state (running, down, planned time off,
   changeover), within 3 percentage points.
 
@@ -116,85 +120,93 @@ A stop for "no production scheduled" is left out of the shares
 ## 3. How far the model was from the data
 
 Each stretch ran 30 replications (seeds 1 to 30) and was compared over every
-shift in it. For each value, `compare` gives a 95 % interval for the gap
-between model and plant, corrected for judging four values at once (98.75 % per
-value).
+shift in it. For each value, `compare` gives an interval for the gap between
+model and plant: 95 % in all, corrected for judging four values at once, so
+98.75 % for each value.
 
 **Good pieces per second** (the plant's mean over the stretch):
 
-| Stretch | Shifts | Model | Plant | Gap | 95 % interval of the gap |
+| Stretch | Shifts | Model | Plant | Gap | Interval of the gap (98.75 %) |
 | --- | --- | --- | --- | --- | --- |
-| fitted weeks | 33 | 1.082 | 1.020 | +6.1 % | +0.6 % to +11.6 % |
-| held-out weeks | 29 | 1.084 | 1.076 | +0.8 % | −4.4 % to +6.0 % |
-| after the improvement cycle | 43 | 1.080 | 1.018 | +6.1 % | +0.7 % to +11.5 % |
+| fitted weeks | 33 | 1.109 | 1.035 | +7.2 % | +1.6 % to +12.7 % |
+| held-out weeks | 29 | 1.113 | 1.092 | +2.0 % | −3.1 % to +7.0 % |
+| after the improvement cycle | 43 | 1.107 | 1.032 | +7.3 % | +1.6 % to +12.9 % |
 
 **Share of time in each state** (model / plant, in % of shift time):
 
 | Stretch | Running | Down | Planned time off | Changeover |
 | --- | --- | --- | --- | --- |
-| fitted weeks | 72.0 / 71.9 | 18.5 / 18.7 | 5.1 / 5.1 | 4.4 / 4.3 |
-| held-out weeks | 72.2 / 68.7 | 18.4 / 21.9 | 5.1 / 5.7 | 4.4 / 3.7 |
-| after the improvement cycle | 71.9 / 71.2 | 18.7 / 20.1 | 5.1 / 2.2 | 4.4 / 6.4 |
+| fitted weeks | 71.8 / 71.2 | 18.5 / 19.2 | 5.1 / 5.1 | 4.5 / 4.4 |
+| held-out weeks | 72.0 / 68.2 | 18.3 / 22.3 | 5.1 / 5.8 | 4.5 / 3.8 |
+| after the improvement cycle | 71.6 / 70.6 | 18.7 / 20.5 | 5.2 / 2.3 | 4.5 / 6.6 |
 
 **How to read these numbers.**
 
-- **The stop pattern holds up.** On the held-out weeks the model runs 3.4
-  points more and is down 3.5 points less than the plant: the plant had more
-  stops in those weeks (one every 44 minutes of up time against one every 58).
-  `compare` cannot show these gaps are within 3 points, but nor can it show they
-  are beyond. Only the changeover share is shown within its threshold, in all
-  three stretches.
-- **The model is 6 % high on good pieces, even on the weeks it was fitted on.**
-  The cause is clear: in the fitted weeks, 25 minutes a day (5 % of the shift)
-  had no production scheduled. The model cannot stop for that, and the plant's
-  daily count includes those minutes.
-- **The 1 % gap on the held-out weeks is luck.** Two errors cancel there. The
-  model still cannot stop for the 18 minutes a day with no production
-  scheduled, which makes it high. The plant ran faster products, 606 ms a piece
-  of running time against 657 ms in the fitted weeks, which makes the model
-  low. The fit cannot know that.
-- **The improvement cycle did not change the plant's output** (30,225 good
-  pieces a day after it, against 30,301 before). It changed where the time
-  went:
+- **What `compare` showed on the stop shares.** It found no share beyond its
+  threshold. It showed the changeover share within 3 points on every stretch,
+  and nothing more. Running and down "agree, but these data cannot show" they
+  are within 3 points: with these data a gap of up to 7 points would not show.
+  On the held-out weeks the model runs 3.8 points more and is down 4.0 points
+  less than the plant. The plant had more stops in those weeks: one every 44
+  minutes of up time, against one every 58.
+- **The model is 7 % high on good pieces, even on the weeks it was fitted on.**
+  Most of it has one cause. In the fitted weeks 25 minutes a day, about 5 % of
+  the shift, had no production scheduled. The model cannot stop for that, and
+  the plant's daily count includes those minutes. The other 2 points or so are
+  within the interval.
+- **The 2 % gap on the held-out weeks is partly luck.** Two errors cancel
+  there. The model still cannot stop for the 18 minutes a day with no
+  production scheduled, which makes it high. The plant ran faster products,
+  591 ms a piece of running time against 639 ms in the fitted weeks, which
+  makes the model low. The fit cannot know that.
+- **The improvement cycle did not change the plant's output beyond the
+  noise.** It made 30,225 good pieces a day after it. That is 0.3 % fewer than
+  in the fitted weeks (30,301), and 2.7 % fewer than over the whole baseline
+  campaign (31,071). The cycle changed where the time went:
   - no production scheduled rose to 66 minutes a day;
   - cleaning and quality control fell from 25 to 11 minutes a day;
   - changeovers became more frequent and longer (1.56 a day of 19 minutes);
   - scrap rose from 1.3 % to 3.2 %.
 
-  The old model gets the total about as right as before (6 % high) and the
-  pieces wrong: it overstates planned time off by 2.8 points and understates
-  changeovers by 2.1. `compare` judges the changeover share "agrees (shown
+  The old model gets the total about as right as before (7 % high) and the
+  parts wrong: it overstates planned time off by 2.9 points and understates
+  changeovers by 2.2. `compare` judges the changeover share "agrees (shown
   within 0.03 share)": the gap is real, but smaller than the threshold.
 
-**The accuracy statement, and its limit.** `compare` builds its interval from
-the spread of the model's replications. It assumes that the plant's shifts
-vary the way the model's do (ADR-0036 §7). For the stop shares that is close:
-the plant's day-to-day spread is 1 to 2.3 times the model's. For good pieces it
-is not:
+**The accuracy statement, and its limit.** Over shift calendars, `compare`
+takes the plant's mean over the compared shifts as one value. It builds the
+interval from the spread of the model's replications alone (ADR-0037 §10, with
+ADR-0036 §7's rule). So it assumes that the plant's shifts vary the way the
+model's do. For the stop shares that is roughly so: the plant's day-to-day
+spread is 0.9 to 2.3 times the model's. For good pieces it is not:
 
 | Stretch | Plant, spread of one shift | Model, spread of one shift |
 | --- | --- | --- |
-| fitted weeks | 0.50 pieces/s (49 % of the mean) | 0.12 pieces/s |
+| fitted weeks | 0.49 pieces/s (48 % of the mean) | 0.12 pieces/s |
 | held-out weeks | 0.41 (38 %) | 0.11 |
-| after the improvement cycle | 0.42 (41 %) | 0.13 |
+| after the improvement cycle | 0.41 (39 %) | 0.14 |
 
 The plant's days run from 9,170 to 64,020 good pieces. Its products run at very
 different speeds: on the few days with a single product, one made 2.4 pieces a
 second of run time and another 1.0. The model has one cycle time for all of
 them.
 
-Measured with the plant's own spread, the mean of the 29 held-out days is only
-known to about ±14 %, not the ±5 % that `compare` shows. So the honest
-statement on good pieces is this: **the model is not shown to be wrong, and
-these six weeks cannot tell a model 10 % off from a right one.**
+Take the plant's own spread instead, and the mean of the 29 held-out days is
+known only to about ±14 % at 95 %, or ±18 % at `compare`'s 98.75 %. That is 3.4
+times the ±5.1 % that `compare` shows at the same level. So the honest statement
+on good pieces is this: **the model is not shown to be wrong, and these six
+weeks cannot tell a model 10 % off from a right one.**
 
 **Why the verdict is "failed".** Each stretch exits with code 5: "failed: 0 of
 5 values differ, 1 not judged". The planned time off is a fixed break in the
-model, so all 30 replications give exactly 5.05 %. A value without spread
-cannot be judged (`no_spread`), and a value not judged fails the comparison
-(ADR-0036 §7). The comparison is right to refuse a claim it cannot support.
-But any model with a fixed break, compared on a state that includes "off",
-fails the same way (see issue 4 below).
+model, so all 30 replications give the same share (5.1 % to 5.4 % of a shift,
+by its length). Over shift calendars the rule judges the plant's one mean
+against the model's spread (ADR-0037 §10). With no spread the value cannot be
+judged (`no_spread`), and a value not judged fails the comparison (ADR-0036
+§7). The plant's own spread over 29 shifts is never used. The comparison is
+right to refuse a claim it cannot support. But any model with a fixed break,
+compared on a state that includes "off", fails the same way (see issue 4
+below).
 
 ## 4. What the model could not say
 
@@ -207,15 +219,15 @@ Each gap is marked:
 
 | # | Gap | Effect here | Mark |
 | --- | --- | --- | --- |
-| G1 | **Planned stops at varying times.** Cleaning and quality control happen at a different time every day (from 07:15 to 15:23); a Machine has one kind of failure, and a break is fixed. | Cleaning is a fixed break. Its share cannot vary, so `compare` cannot judge it and fails. | engineering: a second kind of stop on a Machine, or planned stops drawn from a distribution. It feeds M18's availability. If the owner counts cleaning as *maintenance* (v0.5), it is scope: question 1 below. |
-| G2 | **Time off decided on the day.** "No production scheduled" (23 stops, about an hour each) and overtime (31 March 2026, stops logged after 15:30) are known only afterwards; a calendar holds whole-day holidays only. | Most of the model's 6 % excess of good pieces in the fitted weeks. The six overtime rows are unused (`outside_shifts`). | engineering: dated exceptions to a calendar for part of a day, closed or extra, as an M16 follow-up. M18 needs them too: the plant's OEE leaves this time out of planned time. |
+| G1 | **Planned stops at varying times.** Cleaning and quality control happen at a different time every day (from 07:15 to 15:23); a Machine has one kind of failure, and a break is fixed. | Cleaning is a fixed break. Its share cannot vary, so `compare` cannot judge it and fails. | engineering, placed in v0.2 by the owner on 2026-12-07: a minimal planned stop per shift with a random start and duration, part of the shift calendar (ADR-0041). A stop on a Machine by operating hours stays maintenance, v0.5. It feeds M18's availability. |
+| G2 | **Time off decided on the day.** "No production scheduled" (23 stops, about an hour each) and overtime (31 March 2026, stops logged after 15:30) are known only afterwards; a calendar holds whole-day holidays only. | Most of the model's 7 % excess of good pieces in the fitted weeks. The six overtime rows are unused (`outside_shifts`). | engineering: dated exceptions to a calendar for part of a day, closed or extra, as an M16 follow-up. M18 needs them too: the plant's OEE leaves this time out of planned time. |
 | G3 | **Products of different speed.** taktsim can do this: `cycle_time_by_variant` with a `sequence`. The data give no pieces or run time per product; only 9 of 62 days ran one product. | One cycle time. The model's daily spread is about a quarter of the plant's. | data |
 | G4 | **Scrap.** The model scraps at the fitted rate, and the scrapped pieces are in the observations. `compare` cannot check `scrapped(quality)`: its error `checks.not_comparable` lists lead time, state shares, throughput and WIP. | Scrap tripled after the improvement cycle, and nothing caught it. | engineering: scrap and inspection outcomes as metrics for `compare`. M18's quality factor needs them. |
 | G5 | **OEE.** The plant reports OEE and its three factors every day. | Not compared. | engineering: M18, as planned. This is the first check to add once M18 lands. |
 | G6 | **The rest of the line.** The dryer, kiln, hacking station and racks appear only as causes of this station's stops (the hacking station caused 181 of 635). | One station is modelled. Its stops stand for the whole line's. | data first (no per-station events). A model of the line would then need a batch process for the kiln and conveyors and stores: Line vocabulary, scope. |
 | G7 | **Order lists.** The plant's production plan (which product, how many, when) is not in the data. | Two variants alternate after the mean number of pieces between changeovers. | data; order lists are also in "Moved out of v0.2" (scope), but these data could not use them. |
 | G8 | **Assembly.** This line has none. | — | — |
-| G9 | **The what-if** ("how much more would the plant make with half the unplanned stops?") needs `--set` and the run-against-run comparison of M15b (PR #120, still open). | Not run. | engineering, already in v0.2: run it once #120 merges. |
+| G9 | **The what-if** ("how much more would the plant make with half the unplanned stops?") needs `--set` and the run-against-run comparison of M15b (PR #120). | Not run: #120 merged on 2026-12-07, after these runs, and this branch is built on #123. | engineering, already in v0.2: a follow-up once this branch is on `main`. |
 
 ## 5. What was confusing as an agent user
 
@@ -231,39 +243,44 @@ will. What worked well:
 
 The rest, each a proposed issue:
 
-1. **`taktsim schema Machine` prints the whole model schema, titled
-   "Machine".** The agent had to find `Machine` among the variants of
-   `$defs.Component.oneOf` itself. Proposed: give the component's own schema.
+1. **`taktsim schema Machine` carries every `$defs` of the model.** Its own
+   keys are at the top, but it also holds every other component's definitions
+   through `$defs.Component.oneOf`: 41 KB, more than `schema model`. An agent
+   that reads it whole spends its context on the other components. Proposed:
+   keep only the `$defs` that Machine's keys use.
 2. **The metric names are not in `schema checks`.** `metric` is a free string
    there. The agent learned the names from a run's `metrics` and the comparable
    ones from an error. Proposed: list them in the checks schema, or in
    `describe`.
-3. **Exit code 5 is unexplained in `describe`.** Its `error_types` list is
-   empty, so an agent cannot tell from `describe` that 5 means "the comparison
-   failed". The headline "failed: 0 of 5 values differ, 1 not judged" also does
-   not say that the one value not judged is why. Proposed: describe exit 5, and
-   name the reason in the headline.
+3. **The failed line does not say why it failed.** `describe` defines exit 5
+   ("check not passed; the result itself is complete and valid"). But the
+   comparison's first line, "failed: 0 of 5 values differ, 1 not judged", does
+   not say that the one value not judged is the reason. Proposed: name the
+   reason in that line.
 4. **A fixed break makes every comparison with "off" fail.** A value that the
    model holds constant is `not_judged` (`no_spread`), even when the plant
-   measured it over 29 shifts with a spread of its own. Proposed (ADR-0036
-   amendment): judge it against the plant's spread (a one-sample interval), or
-   say how to leave a calendar state out.
+   measured it over 29 shifts with a spread of its own. Over shift calendars
+   the plant's mean is one value and only the model's spread is used
+   (ADR-0037 §10). Proposed, one ADR-0037 §10 amendment for this and issue 6:
+   judge with both sides' spreads over the shifts.
 5. **Ignoring a code changes the measured total but not the simulated one.**
    Moving code 6 to `ignore_codes` makes the comparison pass (exit 0). But the
    measured shares are then shares of the time without code 6, while the
-   model's shares still include its 5 % off. The plant's running share rose
-   from 68.7 % to 73.0 % and the model's stayed at 72.2 %: a pass on unequal
-   totals. The same happens to a model state that no code maps (here idle,
+   model's shares still include its 5 % off. On the held-out weeks the
+   plant's running share rose from 68.2 % to 72.5 % and the model's stayed at
+   72.0 %: a pass on unequal totals. The same happens to a model state that no code maps (here idle,
    blocked, starved: `no_code`). Proposed: compare shares over the same states
    on both sides, or warn.
 6. **The ± assumes that the plant varies like the model.** Nothing warns when
    the plant's per-shift spread (in the `per_shift` rows) is several times the
-   model's, as it is here for good pieces. Proposed: a warning, with the ratio.
+   model's, as it is here for good pieces. `compare` holds those rows, so it
+   can check the assumption it states. Proposed: a warning with the ratio, or
+   both sides' spreads as in issue 4.
 7. **"agrees" for a gap that is shown to exist.** On the fitted weeks the
-   interval of the gap is +0.6 % to +11.6 %, so the model is surely high. The
+   interval of the gap is +1.6 % to +12.7 %, so the model is surely high. The
    text says "agrees, but these data cannot show it is within 5 %". That is
    correct by ADR-0036's rule, but a reader takes "agrees" as "fine". Proposed:
-   print the interval's ends ("+0.6 % to +11.6 %") beside the verdict.
+   print the interval's ends ("+1.6 % to +12.7 %") beside the verdict.
 8. **Two codes cannot name one state.** The converter first marked the end of
    the shift with its own code, 8, which also meant "off". The error
    (`checks.duplicate`) was clear, but real data often have several codes for
@@ -274,6 +291,11 @@ The rest, each a proposed issue:
    to a few MB. Proposed: say the expected trace size before writing, or warn
    above a size.
 10. **"over 1 shifts".** Plural for one.
+11. **"More seeds" after 30 seeds.** After a run of 30 seeds, the warning
+    `compare.not_shown_within` still suggests "more seeds (--seed 1..30)".
+    Here more seeds would not help: the interval is wide because of the model's
+    spread over the shifts compared. Proposed: suggest more seeds only when they
+    would narrow the interval, and say how many.
 
 Two more points cost time but are decisions already taken: the date and hour
 of each clock change had to be looked up by hand (zone names wait for the
@@ -289,8 +311,9 @@ only match them with:
 - G2: time off that is decided on the day, left out of planned time as the
   plant does;
 - G4: scrap as a comparable metric;
-- G1: planned stops at varying times, counted as availability losses (the
-  plant counts cleaning and changeovers in OEE).
+- G1: planned stops at varying times (ADR-0041). The plant counts cleaning as
+  an availability loss in its OEE, so the model must say how each planned stop
+  counts.
 
 **For the tutorial (M19).** The tutorial must end with a model that `compare`
 passes, and a what-if.
@@ -298,7 +321,7 @@ passes, and a what-if.
 - **It needs a passing comparison.** On these data the pass is blocked by
   issue 4, unless the tutorial leaves planned time off out of its checks. That
   workaround is unsound today (issue 5).
-- **It needs the what-if**, which waits for #120.
+- **It needs the what-if**, which #120 brought to `main` after these runs.
 - **It needs a converter, or a way to map columns.** A plant's files never
   come in taktsim's layout: here a 170-line script turned a daily table and a
   stop log into observations. The tutorial should show that step, or the CSV
@@ -313,13 +336,13 @@ These data could serve the tutorial: they are licensed for it, they have
 shifts, stops, changeovers and scrap, and the fit-then-compare split works.
 Their weakness is the plant's unexplained day-to-day spread (G3).
 
-## Questions for the owner
+## The owner's decision
 
-1. **Is a planned stop at a varying time (cleaning) engineering in v0.2, or
-   maintenance (v0.5)?** It is what blocks a passing comparison on this plant
-   (G1, issue 4), and M18's availability needs it. The engineering team reads
-   it as a small addition to Machine, and would build it before M18 unless you
-   place it in v0.5.
+This report asked whether a planned stop at a varying time, such as cleaning, is
+engineering in v0.2 or maintenance in v0.5. **The owner answered on 2026-12-07:
+minimal in v0.2.** A planned stop per shift with a random start and/or duration
+comes in as part of the shift calendar (M16/M18). Full maintenance, by machine
+counters, crews and spare parts, stays in v0.5. ADR-0041 designs it.
 
 Nothing else here needs a scope decision. Line vocabulary and order lists
 (G6, G7) would not help with these data.
