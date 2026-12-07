@@ -1,0 +1,17 @@
+# The checks of the heavy-clay reality check, for each of the three stretches
+# (fit-weeks.csv, test-weeks.csv, after-weeks.csv): over each day's shift, the
+# day's good pieces and the share of time the extrusion-cutting station spends in
+# each state. The codes are make_observations.py's. The scrapped pieces stay
+# unused: `compare` cannot compare `scrapped(quality)` yet.
+format: taktsim-checks/1
+observations: {naive_offset: run}
+periods: {calendar: one-shift}
+checks:
+  - metric: throughput(packed)
+    data: {entity: Line, signal: good, kind: interval_counts, interval: 495min, stamped: start}
+    threshold: {relative: 5%}
+  - metric: state_shares(extruder)
+    data: {entity: Extruder, signal: state, kind: held}
+    states: {"1": busy, "5": down, "6": "off", "7": setup}
+    ignore_codes: {"9": no production scheduled}
+    threshold: {absolute: 3%}
