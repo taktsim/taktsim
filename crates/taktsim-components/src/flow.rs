@@ -2087,7 +2087,7 @@ impl Domain for Flow {
 
     /// A calendar without planned stops is never in `planned_stop`, and a follower
     /// whose calendar has no stop that counts as a loss is never `stopped` (ADR-0041
-    /// §6).
+    /// §5, §8).
     fn unreachable_states(
         document: &Document,
         component: &taktsim_model::Component,

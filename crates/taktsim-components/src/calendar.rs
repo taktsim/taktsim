@@ -25,7 +25,6 @@ use crate::state::CalendarState;
 
 const MINUTES_PER_DAY: u32 = 24 * 60;
 const NANOS_PER_MINUTE: u64 = 60_000_000_000;
-const NANOS_PER_MINUTE_I64: i64 = 60_000_000_000;
 const MINUTES_PER_WEEK: u32 = 7 * MINUTES_PER_DAY;
 
 /// The most entries a pattern takes: an entry's number travels as a `u16` (§6).
@@ -1313,9 +1312,9 @@ pub(crate) struct Occurrence {
 /// Where a planned stop of one shift may begin (ADR-0041 §2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct StopWindow {
-    /// The window's start in local nanoseconds since 1970-01-01 00:00, to which the
+    /// The window's start on the local clock, its date and time of day, to which the
     /// drawn start is added before G1 places it.
-    pub(crate) local_from: i64,
+    pub(crate) local_from: (Date, TimeOfDay),
     /// The window's start and end, as G1 places them.
     pub(crate) from: Timestamp,
     pub(crate) to: Timestamp,
@@ -1371,20 +1370,22 @@ impl ShiftCalendar {
             return;
         }
         let weekday = date.weekday();
-        let day_nanos = date
-            .days_since_epoch()
-            .saturating_mul(i64::from(MINUTES_PER_DAY) * NANOS_PER_MINUTE_I64);
         for (j, entry) in self.pattern.0.iter().enumerate() {
             if !entry.days.0.contains(&weekday) {
                 continue;
             }
-            let at = |offset: u32| {
+            // The local date and time `offset` minutes after `date`'s midnight.
+            let reading = |offset: u32| {
                 let days = i64::from(offset / MINUTES_PER_DAY);
                 let minute = u16::try_from(offset % MINUTES_PER_DAY).unwrap_or(0);
-                local.instant_of(
+                (
                     Date::from_days_since_epoch(date.days_since_epoch() + days),
                     TimeOfDay::from_minutes(minute).unwrap_or(TimeOfDay::MIDNIGHT),
                 )
+            };
+            let at = |offset: u32| {
+                let (day, time) = reading(offset);
+                local.instant_of(day, time)
             };
             let base = u32::from(entry.from.0.minutes());
             let from = at(base);
@@ -1403,8 +1404,7 @@ impl ShiftCalendar {
                 .map(|spec| {
                     let begin = base + since(entry.from.0, spec.window.from.0);
                     StopWindow {
-                        local_from: day_nanos
-                            .saturating_add(i64::from(begin) * NANOS_PER_MINUTE_I64),
+                        local_from: reading(begin),
                         from: at(begin),
                         to: at(begin + spec.window_minutes()),
                     }
@@ -1501,8 +1501,8 @@ pub(crate) struct PlanShift {
     from: i128,
     to: i128,
     /// The window of each planned stop of its entry, as start and end from time zero,
-    /// and the window's start in local nanoseconds.
-    stops: Vec<(i64, i128, i128)>,
+    /// and the window's start on the local clock.
+    stops: Vec<((Date, TimeOfDay), i128, i128)>,
 }
 
 /// What a calendar does in a run: its stretches from time zero, and the boundary
@@ -1809,11 +1809,12 @@ impl CalendarBehaviour {
             if duration == Some(SimDuration::ZERO) || window_from >= window_to {
                 continue;
             }
-            let after = i64::try_from(after.as_nanos()).unwrap_or(i64::MAX);
-            let begins = self
-                .plan
-                .local
-                .instant_of_nanos(local_from.saturating_add(after));
+            // `after` is at most the window's length (a load-time rule, §11), so the
+            // reading lies in the shift. The run ends inside a timestamp's range (a
+            // load-time rule, ADR-0036 §1), so a reading clamped at its end is at or past
+            // the shift's end as placed, and is not taken: no stop inside the run is lost.
+            let (day, time) = local_from;
+            let begins = self.plan.local.instant_after(day, time, after);
             let begin = i128::from(begins.as_unix_nanos()) - self.plan.origin;
             if begin <= 0 || begin >= shift.to {
                 continue;
@@ -2203,19 +2204,22 @@ mod tests {
     }
 
     /// `behaviour()` with one shift from 0 to 100 ns whose one stop, `s`, has a window
-    /// from 10 to `window_end` ns, begins 5 ns in and lasts `duration`.
+    /// from 10 to `window_end` ns, begins 5 ns in and lasts `duration`. A local reading
+    /// is in whole minutes, so the window's local start is time zero's (1970-01-01
+    /// 00:00 in UTC), and `after` 15 ns.
     fn with_stop(duration: SimDuration, window_end: i128) -> CalendarBehaviour {
         let mut c = behaviour();
+        let zero = (Date::from_days_since_epoch(0), TimeOfDay::MIDNIGHT);
         c.plan.shifts = vec![PlanShift {
             entry: 0,
             from: 0,
             to: 100,
-            stops: vec![(10, 10, window_end)],
+            stops: vec![(zero, 10, window_end)],
         }];
         c.draws = vec![vec![StopDraw {
             name: "s".to_owned(),
             chance: None,
-            after: Drawn::Constant(SimDuration::from_nanos(5)),
+            after: Drawn::Constant(SimDuration::from_nanos(15)),
             duration: Drawn::Constant(duration),
             counts: CountsAs::Loss,
         }]];

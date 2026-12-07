@@ -212,7 +212,7 @@ fn states_match_the_enums() {
     assert_eq!(roles.states("Source"), source);
     assert_eq!(roles.states("Buffer"), [] as [&str; 0]);
     assert_eq!(roles.states("Sink"), [] as [&str; 0]);
-    // `ALL` holds each state once, `off` last (ADR-0041 §6), so a new state must join
+    // `ALL` holds each state once, `off` last (ADR-0041 §5), so a new state must join
     // it: every code up to the last is in it.
     let mut codes: Vec<u8> = MachineState::ALL.iter().map(|s| s.code()).collect();
     codes.sort_unstable();
