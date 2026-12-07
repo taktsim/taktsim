@@ -758,6 +758,41 @@ without an instant takes no reason that needs one). The docs keep saying to writ
 offsets at the source. In `taktsim_units::instant`, `NaiveTimestamps` gains the variant
 `Local(LocalTime)`.
 
+*Settled by the code in PR #123*, where the text above leaves a choice:
+
+- **A shift's window is `[from, to)` for the data too**, as for the run (§8's slip): an
+  event at 14:00 is the late shift's, so the data and the model count it in the same
+  shift. `every` periods keep ADR-0036's closed windows; a counter still reads at both
+  bounds, and a `held` row at a window's start still sets it.
+- **Before and after are the run's**: with calendar periods a row before the run's start
+  is `before_start`, one at or after its end `after_end`, and every other row outside a
+  compared or excepted shift `outside_shifts`, including rows in a shift whose name
+  `shifts` leaves out and in a shift the run's window cuts (`whole: false`, ADR-0039
+  §10).
+- **The checks are checked at load against the model's calendars**: the calendar, the
+  names and the range of `except` (the shift numbers that meet the run, from 0); a
+  calendar with no whole shift left once the result is read is `checks.periods` at
+  `periods`. Without `every` or `count` and without `calendar`, `periods` is
+  `checks.missing_field`, as before.
+- **The measured side's statement** is `none`, `single_realization`: the compared
+  shifts are one realization of a run, one value, judged against the spread of the
+  replications' means. Its `values` hold that one value, ȳ; each shift's own value is in
+  `per_shift`, with the simulated mean of the same shift and its accuracy across the
+  replications. With no shift of J, the simulated side is shown over every compared
+  shift and the value is not judged (`no_measured_value`).
+- **A row in a repeated hour with an implausible value** is `ambiguous_local_time`: the
+  reader flags an implausible value only for a row in its table, and a row without an
+  instant is not in it. A missing value still comes first. The reader flags such a row
+  as `QualityIssue::AmbiguousLocalTime`, its timestamp the first of the two instants.
+- **The wrong-parameter seeds** of the last test row: case i simulates seeds 9,000,000 +
+  100·i + 1 to + 10 and measures 9,000,000 + 100·i + 50, as B5 does (ADR-0036 §14);
+  the row names the base only. It is a test of its own,
+  `calendar_periods_find_a_wrong_cycle_time`, beside
+  `calendar_periods_keep_the_error_rate`.
+- **ADR-0039 §10** (accepted after this ADR): `whole: false` shifts are not compared, as
+  above. Its `reported` kind does not exist yet; placing its rows by their span comes
+  with M18's code.
+
 ### 11. Validation errors
 
 Each with its path, what was found, what is allowed and one valid example (principle 2), so
