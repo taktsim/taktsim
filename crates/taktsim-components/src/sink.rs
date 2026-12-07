@@ -122,7 +122,12 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
-            | FlowMessage::Pick) => return Err(unexpected(message)),
+            | FlowMessage::Pick
+            | FlowMessage::CalendarTick
+            | FlowMessage::OffBegins
+            | FlowMessage::OffEnds
+            | FlowMessage::CalendarState(_)
+            | FlowMessage::ShiftName { .. }) => return Err(unexpected(message)),
         }
         Ok(())
     }

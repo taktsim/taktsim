@@ -557,10 +557,12 @@ fn every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type() {
         ("Inspection", "inspection_time: 30s"),
         ("Sink", ""),
     ];
+    // A calendar holds no loads and is in no flow (ADR-0037 §2).
+    let outside_the_line = ["ShiftCalendar"];
     let types: Vec<&str> = registry.catalog().types().collect();
     for name in &types {
         assert!(
-            entries.iter().any(|(t, _)| t == name),
+            entries.iter().any(|(t, _)| t == name) || outside_the_line.contains(name),
             "{name}: add an entry for it to this test"
         );
     }

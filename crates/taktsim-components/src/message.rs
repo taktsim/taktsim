@@ -9,7 +9,7 @@ use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
 use taktsim_units::SimTime;
 
 use crate::quality::{Outcome, OutcomeBounds, Quality, QualityState};
-use crate::state::{MachineState, SourceState};
+use crate::state::{CalendarState, MachineState, SourceState};
 
 /// An index into a model's sorted variant names, `default` included if some
 /// Source declares no variants. A `VariantName` note gives each id its name
@@ -146,6 +146,85 @@ pub struct SourceStateNote {
     pub state: SourceState,
     /// Parts created and not yet released.
     pub held: u32,
+}
+
+/// A shift in a calendar's note: its entry in `pattern` and its number in the run
+/// (ADR-0037 §6, §8).
+///
+/// ```
+/// use taktsim_components::ShiftRef;
+///
+/// let shift = ShiftRef { entry: 1, number: 4 };
+/// assert_eq!((shift.entry, shift.number), (1, 4));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShiftRef {
+    /// Its entry in the calendar's `pattern`.
+    pub entry: u16,
+    /// Its number in the run, per calendar, from 0 in time order.
+    pub number: u32,
+}
+
+/// A calendar's state as its note states it (ADR-0037 §6): `working` and `break`
+/// belong to a shift, `off` to none.
+///
+/// ```
+/// use taktsim_components::{CalendarState, CalendarStateNote, ShiftRef};
+///
+/// let note = CalendarStateNote::new(CalendarState::Break, Some(ShiftRef { entry: 0, number: 2 }));
+/// assert!(note.is_some());
+/// assert!(CalendarStateNote::new(CalendarState::Off, Some(ShiftRef { entry: 0, number: 2 })).is_none());
+/// assert!(CalendarStateNote::new(CalendarState::Working, None).is_none());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarStateNote {
+    state: CalendarState,
+    shift: Option<ShiftRef>,
+}
+
+impl CalendarStateNote {
+    /// The note of `state` in `shift`; `None` if they disagree: `working` and `break`
+    /// need a shift, `off` has none.
+    ///
+    /// ```
+    /// use taktsim_components::{CalendarState, CalendarStateNote};
+    ///
+    /// assert!(CalendarStateNote::new(CalendarState::Off, None).is_some());
+    /// ```
+    #[must_use]
+    pub const fn new(state: CalendarState, shift: Option<ShiftRef>) -> Option<Self> {
+        match (state, shift) {
+            (CalendarState::Working | CalendarState::Break, Some(_))
+            | (CalendarState::Off, None) => Some(Self { state, shift }),
+            (CalendarState::Working | CalendarState::Break, None)
+            | (CalendarState::Off, Some(_)) => None,
+        }
+    }
+
+    /// The state.
+    ///
+    /// ```
+    /// use taktsim_components::{CalendarState, CalendarStateNote};
+    ///
+    /// let note = CalendarStateNote::new(CalendarState::Off, None).unwrap();
+    /// assert_eq!(note.state(), CalendarState::Off);
+    /// ```
+    #[must_use]
+    pub const fn state(self) -> CalendarState {
+        self.state
+    }
+
+    /// The shift it is in; `None` while off.
+    ///
+    /// ```
+    /// use taktsim_components::{CalendarState, CalendarStateNote};
+    ///
+    /// assert!(CalendarStateNote::new(CalendarState::Off, None).unwrap().shift().is_none());
+    /// ```
+    #[must_use]
+    pub const fn shift(self) -> Option<ShiftRef> {
+        self.shift
+    }
 }
 
 /// What a target tells an upstream that uses a rule on it, at the end of any event
@@ -480,7 +559,9 @@ impl InspectionDecision {
 ///
 /// // Finishing and landing come before asking.
 /// assert!(FlowMessage::Failure.priority() < FlowMessage::Repaired.priority());
-/// assert!(FlowMessage::Repaired.priority() < FlowMessage::SetupDone.priority());
+/// // A calendar's boundary comes after failures and before completions (ADR-0037 §5).
+/// assert!(FlowMessage::Repaired.priority() < FlowMessage::OffBegins.priority());
+/// assert!(FlowMessage::OffEnds.priority() < FlowMessage::SetupDone.priority());
 /// assert!(FlowMessage::SetupDone.priority() < FlowMessage::NextArrival.priority());
 /// assert!(FlowMessage::Accept.priority() < FlowMessage::Offer.priority());
 /// // A station with a rule picks once the offers of the instant are in.
@@ -554,20 +635,37 @@ pub enum FlowMessage {
     Pick,
     /// Decision: an inspection's outcome (ADR-0035 §6).
     InspectionDecision(Box<InspectionDecision>),
+    /// Timer: a calendar reaches its next boundary (ADR-0037 §6).
+    CalendarTick,
+    /// Calendar → resource: working time ends.
+    OffBegins,
+    /// Calendar → resource: working time begins.
+    OffEnds,
+    /// Note: a calendar's state, and the shift it is in.
+    CalendarState(CalendarStateNote),
+    /// Note: the name of an entry of a calendar's `pattern`, one per entry at start.
+    ShiftName {
+        /// The entry.
+        entry: u16,
+        /// Its shift's name.
+        name: String,
+    },
 }
 
 impl Message for FlowMessage {
-    /// ADR-0022 §8. Lower goes first. Part of the trace contract.
+    /// ADR-0022 §8 and ADR-0037 §5. Lower goes first. Part of the trace contract; a
+    /// priority is in no record, so raising the others by one moved no trace.
     fn priority(&self) -> u8 {
         match self {
             Self::Failure => 0,
             Self::Repaired => 1,
-            Self::CycleDone { .. } | Self::SetupDone => 2,
-            Self::NextArrival => 3,
-            Self::Arrive(_) | Self::Status(_) | Self::Return(_) => 4,
-            Self::Accept => 5,
-            Self::Decline => 6,
-            Self::Offer | Self::Withdraw | Self::OfferOf(_) => 7,
+            Self::CalendarTick | Self::OffBegins | Self::OffEnds => 2,
+            Self::CycleDone { .. } | Self::SetupDone => 3,
+            Self::NextArrival => 4,
+            Self::Arrive(_) | Self::Status(_) | Self::Return(_) => 5,
+            Self::Accept => 6,
+            Self::Decline => 7,
+            Self::Offer | Self::Withdraw | Self::OfferOf(_) => 8,
             // `Pick` is the only one of these that is delivered: the notes and decisions
             // never enter the queue, so it comes after every offer of its instant.
             Self::Pick
@@ -577,7 +675,9 @@ impl Message for FlowMessage {
             | Self::RouteDecision(_)
             | Self::DispatchDecision(_)
             | Self::InspectionDecision(_)
-            | Self::EdgeCondition { .. } => 8,
+            | Self::EdgeCondition { .. }
+            | Self::CalendarState(_)
+            | Self::ShiftName { .. } => 9,
         }
     }
 }
@@ -605,6 +705,45 @@ const PICK: u8 = 19;
 const ARRIVE_QUALITY: u8 = 20;
 const RETURN_QUALITY: u8 = 21;
 const INSPECTION_DECISION: u8 = 22;
+const CALENDAR_TICK: u8 = 23;
+const OFF_BEGINS: u8 = 24;
+const OFF_ENDS: u8 = 25;
+const CALENDAR_STATE: u8 = 26;
+const SHIFT_NAME: u8 = 27;
+
+/// Tag 26: a state that agrees with its shift, and no shift fields without a shift
+/// (ADR-0037 §6).
+fn decode_calendar_state(input: &mut Decoder<'_>) -> Result<CalendarStateNote, DecodeError> {
+    let code = input.u8()?;
+    let Some(state) = CalendarState::from_code(code) else {
+        return Err(input.invalid("calendar state", code.into(), "0 to 2"));
+    };
+    let has_shift = flag(input, "shift flag")?;
+    let entry = input.u16()?;
+    let number = input.u32()?;
+    let shift = if has_shift {
+        Some(ShiftRef { entry, number })
+    } else if entry == 0 && number == 0 {
+        None
+    } else {
+        return Err(input.invalid(
+            "shift of a calendar note without one",
+            u64::from(entry).max(u64::from(number)),
+            0,
+        ));
+    };
+    CalendarStateNote::new(state, shift).ok_or_else(|| {
+        input.invalid(
+            "shift flag of this calendar state",
+            u64::from(has_shift),
+            if has_shift {
+                "0: time off belongs to no shift"
+            } else {
+                "1: working time and breaks belong to a shift"
+            },
+        )
+    })
+}
 
 /// The code of a dispatching rule in the trace (ADR-0023 §9). Codes 128 to 255 stay
 /// reserved for package rules.
@@ -1045,6 +1184,21 @@ impl TraceMessage for FlowMessage {
                 out.u8(INSPECTION_DECISION);
                 encode_inspection(record, out);
             }
+            Self::CalendarTick => out.u8(CALENDAR_TICK),
+            Self::OffBegins => out.u8(OFF_BEGINS),
+            Self::OffEnds => out.u8(OFF_ENDS),
+            Self::CalendarState(note) => {
+                out.u8(CALENDAR_STATE);
+                out.u8(note.state.code());
+                out.u8(u8::from(note.shift.is_some()));
+                out.u16(note.shift.map_or(0, |s| s.entry));
+                out.u32(note.shift.map_or(0, |s| s.number));
+            }
+            Self::ShiftName { entry, name } => {
+                out.u8(SHIFT_NAME);
+                out.u16(*entry);
+                out.str(name);
+            }
         }
     }
 
@@ -1066,7 +1220,7 @@ impl TraceMessage for FlowMessage {
             MACHINE_STATE => {
                 let code = input.u8()?;
                 let Some(state) = MachineState::from_code(code) else {
-                    return Err(input.invalid("machine state", code.into(), "0 to 5"));
+                    return Err(input.invalid("machine state", code.into(), "0 to 6"));
                 };
                 let units_in_cycle = input.u32()?;
                 let has_variant = input.bool()?;
@@ -1082,6 +1236,20 @@ impl TraceMessage for FlowMessage {
                         0,
                     ));
                 };
+                if state == MachineState::Off && units_in_cycle != 0 {
+                    return Err(input.invalid(
+                        "units in cycle of a machine off",
+                        units_in_cycle.into(),
+                        0,
+                    ));
+                }
+                if state == MachineState::Off && setup_variant.is_some() {
+                    return Err(input.invalid(
+                        "setup variant of a machine off",
+                        raw.into(),
+                        "no setup variant",
+                    ));
+                }
                 Self::MachineState(MachineStateNote {
                     state,
                     units_in_cycle,
@@ -1091,7 +1259,7 @@ impl TraceMessage for FlowMessage {
             SOURCE_STATE => {
                 let code = input.u8()?;
                 let Some(state) = SourceState::from_code(code) else {
-                    return Err(input.invalid("source state", code.into(), "0 or 1"));
+                    return Err(input.invalid("source state", code.into(), "0 to 2"));
                 };
                 Self::SourceState(SourceStateNote {
                     state,
@@ -1115,7 +1283,15 @@ impl TraceMessage for FlowMessage {
             ARRIVE_QUALITY => Self::Arrive(decode_with_quality(input)?),
             RETURN_QUALITY => Self::Return(decode_with_quality(input)?),
             INSPECTION_DECISION => Self::InspectionDecision(Box::new(decode_inspection(input)?)),
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 22")),
+            CALENDAR_TICK => Self::CalendarTick,
+            OFF_BEGINS => Self::OffBegins,
+            OFF_ENDS => Self::OffEnds,
+            CALENDAR_STATE => Self::CalendarState(decode_calendar_state(input)?),
+            SHIFT_NAME => Self::ShiftName {
+                entry: input.u16()?,
+                name: input.str()?.to_owned(),
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 27")),
         })
     }
 }

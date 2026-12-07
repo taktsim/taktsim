@@ -2,9 +2,10 @@
 //! (ADR-0022 §8, §9).
 
 use taktsim_components::{
-    DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision, ItemAttrs, MachineState,
-    MachineStateNote, OfferedUnit, Outcome, OutcomeBounds, Quality, QualityState, RouteCandidate,
-    RouteDecision, RouteRule, SourceState, SourceStateNote, TargetStatus, VariantId,
+    CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage,
+    InspectionDecision, ItemAttrs, MachineState, MachineStateNote, OfferedUnit, Outcome,
+    OutcomeBounds, Quality, QualityState, RouteCandidate, RouteDecision, RouteRule, ShiftRef,
+    SourceState, SourceStateNote, TargetStatus, VariantId,
 };
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
@@ -41,6 +42,7 @@ fn decision() -> InspectionDecision {
 }
 
 /// One of every message, with its priority and tag.
+#[allow(clippy::unwrap_used)] // Test helper.
 fn every_message() -> Vec<(FlowMessage, u8, u8)> {
     let machine = MachineStateNote {
         state: MachineState::Setup,
@@ -58,43 +60,85 @@ fn every_message() -> Vec<(FlowMessage, u8, u8)> {
             FlowMessage::CycleDone {
                 item: ItemId::from_raw(77),
             },
-            2,
+            3,
             2,
         ),
-        (FlowMessage::SetupDone, 2, 3),
-        (FlowMessage::NextArrival, 3, 4),
-        (FlowMessage::Arrive(attrs()), 4, 5),
-        (FlowMessage::Accept, 5, 6),
-        (FlowMessage::Decline, 6, 7),
-        (FlowMessage::Offer, 7, 8),
-        (FlowMessage::MachineState(machine), 8, 9),
-        (FlowMessage::SourceState(source), 8, 10),
+        (FlowMessage::SetupDone, 3, 3),
+        (FlowMessage::NextArrival, 4, 4),
+        (FlowMessage::Arrive(attrs()), 5, 5),
+        (FlowMessage::Accept, 6, 6),
+        (FlowMessage::Decline, 7, 7),
+        (FlowMessage::Offer, 8, 8),
+        (FlowMessage::MachineState(machine), 9, 9),
+        (FlowMessage::SourceState(source), 9, 10),
         (
             FlowMessage::VariantName {
                 id: VariantId::new(5),
                 name: "premium".to_owned(),
             },
-            8,
+            9,
             11,
         ),
-        (FlowMessage::Withdraw, 7, 12),
-        (FlowMessage::Status(Box::new(status())), 4, 13),
-        (FlowMessage::OfferOf(Box::new(offered())), 7, 14),
-        (FlowMessage::Return(attrs()), 4, 15),
-        (FlowMessage::RouteDecision(Box::new(route())), 8, 16),
-        (FlowMessage::DispatchDecision(Box::new(dispatch())), 8, 17),
+        (FlowMessage::Withdraw, 8, 12),
+        (FlowMessage::Status(Box::new(status())), 5, 13),
+        (FlowMessage::OfferOf(Box::new(offered())), 8, 14),
+        (FlowMessage::Return(attrs()), 5, 15),
+        (FlowMessage::RouteDecision(Box::new(route())), 9, 16),
+        (FlowMessage::DispatchDecision(Box::new(dispatch())), 9, 17),
         (
             FlowMessage::EdgeCondition {
                 edge: 3,
                 text: "variant == 'a'".to_owned(),
             },
-            8,
+            9,
             18,
         ),
-        (FlowMessage::Pick, 8, 19),
-        (FlowMessage::Arrive(reworked()), 4, 20),
-        (FlowMessage::Return(reworked()), 4, 21),
-        (FlowMessage::InspectionDecision(Box::new(decision())), 8, 22),
+        (FlowMessage::Pick, 9, 19),
+        (FlowMessage::Arrive(reworked()), 5, 20),
+        (FlowMessage::Return(reworked()), 5, 21),
+        (FlowMessage::InspectionDecision(Box::new(decision())), 9, 22),
+        (FlowMessage::CalendarTick, 2, 23),
+        (FlowMessage::OffBegins, 2, 24),
+        (FlowMessage::OffEnds, 2, 25),
+        (
+            FlowMessage::CalendarState(
+                CalendarStateNote::new(
+                    CalendarState::Break,
+                    Some(ShiftRef {
+                        entry: 3,
+                        number: 9,
+                    }),
+                )
+                .unwrap(),
+            ),
+            9,
+            26,
+        ),
+        (
+            FlowMessage::ShiftName {
+                entry: 3,
+                name: "late".to_owned(),
+            },
+            9,
+            27,
+        ),
+        (
+            FlowMessage::MachineState(MachineStateNote {
+                state: MachineState::Off,
+                units_in_cycle: 0,
+                setup_variant: None,
+            }),
+            9,
+            9,
+        ),
+        (
+            FlowMessage::SourceState(SourceStateNote {
+                state: SourceState::Off,
+                held: 2,
+            }),
+            9,
+            10,
+        ),
     ]
 }
 
@@ -398,9 +442,42 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[23], "FlowMessage tag");
-    reject(&[9, 6, 0, 0, 0, 0, 0, 0, 0], "machine state");
-    reject(&[10, 2, 0, 0, 0, 0], "source state");
+    reject(&[28], "FlowMessage tag");
+    reject(&[9, 7, 0, 0, 0, 0, 0, 0, 0], "machine state");
+    reject(&[10, 3, 0, 0, 0, 0], "source state");
+    // A machine off with units in a cycle or a setup variant (ADR-0037 §6).
+    reject(
+        &[9, 6, 1, 0, 0, 0, 0, 0, 0],
+        "units in cycle of a machine off",
+    );
+    reject(
+        &[9, 6, 0, 0, 0, 0, 1, 2, 0],
+        "setup variant of a machine off",
+    );
+    // A calendar state outside 0 to 2, a flag other than 0 or 1, a shift that
+    // disagrees with the state, shift fields without a shift.
+    reject(&[26, 3, 1, 0, 0, 0, 0, 0, 0], "calendar state");
+    reject(&[26, 0, 2, 0, 0, 0, 0, 0, 0], "shift flag");
+    reject(
+        &[26, 0, 0, 0, 0, 0, 0, 0, 0],
+        "shift flag of this calendar state",
+    );
+    reject(
+        &[26, 1, 0, 0, 0, 0, 0, 0, 0],
+        "shift flag of this calendar state",
+    );
+    reject(
+        &[26, 2, 1, 0, 0, 0, 0, 0, 0],
+        "shift flag of this calendar state",
+    );
+    reject(
+        &[26, 2, 0, 1, 0, 0, 0, 0, 0],
+        "shift of a calendar note without one",
+    );
+    reject(
+        &[26, 2, 0, 0, 0, 1, 0, 0, 0],
+        "shift of a calendar note without one",
+    );
     // A due date on a part that has none, a variant on a note that has none.
     reject(
         &[5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
@@ -448,25 +525,77 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
 
 #[test]
 fn state_codes_are_pinned_and_the_table_is_ads_table() {
-    use MachineState::{Blocked, Busy, Down, Idle, Setup, Starved};
-    let all = [Idle, Busy, Blocked, Starved, Down, Setup];
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
+    let all = [Idle, Busy, Blocked, Starved, Down, Setup, Off];
     for (code, state) in all.iter().enumerate() {
         assert_eq!(usize::from(state.code()), code);
         assert_eq!(MachineState::from_code(state.code()), Some(*state));
     }
-    assert_eq!(MachineState::from_code(6), None);
-    assert_eq!(Idle.successors(), [Busy, Setup, Down]);
-    assert_eq!(Starved.successors(), [Busy, Setup, Down]);
-    assert_eq!(Setup.successors(), [Busy, Down]);
-    assert_eq!(Busy.successors(), [Blocked, Setup, Down]);
-    assert_eq!(Blocked.successors(), [Busy, Setup, Idle, Starved, Down]);
-    assert_eq!(Down.successors(), [Idle, Starved, Busy, Blocked, Setup]);
+    assert_eq!(MachineState::from_code(7), None);
+    // ADR-0022 §5's table, with `off` reachable from every state and reaching every
+    // other (ADR-0037 §4).
+    assert_eq!(Idle.successors(), [Busy, Setup, Down, Off]);
+    assert_eq!(Starved.successors(), [Busy, Setup, Down, Off]);
+    assert_eq!(Setup.successors(), [Busy, Down, Off]);
+    assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off]);
+    assert_eq!(
+        Blocked.successors(),
+        [Busy, Setup, Idle, Starved, Down, Off]
+    );
+    assert_eq!(
+        Down.successors(),
+        [Idle, Starved, Busy, Blocked, Setup, Off]
+    );
+    assert_eq!(
+        Off.successors(),
+        [Idle, Busy, Blocked, Starved, Down, Setup]
+    );
     assert_eq!(
         all.map(MachineState::as_str),
-        ["idle", "busy", "blocked", "starved", "down", "setup"]
+        ["idle", "busy", "blocked", "starved", "down", "setup", "off"]
     );
     assert_eq!(SourceState::Waiting.as_str(), "waiting");
-    assert_eq!(SourceState::from_code(2), None);
+    assert_eq!(SourceState::from_code(2), Some(SourceState::Off));
+    assert_eq!(SourceState::from_code(3), None);
+    assert_eq!(
+        CalendarState::ALL.map(CalendarState::code),
+        [0, 1, 2],
+        "working, break, off"
+    );
+}
+
+/// Tags 23 to 27 (ADR-0037 §6): three timers and messages with no fields; a calendar
+/// state u8, has-shift u8, shift u16 and period u32; a shift name u16 and text.
+#[test]
+fn the_byte_layout_of_tags_23_to_27_is_pinned() {
+    assert_eq!(encode_message(&FlowMessage::CalendarTick).unwrap(), [23]);
+    assert_eq!(encode_message(&FlowMessage::OffBegins).unwrap(), [24]);
+    assert_eq!(encode_message(&FlowMessage::OffEnds).unwrap(), [25]);
+    let working = CalendarStateNote::new(
+        CalendarState::Working,
+        Some(ShiftRef {
+            entry: 2,
+            number: 258,
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        encode_message(&FlowMessage::CalendarState(working)).unwrap(),
+        [26, 0, 1, 2, 0, 2, 1, 0, 0]
+    );
+    let off = CalendarStateNote::new(CalendarState::Off, None).unwrap();
+    assert_eq!(
+        encode_message(&FlowMessage::CalendarState(off)).unwrap(),
+        [26, 2, 0, 0, 0, 0, 0, 0, 0]
+    );
+    assert_eq!(
+        encode_message(&FlowMessage::ShiftName {
+            entry: 1,
+            name: "a".to_owned()
+        })
+        .unwrap(),
+        [27, 1, 0, 1, 0, b'a']
+    );
 }
 
 /// Tags 20 to 22 (ADR-0035 §6): a part with a quality other than the initial one is

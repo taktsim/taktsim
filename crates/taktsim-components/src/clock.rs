@@ -55,6 +55,64 @@ pub(crate) fn schedule(
     Ok(Some((event, ends)))
 }
 
+/// A running or paused timer: it knows its end while it runs, and what remains
+/// while paused. One whose end falls past the clock never ends, and a pause only
+/// moves an end later, so it stays that way.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Timer {
+    Running { event: EventId, ends: SimTime },
+    Paused { remaining: SimDuration },
+    Never,
+}
+
+impl Timer {
+    /// Starts a timer of `after` with `message`; `None` is longer than the clock,
+    /// and one that never ends is said on `clock_end`.
+    pub(crate) fn start(
+        after: Option<SimDuration>,
+        message: FlowMessage,
+        clock_end: &ClockEnd,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<Self, ComponentError> {
+        Ok(match schedule(after, message, clock_end, ctx)? {
+            Some((event, ends)) => Self::Running { event, ends },
+            None => Self::Never,
+        })
+    }
+
+    /// Whether it runs: scheduled, neither paused nor past the clock.
+    pub(crate) const fn is_running(&self) -> bool {
+        matches!(self, Self::Running { .. })
+    }
+
+    /// Cancels the timer and keeps what remains.
+    pub(crate) fn pause(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if let Self::Running { event, ends } = *self {
+            ctx.cancel(event)?;
+            *self = Self::Paused {
+                remaining: ends.checked_duration_since(ctx.now())?,
+            };
+        }
+        Ok(())
+    }
+
+    /// Schedules what remains again with `message`.
+    pub(crate) fn resume(
+        &mut self,
+        message: FlowMessage,
+        clock_end: &ClockEnd,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if let Self::Paused { remaining } = *self {
+            *self = Self::start(Some(remaining), message, clock_end, ctx)?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use taktsim_core::random::StreamKey;

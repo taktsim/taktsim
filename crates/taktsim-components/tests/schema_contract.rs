@@ -59,7 +59,8 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     );
     let schema = schema();
     let entries = schema["$defs"]["Component"]["oneOf"].as_array().unwrap();
-    assert_eq!(entries.len(), 5);
+    // ADR-0037 §2 adds ShiftCalendar.
+    assert_eq!(entries.len(), 6);
     for entry in entries {
         assert_eq!(entry["additionalProperties"], false);
     }

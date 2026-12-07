@@ -1123,9 +1123,12 @@ fn resolve_check<D: Domain>(
         }
     };
     // States and ignored codes.
-    let type_states: &'static [&'static str] = type_name
-        .as_deref()
-        .map_or(&[], |t| registry.roles().states(t));
+    // Without `off` for a component on no calendar (ADR-0037 §4, §10).
+    let type_states: &'static [&'static str] = document
+        .components()
+        .iter()
+        .find(|c| type_name.is_some() && c.id() == subject)
+        .map_or(&[], |entry| registry.roles().states_of(document, entry));
     let mut codes = Vec::new();
     let mut ignored = BTreeMap::new();
     let mut unnamed_states = Vec::new();

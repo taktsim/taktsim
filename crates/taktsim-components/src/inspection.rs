@@ -409,18 +409,21 @@ impl ComponentParams for Inspection {
     }
 }
 
-/// The states an Inspection uses: a Machine's but `setup`, in their order.
-const STATES: [&str; 5] = [
+/// The states an Inspection uses: a Machine's but `setup`, in their order, `off` last
+/// (ADR-0037 §4).
+const STATES: [&str; 6] = [
     MachineState::Idle.as_str(),
     MachineState::Busy.as_str(),
     MachineState::Blocked.as_str(),
     MachineState::Starved.as_str(),
     MachineState::Down.as_str(),
+    MachineState::Off.as_str(),
 ];
 
 impl ComponentType<Flow> for Inspection {
     const STATION: bool = true;
     const STATES: &'static [&'static str] = &STATES;
+    const FOLLOWS_CALENDAR: bool = true;
     const CREATION: Creation = Creation::Never;
     const OUTCOMES: &'static [&'static str] = &Outcome::NAMES;
     const SUMMARY: &'static [&'static str] = &[
@@ -476,6 +479,7 @@ impl ComponentType<Flow> for Inspection {
             takes_returns: true,
             rework_to: self.rework_to.clone(),
             sets_quality: true,
+            fails: self.mtbf.is_some(),
         }
     }
 

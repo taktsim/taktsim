@@ -798,6 +798,11 @@ impl Outlet {
         ctx.decide(&FlowMessage::RouteDecision(Box::new(record)));
     }
 
+    /// Whether any target has an offer outstanding.
+    pub(crate) fn any_offered(&self) -> bool {
+        self.targets.iter().any(|t| t.offered)
+    }
+
     /// Whether every target has an offer outstanding.
     pub(crate) fn all_offered(&self) -> bool {
         self.targets.iter().all(|t| t.offered)

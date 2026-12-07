@@ -307,6 +307,39 @@
         {
           "additionalProperties": false,
           "properties": {
+            "holidays": {
+              "description": "Local dates on which no shift starts: a shift begun the day before runs in full.",
+              "items": {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "id": {
+              "$ref": "#/$defs/ComponentId"
+            },
+            "pattern": {
+              "items": {
+                "$ref": "#/$defs/ShiftPatternEntry"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "type": {
+              "const": "ShiftCalendar"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "pattern"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "id": {
               "$ref": "#/$defs/ComponentId"
             },
@@ -750,6 +783,12 @@
         "horizon": {
           "$ref": "#/$defs/Duration"
         },
+        "offset_changes": {
+          "items": {
+            "$ref": "#/$defs/OffsetChange"
+          },
+          "type": "array"
+        },
         "precision": {
           "additionalProperties": {
             "$ref": "#/$defs/Ratio"
@@ -968,6 +1007,11 @@
       "pattern": "^[ \\t]*[A-Za-z_][A-Za-z0-9_]*[ \\t]*\\(",
       "type": "string"
     },
+    "OffsetChange": {
+      "description": "The instant from which local time has the offset written with it (ADR-0037 §3): an RFC 3339 date-time with `Z` or `±hh:mm`.",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
+      "type": "string"
+    },
     "Ratio": {
       "description": "A percentage.",
       "examples": [
@@ -977,6 +1021,122 @@
       "pattern": "^[0-9]+(\\.[0-9]+)? ?%$",
       "type": "string"
     },
+    "ShiftPatternEntry": {
+      "additionalProperties": false,
+      "description": "One shift of the week: the days it starts on, its local start and end (an end at or before the start is the next day) and its breaks (ADR-0037 §2).",
+      "properties": {
+        "breaks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              "to": {
+                "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "days": {
+          "description": "The local days the shift starts on, each once.",
+          "items": {
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ]
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "from": {
+          "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "type": "string"
+        },
+        "shift": {
+          "description": "The shift's name, as a component id; several entries may share it.",
+          "maxLength": 255,
+          "type": "string"
+        },
+        "to": {
+          "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shift",
+        "days",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "ShiftRule": {
+      "additionalProperties": false,
+      "description": "The components that follow a calendar, and what they do when working time ends (ADR-0037 §1): `work` where a component does work, `repairs` and `failures` where one can fail.",
+      "properties": {
+        "applies_to": {
+          "items": {
+            "$ref": "#/$defs/ComponentId"
+          },
+          "type": "array"
+        },
+        "calendar": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "failures": {
+          "description": "A repair or the up-time clock while the resource is off: `pause` stands it still, `continue` lets it run.",
+          "enum": [
+            "pause",
+            "continue"
+          ]
+        },
+        "repairs": {
+          "description": "A repair or the up-time clock while the resource is off: `pause` stands it still, `continue` lets it run.",
+          "enum": [
+            "pause",
+            "continue"
+          ]
+        },
+        "work": {
+          "description": "A cycle or changeover under way when working time ends: `pause` stops its timer until working time begins again, `finish` runs it to its end.",
+          "enum": [
+            "pause",
+            "finish"
+          ]
+        }
+      },
+      "required": [
+        "calendar",
+        "applies_to"
+      ],
+      "type": "object"
+    },
+    "Shifts": {
+      "description": "Which components follow which shift calendar, and what they do when working time ends (ADR-0037 §1).",
+      "items": {
+        "$ref": "#/$defs/ShiftRule"
+      },
+      "type": "array"
+    },
     "Start": {
       "description": "The calendar instant simulation time zero stands for (ADR-0036 §1): an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and 2262, such as \"2026-03-02T06:00:00+01:00\". Not `-00:00`, no leap second. Quote it in YAML.",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
@@ -985,7 +1145,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A taktsim model (spec §4) of the standard production catalog: Buffer, Inspection, Machine, Sink, Source. Generated from the Rust types; do not edit.",
+  "description": "A taktsim model (spec §4) of the standard production catalog: Buffer, Inspection, Machine, ShiftCalendar, Sink, Source. Generated from the Rust types; do not edit.",
   "if": {
     "not": {
       "required": [
@@ -1030,6 +1190,9 @@
         "$ref": "#/$defs/Observable"
       },
       "type": "array"
+    },
+    "shifts": {
+      "$ref": "#/$defs/Shifts"
     }
   },
   "required": [

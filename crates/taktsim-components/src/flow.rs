@@ -12,6 +12,7 @@ use taktsim_model::{
 use taktsim_units::SimDuration;
 
 use crate::buffer::Buffer;
+use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
 use crate::machine::Machine;
@@ -198,6 +199,9 @@ pub struct StationFacts {
     /// It sets a part's quality state, so a condition may read `quality` and
     /// `reworks` (ADR-0035 §2).
     pub sets_quality: bool,
+    /// It can fail: it has `mtbf`. Needed for `shifts[i].repairs` and `.failures`
+    /// (ADR-0037 §5).
+    pub fails: bool,
 }
 
 /// What every builder of a flow model reads: the sorted variant names, which
@@ -239,6 +243,10 @@ pub struct FlowShared {
     subscribers: BTreeMap<String, Vec<String>>,
     /// Each loop's return target, with its bound on the lane: C (ADR-0023 §8).
     returns: BTreeMap<String, u64>,
+    /// Each calendar's stretches and followers (ADR-0037 §6).
+    calendars: BTreeMap<String, crate::calendar::Plan>,
+    /// What each component on a calendar does when working time ends (ADR-0037 §5).
+    follows: BTreeMap<String, crate::shifts::Follow>,
 }
 
 impl FlowShared {
@@ -281,6 +289,16 @@ impl FlowShared {
     /// The bound on the return lane of `id`, if it is a loop's return target.
     pub(crate) fn return_bound(&self, id: &str) -> Option<u64> {
         self.returns.get(id).copied()
+    }
+
+    /// The plan of the calendar `id`.
+    pub(crate) fn calendar(&self, id: &str) -> Option<&crate::calendar::Plan> {
+        self.calendars.get(id)
+    }
+
+    /// What `id` does when working time ends, if it follows a calendar.
+    pub(crate) fn follow(&self, id: &str) -> Option<crate::shifts::Follow> {
+        self.follows.get(id).copied()
     }
 }
 
@@ -1900,6 +1918,7 @@ impl Domain for Flow {
     type Facts = StationFacts;
 
     const ROUTING: RoutingWords = RoutingWords::ALL;
+    const SHIFTS: bool = true;
 
     const PACKAGE: &'static str = "taktsim-components";
     const PACKAGE_VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -1919,6 +1938,7 @@ impl Domain for Flow {
         check_on_demand(document, roles, &graph, findings);
         check_on_demand_places(document, &graph, findings);
         check_variants(document, findings);
+        crate::shifts::check(document, roles, &facts, findings);
     }
 
     fn prepare(document: &Document, roles: &Roles) -> Result<FlowShared, BuildError> {
@@ -1977,6 +1997,7 @@ impl Domain for Flow {
             &variants,
         )?;
         let subscribers = status_subscribers(document, &facts, &takers);
+        let (calendars, follows) = crate::shifts::prepare(document);
         Ok(FlowShared {
             variants,
             idle,
@@ -1984,7 +2005,14 @@ impl Domain for Flow {
             takers,
             subscribers,
             returns,
+            calendars,
+            follows,
         })
+    }
+
+    /// Each `ShiftCalendar`'s shifts that meet the run (ADR-0037 §8).
+    fn calendars(document: &Document) -> Vec<crate::run::CalendarShifts> {
+        crate::shifts::shifts(document)
     }
 
     /// A `split` on an edge draws for every part it sends (ADR-0023 §1); a split
@@ -2024,6 +2052,10 @@ impl Domain for Flow {
                 name: record.outcome.as_str(),
                 item: record.item.as_u64(),
             }),
+            FlowMessage::CalendarState(note) => facts(MessageFact::State {
+                name: note.state().as_str(),
+                in_progress: 0,
+            }),
             FlowMessage::Failure
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
@@ -2038,7 +2070,11 @@ impl Domain for Flow {
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::EdgeCondition { .. }
-            | FlowMessage::Pick => {}
+            | FlowMessage::Pick
+            | FlowMessage::CalendarTick
+            | FlowMessage::OffBegins
+            | FlowMessage::OffEnds
+            | FlowMessage::ShiftName { .. } => {}
         }
     }
 
@@ -2064,6 +2100,11 @@ impl Domain for Flow {
         "edge_condition",
         "pick",
         "inspection_decision",
+        "calendar_tick",
+        "off_begins",
+        "off_ends",
+        "calendar_state",
+        "shift_name",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2090,6 +2131,11 @@ impl Domain for Flow {
             FlowMessage::EdgeCondition { .. } => "edge_condition",
             FlowMessage::Pick => "pick",
             FlowMessage::InspectionDecision(_) => "inspection_decision",
+            FlowMessage::CalendarTick => "calendar_tick",
+            FlowMessage::OffBegins => "off_begins",
+            FlowMessage::OffEnds => "off_ends",
+            FlowMessage::CalendarState(_) => "calendar_state",
+            FlowMessage::ShiftName { .. } => "shift_name",
         }
     }
 }
@@ -2297,8 +2343,8 @@ fn status_subscribers(
     subscribers
 }
 
-/// The standard catalog of production components: Source, Machine, Buffer, Sink and
-/// Inspection, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
+/// The standard catalog of production components: Source, Machine, Buffer, Sink,
+/// Inspection and `ShiftCalendar`, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
 /// # Errors
@@ -2310,7 +2356,7 @@ fn status_subscribers(
 /// let registry = taktsim_components::standard()?;
 /// assert_eq!(
 ///     registry.catalog().types().collect::<Vec<_>>(),
-///     ["Buffer", "Inspection", "Machine", "Sink", "Source"]
+///     ["Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]
 /// );
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
@@ -2332,6 +2378,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
     let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting([
         "Inspection",
         "Machine",
+        "ShiftCalendar",
         "Source",
     ]);
     let utilization =
@@ -2344,6 +2391,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with::<Buffer>()?
         .with::<Sink>()?
         .with::<Inspection>()?
+        .with::<ShiftCalendar>()?
         .with_kpi("throughput", throughput, Kpi::Deliveries)?
         .with_kpi("lead_time", lead_time, Kpi::Transit)?
         .with_kpi("wip", wip, Kpi::Occupancy)?

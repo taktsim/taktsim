@@ -36,7 +36,7 @@ impl Places {
                 .iter()
                 .map(|entry| Place {
                     type_name: entry.type_name().to_owned(),
-                    states: roles.states(entry.type_name()),
+                    states: roles.states_of(document, entry),
                     creation: roles
                         .creation(entry.type_name())
                         .map_or(Creation::Never, creation),

@@ -12,7 +12,7 @@ use taktsim_model::{
 };
 use taktsim_units::{Count, Ratio, SimTime};
 
-use crate::clock;
+use crate::clock::{self, Timer};
 use crate::flow::{Flow, FlowShared, StationFacts, variant_id};
 use crate::kept::KeptQueue;
 use crate::message::{FlowMessage, ItemAttrs, OfferedUnit, SourceStateNote, VariantId};
@@ -557,6 +557,7 @@ impl ComponentParams for Source {
 impl ComponentType<Flow> for Source {
     const PORTS: Ports = Ports::Outlet;
     const STATES: &'static [&'static str] = &SourceState::NAMES;
+    const FOLLOWS_CALENDAR: bool = true;
     /// A part is released when it leaves: ADR-0022 §7.
     const CREATION: Creation = Creation::HeldUntilFirstMove;
     const HOLD_FEWER: Option<&'static str> = Some("batch: 1 parts");
@@ -674,6 +675,9 @@ impl ComponentType<Flow> for Source {
             emitted: 0,
             noted: None,
             ledger: Ledger::new(),
+            interval: Timer::Never,
+            outside: shared.follow(wiring.id()).is_some_and(|f| f.starts_off),
+            created_at_close: 0,
         }))
     }
 }
@@ -738,6 +742,13 @@ struct SourceBehaviour {
     noted: Option<SourceStateNote>,
     /// What `held` took in and let go of, for the engine's check (ADR-0029).
     ledger: Ledger,
+    /// The interval under way; it stands still while off (ADR-0037 §5).
+    interval: Timer,
+    /// Outside working time: its calendar is not working.
+    outside: bool,
+    /// Parts created when working time last ended, for the invariant that none is
+    /// created outside it.
+    created_at_close: u64,
 }
 
 impl SourceBehaviour {
@@ -810,7 +821,11 @@ impl SourceBehaviour {
             (&self.interarrival, self.interval_stream.as_mut())
         {
             let after = clock::draw(distribution, stream)?;
-            clock::schedule(after, FlowMessage::NextArrival, &self.clock_end, ctx)?;
+            self.interval = Timer::start(after, FlowMessage::NextArrival, &self.clock_end, ctx)?;
+            if self.outside {
+                // Drawn at once, and held paused until working time begins.
+                self.interval.pause(ctx)?;
+            }
         }
         Ok(())
     }
@@ -818,7 +833,10 @@ impl SourceBehaviour {
     /// Offers while it has something to give; writes a note if anything
     /// changed.
     fn settle(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        if self.outlet.is_routed() {
+        if self.outside {
+            // Off: it offers nothing (ADR-0037 §5).
+            self.outlet.withdraw(ctx)?;
+        } else if self.outlet.is_routed() {
             let (outlet, held, next) = (&mut self.outlet, &self.held, self.next);
             outlet.settle_routed(ctx, |asking| {
                 if let Some(next) = next.filter(|next| asking.wants(next.route)) {
@@ -833,7 +851,9 @@ impl SourceBehaviour {
         } else {
             self.outlet.withdraw(ctx)?;
         }
-        let state = if self.held.is_empty() {
+        let state = if self.outside {
+            SourceState::Off
+        } else if self.held.is_empty() {
             SourceState::Waiting
         } else {
             SourceState::Blocked
@@ -854,6 +874,9 @@ impl SourceBehaviour {
     /// first part, or the first meant for that target when routed; nothing if the unit
     /// it was told of has gone (ADR-0023 §6).
     fn give(&mut self, position: usize, now: SimTime) -> Option<Part> {
+        if self.outside {
+            return None;
+        }
         if !self.outlet.is_routed() {
             return self.held.pop_front(&mut self.ledger);
         }
@@ -935,6 +958,7 @@ impl Component<FlowMessage> for SourceBehaviour {
     ) -> Result<(), ComponentError> {
         match d.message {
             FlowMessage::NextArrival => {
+                self.interval = Timer::Never;
                 let now = ctx.now();
                 let mut attrs = self.next_attrs()?;
                 attrs.due = self.next_due(now)?;
@@ -952,9 +976,23 @@ impl Component<FlowMessage> for SourceBehaviour {
                 }
             }
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
+            FlowMessage::OffBegins => {
+                self.outside = true;
+                self.created_at_close = self.created;
+                self.interval.pause(ctx)?;
+            }
+            FlowMessage::OffEnds => {
+                self.outside = false;
+                self.outlet.repaired();
+                self.interval
+                    .resume(FlowMessage::NextArrival, &self.clock_end, ctx)?;
+            }
             FlowMessage::Accept => {
                 let position = self.outlet.accepted(d.from, ctx)?;
-                if self.interarrival.is_none() {
+                if self.outside && self.interarrival.is_none() {
+                    // Off: on demand it creates nothing.
+                    ctx.send(d.from, FlowMessage::Decline)?;
+                } else if self.interarrival.is_none() {
                     if self.outlet.is_routed() {
                         self.accept_drawn(position, d.from, ctx)?;
                     } else {
@@ -998,7 +1036,10 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
-            | FlowMessage::Pick) => {
+            | FlowMessage::Pick
+            | FlowMessage::CalendarTick
+            | FlowMessage::CalendarState(_)
+            | FlowMessage::ShiftName { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),
@@ -1041,7 +1082,33 @@ impl Component<FlowMessage> for SourceBehaviour {
                 detail: format!("{held} held"),
             });
         }
-        if (held > 0 || self.interarrival.is_none()) && !self.outlet.parts_offered() {
+        if self.outside {
+            if self.interval.is_running() {
+                return Err(Violation {
+                    invariant: "while off, a Source's interval does not run",
+                    detail: format!("{held} held"),
+                });
+            }
+            if self.created != self.created_at_close {
+                return Err(Violation {
+                    invariant: "while off, a Source creates nothing",
+                    detail: format!(
+                        "{} created since working time ended",
+                        self.created - self.created_at_close
+                    ),
+                });
+            }
+            if self.outlet.any_offered() {
+                return Err(Violation {
+                    invariant: "while off, a Source offers nothing",
+                    detail: format!("{held} held"),
+                });
+            }
+        }
+        if !self.outside
+            && (held > 0 || self.interarrival.is_none())
+            && !self.outlet.parts_offered()
+        {
             return Err(Violation {
                 invariant: "held > 0 or on demand => offer outstanding",
                 detail: format!("{held} held"),
@@ -1060,6 +1127,9 @@ impl Component<FlowMessage> for SourceBehaviour {
         }
         if let Some(order) = &self.sequence {
             order.check()?;
+        }
+        if self.outside {
+            return Ok(());
         }
         self.outlet.check_standing_offers()
     }
@@ -1095,6 +1165,9 @@ mod tests {
             emitted: 0,
             noted: None,
             ledger: Ledger::new(),
+            interval: Timer::Never,
+            outside: false,
+            created_at_close: 0,
         }
     }
 

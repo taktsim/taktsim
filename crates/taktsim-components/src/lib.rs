@@ -49,6 +49,7 @@
 struct ReworkPage;
 
 mod buffer;
+mod calendar;
 mod clock;
 mod dispatch;
 mod flow;
@@ -62,27 +63,29 @@ mod quality;
 mod route;
 mod run;
 mod sequence;
+mod shifts;
 mod sink;
 mod source;
 mod state;
 
 pub use buffer::{Buffer, Discipline};
+pub use calendar::ShiftCalendar;
 pub use flow::{
     Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, standard, standard_schema,
 };
 pub use inspection::Inspection;
 pub use machine::{Machine, Setup};
 pub use message::{
-    DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision, ItemAttrs,
-    MachineStateNote, OfferedUnit, RouteCandidate, RouteDecision, RouteRule, SourceStateNote,
-    TargetStatus, VariantId,
+    CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision,
+    ItemAttrs, MachineStateNote, OfferedUnit, RouteCandidate, RouteDecision, RouteRule, ShiftRef,
+    SourceStateNote, TargetStatus, VariantId,
 };
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
-    BuildError, ClockEnd, ComponentType, Creation, Domain, Kpi, MAX_ITEMS_ALIVE, MessageFact,
-    Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, TIMERS_PER_INSTANT,
-    Wiring,
+    BuildError, CalendarShifts, ClockEnd, ComponentType, Creation, Domain, Kpi, MAX_ITEMS_ALIVE,
+    MessageFact, Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow,
+    TIMERS_PER_INSTANT, Wiring,
 };
 pub use sink::Sink;
 pub use source::Source;
-pub use state::{MachineState, SourceState};
+pub use state::{CalendarState, MachineState, SourceState};

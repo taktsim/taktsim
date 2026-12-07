@@ -861,7 +861,12 @@ impl RoutedBooks {
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
-            | FlowMessage::Pick => {}
+            | FlowMessage::Pick
+            | FlowMessage::CalendarTick
+            | FlowMessage::OffBegins
+            | FlowMessage::OffEnds
+            | FlowMessage::CalendarState(_)
+            | FlowMessage::ShiftName { .. } => {}
         }
     }
 
