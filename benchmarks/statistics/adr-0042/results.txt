@@ -1,0 +1,121 @@
+# The output of `python3 -I simulate.py all --cases 4000` (Python 3.13), 2026-12-07:
+# the evidence for ADR-0042 §2 to §4. Rates are error rates (choose, limits, constant)
+# or warning rates (warning); see simulate.py for the setting.
+# choose, 4000 cases a cell
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: the model  old   5.2 %  S   3.0 %  B   3.2 %  M   2.2 %  H   3.1 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old  14.2 %  S   3.5 %  B   5.5 %  M   2.3 %  H   4.2 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  24.5 %  S   9.3 %  B   8.1 %  M   5.2 %  H   6.8 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  35.8 %  S  21.0 %  B  14.3 %  M  11.7 %  H  14.4 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  51.2 %  S   4.7 %  B   5.0 %  M   2.9 %  H   2.4 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  68.2 %  S  22.3 %  B   6.2 %  M   9.2 %  H   9.7 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  78.0 %  S  46.3 %  B  11.6 %  M  15.5 %  H  25.6 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: the model  old   5.2 %  S   4.2 %  B   3.1 %  M   2.9 %  H   3.1 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old   9.1 %  S   4.3 %  B   4.2 %  M   3.0 %  H   3.8 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  13.4 %  S   8.2 %  B   5.9 %  M   5.1 %  H   5.3 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  20.8 %  S  16.3 %  B  10.3 %  M  10.2 %  H  11.8 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  34.7 %  S   4.8 %  B   5.5 %  M   3.0 %  H   3.6 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  54.6 %  S  21.1 %  B   8.2 %  M   9.2 %  H  11.0 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  64.9 %  S  45.2 %  B  15.9 %  M  18.1 %  H  27.2 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: the model  old   4.8 %  S   3.0 %  B   2.6 %  M   2.0 %  H   2.9 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old  13.0 %  S   4.2 %  B   3.8 %  M   2.8 %  H   3.5 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  25.9 %  S  13.0 %  B   4.7 %  M   5.1 %  H   6.0 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  45.4 %  S  32.6 %  B  11.1 %  M  11.8 %  H  18.6 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  53.5 %  S   5.5 %  B   3.8 %  M   3.3 %  H   5.0 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  70.8 %  S  24.2 %  B   6.6 %  M   7.0 %  H  10.9 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  81.9 %  S  51.1 %  B  17.9 %  M  18.1 %  H  26.7 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: the model  old   4.9 %  S   4.3 %  B   3.0 %  M   3.0 %  H   3.2 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  old   8.5 %  S   5.1 %  B   3.4 %  M   3.6 %  H   3.9 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  old  14.3 %  S  10.6 %  B   4.6 %  M   4.9 %  H   6.0 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  old  24.8 %  S  21.2 %  B   8.8 %  M   9.3 %  H  13.5 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  32.7 %  S   4.2 %  B   3.2 %  M   2.5 %  H   3.7 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  53.4 %  S  21.8 %  B   6.2 %  M   6.7 %  H  10.1 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: δ=3.5 ρ_d=0.8  old  69.3 %  S  46.2 %  B  16.8 %  M  16.9 %  H  25.1 %
+S: worst 51.1 %, summed median half-width under the model 3.418
+B: worst 17.9 %, summed median half-width under the model 3.804
+M: worst 18.1 %, summed median half-width under the model 3.940
+H: worst 27.2 %, summed median half-width under the model 3.677
+chosen: B
+# limits, 4000 cases a cell
+n=10 m= 2 ρ=0.0 run_sd=0.0       plant: the model  old   4.6 %  S   3.1 %  B   3.1 %  M   3.1 %  H   3.1 %
+n=10 m= 2 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  54.6 %  S  13.0 %  B  13.0 %  M  13.0 %  H  12.8 %
+n=10 m= 2 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  61.6 %  S  18.7 %  B  18.7 %  M  18.7 %  H  18.3 %
+n=10 m= 2 ρ=0.8 run_sd=0.0       plant: the model  old   5.1 %  S   3.9 %  B   3.9 %  M   3.9 %  H   3.7 %
+n=10 m= 2 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  43.0 %  S   8.9 %  B   8.9 %  M   8.9 %  H   7.6 %
+n=10 m= 2 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  49.0 %  S  17.1 %  B  17.1 %  M  17.1 %  H  14.7 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: the model  old   4.8 %  S   2.9 %  B   3.1 %  M   2.5 %  H   3.1 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  53.7 %  S   4.2 %  B  10.9 %  M   3.4 %  H   4.2 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  63.5 %  S  11.1 %  B  18.5 %  M   8.4 %  H   9.9 %
+n=10 m= 3 ρ=0.8 run_sd=0.0       plant: the model  old   5.5 %  S   4.6 %  B   4.1 %  M   3.9 %  H   4.3 %
+n=10 m= 3 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  36.1 %  S   5.9 %  B   9.0 %  M   3.9 %  H   5.0 %
+n=10 m= 3 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  47.5 %  S  16.6 %  B  16.2 %  M  11.5 %  H  13.7 %
+n=10 m= 4 ρ=0.0 run_sd=0.0       plant: the model  old   4.9 %  S   2.8 %  B   3.3 %  M   2.2 %  H   2.9 %
+n=10 m= 4 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  53.4 %  S   4.2 %  B  12.3 %  M   2.8 %  H   3.4 %
+n=10 m= 4 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  64.2 %  S  11.4 %  B  16.6 %  M   7.5 %  H   8.2 %
+n=10 m= 4 ρ=0.8 run_sd=0.0       plant: the model  old   5.5 %  S   4.9 %  B   4.1 %  M   4.0 %  H   4.5 %
+n=10 m= 4 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  30.9 %  S   5.2 %  B   8.1 %  M   3.4 %  H   4.8 %
+n=10 m= 4 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  45.2 %  S  16.9 %  B  14.3 %  M  11.2 %  H  13.4 %
+n=10 m= 5 ρ=0.0 run_sd=0.0       plant: the model  old   5.5 %  S   3.3 %  B   3.6 %  M   2.8 %  H   3.4 %
+n=10 m= 5 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  53.6 %  S   3.2 %  B   4.8 %  M   1.8 %  H   1.8 %
+n=10 m= 5 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  66.5 %  S  14.0 %  B   9.2 %  M   7.4 %  H   5.4 %
+n=10 m= 5 ρ=0.8 run_sd=0.0       plant: the model  old   5.2 %  S   4.7 %  B   4.3 %  M   4.3 %  H   4.2 %
+n=10 m= 5 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  28.7 %  S   4.5 %  B   5.3 %  M   2.9 %  H   3.1 %
+n=10 m= 5 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  44.2 %  S  18.2 %  B  13.8 %  M  12.0 %  H  12.4 %
+n=30 m= 2 ρ=0.0 run_sd=0.0       plant: the model  old   5.4 %  S   3.5 %  B   3.5 %  M   3.5 %  H   3.5 %
+n=30 m= 2 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  57.3 %  S  12.7 %  B  12.7 %  M  12.7 %  H  12.6 %
+n=30 m= 2 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  64.6 %  S  19.0 %  B  19.0 %  M  19.0 %  H  18.7 %
+n=30 m= 2 ρ=0.8 run_sd=0.0       plant: the model  old   5.3 %  S   4.6 %  B   4.6 %  M   4.6 %  H   4.5 %
+n=30 m= 2 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  46.8 %  S  11.5 %  B  11.5 %  M  11.5 %  H  10.4 %
+n=30 m= 2 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  53.7 %  S  19.4 %  B  19.4 %  M  19.4 %  H  17.0 %
+n=30 m= 3 ρ=0.0 run_sd=0.0       plant: the model  old   4.9 %  S   3.1 %  B   3.4 %  M   2.8 %  H   3.3 %
+n=30 m= 3 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  56.5 %  S   5.3 %  B  12.2 %  M   3.8 %  H   5.1 %
+n=30 m= 3 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  66.6 %  S  10.8 %  B  16.3 %  M   7.5 %  H   9.4 %
+n=30 m= 3 ρ=0.8 run_sd=0.0       plant: the model  old   5.2 %  S   4.4 %  B   4.2 %  M   4.0 %  H   4.3 %
+n=30 m= 3 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  40.4 %  S   7.4 %  B  10.5 %  M   5.2 %  H   6.7 %
+n=30 m= 3 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  52.5 %  S  18.2 %  B  17.6 %  M  12.2 %  H  15.0 %
+n=30 m= 4 ρ=0.0 run_sd=0.0       plant: the model  old   5.2 %  S   3.0 %  B   3.3 %  M   2.2 %  H   3.0 %
+n=30 m= 4 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  57.7 %  S   3.4 %  B  12.6 %  M   2.0 %  H   2.6 %
+n=30 m= 4 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  69.5 %  S  14.1 %  B  16.7 %  M   8.8 %  H   9.2 %
+n=30 m= 4 ρ=0.8 run_sd=0.0       plant: the model  old   5.2 %  S   4.7 %  B   4.2 %  M   4.0 %  H   4.7 %
+n=30 m= 4 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  36.0 %  S   5.7 %  B  10.0 %  M   4.0 %  H   5.2 %
+n=30 m= 4 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  49.4 %  S  17.9 %  B  16.5 %  M  12.2 %  H  14.7 %
+n=30 m= 5 ρ=0.0 run_sd=0.0       plant: the model  old   5.7 %  S   2.9 %  B   3.4 %  M   2.4 %  H   3.4 %
+n=30 m= 5 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  56.9 %  S   3.6 %  B   5.1 %  M   2.1 %  H   1.8 %
+n=30 m= 5 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  69.8 %  S  16.4 %  B   9.4 %  M   8.9 %  H   5.4 %
+n=30 m= 5 ρ=0.8 run_sd=0.0       plant: the model  old   4.8 %  S   4.5 %  B   4.1 %  M   4.1 %  H   3.9 %
+n=30 m= 5 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  old  33.3 %  S   5.3 %  B   6.2 %  M   3.2 %  H   4.0 %
+n=30 m= 5 ρ=0.8 run_sd=0.0       plant: δ=3.5 ρ_d=0.5  old  47.4 %  S  19.1 %  B  14.0 %  M  11.9 %  H  12.3 %
+# constant, 4000 cases a cell
+n=10 m= 3 constant ρ=0.0         plant: the model  S   5.3 %  B   4.3 %  M   1.7 %  H   0.8 %
+n=10 m= 3 constant ρ=0.5         plant: the model  S  13.2 %  B   8.2 %  M   4.6 %  H   2.3 %
+n=10 m= 3 constant ρ=0.8         plant: the model  S  30.6 %  B  13.3 %  M  10.3 %  H   6.9 %
+n=10 m= 9 constant ρ=0.0         plant: the model  S   5.1 %  B   5.5 %  M   1.4 %  H   2.7 %
+n=10 m= 9 constant ρ=0.5         plant: the model  S  24.8 %  B   8.6 %  M   7.0 %  H  10.3 %
+n=10 m= 9 constant ρ=0.8         plant: the model  S  52.6 %  B  18.6 %  M  18.1 %  H  28.6 %
+n=10 m=29 constant ρ=0.0         plant: the model  S   4.8 %  B   4.7 %  M   2.4 %  H   4.7 %
+n=10 m=29 constant ρ=0.5         plant: the model  S  25.2 %  B   8.2 %  M   8.1 %  H  11.1 %
+n=10 m=29 constant ρ=0.8         plant: the model  S  52.9 %  B  19.9 %  M  19.9 %  H  28.1 %
+# warning, 4000 cases a cell
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: the model  ratio   0.5 %  autocorrelation   0.0 %  either   0.5 %
+n=10 m= 3 ρ=0.5 run_sd=0.0       plant: the model  ratio   0.7 %  autocorrelation   0.0 %  either   0.7 %
+n=10 m= 3 ρ=0.8 run_sd=0.0       plant: the model  ratio   0.9 %  autocorrelation   0.0 %  either   0.9 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  ratio   5.0 %  autocorrelation   0.0 %  either   5.0 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=2.0 ρ_d=0.0  ratio  26.6 %  autocorrelation   0.0 %  either  26.6 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  ratio  57.9 %  autocorrelation   0.0 %  either  57.9 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  ratio   2.5 %  autocorrelation   0.0 %  either   2.5 %
+n=10 m= 3 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  ratio   1.2 %  autocorrelation   0.0 %  either   1.2 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: the model  ratio   0.5 %  autocorrelation   0.1 %  either   0.5 %
+n=10 m= 9 ρ=0.5 run_sd=0.0       plant: the model  ratio   1.7 %  autocorrelation   0.0 %  either   1.7 %
+n=10 m= 9 ρ=0.8 run_sd=0.0       plant: the model  ratio   3.6 %  autocorrelation   0.0 %  either   3.6 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  ratio  16.1 %  autocorrelation   0.1 %  either  16.1 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=2.0 ρ_d=0.0  ratio  75.1 %  autocorrelation   0.1 %  either  75.1 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  ratio  98.0 %  autocorrelation   0.1 %  either  98.0 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  ratio  10.3 %  autocorrelation   0.4 %  either  10.6 %
+n=10 m= 9 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  ratio   6.0 %  autocorrelation   0.5 %  either   6.4 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: the model  ratio   0.1 %  autocorrelation   0.6 %  either   0.7 %
+n=10 m=29 ρ=0.5 run_sd=0.0       plant: the model  ratio   0.4 %  autocorrelation   0.0 %  either   0.4 %
+n=10 m=29 ρ=0.8 run_sd=0.0       plant: the model  ratio   4.7 %  autocorrelation   0.0 %  either   4.7 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.0  ratio  24.7 %  autocorrelation   0.4 %  either  24.9 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=2.0 ρ_d=0.0  ratio  98.6 %  autocorrelation   0.6 %  either  98.6 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=3.5 ρ_d=0.0  ratio 100.0 %  autocorrelation   0.5 %  either 100.0 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.5  ratio  22.9 %  autocorrelation   7.8 %  either  27.4 %
+n=10 m=29 ρ=0.0 run_sd=0.0       plant: δ=1.0 ρ_d=0.8  ratio  15.3 %  autocorrelation  18.9 %  either  27.1 %
