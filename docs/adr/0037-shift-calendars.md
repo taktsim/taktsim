@@ -156,6 +156,12 @@ changes what a line produces, as a dispatching rule does, so `SYSTEM_SECTIONS` g
 A type that declares `FOLLOWS_CALENDAR` without `off` as the last of its `STATES` is
 refused when it registers (`CatalogError`), so §4's rows cannot go wrong.
 
+*Amended by ADR-0041 §5:* the rule and the check stay: `off` is last. A follower may also
+name `stopped`, just before `off`, entered during a planned stop that counts as a loss,
+and it then answers `StopBegins` and `StopEnds`. A type without `stopped` cannot follow a
+calendar with such a stop (refused at load). `states_of` drops `off`, `stopped` and the
+calendar's `planned_stop` by name, where the component cannot enter them.
+
 - **Machine and Inspection** do work, so they follow a calendar; an Inspection can fail
   like a Machine (ADR-0035), so all three keys can act on it.
 - **Source, too.** A Source on a calendar models supply that comes only in working time; a
@@ -229,7 +235,7 @@ one week), holidays that repeat every year, breaks that float, a calendar built 
 another. A different Saturday is already a second entry.
 
 *Amended by ADR-0041 §1, §2:* a pattern entry may list `planned_stops` beside `breaks`: each
-a named stop that begins in a `window` of its shift, at a `start` drawn from a bounded
+a named stop that begins in a `window` of its shift, `after` its start a time drawn from a bounded
 distribution, lasts a drawn `duration`, happens with a `chance`, and `counts_as`
 `planned_downtime` or `loss`. That covers breaks that float.
 
@@ -360,8 +366,9 @@ The calendar's own states split planned time off into breaks and the rest, which
 *Amended by ADR-0041 §4, §5:* a calendar with planned stops has a fourth state,
 `planned_stop` (a break wins over it). Its followers are `off` during a stop that counts as
 planned downtime, and in a new state, `stopped`, during one that counts as a loss: code 7
-in `MachineState`, 3 in `SourceState`, listed last and only for a follower whose calendar
-has such a stop.
+in `MachineState`, 3 in `SourceState`, listed just before `off` and only for a follower
+whose calendar has such a stop. Rule L2 drops names by what the component can enter, not
+only the last one (ADR-0041 §5).
 
 **Transitions** (ADR-0022 §5's table): every state may go to `off`, and `off` may go to
 every other state, since what the resource holds when working time begins decides which
@@ -460,7 +467,7 @@ calendar takes no stream, every stream is drawn at the same moments of the resou
 history, and a model that draws nothing still draws nothing.
 
 *Amended by ADR-0041 §3, §4:* a calendar with a random planned stop takes its own streams,
-`planned_stop/<name>/{chance,start,duration}`, drawn at each shift occurrence's start; no
+`planned_stop/<name>/{chance,after,duration}`, drawn at each shift occurrence's start; no
 other component's draw moves. In `stopped` a resource does what it does in `off`, and a
 clock whose key says `pause` stands still while the state is `off` or `stopped`.
 
@@ -688,7 +695,9 @@ to `off` for a component on a calendar: a break code, a "no shift" code. For a c
 no calendar, `off` is not among its states and is refused as any state it cannot enter,
 with its states listed. `ignore_codes` stays, for codes the model still cannot say (a
 quality hold, "no order"); with the calendar in the model, a break code belongs in `states`
-and no longer in `ignore_codes`, and its time is compared instead of left out. The
+and no longer in `ignore_codes`, and its time is compared instead of left out.
+*Amended by ADR-0041 §9:* a code may also map to `stopped`, for a component whose calendar
+has a planned stop that counts as a loss, such as a plant's cleaning code. The
 throughput gap that breaks caused before M16 (ADR-0036 §5) is gone when the model has them.
 
 **Shifts as periods.** `periods` (ADR-0036 §3) gains a second form, exclusive with `every`

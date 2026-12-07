@@ -5,10 +5,11 @@
 - Blocks: the code of planned stops (before M18's code); used by M18 (planned time for OEE
   and setup share), M19 (a tutorial on real data), the reality check's model
   (`benchmarks/reality-check/`, PR #126)
-- Amends: spec §4 (`shifts:`, the ShiftCalendar row, the OEE row), §11 (the v0.2 row);
-  ADR-0022 §5 (the state `stopped`), §9 (tags 29 to 32); ADR-0025 §2 (the rows
-  `planned_stop` and `stopped`); ADR-0033 §1, §2 (message names, states); ADR-0037 §2, §4,
-  §5, §6, §7, §8; ADR-0039 §1, §2, §10 and its open points
+- Amends: spec §4 (`shifts:`, the ShiftCalendar, state shares and OEE rows), §11 (the v0.2
+  row); ADR-0022 §5 (the state `stopped`), §9 (tags 29 to 32); ADR-0025 §2 (the rows
+  `planned_stop` and `stopped`); ADR-0033 §1, §2 (message names, states); ADR-0036 §3
+  (`stopped` in `states`); ADR-0037 §1, §2, §4, §5, §6, §7, §8, §10; ADR-0039 §1, §2, §10
+  and its open points
 - Spec: §2 principles 1 to 4 and 7, §4 (ShiftCalendar, KPIs), §11 (v0.2: B7, B9); ADR-0003,
   ADR-0013, ADR-0020, ADR-0022, ADR-0025, ADR-0033, ADR-0036, ADR-0037, ADR-0038, ADR-0039
 
@@ -27,6 +28,9 @@ a fixed 25-minute break. That had two costs:
   (ADR-0036 §7). So every comparison of this plant failed, exit 5.
 - The station's planned time off, which OEE leaves out of planned time (ADR-0039 §1), was
   wrong on most days.
+
+And one more need came with it:
+
 - The plant reports OEE every day, and it counts its stops two ways. Cleaning and quality
   control are "planned, counted in OEE": an availability loss. "No production scheduled"
   is "planned, not counted in OEE": outside planned time. A model that is to match the
@@ -86,7 +90,7 @@ has three entries named `day`. The first is shown:
           counts_as: loss                              # optional: a loss in OEE
         - stop: clean
           window: {from: "12:00", to: "15:20"}
-          start: {dist: triangular, min: 0s, mode: 2h30min, max: 3h20min}  # optional
+          after: {dist: triangular, min: 0s, mode: 2h30min, max: 3h20min}  # optional
           duration: {dist: lognormal, mean: 22min, sigma: 0.84}
           chance: 70%
           counts_as: loss
@@ -100,15 +104,16 @@ has three entries named `day`. The first is shown:
           duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}
           chance: 30%
     # The Wednesday entry (to "15:15") and the Friday entry (to "15:00") list the same
-    # four stops, with each window's `to` and the triangular's `mode` and `max` 15 and 30
-    # minutes earlier. The same names share their streams (§3).
+    # four stops. `start-up-clean` is as here; the three afternoon windows end, and the
+    # triangular's `mode` and `max` lie, 15 and 30 minutes earlier. The same names share
+    # their streams (§3).
 ```
 
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `stop` | yes | the stop's name, in component-id form, at most 255 bytes, each name once per pattern entry |
 | `window` | yes | `{from, to}`, local times of day, as for a break: the stop **begins** in this window |
-| `start` | no | when in the window it begins: a bounded distribution of the time after `window.from` (§2). Absent, uniform over the whole window |
+| `after` | no | when in the window it begins: a bounded distribution of the time from `window.from` to the stop's start (§2). Absent, uniform over the whole window |
 | `duration` | yes | how long it lasts: any distribution of ADR-0003 |
 | `chance` | no | the share of the shift's occurrences in which it happens, above 0 and at most 100 % (ADR-0020's ratio form). Absent, 100 % |
 | `counts_as` | no | how the stop counts in OEE and setup share: `planned_downtime`, outside planned time like a break, or `loss`, inside planned time as an availability loss (§5). Absent, `planned_downtime` |
@@ -154,7 +159,7 @@ break's are (ADR-0037 §2):
 - Windows may overlap each other and may contain breaks (§4).
 
 **The start.** The stop begins at the local time `window.from + s`, where s is drawn from
-`start`, a duration distribution.
+`after`, a duration distribution. (Not `start`, which is the experiment's date-time.)
 
 | | S1. Uniform over the window, nothing else | S2. Any distribution, redrawn until it falls in the window | S3. A bounded distribution: a constant, `uniform` or `triangular`, checked at load to fit the window | S4. A list of times with weights |
 | --- | --- | --- | --- | --- |
@@ -206,18 +211,24 @@ A calendar with a random planned stop takes streams for it when the run starts, 
 
 | Purpose | Taken when | Drawn |
 | --- | --- | --- |
-| `planned_stop/<name>/chance` | `chance` is below 100 % | once per occurrence |
-| `planned_stop/<name>/start` | `start` is absent (uniform) or not a constant | once per occurrence |
-| `planned_stop/<name>/duration` | `duration` is not a constant | once per occurrence |
+| `planned_stop/<name>/chance` | `chance` is below 100 % in some entry with this name | once per occurrence of an entry whose `chance` is below 100 % |
+| `planned_stop/<name>/after` | `after` is absent (uniform) or not a constant in some entry with this name | once per occurrence of an entry whose `after` is random |
+| `planned_stop/<name>/duration` | `duration` is not a constant in some entry with this name | once per occurrence of an entry whose `duration` is random |
+
+One name can be constant in one pattern entry and random in another (a fixed cleaning on
+Saturdays, a random one on weekdays). The entries share the name's streams, and **an
+occurrence draws from a stream only when its own entry's value is random**. So the
+Saturday's cleaning draws nothing, and the weekday's draws keep their order.
 
 A stop name is in component-id form, so it holds no `/`, and no two purposes can be the
 same. A distribution that consumes a varying number of draws (a `normal` truncated by
 rejection, ADR-0013) uses only its own stream.
 
 **When the draws are made.** At the instant a shift occurrence begins, the calendar draws
-for each of its entry's planned stops, in written order: the chance, then the start, then
-the duration, each from its own stream. All three are drawn whether or not the stop happens,
-so the draws of one occurrence never depend on another draw's value. For the shift that is
+for each of its entry's planned stops, in written order: the chance, then `after`, then the
+duration, each from its own stream, each only if it is random in this entry. Each of them
+is drawn whether or not the stop happens, so the draws of one occurrence never depend on
+another draw's value. For the shift that is
 already under way when the run starts, they are drawn when the calendar starts. A shift that
 a holiday cancels, or that a clock change drops (ADR-0037 §3), does not occur and draws
 nothing.
@@ -346,7 +357,9 @@ reader can work out from the resource's own `state_shares`: availability is `bus
 the fold would need the calendar's intervals for each resource. `down` (D4) would make
 cleaning look like a failure.
 
-**The state.** `stopped` comes in the state rule with `off`, first: outside working time,
+**The state.** `stopped` comes in the state rule with `off`, first (it is below `break`
+and below a downtime stop in §4's precedence, which decides between them): outside working
+time,
 the state is `off` or `stopped`, by the condition last told (§4), once no work under way
 under `finish` is still running. So a machine that fails just before a loss stop is
 `stopped` from the stop's start, not `down`. That is ADR-0037 §4's rule that planned time
@@ -355,16 +368,44 @@ it, `stopped` and `off` go to each other, and `stopped` never goes to `stopped`.
 
 | Type | `STATES`, in row order | Note code of `stopped` |
 | --- | --- | --- |
-| Machine | `idle`, `busy`, `blocked`, `starved`, `down`, `setup`, `off`, `stopped` | 7 in `MachineState` (tag 9) |
-| Inspection | `idle`, `busy`, `blocked`, `starved`, `down`, `off`, `stopped` | 7 in `MachineState`, as a Machine's |
-| Source | `waiting`, `blocked`, `off`, `stopped` | 3 in `SourceState` (tag 10) |
+| Machine | `idle`, `busy`, `blocked`, `starved`, `down`, `setup`, `stopped`, `off` | 7 in `MachineState` (tag 9) |
+| Inspection | `idle`, `busy`, `blocked`, `starved`, `down`, `stopped`, `off` | 7 in `MachineState`, as a Machine's |
+| Source | `waiting`, `blocked`, `stopped`, `off` | 3 in `SourceState` (tag 10) |
+| ShiftCalendar | `working`, `break`, `planned_stop`, `off` | 3 in `CalendarState` (tag 26) |
 
-**Rows only where a loss stop is.** By ADR-0037 §4's rule L2 ("one row per state its
-component can enter"), a follower lists `stopped` only when its calendar declares a stop
-with `counts_as: loss`, and `off` only when it is on a calendar at all. `stopped` is last,
-so a follower whose calendar has no loss stop lists its type's `STATES` without the last
-name, and one on no calendar without the last two. Every result of a model without a loss
-stop keeps its bytes.
+**`off` stays last.** ADR-0037 §1 says a type that follows a calendar ends its `STATES`
+with `off`, and the registry refuses one that does not (`CatalogError::NoOffState`,
+`taktsim-model`). That rule, the check and the error do not change. `stopped` goes just
+before `off` in the three standard types. The codes keep their numbers (`off` stays 6 and
+2, `stopped` takes 7 and 3), since codes are not row positions: the fold learns a state by
+its name (`MessageFact::State`), and an Inspection already lists `off` sixth with code 6.
+
+**Rows only where the component can enter the state.** ADR-0037 §4's rule L2 ("one row per
+state its component can enter") now drops up to two names from a follower and one from a
+calendar, by name rather than from the end:
+
+| Component | Drops |
+| --- | --- |
+| a follower on no calendar | `off` and `stopped` |
+| a follower whose calendar has no stop with `counts_as: loss` | `stopped` |
+| a follower whose calendar has one | nothing |
+| a calendar without `planned_stops` | `planned_stop` |
+| a calendar with them | nothing |
+
+`Roles::states_of` (`taktsim-components`) is that rule. Today it returns a slice of
+`STATES` without its last name; it becomes the list of `STATES` without the dropped names,
+in `STATES` order, which the fold (`taktsim-run`'s `Places`, then `PlaceSpec::states`, a
+count) and `compare`'s check of `states` (ADR-0036 §3) read as now. To know a calendar's
+stops it reads the calendar's entry in the document, through the domain, as
+`D::calendars` (ADR-0037 §8) already reads its shifts. Every result of a model without
+planned stops keeps its bytes, since the dropped names are exactly those it could not
+enter.
+
+**A type without `stopped`.** A type written outside the project may follow a calendar
+and not name `stopped`. It cannot follow a calendar with a loss stop: the model is refused
+at load, `model.not_allowed` at `shifts[i].applies_to[j]` ("type `<T>` has no state
+`stopped`"), with the example `counts_as: planned_downtime` (§11). Its `STATES` still end
+with `off`, so it registers as today.
 
 **The calendar's own state** is `planned_stop` for every taken stop, whatever it counts as
 (§4). A reader who needs the split reads the followers' `off` and `stopped` rows.
@@ -401,9 +442,16 @@ to it was `OffBegins`. Property tests read this from the trace.
 **What a taken stop writes.** It writes a begin note at its start and an end note at its
 end (its drawn end, or the shift's end). It writes them even when a break covers part or all
 of it, so `trace query` finds every stop the run drew. A stop that is not taken writes
-nothing: a chance that failed, a zero duration, a window shrunk to nothing, or a stop at or
-before time zero. Notes at one instant come in this order: end notes, then begin notes,
-then the `CalendarState` note.
+nothing: a chance that failed, a zero duration, a window shrunk to nothing, a stop at or
+before time zero, or a stop that begins at its shift's end, which the cut leaves with no
+time. The last can happen by a draw at the end of a window that ends with its shift, or by
+G1; a constant `after` that always does it is refused at load (§11). Notes at one instant
+come in this order: end notes, then begin notes, then the `CalendarState` note.
+
+**Finding stops in a trace.** `stop_begins` and `stop_ends` are messages to followers, sent
+only for loss stops, and once per follower. To find every stop the run took, of either
+kind, query `planned_stop_edge`; its `entry` and `stop` name the stop, through
+`planned_stop_name`.
 
 **What does not change.** A calendar without `planned_stops` writes no new record, no new
 code and no new tag. The canonical text, model and system hashes, run ids, records, stream
@@ -429,10 +477,10 @@ and `created` does not move).
 
 ### 8. KPIs per shift
 
-- **The calendar's `state_shares`** gains the row `planned_stop`, last, only for a calendar
-  that declares `planned_stops`. ShiftCalendar's `STATES` become `working`, `break`, `off`,
-  `planned_stop`. A calendar without planned stops lists the first three, by ADR-0037 §4's
-  rule L2 ("one row per state its component can enter"), so its results keep their bytes.
+- **The calendar's `state_shares`** gains the row `planned_stop`, after `break`, only for a
+  calendar that declares `planned_stops`. ShiftCalendar's `STATES` become `working`,
+  `break`, `planned_stop`, `off`. A calendar without planned stops lists the other three, by
+  ADR-0037 §4's rule L2 as §5 extends it, so its results keep their bytes.
 - **A follower's `off` row** includes its stops that count as planned downtime, as it
   includes breaks. Its **`stopped` row**, present only when its calendar has a loss stop
   (§5), holds the stops that count as a loss.
@@ -490,7 +538,11 @@ The stops are split by kind and by time of day:
 
 One unscheduled stop of 3 h 17 min on a morning is left out. It is the kind of time off
 decided on the day that the reality check's G2 names (a dated exception), not a daily
-pattern. `clean` uses a `triangular` start, peaking at 14:30, to say "mostly late in the
+pattern. **Modelling the afternoon's "no production scheduled" as a random stop is a
+choice.** On the plant it is decided on the day, a dated fact (G2), and a dated exception
+would reproduce the measured days exactly. A random stop instead says how often and how
+long such time comes, which is what a model of future weeks needs, and what this ADR can
+offer before G2 is designed. `clean` uses a `triangular` start, peaking at 14:30, to say "mostly late in the
 afternoon". The others begin uniformly in their windows.
 
 **Expected planned stop time a day**, before stops are cut at the shift's end and overlaps
@@ -555,11 +607,13 @@ new error type.
 | `…planned_stops` | a name twice in one pattern entry | `model.repeated` | each name once; another name for a second stop, such as `second-clean` |
 | `…planned_stops[k].window.from`, `.to` | unquoted; not `HH:MM` | as ADR-0037 §11 | `"12:00"` |
 | `…planned_stops[k].window` | `from` equal to `to`; outside its shift | `model.not_allowed` | a window inside the shift, built from its times |
-| `…planned_stops[k].start` | an unbounded distribution | `model.not_allowed` | `{dist: uniform, min: 0s, max: <the window's length>}` |
-| `…planned_stops[k].start` | a constant, or a `max`, above the window's length | `model.not_allowed` | the window's length, which the message gives |
+| `…planned_stops[k].after` | an unbounded distribution | `model.not_allowed` | `{dist: uniform, min: 0s, max: <the window's length>}` |
+| `…planned_stops[k].after` | a constant, or a `max`, above the window's length | `model.not_allowed` | the window's length, which the message gives |
 | `…planned_stops[k].duration` | not a distribution; a constant `0s` | `model.wrong_type`, `model.not_allowed` | `20min` |
 | `…planned_stops[k].chance` | not a share; 0 or less; above 100 % | `model.wrong_type`, `model.not_allowed` | `30%` |
 | `…planned_stops[k].counts_as` | another word | `model.unknown_value` | `planned_downtime`, `loss` |
+| `…planned_stops[k].after` | a constant that puts the start at its shift's end (`window.to` is the shift's end and the constant is the window's length), so the stop never has time | `model.not_allowed` | a constant below the window's length |
+| `shifts[i].applies_to[j]` | a component whose type has no state `stopped`, on a calendar with a stop that counts as a loss | `model.not_allowed` | `counts_as: planned_downtime` on that calendar's stops |
 
 Every rule that refuses can be relaxed later without changing a model that loads.
 
@@ -568,6 +622,16 @@ Every rule that refuses can be relaxed later without changing a model that loads
 - A new optional key of a component type: when absent it is left out, so no canonical text,
   hash or run id moves. In a model it sits in `components`, so it is in the system hash, as
   every component key is (ADR-0020 §8). The model format stays `"1.0"`.
+- **A written default stays written** (ADR-0022 §1, N1). `counts_as: planned_downtime`,
+  `chance: 100%` and `after: {dist: uniform, min: 0s, max: <the window's length>}` each
+  give a different canonical text, model hash and system hash from the same stop without
+  that key. The draws and the results are the same: the absent `after` is defined as
+  exactly that uniform distribution and draws from the same stream, an absent `chance`
+  and a written 100 % both take no stream, and the two `counts_as` act alike. The test
+  `written_default_is_part_of_the_hash` (ADR-0022's) gains these three cases.
+- **`planned_stops` keeps its written order**, as `pattern` does (ADR-0037 §2): a stop's
+  index is in tag 31 and in a `--set` path, and the draws of an occurrence follow it (§3).
+  Reordering two stops gives another model, with another hash and other draws.
 - `schemas/model/1.0.json`, the result schema (the rows `planned_stop` and `stopped` in its
   description) and `describe.json` regenerate in the same change as the types (CLAUDE.md).
 - `render`: no change. A calendar's box has no summary (ADR-0037 §12).
@@ -579,18 +643,24 @@ Every rule that refuses can be relaxed later without changing a model that loads
 Written where they belong, each marked "Amended by ADR-0041", in this pull request:
 
 1. **Spec §4**, `shifts:` and the ShiftCalendar row: planned stops at varying times, in a
-   pattern entry; the OEE row: a stop that counts as a loss is inside planned time.
+   pattern entry; the state shares row: `stopped`; the OEE row: a stop that counts as a
+   loss is inside planned time.
 2. **Spec §11**, the v0.2 row: a minimal planned stop at varying times (owner, 2026-12-07).
 3. **ADR-0022** §5: the state `stopped`, with `off`, and its transitions; §9: tags 29 to 32,
    `CalendarState` code 3, `MachineState` code 7, `SourceState` code 3.
 4. **ADR-0025** §2: the calendar's `planned_stop` row, only for one with planned stops; a
    follower's `stopped` row, only when its calendar has a loss stop.
 5. **ADR-0033** §1, §2: the message names and the states.
-6. **ADR-0037**: §2, planned stops beside breaks (no longer "breaks that float: not now");
+6. **ADR-0037**: §1, a follower's `STATES` still end with `off`, may name `stopped` before
+   it, and a type without `stopped` cannot follow a calendar with a loss stop; §2, planned
+   stops beside breaks (no longer "breaks that float: not now");
    §4, the calendar's state `planned_stop` and the followers' `stopped`; §5, a calendar with
    a random planned stop takes streams, and no other draw moves; a `pause` clock stands
    still while `off` or `stopped`; §6, tags 29 to 32 and the codes; §7, the invariants; §8,
-   the rows and the identity of a shift's shares.
+   the rows and the identity of a shift's shares; §10, a check's `states` may map a code to
+   `stopped` where the component can enter it.
+8. **ADR-0036** §3: `states` may map a code to `stopped`, only for a component whose
+   `states_of` lists it.
 7. **ADR-0039** §1: a planned stop is planned downtime, like a break, unless it counts as a
    loss; §2: `stopped` among the losses; §10: the `assumes` line; its open point
    "conventions as keys" gains that a planned stop can be a loss (this ADR).
@@ -600,11 +670,14 @@ Written where they belong, each marked "Amended by ADR-0041", in this pull reque
 | Test | Kind | What it proves |
 | --- | --- | --- |
 | `a_resource_is_off_exactly_when_its_calendar_says`, extended | proptest, ADR-0037's B7 generator with 0 to 3 planned stops per entry (windows on a 5-minute grid, with and without breaks inside, overlapping, starting at the shift's start; constant, uniform and triangular starts; chances of 30 to 100 %) | **B7** with stops, from the trace alone, with `counts_as` drawn per stop: under `work: pause` each follower's `off` and `stopped` intervals together equal its calendar's `break`, `planned_stop` and `off` intervals, and it is `stopped` exactly when §4's table says; under `finish` they lie inside them. Each taken stop's notes lie inside its window and shift (§7) |
-| `planned_stops_follow_their_streams` | unit, fixed seed | each stop's start, duration and chance equal the values computed in the test from `Stream::new(seed, StreamKey::new("one-shift", "planned_stop/clean/start"))` and its siblings, with no shared code |
+| `planned_stops_follow_their_streams` | unit, fixed seed | each stop's start, duration and chance equal the values computed in the test from `Stream::new(seed, StreamKey::new("one-shift", "planned_stop/clean/after"))` and its siblings, with no shared code |
 | `changing_one_stop_moves_no_other_draw` | unit | a changed `duration` of `clean` leaves every other stop's notes, and every follower's drawn cycle and repair times, in place |
 | `constant_stops_draw_nothing` | unit | a model whose stops are all constant with chance 100 % takes no stream, and its accuracy is `no_random_draws` |
 | `chance_is_the_share_of_shifts` | statistical, fixed seeds | over 10,000 shifts with `chance: 30%`, seed 11,000,001, the number of stops lies within 3,000 ± 4 standard errors (2,817 to 3,183) |
-| `a_stop_is_cut_at_its_shift_end`, `a_zero_draw_takes_no_stop`, `a_holiday_draws_nothing` | unit | §2, §3 |
+| `a_stop_is_cut_at_its_shift_end`, `a_zero_draw_takes_no_stop`, `a_holiday_draws_nothing`, `a_stop_at_its_shift_end_is_not_taken` | unit | §2, §3, §6 |
+| `a_constant_entry_draws_nothing_from_a_shared_name` | unit | §3: a name constant on Saturdays and random on weekdays; the weekday draws equal those of a model without the Saturday entry |
+| `written_default_is_part_of_the_hash` (ADR-0022's), extended; `planned_stops_keep_their_order` | unit | §12: written `counts_as: planned_downtime`, `chance: 100%` and the uniform `after` each change the model and system hashes and leave the trace's records equal; two stops swapped give another hash |
+| `states_of_drops_by_name`, `a_type_without_stopped_is_refused_with_a_loss_stop` | unit | §5's table for each case; a test type ending with `off` and without `stopped` registers, and is refused at load only on a calendar with a loss stop |
 | `a_stop_at_time_zero_is_not_taken` | unit | §3: no note, no `off`, and the next day's stop is where the same seed puts it without the rule |
 | `a_break_wins_and_a_stop_runs_through_it`, `overlapping_stops_are_one_stretch` | unit, constant times | §4's state table, by hand |
 | `a_stop_at_the_shift_start_sends_nothing` | unit | between the night's `off` and a stop at 07:15 the follower gets no `OffEnds` |
@@ -633,14 +706,19 @@ rule is wrong and this ADR is revised. The seed and limits do not change to make
 - `taktsim-components`: `planned_stops` in ShiftCalendar, its draws and streams, the
   calendar's state `planned_stop`, the followers' `stopped`, tags 29 to 32, the invariants,
   and `Flow::check`'s rules of §11. Machine, Inspection and Source handle `StopBegins` and
-  `StopEnds` as `OffBegins` and `OffEnds`, entering `stopped`; Buffer and Sink ignore
-  them, as they ignore the calendar's other messages.
-- `taktsim-stats`, `taktsim-run`, `taktsim-model`, `taktsim-core` and the trace format do
-  not change. The fold gets one more state position for such a calendar or follower,
-  through the existing rule; M18's time roles give `stopped` no role, so it is a loss.
+  `StopEnds` as `OffBegins` and `OffEnds`, entering `stopped`. Buffer and Sink never follow
+  a calendar, so they refuse the calendar's messages as unexpected today (`buffer.rs`,
+  `sink.rs`); the two new messages join that arm, refused the same way. `Roles::states_of`
+  drops names as §5's table says, and returns a list instead of a slice of `STATES`.
+- `taktsim-run`: `Places` holds that list instead of a static slice; the fold and
+  `compare` read it as now. `taktsim-stats`, `taktsim-model`, `taktsim-core` and the trace
+  format do not change: `CatalogError::NoOffState` and the registry's check stay as they
+  are (§5). M18's time roles give `stopped` no role, so it is a loss.
 - `taktsim-components` 0.2.0 was already a breaking release (ADR-0037). The `Stopped`
-  variants of `MachineState` and `SourceState`, `CalendarState` code 3 and the four
-  `FlowMessage` variants are among those breaks.
+  variants of `MachineState` and `SourceState` (so `MachineState::ALL` has 8 entries and
+  `SourceState::ALL` 4, with `Off` moved to the end after `Stopped`), `CalendarState::PlannedStop`
+  (`CalendarState::ALL` 4, `Off` last), the four `FlowMessage` variants and the new signature
+  of `Roles::states_of` are among those breaks.
 - The Try it page's M16 step may show a planned stop; that is the code PR's choice.
 - **Order of work.** The code can land before M18's. M18's ADR-0039 rule needs no change
   for it.
@@ -651,14 +729,17 @@ None ships before the v0.2 release; the cost below is after it.
 
 | Door | Commits to | Cost to reverse | Test that proves it |
 | --- | --- | --- | --- |
-| `planned_stops` in a pattern entry, with `stop`, `window`, `start`, `duration`, `chance`; one stop per entry and occurrence; a name once per entry | every model with planned stops | a format change; new keys are free | malformed corpus, `schema_contract` |
+| `planned_stops` in a pattern entry, with `stop`, `window`, `after`, `duration`, `chance`, `counts_as`; one stop per entry and occurrence; a name once per entry | every model with planned stops | a format change; new keys are free | malformed corpus, `schema_contract` |
 | A window holds the stop's start, inside its shift, from its start allowed; G1 for the start; elapsed durations; a stop cut at its shift's end | every result of such a model | every such result | `the_spring_change_moves_a_start`, `a_stop_is_cut_at_its_shift_end` |
 | Bounded starts only (constant, uniform, triangular); uniform by default | which models load; every result | relaxing is free; changing the default changes results | malformed corpus |
-| Streams `planned_stop/<name>/{chance,start,duration}` under the calendar's id, drawn at each occurrence's start in written order, all three always, none for a constant; nothing at a cancelled shift | every result of such a model; every what-if over one | every such result | `planned_stops_follow_their_streams`, `changing_one_stop_moves_no_other_draw` |
+| Streams `planned_stop/<name>/{chance,after,duration}` under the calendar's id, shared by every entry with the name; drawn at each occurrence's start in written order, each one that is random in that entry, whether or not the stop happens; nothing for a constant or at a cancelled shift | every result of such a model; every what-if over one | every such result | `planned_stops_follow_their_streams`, `changing_one_stop_moves_no_other_draw`, `a_constant_entry_draws_nothing_from_a_shared_name` |
+| Written defaults stay written (N1) for `counts_as`, `chance` and `after`; `planned_stops` keeps its written order | every model and system hash, run id and `--set` path of such a model | every such hash and run id | `written_default_is_part_of_the_hash`, `planned_stops_keep_their_order` |
 | A stop at or before time zero is not taken | the first day of every such run | every such result | `a_stop_at_time_zero_is_not_taken` |
 | `counts_as: planned_downtime \| loss` per stop, `planned_downtime` by default; followers `off` during a downtime stop and `stopped` during a loss stop; a downtime stop beats a loss stop where they overlap | every OEE, setup share and state share of such a model | every such result; changing the default changes every model that leaves the key out | `stops_count_in_oee_as_declared`, `a_loss_stop_overlapping_a_downtime_stop` |
-| The follower state `stopped`: codes 7 (`MachineState`) and 3 (`SourceState`), last in `STATES`, first in the rule with `off`, its row only with a loss stop; it behaves as `off` | every trace, result and saved `state == 'stopped'` filter with loss stops | a new message format; every such result | B7 proptest, decoder tests |
-| The calendar's state `planned_stop` (code 3), its place after `break`; rows only for a calendar with stops | every trace, result and saved filter with stops | a new message format; every such result | golden trace, decoder tests |
+| The follower state `stopped`: codes 7 (`MachineState`) and 3 (`SourceState`), just before `off` in `STATES`, first in the rule with `off`, its row only with a loss stop; it behaves as `off` | every trace, result and saved `state == 'stopped'` filter with loss stops | a new message format; every such result | B7 proptest, decoder tests |
+| The contract for a type that follows a calendar: `STATES` still end with `off` (`NoOffState` unchanged); `stopped`, if named, is entered only in loss stops; a type without it cannot follow a calendar with one (load error); `states_of` drops names by §5's table and returns a list | every component type written outside the project, and every reader of `states_of` | a breaking change for such types and readers | `states_of_drops_by_name`, `a_type_without_stopped_is_refused_with_a_loss_stop` |
+| The calendar's state `planned_stop` (code 3), below `break` in precedence, after `break` and before `off` in `STATES`; its row only for a calendar with stops | every trace, result and saved filter with stops | a new message format; every such result | golden trace, decoder tests |
+| Rust API: `MachineState::Stopped`, `SourceState::Stopped`, `CalendarState::PlannedStop`, the `ALL` lengths (8, 4 and 4) and order (`Off` last), `FlowMessage::{StopBegins, StopEnds, PlannedStopEdge, PlannedStopName}`, `Roles::states_of` returning a list | every client of `taktsim-components` | a breaking release; these enums are not `#[non_exhaustive]` (no-wildcard rule) | doc tests, `cargo semver` at the release |
 | Tags 29 `StopBegins`, 30 `StopEnds`, 31 `PlannedStopEdge` and 32 `PlannedStopName`, their fields and names | every trace and query with stops | a new message format | `tags_29_to_32_round_trip`, `every_message_name_is_listed` |
 
 ## Readings and disagreements
@@ -671,6 +752,7 @@ None ships before the v0.2 release; the cost below is after it.
 | 4 | The brick plant counts cleaning as an OEE loss, its unscheduled hour not | the plant's data, ADR-0039 §1 | each stop says how it counts (`counts_as`, §5); planned downtime by default, as ADR-0039 §1 reads a break |
 | 5 | ADR-0039 §1: availability can be read from the resource's own `state_shares` | ADR-0039 §1 | kept: a loss stop is its own state, `stopped`, not a rule in the fold (§5) |
 | 6 | Maintenance is v0.5 | roadmap, owner (2026-12-07) | a planned stop has no machine counter, crew or spare part; it is a pattern in the calendar, the owner's "small" version. A planned stop on a Machine by operating hours stays in v0.5 |
+| 7 | ADR-0037 §1: a follower's `STATES` end with `off`, and `states_of` drops only that last name | ADR-0037 §1, §4; `run.rs` | `off` stays last and the check stays; `stopped` goes before it, and `states_of` drops by name (§5); amendment 6 |
 
 ## Open points
 

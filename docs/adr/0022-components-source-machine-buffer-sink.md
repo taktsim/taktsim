@@ -460,7 +460,7 @@ enters it, and its `state_shares` rows leave it out.
 loss has one more state, `stopped`, during such a stop. It comes first in the rule with
 `off`, behaves as `off`, and is inside planned time. Every state may go to `stopped` and
 come from it, `stopped` and `off` go to each other. Its note code is 7 (3 for a Source); it
-is listed last, and only for such a resource.
+is listed just before `off`, and only for such a resource.
 
 A Source has two states: `waiting` (its interval runs) and `blocked` (it holds
 parts). A Buffer has no state; its fill says everything.
