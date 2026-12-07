@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{
-    Component, ComponentError, Context, Delivery, Disposal, EventId, ItemId, Ledger, Violation,
+    Component, ComponentError, Context, Delivery, Disposal, ItemId, Ledger, Violation,
 };
 use taktsim_model::{
     ComponentParams, ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json,
@@ -13,7 +13,7 @@ use taktsim_model::{
 };
 use taktsim_units::{Count, SimDuration, SimTime};
 
-use crate::clock;
+use crate::clock::{self, Timer};
 use crate::flow::{Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id};
 use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
@@ -25,7 +25,9 @@ use crate::port::{Inlet, Outlet, TargetView};
 use crate::quality::Outcome;
 use crate::route::{Part, Route};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Wiring};
+use crate::shifts::Follow;
 use crate::state::MachineState;
+use taktsim_model::{ClockRule, WorkRule};
 
 /// One entry of a setup's `matrix`: the time of one change of variant.
 #[derive(Debug, Clone)]
@@ -448,6 +450,7 @@ impl ComponentParams for Machine {
 impl ComponentType<Flow> for Machine {
     const STATION: bool = true;
     const STATES: &'static [&'static str] = &MachineState::NAMES;
+    const FOLLOWS_CALENDAR: bool = true;
     const SUMMARY: &'static [&'static str] = &["cycle_time", "capacity", "mtbf", "mttr", "setup"];
     const CREATION: Creation = Creation::Never;
 
@@ -511,6 +514,7 @@ impl ComponentType<Flow> for Machine {
             takes_returns: true,
             rework_to: None,
             sets_quality: false,
+            fails: self.mtbf.is_some(),
         }
     }
 
@@ -582,9 +586,9 @@ pub(crate) struct Station<'a> {
 }
 
 /// When the machine fails and how long a repair takes: one machine, one
-/// failure process. The clock is the calendar: it runs while up, whatever the
-/// machine does, and pauses while down (ADR-0022 §6). Later an operating-time
-/// clock can pause this timer with the same cancellation.
+/// failure process. The clock runs while up, whatever the machine does, and pauses
+/// while down (ADR-0022 §6); on a calendar, a clock keyed `pause` also stands still
+/// while the machine is off (ADR-0037 §5).
 struct FailureProcess {
     up: DurationDistribution,
     repair: DurationDistribution,
@@ -592,6 +596,10 @@ struct FailureProcess {
     streams: Option<(Stream, Stream)>,
     /// Where it says that an up time or a repair ends past the clock.
     clock_end: ClockEnd,
+    /// The up time to the next failure, or the repair under way.
+    clock: Timer,
+    /// Whether `clock` is a repair.
+    repairing: bool,
 }
 
 impl FailureProcess {
@@ -606,7 +614,8 @@ impl FailureProcess {
     fn arm(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         if let Some((failures, _)) = &mut self.streams {
             let up = clock::draw(&self.up, failures)?;
-            clock::schedule(up, FlowMessage::Failure, &self.clock_end, ctx)?;
+            self.clock = Timer::start(up, FlowMessage::Failure, &self.clock_end, ctx)?;
+            self.repairing = false;
         }
         Ok(())
     }
@@ -616,59 +625,38 @@ impl FailureProcess {
     fn repair(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         if let Some((_, repairs)) = &mut self.streams {
             let time = clock::draw(&self.repair, repairs)?;
-            clock::schedule(time, FlowMessage::Repaired, &self.clock_end, ctx)?;
-        }
-        Ok(())
-    }
-}
-
-/// A running or paused timer: it knows its end while it runs, and what remains
-/// while paused. One whose end falls past the clock never ends, and a pause only
-/// moves an end later, so it stays that way.
-#[derive(Debug, Clone, Copy)]
-enum Timer {
-    Running { event: EventId, ends: SimTime },
-    Paused { remaining: SimDuration },
-    Never,
-}
-
-impl Timer {
-    /// Starts a timer of `after` with `message`; `None` is longer than the clock,
-    /// and one that never ends is said on `clock_end`.
-    fn start(
-        after: Option<SimDuration>,
-        message: FlowMessage,
-        clock_end: &ClockEnd,
-        ctx: &mut Context<'_, FlowMessage>,
-    ) -> Result<Self, ComponentError> {
-        Ok(match clock::schedule(after, message, clock_end, ctx)? {
-            Some((event, ends)) => Self::Running { event, ends },
-            None => Self::Never,
-        })
-    }
-
-    /// Cancels the timer and keeps what remains.
-    fn pause(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        if let Self::Running { event, ends } = *self {
-            ctx.cancel(event)?;
-            *self = Self::Paused {
-                remaining: ends.checked_duration_since(ctx.now())?,
-            };
+            self.clock = Timer::start(time, FlowMessage::Repaired, &self.clock_end, ctx)?;
+            self.repairing = true;
         }
         Ok(())
     }
 
-    /// Schedules what remains again with `message`.
-    fn resume(
+    /// Stands its clock still while the machine is off, if its key says `pause`, and
+    /// lets it run otherwise (ADR-0037 §5).
+    fn sync(
         &mut self,
-        message: FlowMessage,
-        clock_end: &ClockEnd,
+        off: bool,
+        follow: Option<Follow>,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        if let Self::Paused { remaining } = *self {
-            *self = Self::start(Some(remaining), message, clock_end, ctx)?;
+        let rule = follow.and_then(|f| {
+            if self.repairing {
+                f.repairs
+            } else {
+                f.failures
+            }
+        });
+        let stands = off && rule == Some(ClockRule::Pause);
+        if stands {
+            self.clock.pause(ctx)
+        } else {
+            let message = if self.repairing {
+                FlowMessage::Repaired
+            } else {
+                FlowMessage::Failure
+            };
+            self.clock.resume(message, &self.clock_end, ctx)
         }
-        Ok(())
     }
 }
 
@@ -737,6 +725,21 @@ pub(crate) struct MachineBehaviour {
     ledger: Ledger,
     /// An Inspection's outcome step; `None` for a Machine.
     pub(crate) inspector: Option<Box<Inspector>>,
+    /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
+    follow: Option<Follow>,
+    /// Outside working time, its calendar not working: the cycles started when
+    /// working time ended, for the invariant that none starts outside it.
+    closed: Option<u64>,
+    /// Whether its cycle and changeover timers run now, so they are paused or resumed
+    /// only on a change: a machine holds up to 65,535 cycles.
+    timers: Timers,
+}
+
+/// Whether a station's work timers run (ADR-0022 §6, ADR-0037 §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Timers {
+    Running,
+    Paused,
 }
 
 impl Carries for (ItemId, ItemAttrs) {
@@ -764,11 +767,17 @@ impl MachineBehaviour {
                 repair: sampler(mttr, path)?,
                 streams: None,
                 clock_end: wiring.clock_end().clone(),
+                clock: Timer::Never,
+                repairing: false,
             }),
             (Some(_) | None, None) | (None, Some(_)) => None,
         };
         let shared = wiring.shared();
+        let follow = shared.follow(wiring.id());
         Ok(Self {
+            follow,
+            closed: follow.is_some_and(|f| f.starts_off).then_some(0),
+            timers: Timers::Running,
             capacity: station.capacity,
             cycle_time: sampler(station.cycle_time, path)?,
             cycle_purpose: station.purpose,
@@ -803,10 +812,82 @@ impl MachineBehaviour {
         })
     }
 
+    /// Outside working time with no work under way finishing: `off` (ADR-0037 §4).
+    /// Under `work: finish`, a cycle or changeover under way runs on, and the machine
+    /// is off when the last ends.
+    fn is_off(&self) -> bool {
+        let finishing = self.follow.and_then(|f| f.work) == Some(WorkRule::Finish)
+            && (!self.cycles.is_empty() || self.changeover.is_some());
+        self.outside() && !finishing
+    }
+
+    /// Outside working time: its calendar is not working.
+    const fn outside(&self) -> bool {
+        self.closed.is_some()
+    }
+
+    /// Whether its cycle and changeover timers run: neither down nor off.
+    fn timers_run(&self) -> bool {
+        !self.down && !self.is_off()
+    }
+
+    /// Pauses every cycle and changeover timer when the machine goes down or off, and
+    /// resumes them when it is neither, in the order the cycles started, so units with
+    /// equal remaining times finish in that order (ADR-0022 §6, ADR-0037 §5).
+    fn sync_work_timers(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let timers = if self.timers_run() {
+            Timers::Running
+        } else {
+            Timers::Paused
+        };
+        if timers == self.timers {
+            return Ok(());
+        }
+        self.timers = timers;
+        if timers == Timers::Running {
+            let mut cycles: Vec<_> = self.cycles.iter_mut().collect();
+            cycles.sort_by_key(|(_, (_, _, started))| *started);
+            for (item, (_, timer, _)) in cycles {
+                timer.resume(FlowMessage::CycleDone { item: *item }, &self.clock_end, ctx)?;
+            }
+            if let Some(changeover) = &mut self.changeover {
+                changeover
+                    .timer
+                    .resume(FlowMessage::SetupDone, &self.clock_end, ctx)?;
+            }
+        } else {
+            for (_, timer, _) in self.cycles.values_mut() {
+                timer.pause(ctx)?;
+            }
+            if let Some(changeover) = &mut self.changeover {
+                changeover.timer.pause(ctx)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stands the failure clock still while off, where its key says so.
+    fn sync_failure_clock(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let off = self.is_off();
+        let follow = self.follow;
+        match &mut self.failures {
+            Some(process) => process.sync(off, follow, ctx),
+            None => Ok(()),
+        }
+    }
+
     /// The state, from what the machine holds. The first line that holds
     /// wins.
     fn state(&self) -> MachineState {
-        if self.down {
+        if self.is_off() {
+            MachineState::Off
+        } else if self.down {
             MachineState::Down
         } else if self.changeover.is_some() {
             MachineState::Setup
@@ -886,7 +967,13 @@ impl MachineBehaviour {
         picking: bool,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        if !self.down {
+        self.sync_work_timers(ctx)?;
+        self.sync_failure_clock(ctx)?;
+        if self.outside() {
+            // Outside working time nothing starts or moves but by a promise already
+            // made or without a handshake: no offer stands (ADR-0037 §5).
+            self.outlet.withdraw(ctx)?;
+        } else if !self.down {
             // The lane fills free places first, before any offer (ADR-0023 §8).
             while self.taken() < self.capacity {
                 let Some(unit) = self.lane.pop_front(&mut self.ledger) else {
@@ -941,10 +1028,10 @@ impl MachineBehaviour {
             let elapsed = now.checked_duration_since(self.worked_at)?;
             self.worked += u128::from(self.running) * u128::from(elapsed.as_nanos());
             self.worked_at = now;
-            self.running = if self.down {
-                0
-            } else {
+            self.running = if self.timers == Timers::Running {
                 u32::try_from(self.cycles.len()).unwrap_or(u32::MAX)
+            } else {
+                0
             };
         }
         self.inlet.end_event(self.view(), ctx)
@@ -954,7 +1041,10 @@ impl MachineBehaviour {
     fn view(&self) -> TargetView {
         let held = self.waiting.len() + self.cycles.len() + self.finished.len() + self.lane.len();
         TargetView {
-            room: !self.down && self.lane.is_empty() && self.taken() < self.capacity,
+            room: !self.down
+                && !self.outside()
+                && self.lane.is_empty()
+                && self.taken() < self.capacity,
             units: held as u64,
             running: self.running,
             worked: self.worked,
@@ -983,14 +1073,19 @@ impl MachineBehaviour {
         let running = u32::try_from(self.cycles.len()).unwrap_or(u32::MAX);
         let note = MachineStateNote {
             state,
-            units_in_cycle: if self.down { 0 } else { running },
+            units_in_cycle: if self.down || state == MachineState::Off {
+                0
+            } else {
+                running
+            },
             setup_variant: match state {
                 MachineState::Setup => self.changeover.as_ref().map(|c| c.to),
                 MachineState::Idle
                 | MachineState::Busy
                 | MachineState::Blocked
                 | MachineState::Starved
-                | MachineState::Down => None,
+                | MachineState::Down
+                | MachineState::Off => None,
             },
         };
         if self.noted == Some(note) {
@@ -1009,12 +1104,7 @@ impl MachineBehaviour {
     /// A failure: cancel each timer and keep what remains (ADR-0001, ADR-0018).
     fn fail(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.down = true;
-        for (_, timer, _) in self.cycles.values_mut() {
-            timer.pause(ctx)?;
-        }
-        if let Some(changeover) = &mut self.changeover {
-            changeover.timer.pause(ctx)?;
-        }
+        self.sync_work_timers(ctx)?;
         if let Some(process) = &mut self.failures {
             process.repair(ctx)?;
         }
@@ -1027,16 +1117,7 @@ impl MachineBehaviour {
     fn repaired(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.down = false;
         self.outlet.repaired();
-        let mut cycles: Vec<_> = self.cycles.iter_mut().collect();
-        cycles.sort_by_key(|(_, (_, _, started))| *started);
-        for (item, (_, timer, _)) in cycles {
-            timer.resume(FlowMessage::CycleDone { item: *item }, &self.clock_end, ctx)?;
-        }
-        if let Some(changeover) = &mut self.changeover {
-            changeover
-                .timer
-                .resume(FlowMessage::SetupDone, &self.clock_end, ctx)?;
-        }
+        self.sync_work_timers(ctx)?;
         if let Some(process) = &mut self.failures {
             process.arm(ctx)?;
         }
@@ -1055,6 +1136,7 @@ impl Component<FlowMessage> for MachineBehaviour {
         if let Some(process) = &mut self.failures {
             process.start(ctx)?;
         }
+        self.sync_failure_clock(ctx)?;
         if let Some(inspector) = &mut self.inspector {
             inspector.start(ctx)?;
         }
@@ -1107,6 +1189,14 @@ impl Component<FlowMessage> for MachineBehaviour {
                 self.ready_for = Some(changeover.to);
             }
             FlowMessage::Pick => self.inlet.pick_came(),
+            FlowMessage::OffBegins => {
+                self.closed = Some(self.started);
+            }
+            FlowMessage::OffEnds => {
+                self.closed = None;
+                // Rank once more, since it moved nothing while off.
+                self.outlet.repaired();
+            }
             FlowMessage::Offer => self.inlet.offered(d.from),
             FlowMessage::OfferOf(unit) => self.inlet.offered_unit(d.from, **unit),
             FlowMessage::Withdraw => self.inlet.withdrawn(d.from),
@@ -1146,7 +1236,10 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::InspectionDecision(_)
-            | FlowMessage::EdgeCondition { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::EdgeCondition { .. }
+            | FlowMessage::CalendarTick
+            | FlowMessage::CalendarState(_)
+            | FlowMessage::ShiftName { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }
@@ -1221,7 +1314,8 @@ impl Component<FlowMessage> for MachineBehaviour {
                 detail: format!("{} on the lane, C {}", self.lane.len(), self.lane_bound),
             });
         }
-        if !self.down {
+        self.check_calendar_invariants()?;
+        if !self.down && !self.outside() {
             if taken < self.capacity && !self.lane.is_empty() {
                 return Err(Violation {
                     invariant: "unless down, a free place and a non-empty lane never coexist",
@@ -1253,6 +1347,41 @@ impl Component<FlowMessage> for MachineBehaviour {
 }
 
 impl MachineBehaviour {
+    /// ADR-0037 §7: outside working time nothing starts and nothing is offered, and
+    /// while off no work timer runs.
+    fn check_calendar_invariants(&self) -> Result<(), Violation> {
+        if let Some(at_close) = self.closed {
+            if self.started != at_close {
+                return Err(Violation {
+                    invariant: "outside working time, no unit starts",
+                    detail: format!(
+                        "{} started since working time ended",
+                        self.started - at_close
+                    ),
+                });
+            }
+            if self.outlet.any_offered() {
+                return Err(Violation {
+                    invariant: "outside working time, no offer of its own stands",
+                    detail: format!("{} finished", self.finished.len()),
+                });
+            }
+        }
+        if self.state() == MachineState::Off
+            && (self.cycles.values().any(|(_, timer, _)| timer.is_running())
+                || self
+                    .changeover
+                    .as_ref()
+                    .is_some_and(|c| c.timer.is_running()))
+        {
+            return Err(Violation {
+                invariant: "while off, no cycle or changeover timer runs",
+                detail: format!("{} units in a cycle", self.cycles.len()),
+            });
+        }
+        Ok(())
+    }
+
     /// A part whose inspection scrapped it or sent it to rework leaves as its
     /// inspection ends. It first takes its finished place, so the machine passes
     /// through `blocked` for zero time, as a part returning into a loop does
@@ -1301,7 +1430,7 @@ impl MachineBehaviour {
     /// station with a rule, the unit it picked, and nothing if that unit has gone
     /// (ADR-0023 §3, §6).
     fn give(&mut self, position: usize, now: SimTime) -> Option<Part> {
-        if self.down {
+        if self.down || self.outside() {
             return None;
         }
         if !self.outlet.is_routed() {
@@ -1364,6 +1493,9 @@ mod tests {
             bad_transition: None,
             ledger: Ledger::new(),
             inspector: None,
+            follow: None,
+            closed: None,
+            timers: Timers::Running,
         };
         note(&mut m);
         m

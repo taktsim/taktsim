@@ -1,10 +1,10 @@
 //! What a domain states for the KPIs, and what its types declare (ADR-0025 §1, §2).
 
 use taktsim_components::{
-    ComponentType, Creation, DispatchDecision, Domain, Flow, FlowMessage, InspectionDecision,
-    ItemAttrs, Kpi, MachineState, MachineStateNote, MessageFact, OfferedUnit, Outcome,
-    OutcomeBounds, Registry, RouteDecision, RouteRule, Sink, Source, SourceState, SourceStateNote,
-    TargetStatus, VariantId, standard,
+    CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain, Flow,
+    FlowMessage, InspectionDecision, ItemAttrs, Kpi, MachineState, MachineStateNote, MessageFact,
+    OfferedUnit, Outcome, OutcomeBounds, Registry, RouteDecision, RouteRule, ShiftRef, Sink,
+    Source, SourceState, SourceStateNote, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
@@ -26,7 +26,7 @@ fn scrapped() -> FlowMessage {
 
 /// One of each message, by an exhaustive match: a new message does not compile here
 /// until this test says what it states.
-#[allow(clippy::too_many_lines)] // One line per message, each said once.
+#[allow(clippy::too_many_lines, clippy::unwrap_used)] // One line per message, each said once; a test helper.
 fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
     let attrs = ItemAttrs::new(VariantId::new(4), 0);
     let messages = [
@@ -92,6 +92,23 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
         },
         FlowMessage::Pick,
         scrapped(),
+        FlowMessage::CalendarTick,
+        FlowMessage::OffBegins,
+        FlowMessage::OffEnds,
+        FlowMessage::CalendarState(
+            CalendarStateNote::new(
+                CalendarState::Break,
+                Some(ShiftRef {
+                    entry: 0,
+                    number: 1,
+                }),
+            )
+            .unwrap(),
+        ),
+        FlowMessage::ShiftName {
+            entry: 0,
+            name: "early".to_owned(),
+        },
     ];
     messages
         .into_iter()
@@ -113,7 +130,15 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::RouteDecision(_)
                 | FlowMessage::DispatchDecision(_)
                 | FlowMessage::EdgeCondition { .. }
-                | FlowMessage::Pick => vec![],
+                | FlowMessage::Pick
+                // A calendar's timers, messages and names state nothing (ADR-0037 §6).
+                | FlowMessage::CalendarTick
+                | FlowMessage::OffBegins
+                | FlowMessage::OffEnds
+                | FlowMessage::ShiftName { .. } => vec![],
+                FlowMessage::CalendarState(_) => {
+                    vec!["State { name: \"break\", in_progress: 0 }".to_owned()]
+                }
                 // A part coming back on a loop states its variant, as an arrival does.
                 FlowMessage::Arrive(_) | FlowMessage::Return(_) => {
                     vec!["Class { dimension: \"variant\", value: 4 }".to_owned()]
@@ -163,11 +188,11 @@ fn states_match_the_enums() {
     for (code, state) in MachineState::ALL.iter().enumerate() {
         assert_eq!(usize::from(state.code()), code);
     }
-    assert_eq!(MachineState::from_code(6), None);
+    assert_eq!(MachineState::from_code(7), None);
     for (code, state) in SourceState::ALL.iter().enumerate() {
         assert_eq!(usize::from(state.code()), code);
     }
-    assert_eq!(SourceState::from_code(2), None);
+    assert_eq!(SourceState::from_code(3), None);
 }
 
 /// A state belongs to a type: a type with its own states changes nothing another type
@@ -261,7 +286,8 @@ fn the_standard_kpis_of_adr_0025() {
             (
                 "state_shares",
                 Kpi::StateShares,
-                words(&["Inspection", "Machine", "Source"])
+                // ADR-0037 §8: a calendar's working, break and off.
+                words(&["Inspection", "Machine", "ShiftCalendar", "Source"])
             ),
             ("throughput", Kpi::Deliveries, words(&["Sink"])),
             (

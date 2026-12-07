@@ -494,15 +494,17 @@ impl Walk {
     }
 }
 
-/// ADR-0022 §5's table, copied by hand, so a change on either side is seen.
+/// ADR-0022 §5's table, copied by hand, so a change on either side is seen; with
+/// ADR-0037 §4's `off`, reachable from every state and reaching every other.
 fn table(from: MachineState) -> Vec<MachineState> {
-    use MachineState::{Blocked, Busy, Down, Idle, Setup, Starved};
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
     match from {
-        Idle | Starved => vec![Busy, Setup, Down],
-        Setup => vec![Busy, Down],
-        Busy => vec![Blocked, Setup, Down],
-        Blocked => vec![Busy, Setup, Idle, Starved, Down],
-        Down => vec![Idle, Starved, Busy, Blocked, Setup],
+        Idle | Starved => vec![Busy, Setup, Down, Off],
+        Setup => vec![Busy, Down, Off],
+        Busy => vec![Blocked, Setup, Down, Off],
+        Blocked => vec![Busy, Setup, Idle, Starved, Down, Off],
+        Down => vec![Idle, Starved, Busy, Blocked, Setup, Off],
+        Off => vec![Idle, Busy, Blocked, Starved, Down, Setup],
     }
 }
 
@@ -528,7 +530,8 @@ fn assert_note_invariants(run: &Run) {
                 | MachineState::Starved
                 | MachineState::Blocked
                 | MachineState::Down
-                | MachineState::Setup => units == 0,
+                | MachineState::Setup
+                | MachineState::Off => units == 0,
             };
             assert!(fits, "`{name}` at {time}: {note:?}");
             assert_eq!(
@@ -2175,8 +2178,8 @@ fn conservation_holds_after_every_single_event() {
 /// ADR-0022 §5's table, copied by hand, against the public `successors`.
 #[test]
 fn successors_are_the_table_of_the_adr() {
-    use MachineState::{Blocked, Busy, Down, Idle, Setup, Starved};
-    for state in [Idle, Busy, Blocked, Starved, Down, Setup] {
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
+    for state in [Idle, Busy, Blocked, Starved, Down, Setup, Off] {
         let got: BTreeSet<&str> = state.successors().iter().map(|s| s.as_str()).collect();
         let want: BTreeSet<&str> = table(state).iter().map(|s| s.as_str()).collect();
         assert_eq!(got, want, "{state:?}");
@@ -2184,7 +2187,8 @@ fn successors_are_the_table_of_the_adr() {
 }
 
 /// ADR-0022 §8 and §9, copied by hand: priorities, tags, sizes and the format
-/// name. Each is part of the trace contract.
+/// name. Each is part of the trace contract. ADR-0037 §6 puts the calendar's
+/// messages at priority 2 and every later priority one up.
 #[test]
 fn priorities_tags_and_sizes_are_the_adrs() {
     let attrs = ItemAttrs::new(VariantId::new(1), 2);
@@ -2202,16 +2206,19 @@ fn priorities_tags_and_sizes_are_the_adrs() {
     let cases = [
         (FlowMessage::Failure, 0, 0, 1),
         (FlowMessage::Repaired, 1, 1, 1),
-        (FlowMessage::CycleDone { item }, 2, 2, 1 + 8),
-        (FlowMessage::SetupDone, 2, 3, 1),
-        (FlowMessage::NextArrival, 3, 4, 1),
-        (FlowMessage::Arrive(attrs), 4, 5, 1 + 2 + 1 + 1 + 8),
-        (FlowMessage::Accept, 5, 6, 1),
-        (FlowMessage::Decline, 6, 7, 1),
-        (FlowMessage::Offer, 7, 8, 1),
-        (FlowMessage::MachineState(note), 8, 9, 1 + 1 + 4 + 1 + 2),
-        (FlowMessage::SourceState(source), 8, 10, 1 + 1 + 4),
-        (FlowMessage::Withdraw, 7, 12, 1),
+        (FlowMessage::CycleDone { item }, 3, 2, 1 + 8),
+        (FlowMessage::SetupDone, 3, 3, 1),
+        (FlowMessage::NextArrival, 4, 4, 1),
+        (FlowMessage::Arrive(attrs), 5, 5, 1 + 2 + 1 + 1 + 8),
+        (FlowMessage::Accept, 6, 6, 1),
+        (FlowMessage::Decline, 7, 7, 1),
+        (FlowMessage::Offer, 8, 8, 1),
+        (FlowMessage::MachineState(note), 9, 9, 1 + 1 + 4 + 1 + 2),
+        (FlowMessage::SourceState(source), 9, 10, 1 + 1 + 4),
+        (FlowMessage::Withdraw, 8, 12, 1),
+        (FlowMessage::CalendarTick, 2, 23, 1),
+        (FlowMessage::OffBegins, 2, 24, 1),
+        (FlowMessage::OffEnds, 2, 25, 1),
     ];
     for (message, priority, tag, size) in cases {
         assert_eq!(message.priority(), priority, "{message:?}");
@@ -2223,7 +2230,7 @@ fn priorities_tags_and_sizes_are_the_adrs() {
         id: VariantId::new(0),
         name: "a".into(),
     };
-    assert_eq!(name.priority(), 8);
+    assert_eq!(name.priority(), 9);
     assert_eq!(encode_message(&name).unwrap()[0], 11);
     assert_eq!(FlowMessage::FORMAT, "taktsim-components/3");
 }
@@ -4590,7 +4597,12 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::InspectionDecision(_)
             | FlowMessage::EdgeCondition { .. }
-            | FlowMessage::Pick => {
+            | FlowMessage::Pick
+            | FlowMessage::CalendarTick
+            | FlowMessage::OffBegins
+            | FlowMessage::OffEnds
+            | FlowMessage::CalendarState(_)
+            | FlowMessage::ShiftName { .. } => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

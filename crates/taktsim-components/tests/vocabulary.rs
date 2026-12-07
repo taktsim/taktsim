@@ -101,7 +101,12 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::EdgeCondition { .. }
-            | FlowMessage::Pick) => {
+            | FlowMessage::Pick
+            | FlowMessage::CalendarTick
+            | FlowMessage::OffBegins
+            | FlowMessage::OffEnds
+            | FlowMessage::CalendarState(_)
+            | FlowMessage::ShiftName { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "pass-on",
                     event: format!("{other:?}"),

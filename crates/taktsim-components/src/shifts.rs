@@ -1,0 +1,335 @@
+//! What the flow domain checks and prepares for `shifts:` and its calendars
+//! (ADR-0037 §1, §3, §5, §8, §9, §11).
+
+use std::collections::BTreeMap;
+
+use taktsim_model::{
+    ClockRule, ComponentRef, Document, FieldPath, Findings, LoadErrorKind, Segment, WarmUp,
+    WorkRule,
+};
+
+use crate::calendar::{self, Plan, ShiftCalendar};
+use crate::flow::StationFacts;
+use crate::run::{CalendarShifts, Roles, ShiftWindow};
+
+/// What a component that follows a calendar does when working time ends, and whether
+/// it starts off (ADR-0037 §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Follow {
+    /// What work under way does; `None` where it has no work.
+    pub(crate) work: Option<WorkRule>,
+    /// What a repair does while off; `None` where it cannot fail.
+    pub(crate) repairs: Option<ClockRule>,
+    /// What the up-time clock does while off; `None` where it cannot fail.
+    pub(crate) failures: Option<ClockRule>,
+    /// Whether working time has not begun at time zero.
+    pub(crate) starts_off: bool,
+}
+
+/// The `experiment` path of `key`.
+fn experiment_path(key: &str) -> FieldPath {
+    FieldPath::from(vec![
+        Segment::Key("experiment".to_owned()),
+        Segment::Key(key.to_owned()),
+    ])
+}
+
+/// The calendars of `document`, with their entries.
+fn calendars(
+    document: &Document,
+) -> impl Iterator<Item = (&taktsim_model::Component, &ShiftCalendar)> {
+    document
+        .components()
+        .iter()
+        .filter_map(|c| c.params::<ShiftCalendar>().map(|p| (c, p)))
+}
+
+/// Checks `shifts` and what a calendar needs of the experiment.
+pub(crate) fn check(
+    document: &Document,
+    roles: &Roles<StationFacts>,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    let types: BTreeMap<&str, &str> = document
+        .components()
+        .iter()
+        .map(|c| (c.id(), c.type_name()))
+        .collect();
+    let calendar_ids: Vec<&str> = document
+        .components()
+        .iter()
+        .filter(|c| roles.is_calendar(c.type_name()))
+        .map(taktsim_model::Component::id)
+        .collect();
+    let mut following: Vec<&str> = Vec::new();
+    for rule in document.shifts() {
+        check_rule(
+            rule,
+            roles,
+            &types,
+            &calendar_ids,
+            facts,
+            &mut following,
+            findings,
+        );
+    }
+    let Some(first) = document
+        .components()
+        .iter()
+        .find(|c| roles.is_calendar(c.type_name()))
+    else {
+        return;
+    };
+    let experiment = document.experiment();
+    if experiment.start().is_none() {
+        findings.error(
+            first.place(),
+            &experiment_path("start"),
+            calendar::missing_start(),
+        );
+        return;
+    }
+    if experiment.warm_up() == Some(WarmUp::Mser5) {
+        let kind = LoadErrorKind::NotAllowed {
+            found: "warm_up: {detect: mser5}".to_owned(),
+            allowed: "a fixed warm-up with a shift calendar: MSER-5 reads the run as one \
+                      series that settles, and one that stops every night does not"
+                .to_owned(),
+            example: "warm_up: 14d".to_owned(),
+        };
+        findings.error(first.place(), &experiment_path("warm_up"), kind);
+    }
+    let Some(local) = experiment.local_time() else {
+        return;
+    };
+    let Some(start) = experiment.start() else {
+        return;
+    };
+    for (component, params) in calendars(document) {
+        if let Err(too_many) = params.expand(&local, start.instant(), experiment.horizon()) {
+            let kind = LoadErrorKind::TooManyShifts {
+                calendar: component.id().to_owned(),
+                horizon: experiment.horizon().to_string(),
+                count: too_many.count,
+                limit: calendar::MAX_SHIFTS,
+                longest: too_many.longest.to_string(),
+            };
+            findings.error(component.place(), &experiment_path("horizon"), kind);
+        }
+    }
+}
+
+/// An error at `reference`.
+fn at(findings: &mut Findings, reference: &ComponentRef, kind: LoadErrorKind) {
+    findings.error(reference.place(), reference.path(), kind);
+}
+
+/// The `calendar` of an entry of `shifts` names a calendar.
+fn check_calendar_ref(
+    rule: &taktsim_model::ShiftRule,
+    roles: &Roles<StationFacts>,
+    types: &BTreeMap<&str, &str>,
+    calendar_ids: &[&str],
+    findings: &mut Findings,
+) {
+    if let Some(type_name) = types.get(rule.calendar().id())
+        && !roles.is_calendar(type_name)
+    {
+        let kind = LoadErrorKind::NotAllowed {
+            found: format!("`{}`, a {type_name}", rule.calendar().id()),
+            allowed: if calendar_ids.is_empty() {
+                "a calendar: this model has none; add a `ShiftCalendar` component".to_owned()
+            } else {
+                format!("a calendar of this model: {}", calendar_ids.join(", "))
+            },
+            example: calendar_ids.first().map_or_else(
+                || "{id: two-shift, type: ShiftCalendar, pattern: [...]}".to_owned(),
+                |id| format!("calendar: {id}"),
+            ),
+        };
+        at(findings, rule.calendar(), kind);
+    }
+}
+
+/// Checks one entry of `shifts`.
+fn check_rule<'a>(
+    rule: &'a taktsim_model::ShiftRule,
+    roles: &Roles<StationFacts>,
+    types: &BTreeMap<&str, &str>,
+    calendar_ids: &[&str],
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    following: &mut Vec<&'a str>,
+    findings: &mut Findings,
+) {
+    check_calendar_ref(rule, roles, types, calendar_ids, findings);
+    let followers = roles.followers();
+    let (mut station, mut fails) = (false, false);
+    for reference in rule.applies_to() {
+        let Some(type_name) = types.get(reference.id()) else {
+            continue;
+        };
+        if !roles.follows_calendar(type_name) {
+            let kind = LoadErrorKind::NotAllowed {
+                found: format!("`{}`, a {type_name}", reference.id()),
+                allowed: format!(
+                    "a component that can follow a calendar: of type {}",
+                    followers.join(", ")
+                ),
+                example: "applies_to: [cut]".to_owned(),
+            };
+            at(findings, reference, kind);
+            continue;
+        }
+        if following.contains(&reference.id()) {
+            let kind = LoadErrorKind::Repeated {
+                id: reference.id().to_owned(),
+            };
+            at(findings, reference, kind);
+            continue;
+        }
+        following.push(reference.id());
+        station |= roles.is_station(type_name);
+        fails |= facts
+            .get(reference.id())
+            .is_some_and(|(_, stated)| stated.fails);
+    }
+    let missing = |key: &'static str, expected: &'static str, example: &'static str| {
+        (
+            rule.key_path(key),
+            LoadErrorKind::MissingField {
+                field: key,
+                expected,
+                example,
+            },
+        )
+    };
+    let refused = |key: &str, what: &str| {
+        (
+            rule.key_path(key),
+            LoadErrorKind::NotAllowed {
+                found: format!("`{key}`"),
+                allowed: format!("no `{key}`: `applies_to` names no {what}"),
+                example: format!(
+                    "{{calendar: {}, applies_to: [{}]}}",
+                    rule.calendar().id(),
+                    rule.applies_to()
+                        .iter()
+                        .map(ComponentRef::id)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            },
+        )
+    };
+    let mut errors = Vec::new();
+    match (station, rule.work()) {
+        (true, None) => errors.push(missing(
+            "work",
+            "pause or finish: `applies_to` names a station, whose work under way stops or \
+             runs on when working time ends",
+            "work: pause",
+        )),
+        (false, Some(_)) => errors.push(refused("work", "station")),
+        (true, Some(_)) | (false, None) => {}
+    }
+    for (key, value) in [("repairs", rule.repairs()), ("failures", rule.failures())] {
+        match (fails, value) {
+            (true, None) => errors.push(missing(
+                key,
+                "pause or continue: `applies_to` names a component with `mtbf`, whose \
+                 clocks stand still or run on while off",
+                if key == "repairs" {
+                    "repairs: pause"
+                } else {
+                    "failures: pause"
+                },
+            )),
+            (false, Some(_)) => errors.push(refused(key, "component with `mtbf`")),
+            (true, Some(_)) | (false, None) => {}
+        }
+    }
+    for (path, kind) in errors {
+        findings.error(rule.place(), &path, kind);
+    }
+}
+
+/// What each component that follows a calendar does, and each calendar's plan.
+pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<String, Follow>) {
+    let mut plans = BTreeMap::new();
+    let mut follows = BTreeMap::new();
+    let experiment = document.experiment();
+    let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
+        return (plans, follows);
+    };
+    for (component, params) in calendars(document) {
+        let Ok(expansion) = params.expand(&local, start.instant(), experiment.horizon()) else {
+            continue;
+        };
+        let followers: Vec<String> = document
+            .shifts()
+            .iter()
+            .filter(|rule| rule.calendar().id() == component.id())
+            .flat_map(|rule| rule.applies_to().iter().map(|r| r.id().to_owned()))
+            .collect();
+        let plan = Plan::new(&expansion, start.instant(), followers);
+        for rule in document
+            .shifts()
+            .iter()
+            .filter(|rule| rule.calendar().id() == component.id())
+        {
+            for reference in rule.applies_to() {
+                follows.insert(
+                    reference.id().to_owned(),
+                    Follow {
+                        work: rule.work(),
+                        repairs: rule.repairs(),
+                        failures: rule.failures(),
+                        starts_off: plan.starts_off(),
+                    },
+                );
+            }
+        }
+        plans.insert(component.id().to_owned(), plan);
+    }
+    (plans, follows)
+}
+
+/// The shifts of every calendar of `document` that meet its run, in model order.
+pub(crate) fn shifts(document: &Document) -> Vec<CalendarShifts> {
+    let experiment = document.experiment();
+    let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
+        return Vec::new();
+    };
+    let origin = i128::from(start.instant().as_unix_nanos());
+    calendars(document)
+        .filter_map(|(component, params)| {
+            let expansion = params
+                .expand(&local, start.instant(), experiment.horizon())
+                .ok()?;
+            let names: Vec<&str> = params.names().collect();
+            let shifts = expansion
+                .shifts
+                .iter()
+                .enumerate()
+                .map(|(number, o)| ShiftWindow {
+                    name: names
+                        .get(usize::from(o.entry))
+                        .copied()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    number: u32::try_from(number).unwrap_or(u32::MAX),
+                    date: o.date,
+                    from: (o.from, local.offset_at(o.from)),
+                    to: (o.to, local.offset_at(o.to)),
+                    start: i128::from(o.from.as_unix_nanos()) - origin,
+                    end: i128::from(o.to.as_unix_nanos()) - origin,
+                })
+                .collect();
+            Some(CalendarShifts {
+                calendar: component.id().to_owned(),
+                shifts,
+            })
+        })
+        .collect()
+}

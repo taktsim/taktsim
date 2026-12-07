@@ -624,7 +624,14 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
         let types: Vec<&str> = registry
             .catalog()
             .types()
-            .filter(|t| registry.roles().states(t) == states.as_slice())
+            .filter(|t| {
+                // A type that follows a calendar has `off` last, and no `off` row for
+                // a resource on no calendar (ADR-0037 §4).
+                let declared = registry.roles().states(t);
+                declared == states.as_slice()
+                    || (registry.roles().follows_calendar(t)
+                        && declared.split_last().map(|(_, rest)| rest) == Some(states.as_slice()))
+            })
             .collect();
         let title = match types.as_slice() {
             [one] => (*one).to_owned(),

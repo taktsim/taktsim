@@ -516,6 +516,15 @@ pub enum CatalogError {
         /// The reserved key it reads.
         key: String,
     },
+    /// A component type that can follow a calendar whose states do not end with
+    /// `off` (ADR-0037 §1).
+    #[error(
+        "component type `{type_name}` can follow a calendar, so its states must end with `off`"
+    )]
+    NoOffState {
+        /// The component type.
+        type_name: String,
+    },
 }
 
 /// The component types and observables a model may use.

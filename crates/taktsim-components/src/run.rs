@@ -68,6 +68,10 @@ pub trait Domain: 'static {
     /// an unknown key in its models and absent from its schema.
     const ROUTING: RoutingWords = RoutingWords::NONE;
 
+    /// Whether this domain honours the `shifts` section (ADR-0037 §1). Where it does
+    /// not, `shifts` is an unknown key and absent from its schema.
+    const SHIFTS: bool = false;
+
     /// The package's name, in every run's provenance and run id (ADR-0024 §6):
     /// the name before the `/` in its message format.
     const PACKAGE: &'static str;
@@ -107,6 +111,65 @@ pub trait Domain: 'static {
     /// Required, and a domain should match every message without `_`, so a new
     /// message does not compile until it is named.
     fn message_name(message: &Self::Message) -> &'static str;
+
+    /// The shifts of each calendar of `document` that meet its run, for the result's
+    /// `shifts` block (ADR-0037 §8). By default none: a domain without calendars has
+    /// no shifts.
+    #[must_use]
+    fn calendars(document: &Document) -> Vec<CalendarShifts> {
+        let _ = document;
+        Vec::new()
+    }
+}
+
+/// The shifts of one calendar that meet a run (ADR-0037 §8), in the domain's neutral
+/// words: what the result lists and what `taktsim-run` folds a window over.
+///
+/// ```
+/// use taktsim_components::{CalendarShifts, Domain, Flow};
+///
+/// let none: Vec<CalendarShifts> = Vec::new();
+/// assert_eq!(none.len(), 0);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarShifts {
+    /// The calendar's id.
+    pub calendar: String,
+    /// Its shifts that meet the run, in time order; a shift's number is its position.
+    pub shifts: Vec<ShiftWindow>,
+}
+
+/// One shift of a run (ADR-0037 §8).
+///
+/// ```
+/// use taktsim_components::ShiftWindow;
+///
+/// fn hours(shift: &ShiftWindow) -> i128 {
+///     (shift.end - shift.start) / 3_600_000_000_000
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShiftWindow {
+    /// The name of its pattern entry.
+    pub name: String,
+    /// Its number in the run, per calendar, from 0 in time order.
+    pub number: u32,
+    /// The local date it starts on.
+    pub date: taktsim_units::instant::Date,
+    /// Its start, with the local offset in force then.
+    pub from: (
+        taktsim_units::instant::Timestamp,
+        taktsim_units::instant::UtcOffset,
+    ),
+    /// Its end, with the local offset in force then.
+    pub to: (
+        taktsim_units::instant::Timestamp,
+        taktsim_units::instant::UtcOffset,
+    ),
+    /// Its start in nanoseconds of simulation time; negative before time zero.
+    pub start: i128,
+    /// Its end in nanoseconds of simulation time.
+    pub end: i128,
 }
 
 /// What a message states for the KPIs: the domain's words, which `taktsim-run` maps to
@@ -314,6 +377,26 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     /// The states its notes can state, in the order of its `state_shares` rows. A
     /// state on a new type adds no row to a line without that type (ADR-0025 §1).
     const STATES: &'static [&'static str];
+    /// Whether it is a calendar: `shifts[i].calendar` may name it (ADR-0037 §1).
+    ///
+    /// ```
+    /// use taktsim_components::{ComponentType, Flow, Machine, ShiftCalendar};
+    ///
+    /// assert!(<ShiftCalendar as ComponentType<Flow>>::CALENDAR);
+    /// assert!(!<Machine as ComponentType<Flow>>::CALENDAR);
+    /// ```
+    const CALENDAR: bool = false;
+    /// Whether it can follow a calendar: `applies_to` may name it, its `STATES` end
+    /// with `off`, and it answers `OffBegins` and `OffEnds` (ADR-0037 §1). A type that
+    /// says so without `off` last is refused when it registers.
+    ///
+    /// ```
+    /// use taktsim_components::{Buffer, ComponentType, Flow, Machine};
+    ///
+    /// assert!(<Machine as ComponentType<Flow>>::FOLLOWS_CALENDAR);
+    /// assert!(!<Buffer as ComponentType<Flow>>::FOLLOWS_CALENDAR);
+    /// ```
+    const FOLLOWS_CALENDAR: bool = false;
     /// What creating an item here means. Required: a wrong default would miscount.
     const CREATION: Creation;
     /// An entry that makes the line hold fewer items at a component of this type,
@@ -408,6 +491,8 @@ pub struct Roles<F = ()> {
 struct Role<F> {
     ports: Ports,
     station: bool,
+    calendar: bool,
+    follows_calendar: bool,
     facts: fn(&Entry) -> F,
     states: &'static [&'static str],
     creation: Creation,
@@ -422,6 +507,8 @@ impl<F> Clone for Role<F> {
         Self {
             ports: self.ports,
             station: self.station,
+            calendar: self.calendar,
+            follows_calendar: self.follows_calendar,
             facts: self.facts,
             states: self.states,
             creation: self.creation,
@@ -481,11 +568,88 @@ impl<F> Roles<F> {
         self.types.get(name).is_some_and(|role| role.station)
     }
 
-    /// The states type `name` declares; none if it is not registered.
+    /// Whether type `name` is a calendar ([`ComponentType::CALENDAR`]).
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.roles().states("Source"), ["waiting", "blocked"]);
+    /// assert!(registry.roles().is_calendar("ShiftCalendar"));
+    /// assert!(!registry.roles().is_calendar("Machine"));
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn is_calendar(&self, name: &str) -> bool {
+        self.types.get(name).is_some_and(|role| role.calendar)
+    }
+
+    /// Whether type `name` can follow a calendar ([`ComponentType::FOLLOWS_CALENDAR`]).
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert!(registry.roles().follows_calendar("Source"));
+    /// assert!(!registry.roles().follows_calendar("Sink"));
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn follows_calendar(&self, name: &str) -> bool {
+        self.types
+            .get(name)
+            .is_some_and(|role| role.follows_calendar)
+    }
+
+    /// The types that can follow a calendar, sorted.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().followers(), ["Inspection", "Machine", "Source"]);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn followers(&self) -> Vec<&'static str> {
+        self.types
+            .iter()
+            .filter(|(_, role)| role.follows_calendar)
+            .map(|(name, _)| *name)
+            .collect()
+    }
+
+    /// The states `component` can enter, in the order of its `state_shares` rows: its
+    /// type's [`STATES`](ComponentType::STATES), without `off` when its type can follow
+    /// a calendar and `shifts` names it in no entry (ADR-0037 §4, L2).
+    ///
+    /// ```
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source, interarrival: 1min}, {id: sink, type: Sink}]\n\
+    ///      flow: [[source, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let document = model.document();
+    /// assert_eq!(registry.roles().states_of(document, &document.components()[0]), ["waiting", "blocked"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn states_of(&self, document: &Document, component: &Entry) -> &'static [&'static str] {
+        let states = self.states(component.type_name());
+        let on_calendar = document
+            .shifts()
+            .iter()
+            .any(|rule| rule.applies_to().iter().any(|r| r.id() == component.id()));
+        if self.follows_calendar(component.type_name()) && !on_calendar {
+            states.split_last().map_or(states, |(_, rest)| rest)
+        } else {
+            states
+        }
+    }
+
+    /// The states type `name` declares, `off` last for a type that can follow a
+    /// calendar; none if it is not registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().states("Source"), ["waiting", "blocked", "off"]);
     /// assert!(registry.roles().states("Buffer").is_empty());
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
@@ -876,7 +1040,11 @@ impl<D: Domain> Registry<D> {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            catalog: Catalog::new().with_routing(D::ROUTING),
+            catalog: if D::SHIFTS {
+                Catalog::new().with_routing(D::ROUTING).with_shifts()
+            } else {
+                Catalog::new().with_routing(D::ROUTING)
+            },
             builders: BTreeMap::new(),
             drawing: BTreeMap::new(),
             places: BTreeMap::new(),
@@ -902,12 +1070,19 @@ impl<D: Domain> Registry<D> {
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     pub fn with<T: ComponentType<D>>(mut self) -> Result<Self, CatalogError> {
+        if T::FOLLOWS_CALENDAR && T::STATES.last() != Some(&"off") {
+            return Err(CatalogError::NoOffState {
+                type_name: T::TYPE.to_owned(),
+            });
+        }
         let catalog = self.catalog.with::<T>()?;
         self.roles.types.insert(
             T::TYPE,
             Role {
                 ports: T::PORTS,
                 station: T::STATION,
+                calendar: T::CALENDAR,
+                follows_calendar: T::FOLLOWS_CALENDAR,
                 facts: facts_of::<D, T>,
                 states: T::STATES,
                 creation: T::CREATION,
@@ -1001,7 +1176,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Inspection", "Machine", "Sink", "Source"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]

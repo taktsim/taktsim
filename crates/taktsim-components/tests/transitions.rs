@@ -9,7 +9,7 @@ use support::{Run, document, run};
 use taktsim_components::{FlowMessage, MachineState};
 use taktsim_units::SimTime;
 
-use MachineState::{Blocked, Busy, Down, Idle, Setup, Starved};
+use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
 
 /// The state changes of `name`, as (from, to).
 fn changes(r: &Run, name: &str) -> Vec<(MachineState, MachineState)> {
@@ -122,6 +122,38 @@ struct Holds {
     down: bool,
 }
 
+/// Whether the machine is down after `message`, if it was `down` before.
+fn down_after(message: &FlowMessage, down: bool) -> bool {
+    match message {
+        FlowMessage::Failure => true,
+        FlowMessage::Repaired => false,
+        FlowMessage::CycleDone { .. }
+        | FlowMessage::SetupDone
+        | FlowMessage::NextArrival
+        | FlowMessage::Arrive(_)
+        | FlowMessage::Accept
+        | FlowMessage::Decline
+        | FlowMessage::Offer
+        | FlowMessage::Withdraw
+        | FlowMessage::MachineState(_)
+        | FlowMessage::SourceState(_)
+        | FlowMessage::VariantName { .. }
+        | FlowMessage::Status(_)
+        | FlowMessage::OfferOf(_)
+        | FlowMessage::Return(_)
+        | FlowMessage::RouteDecision(_)
+        | FlowMessage::DispatchDecision(_)
+        | FlowMessage::InspectionDecision(_)
+        | FlowMessage::EdgeCondition { .. }
+        | FlowMessage::Pick
+        | FlowMessage::CalendarTick
+        | FlowMessage::OffBegins
+        | FlowMessage::OffEnds
+        | FlowMessage::CalendarState(_)
+        | FlowMessage::ShiftName { .. } => down,
+    }
+}
+
 #[test]
 fn state_equals_what_the_machine_holds() {
     let r = rich(11);
@@ -146,29 +178,7 @@ fn state_equals_what_the_machine_holds() {
                             holds.arrived.remove(&item.as_u64());
                             holds.finished.insert(item.as_u64());
                         }
-                        holds.down = match message {
-                            FlowMessage::Failure => true,
-                            FlowMessage::Repaired => false,
-                            FlowMessage::CycleDone { .. }
-                            | FlowMessage::SetupDone
-                            | FlowMessage::NextArrival
-                            | FlowMessage::Arrive(_)
-                            | FlowMessage::Accept
-                            | FlowMessage::Decline
-                            | FlowMessage::Offer
-                            | FlowMessage::Withdraw
-                            | FlowMessage::MachineState(_)
-                            | FlowMessage::SourceState(_)
-                            | FlowMessage::VariantName { .. }
-                            | FlowMessage::Status(_)
-                            | FlowMessage::OfferOf(_)
-                            | FlowMessage::Return(_)
-                            | FlowMessage::RouteDecision(_)
-                            | FlowMessage::DispatchDecision(_)
-                            | FlowMessage::InspectionDecision(_)
-                            | FlowMessage::EdgeCondition { .. }
-                            | FlowMessage::Pick => holds.down,
-                        };
+                        holds.down = down_after(message, holds.down);
                         if matches!(message, FlowMessage::SetupDone) {
                             setups_open = false;
                         }
@@ -209,6 +219,8 @@ fn state_equals_what_the_machine_holds() {
                             assert_eq!(note.units_in_cycle, 0);
                             assert!(holds.arrived.is_empty(), "{name} waits while holding");
                         }
+                        // These models have no calendar (ADR-0037 §4).
+                        Off => panic!("{name} off without a calendar"),
                     }
                 }
                 taktsim_trace::Record::ItemCreated { .. }

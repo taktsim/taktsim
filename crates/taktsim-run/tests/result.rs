@@ -636,6 +636,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "Buffer",
             "Inspection",
             "Machine",
+            "ShiftCalendar",
             "Sink",
             "Source"
         ]

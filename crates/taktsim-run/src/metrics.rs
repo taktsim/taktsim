@@ -723,7 +723,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                     kpi,
                     subject: entry.id().to_owned(),
                     place: Some(position),
-                    states: registry.roles().states(entry.type_name()),
+                    states: registry.roles().states_of(document, entry),
                     outcomes: registry.roles().outcomes(entry.type_name()),
                     places: registry.places(entry),
                 });
