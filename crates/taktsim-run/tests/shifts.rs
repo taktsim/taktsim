@@ -403,3 +403,74 @@ fn too_many_shifts_is_refused_at_load_and_at_the_flag() {
         )
     );
 }
+
+/// Planned stops per shift (ADR-0041 §8), from Monday 06:00 over a day. The early shift,
+/// 06:00 to 14:00, has its break 09:00 to 09:15, `clean` 10:00 to 10:30 counting as a
+/// loss, and `meeting` 13:00 to 13:20 as planned downtime; the late shift, 14:00 to
+/// 22:00, has `wash` drawn at 21:40 for 30 min, cut at 22:00 to 20 min.
+///
+/// - Early: the calendar works 480 − 15 − 30 − 20 = 415 min, rests 15 and is in
+///   `planned_stop` 50, which sum to 480. `cut` is `off` in the break and the meeting,
+///   35 min, `stopped` in `clean`, 30 min, idle 30 s for its first part and busy
+///   414.5 min; cycle k ends when it has been busy k min, so 414 end in the shift.
+/// - Late: the calendar works 460 min and is in `planned_stop` 20; `cut` is busy 460
+///   and `off` 20; cycles 415 to 874 end in it, 460.
+#[test]
+fn kpis_per_shift_with_planned_stops_by_hand() {
+    let yaml = "format: \"1.0\"\nmodel: {name: shifts}\n\
+                experiment: {type: terminating, start: \"2026-03-23T06:00:00+01:00\", horizon: 1d}\n\
+                components:\n\
+                \x20 - id: day\n\
+                \x20   type: ShiftCalendar\n\
+                \x20   pattern:\n\
+                \x20     - {shift: early, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"14:00\", \
+                breaks: [{from: \"09:00\", to: \"09:15\"}], planned_stops: [\
+                {stop: clean, window: {from: \"10:00\", to: \"11:00\"}, after: 0s, duration: 30min, counts_as: loss}, \
+                {stop: meeting, window: {from: \"13:00\", to: \"14:00\"}, after: 0s, duration: 20min}]}\n\
+                \x20     - {shift: late, days: [mon, tue, wed, thu, fri], from: \"14:00\", to: \"22:00\", \
+                planned_stops: [{stop: wash, window: {from: \"21:00\", to: \"22:00\"}, after: 40min, duration: 30min}]}\n\
+                \x20 - {id: source, type: Source, interarrival: 30s}\n\
+                \x20 - {id: cut, type: Machine, cycle_time: 1min}\n\
+                \x20 - {id: sink, type: Sink}\n\
+                flow:\n  - [source, cut, sink]\n\
+                shifts:\n  - {calendar: day, applies_to: [cut], work: pause}\n";
+    let result = run(yaml, &RunRequest::new());
+    let shifts = result.shifts.as_ref().unwrap();
+    assert_eq!(shifts.len(), 2);
+    let delivered: Vec<f64> = shifts
+        .iter()
+        .map(|s| value(&s.metrics, "delivered(sink)", None))
+        .collect();
+    assert_eq!(delivered, [414.0, 460.0]);
+    let minutes = |m: f64| m / 480.0;
+    // working, break, planned_stop of the calendar; busy, idle, off, stopped of `cut`.
+    let by_hand = [
+        ([415.0, 15.0, 50.0], [414.5, 0.5, 35.0, 30.0]),
+        ([460.0, 0.0, 20.0], [460.0, 0.0, 20.0, 0.0]),
+    ];
+    for (shift, (calendar, cut)) in shifts.iter().zip(by_hand) {
+        let of = |name: &str, state: &str| value(&shift.metrics, name, Some(state));
+        let mut sum = 0.0;
+        for (state, m) in ["working", "break", "planned_stop"]
+            .into_iter()
+            .zip(calendar)
+        {
+            let found = of("state_shares(day)", state);
+            assert!(
+                close(found, minutes(m)),
+                "{} {state}: {found}",
+                shift.number
+            );
+            sum += found;
+        }
+        assert!(close(sum, 1.0), "{}", shift.number);
+        for (state, m) in ["busy", "idle", "off", "stopped"].into_iter().zip(cut) {
+            let found = of("state_shares(cut)", state);
+            assert!(
+                close(found, minutes(m)),
+                "{} {state}: {found}",
+                shift.number
+            );
+        }
+    }
+}

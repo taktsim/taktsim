@@ -1,0 +1,100 @@
+# Reference model (ADR-0041): the brick line's calendar of the vocabulary, with its
+# four planned stops at varying times, and the extruder over one week of the fit
+# weeks. The cleanings count as a loss, so the extruder is `stopped` in them; the
+# afternoon with no production scheduled is planned downtime, so it is `off`.
+format: "1.0"
+model: {name: brick-line-calendar, seed: 1}
+experiment:
+  type: terminating
+  start: "2025-09-22T00:00:00+02:00"
+  horizon: 7d
+components:
+  - id: one-shift
+    type: ShiftCalendar
+    pattern:
+      - shift: day
+        days: [mon, tue, thu]
+        from: "07:15"
+        to: "15:30"
+        planned_stops:
+          - stop: start-up-clean
+            window: {from: "07:15", to: "07:20"}
+            duration: {dist: lognormal, mean: 7.6min, sigma: 0.51}
+            chance: 64%
+            counts_as: loss
+          - stop: clean
+            window: {from: "12:00", to: "15:20"}
+            after: {dist: triangular, min: 0s, mode: 150min, max: 200min}
+            duration: {dist: lognormal, mean: 22min, sigma: 0.84}
+            chance: 70%
+            counts_as: loss
+          - stop: second-clean
+            window: {from: "12:00", to: "15:20"}
+            duration: {dist: lognormal, mean: 22min, sigma: 0.84}
+            chance: 21%
+            counts_as: loss
+          - stop: no-schedule
+            window: {from: "13:00", to: "15:10"}
+            duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}
+            chance: 30%
+      - shift: day
+        days: [wed]
+        from: "07:15"
+        to: "15:15"
+        planned_stops:
+          - stop: start-up-clean
+            window: {from: "07:15", to: "07:20"}
+            duration: {dist: lognormal, mean: 7.6min, sigma: 0.51}
+            chance: 64%
+            counts_as: loss
+          - stop: clean
+            window: {from: "12:00", to: "15:05"}
+            after: {dist: triangular, min: 0s, mode: 135min, max: 185min}
+            duration: {dist: lognormal, mean: 22min, sigma: 0.84}
+            chance: 70%
+            counts_as: loss
+          - stop: second-clean
+            window: {from: "12:00", to: "15:05"}
+            duration: {dist: lognormal, mean: 22min, sigma: 0.84}
+            chance: 21%
+            counts_as: loss
+          - stop: no-schedule
+            window: {from: "13:00", to: "14:55"}
+            duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}
+            chance: 30%
+      - shift: day
+        days: [fri]
+        from: "07:15"
+        to: "15:00"
+        planned_stops:
+          - stop: start-up-clean
+            window: {from: "07:15", to: "07:20"}
+            duration: {dist: lognormal, mean: 7.6min, sigma: 0.51}
+            chance: 64%
+            counts_as: loss
+          - stop: clean
+            window: {from: "12:00", to: "14:50"}
+            after: {dist: triangular, min: 0s, mode: 120min, max: 170min}
+            duration: {dist: lognormal, mean: 22min, sigma: 0.84}
+            chance: 70%
+            counts_as: loss
+          - stop: second-clean
+            window: {from: "12:00", to: "14:50"}
+            duration: {dist: lognormal, mean: 22min, sigma: 0.84}
+            chance: 21%
+            counts_as: loss
+          - stop: no-schedule
+            window: {from: "13:00", to: "14:40"}
+            duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}
+            chance: 30%
+  - {id: source, type: Source, interarrival: 20s}
+  - {id: extruder, type: Machine, cycle_time: {dist: lognormal, mean: 24s, sigma: 0.1}, mtbf: {dist: exponential, mean: 5h}, mttr: {dist: exponential, mean: 12min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, extruder, sink]
+shifts:
+  - calendar: one-shift
+    applies_to: [extruder]
+    work: pause
+    repairs: pause
+    failures: pause

@@ -9,7 +9,7 @@ use support::{Run, document, run};
 use taktsim_components::{FlowMessage, MachineState};
 use taktsim_units::SimTime;
 
-use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
+use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
 
 /// The state changes of `name`, as (from, to).
 fn changes(r: &Run, name: &str) -> Vec<(MachineState, MachineState)> {
@@ -151,7 +151,11 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::OffEnds
         | FlowMessage::CalendarState(_)
         | FlowMessage::ShiftName { .. }
-        | FlowMessage::Changeover { .. } => down,
+        | FlowMessage::Changeover { .. }
+        | FlowMessage::StopBegins
+        | FlowMessage::StopEnds
+        | FlowMessage::PlannedStopEdge { .. }
+        | FlowMessage::PlannedStopName { .. } => down,
     }
 }
 
@@ -221,7 +225,7 @@ fn state_equals_what_the_machine_holds() {
                             assert!(holds.arrived.is_empty(), "{name} waits while holding");
                         }
                         // These models have no calendar (ADR-0037 §4).
-                        Off => panic!("{name} off without a calendar"),
+                        Off | Stopped => panic!("{name} {:?} without a calendar", note.state),
                     }
                 }
                 taktsim_trace::Record::ItemCreated { .. }

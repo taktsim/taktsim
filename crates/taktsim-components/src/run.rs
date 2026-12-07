@@ -131,6 +131,15 @@ pub trait Domain: 'static {
         let _ = document;
         Vec::new()
     }
+
+    /// The states of `component` that no run of `document` can enter, by name, beyond
+    /// `off` for a component on no calendar, which every domain drops: a `state_shares`
+    /// row lists only the states a run can reach (ADR-0041 §6). By default none.
+    #[must_use]
+    fn unreachable_states(document: &Document, component: &Entry) -> Vec<&'static str> {
+        let _ = (document, component);
+        Vec::new()
+    }
 }
 
 /// The shifts of one calendar that meet a run (ADR-0037 §8), in the domain's neutral
@@ -458,7 +467,9 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     const CALENDAR: bool = false;
     /// Whether it can follow a calendar: `applies_to` may name it, its `STATES` end
     /// with `off`, and it answers `OffBegins` and `OffEnds` (ADR-0037 §1). A type that
-    /// says so without `off` last is refused when it registers.
+    /// says so without `off` last is refused when it registers. A type that also names
+    /// `stopped` answers `StopBegins` and `StopEnds`, and only such a type may follow a
+    /// calendar with a planned stop that counts as a loss (ADR-0041 §5).
     ///
     /// ```
     /// use taktsim_components::{Buffer, ComponentType, Flow, Machine};
@@ -566,7 +577,12 @@ pub trait ComponentType<D: Domain>: ComponentParams {
 /// ```
 pub struct Roles<F = ()> {
     types: BTreeMap<&'static str, Role<F>>,
+    /// The domain's [`Domain::unreachable_states`], if a registry made these roles.
+    unreachable: Option<Unreachable>,
 }
+
+/// What [`Domain::unreachable_states`] is.
+type Unreachable = fn(&Document, &Entry) -> Vec<&'static str>;
 
 /// What one type declares, and how to ask a component of it for its facts.
 struct Role<F> {
@@ -607,6 +623,7 @@ impl<F> Clone for Roles<F> {
     fn clone(&self) -> Self {
         Self {
             types: self.types.clone(),
+            unreachable: self.unreachable,
         }
     }
 }
@@ -615,6 +632,7 @@ impl<F> Default for Roles<F> {
     fn default() -> Self {
         Self {
             types: BTreeMap::new(),
+            unreachable: None,
         }
     }
 }
@@ -626,7 +644,10 @@ impl<F> fmt::Debug for Roles<F> {
             .iter()
             .map(|(name, role)| (*name, role.ports, role.station))
             .collect();
-        f.debug_struct("Roles").field("types", &types).finish()
+        f.debug_struct("Roles")
+            .field("types", &types)
+            .field("unreachable", &self.unreachable.is_some())
+            .finish()
     }
 }
 
@@ -697,7 +718,8 @@ impl<F> Roles<F> {
 
     /// The states `component` can enter, in the order of its `state_shares` rows: its
     /// type's [`STATES`](ComponentType::STATES), without `off` when its type can follow
-    /// a calendar and `shifts` names it in no entry (ADR-0037 §4, L2).
+    /// a calendar and `shifts` names it in no entry (ADR-0037 §4, L2), and without what
+    /// the domain says no run of `document` reaches, by name (ADR-0041 §6).
     ///
     /// ```
     /// use taktsim_model::{Format, Loader};
@@ -714,17 +736,22 @@ impl<F> Roles<F> {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn states_of(&self, document: &Document, component: &Entry) -> &'static [&'static str] {
-        let states = self.states(component.type_name());
+    pub fn states_of(&self, document: &Document, component: &Entry) -> Vec<&'static str> {
         let on_calendar = document
             .shifts()
             .iter()
             .any(|rule| rule.applies_to().iter().any(|r| r.id() == component.id()));
+        let mut unreachable = self
+            .unreachable
+            .map_or_else(Vec::new, |of| of(document, component));
         if self.follows_calendar(component.type_name()) && !on_calendar {
-            states.split_last().map_or(states, |(_, rest)| rest)
-        } else {
-            states
+            unreachable.push("off");
         }
+        self.states(component.type_name())
+            .iter()
+            .copied()
+            .filter(|state| !unreachable.contains(state))
+            .collect()
     }
 
     /// The states type `name` declares, `off` last for a type that can follow a
@@ -732,7 +759,10 @@ impl<F> Roles<F> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.roles().states("Source"), ["waiting", "blocked", "off"]);
+    /// assert_eq!(
+    ///     registry.roles().states("Source"),
+    ///     ["waiting", "blocked", "stopped", "off"]
+    /// );
     /// assert!(registry.roles().states("Buffer").is_empty());
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
@@ -1158,7 +1188,10 @@ impl<D: Domain> Registry<D> {
             places: BTreeMap::new(),
             ideal: BTreeMap::new(),
             kpis: BTreeMap::new(),
-            roles: Roles::default(),
+            roles: Roles {
+                types: BTreeMap::new(),
+                unreachable: Some(D::unreachable_states),
+            },
             _domain: PhantomData,
         }
     }

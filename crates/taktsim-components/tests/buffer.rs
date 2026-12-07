@@ -108,7 +108,11 @@ fn priority_gives_the_highest_then_the_first_into_the_buffer() {
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
             | FlowMessage::ShiftName { .. }
-            | FlowMessage::Changeover { .. } => None,
+            | FlowMessage::Changeover { .. }
+            | FlowMessage::StopBegins
+            | FlowMessage::StopEnds
+            | FlowMessage::PlannedStopEdge { .. }
+            | FlowMessage::PlannedStopName { .. } => None,
         })
         .collect();
     assert_eq!(leaving[..3], [0, 1, 1]);

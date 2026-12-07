@@ -928,3 +928,57 @@ proptest! {
         prop_assert_eq!(quality.map(f64::to_bits), passed.map(f64::to_bits));
     }
 }
+
+/// Planned stops count in OEE as declared (ADR-0041 §5, §8). One shift, 06:00 to 14:00
+/// on Monday 23 March 2026, horizon 8 h; a part every 30 s from a Source on no calendar;
+/// `cut`'s cycle is 1 min, its ideal 50 s. `meeting`, 08:00 to 08:30, is planned
+/// downtime; `clean`, 11:00 to 11:20, is a loss, or planned downtime in the second run.
+///
+/// - Planned time is 480 − 30 = 450 min with `clean` a loss, 430 without. `busy` is
+///   450 − 20 − 0.5 = 429.5 min either way (starved 30 s for the first part), so 429
+///   cycles end.
+/// - As a loss: availability = 429.5 ÷ 450, `stopped` = 20 ÷ 480, `off` = 30 ÷ 480.
+/// - As planned downtime: availability = 429.5 ÷ 430, `off` = 50 ÷ 480, and no
+///   `stopped` row.
+/// - Performance is 429 × 50 s ÷ (429.5 × 60 s) in both; quality 1. Setup share is 0
+///   over the same planned time.
+#[test]
+fn stops_count_in_oee_as_declared() {
+    let yaml = |counts: &str| {
+        model(
+            "horizon: 8h, start: \"2026-03-23T06:00:00+01:00\"",
+            &[
+                &format!(
+                    "id: cal\n    type: ShiftCalendar\n    pattern:\n      \
+                     - {{shift: day, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"14:00\", planned_stops: [\
+                     {{stop: meeting, window: {{from: \"08:00\", to: \"09:00\"}}, after: 0s, duration: 30min}}, \
+                     {{stop: clean, window: {{from: \"11:00\", to: \"12:00\"}}, after: 0s, duration: 20min, counts_as: {counts}}}]}}"
+                ),
+                "{id: source, type: Source, interarrival: 30s}",
+                "{id: cut, type: Machine, cycle_time: 1min, ideal_cycle_time: 50s}",
+                "{id: sink, type: Sink}",
+            ],
+            "source, cut, sink",
+            "shifts:\n  - {calendar: cal, applies_to: [cut], work: pause}\n",
+        )
+    };
+    let performance = 429.0 * 50.0 / (429.5 * 60.0);
+    let share = |doc: &ResultDocument, state: &str| {
+        row(&doc.metrics, "state_shares(cut)", &[("state", state)]).and_then(|v| v.value.as_f64())
+    };
+    let doc = result(&yaml("loss"), &[]);
+    factors(&doc.metrics, "cut", [429.5 / 450.0, performance, 1.0]);
+    assert_close(share(&doc, "stopped").unwrap(), 20.0 / 480.0, "stopped");
+    assert_close(share(&doc, "off").unwrap(), 30.0 / 480.0, "off");
+    let setup = row(&doc.metrics, "setup_share(cut)", &[])
+        .unwrap()
+        .value
+        .as_f64()
+        .unwrap();
+    assert_close(setup, 0.0, "setup share");
+
+    let doc = result(&yaml("planned_downtime"), &[]);
+    factors(&doc.metrics, "cut", [429.5 / 430.0, performance, 1.0]);
+    assert_close(share(&doc, "off").unwrap(), 50.0 / 480.0, "off");
+    assert!(share(&doc, "stopped").is_none(), "no `stopped` row");
+}

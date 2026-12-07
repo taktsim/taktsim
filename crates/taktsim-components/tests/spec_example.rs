@@ -136,6 +136,38 @@ fn written_default_is_part_of_the_hash() {
         assert_ne!(changed, plain);
         assert_ne!(hash(&changed), hash(&plain), "{to}");
     }
+    // A planned stop's defaults written out (ADR-0041 §12): each changes the model and
+    // system hashes, and draws and runs alike.
+    let stop = "{stop: clean, window: {from: \"10:00\", to: \"12:00\"}, \
+                duration: {dist: exponential, mean: 20min}}";
+    let calendar = |stop: &str| {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\n\
+             experiment: {{type: terminating, start: \"2026-03-02T06:00:00+01:00\", horizon: 3d}}\n\
+             components:\n  - {{id: day, type: ShiftCalendar, pattern: [{{shift: day, \
+             days: [mon, tue, wed], from: \"06:00\", to: \"22:00\", planned_stops: [{stop}]}}]}}\n  \
+             - {{id: source, type: Source}}\n  - {{id: m, type: Machine, cycle_time: 1min}}\n  \
+             - {{id: sink, type: Sink}}\nflow:\n  - [source, m, sink]\n\
+             shifts:\n  - {{calendar: day, applies_to: [m], work: pause}}\n"
+        )
+    };
+    let bare = load(&calendar(stop));
+    let bare_run = support::run_model(&bare, 4);
+    for written in [
+        "duration: {dist: exponential, mean: 20min}, counts_as: planned_downtime}",
+        "duration: {dist: exponential, mean: 20min}, chance: 100%}",
+        "duration: {dist: exponential, mean: 20min}, after: {dist: uniform, min: 0s, max: 2h}}",
+    ] {
+        let text = calendar(&stop.replace("duration: {dist: exponential, mean: 20min}}", written));
+        let model = load(&text);
+        assert_ne!(model.hash(), bare.hash(), "{written}");
+        assert_ne!(model.system_hash(), bare.system_hash(), "{written}");
+        assert_eq!(
+            support::run_model(&model, 4).records,
+            bare_run.records,
+            "{written}"
+        );
+    }
 }
 
 #[test]

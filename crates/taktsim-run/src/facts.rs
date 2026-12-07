@@ -20,7 +20,7 @@ use crate::metrics::Window;
 #[derive(Debug, Clone)]
 pub(crate) struct Place {
     type_name: String,
-    states: &'static [&'static str],
+    states: Vec<&'static str>,
     creation: Creation,
     outcomes: &'static [&'static str],
     roles: TimeRoles,

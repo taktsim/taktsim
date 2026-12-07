@@ -141,6 +141,67 @@ fn every_message() -> Vec<(FlowMessage, u8, u8)> {
             10,
         ),
     ]
+    .into_iter()
+    .chain(planned_stops())
+    .collect()
+}
+
+/// ADR-0041's messages and states, with their priorities and tags.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn planned_stops() -> Vec<(FlowMessage, u8, u8)> {
+    vec![
+        (FlowMessage::StopBegins, 2, 29),
+        (FlowMessage::StopEnds, 2, 30),
+        (
+            FlowMessage::PlannedStopEdge {
+                entry: 1,
+                stop: 2,
+                begins: true,
+            },
+            9,
+            31,
+        ),
+        (
+            FlowMessage::PlannedStopName {
+                entry: 1,
+                stop: 2,
+                name: "clean".to_owned(),
+            },
+            9,
+            32,
+        ),
+        (
+            FlowMessage::MachineState(MachineStateNote {
+                state: MachineState::Stopped,
+                units_in_cycle: 0,
+                setup_variant: None,
+            }),
+            9,
+            9,
+        ),
+        (
+            FlowMessage::SourceState(SourceStateNote {
+                state: SourceState::Stopped,
+                held: 1,
+            }),
+            9,
+            10,
+        ),
+        (
+            FlowMessage::CalendarState(
+                CalendarStateNote::new(
+                    CalendarState::PlannedStop,
+                    Some(ShiftRef {
+                        entry: 0,
+                        number: 4,
+                    }),
+                )
+                .unwrap(),
+            ),
+            9,
+            26,
+        ),
+    ]
 }
 
 /// Tag 28 (ADR-0039 §7), with its priority.
@@ -452,9 +513,9 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[29], "FlowMessage tag");
-    reject(&[9, 7, 0, 0, 0, 0, 0, 0, 0], "machine state");
-    reject(&[10, 3, 0, 0, 0, 0], "source state");
+    reject(&[33], "FlowMessage tag");
+    reject(&[9, 8, 0, 0, 0, 0, 0, 0, 0], "machine state");
+    reject(&[10, 4, 0, 0, 0, 0], "source state");
     // A machine off with units in a cycle or a setup variant (ADR-0037 §6).
     reject(
         &[9, 6, 1, 0, 0, 0, 0, 0, 0],
@@ -464,10 +525,14 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         &[9, 6, 0, 0, 0, 0, 1, 2, 0],
         "setup variant of a machine off",
     );
-    // A calendar state outside 0 to 2, a flag other than 0 or 1, a shift that
+    // A calendar state outside 0 to 3, a flag other than 0 or 1, a shift that
     // disagrees with the state, shift fields without a shift.
-    reject(&[26, 3, 1, 0, 0, 0, 0, 0, 0], "calendar state");
+    reject(&[26, 4, 1, 0, 0, 0, 0, 0, 0], "calendar state");
     reject(&[26, 0, 2, 0, 0, 0, 0, 0, 0], "shift flag");
+    reject(
+        &[26, 3, 0, 0, 0, 0, 0, 0, 0],
+        "shift flag of this calendar state",
+    );
     reject(
         &[26, 0, 0, 0, 0, 0, 0, 0, 0],
         "shift flag of this calendar state",
@@ -535,43 +600,62 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
 
 #[test]
 fn state_codes_are_pinned_and_the_table_is_ads_table() {
-    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
-    let all = [Idle, Busy, Blocked, Starved, Down, Setup, Off];
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
+    let all = [Idle, Busy, Blocked, Starved, Down, Setup, Off, Stopped];
     for (code, state) in all.iter().enumerate() {
         assert_eq!(usize::from(state.code()), code);
         assert_eq!(MachineState::from_code(state.code()), Some(*state));
     }
-    assert_eq!(MachineState::from_code(7), None);
+    assert_eq!(MachineState::from_code(8), None);
+    // `stopped` came after `off` with ADR-0041, so it is code 7, but comes before
+    // `off` in the list of states, which ends with `off` (ADR-0041 §6).
+    assert_eq!(
+        MachineState::ALL,
+        [Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Off]
+    );
     // ADR-0022 §5's table, with `off` reachable from every state and reaching every
     // other (ADR-0037 §4).
-    assert_eq!(Idle.successors(), [Busy, Setup, Down, Off]);
-    assert_eq!(Starved.successors(), [Busy, Setup, Down, Off]);
-    assert_eq!(Setup.successors(), [Busy, Down, Off]);
-    assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off]);
+    assert_eq!(Idle.successors(), [Busy, Setup, Down, Off, Stopped]);
+    assert_eq!(Starved.successors(), [Busy, Setup, Down, Off, Stopped]);
+    assert_eq!(Setup.successors(), [Busy, Down, Off, Stopped]);
+    assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off, Stopped]);
     assert_eq!(
         Blocked.successors(),
-        [Busy, Setup, Idle, Starved, Down, Off]
+        [Busy, Setup, Idle, Starved, Down, Off, Stopped]
     );
     assert_eq!(
         Down.successors(),
-        [Idle, Starved, Busy, Blocked, Setup, Off]
+        [Idle, Starved, Busy, Blocked, Setup, Off, Stopped]
     );
     assert_eq!(
         Off.successors(),
-        [Idle, Busy, Blocked, Starved, Down, Setup]
+        [Idle, Busy, Blocked, Starved, Down, Setup, Stopped]
+    );
+    assert_eq!(
+        Stopped.successors(),
+        [Idle, Busy, Blocked, Starved, Down, Setup, Off]
     );
     assert_eq!(
         all.map(MachineState::as_str),
-        ["idle", "busy", "blocked", "starved", "down", "setup", "off"]
+        [
+            "idle", "busy", "blocked", "starved", "down", "setup", "off", "stopped"
+        ]
     );
     assert_eq!(SourceState::Waiting.as_str(), "waiting");
     assert_eq!(SourceState::from_code(2), Some(SourceState::Off));
-    assert_eq!(SourceState::from_code(3), None);
+    assert_eq!(SourceState::from_code(3), Some(SourceState::Stopped));
+    assert_eq!(SourceState::from_code(4), None);
+    assert_eq!(SourceState::Stopped.as_str(), "stopped");
     assert_eq!(
         CalendarState::ALL.map(CalendarState::code),
-        [0, 1, 2],
-        "working, break, off"
+        [0, 1, 3, 2],
+        "working, break, planned_stop, off"
     );
+    assert_eq!(
+        CalendarState::from_code(3),
+        Some(CalendarState::PlannedStop)
+    );
+    assert_eq!(CalendarState::from_code(4), None);
 }
 
 /// ADR-0037 §6: the calendar's timers and messages are at priority 2, after a failure
@@ -583,7 +667,11 @@ fn priorities_keep_their_order() {
     let calendar = |m: &FlowMessage| {
         matches!(
             m,
-            FlowMessage::CalendarTick | FlowMessage::OffBegins | FlowMessage::OffEnds
+            FlowMessage::CalendarTick
+                | FlowMessage::OffBegins
+                | FlowMessage::OffEnds
+                | FlowMessage::StopBegins
+                | FlowMessage::StopEnds
         )
     };
     let all = every_message();
@@ -617,6 +705,8 @@ fn priorities_keep_their_order() {
                     FlowMessage::CalendarState(_)
                         | FlowMessage::ShiftName { .. }
                         | FlowMessage::Changeover { .. }
+                        | FlowMessage::PlannedStopEdge { .. }
+                        | FlowMessage::PlannedStopName { .. }
                 )
         })
         .map(|(m, p, tag)| (m, *p, *tag))
@@ -682,6 +772,83 @@ fn tag_28_round_trips() {
     assert_eq!(bytes, [28, 2, 1, 1, 0]);
     assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
     assert_eq!(message.priority(), 9);
+}
+
+/// Tags 29 to 32 (ADR-0041 §7): two messages with no fields; an edge's entry u16,
+/// stop u16 and begins u8; a name's entry u16, stop u16 and text.
+#[test]
+fn tags_29_to_32_round_trip() {
+    let edge = FlowMessage::PlannedStopEdge {
+        entry: 258,
+        stop: 1,
+        begins: false,
+    };
+    let name = FlowMessage::PlannedStopName {
+        entry: 1,
+        stop: 2,
+        name: "a".to_owned(),
+    };
+    for (message, bytes) in [
+        (FlowMessage::StopBegins, vec![29]),
+        (FlowMessage::StopEnds, vec![30]),
+        (edge, vec![31, 2, 1, 1, 0, 0]),
+        (name, vec![32, 1, 0, 2, 0, 1, 0, b'a']),
+    ] {
+        assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
+        assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
+    }
+    let begins = FlowMessage::PlannedStopEdge {
+        entry: 0,
+        stop: 0,
+        begins: true,
+    };
+    assert_eq!(encode_message(&begins).unwrap(), [31, 0, 0, 0, 0, 1]);
+    let e = decode_message::<FlowMessage>(&[33]).unwrap_err();
+    assert!(e.to_string().contains("0 to 32"), "{e}");
+}
+
+/// An edge's begins flag is 0 or 1 (ADR-0041 §7).
+#[test]
+fn begins_is_0_or_1() {
+    let e = decode_message::<FlowMessage>(&[31, 0, 0, 0, 0, 2]).unwrap_err();
+    assert!(e.to_string().contains("begins flag"), "{e}");
+    assert!(decode_message::<FlowMessage>(&[31, 0, 0, 0, 0]).is_err());
+}
+
+/// `planned_stop` is in a shift, so a note of it without one is refused (ADR-0041 §7).
+#[test]
+fn calendar_state_3_needs_a_shift() {
+    assert!(CalendarStateNote::new(CalendarState::PlannedStop, None).is_none());
+    let e = decode_message::<FlowMessage>(&[26, 3, 0, 0, 0, 0, 0, 0, 0]).unwrap_err();
+    assert!(
+        e.to_string().contains("shift flag of this calendar state"),
+        "{e}"
+    );
+    let bytes = [26, 3, 1, 2, 0, 9, 0, 0, 0];
+    let note = decode_message::<FlowMessage>(&bytes).unwrap();
+    assert_eq!(encode_message(&note).unwrap(), bytes);
+    assert!(decode_message::<FlowMessage>(&[26, 4, 1, 2, 0, 9, 0, 0, 0]).is_err());
+}
+
+/// A machine that is `stopped`, like one that is `off`, has no cycle or changeover
+/// under way (ADR-0041 §6).
+#[test]
+fn stopped_holds_no_cycle() {
+    // State 7 with one unit in cycle, then with a setup variant.
+    let e = decode_message::<FlowMessage>(&[9, 7, 1, 0, 0, 0, 0, 0, 0]).unwrap_err();
+    assert!(e.to_string().contains("off or stopped"), "{e}");
+    let ok = FlowMessage::MachineState(MachineStateNote {
+        state: MachineState::Stopped,
+        units_in_cycle: 0,
+        setup_variant: None,
+    });
+    let bytes = encode_message(&ok).unwrap();
+    assert_eq!(bytes[1], 7);
+    assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), ok);
+    let mut with_setup = bytes.clone();
+    with_setup[6] = 1;
+    let e = decode_message::<FlowMessage>(&with_setup).unwrap_err();
+    assert!(e.to_string().contains("off or stopped"), "{e}");
 }
 
 /// A changeover from a variant to itself is no changeover, so a trace that says one is

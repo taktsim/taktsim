@@ -495,16 +495,18 @@ impl Walk {
 }
 
 /// ADR-0022 §5's table, copied by hand, so a change on either side is seen; with
-/// ADR-0037 §4's `off`, reachable from every state and reaching every other.
+/// ADR-0037 §4's `off` and ADR-0041 §6's `stopped`, each reachable from every state
+/// and reaching every other.
 fn table(from: MachineState) -> Vec<MachineState> {
-    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved};
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
     match from {
-        Idle | Starved => vec![Busy, Setup, Down, Off],
-        Setup => vec![Busy, Down, Off],
-        Busy => vec![Blocked, Setup, Down, Off],
-        Blocked => vec![Busy, Setup, Idle, Starved, Down, Off],
-        Down => vec![Idle, Starved, Busy, Blocked, Setup, Off],
-        Off => vec![Idle, Busy, Blocked, Starved, Down, Setup],
+        Idle | Starved => vec![Busy, Setup, Down, Off, Stopped],
+        Setup => vec![Busy, Down, Off, Stopped],
+        Busy => vec![Blocked, Setup, Down, Off, Stopped],
+        Blocked => vec![Busy, Setup, Idle, Starved, Down, Off, Stopped],
+        Down => vec![Idle, Starved, Busy, Blocked, Setup, Off, Stopped],
+        Off => vec![Idle, Busy, Blocked, Starved, Down, Setup, Stopped],
+        Stopped => vec![Idle, Busy, Blocked, Starved, Down, Setup, Off],
     }
 }
 
@@ -531,7 +533,8 @@ fn assert_note_invariants(run: &Run) {
                 | MachineState::Blocked
                 | MachineState::Down
                 | MachineState::Setup
-                | MachineState::Off => units == 0,
+                | MachineState::Off
+                | MachineState::Stopped => units == 0,
             };
             assert!(fits, "`{name}` at {time}: {note:?}");
             assert_eq!(
@@ -4603,7 +4606,11 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
             | FlowMessage::ShiftName { .. }
-            | FlowMessage::Changeover { .. } => {
+            | FlowMessage::Changeover { .. }
+            | FlowMessage::StopBegins
+            | FlowMessage::StopEnds
+            | FlowMessage::PlannedStopEdge { .. }
+            | FlowMessage::PlannedStopName { .. } => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

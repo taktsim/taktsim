@@ -62,17 +62,16 @@ pub(crate) fn check(
         .filter(|c| roles.is_calendar(c.type_name()))
         .map(taktsim_model::Component::id)
         .collect();
+    let cx = Context {
+        document,
+        roles,
+        types,
+        calendar_ids,
+        facts,
+    };
     let mut following: Vec<&str> = Vec::new();
     for rule in document.shifts() {
-        check_rule(
-            rule,
-            roles,
-            &types,
-            &calendar_ids,
-            facts,
-            &mut following,
-            findings,
-        );
+        check_rule(&cx, rule, &mut following, findings);
     }
     let Some(first) = document
         .components()
@@ -153,17 +152,57 @@ fn check_calendar_ref(
     }
 }
 
+/// What each entry of `shifts` is checked against: the document, its components'
+/// types and calendars, and what each station states.
+struct Context<'d> {
+    document: &'d Document,
+    roles: &'d Roles<StationFacts>,
+    types: BTreeMap<&'d str, &'d str>,
+    calendar_ids: Vec<&'d str>,
+    facts: &'d BTreeMap<&'d str, (&'d str, StationFacts)>,
+}
+
+/// Why `id`, of type `type_name`, may not follow the calendar of `rule`, if that
+/// calendar has a planned stop that counts as a loss and the type has no state
+/// `stopped` for it (ADR-0041 §6).
+fn loss_refusal(
+    cx: &Context<'_>,
+    rule: &taktsim_model::ShiftRule,
+    id: &str,
+    type_name: &str,
+) -> Option<LoadErrorKind> {
+    let loss = calendar_of(cx.document, id).is_some_and(ShiftCalendar::has_loss_stops);
+    if !loss || cx.roles.states(type_name).contains(&"stopped") {
+        return None;
+    }
+    Some(LoadErrorKind::NotAllowed {
+        found: format!("`{id}`: type `{type_name}` has no state `stopped`"),
+        allowed: format!(
+            "a type with the state `stopped`, as calendar `{}` has a planned stop that \
+             counts as a loss, which puts its followers in `stopped` (of type {}); or \
+             that stop counted as planned downtime",
+            rule.calendar().id(),
+            cx.roles
+                .followers()
+                .iter()
+                .filter(|t| cx.roles.states(t).contains(&"stopped"))
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        example: "counts_as: planned_downtime".to_owned(),
+    })
+}
+
 /// Checks one entry of `shifts`.
 fn check_rule<'a>(
+    cx: &Context<'_>,
     rule: &'a taktsim_model::ShiftRule,
-    roles: &Roles<StationFacts>,
-    types: &BTreeMap<&str, &str>,
-    calendar_ids: &[&str],
-    facts: &BTreeMap<&str, (&str, StationFacts)>,
     following: &mut Vec<&'a str>,
     findings: &mut Findings,
 ) {
-    check_calendar_ref(rule, roles, types, calendar_ids, findings);
+    let (roles, types, facts) = (cx.roles, &cx.types, cx.facts);
+    check_calendar_ref(rule, roles, types, &cx.calendar_ids, findings);
     let followers = roles.followers();
     let (mut station, mut fails) = (false, false);
     for reference in rule.applies_to() {
@@ -194,6 +233,10 @@ fn check_rule<'a>(
             continue;
         }
         following.push(reference.id());
+        if let Some(kind) = loss_refusal(cx, rule, reference.id(), type_name) {
+            at(findings, reference, kind);
+            continue;
+        }
         station |= roles.is_station(type_name);
         fails |= facts
             .get(reference.id())
@@ -277,7 +320,7 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
             .filter(|rule| rule.calendar().id() == component.id())
             .flat_map(|rule| rule.applies_to().iter().map(|r| r.id().to_owned()))
             .collect();
-        let plan = Plan::new(&expansion, start.instant(), followers);
+        let plan = Plan::new(&expansion, start.instant(), &local, followers);
         for rule in document
             .shifts()
             .iter()
@@ -298,6 +341,38 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
         plans.insert(component.id().to_owned(), plan);
     }
     (plans, follows)
+}
+
+/// The states of `component` no run of `document` reaches (ADR-0041 §6): a calendar's
+/// `planned_stop` when it declares no planned stop; anyone else's `stopped` unless the
+/// calendar it follows has a stop that counts as a loss.
+pub(crate) fn unreachable_states(
+    document: &Document,
+    component: &taktsim_model::Component,
+) -> Vec<&'static str> {
+    if let Some(calendar) = component.params::<ShiftCalendar>() {
+        return if calendar.has_planned_stops() {
+            Vec::new()
+        } else {
+            vec!["planned_stop"]
+        };
+    }
+    if calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops) {
+        Vec::new()
+    } else {
+        vec!["stopped"]
+    }
+}
+
+/// The calendar that `shifts` makes `id` follow, if any.
+fn calendar_of<'d>(document: &'d Document, id: &str) -> Option<&'d ShiftCalendar> {
+    let rule = document
+        .shifts()
+        .iter()
+        .find(|rule| rule.applies_to().iter().any(|r| r.id() == id))?;
+    calendars(document)
+        .find(|(c, _)| c.id() == rule.calendar().id())
+        .map(|(_, params)| params)
 }
 
 /// The shifts of every calendar of `document` that meet its run, in model order.

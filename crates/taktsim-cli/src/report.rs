@@ -867,12 +867,14 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
             .catalog()
             .types()
             .filter(|t| {
-                // A type that follows a calendar has `off` last, and no `off` row for
-                // a resource on no calendar (ADR-0037 §4).
+                // A row lists only the states a run can reach: no `off` for a resource
+                // on no calendar (ADR-0037 §4), no `stopped` without a stop that counts
+                // as a loss, no `planned_stop` without planned stops (ADR-0041 §6).
                 let declared = registry.roles().states(t);
-                declared == states.as_slice()
-                    || (registry.roles().follows_calendar(t)
-                        && declared.split_last().map(|(_, rest)| rest) == Some(states.as_slice()))
+                let reached = declared
+                    .iter()
+                    .filter(|s| states.contains(s) || !UNREACHABLE.contains(s));
+                reached.eq(states.iter())
             })
             .collect();
         let title = match types.as_slice() {
@@ -887,6 +889,9 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
     }
     groups
 }
+
+/// The states a `state_shares` row may leave out of its type's (ADR-0041 §6).
+const UNREACHABLE: [&str; 3] = ["off", "stopped", "planned_stop"];
 
 /// Whether a value is anything but a plain zero.
 fn nonzero(value: &MetricValue) -> bool {

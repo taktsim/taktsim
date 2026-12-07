@@ -11,7 +11,8 @@
 /// assert_eq!(MachineState::Down.code(), 4);
 /// assert_eq!(MachineState::from_code(4), Some(MachineState::Down));
 /// assert_eq!(MachineState::from_code(6), Some(MachineState::Off));
-/// assert_eq!(MachineState::from_code(7), None);
+/// assert_eq!(MachineState::from_code(7), Some(MachineState::Stopped));
+/// assert_eq!(MachineState::from_code(8), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MachineState {
@@ -33,37 +34,46 @@ pub enum MachineState {
     /// Its calendar says it is not working, and no work under way is finishing
     /// (ADR-0037 §4). First in the rule; only a machine on a calendar enters it.
     Off,
+    /// Its calendar is in a planned stop that counts as a loss, and no work under way
+    /// is finishing (ADR-0041 §5). It behaves as `off`, but the time is inside planned
+    /// time. First in the rule, with `off`; only a machine whose calendar has such a
+    /// stop enters it.
+    Stopped,
 }
 
 impl MachineState {
-    /// Every state, in the order of its `state_shares` rows.
+    /// Every state, in the order of its `state_shares` rows: `stopped`, then `off`,
+    /// last (ADR-0041 §5).
     ///
     /// ```
     /// use taktsim_components::MachineState;
     ///
-    /// assert_eq!(MachineState::ALL.len(), 7);
+    /// assert_eq!(MachineState::ALL.len(), 8);
     /// assert_eq!(MachineState::ALL[0], MachineState::Idle);
-    /// assert_eq!(MachineState::ALL[6], MachineState::Off);
+    /// assert_eq!(MachineState::ALL[6], MachineState::Stopped);
+    /// assert_eq!(MachineState::ALL[7], MachineState::Off);
     /// ```
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Idle,
         Self::Busy,
         Self::Blocked,
         Self::Starved,
         Self::Down,
         Self::Setup,
+        Self::Stopped,
         Self::Off,
     ];
 
-    /// The name of each state, in that order: `off` last, so a machine on no calendar
-    /// lists the others (ADR-0037 §4).
-    pub(crate) const NAMES: [&'static str; 7] = [
+    /// The name of each state, in that order: `off` last, `stopped` before it; a
+    /// machine lists only those it can enter (ADR-0037 §4, ADR-0041 §5).
+    pub(crate) const NAMES: [&'static str; 8] = [
         Self::Idle.as_str(),
         Self::Busy.as_str(),
         Self::Blocked.as_str(),
         Self::Starved.as_str(),
         Self::Down.as_str(),
         Self::Setup.as_str(),
+        Self::Stopped.as_str(),
         Self::Off.as_str(),
     ];
 
@@ -73,9 +83,10 @@ impl MachineState {
     /// use taktsim_components::MachineState;
     ///
     /// let codes = [MachineState::Idle, MachineState::Busy, MachineState::Blocked,
-    ///     MachineState::Starved, MachineState::Down, MachineState::Setup, MachineState::Off]
+    ///     MachineState::Starved, MachineState::Down, MachineState::Setup, MachineState::Off,
+    ///     MachineState::Stopped]
     ///     .map(MachineState::code);
-    /// assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6]);
+    /// assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7]);
     /// ```
     #[must_use]
     pub const fn code(self) -> u8 {
@@ -87,6 +98,7 @@ impl MachineState {
             Self::Down => 4,
             Self::Setup => 5,
             Self::Off => 6,
+            Self::Stopped => 7,
         }
     }
 
@@ -108,6 +120,7 @@ impl MachineState {
             4 => Self::Down,
             5 => Self::Setup,
             6 => Self::Off,
+            7 => Self::Stopped,
             _ => return None,
         })
     }
@@ -117,21 +130,34 @@ impl MachineState {
     /// `blocked`, for zero time if there is room. `idle` and `starved` never
     /// turn into each other. Every state may go to `off`, and `off` to every other,
     /// since what the machine holds when working time begins decides which (ADR-0037
-    /// §4).
+    /// §4); so with `stopped`, and `off` and `stopped` go to each other (ADR-0041 §5).
     ///
     /// ```
-    /// use taktsim_components::MachineState::{Blocked, Busy, Down, Idle, Off, Setup};
+    /// use taktsim_components::MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Stopped};
     ///
-    /// assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off]);
+    /// assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off, Stopped]);
     /// assert!(!Busy.successors().contains(&Idle));
     /// assert!(Off.successors().contains(&Busy) && !Off.successors().contains(&Off));
+    /// assert!(Stopped.successors().contains(&Off) && !Stopped.successors().contains(&Stopped));
     /// ```
     #[must_use]
     pub const fn successors(self) -> &'static [Self] {
         match self {
-            Self::Idle | Self::Starved => &[Self::Busy, Self::Setup, Self::Down, Self::Off],
-            Self::Setup => &[Self::Busy, Self::Down, Self::Off],
-            Self::Busy => &[Self::Blocked, Self::Setup, Self::Down, Self::Off],
+            Self::Idle | Self::Starved => &[
+                Self::Busy,
+                Self::Setup,
+                Self::Down,
+                Self::Off,
+                Self::Stopped,
+            ],
+            Self::Setup => &[Self::Busy, Self::Down, Self::Off, Self::Stopped],
+            Self::Busy => &[
+                Self::Blocked,
+                Self::Setup,
+                Self::Down,
+                Self::Off,
+                Self::Stopped,
+            ],
             Self::Blocked => &[
                 Self::Busy,
                 Self::Setup,
@@ -139,6 +165,7 @@ impl MachineState {
                 Self::Starved,
                 Self::Down,
                 Self::Off,
+                Self::Stopped,
             ],
             Self::Down => &[
                 Self::Idle,
@@ -147,6 +174,7 @@ impl MachineState {
                 Self::Blocked,
                 Self::Setup,
                 Self::Off,
+                Self::Stopped,
             ],
             Self::Off => &[
                 Self::Idle,
@@ -155,6 +183,16 @@ impl MachineState {
                 Self::Starved,
                 Self::Down,
                 Self::Setup,
+                Self::Stopped,
+            ],
+            Self::Stopped => &[
+                Self::Idle,
+                Self::Busy,
+                Self::Blocked,
+                Self::Starved,
+                Self::Down,
+                Self::Setup,
+                Self::Off,
             ],
         }
     }
@@ -174,6 +212,7 @@ impl MachineState {
             Self::Down => "down",
             Self::Setup => "setup",
             Self::Off => "off",
+            Self::Stopped => "stopped",
         }
     }
 }
@@ -186,7 +225,8 @@ impl MachineState {
 /// assert_eq!(SourceState::from_code(1), Some(SourceState::Blocked));
 /// assert_eq!(SourceState::Blocked.code(), 1);
 /// assert_eq!(SourceState::from_code(2), Some(SourceState::Off));
-/// assert_eq!(SourceState::from_code(3), None);
+/// assert_eq!(SourceState::from_code(3), Some(SourceState::Stopped));
+/// assert_eq!(SourceState::from_code(4), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SourceState {
@@ -197,6 +237,9 @@ pub enum SourceState {
     /// Its calendar says it is not working: its interval stands still and it
     /// creates nothing (ADR-0037 §4, §5).
     Off,
+    /// Its calendar is in a planned stop that counts as a loss: it behaves as `off`
+    /// (ADR-0041 §5).
+    Stopped,
 }
 
 impl SourceState {
@@ -205,14 +248,19 @@ impl SourceState {
     /// ```
     /// use taktsim_components::SourceState;
     ///
-    /// assert_eq!(SourceState::ALL, [SourceState::Waiting, SourceState::Blocked, SourceState::Off]);
+    /// assert_eq!(
+    ///     SourceState::ALL,
+    ///     [SourceState::Waiting, SourceState::Blocked, SourceState::Stopped, SourceState::Off]
+    /// );
     /// ```
-    pub const ALL: [Self; 3] = [Self::Waiting, Self::Blocked, Self::Off];
+    pub const ALL: [Self; 4] = [Self::Waiting, Self::Blocked, Self::Stopped, Self::Off];
 
-    /// The name of each state, in that order: `off` last (ADR-0037 §4).
-    pub(crate) const NAMES: [&'static str; 3] = [
+    /// The name of each state, in that order: `off` last, `stopped` before it
+    /// (ADR-0037 §4, ADR-0041 §5).
+    pub(crate) const NAMES: [&'static str; 4] = [
         Self::Waiting.as_str(),
         Self::Blocked.as_str(),
+        Self::Stopped.as_str(),
         Self::Off.as_str(),
     ];
 
@@ -227,6 +275,7 @@ impl SourceState {
             Self::Waiting => 0,
             Self::Blocked => 1,
             Self::Off => 2,
+            Self::Stopped => 3,
         }
     }
 
@@ -243,6 +292,7 @@ impl SourceState {
             0 => Some(Self::Waiting),
             1 => Some(Self::Blocked),
             2 => Some(Self::Off),
+            3 => Some(Self::Stopped),
             _ => None,
         }
     }
@@ -258,19 +308,21 @@ impl SourceState {
             Self::Waiting => "waiting",
             Self::Blocked => "blocked",
             Self::Off => "off",
+            Self::Stopped => "stopped",
         }
     }
 }
 
-/// What a shift calendar says: working time, a break inside a shift, or time off
-/// (ADR-0037 §4).
+/// What a shift calendar says: working time, a break inside a shift, a planned stop
+/// inside a shift, or time off (ADR-0037 §4, ADR-0041 §4).
 ///
 /// ```
 /// use taktsim_components::CalendarState;
 ///
 /// assert_eq!(CalendarState::Break.code(), 1);
 /// assert_eq!(CalendarState::from_code(2), Some(CalendarState::Off));
-/// assert_eq!(CalendarState::from_code(3), None);
+/// assert_eq!(CalendarState::from_code(3), Some(CalendarState::PlannedStop));
+/// assert_eq!(CalendarState::from_code(4), None);
 /// assert_eq!(CalendarState::Working.as_str(), "working");
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -281,20 +333,29 @@ pub enum CalendarState {
     Break,
     /// No shift: between shifts, or a holiday.
     Off,
+    /// Inside a shift, outside its breaks, in a planned stop that was taken
+    /// (ADR-0041 §4).
+    PlannedStop,
 }
 
 impl CalendarState {
-    /// Every state, in the order of its `state_shares` rows.
+    /// Every state, in the order of its `state_shares` rows: `planned_stop` after
+    /// `break`, `off` last (ADR-0041 §5).
     ///
     /// ```
-    /// assert_eq!(taktsim_components::CalendarState::ALL.len(), 3);
+    /// use taktsim_components::CalendarState;
+    ///
+    /// assert_eq!(CalendarState::ALL.len(), 4);
+    /// assert_eq!(CalendarState::ALL[2], CalendarState::PlannedStop);
     /// ```
-    pub const ALL: [Self; 3] = [Self::Working, Self::Break, Self::Off];
+    pub const ALL: [Self; 4] = [Self::Working, Self::Break, Self::PlannedStop, Self::Off];
 
-    /// The name of each state, in that order.
-    pub(crate) const NAMES: [&'static str; 3] = [
+    /// The name of each state, in that order; a calendar lists only those it can
+    /// enter.
+    pub(crate) const NAMES: [&'static str; 4] = [
         Self::Working.as_str(),
         Self::Break.as_str(),
+        Self::PlannedStop.as_str(),
         Self::Off.as_str(),
     ];
 
@@ -309,6 +370,7 @@ impl CalendarState {
             Self::Working => 0,
             Self::Break => 1,
             Self::Off => 2,
+            Self::PlannedStop => 3,
         }
     }
 
@@ -325,6 +387,7 @@ impl CalendarState {
             0 => Some(Self::Working),
             1 => Some(Self::Break),
             2 => Some(Self::Off),
+            3 => Some(Self::PlannedStop),
             _ => None,
         }
     }
@@ -340,6 +403,7 @@ impl CalendarState {
             Self::Working => "working",
             Self::Break => "break",
             Self::Off => "off",
+            Self::PlannedStop => "planned_stop",
         }
     }
 }
