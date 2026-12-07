@@ -266,6 +266,25 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
         "shifts-work-on-a-source.yaml",
         "the referenced component's type",
     ),
+    // An ideal time (ADR-0039 §9): above zero, at most the mean it may apply to, and
+    // for a variant some Source declares.
+    ("machine-ideal-zero.yaml", "the quantity's value"),
+    ("machine-ideal-by-variant-zero.yaml", "the quantity's value"),
+    ("inspection-ideal-zero.yaml", "the quantity's value"),
+    ("machine-ideal-above-mean.yaml", "two values compared"),
+    (
+        "machine-ideal-above-a-variant-mean.yaml",
+        "two values compared",
+    ),
+    (
+        "machine-ideal-by-variant-above-mean.yaml",
+        "two values compared",
+    ),
+    ("inspection-ideal-above-mean.yaml", "two values compared"),
+    (
+        "machine-ideal-by-variant-unknown.yaml",
+        "the Sources' variants",
+    ),
 ];
 
 #[test]
@@ -302,7 +321,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate`, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`.
-    assert_eq!((files, rejected), (132, 58));
+    assert_eq!((files, rejected), (147, 65));
 }
 
 #[test]
