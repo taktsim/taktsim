@@ -859,6 +859,31 @@ blocks of the same design, not in CI (seeds 31,000,000, 32,000,000 and 33,000,00
 1 to + 10), and records them here as the estimate, so that the fixed block is not taken
 for it, as ADR-0027 §6 did for A2. The fixed block stays the test.
 
+**Measured in the implementing pull request** (release, the seeds above, unchanged):
+
+| Block | Throughput, arrival pair | Utilization, service pair | Wrong calls, service pair's throughput |
+| --- | --- | --- | --- |
+| B11 short, fixed (30,000,000) | 941 of 1,000 | 949 | **74** (limit 70) |
+| estimate, 31,000,000 | 953 | 944 | 77 |
+| estimate, 32,000,000 | 953 | 941 | 69 |
+| estimate, 33,000,000 | 949 | 933 | 77 |
+| B11 long, nightly (40,000,000; of 3,000) | 2,835 | 2,848 | **239** (limit 185; mm1 40, mm3 145, tandem 54 of 1,000) |
+
+B11 long's other counts: WIP and lead time of the arrival pair 2,829 and 2,836, of the
+service pair 2,846 and 2,841; every case at least 934 of 1,000. B12: 987 and 981 of 1,000
+(expected about 979 and 981). The claim of §5: 5 of 400 (limit 33).
+
+Every coverage count is inside its window. **The wrong calls are past their limits in
+both blocks: a finding**, under the pre-commitment above, and no seed, window or model was
+changed. Over the four short blocks the paired verdict on a true difference of 0 calls
+higher or lower in about 7.4 % of experiments, not 5 %. In the fixed short block, mm3's
+calls lean one way (17 higher, 8 lower; mm1 14 and 15, tandem 9 and 11), and on long runs
+mm3 alone is at 14.5 %. A likely reading, not yet shown: the warm-up the pilot picks
+leaves a small bias in the window's throughput, and the paired intervals are sharp enough
+to see it, so the true difference over the window is not exactly 0. The discreteness
+risk said beforehand would show on every case alike. Whether the claim on throughput's
+verdict narrows is the owner's decision (above).
+
 **Cost.** B11's short block is three designs where A2 has one, so about three times A2's
 statistics-job time (an estimate; measured in the implementing pull request). If that
 takes the `statistics` job past its 30-minute limit, B11 and B12 move to a required job of
