@@ -23,7 +23,7 @@ use crate::series::{LevelSeries, SeriesBuilder};
 /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
 /// use taktsim_units::SimTime;
 ///
-/// let places = [PlaceSpec { states: 0, creation: Creation::HeldUntilFirstMove, outcomes: 0 }];
+/// let places = [PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0)];
 /// let mut fold = KpiFold::new(&places, SimTime::START);
 /// fold.push(Fact::Created { time: "1s".parse()?, item: 7, by: 0 })?;
 /// assert!(matches!(fold.push(Fact::Created { time: "2s".parse()?, item: 7, by: 0 }), Err(_)));
@@ -91,6 +91,39 @@ pub enum Fact {
         /// A position in what its type declares.
         outcome: u16,
     },
+    /// `by` consumed `item` into another item, such as an assembly's: it leaves the
+    /// model, and no inspection found it bad (ADR-0039 §4).
+    Consumed {
+        /// When.
+        time: SimTime,
+        /// The item.
+        item: u64,
+        /// The place that consumed it.
+        by: u32,
+    },
+    /// `resource` ended a cycle of `item`, which is there (ADR-0039 §8).
+    Finished {
+        /// When.
+        time: SimTime,
+        /// The item.
+        item: u64,
+        /// The resource.
+        resource: u32,
+    },
+    /// `resource` begins a change of what it is set up for in `dimension`, from class
+    /// `from` to class `to` (ADR-0039 §7).
+    Change {
+        /// When.
+        time: SimTime,
+        /// The resource.
+        resource: u32,
+        /// The dimension.
+        dimension: u16,
+        /// The class it was set up for.
+        from: u16,
+        /// The class it is set up for next.
+        to: u16,
+    },
     /// `item` is of `class` in `dimension`. The last one stated counts.
     Class {
         /// The item.
@@ -111,7 +144,10 @@ impl Fact {
             | Self::Delivered { time, .. }
             | Self::Removed { time, .. }
             | Self::State { time, .. }
-            | Self::Outcome { time, .. } => Some(time),
+            | Self::Outcome { time, .. }
+            | Self::Consumed { time, .. }
+            | Self::Finished { time, .. }
+            | Self::Change { time, .. } => Some(time),
             Self::Class { .. } => None,
         }
     }
@@ -134,15 +170,84 @@ pub enum Creation {
     InSystem,
 }
 
+/// Which of a place's states count for OEE and setup share, by position (ADR-0039
+/// §8): the one in which it works, the one in which it changes over, and the one in
+/// which it is planned off.
+///
+/// ```
+/// use taktsim_stats::StateRoles;
+///
+/// assert_eq!(StateRoles::NONE.productive, None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StateRoles {
+    /// The productive state.
+    pub productive: Option<u16>,
+    /// The state of a changeover.
+    pub changeover: Option<u16>,
+    /// The state of planned time off.
+    pub off: Option<u16>,
+}
+
+impl StateRoles {
+    /// No roles: a place that does no work.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_stats::StateRoles::NONE.off, None);
+    /// ```
+    pub const NONE: Self = Self {
+        productive: None,
+        changeover: None,
+        off: None,
+    };
+}
+
+/// A place's ideal time per cycle, in integer nanoseconds, by an item's class in one
+/// dimension (ADR-0039 §3).
+///
+/// ```
+/// use taktsim_stats::Ideal;
+///
+/// let ideal = Ideal { dimension: 0, default: 45, by_class: vec![(1, 60)] };
+/// assert_eq!(ideal.of(Some(1)), 60);
+/// assert_eq!(ideal.of(Some(2)), 45);
+/// assert_eq!(ideal.of(None), 45);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ideal {
+    /// The dimension whose class decides the time.
+    pub dimension: u16,
+    /// For a class not listed, or an item of no class.
+    pub default: u64,
+    /// By class.
+    pub by_class: Vec<(u16, u64)>,
+}
+
+impl Ideal {
+    /// The ideal time of an item of `class`.
+    ///
+    /// ```
+    /// let ideal = taktsim_stats::Ideal { dimension: 0, default: 7, by_class: vec![] };
+    /// assert_eq!(ideal.of(Some(3)), 7);
+    /// ```
+    #[must_use]
+    pub fn of(&self, class: Option<u16>) -> u64 {
+        class
+            .and_then(|class| self.by_class.iter().find(|(c, _)| *c == class))
+            .map_or(self.default, |(_, nanos)| *nanos)
+    }
+}
+
 /// What the fold knows about one place.
 ///
 /// ```
 /// use taktsim_stats::{Creation, PlaceSpec};
 ///
-/// let machine = PlaceSpec { states: 6, creation: Creation::Never, outcomes: 0 };
+/// let machine = PlaceSpec::new(6, Creation::Never, 0);
 /// assert_eq!(machine.states, 6);
+/// assert!(!machine.decides && !machine.judged_later && machine.ideal.is_none());
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaceSpec {
     /// How many states it declares. With none it writes no [`Fact::State`].
     pub states: u16,
@@ -150,6 +255,50 @@ pub struct PlaceSpec {
     pub creation: Creation,
     /// How many outcomes it declares. With none it writes no [`Fact::Outcome`].
     pub outcomes: u16,
+    /// Which states count for OEE and setup share.
+    pub roles: StateRoles,
+    /// Its ideal time per cycle; `None` for a place that ends no cycle.
+    pub ideal: Option<Ideal>,
+    /// Whether it decides outcomes: its outcome on an item is the verdict on the
+    /// cycles the item had since its last one, the first outcome it declares passing
+    /// them, any other failing them (ADR-0039 §4). Its own cycles await no verdict.
+    pub decides: bool,
+    /// Whether a place that decides outcomes may still judge its cycles, so they await
+    /// a verdict; else each is good when it ends (ADR-0039 §4).
+    pub judged_later: bool,
+}
+
+impl PlaceSpec {
+    /// A place with these states, creation and outcomes, no roles, no ideal time, that
+    /// decides nothing and whose cycles nothing judges later.
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, PlaceSpec, StateRoles};
+    ///
+    /// assert_eq!(PlaceSpec::new(0, Creation::InSystem, 0).roles, StateRoles::NONE);
+    /// ```
+    #[must_use]
+    pub const fn new(states: u16, creation: Creation, outcomes: u16) -> Self {
+        Self {
+            states,
+            creation,
+            outcomes,
+            roles: StateRoles::NONE,
+            ideal: None,
+            decides: false,
+            judged_later: false,
+        }
+    }
+}
+
+/// What the fold counts of the cycles a place ended in a window and their verdicts
+/// (ADR-0039 §4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Verdicts {
+    judged: u64,
+    good: u64,
+    censored_cycles: u64,
+    censored_units: u64,
 }
 
 /// A piecewise-constant whole number and its exact integral.
@@ -214,6 +363,37 @@ struct PlaceFold {
     lead_times: Vec<u64>,
     /// Outcomes decided in the window, by position.
     outcomes: Vec<u64>,
+    /// Cycles ended in the window, and the sum of their ideal times.
+    cycles: u64,
+    ideal_nanos: u128,
+    /// The verdicts on the cycles ended in the window.
+    verdicts: Verdicts,
+    /// Changes begun in the window, by dimension, from and to.
+    changes: BTreeMap<(u16, u16, u16), u64>,
+}
+
+impl PlaceFold {
+    fn new(spec: &PlaceSpec, start: SimTime) -> Self {
+        Self {
+            spec: spec.clone(),
+            level: Level::new(start),
+            held: Level::new(start),
+            in_progress: Level::new(start),
+            state: None,
+            state_nanos: vec![0; usize::from(spec.states)],
+            first_state: None,
+            delivered: 0,
+            removed: 0,
+            created: 0,
+            by_class: BTreeMap::new(),
+            lead_times: Vec::new(),
+            outcomes: vec![0; usize::from(spec.outcomes)],
+            cycles: 0,
+            ideal_nanos: 0,
+            verdicts: Verdicts::default(),
+            changes: BTreeMap::new(),
+        }
+    }
 }
 
 /// What the fold keeps per item alive.
@@ -223,6 +403,8 @@ struct ItemFold {
     released: Option<SimTime>,
     /// By dimension, one entry per dimension.
     classes: Vec<(u16, u16)>,
+    /// The cycles awaiting a verdict: where, and when each ended (ADR-0039 §4).
+    pending: Vec<(u32, SimTime)>,
 }
 
 /// The KPI fold: push facts in order, and say where the window ended last.
@@ -236,8 +418,8 @@ struct ItemFold {
 ///
 /// // A source that holds a part, and a sink.
 /// let places = [
-///     PlaceSpec { states: 0, creation: Creation::HeldUntilFirstMove, outcomes: 0 },
-///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 },
+///     PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+///     PlaceSpec::new(0, Creation::Never, 0),
 /// ];
 /// let mut fold = KpiFold::new(&places, SimTime::START);
 /// fold.push(Fact::Created { time: "0s".parse()?, item: 1, by: 0 })?;
@@ -269,6 +451,9 @@ pub struct KpiFold {
     open: Option<(Box<KpiFold>, SimTime)>,
     /// The reports of the windows closed, in order.
     window_reports: Vec<KpiReport>,
+    /// Per window and place, the verdicts on the cycles ended in it, which may come
+    /// after it closed (ADR-0039 §8).
+    window_verdicts: Vec<Vec<Verdicts>>,
 }
 
 impl KpiFold {
@@ -289,21 +474,7 @@ impl KpiFold {
             now: SimTime::START,
             places: places
                 .iter()
-                .map(|spec| PlaceFold {
-                    spec: *spec,
-                    level: Level::new(start),
-                    held: Level::new(start),
-                    in_progress: Level::new(start),
-                    state: None,
-                    state_nanos: vec![0; usize::from(spec.states)],
-                    first_state: None,
-                    delivered: 0,
-                    removed: 0,
-                    created: 0,
-                    by_class: BTreeMap::new(),
-                    lead_times: Vec::new(),
-                    outcomes: vec![0; usize::from(spec.outcomes)],
-                })
+                .map(|spec| PlaceFold::new(spec, start))
                 .collect(),
             wip: Level::new(start),
             items: BTreeMap::new(),
@@ -313,6 +484,7 @@ impl KpiFold {
             next_window: 0,
             open: None,
             window_reports: Vec::new(),
+            window_verdicts: Vec::new(),
         }
     }
 
@@ -336,8 +508,8 @@ impl KpiFold {
     ///
     /// let t = |s: &str| s.parse::<SimTime>();
     /// let places = [
-    ///     PlaceSpec { states: 0, creation: Creation::InSystem, outcomes: 0 },
-    ///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 },
+    ///     PlaceSpec::new(0, Creation::InSystem, 0),
+    ///     PlaceSpec::new(0, Creation::Never, 0),
     /// ];
     /// // Two shifts of 8 h; a part made at 1 h is delivered at 9 h, in the second.
     /// let mut fold = KpiFold::new(&places, SimTime::START)
@@ -375,6 +547,7 @@ impl KpiFold {
             previous = to;
         }
         self.windows = windows.to_vec();
+        self.window_verdicts = vec![vec![Verdicts::default(); self.places.len()]; windows.len()];
         Ok(self)
     }
 
@@ -390,19 +563,12 @@ impl KpiFold {
             .places
             .iter()
             .map(|place| PlaceFold {
-                spec: place.spec,
                 level: rebase(&place.level),
                 held: rebase(&place.held),
                 in_progress: rebase(&place.in_progress),
                 state: place.state.map(|(state, _)| (state, from)),
-                state_nanos: vec![0; place.state_nanos.len()],
                 first_state: place.state.map(|_| from),
-                delivered: 0,
-                removed: 0,
-                created: 0,
-                by_class: BTreeMap::new(),
-                lead_times: Vec::new(),
-                outcomes: vec![0; place.outcomes.len()],
+                ..PlaceFold::new(&place.spec, from)
             })
             .collect();
         Self {
@@ -417,6 +583,7 @@ impl KpiFold {
             next_window: 0,
             open: None,
             window_reports: Vec::new(),
+            window_verdicts: Vec::new(),
         }
     }
 
@@ -497,7 +664,7 @@ impl KpiFold {
     /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec, StatsError};
     /// use taktsim_units::SimTime;
     ///
-    /// let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// let mut fold = KpiFold::new(&places, SimTime::START);
     /// let refused = fold.push(Fact::Created { time: SimTime::START, item: 1, by: 0 });
     /// assert!(matches!(refused, Err(StatsError::CreatedAtNoCreator { item: 1, by: 0, .. })));
@@ -517,8 +684,21 @@ impl KpiFold {
                 from,
                 to,
             } => self.moved(time, item, from, to),
-            Fact::Delivered { time, item, by } => self.disposed(time, item, by, true),
-            Fact::Removed { time, item, by } => self.disposed(time, item, by, false),
+            Fact::Delivered { time, item, by } => self.disposed(time, item, by, Gone::Delivered),
+            Fact::Removed { time, item, by } => self.disposed(time, item, by, Gone::Removed),
+            Fact::Consumed { time, item, by } => self.disposed(time, item, by, Gone::Consumed),
+            Fact::Finished {
+                time,
+                item,
+                resource,
+            } => self.finished(time, item, resource),
+            Fact::Change {
+                time,
+                resource,
+                dimension,
+                from,
+                to,
+            } => self.change(time, resource, (dimension, from, to)),
             Fact::State {
                 time,
                 resource,
@@ -583,6 +763,8 @@ impl KpiFold {
             self.open = Some((Box::new(self.window_from(from)), to));
             self.close_window(to.min(end))?;
         }
+        self.censor();
+        self.settle_windows();
         let has_time = end > self.start;
         for place in &mut self.places {
             if has_time && place.spec.states > 0 {
@@ -634,6 +816,11 @@ impl KpiFold {
                     by_class: place.by_class,
                     lead_times: LeadTimes::new(place.lead_times),
                     outcomes: place.outcomes,
+                    roles: place.spec.roles,
+                    cycles: place.cycles,
+                    ideal_nanos: place.ideal_nanos,
+                    verdicts: place.verdicts,
+                    changes: place.changes,
                 })
                 .collect(),
         })
@@ -689,6 +876,7 @@ impl KpiFold {
             at: by,
             released,
             classes: Vec::new(),
+            pending: Vec::new(),
         };
         if self.items.insert(item, new).is_some() {
             return Err(StatsError::ItemAlreadyAlive { item, by, time });
@@ -733,13 +921,8 @@ impl KpiFold {
         Ok(())
     }
 
-    fn disposed(
-        &mut self,
-        time: SimTime,
-        item: u64,
-        by: u32,
-        delivered: bool,
-    ) -> Result<(), StatsError> {
+    fn disposed(&mut self, time: SimTime, item: u64, by: u32, how: Gone) -> Result<(), StatsError> {
+        let delivered = how == Gone::Delivered;
         self.clock(time)?;
         let in_window = time >= self.start;
         let Some(state) = self.items.remove(&item) else {
@@ -779,7 +962,176 @@ impl KpiFold {
             self.wip.down(time);
             self.wip_changed(time);
         }
+        // Leaving without another inspection: no inspection found it bad, unless it
+        // was scrapped without one (ADR-0039 §4).
+        let good = match how {
+            Gone::Delivered | Gone::Consumed => true,
+            Gone::Removed => false,
+        };
+        for (resource, ended) in state.pending {
+            self.credit(resource, ended, good);
+        }
         Ok(())
+    }
+
+    /// `resource` ended a cycle of `item`: its ideal time counts, and the cycle awaits
+    /// its verdict, or is good at once where nothing can judge it (ADR-0039 §3, §4).
+    fn finished(&mut self, time: SimTime, item: u64, resource: u32) -> Result<(), StatsError> {
+        self.clock(time)?;
+        let in_window = time >= self.start;
+        let Some(state) = self.items.get(&item) else {
+            return Err(StatsError::ItemNotAlive {
+                item,
+                at: resource,
+                time,
+            });
+        };
+        if state.at != resource {
+            return Err(StatsError::ItemElsewhere {
+                item,
+                stated: resource,
+                found: state.at,
+                time,
+            });
+        }
+        let classes = state.classes.clone();
+        let place = self.place_mut(resource)?;
+        if in_window {
+            place.cycles += 1;
+            if let Some(ideal) = &place.spec.ideal {
+                let class = classes
+                    .iter()
+                    .find(|(dimension, _)| *dimension == ideal.dimension)
+                    .map(|(_, class)| *class);
+                place.ideal_nanos += u128::from(ideal.of(class));
+            }
+        }
+        let (decides, judged_later) = (place.spec.decides, place.spec.judged_later);
+        if decides {
+            return Ok(());
+        }
+        if judged_later {
+            if let Some(state) = self.items.get_mut(&item) {
+                state.pending.push((resource, time));
+            }
+        } else {
+            self.credit(resource, time, true);
+        }
+        Ok(())
+    }
+
+    /// `resource` begins a change of class.
+    fn change(
+        &mut self,
+        time: SimTime,
+        resource: u32,
+        change: (u16, u16, u16),
+    ) -> Result<(), StatsError> {
+        self.clock(time)?;
+        let in_window = time >= self.start;
+        let place = self.place_mut(resource)?;
+        if in_window {
+            *place.changes.entry(change).or_insert(0) += 1;
+        }
+        Ok(())
+    }
+
+    /// A verdict on a cycle `resource` ended at `ended`: it counts in the window and in
+    /// the shift window it ended in, whenever the verdict comes.
+    fn credit(&mut self, resource: u32, ended: SimTime, good: bool) {
+        let add = |verdicts: &mut Verdicts| {
+            verdicts.judged += 1;
+            if good {
+                verdicts.good += 1;
+            }
+        };
+        if ended >= self.start
+            && let Some(place) = self.places.get_mut(resource as usize)
+        {
+            add(&mut place.verdicts);
+        }
+        if let Some(window) = self.window_of(ended)
+            && let Some(verdicts) = self
+                .window_verdicts
+                .get_mut(window)
+                .and_then(|places| places.get_mut(resource as usize))
+        {
+            add(verdicts);
+        }
+    }
+
+    /// The position of the window `[from, to)` that holds `time`, if one does.
+    fn window_of(&self, time: SimTime) -> Option<usize> {
+        let after = self.windows.partition_point(|(from, _)| *from <= time);
+        let index = after.checked_sub(1)?;
+        self.windows
+            .get(index)
+            .filter(|(_, to)| time < *to)
+            .map(|_| index)
+    }
+
+    /// At the end: each cycle still awaiting a verdict is censored, in the window and
+    /// in its shift window, with the units that carry such cycles (ADR-0039 §4).
+    fn censor(&mut self) {
+        let mut units: BTreeMap<(Option<usize>, u32), u64> = BTreeMap::new();
+        let mut cycles: Vec<(u32, SimTime)> = Vec::new();
+        for state in self.items.values() {
+            let mut seen: Vec<(Option<usize>, u32)> = Vec::new();
+            for &(resource, ended) in &state.pending {
+                cycles.push((resource, ended));
+                if ended >= self.start {
+                    seen.push((None, resource));
+                }
+                if let Some(window) = self.window_of(ended) {
+                    seen.push((Some(window), resource));
+                }
+            }
+            seen.sort_unstable();
+            seen.dedup();
+            for key in seen {
+                *units.entry(key).or_insert(0) += 1;
+            }
+        }
+        for (resource, ended) in cycles {
+            if ended >= self.start
+                && let Some(place) = self.places.get_mut(resource as usize)
+            {
+                place.verdicts.censored_cycles += 1;
+            }
+            if let Some(window) = self.window_of(ended)
+                && let Some(verdicts) = self
+                    .window_verdicts
+                    .get_mut(window)
+                    .and_then(|places| places.get_mut(resource as usize))
+            {
+                verdicts.censored_cycles += 1;
+            }
+        }
+        for ((window, resource), count) in units {
+            let verdicts = match window {
+                None => self
+                    .places
+                    .get_mut(resource as usize)
+                    .map(|place| &mut place.verdicts),
+                Some(window) => self
+                    .window_verdicts
+                    .get_mut(window)
+                    .and_then(|places| places.get_mut(resource as usize)),
+            };
+            if let Some(verdicts) = verdicts {
+                verdicts.censored_units += count;
+            }
+        }
+    }
+
+    /// Each window's report takes the verdicts on its cycles, which came in until the
+    /// end.
+    fn settle_windows(&mut self) {
+        for (report, verdicts) in self.window_reports.iter_mut().zip(&self.window_verdicts) {
+            for (place, verdicts) in report.places.iter_mut().zip(verdicts) {
+                place.verdicts = *verdicts;
+            }
+        }
     }
 
     fn state(
@@ -848,6 +1200,16 @@ impl KpiFold {
         if in_window {
             *count += 1;
         }
+        // The verdict on the cycles the item had since its last outcome (ADR-0039 §4).
+        let good = outcome == 0;
+        let pending = self
+            .items
+            .get_mut(&item)
+            .map(|state| std::mem::take(&mut state.pending))
+            .unwrap_or_default();
+        for (resource, ended) in pending {
+            self.credit(resource, ended, good);
+        }
         Ok(())
     }
 
@@ -865,6 +1227,14 @@ impl KpiFold {
         }
         Ok(())
     }
+}
+
+/// How an item left the model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gone {
+    Delivered,
+    Removed,
+    Consumed,
 }
 
 /// Adds the span from `since` to `to` to a state, if it is later.
@@ -1085,7 +1455,7 @@ impl KpiReport {
     /// use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// use taktsim_units::SimTime;
     ///
-    /// let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// assert!(report.place(0).is_some());
     /// assert!(report.place(1).is_none());
@@ -1117,7 +1487,7 @@ impl KpiReport {
 /// use taktsim_stats::{Creation, KpiFold, PlaceSpec};
 /// use taktsim_units::SimTime;
 ///
-/// let places = [PlaceSpec { states: 2, creation: Creation::Never, outcomes: 0 }];
+/// let places = [PlaceSpec::new(2, Creation::Never, 0)];
 /// let mut fold = KpiFold::new(&places, SimTime::START);
 /// fold.push(taktsim_stats::Fact::State { time: SimTime::START, resource: 0, state: 1, in_progress: 2 })?;
 /// let report = fold.finish("10s".parse()?)?;
@@ -1140,9 +1510,149 @@ pub struct PlaceKpis {
     by_class: BTreeMap<(u16, u16), u64>,
     lead_times: LeadTimes,
     outcomes: Vec<u64>,
+    roles: StateRoles,
+    cycles: u64,
+    ideal_nanos: u128,
+    verdicts: Verdicts,
+    changes: BTreeMap<(u16, u16, u16), u64>,
 }
 
 impl PlaceKpis {
+    /// The nanoseconds of the window in the state at `position`; 0 for none.
+    fn nanos_in(&self, position: Option<u16>) -> u64 {
+        position
+            .and_then(|state| self.state_nanos.get(usize::from(state)))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Planned time: the window less the time in the place's own state of planned time
+    /// off (ADR-0039 §1).
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec, StateRoles};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let spec = PlaceSpec {
+    ///     roles: StateRoles { productive: Some(0), changeover: None, off: Some(1) },
+    ///     ..PlaceSpec::new(2, Creation::Never, 0)
+    /// };
+    /// let mut fold = KpiFold::new(&[spec], SimTime::START);
+    /// fold.push(Fact::State { time: SimTime::START, resource: 0, state: 0, in_progress: 1 })?;
+    /// fold.push(Fact::State { time: "6s".parse()?, resource: 0, state: 1, in_progress: 0 })?;
+    /// let report = fold.finish("10s".parse()?)?;
+    /// let place = report.place(0).ok_or("the place")?;
+    /// assert_eq!(place.planned_nanos(&report), 6_000_000_000);
+    /// assert_eq!(place.productive_nanos(), 6_000_000_000);
+    /// assert_eq!(place.changeover_nanos(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn planned_nanos(&self, report: &KpiReport) -> u64 {
+        report.span.saturating_sub(self.nanos_in(self.roles.off))
+    }
+
+    /// The nanoseconds of the window in its productive state.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).map(|p| p.productive_nanos()), Some(0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn productive_nanos(&self) -> u64 {
+        self.nanos_in(self.roles.productive)
+    }
+
+    /// The nanoseconds of the window in its state of a changeover.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).map(|p| p.changeover_nanos()), Some(0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn changeover_nanos(&self) -> u64 {
+        self.nanos_in(self.roles.changeover)
+    }
+
+    /// The cycles it ended in the window.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).map(|p| p.cycles()), Some(0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn cycles(&self) -> u64 {
+        self.cycles
+    }
+
+    /// The sum of the ideal times of the cycles it ended in the window, in nanoseconds:
+    /// ISO 22400's planned run time per item times the quantity (ADR-0039 §3).
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).map(|p| p.ideal_nanos()), Some(0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn ideal_nanos(&self) -> u128 {
+        self.ideal_nanos
+    }
+
+    /// Of the cycles it ended in the window, how many were judged by the end, and how
+    /// many of those were good (ADR-0039 §4).
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).map(|p| p.judged()), Some((0, 0)));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn judged(&self) -> (u64, u64) {
+        (self.verdicts.judged, self.verdicts.good)
+    }
+
+    /// Of the cycles it ended in the window, those awaiting a verdict at the end, and
+    /// the units still inside that carry them (ADR-0039 §4).
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).map(|p| p.censored()), Some((0, 0)));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn censored(&self) -> (u64, u64) {
+        (self.verdicts.censored_cycles, self.verdicts.censored_units)
+    }
+
+    /// The changes it began in the window, by `(dimension, from, to)`.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert!(report.place(0).is_some_and(|p| p.changes().is_empty()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn changes(&self) -> &BTreeMap<(u16, u16, u16), u64> {
+        &self.changes
+    }
+
     /// The outcomes it decided in the window, by position in what its type declares
     /// (ADR-0035 §8).
     ///
@@ -1151,8 +1661,8 @@ impl PlaceKpis {
     /// use taktsim_units::SimTime;
     ///
     /// let places = [
-    ///     PlaceSpec { states: 0, creation: Creation::InSystem, outcomes: 0 },
-    ///     PlaceSpec { states: 0, creation: Creation::Never, outcomes: 3 },
+    ///     PlaceSpec::new(0, Creation::InSystem, 0),
+    ///     PlaceSpec::new(0, Creation::Never, 3),
     /// ];
     /// let mut fold = KpiFold::new(&places, SimTime::START);
     /// fold.push(Fact::Created { time: SimTime::START, item: 1, by: 0 })?;
@@ -1175,7 +1685,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.mean_level(&report), Some(0.0));
@@ -1191,7 +1701,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.level_integral(), 0);
@@ -1207,7 +1717,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.level_end(), 0);
@@ -1224,7 +1734,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.mean_held(&report), Some(0.0));
@@ -1240,7 +1750,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.held_integral(), 0);
@@ -1256,7 +1766,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.held_end(), 0);
@@ -1272,7 +1782,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.mean_in_progress(&report), Some(0.0));
@@ -1289,7 +1799,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert!(place.state_nanos().is_empty());
@@ -1306,7 +1816,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 1, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(1, Creation::Never, 0)];
     /// # let mut fold = KpiFold::new(&places, SimTime::START);
     /// # fold.push(Fact::State { time: SimTime::START, resource: 0, state: 0, in_progress: 0 })?;
     /// # let report = fold.finish("1s".parse()?)?;
@@ -1326,7 +1836,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.delivered(), 0);
@@ -1342,7 +1852,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.removed(), 0);
@@ -1358,7 +1868,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert_eq!(place.created(), 0);
@@ -1374,7 +1884,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert!(place.delivered_by_class().is_empty());
@@ -1390,7 +1900,7 @@ impl PlaceKpis {
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
     /// # use taktsim_units::SimTime;
-    /// # let places = [PlaceSpec { states: 0, creation: Creation::Never, outcomes: 0 }];
+    /// # let places = [PlaceSpec::new(0, Creation::Never, 0)];
     /// # let report = KpiFold::new(&places, SimTime::START).finish("1s".parse()?)?;
     /// # let place = report.place(0).ok_or("the place")?;
     /// assert!(place.lead_times().is_empty());

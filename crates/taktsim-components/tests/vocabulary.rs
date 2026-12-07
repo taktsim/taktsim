@@ -106,7 +106,8 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. }) => {
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "pass-on",
                     event: format!("{other:?}"),

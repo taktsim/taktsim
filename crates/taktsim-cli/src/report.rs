@@ -86,6 +86,12 @@ enum Section {
     Inspected,
     /// Said by `Inspected`.
     OutcomeShares,
+    /// A table of each resource's OEE and its factors (ADR-0039 §5).
+    Oee,
+    /// Setup share, with the setups beside it (ADR-0039 §7).
+    SetupShare,
+    /// Said by `SetupShare`.
+    Setups,
     /// Said by another section: what was created, what is left inside (in the
     /// accuracy statement), what a creator held (its blocked share).
     Elsewhere,
@@ -109,6 +115,9 @@ const fn section_of(word: Word) -> Section {
         Word::Kpi(Kpi::InProgress) => Section::Utilization,
         Word::Kpi(Kpi::Outcomes) => Section::Inspected,
         Word::Kpi(Kpi::OutcomeShares) => Section::OutcomeShares,
+        Word::Kpi(Kpi::Oee) => Section::Oee,
+        Word::Kpi(Kpi::ChangeoverShare) => Section::SetupShare,
+        Word::Kpi(Kpi::Changeovers) => Section::Setups,
         Word::Other => Section::Other,
     }
 }
@@ -190,6 +199,7 @@ pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry
     }
     let sentences: String = sentences.iter().map(|g| g.text()).collect();
     section(&mut text, &sentences);
+    section(&mut text, &oee_table(&rows));
     for table in shift_tables(result, &rows) {
         section(&mut text, &table);
     }
@@ -415,6 +425,7 @@ fn facts(
     lead_times(rows, &mut lines);
     occupancy(rows, stated, &mut lines);
     utilization(rows, stated, &mut lines);
+    setups(rows, &mut lines);
     variants(rows, &mut lines);
     others(rows, &mut lines);
     lines
@@ -550,6 +561,108 @@ fn inspected(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
             text = format!("{text}: {}", parts.join(" · "));
         }
         lines.push(("Inspected".to_owned(), text));
+    }
+}
+
+/// A row per resource with an OEE: its three factors and their product, `–` where
+/// one is undefined, then which factor is lowest, the one that costs most (ADR-0039
+/// §5).
+fn oee_table(rows: &[Row<'_>]) -> String {
+    const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
+    let oee = in_section(rows, Section::Oee);
+    if oee.is_empty() {
+        return String::new();
+    }
+    let mut table: Vec<Vec<String>> = vec![
+        std::iter::once("OEE".to_owned())
+            .chain(FACTORS.iter().map(|f| (*f).to_owned()))
+            .collect(),
+    ];
+    // The one factor that costs most on the line: the lowest of every resource's three.
+    let mut lowest: Option<(f64, String)> = None;
+    for row in &oee {
+        let value_of = |factor: &str| {
+            row.metric
+                .values
+                .iter()
+                .find(|value| label(value, "factor") == Some(factor))
+        };
+        let mut line = vec![row.place().unwrap_or("").to_owned()];
+        line.extend(FACTORS.iter().map(|factor| {
+            value_of(factor).map_or_else(|| "–".to_owned(), |v| value_text(row.metric, v))
+        }));
+        table.push(line);
+        for factor in &FACTORS[..3] {
+            let Some(value) = value_of(factor) else {
+                continue;
+            };
+            let (Some(x), Some(place)) = (value.value.as_f64(), row.place()) else {
+                continue;
+            };
+            if lowest.as_ref().is_none_or(|(least, _)| x < *least) {
+                let text = value_text(row.metric, value);
+                lowest = Some((x, format!("{factor} of {place}, {text}")));
+            }
+        }
+    }
+    let widths: Vec<usize> = (0..=FACTORS.len())
+        .map(|col| {
+            table
+                .iter()
+                .filter_map(|line| line.get(col))
+                .map(|cell| cell.chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let mut text = String::new();
+    for line in &table {
+        let mut out = String::new();
+        for (col, (cell, width)) in line.iter().zip(&widths).enumerate() {
+            if col == 0 {
+                let _ = write!(out, "{cell:<width$}");
+            } else {
+                let _ = write!(out, "  {cell:>width$}");
+            }
+        }
+        let _ = writeln!(text, "{}", out.trim_end());
+    }
+    if let Some((_, lowest)) = lowest {
+        let _ = writeln!(text, "Lowest factor: {lowest}");
+    }
+    text
+}
+
+/// `weld 6 % of planned time, 14 changeovers`: each resource with a setup share above
+/// zero or a setup (ADR-0039 §7).
+fn setups(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+    let counts = in_section(rows, Section::Setups);
+    let parts: Vec<String> = in_section(rows, Section::SetupShare)
+        .iter()
+        .filter_map(|row| {
+            let share = whole(row.metric)?;
+            let count = counts
+                .iter()
+                .find(|c| c.place() == row.place())
+                .and_then(|c| whole(c.metric).map(|v| (c.metric, v)));
+            let none = share.value.as_f64() == Some(0.0)
+                && count.is_none_or(|(_, v)| v.value.as_f64() == Some(0.0));
+            if none {
+                return None;
+            }
+            let mut text = format!(
+                "{} {} of planned time",
+                row.place().unwrap_or(""),
+                share_text(share)
+            );
+            if let Some((metric, value)) = count {
+                let _ = write!(text, ", {}", value_text(metric, value));
+            }
+            Some(text)
+        })
+        .collect();
+    if !parts.is_empty() {
+        lines.push(("Setup share".to_owned(), parts.join(" · ")));
     }
 }
 
@@ -893,6 +1006,9 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::States
             | Section::Inspected
             | Section::OutcomeShares
+            | Section::Oee
+            | Section::SetupShare
+            | Section::Setups
             | Section::Elsewhere
             | Section::Other => row.metric.name.clone(),
         };
@@ -917,6 +1033,10 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                         ),
                         other => (&mut caveats, format!("{name}: no error bound ({other}).")),
                     },
+                    AccuracyKind::Censored { units_inside, .. } if row.section == Section::Oee => (
+                        &mut caveats,
+                        unjudged_note(row.place().unwrap_or(""), *units_inside, runs),
+                    ),
                     AccuracyKind::Censored { units_inside, .. } => {
                         (&mut caveats, censored_note(&name, *units_inside, runs))
                     }
@@ -926,6 +1046,14 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                             "{name}: undefined in {undefined} of {of} runs; the value is over \
                              the others."
                         ),
+                    ),
+                    // One line for every resource: the reason is the same.
+                    AccuracyKind::IdealTimeNotStated { .. } => (
+                        &mut caveats,
+                        "Performance: no ideal time is stated, so it is measured against the \
+                         mean time and is about 100 % by construction; state \
+                         `ideal_cycle_time` to measure speed losses."
+                            .to_owned(),
                     ),
                     AccuracyKind::Unknown { kind } => (
                         &mut caveats,
@@ -1009,6 +1137,21 @@ fn target_note(
     format!("Target: {name} to ± {target} %, {outcome}.")
 }
 
+/// What a station's quality leaves out: its cycles on units that no inspection has
+/// judged yet (ADR-0039 §4).
+fn unjudged_note(place: &str, units: f64, runs: usize) -> String {
+    let count = number_plain(units);
+    if runs == 1 {
+        let items = if count == "1" { "item" } else { "items" };
+        format!("Quality of {place} leaves out the {count} {items} not yet inspected at the end.")
+    } else {
+        format!(
+            "Quality of {place} leaves out the items not yet inspected at the end: {count} per \
+             run on average."
+        )
+    }
+}
+
 /// What a lead time leaves out.
 fn censored_note(name: &str, units_inside: f64, runs: usize) -> String {
     let count = number_plain(units_inside);
@@ -1066,6 +1209,7 @@ fn half_width(value: &MetricValue) -> Option<f64> {
             | AccuracyKind::None { .. }
             | AccuracyKind::Censored { .. }
             | AccuracyKind::PartlyUndefined { .. }
+            | AccuracyKind::IdealTimeNotStated { .. }
             | AccuracyKind::Unknown { .. } => None,
         })
 }

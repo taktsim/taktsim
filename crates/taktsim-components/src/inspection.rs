@@ -8,14 +8,14 @@ use taktsim_model::{
     ComponentParams, ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json, Node,
     Record, Schemas, Segment, Value,
 };
-use taktsim_units::{Count, Ratio};
+use taktsim_units::{Count, Ratio, SimDuration};
 
-use crate::flow::{Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact};
+use crate::flow::{Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact};
 use crate::machine::{MachineBehaviour, Station, mean_of};
 use crate::message::{FlowMessage, InspectionDecision, ItemAttrs};
-use crate::params::{InspectionTime, Mtbf, Mttr, Units, draws};
+use crate::params::{IdealDuration, InspectionTime, Mtbf, Mttr, Units, draws, ideal_within_mean};
 use crate::quality::{Outcome, OutcomeBounds, QualityState, SHARE_TOLERANCE};
-use crate::run::{BuildError, ComponentType, Creation, Wiring};
+use crate::run::{BuildError, ComponentType, Creation, TimeRoles, Wiring};
 use crate::state::MachineState;
 
 /// The example of a whole entry, for an error at the entry.
@@ -180,6 +180,7 @@ pub struct Inspection {
     capacity: Option<Count>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
+    ideal_inspection_time: Option<SimDuration>,
 }
 
 impl Inspection {
@@ -225,6 +226,7 @@ impl Encode for Inspection {
             .with_optional("capacity", self.capacity.as_ref())
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
+            .with_optional("ideal_inspection_time", self.ideal_inspection_time.as_ref())
     }
 }
 
@@ -318,6 +320,7 @@ impl ComponentParams for Inspection {
         let capacity = fields.optional::<Units>("capacity");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
+        let ideal = fields.optional::<IdealDuration>("ideal_inspection_time");
         fields.needs("rework_rate", &["rework_to"]);
         fields.needs("rework_to", &["rework_rate"]);
         fields.needs("retest", &["rework_rate"]);
@@ -368,7 +371,12 @@ impl ComponentParams for Inspection {
             capacity: capacity?.map(|c| c.0),
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
+            ideal_inspection_time: ideal?.map(|t| t.0),
         };
+        if let Some(ideal) = inspection.ideal_inspection_time {
+            let mean = mean_of(&inspection.time);
+            ok &= ideal_within_mean(fields, ("ideal_inspection_time", None), ideal, mean);
+        }
         if !ok {
             return None;
         }
@@ -426,6 +434,11 @@ impl ComponentType<Flow> for Inspection {
     const FOLLOWS_CALENDAR: bool = true;
     const CREATION: Creation = Creation::Never;
     const OUTCOMES: &'static [&'static str] = &Outcome::NAMES;
+    const TIME_ROLES: TimeRoles = TimeRoles {
+        productive: Some(MachineState::Busy.as_str()),
+        changeover: None,
+        off: Some(MachineState::Off.as_str()),
+    };
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",
         "scrap_rate",
@@ -455,6 +468,7 @@ impl ComponentType<Flow> for Inspection {
             capacity: _,
             mtbf,
             mttr,
+            ideal_inspection_time: _,
         } = self;
         // `bounds_of` destructures `retest` without `..`.
         let (first, retest) = bounds_of(*scrap_rate, *rework_rate, *retest);
@@ -462,6 +476,19 @@ impl ComponentType<Flow> for Inspection {
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
             || draws_outcome(first, retest)
+    }
+
+    fn ideal_time(&self) -> Option<IdealTime> {
+        Some(IdealTime {
+            times: MeanTimes {
+                default: self
+                    .ideal_inspection_time
+                    .unwrap_or_else(|| mean_of(&self.time)),
+                by_variant: std::collections::BTreeMap::new(),
+            },
+            default_stated: self.ideal_inspection_time.is_some(),
+            stated: std::collections::BTreeSet::new(),
+        })
     }
 
     fn facts(&self) -> StationFacts {

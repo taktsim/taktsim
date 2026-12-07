@@ -38,6 +38,12 @@ const OUTCOMES: &str = "outcomes";
 const OUTCOME: &str = "outcome";
 /// The label of a lead time's statistic.
 const STATISTIC: &str = "statistic";
+/// The unit of a count of changeovers (ADR-0039 §7).
+const SETUPS: &str = "setups";
+/// The label of an OEE row (ADR-0039 §5).
+const FACTOR: &str = "factor";
+/// The factors of OEE, in the order of their rows; the last is their product.
+pub(crate) const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
 /// The statistic a target on a lead time is about.
 const MEAN: &str = "mean";
 
@@ -552,6 +558,8 @@ impl View<'_> {
     ) -> Vec<MetricValue> {
         let inside = self.kpis.report.wip_end();
         let target = targets.and_then(|targets| targets.get(&spec.metric));
+        let place = spec.place.and_then(|index| self.kpis.report.place(index));
+        let censored = place.map_or((0, 0), taktsim_stats::PlaceKpis::censored);
         kpi_rows(spec, self.kpis)
             .into_iter()
             .map(|(labels, value)| {
@@ -566,6 +574,7 @@ impl View<'_> {
                     #[allow(clippy::cast_precision_loss)] // A count of units in a line.
                     statements.push(Accuracy::censored(inside as f64));
                 }
+                statements.extend(spec.oee_statements(labels.as_ref(), censored));
                 MetricValue {
                     value: Scalar::measured(value),
                     labels,
@@ -660,7 +669,95 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
         Kpi::Outcomes | Kpi::OutcomeShares => {
             place.map_or_else(Vec::new, |place| outcome_rows(spec, place))
         }
+        Kpi::Oee => place.map_or_else(Vec::new, |place| {
+            oee_factors(spec, place, report)
+                .into_iter()
+                .zip(FACTORS)
+                .filter_map(|(value, factor)| Some((Some(spec.factor_labels(factor)), value?)))
+                .collect()
+        }),
+        Kpi::ChangeoverShare => place
+            .and_then(|place| {
+                ratio(
+                    u128::from(place.changeover_nanos()),
+                    u128::from(place.planned_nanos(report)),
+                )
+            })
+            .map(|share| (None, share))
+            .into_iter()
+            .collect(),
+        Kpi::Changeovers => {
+            place.map_or_else(Vec::new, |place| changeover_rows(spec, place, facts))
+        }
     }
+}
+
+/// The rows of `setups`: the total, then one per change of variant this run made, in
+/// the order of their labels (ADR-0039 §7).
+fn changeover_rows(spec: &KpiSpec, place: &PlaceKpis, facts: &KpiFacts) -> Vec<KpiRow> {
+    #[allow(clippy::cast_precision_loss)] // A count of changeovers.
+    let number = |n: u64| n as f64;
+    let total: u64 = place.changes().values().sum();
+    let mut rows: Vec<KpiRow> = place
+        .changes()
+        .iter()
+        .map(|(&(dimension, from, to), count)| {
+            let labels = spec.change_labels(
+                &facts.class_name(dimension, from),
+                &facts.class_name(dimension, to),
+            );
+            (Some(labels), number(*count))
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    std::iter::once((None, number(total))).chain(rows).collect()
+}
+
+/// `numerator ÷ denominator` as one IEEE division of the two integers; `None` for a
+/// denominator of zero.
+fn ratio(numerator: u128, denominator: u128) -> Option<f64> {
+    (denominator > 0).then(|| to_f64(numerator) / to_f64(denominator))
+}
+
+/// An integer as `f64`, rounded above 2^53, as every share is.
+#[allow(clippy::cast_precision_loss)] // The rounding is the documented conversion.
+const fn to_f64(n: u128) -> f64 {
+    n as f64
+}
+
+/// Availability, performance, quality and OEE, each `None` where undefined (ADR-0039
+/// §2 to §5). The product is of the three rounded factors, in that order; it is 0
+/// when planned time had nothing made in it, whatever the others are.
+fn oee_factors(
+    spec: &KpiSpec,
+    place: &PlaceKpis,
+    report: &taktsim_stats::KpiReport,
+) -> [Option<f64>; 4] {
+    let planned = u128::from(place.planned_nanos(report));
+    let busy = u128::from(place.productive_nanos());
+    let availability = ratio(busy, planned);
+    let performance = ratio(place.ideal_nanos(), u128::from(spec.places) * busy);
+    let quality = if spec.outcomes.is_empty() {
+        let (judged, good) = place.judged();
+        ratio(u128::from(good), u128::from(judged))
+    } else {
+        // An Inspection's own quality is its passed share (ADR-0039 §4).
+        let counts = place.outcomes();
+        let total: u64 = counts.iter().sum();
+        ratio(
+            u128::from(counts.first().copied().unwrap_or(0)),
+            u128::from(total),
+        )
+    };
+    let oee = if planned > 0 && place.cycles() == 0 {
+        Some(0.0)
+    } else {
+        match (availability, performance, quality) {
+            (Some(a), Some(p), Some(q)) => Some(a * p * q),
+            (None | Some(_), None | Some(_), None | Some(_)) => None,
+        }
+    };
+    [availability, performance, quality, oee]
 }
 
 /// The rows of `inspected` or `outcome_shares`: the count in all and per outcome,
@@ -794,6 +891,8 @@ pub(crate) struct KpiSpec {
     outcomes: &'static [&'static str],
     /// What `utilization` divides by.
     places: u32,
+    /// Whether some variant's ideal time is its mean time (ADR-0039 §6).
+    ideal_not_stated: bool,
     /// Every declared text it answers, sorted.
     pub(crate) observables: Vec<String>,
 }
@@ -804,10 +903,67 @@ impl KpiSpec {
         match self.kpi {
             Kpi::Deliveries => ITEMS_PER_SECOND,
             Kpi::Occupancy | Kpi::AwaitingRelease => ITEMS,
-            Kpi::StateShares | Kpi::InProgress | Kpi::OutcomeShares => SHARE,
+            Kpi::StateShares
+            | Kpi::InProgress
+            | Kpi::OutcomeShares
+            | Kpi::Oee
+            | Kpi::ChangeoverShare => SHARE,
             Kpi::Transit => SECONDS,
             Kpi::Outcomes => OUTCOMES,
+            Kpi::Changeovers => SETUPS,
         }
+    }
+
+    /// The labels of OEE's row of `factor`.
+    fn factor_labels(&self, factor: &str) -> Labels {
+        Labels::from([
+            (FACTOR.to_owned(), factor.to_owned()),
+            ("resource".to_owned(), self.subject.clone()),
+        ])
+    }
+
+    /// The labels of the row of a change of variant.
+    fn change_labels(&self, from: &str, to: &str) -> Labels {
+        Labels::from([
+            ("from".to_owned(), from.to_owned()),
+            ("resource".to_owned(), self.subject.clone()),
+            ("to".to_owned(), to.to_owned()),
+        ])
+    }
+
+    /// What an OEE row states beyond its first statement (ADR-0039 §6): cycles not yet
+    /// judged on `quality` and `oee`, and an ideal time no key states on
+    /// `performance` and `oee`. `censored` is the cycles and the units inside.
+    pub(crate) fn oee_statements(
+        &self,
+        labels: Option<&Labels>,
+        (cycles, units): (u64, u64),
+    ) -> Vec<Accuracy> {
+        #[allow(clippy::cast_precision_loss)] // A count of units in a line.
+        let unjudged = (units > 0).then(|| Accuracy::unjudged(units as f64, Some(cycles)));
+        self.oee_entries(labels, unjudged)
+    }
+
+    /// The statements of [`Self::oee_statements`], with the `censored` entry given.
+    pub(crate) fn oee_entries(
+        &self,
+        labels: Option<&Labels>,
+        unjudged: Option<Accuracy>,
+    ) -> Vec<Accuracy> {
+        if self.kpi != Kpi::Oee {
+            return Vec::new();
+        }
+        let factor = labels
+            .and_then(|l| l.get(FACTOR))
+            .map_or("", String::as_str);
+        let mut statements = Vec::new();
+        if matches!(factor, "quality" | "oee") {
+            statements.extend(unjudged);
+        }
+        if self.ideal_not_stated && matches!(factor, "performance" | "oee") {
+            statements.push(Accuracy::ideal_time_not_stated(&self.subject));
+        }
+        statements
     }
 
     /// The labels of the share of outcome `name`.
@@ -826,8 +982,12 @@ impl KpiSpec {
             | Kpi::AwaitingRelease
             | Kpi::StateShares
             | Kpi::InProgress
-            | Kpi::OutcomeShares => true,
+            | Kpi::OutcomeShares
+            | Kpi::ChangeoverShare => true,
             Kpi::Transit => labels.is_some_and(|l| l.get(STATISTIC).is_some_and(|s| s == MEAN)),
+            // The product alone: the factors move with it (ADR-0039 §6).
+            Kpi::Oee => labels.is_some_and(|l| l.get(FACTOR).is_some_and(|f| f == "oee")),
+            Kpi::Changeovers => false,
         }
     }
 
@@ -835,9 +995,18 @@ impl KpiSpec {
     /// metric also has class rows, which the runs determine.
     pub(crate) fn fixed_rows(&self) -> Vec<Option<Labels>> {
         match self.kpi {
-            Kpi::Deliveries | Kpi::Occupancy | Kpi::AwaitingRelease | Kpi::InProgress => {
+            Kpi::Deliveries
+            | Kpi::Occupancy
+            | Kpi::AwaitingRelease
+            | Kpi::InProgress
+            | Kpi::ChangeoverShare
+            | Kpi::Changeovers => {
                 vec![None]
             }
+            Kpi::Oee => FACTORS
+                .iter()
+                .map(|factor| Some(self.factor_labels(factor)))
+                .collect(),
             Kpi::StateShares => self
                 .states
                 .iter()
@@ -885,6 +1054,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
             .collect()
     };
     let mut specs = Vec::new();
+    let places = Places::of(registry, document);
     for (name, signature, kpi) in registry.kpis() {
         let has_system_row = match kpi {
             Kpi::Occupancy | Kpi::AwaitingRelease => true,
@@ -893,7 +1063,10 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
             | Kpi::InProgress
             | Kpi::Transit
             | Kpi::Outcomes
-            | Kpi::OutcomeShares => false,
+            | Kpi::OutcomeShares
+            | Kpi::Oee
+            | Kpi::ChangeoverShare
+            | Kpi::Changeovers => false,
         };
         if has_system_row && signature.arity().allows(0) {
             let metric = format!("{name}()");
@@ -906,6 +1079,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                 states: &[],
                 outcomes: &[],
                 places: 1,
+                ideal_not_stated: false,
             });
         }
         if !signature.arity().allows(1) {
@@ -926,6 +1100,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                     states: registry.roles().states_of(document, entry),
                     outcomes: registry.roles().outcomes(entry.type_name()),
                     places: registry.places(entry),
+                    ideal_not_stated: places.ideal_not_stated(position),
                 });
             }
         }

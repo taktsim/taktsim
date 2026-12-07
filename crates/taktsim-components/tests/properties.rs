@@ -866,7 +866,8 @@ impl RoutedBooks {
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. } => {}
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. } => {}
         }
     }
 

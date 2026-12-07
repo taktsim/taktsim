@@ -9,8 +9,8 @@ model hash: 53fb0cff68a3c5cfc03588871f3e9634fb7516c342224ac1e9f4d75795ba97b3
 system hash: 7d63886da0b6fa97cda69979717e828d16f617640e51d1683079ed16807bb5d8
 seed: 61
 components: s1, s2, buf, a, b, c, sink1, sink2
-records: 4895 (3167 events) in 4 chunks
-stream sha256: 279753057bc0c2bf5c16544b0db9d4ecba2809365c1ea6da6d86e499fc94195e
+records: 4954 (3167 events) in 4 chunks
+stream sha256: 7400339bb4b78f4833e724107c3593119844ff594fefd58779280d5c598ffb76
 end: 1h (horizon)
 ---
 0s note by s1 VariantName { id: VariantId(0), name: "blue" }
@@ -100,6 +100,7 @@ end: 1h (horizon)
 75.126930652s event #51 c -> a Accept
 75.126930652s note by a MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 75.126930652s event #54 a -> c Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(4845450939557)) }), item 1
+75.126930652s note by c Changeover { from: VariantId(1), to: VariantId(2) }
 75.126930652s note by c MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 75.126930652s event #55 a -> a Pick
 75.126930652s event #57 a -> buf Accept
@@ -195,6 +196,7 @@ end: 1h (horizon)
 134.990271372s event #114 c -> b Accept
 134.990271372s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 134.990271372s event #117 b -> c Arrive(ItemAttrs { variant: VariantId(1), priority: 1, due: None }), item 4
+134.990271372s note by c Changeover { from: VariantId(2), to: VariantId(1) }
 134.990271372s note by c MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
 134.990271372s event #118 b -> b Pick
 134.990271372s event #120 b -> buf Accept
@@ -331,6 +333,7 @@ end: 1h (horizon)
 201.920001061s event #201 c -> a Accept
 201.920001061s note by a MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 201.920001061s event #204 a -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 2, due: Some(SimTime(3925023133755)) }), item 6
+201.920001061s note by c Changeover { from: VariantId(1), to: VariantId(0) }
 201.920001061s note by c MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 201.920001061s event #205 a -> a Pick
 201.920001061s event #207 a -> buf Accept
@@ -393,6 +396,7 @@ end: 1h (horizon)
 251.632140047s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 251.632140047s event #243 b -> c Arrive(ItemAttrs { variant: VariantId(1), priority: 1, due: None }), item 9
 251.632140047s decision by c DispatchDecision(DispatchDecision { rule: MinimumSetup, taker: ComponentId(5), total: 2, candidates: [DispatchCandidate { from: ComponentId(4), item: Some(ItemId(9)), key: 60000000001, since: SimTime(217838231247) }, DispatchCandidate { from: ComponentId(3), item: Some(ItemId(7)), key: 60000000001, since: SimTime(221920001061) }] })
+251.632140047s note by c Changeover { from: VariantId(0), to: VariantId(1) }
 251.632140047s note by c MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
 251.632140047s event #244 b -> b Pick
 251.632140047s event #246 b -> buf Accept
@@ -409,14 +413,9 @@ end: 1h (horizon)
 265.774935399s event #251 buf -> s1 Accept
 265.774935399s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 265.774935399s event #252 s1 -> buf Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: Some(SimTime(4101286242690)) }), item 15
-269.74935357s event #253 s1 -> s1 NextArrival
-269.74935357s item 16 created by s1
-269.74935357s note by s1 SourceState(SourceStateNote { state: Blocked, held: 1 })
-269.74935357s event #254 s1 -> buf Offer
-... 4395 records not shown ...
-3546.179034763s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-3546.179034763s event #3110 b -> c Arrive(ItemAttrs { variant: VariantId(1), priority: 1, due: None }), item 114
+... 4454 records not shown ...
 3546.179034763s decision by c DispatchDecision(DispatchDecision { rule: MinimumSetup, taker: ComponentId(5), total: 2, candidates: [DispatchCandidate { from: ComponentId(4), item: Some(ItemId(114)), key: 60000000001, since: SimTime(3505153532157) }, DispatchCandidate { from: ComponentId(3), item: Some(ItemId(95)), key: 60000000001, since: SimTime(3533668526599) }] })
+3546.179034763s note by c Changeover { from: VariantId(0), to: VariantId(1) }
 3546.179034763s note by c MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
 3546.179034763s event #3111 b -> b Pick
 3546.179034763s event #3113 b -> buf Accept
@@ -501,6 +500,7 @@ end: 1h (horizon)
 3598.146300591s event #3161 c -> b Accept
 3598.146300591s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 3598.146300591s event #3164 b -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 2, due: Some(SimTime(8014801277803)) }), item 119
+3598.146300591s note by c Changeover { from: VariantId(1), to: VariantId(0) }
 3598.146300591s note by c MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 3598.146300591s event #3165 b -> b Pick
 3598.146300591s event #3167 b -> buf Accept

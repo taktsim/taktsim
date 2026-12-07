@@ -4602,7 +4602,8 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. } => {
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. } => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

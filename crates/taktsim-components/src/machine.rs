@@ -14,17 +14,20 @@ use taktsim_model::{
 use taktsim_units::{Count, SimDuration, SimTime};
 
 use crate::clock::{self, Timer};
-use crate::flow::{Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id};
+use crate::flow::{
+    Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
+};
 use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
 use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, VariantId};
 use crate::params::{
-    CycleTime, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE, VariantRef, draws, is_variant_name,
+    CycleTime, IdealDuration, IdealTimes, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE,
+    VariantRef, draws, ideal_within_mean, is_variant_name,
 };
 use crate::port::{Inlet, Outlet, TargetView};
 use crate::quality::Outcome;
 use crate::route::{Part, Route};
-use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Wiring};
+use crate::run::{BuildError, ClockEnd, ComponentType, Creation, TimeRoles, Wiring};
 use crate::shifts::Follow;
 use crate::state::MachineState;
 use taktsim_model::{ClockRule, WorkRule};
@@ -303,9 +306,27 @@ pub struct Machine {
     mttr: Option<Distribution>,
     setup: Option<Setup>,
     capacity: Option<Count>,
+    ideal_cycle_time: Option<SimDuration>,
+    ideal_cycle_time_by_variant: Option<IdealTimes>,
 }
 
 impl Machine {
+    /// The variants its `ideal_cycle_time_by_variant` names.
+    pub(crate) fn variants_ideal(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.ideal_cycle_time_by_variant
+            .iter()
+            .flat_map(|times| times.0.iter().map(|(name, _)| name))
+    }
+
+    /// The mean cycle time of a variant with its own `cycle_time_by_variant` entry.
+    fn mean_of_variant(&self, variant: &str) -> Option<SimDuration> {
+        self.cycle_time_by_variant
+            .iter()
+            .flat_map(|times| times.0.iter())
+            .find(|(name, _)| name.id() == variant)
+            .map(|(_, time)| mean_of(time))
+    }
+
     /// The setup, if the machine has one.
     pub(crate) const fn setup(&self) -> Option<&Setup> {
         self.setup.as_ref()
@@ -401,6 +422,11 @@ impl Encode for Machine {
             .with_optional("mttr", self.mttr.as_ref())
             .with_optional("setup", self.setup.as_ref())
             .with_optional("capacity", self.capacity.as_ref())
+            .with_optional("ideal_cycle_time", self.ideal_cycle_time.as_ref())
+            .with_optional(
+                "ideal_cycle_time_by_variant",
+                self.ideal_cycle_time_by_variant.as_ref(),
+            )
     }
 }
 
@@ -415,6 +441,8 @@ impl ComponentParams for Machine {
         let mttr = fields.optional::<Mttr>("mttr");
         let setup = fields.optional::<SetupEntry>("setup");
         let capacity = fields.optional::<Units>("capacity");
+        let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
+        let ideal_by_variant = fields.optional::<IdealTimes>("ideal_cycle_time_by_variant");
         fields.needs("mtbf", &["mttr"]);
         fields.needs("mttr", &["mtbf"]);
         let lone = match (fields.entry("mtbf"), fields.entry("mttr")) {
@@ -436,14 +464,55 @@ impl ComponentParams for Machine {
             );
             return None;
         }
-        Some(Self {
+        let machine = Self {
             cycle_time: cycle_time?.0,
             cycle_time_by_variant: cycle_time_by_variant?,
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
             setup: setup?.map(|s| s.0),
             capacity: capacity?.map(|c| c.0),
-        })
+            ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
+            ideal_cycle_time_by_variant: ideal_by_variant?,
+        };
+        machine.ideal_within_means(fields).then_some(machine)
+    }
+}
+
+impl Machine {
+    /// Each ideal time is at most the mean cycle time of each variant it applies to
+    /// (ADR-0039 §9): `ideal_cycle_time` to `cycle_time` and to each variant with its
+    /// own cycle time and no ideal entry, an entry to its variant's.
+    fn ideal_within_means(&self, fields: &mut Fields<'_, '_>) -> bool {
+        let mut ok = true;
+        let listed: Vec<&str> = self.variants_ideal().map(ComponentRef::id).collect();
+        if let Some(ideal) = self.ideal_cycle_time {
+            let timed = self
+                .variants_timed()
+                .map(ComponentRef::id)
+                .filter(|name| !listed.contains(name))
+                .filter_map(|name| self.mean_of_variant(name));
+            let mean = std::iter::once(mean_of(&self.cycle_time))
+                .chain(timed)
+                .min()
+                .unwrap_or(SimDuration::MAX);
+            ok &= ideal_within_mean(fields, ("ideal_cycle_time", None), ideal, mean);
+        }
+        for (name, ideal) in self
+            .ideal_cycle_time_by_variant
+            .iter()
+            .flat_map(|times| times.0.iter())
+        {
+            let mean = self
+                .mean_of_variant(name.id())
+                .unwrap_or_else(|| mean_of(&self.cycle_time));
+            ok &= ideal_within_mean(
+                fields,
+                ("ideal_cycle_time_by_variant", Some(name.id())),
+                *ideal,
+                mean,
+            );
+        }
+        ok
     }
 }
 
@@ -452,6 +521,11 @@ impl ComponentType<Flow> for Machine {
     const STATES: &'static [&'static str] = &MachineState::NAMES;
     const FOLLOWS_CALENDAR: bool = true;
     const SUMMARY: &'static [&'static str] = &["cycle_time", "capacity", "mtbf", "mttr", "setup"];
+    const TIME_ROLES: TimeRoles = TimeRoles {
+        productive: Some(MachineState::Busy.as_str()),
+        changeover: Some(MachineState::Setup.as_str()),
+        off: Some(MachineState::Off.as_str()),
+    };
     const CREATION: Creation = Creation::Never;
 
     /// Its capacity: at most 65,535 units, which fits.
@@ -468,6 +542,8 @@ impl ComponentType<Flow> for Machine {
             mttr,
             setup,
             capacity: _,
+            ideal_cycle_time: _,
+            ideal_cycle_time_by_variant: _,
         } = self;
         draws(cycle_time)
             || cycle_time_by_variant
@@ -476,6 +552,36 @@ impl ComponentType<Flow> for Machine {
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
             || setup.as_ref().is_some_and(Setup::draws_random)
+    }
+
+    fn ideal_time(&self) -> Option<IdealTime> {
+        let mean = mean_of(&self.cycle_time);
+        let stated: BTreeMap<&str, SimDuration> = self
+            .ideal_cycle_time_by_variant
+            .iter()
+            .flat_map(|times| times.0.iter())
+            .map(|(name, time)| (name.id(), *time))
+            .collect();
+        let mut by_variant: BTreeMap<String, SimDuration> = self
+            .variants_timed()
+            .map(|name| {
+                let own = self.mean_of_variant(name.id()).unwrap_or(mean);
+                (name.id().to_owned(), self.ideal_cycle_time.unwrap_or(own))
+            })
+            .collect();
+        by_variant.extend(
+            stated
+                .iter()
+                .map(|(name, time)| ((*name).to_owned(), *time)),
+        );
+        Some(IdealTime {
+            times: MeanTimes {
+                default: self.ideal_cycle_time.unwrap_or(mean),
+                by_variant,
+            },
+            default_stated: self.ideal_cycle_time.is_some(),
+            stated: stated.keys().map(|name| (*name).to_owned()).collect(),
+        })
     }
 
     fn facts(&self) -> StationFacts {
@@ -982,6 +1088,9 @@ impl MachineBehaviour {
                     });
                 };
                 let after = clock::draw(time, stream)?;
+                if let Some(from) = self.ready_for {
+                    ctx.note(&FlowMessage::Changeover { from, to: variant });
+                }
                 self.changeover = Some(Changeover {
                     to: variant,
                     timer: Timer::start(after, FlowMessage::SetupDone, &self.clock_end, ctx)?,
@@ -1302,7 +1411,8 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::CalendarTick
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }

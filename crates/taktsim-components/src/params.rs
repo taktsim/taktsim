@@ -3,7 +3,8 @@
 
 use taktsim_model::expr::ComponentId;
 use taktsim_model::{
-    ComponentRef, Decode, Decoder, Distribution, Encode, Json, Location, Node, Schemas,
+    ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json, LoadErrorKind, Location,
+    Node, Schemas, Segment, Value,
 };
 use taktsim_units::{Count, SimDuration};
 
@@ -209,4 +210,158 @@ pub(crate) fn is_variant_name(name: &str) -> bool {
 /// touching it (ADR-0024 §5).
 pub(crate) const fn draws(distribution: &Distribution) -> bool {
     distribution.name().is_some()
+}
+
+/// An ideal time per unit, ISO 22400's planned run time per item: a constant duration
+/// above zero (ADR-0039 §9). A distribution is the wrong type: the rated time of a
+/// unit is one number.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct IdealDuration(pub(crate) SimDuration);
+
+impl IdealDuration {
+    /// What the schema says it is.
+    const DESCRIPTION: &'static str = "The time one unit takes at the rated speed, a constant \
+        duration above zero: ISO 22400's planned run time per item, what performance is \
+        measured against. Absent: the mean time. Not above the mean time.";
+}
+
+impl Decode for IdealDuration {
+    const EXPECTED: &'static str = "a duration above zero, such as `42s`";
+    const EXAMPLE: &'static str = "42s";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let time = SimDuration::decode(node, cx)?;
+        if time == SimDuration::ZERO {
+            cx.not_allowed(
+                node,
+                "0s",
+                "a duration above zero: the time one unit takes at the rated speed",
+                Self::EXAMPLE,
+            );
+            return None;
+        }
+        Some(Self(time))
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        schemas
+            .of::<SimDuration>()
+            .with("description", &Self::DESCRIPTION)
+    }
+}
+
+/// `ideal_cycle_time_by_variant`: a mapping from variant to an ideal time, sorted by
+/// name, as `cycle_time_by_variant` is (ADR-0039 §9).
+#[derive(Debug, Clone)]
+pub(crate) struct IdealTimes(pub(crate) Vec<(ComponentRef, SimDuration)>);
+
+impl Decode for IdealTimes {
+    const EXPECTED: &'static str =
+        "a mapping from variant to a duration above zero, such as `{premium: 55s}`";
+    const EXAMPLE: &'static str = "{premium: 55s}";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::Map(entries) = node.value() else {
+            cx.wrong_type::<Self>(node);
+            return None;
+        };
+        let mut times = Vec::with_capacity(entries.len());
+        let mut ok = true;
+        for entry in entries {
+            let read = cx.within(Segment::Key(entry.key().to_owned()), |cx| {
+                let time = IdealDuration::decode(entry.value(), cx);
+                if !is_variant_name(entry.key()) {
+                    let kind = LoadErrorKind::NotAllowed {
+                        found: entry.key().to_owned(),
+                        allowed: VARIANT_NAME_RULE.to_owned(),
+                        example: Self::EXAMPLE.to_owned(),
+                    };
+                    cx.error(entry.key_start(), kind);
+                    return None;
+                }
+                Some((ComponentRef::from_key(entry, cx)?, time?.0))
+            });
+            match read {
+                Some(time) => times.push(time),
+                None => ok = false,
+            }
+        }
+        times.sort_by(|a, b| a.0.id().cmp(b.0.id()));
+        ok.then_some(Self(times))
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("object")),
+            ("propertyNames", schemas.of::<ComponentRef>()),
+            ("additionalProperties", schemas.of::<IdealDuration>()),
+            (
+                "description",
+                Json::from(
+                    "The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each \
+                     is a variant some Source declares; a variant not listed takes \
+                     `ideal_cycle_time`, or else its own mean cycle time. Not above the \
+                     variant's mean cycle time.",
+                ),
+            ),
+        ])
+    }
+}
+
+impl Encode for IdealTimes {
+    fn encode(&self) -> Json {
+        Json::Object(
+            self.0
+                .iter()
+                .map(|(name, time)| (name.id().to_owned(), time.encode()))
+                .collect(),
+        )
+    }
+}
+
+/// Refuses an ideal time above the mean time it applies to, since performance would
+/// exceed 100 % in expectation (ADR-0039 §9): reported at `key` of the component, or
+/// at its entry `variant`. Whether it was within the mean.
+pub(crate) fn ideal_within_mean(
+    fields: &mut Fields<'_, '_>,
+    (key, variant): (&str, Option<&str>),
+    ideal: SimDuration,
+    mean: SimDuration,
+) -> bool {
+    if ideal <= mean {
+        return true;
+    }
+    let Some(node) = fields.entry(key).map(|entry| entry.value().clone()) else {
+        return true;
+    };
+    let value = match (variant, node.value()) {
+        (Some(name), Value::Map(entries)) => entries
+            .iter()
+            .find(|entry| entry.key() == name)
+            .map(|entry| entry.value().clone()),
+        (Some(_), _) => None,
+        (None, _) => Some(node.clone()),
+    };
+    let Some(value) = value else {
+        return true;
+    };
+    let mean_text = mean.to_string();
+    let report = |cx: &mut Decoder| {
+        cx.not_allowed(
+            &value,
+            format!("{ideal}, above the mean time {mean_text}"),
+            format!(
+                "at most the mean time, {mean_text}: performance would exceed 100 % in \
+                 expectation, which means the ideal time is wrong"
+            ),
+            mean_text.clone(),
+        );
+    };
+    fields
+        .decoder()
+        .within(Segment::Key(key.to_owned()), |cx| match variant {
+            Some(name) => cx.within(Segment::Key(name.to_owned()), report),
+            None => report(cx),
+        });
+    false
 }

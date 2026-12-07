@@ -100,7 +100,7 @@ pub use document::{
 };
 pub use error::{
     Ambiguity, FieldPath, Found, IncludePathProblem, JsonProblem, LoadError, LoadErrorKind,
-    LoadErrors, Location, MAX_INTEGER, NormalizeProblem, Place, Segment,
+    LoadErrors, Location, MAX_INTEGER, NormalizeProblem, Place, Segment, suggest,
 };
 pub use hash::{ModelHash, ParseHashError, SYSTEM_SECTIONS, SystemHash};
 pub use include::{DirResolver, Included, Resolver};

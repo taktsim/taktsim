@@ -71,7 +71,8 @@ mod state;
 pub use buffer::{Buffer, Discipline};
 pub use calendar::ShiftCalendar;
 pub use flow::{
-    Flow, FlowShared, MeanTimes, SetupMeans, StationFacts, StatusFact, standard, standard_schema,
+    Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, standard,
+    standard_schema,
 };
 pub use inspection::Inspection;
 pub use machine::{Machine, Setup};
@@ -84,7 +85,7 @@ pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     BuildError, CalendarShifts, ClockEnd, ComponentType, Creation, Domain, Kpi, MAX_ITEMS_ALIVE,
     MessageFact, Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow,
-    TIMERS_PER_INSTANT, Wiring,
+    TIMERS_PER_INSTANT, TimeRoles, Wiring,
 };
 pub use sink::Sink;
 pub use source::Source;

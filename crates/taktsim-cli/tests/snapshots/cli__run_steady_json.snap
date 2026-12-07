@@ -225,6 +225,234 @@ exit: 0
       ]
     },
     {
+      "name": "oee(press)",
+      "over": {
+        "from": "14688s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "press"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of press for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "press"
+          },
+          "value": 0.9973226238286479
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "press"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of press for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "press"
+          },
+          "value": 0.9973226238286479
+        }
+      ]
+    },
+    {
+      "name": "oee(pack)",
+      "over": {
+        "from": "14688s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "pack"
+          },
+          "value": 0.4729749522572931
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of pack for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "pack"
+          },
+          "value": 1.0525391027260265
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "pack"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of pack for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "pack"
+          },
+          "value": 0.49782463186077647
+        }
+      ]
+    },
+    {
+      "name": "setup_share(press)",
+      "over": {
+        "from": "14688s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setup_share(pack)",
+      "over": {
+        "from": "14688s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(press)",
+      "over": {
+        "from": "14688s",
+        "to": "1d"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(pack)",
+      "over": {
+        "from": "14688s",
+        "to": "1d"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
       "name": "state_shares(source)",
       "over": {
         "from": "14688s",

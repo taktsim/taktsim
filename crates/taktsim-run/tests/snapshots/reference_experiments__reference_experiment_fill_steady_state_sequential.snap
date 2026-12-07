@@ -555,6 +555,532 @@ expression: masked(&document)
       ]
     },
     {
+      "name": "oee(press)",
+      "over": {
+        "from": "17712s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "press"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.0075950808600872485,
+                "level": 0.95,
+                "mean": 1.0,
+                "replications": 10,
+                "std_dev": 0.010617190938810488,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of press for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "press"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of press for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.9975541579315165,
+              0.9870719776380154,
+              1.0115303983228512,
+              1.00104821802935,
+              0.9923130677847659,
+              1.0062893081761006,
+              0.9958071278825996,
+              1.015024458420685,
+              0.9835779175401816,
+              1.0097833682739343
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "press"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.0075950808600872485,
+                "level": 0.95,
+                "mean": 1.0,
+                "replications": 10,
+                "std_dev": 0.010617190938810488,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of press for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "press"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of press for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.9975541579315165,
+              0.9870719776380154,
+              1.0115303983228512,
+              1.00104821802935,
+              0.9923130677847659,
+              1.0062893081761006,
+              0.9958071278825996,
+              1.015024458420685,
+              0.9835779175401816,
+              1.0097833682739343
+            ]
+          },
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "oee(pack)",
+      "over": {
+        "from": "17712s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.019072058232438304,
+                "level": 0.95,
+                "mean": 0.5050639990793122,
+                "replications": 10,
+                "std_dev": 0.026660899018734585,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "pack"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.4721252731280282,
+              0.5002694979102318,
+              0.5416722163045947,
+              0.5078805035472135,
+              0.46315609923328677,
+              0.49947812909077277,
+              0.48391854397798745,
+              0.5230150939563534,
+              0.5199704083166201,
+              0.539154225328034
+            ]
+          },
+          "value": 0.5050639990793122
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.03358565253320451,
+                "level": 0.95,
+                "mean": 0.9923357128177593,
+                "replications": 10,
+                "std_dev": 0.04694950485958094,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of pack for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "pack"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of pack for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              1.0546005314277704,
+              0.9882863254880728,
+              0.9353234279621783,
+              0.9855155012229081,
+              1.0674792033655964,
+              1.0073407118024404,
+              1.0288995330667645,
+              0.970358666651971,
+              0.9474817526434264,
+              0.9380714745464643
+            ]
+          },
+          "value": 0.9923357128177593
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "pack"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.003910672607399995,
+                "level": 0.95,
+                "mean": 0.5000873515024458,
+                "replications": 10,
+                "std_dev": 0.005466743348334102,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of pack for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "pack"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of pack for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.4979035639412998,
+              0.4944095038434661,
+              0.506638714185884,
+              0.500524109014675,
+              0.4944095038434661,
+              0.5031446540880503,
+              0.4979035639412998,
+              0.5075122292103424,
+              0.49266247379454925,
+              0.5057651991614256
+            ]
+          },
+          "value": 0.5000873515024458
+        }
+      ]
+    },
+    {
+      "name": "setup_share(press)",
+      "over": {
+        "from": "17712s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setup_share(pack)",
+      "over": {
+        "from": "17712s",
+        "to": "1d"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(press)",
+      "over": {
+        "from": "17712s",
+        "to": "1d"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(pack)",
+      "over": {
+        "from": "17712s",
+        "to": "1d"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
       "name": "state_shares(source)",
       "over": {
         "from": "17712s",

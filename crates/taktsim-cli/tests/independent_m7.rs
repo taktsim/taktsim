@@ -2466,6 +2466,9 @@ fn schema_of_a_type_stands_alone() {
                 "mttr",
                 "setup",
                 "capacity",
+                // ADR-0039 §3.
+                "ideal_cycle_time",
+                "ideal_cycle_time_by_variant",
             ],
             r#"{"id":"m","type":"Machine","cycle_time":{"dist":"exponential","mean":"1s"}}"#,
             r#"{"id":"m","type":"Machine"}"#,

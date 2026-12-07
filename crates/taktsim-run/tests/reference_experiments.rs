@@ -141,6 +141,7 @@ fn the_cases_state_how_they_stopped() {
                 AccuracyKind::None { .. }
                 | AccuracyKind::Censored { .. }
                 | AccuracyKind::PartlyUndefined { .. }
+                | AccuracyKind::IdealTimeNotStated { .. }
                 | AccuracyKind::Unknown { .. } => None,
             })
             .collect();

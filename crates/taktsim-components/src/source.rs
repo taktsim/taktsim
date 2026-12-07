@@ -1039,7 +1039,8 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Pick
             | FlowMessage::CalendarTick
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. }) => {
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),

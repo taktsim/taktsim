@@ -19,6 +19,7 @@ fn reason(accuracy: &Accuracy) -> Option<&str> {
         AccuracyKind::Sampling(_)
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
     }
 }

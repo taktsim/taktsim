@@ -14,9 +14,15 @@ Machine            busy      blocked        starved
 cut        94.1 ± 0.7 %  5.9 ± 0.7 %              –
 weld     99.85 ± 0.02 %            –  0.15 ± 0.02 %
 
+OEE     availability    performance  quality           oee
+cut     94.1 ± 0.7 %  100.0 ± 0.5 %    100 %  94.0 ± 0.2 %
+weld  99.85 ± 0.02 %   99.9 ± 0.2 %    100 %  99.8 ± 0.2 %
+Lowest factor: availability of cut, 94.1 ± 0.7 %
+
 ± is the 95 % confidence interval over 3 runs.
 Values without ± were the same in all 3 runs.
 Lead time leaves out the items still inside at the end: 7 per run on average.
+Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
 Details: --format json
 Experiment id: <experiment id>
 --- stderr ---

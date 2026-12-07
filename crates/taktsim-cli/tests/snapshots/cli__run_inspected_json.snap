@@ -304,6 +304,164 @@ exit: 0
       ]
     },
     {
+      "name": "oee(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "weld"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of weld for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "weld"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "quality covers judged cycles only: 1 cycles of units still inside, ahead of an inspection, were not judged by the end",
+              "kind": "censored",
+              "units_inside": 1.0
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "weld"
+          },
+          "value": 0.9327073552425665
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "quality covers judged cycles only: 1 cycles of units still inside, ahead of an inspection, were not judged by the end",
+              "kind": "censored",
+              "units_inside": 1.0
+            },
+            {
+              "detail": "no key states the ideal time of weld for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "weld"
+          },
+          "value": 0.9327073552425665
+        }
+      ]
+    },
+    {
+      "name": "oee(qc)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "qc"
+          },
+          "value": 0.8875
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of qc for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "qc"
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "qc"
+          },
+          "value": 0.9327073552425665
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            },
+            {
+              "detail": "no key states the ideal time of qc for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "qc"
+          },
+          "value": 0.8277777777777777
+        }
+      ]
+    },
+    {
       "name": "outcome_shares(qc)",
       "over": {
         "from": "0s",
@@ -352,6 +510,46 @@ exit: 0
             "resource": "qc"
           },
           "value": 0.018779342723004695
+        }
+      ]
+    },
+    {
+      "name": "setup_share(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "one replication has no interval; run several seeds",
+              "kind": "none",
+              "reason": "single_replication"
+            }
+          ],
+          "value": 0
         }
       ]
     },

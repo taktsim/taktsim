@@ -27,6 +27,8 @@ use taktsim_trace::{
 };
 use taktsim_units::SimTime;
 
+use crate::flow::IdealTime;
+
 /// A family of components with their messages (`Flow` for production lines; a
 /// later domain brings its own).
 ///
@@ -111,6 +113,15 @@ pub trait Domain: 'static {
     /// Required, and a domain should match every message without `_`, so a new
     /// message does not compile until it is named.
     fn message_name(message: &Self::Message) -> &'static str;
+
+    /// The classes of each dimension of `document`, by name, in the order of their
+    /// ids, for what is measured per class against a component's own times
+    /// (ADR-0039 §3). By default none.
+    #[must_use]
+    fn classes(document: &Document) -> Vec<(&'static str, Vec<String>)> {
+        let _ = document;
+        Vec::new()
+    }
 
     /// The shifts of each calendar of `document` that meet its run, for the result's
     /// `shifts` block (ADR-0037 §8). By default none: a domain without calendars has
@@ -220,6 +231,57 @@ pub enum MessageFact<'a> {
         /// The item it was decided for.
         item: u64,
     },
+    /// The resource ended a cycle of `item`: one per finished cycle, never for a
+    /// paused cycle's cancelled timer (ADR-0039 §8).
+    Finished {
+        /// The item.
+        item: u64,
+    },
+    /// The resource begins a change of what it is set up for, in `dimension`, from one
+    /// class to another (ADR-0039 §7).
+    Change {
+        /// The dimension, such as `variant`.
+        dimension: &'static str,
+        /// The class it was set up for.
+        from: u16,
+        /// The class it is set up for next.
+        to: u16,
+    },
+}
+
+/// Which of a type's [`STATES`](ComponentType::STATES) count for OEE and setup share
+/// (ADR-0039 §8): the one in which it works, the one in which it changes over, and the
+/// one in which it is planned off. A name that is not among its states counts as
+/// none.
+///
+/// ```
+/// use taktsim_components::{ComponentType, Flow, Machine, Sink, TimeRoles};
+///
+/// let machine = <Machine as ComponentType<Flow>>::TIME_ROLES;
+/// assert_eq!((machine.productive, machine.changeover, machine.off), (Some("busy"), Some("setup"), Some("off")));
+/// assert_eq!(<Sink as ComponentType<Flow>>::TIME_ROLES, TimeRoles::NONE);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeRoles {
+    /// The productive state: time in it is availability's numerator.
+    pub productive: Option<&'static str>,
+    /// The state of a changeover: setup share's numerator.
+    pub changeover: Option<&'static str>,
+    /// The state of planned time off: outside planned time.
+    pub off: Option<&'static str>,
+}
+
+impl TimeRoles {
+    /// No roles: a type that does no work.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::TimeRoles::NONE.productive, None);
+    /// ```
+    pub const NONE: Self = Self {
+        productive: None,
+        changeover: None,
+        off: None,
+    };
 }
 
 /// When an item a component creates counts as work in progress (ADR-0025 §1).
@@ -275,6 +337,14 @@ pub enum Kpi {
     /// Each outcome's count over all it decided in the window; none if it decided
     /// none.
     OutcomeShares,
+    /// Availability, performance, quality and their product, over planned time
+    /// (ADR-0039 §1 to §5).
+    Oee,
+    /// The share of planned time spent changing over (ADR-0039 §7).
+    ChangeoverShare,
+    /// The changeovers begun in the window, in all and per change of class (ADR-0039
+    /// §7).
+    Changeovers,
 }
 
 /// Which edges a component type may have (ADR-0022 §3). A type with inlets or
@@ -438,6 +508,10 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     /// ```
     const OUTCOMES: &'static [&'static str] = &[];
 
+    /// Which of its states count for OEE and setup share (ADR-0039 §8). By default
+    /// none: a type that does no work.
+    const TIME_ROLES: TimeRoles = TimeRoles::NONE;
+
     /// The units it can hold in progress: what `utilization` divides by. 1 for a type
     /// that does no work. Required, because a wrong default would state a wrong number
     /// (ADR-0025 §2).
@@ -450,6 +524,13 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     /// does not compile until it is answered for.
     fn draws_random(&self) -> bool {
         true
+    }
+
+    /// Its ideal time per unit by variant, ISO 22400's planned run time per item: from
+    /// its keys, or its mean time where none states it (ADR-0039 §3). By default
+    /// `None`: a type that does no work.
+    fn ideal_time(&self) -> Option<IdealTime> {
+        None
     }
 
     /// What this component states for the domain's rules (ADR-0023 §13). By
@@ -499,6 +580,7 @@ struct Role<F> {
     hold_fewer: Option<&'static str>,
     summary: &'static [&'static str],
     outcomes: &'static [&'static str],
+    time_roles: TimeRoles,
     example: &'static str,
 }
 
@@ -515,6 +597,7 @@ impl<F> Clone for Role<F> {
             hold_fewer: self.hold_fewer,
             summary: self.summary,
             outcomes: self.outcomes,
+            time_roles: self.time_roles,
             example: self.example,
         }
     }
@@ -732,6 +815,23 @@ impl<F> Roles<F> {
     #[must_use]
     pub fn outcomes(&self, name: &str) -> &'static [&'static str] {
         self.types.get(name).map_or(&[], |role| role.outcomes)
+    }
+
+    /// Which states of type `name` count for OEE and setup share
+    /// ([`ComponentType::TIME_ROLES`]); none if it is not registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().time_roles("Inspection").changeover, None);
+    /// assert_eq!(registry.roles().time_roles("Inspection").productive, Some("busy"));
+    /// assert_eq!(registry.roles().time_roles("Nothing"), taktsim_components::TimeRoles::NONE);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn time_roles(&self, name: &str) -> TimeRoles {
+        self.types
+            .get(name)
+            .map_or(TimeRoles::NONE, |role| role.time_roles)
     }
 
     /// An entry of type `name`, its [`ComponentParams::EXAMPLE`]; none if it is not
@@ -977,6 +1077,13 @@ fn entry_places<D: Domain, T: ComponentType<D>>(entry: &Entry) -> u32 {
         .map_or(1, <T as ComponentType<D>>::places)
 }
 
+/// The ideal time of `entry`; none for an entry of another type.
+fn entry_ideal<D: Domain, T: ComponentType<D>>(entry: &Entry) -> Option<IdealTime> {
+    entry
+        .params::<T>()
+        .and_then(<T as ComponentType<D>>::ideal_time)
+}
+
 /// The component types of a domain: its catalog and one builder per type,
 /// filled by one call per type, so a type cannot be readable but not runnable.
 /// "Registered at compile time" (spec §4) through an ordinary call (ADR-0022
@@ -1009,6 +1116,7 @@ pub struct Registry<D: Domain> {
     builders: BTreeMap<&'static str, Builder<D>>,
     drawing: BTreeMap<&'static str, fn(&Entry) -> bool>,
     places: BTreeMap<&'static str, fn(&Entry) -> u32>,
+    ideal: BTreeMap<&'static str, fn(&Entry) -> Option<IdealTime>>,
     kpis: BTreeMap<String, (Signature, Kpi)>,
     roles: Roles<D::Facts>,
     _domain: PhantomData<fn() -> D>,
@@ -1048,6 +1156,7 @@ impl<D: Domain> Registry<D> {
             builders: BTreeMap::new(),
             drawing: BTreeMap::new(),
             places: BTreeMap::new(),
+            ideal: BTreeMap::new(),
             kpis: BTreeMap::new(),
             roles: Roles::default(),
             _domain: PhantomData,
@@ -1089,12 +1198,14 @@ impl<D: Domain> Registry<D> {
                 hold_fewer: T::HOLD_FEWER,
                 summary: T::SUMMARY,
                 outcomes: T::OUTCOMES,
+                time_roles: T::TIME_ROLES,
                 example: T::EXAMPLE,
             },
         );
         self.builders.insert(T::TYPE, build_entry::<D, T>);
         self.drawing.insert(T::TYPE, entry_draws::<D, T>);
         self.places.insert(T::TYPE, entry_places::<D, T>);
+        self.ideal.insert(T::TYPE, entry_ideal::<D, T>);
         let roles = Arc::new(self.roles.clone());
         self.catalog = catalog.with_check(Box::new(move |document, findings| {
             D::check(document, &roles, findings);
@@ -1139,7 +1250,13 @@ impl<D: Domain> Registry<D> {
     ///
     /// let registry = taktsim_components::standard()?;
     /// let names: Vec<_> = registry.kpis().map(|(name, _, _)| name).collect();
-    /// assert_eq!(names, ["held", "inspected", "lead_time", "outcome_shares", "state_shares", "throughput", "utilization", "wip"]);
+    /// assert_eq!(
+    ///     names,
+    ///     [
+    ///         "held", "inspected", "lead_time", "oee", "outcome_shares", "setup_share", "setups",
+    ///         "state_shares", "throughput", "utilization", "wip",
+    ///     ]
+    /// );
     /// assert!(registry.kpis().any(|(_, _, kpi)| kpi == Kpi::Transit));
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
@@ -1170,6 +1287,33 @@ impl<D: Domain> Registry<D> {
         self.places
             .get(entry.type_name())
             .map_or(1, |places| places(entry))
+    }
+
+    /// The ideal time per unit of a component of `document`, by variant: what its
+    /// performance is measured against (ADR-0039 §3); `None` for a type that does no
+    /// work.
+    ///
+    /// ```
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min, ideal_cycle_time: 50s}, {id: sink, type: Sink}]\n\
+    ///      flow: [[source, cut, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let ideal = registry.ideal_time(&model.document().components()[1]).ok_or("an ideal time")?;
+    /// assert_eq!(ideal.times.default.to_string(), "50s");
+    /// assert!(ideal.stated_for("default"));
+    /// assert!(registry.ideal_time(&model.document().components()[2]).is_none());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn ideal_time(&self, entry: &Entry) -> Option<IdealTime> {
+        self.ideal
+            .get(entry.type_name())
+            .and_then(|ideal| ideal(entry))
     }
 
     /// The catalog, for the loader and the schema generator.

@@ -1548,8 +1548,15 @@ impl std::error::Error for LoadErrors {}
 
 /// The closest of `candidates` to `word`, if one is close enough to be a
 /// likely typo: at most a third of the word's length (at least 1) edits
-/// away. Ties go to the candidate that comes first.
-pub(crate) fn suggest<'a, I>(word: &str, candidates: I) -> Option<String>
+/// away. Ties go to the candidate that comes first: the "did you mean" of
+/// [`LoadErrorKind::UnknownValue`], for a check across a document too.
+///
+/// ```
+/// assert_eq!(taktsim_model::suggest("premum", ["basic", "premium"]), Some("premium".to_owned()));
+/// assert_eq!(taktsim_model::suggest("xyz", ["basic"]), None);
+/// ```
+#[must_use]
+pub fn suggest<'a, I>(word: &str, candidates: I) -> Option<String>
 where
     I: IntoIterator<Item = &'a str>,
 {

@@ -645,9 +645,13 @@ impl Check {
             Kpi::StateShares => Dimension::Dimensionless,
             Kpi::Transit => Dimension::Duration,
             // Not comparable: never in a checked file.
-            Kpi::AwaitingRelease | Kpi::InProgress | Kpi::Outcomes | Kpi::OutcomeShares => {
-                Dimension::Ratio
-            }
+            Kpi::AwaitingRelease
+            | Kpi::InProgress
+            | Kpi::Outcomes
+            | Kpi::OutcomeShares
+            | Kpi::Oee
+            | Kpi::ChangeoverShare
+            | Kpi::Changeovers => Dimension::Ratio,
         }
     }
 }
@@ -721,7 +725,13 @@ fn comparable_names<D: Domain>(registry: &Registry<D>) -> String {
 pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
     match kpi {
         Kpi::Deliveries | Kpi::StateShares | Kpi::Occupancy | Kpi::Transit => true,
-        Kpi::AwaitingRelease | Kpi::InProgress | Kpi::Outcomes | Kpi::OutcomeShares => false,
+        Kpi::AwaitingRelease
+        | Kpi::InProgress
+        | Kpi::Outcomes
+        | Kpi::OutcomeShares
+        | Kpi::Oee
+        | Kpi::ChangeoverShare
+        | Kpi::Changeovers => false,
     }
 }
 
@@ -731,7 +741,13 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
         Kpi::Deliveries => &["events", "interval_counts", "counter"],
         Kpi::StateShares | Kpi::Occupancy => &["held"],
         Kpi::Transit => &["events"],
-        Kpi::AwaitingRelease | Kpi::InProgress | Kpi::Outcomes | Kpi::OutcomeShares => &[],
+        Kpi::AwaitingRelease
+        | Kpi::InProgress
+        | Kpi::Outcomes
+        | Kpi::OutcomeShares
+        | Kpi::Oee
+        | Kpi::ChangeoverShare
+        | Kpi::Changeovers => &[],
     }
 }
 
@@ -1305,7 +1321,8 @@ fn resolve_threshold(
                     "a rate: parts/s, parts/min or parts/h",
                     "5 parts/h",
                 ),
-                Kpi::StateShares => (
+                // A share in points, as a state share's (ADR-0039 §10).
+                Kpi::StateShares | Kpi::Oee | Kpi::ChangeoverShare => (
                     text.parse::<Ratio>().ok().map(Ratio::as_fraction),
                     "a share in points: `2%`",
                     "2%",
@@ -1321,7 +1338,8 @@ fn resolve_threshold(
                 | Kpi::AwaitingRelease
                 | Kpi::InProgress
                 | Kpi::Outcomes
-                | Kpi::OutcomeShares => (
+                | Kpi::OutcomeShares
+                | Kpi::Changeovers => (
                     parse_parts(text),
                     "a number of parts, a fraction allowed",
                     "1.5 parts",

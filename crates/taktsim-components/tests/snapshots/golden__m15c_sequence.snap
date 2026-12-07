@@ -9,8 +9,8 @@ model hash: 88c481f9f3260893ad0062eb2cd0b7b6e8eb590ca5d162640008978546c87065
 system hash: 8ce3943959c8297d9edf8d80ba1d6ad5851c96af79e8874c77141c4bdb1ce90a
 seed: 34
 components: source, buf, weld, paint, sink
-records: 1731 (991 events) in 1 chunks
-stream sha256: 7bb03edcbc1ce4279d81c7c11ce8d44bd3977a1cf70e29aff6136235c9b550a7
+records: 1774 (991 events) in 1 chunks
+stream sha256: 94993ada31067198681887f5a415b0775befda6e8232be92328d52c8e7966bf5
 end: 2h (horizon)
 ---
 0s note by source VariantName { id: VariantId(0), name: "large" }
@@ -49,6 +49,7 @@ end: 2h (horizon)
 45.38065142s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 45.38065142s event #17 weld -> buf Accept
 45.38065142s event #19 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 1, due: None }), item 1
+45.38065142s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 45.38065142s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 85.38065142s event #18 paint -> paint CycleDone { item: ItemId(0) }
 85.38065142s note by paint MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -96,6 +97,7 @@ end: 2h (horizon)
 305.339632917s event #43 buf -> weld Offer
 305.339632917s event #44 weld -> buf Accept
 305.339632917s event #45 buf -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+305.339632917s note by weld Changeover { from: VariantId(2), to: VariantId(0) }
 305.339632917s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 365.339632917s event #46 weld -> weld SetupDone
 365.339632917s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -124,6 +126,7 @@ end: 2h (horizon)
 484.507494547s event #59 buf -> weld Offer
 484.507494547s event #60 weld -> buf Accept
 484.507494547s event #61 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 4
+484.507494547s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 484.507494547s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 544.507494547s event #62 weld -> weld SetupDone
 544.507494547s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -164,6 +167,7 @@ end: 2h (horizon)
 664.283864221s item 5 delivered by sink
 664.283864221s event #83 weld -> buf Accept
 664.283864221s event #84 buf -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+664.283864221s note by weld Changeover { from: VariantId(2), to: VariantId(0) }
 664.283864221s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 724.283864221s event #85 weld -> weld SetupDone
 724.283864221s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -185,6 +189,7 @@ end: 2h (horizon)
 762.932514165s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 762.932514165s event #95 weld -> buf Accept
 762.932514165s event #97 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 7
+762.932514165s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 762.932514165s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 774.128884885s event #90 source -> source NextArrival
 774.128884885s item 8 created by source
@@ -277,6 +282,7 @@ end: 2h (horizon)
 1265.502436681s item 10 delivered by sink
 1265.502436681s event #148 weld -> buf Accept
 1265.502436681s event #149 buf -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+1265.502436681s note by weld Changeover { from: VariantId(1), to: VariantId(0) }
 1265.502436681s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 1265.502436681s event #150 buf -> weld Offer
 1318.654538235s event #144 source -> source NextArrival
@@ -298,6 +304,7 @@ end: 2h (horizon)
 1373.547264532s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1373.547264532s event #160 weld -> buf Accept
 1373.547264532s event #162 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 12
+1373.547264532s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 1373.547264532s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 1373.547264532s event #163 buf -> weld Offer
 1402.964512479s event #155 source -> source NextArrival
@@ -345,6 +352,7 @@ end: 2h (horizon)
 1500.952057385s item 13 delivered by sink
 1500.952057385s event #187 weld -> buf Accept
 1500.952057385s event #188 buf -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+1500.952057385s note by weld Changeover { from: VariantId(2), to: VariantId(0) }
 1500.952057385s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 1500.952057385s event #189 buf -> weld Offer
 1560.952057385s event #190 weld -> weld SetupDone
@@ -366,6 +374,7 @@ end: 2h (horizon)
 1598.662649124s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1598.662649124s event #199 weld -> buf Accept
 1598.662649124s event #201 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 15
+1598.662649124s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 1598.662649124s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 1598.662649124s event #202 buf -> weld Offer
 1619.581610593s event #195 source -> source NextArrival
@@ -404,18 +413,7 @@ end: 2h (horizon)
 1692.955303015s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1692.955303015s event #221 buf -> weld Offer
 1701.553982135s event #215 source -> source NextArrival
-1701.553982135s item 19 created by source
-1701.553982135s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-1701.553982135s event #223 source -> buf Offer
-1701.553982135s event #224 buf -> source Accept
-1701.553982135s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-1701.553982135s event #225 source -> buf Arrive(ItemAttrs { variant: VariantId(2), priority: 1, due: None }), item 19
-1738.187994366s event #222 weld -> weld CycleDone { item: ItemId(16) }
-1738.187994366s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-1738.187994366s event #227 weld -> sink Offer
-... 1231 records not shown ...
-6090.032937364s item 72 delivered by sink
-6131.342378969s event #932 weld -> weld SetupDone
+... 1274 records not shown ...
 6131.342378969s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 6161.607233119s event #936 weld -> weld CycleDone { item: ItemId(73) }
 6161.607233119s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -492,6 +490,7 @@ end: 2h (horizon)
 7073.921643147s event #977 buf -> weld Offer
 7073.921643147s event #978 weld -> buf Accept
 7073.921643147s event #979 buf -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 77
+7073.921643147s note by weld Changeover { from: VariantId(1), to: VariantId(0) }
 7073.921643147s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 7133.921643147s event #980 weld -> weld SetupDone
 7133.921643147s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -513,4 +512,5 @@ end: 2h (horizon)
 7189.194410898s event #990 buf -> weld Offer
 7189.194410898s event #991 weld -> buf Accept
 7189.194410898s event #992 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 78
+7189.194410898s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 7189.194410898s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })

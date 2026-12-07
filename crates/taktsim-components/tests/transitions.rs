@@ -150,7 +150,8 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::OffBegins
         | FlowMessage::OffEnds
         | FlowMessage::CalendarState(_)
-        | FlowMessage::ShiftName { .. } => down,
+        | FlowMessage::ShiftName { .. }
+        | FlowMessage::Changeover { .. } => down,
     }
 }
 

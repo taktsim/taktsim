@@ -544,6 +544,532 @@ expression: masked(&document)
       ]
     },
     {
+      "name": "oee(cut)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.009602039665019562,
+                "level": 0.95,
+                "mean": 0.6496465479101007,
+                "replications": 10,
+                "std_dev": 0.013422725893713983
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "cut"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.650483854391007,
+              0.6545617374626737,
+              0.635598868872882,
+              0.6267762989676389,
+              0.6580266337515972,
+              0.6397556972342361,
+              0.6746681668259722,
+              0.6569346347592014,
+              0.6460244784815278,
+              0.6536351083542709
+            ]
+          },
+          "value": 0.6496465479101007
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.002873622663582661,
+                "level": 0.95,
+                "mean": 0.9991349198099846,
+                "replications": 10,
+                "std_dev": 0.004017047489998653
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of cut for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "cut"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of cut for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              1.0021386320346037,
+              0.9958953643195088,
+              1.0003688874727974,
+              0.9981631421457142,
+              0.9973000579908626,
+              0.9961484820249014,
+              1.0072853096515357,
+              1.0011777405744722,
+              1.00002660608957,
+              0.9928449757958798
+            ]
+          },
+          "value": 0.9991349198099846
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "cut"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.010518289885407987,
+                "level": 0.95,
+                "mean": 0.6491041666666668,
+                "replications": 10,
+                "std_dev": 0.01470355538279981
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of cut for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "cut"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of cut for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.6518750000000001,
+              0.651875,
+              0.6358333333333334,
+              0.625625,
+              0.65625,
+              0.6372916666666667,
+              0.6795833333333333,
+              0.6577083333333335,
+              0.6460416666666666,
+              0.6489583333333333
+            ]
+          },
+          "value": 0.6491041666666668
+        }
+      ]
+    },
+    {
+      "name": "oee(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.011242199753098956,
+                "level": 0.95,
+                "mean": 0.694951055828361,
+                "replications": 10,
+                "std_dev": 0.015715511598849336
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "weld"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.6978251936974306,
+              0.6982203677653472,
+              0.6808438772143055,
+              0.6696324987305209,
+              0.7019614957679514,
+              0.6822605077675348,
+              0.72730117326,
+              0.7046875,
+              0.6914654440805208,
+              0.6953125
+            ]
+          },
+          "value": 0.694951055828361
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.0004774329209986003,
+                "level": 0.95,
+                "mean": 0.9989414557304434,
+                "replications": 10,
+                "std_dev": 0.0006674052029326166
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of weld for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "weld"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of weld for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.9986383499678537,
+              0.9980731473508098,
+              0.9983015530388011,
+              0.9986821148433,
+              0.9994315987837554,
+              0.9985188828079156,
+              0.9989843639923073,
+              1,
+              0.9987845465196914,
+              1
+            ]
+          },
+          "value": 0.9989414557304434
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "weld"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.01135060294154,
+                "level": 0.95,
+                "mean": 0.6942187499999999,
+                "replications": 10,
+                "std_dev": 0.01586704880711037
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of weld for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "weld"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of weld for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.696875,
+              0.696875,
+              0.6796875,
+              0.6687500000000001,
+              0.7015625000000001,
+              0.68125,
+              0.7265625,
+              0.7046875,
+              0.690625,
+              0.6953125
+            ]
+          },
+          "value": 0.6942187499999999
+        }
+      ]
+    },
+    {
+      "name": "setup_share(cut)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setup_share(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(cut)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(weld)",
+      "over": {
+        "from": "0s",
+        "to": "8h"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 10 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
       "name": "state_shares(source)",
       "over": {
         "from": "0s",

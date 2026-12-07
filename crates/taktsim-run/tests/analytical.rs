@@ -598,6 +598,7 @@ fn interval95(values: &[f64]) -> (f64, f64) {
         other @ (AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. }) => panic!("no interval: {other:?}"),
     }
 }
@@ -933,6 +934,7 @@ fn the_store_path_gives_the_same_numbers() {
         other @ (AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. }) => panic!("no interval: {other:?}"),
     }
 }

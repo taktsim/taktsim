@@ -74,6 +74,7 @@ fn interval(row: &Replicated) -> (f64, f64, u32, Option<String>) {
         other @ (AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. }) => panic!("no interval: {other:?}"),
     }
 }

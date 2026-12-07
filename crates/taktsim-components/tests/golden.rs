@@ -6,6 +6,7 @@
 mod support;
 
 use support::{check_inspections, check_records, document, load, registry, run_model, t};
+use taktsim_components::FlowMessage;
 use taktsim_core::EngineConfig;
 use taktsim_trace::golden::{self, Case};
 use taktsim_trace::{ModelHash, Record, SystemHash, TraceHash};
@@ -73,12 +74,15 @@ const KEPT_RECORDS: [(&str, &str, &str); 9] = [
     (
         "m5_setup_mix",
         "f537f473597ad399fb628ddf75389e197b0889fa1546d0c798570631585ceb0c",
-        "6f756a1848fa5e4dd49e7d9d2a6359fbb6c503415c104565b78e846843a4b1b0",
+        // ADR-0039 §7: a model with setups gains a tag-28 note per changeover, so its
+        // stream changed once; its other records did not (the line hash above).
+        "abc3999c87979cd49101982e94b64d594d04dce2f95d3b2a4fbc8ff8560db7b9",
     ),
     (
         "m6_branch_merge",
         "3c51aa03797b82872441065642bc2bebeeabc36e2ea4108393961b7d08c99609",
-        "279753057bc0c2bf5c16544b0db9d4ecba2809365c1ea6da6d86e499fc94195e",
+        // A model with setups: see `m5_setup_mix`.
+        "7400339bb4b78f4833e724107c3593119844ff594fefd58779280d5c598ffb76",
     ),
     (
         "m6_pool",
@@ -91,6 +95,17 @@ const KEPT_RECORDS: [(&str, &str, &str); 9] = [
         "43a64da5a0276e39907ebb410d8d583b591f559471e53931ccf1751b62bc3b2a",
     ),
 ];
+
+/// Whether `record` is the note of a changeover's start (ADR-0039 §7).
+fn is_changeover(record: &Record<FlowMessage>) -> bool {
+    matches!(
+        record,
+        Record::Note {
+            message: FlowMessage::Changeover { .. },
+            ..
+        }
+    )
+}
 
 /// Records case `name` from `yaml` with `seed` and compares its snapshot.
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -113,8 +128,10 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
     // Every record of every case explains itself (ADR-0023 §9).
     let run = run_model(&model, seed);
     check_records(&run);
+    // Every record but a changeover's note, which ADR-0039 §7 adds to a model with
+    // setups: the rest keeps its lines.
     let mut all = String::new();
-    for record in &run.records {
+    for record in run.records.iter().filter(|record| !is_changeover(record)) {
         all.push_str(&record.display(&run.names).to_string());
         all.push('\n');
     }
@@ -129,7 +146,7 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
         let mut lines = String::new();
         for record in &run.records {
             // A decision is what M6 adds; everything else stays as it was.
-            if !matches!(record, Record::Decision { .. }) {
+            if !matches!(record, Record::Decision { .. }) && !is_changeover(record) {
                 lines.push_str(&record.display(&run.names).to_string());
                 lines.push('\n');
             }
