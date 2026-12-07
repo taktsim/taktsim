@@ -1,6 +1,6 @@
 # ADR-0042: `compare` over shifts: both spreads, and the guards
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-08, PR #128), by review
 - Date: 2026-12-07, revised the same day after the first and second reviews of PR #128
 - Blocks: the code that follows it (M16's `compare` over calendar periods, after PR #123);
   M18 and M19 build on a `compare` that a real plant can pass
