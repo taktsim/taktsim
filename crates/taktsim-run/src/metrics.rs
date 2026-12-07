@@ -16,7 +16,9 @@ use taktsim_trace::{ReadError, Record, TraceReader};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
 use crate::facts::{Bridge, BridgeError, KpiFacts, Places};
-use crate::result::{Accuracy, AccuracyTarget, Metric, MetricValue, Over, Scalar};
+use crate::result::{
+    Accuracy, AccuracyTarget, Metric, MetricValue, Over, Scalar, ShiftEntry, Unreported,
+};
 
 /// The events an error shows.
 const RECENT: usize = 32;
@@ -86,6 +88,43 @@ pub(crate) struct Fold {
     kpis: KpiFacts,
     /// The most items alive at once.
     peak_alive: u64,
+    /// Per calendar, the shifts that meet the KPI window: each one's position in the
+    /// calendar's list, its window, and what each component did in it.
+    shifts: Vec<Vec<ShiftRows>>,
+}
+
+/// What each component did in one shift's window (ADR-0037 §8).
+#[derive(Debug, Clone)]
+struct ShiftRows {
+    index: usize,
+    window: (SimTime, SimTime),
+    rows: Vec<Row>,
+}
+
+/// Where each calendar's next shift is, as records come in time order.
+struct ShiftCursor(Vec<usize>);
+
+impl ShiftCursor {
+    /// Calls `f` with the rows of the shift of each calendar whose window `[from, to)`
+    /// holds `time`.
+    fn each_at(
+        &mut self,
+        shifts: &mut [Vec<ShiftRows>],
+        time: SimTime,
+        mut f: impl FnMut(&mut [Row]),
+    ) {
+        for (at, calendar) in self.0.iter_mut().zip(shifts.iter_mut()) {
+            while calendar
+                .get(*at)
+                .is_some_and(|shift| time >= shift.window.1)
+            {
+                *at += 1;
+            }
+            if let Some(shift) = calendar.get_mut(*at).filter(|shift| time >= shift.window.0) {
+                f(&mut shift.rows);
+            }
+        }
+    }
 }
 
 impl Fold {
@@ -153,6 +192,21 @@ pub(crate) fn fold<R: Read, D: Domain>(
         recent: Vec::new(),
     })?;
     let (mut alive, mut peak_alive) = (0_u64, 0_u64);
+    let mut shifts: Vec<Vec<ShiftRows>> = places
+        .shift_windows(window.start)
+        .into_iter()
+        .map(|calendar| {
+            calendar
+                .into_iter()
+                .map(|(index, window)| ShiftRows {
+                    index,
+                    window,
+                    rows: vec![Row::default(); names.len()],
+                })
+                .collect()
+        })
+        .collect();
+    let mut cursor = ShiftCursor(vec![0; shifts.len()]);
     let as_text = |recent: &VecDeque<Record<D::Message>>| -> Vec<String> {
         recent
             .iter()
@@ -162,22 +216,28 @@ pub(crate) fn fold<R: Read, D: Domain>(
     while let Some(record) = reader.next_record().map_err(FoldError::Read)? {
         match &record {
             Record::Event { time, .. } => last_event = *time,
-            Record::ItemCreated { by, .. } => {
+            Record::ItemCreated { by, time, .. } => {
                 if let Some(row) = rows.get_mut(by.index()) {
                     row.created += 1;
                 }
+                cursor.each_at(&mut shifts, *time, |shift| {
+                    if let Some(row) = shift.get_mut(by.index()) {
+                        row.created += 1;
+                    }
+                });
                 alive = alive.saturating_add(1);
                 peak_alive = peak_alive.max(alive);
             }
-            Record::ItemDisposed { by, how, .. } => {
+            Record::ItemDisposed { by, how, time, .. } => {
                 alive = alive.saturating_sub(1);
                 if let Some(row) = rows.get_mut(by.index()) {
-                    match how {
-                        Disposal::Delivered => row.delivered += 1,
-                        Disposal::Scrapped => row.scrapped += 1,
-                        Disposal::Consumed => row.consumed += 1,
-                    }
+                    row.dispose(*how);
                 }
+                cursor.each_at(&mut shifts, *time, |shift| {
+                    if let Some(row) = shift.get_mut(by.index()) {
+                        row.dispose(*how);
+                    }
+                });
             }
             // A note or a decision moves no unit.
             Record::Note { .. } | Record::Decision { .. } => {}
@@ -219,7 +279,31 @@ pub(crate) fn fold<R: Read, D: Domain>(
         recent: recent_text,
         kpis,
         peak_alive,
+        shifts,
     })
+}
+
+impl Row {
+    fn dispose(&mut self, how: Disposal) {
+        match how {
+            Disposal::Delivered => self.delivered += 1,
+            Disposal::Scrapped => self.scrapped += 1,
+            Disposal::Consumed => self.consumed += 1,
+        }
+    }
+}
+
+/// What one set of metrics is over: the whole run, or one shift.
+struct View<'a> {
+    rows: &'a [Row],
+    kpis: &'a KpiFacts,
+    /// What the counters cover.
+    counted: Over,
+    /// What the KPIs cover.
+    kpi_window: Over,
+    /// Where `items_alive` is read.
+    at: SimDuration,
+    items_alive: u64,
 }
 
 impl Fold {
@@ -284,16 +368,132 @@ impl Fold {
         end: SimDuration,
         (accuracy, targets): (&Accuracy, Option<&Targets>),
     ) -> Vec<Metric> {
-        let window = Over::Window {
-            from: SimDuration::ZERO,
-            to: end,
-        };
         // The KPIs leave out a warm-up; the counters say what the whole run did
         // (ADR-0026 §4).
-        let kpi_window = Over::Window {
-            from: SimDuration::from_nanos(self.kpi_start().as_nanos()),
-            to: end,
+        let view = View {
+            rows: &self.rows,
+            kpis: &self.kpis,
+            counted: Over::Window {
+                from: SimDuration::ZERO,
+                to: end,
+            },
+            kpi_window: Over::Window {
+                from: SimDuration::from_nanos(self.kpi_start().as_nanos()),
+                to: end,
+            },
+            at: end,
+            items_alive: self.items_alive(),
         };
+        view.metrics(document, roles, kpis, (accuracy, targets))
+    }
+
+    /// The `shifts` block (ADR-0037 §8): `None` for a model with no calendar; else
+    /// each shift of each calendar that meets the KPI window and the run, in model
+    /// order and then by number, with every metric folded over its window. A shift's
+    /// values have the run's accuracy, and no target: a target is the run's.
+    pub(crate) fn shifts<F>(
+        &self,
+        places: &Places,
+        (document, roles): (&Document, &Roles<F>),
+        kpis: &[KpiSpec],
+        end: SimDuration,
+        accuracy: &Accuracy,
+    ) -> Option<Vec<ShiftEntry>> {
+        if places.calendars().is_empty() {
+            return None;
+        }
+        let end_time = SimTime::from_nanos(end.as_nanos());
+        let duration = |time: SimTime| SimDuration::from_nanos(time.as_nanos());
+        let mut entries = Vec::new();
+        for ((calendar, shifts), reports) in places
+            .calendars()
+            .iter()
+            .zip(&self.shifts)
+            .zip(&self.kpis.shifts)
+        {
+            for (shift, report) in shifts.iter().zip(reports) {
+                let (from, to) = shift.window;
+                let Some(meta) = calendar.shifts.get(shift.index) else {
+                    continue;
+                };
+                if from >= end_time {
+                    continue;
+                }
+                let to = to.min(end_time);
+                let over = Over::Window {
+                    from: duration(from),
+                    to: duration(to),
+                };
+                let facts = self.kpis.over(report);
+                let view = View {
+                    rows: &shift.rows,
+                    kpis: &facts,
+                    counted: over,
+                    kpi_window: over,
+                    at: duration(to),
+                    items_alive: report.items_alive(),
+                };
+                let metrics = view.metrics(document, roles, kpis, (accuracy, None));
+                let start = i128::from(from.as_nanos());
+                let stop = i128::from(to.as_nanos());
+                entries.push(ShiftEntry {
+                    calendar: calendar.calendar.clone(),
+                    shift: meta.name.clone(),
+                    number: meta.number,
+                    date: meta.date.to_string(),
+                    from: rfc3339(meta.from),
+                    to: rfc3339(meta.to),
+                    over,
+                    whole: meta.start == start && meta.end == stop,
+                    unreported: unreported(document, &metrics),
+                    metrics,
+                });
+            }
+        }
+        Some(entries)
+    }
+}
+
+/// An instant as RFC 3339 in the offset given (ADR-0036 §1's canonical text).
+fn rfc3339(
+    (instant, offset): (
+        taktsim_units::instant::Timestamp,
+        taktsim_units::instant::UtcOffset,
+    ),
+) -> String {
+    instant
+        .rfc3339(taktsim_units::instant::SourceOffset::Known(offset))
+        .to_string()
+}
+
+/// Each declared observable that these metrics do not answer: only a value that does
+/// not exist (ADR-0025 §2).
+pub(crate) fn unreported(document: &Document, metrics: &[Metric]) -> Vec<Unreported> {
+    declared(document)
+        .into_iter()
+        .filter(|entry| {
+            !entry
+                .metric_names()
+                .iter()
+                .all(|name| metrics.iter().any(|metric| metric.name == *name))
+        })
+        .map(|entry| Unreported {
+            observable: entry.text,
+            reason: "undefined".to_owned(),
+        })
+        .collect()
+}
+
+impl View<'_> {
+    /// Each component's rows in document order, then `items_alive`, then the KPIs.
+    fn metrics<F>(
+        &self,
+        document: &Document,
+        roles: &Roles<F>,
+        kpis: &[KpiSpec],
+        (accuracy, targets): (&Accuracy, Option<&Targets>),
+    ) -> Vec<Metric> {
+        let (window, kpi_window, end) = (self.counted, self.kpi_window, self.at);
         let metric = |name: String, over: Over, count: u64| Metric {
             name,
             unit: ITEMS.to_owned(),
@@ -307,7 +507,7 @@ impl Fold {
             }],
         };
         let mut metrics = Vec::new();
-        for (entry, row) in document.components().iter().zip(&self.rows) {
+        for (entry, row) in document.components().iter().zip(self.rows) {
             let ports = roles.ports(entry.type_name());
             let id = entry.id();
             if row.created > 0 || ports == Some(Ports::Outlet) {
@@ -326,7 +526,7 @@ impl Fold {
         metrics.push(metric(
             "items_alive".to_owned(),
             Over::At { at: end },
-            self.items_alive(),
+            self.items_alive,
         ));
         for spec in kpis {
             let values = self.kpi_values(spec, accuracy, targets);
@@ -350,9 +550,9 @@ impl Fold {
         accuracy: &Accuracy,
         targets: Option<&Targets>,
     ) -> Vec<MetricValue> {
-        let inside = self.wip_end();
+        let inside = self.kpis.report.wip_end();
         let target = targets.and_then(|targets| targets.get(&spec.metric));
-        kpi_rows(spec, &self.kpis)
+        kpi_rows(spec, self.kpis)
             .into_iter()
             .map(|(labels, value)| {
                 let mut first = accuracy.clone();
