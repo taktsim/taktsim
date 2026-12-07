@@ -1793,6 +1793,10 @@ fn shift_assumption(method: Method, m: usize) -> Option<String> {
         }
         Method::MeasuredOnly => Some(if m >= 17 {
             "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): measured up to 8 % if neighbouring shifts are correlated 0.5 and 20 % at 0.8".to_owned()
+        } else if m < 3 {
+            format!(
+                "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): not measured with {m} shifts; from 3 to 16 shifts, measured up to 25 % if neighbouring shifts are correlated 0.5 and 53 % at 0.8"
+            )
         } else {
             format!(
                 "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): with {m} shifts, measured up to 25 % if neighbouring shifts are correlated 0.5 and 53 % at 0.8"

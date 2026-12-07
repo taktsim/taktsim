@@ -381,6 +381,7 @@ fn mean(values: &[f64]) -> f64 {
 fn variance(values: &[f64]) -> f64 {
     let centre = mean(values);
     #[allow(clippy::cast_precision_loss)]
+    // At most a few thousand shifts or replications: exact as f64.
     let count = values.len() as f64;
     values
         .iter()
@@ -439,6 +440,7 @@ impl Columns {
         let sq_e: f64 = centred.iter().map(|v| v * v).sum();
         let lag_e: f64 = centred.windows(2).map(|w| w[0] * w[1]).sum();
         #[allow(clippy::cast_precision_loss)]
+        // Counts of replications and shifts, far below 2⁵³: exact as f64.
         let (nf, cf) = (runs as f64, columns as f64);
         Self {
             interaction: if runs >= 2 && columns >= 2 {
@@ -638,6 +640,7 @@ impl Table {
         }
     }
 
+    // Counts of replications and columns, far below 2⁵³: exact as f64.
     #[allow(clippy::cast_precision_loss)]
     fn rule(&self) -> Rule {
         if self.m < 2 {
@@ -696,6 +699,7 @@ impl Table {
     }
 
     /// The spreads and the warning's tests at α/(2k) each (ADR-0042 §3).
+    // Counts of replications and shifts, far below 2⁵³: exact as f64.
     #[allow(clippy::cast_precision_loss)]
     fn spread(&self, alpha: Probability, judged: u32) -> Option<ShiftSpread> {
         if self.m < 2 || (self.n < 2 && !self.constant) {
