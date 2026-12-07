@@ -32,6 +32,32 @@ Each is used only when positive, and the half-width is never below ADR-0037 §10
 s_eB / √b on b − 1, ``M`` the wider, ``H`` the lag window's measured term. The choice: the lowest worst error rate over the
 grid of ``choose``; candidates within one point of it are separated by the narrower
 median half-width under the model alone.
+
+**The second choice** (``rechoose --line <dir>``, after the second review of PR #128,
+which found that batch means lose much power when c is above zero by chance on few
+batches). Fixed in its own change, before any run of ``rechoose``. the_line.py's
+prediction of `calendar_periods_find_a_wrong_cycle_time` (100 cases, m = 9) under the
+first choice's rules came first: ADR-0037 §10 100, S 96, B 75, M 77 of 100.
+
+- Candidates: ``S``; ``Bstar``, the first choice (B from 5 shifts, M below); ``M``;
+  ``V``, S with its c multiplied by 1 + 2ρ̂, ρ̂ the lag-1 autocorrelation of the plant's
+  variation beyond the model's over all m shifts, (g1_e − (1 + 1/n) g1_r) /
+  (g0_e − (1 + 1/n) g0_r) from the lag-1 and lag-0 autocovariances of eⱼ and of the
+  model's interaction residuals, clipped to [0, 1], its spreads' Satterthwaite terms
+  scaled alike (for a constant model, ρ̂ is eⱼ's own lag-1 autocorrelation); ``B5``,
+  B when there are at least 5 batches (m ≥ 17), S below; ``B5V``, B from 5 batches,
+  V below.
+- Power: the plant as the model (independent shifts, n = 10) with its mean shifted by
+  Δ: m = 9 at α/9 (the wrong-cycle-time test's m and about its k), Δ = 2.0 and 3.0;
+  m = 29 at 1 %, Δ = 0.4 and 0.6.
+- Bounds: a candidate is eligible when its power is at most 10 points below ADR-0037
+  §10's at every power cell, its false calls at most 7 % in every cell of the grid with
+  independent extra variation (the asserted limit), and the_line.py predicts at least
+  90 of 100 for the wrong-cycle-time test.
+- The choice: among the eligible, the lowest worst false-call rate over the grid's
+  cells with extra variation correlated 0.5; within one point of it, the higher mean
+  power. If none is eligible, none is chosen: the table goes to the review and the
+  owner's summary as a trade-off.
 """
 
 from __future__ import annotations
@@ -157,6 +183,7 @@ class Case:
     delta: float = 0.0
     rho_d: float = 0.0
     constant: bool = False
+    shift: float = 0.0
 
 
 def _ar1(rng: random.Random, m: int, rho: float, sd: float) -> list[float]:
@@ -181,7 +208,7 @@ def draw(rng: random.Random, case: Case) -> tuple[list[list[float]], list[float]
     a = rng.gauss(0.0, case.run_sd) if case.run_sd and not case.constant else 0.0
     u = _ar1(rng, case.m, case.rho, 1.0)
     d = _ar1(rng, case.m, case.rho_d, case.delta) if case.delta else [0.0] * case.m
-    y = [mu[j] + a + u[j] + d[j] for j in range(case.m)]
+    y = [mu[j] + a + u[j] + d[j] + case.shift for j in range(case.m)]
     return x, y
 
 
@@ -309,9 +336,51 @@ def _window_judge(n: int, sxb2: float, win: Window, old: float, p: float) -> flo
     return max(t_quantile(p, nu) * math.sqrt(a + c), old)
 
 
+def _lag1(x: list[list[float]], y: list[float]) -> tuple[float, float, float, float]:
+    """Lag-1 and lag-0 autocovariances of eⱼ (centred) and of the model's interaction
+    residuals, pooled: (g1_e, g0_e, g1_r, g0_r)."""
+    n, m = len(x), len(y)
+    row = [sum(r) / m for r in x]
+    col = [sum(x[i][j] for i in range(n)) / n for j in range(m)]
+    grand = sum(row) / n
+    g1r = g0r = 0.0
+    for i in range(n):
+        r = [x[i][j] - row[i] - col[j] + grand for j in range(m)]
+        g1r += sum(r[j] * r[j + 1] for j in range(m - 1))
+        g0r += sum(t * t for t in r)
+    e = [y[j] - col[j] for j in range(m)]
+    mean = sum(e) / m
+    e = [t - mean for t in e]
+    g1e = sum(e[j] * e[j + 1] for j in range(m - 1)) / (m - 1)
+    g0e = sum(t * t for t in e) / (m - 1)
+    scale = (n - 1) * (m - 1)
+    return g1e, g0e, g1r / scale, g0r / scale
+
+
+def _inflation(x: list[list[float]], y: list[float], constant: bool) -> float:
+    """Candidate V's factor 1 + 2ρ̂, ρ̂ the lag-1 autocorrelation of the plant's
+    variation beyond the model's, clipped to [0, 1]."""
+    g1e, g0e, g1r, g0r = _lag1(x, y)
+    k = 0.0 if constant else 1.0 + 1.0 / len(x)
+    den = g0e - k * g0r
+    rho = (g1e - k * g1r) / den if den > 0.0 else 0.0
+    return 1.0 + 2.0 * min(1.0, max(0.0, rho))
+
+
+def _second(rule: str, m: int) -> str:
+    """The candidates of the second choice, as the first's rules they use at m."""
+    b = math.ceil(math.sqrt(m))
+    return {
+        "Bstar": "B" if m >= 5 else "M",
+        "B5": "B" if b >= 5 else "S",
+        "B5V": "B" if b >= 5 else "V",
+    }.get(rule, rule)
+
+
 def judge(x: list[list[float]], y: list[float], rule: str, level: float) -> Verdict:
     """One comparison under a candidate rule, at two-sided level `level`."""
     n, m = len(x), len(y)
+    rule = _second(rule, m)
     p = 1.0 - level / 2.0
     gap = sum(y) / m - sum(sum(r) / m for r in x) / n
     shifts = spreads(x, y)
@@ -327,7 +396,11 @@ def judge(x: list[list[float]], y: list[float], rule: str, level: float) -> Verd
             win = window(x, y)
             h_w = t_quantile(p, max(1, math.floor(win.nu_measured)))
             h_w *= math.sqrt(win.measured)
-        h = {"old": 0.0, "S": h_s, "B": h_b, "M": max(h_s, h_b), "H": h_w}[rule]
+        h_v = 0.0
+        if rule == "V" and m >= 2:
+            h_v = h_s * math.sqrt(_inflation(x, y, constant=True))
+        h = {"old": 0.0, "S": h_s, "B": h_b, "M": max(h_s, h_b), "H": h_w, "V": h_v}
+        h = h[rule]
         return Verdict(h > 0.0 and abs(gap) > h, h)
     old = t_quantile(p, n - 1) * math.sqrt(shifts.sxb2 * (1.0 + 1.0 / n))
     if rule == "old" or m < 2:
@@ -337,6 +410,16 @@ def judge(x: list[list[float]], y: list[float], rule: str, level: float) -> Verd
         return Verdict(abs(gap) > h, h)
     c_s = (shifts.se2 - (1.0 + 1.0 / n) * shifts.sr2) / m
     c_b = (by_batch.se2 - (1.0 + 1.0 / n) * by_batch.sr2) / by_batch.columns
+    if rule == "V":
+        if c_s <= 0.0:
+            return Verdict(abs(gap) > old, old)
+        f = _inflation(x, y, constant=False)
+        a = (1.0 + 1.0 / n) * shifts.sxb2
+        den = a * a / (n - 1) + (f * shifts.se2 / m) ** 2 / (m - 1)
+        den += (f * (1.0 + 1.0 / n) * shifts.sr2 / m) ** 2 / ((n - 1) * (m - 1))
+        nu = max(1, math.floor((a + f * c_s) ** 2 / den))
+        h = max(t_quantile(p, nu) * math.sqrt(a + f * c_s), old)
+        return Verdict(abs(gap) > h, h)
     if rule == "S":
         c, used = c_s, shifts
     elif rule == "B":
@@ -351,16 +434,17 @@ def judge(x: list[list[float]], y: list[float], rule: str, level: float) -> Verd
 
 
 def _cell(
-    args: tuple[Case, int, int, tuple[str, ...]],
+    args: tuple[Case, int, int, tuple[str, ...]] | tuple[Case, int, int, tuple, float],
 ) -> dict[str, tuple[float, float]]:
-    case, cases, seed, rules = args
+    case, cases, seed, rules = args[:4]
+    level = args[4] if len(args) > 4 else ALPHA
     rng = random.Random(seed)
     fails = dict.fromkeys(rules, 0)
     widths: dict[str, list[float]] = {r: [] for r in rules}
     for _ in range(cases):
         x, y = draw(rng, case)
         for r in rules:
-            v = judge(x, y, r, ALPHA)
+            v = judge(x, y, r, level)
             fails[r] += v.failed
             widths[r].append(v.half_width)
     out = {}
@@ -505,15 +589,82 @@ def warning(cases: int, workers: int) -> None:
         )
 
 
+SECOND = ("old", "S", "Bstar", "M", "V", "B5", "B5V")
+POWER = ((9, ALPHA / 9, 2.0), (9, ALPHA / 9, 3.0), (29, 0.01, 0.4), (29, 0.01, 0.6))
+POWER_LOSS = 0.10
+INDEPENDENT_LIMIT = 0.07
+LINE_FOUND = 90
+
+
+def rechoose(cases: int, workers: int, line: str | None) -> None:
+    """The second choice, by the rule of the docstring's last section."""
+    grid = []
+    for m in (9, 29):
+        for rho in (0.0, 0.5):
+            grid += _plants(Case(10, m, rho))
+    print("# the grid: false calls")
+    results = _run(grid, cases, 46_000, workers, SECOND)
+    cells = [Case(10, m, shift=d) for m, _, d in POWER]
+    jobs = [
+        (c, cases, 47_000 + i, SECOND, lv)
+        for i, (c, (_, lv, _)) in enumerate(zip(cells, POWER, strict=True))
+    ]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        power = list(pool.map(_cell, jobs))
+    print("# power: the plant as the model, its mean shifted")
+    for (m, lv, d), res in zip(POWER, power, strict=True):
+        text = "  ".join(f"{r} {res[r][0] * 100:5.1f} %" for r in SECOND)
+        print(f"m={m:2d} level={lv:.4f} shift={d}  {text}")
+    found: dict[str, int] = {}
+    if line is not None:
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import the_line
+
+        found = the_line.found(line, SECOND)
+    print("# the choice")
+    eligible = []
+    for r in SECOND[1:]:
+        loss = max(p["old"][0] - p[r][0] for p in power)
+        pairs = list(zip(grid, results, strict=True))
+        independent = max(res[r][0] for c, res in pairs if c.rho_d == 0.0)
+        campaigns = max(res[r][0] for c, res in pairs if c.rho_d == 0.5)
+        mean_power = sum(p[r][0] for p in power) / len(power)
+        ok = loss <= POWER_LOSS and independent <= INDEPENDENT_LIMIT
+        ok = ok and found.get(r, LINE_FOUND) >= LINE_FOUND
+        print(
+            f"{r}: worst power loss {loss * 100:.1f} points, worst independent "
+            f"{independent * 100:.1f} %, worst at correlation 0.5 "
+            f"{campaigns * 100:.1f} %, mean power {mean_power * 100:.1f} %, "
+            f"line {found.get(r, '-')} of 100, {'eligible' if ok else 'not eligible'}"
+        )
+        if ok:
+            eligible.append((campaigns, -mean_power, r))
+    if not eligible:
+        print("chosen: none meets the bounds")
+        return
+    best = min(e[0] for e in eligible)
+    near = [e for e in eligible if e[0] <= best + 0.01]
+    print(f"chosen: {min(near, key=lambda e: e[1])[2]}")
+
+
 def main() -> None:
     """Run the tables named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "table", choices=("choose", "limits", "constant", "warning", "all")
+        "table",
+        choices=("choose", "limits", "constant", "warning", "all", "rechoose"),
     )
+    parser.add_argument("--line", help="the_line.py's directory of results")
     parser.add_argument("--cases", type=int, default=4000)
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
+    if args.table == "rechoose":
+        print(f"# rechoose, {args.cases} cases a cell")
+        rechoose(args.cases, args.workers, args.line)
+        return
     tables = {"choose": choose, "limits": limits, "constant": constant}
     tables["warning"] = warning
     for name, table in tables.items():
