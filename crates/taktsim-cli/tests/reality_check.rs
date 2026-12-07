@@ -47,8 +47,9 @@ fn every_reality_check_model_validates() {
 
 /// One shift and two seeds keep the test short; the report's numbers come from the
 /// whole stretches and 30 seeds. The model cannot vary its planned time off (a
-/// break), so that share is not judged and the comparison fails, with exit code 5,
-/// as the report says.
+/// break), and one shift gives the plant no spread either, so that share is not
+/// judged and the comparison fails, with exit code 5. Over two or more shifts it is
+/// judged on the plant's spread (ADR-0042 §4): see the next test.
 #[test]
 #[allow(clippy::unwrap_used)] // Test.
 fn compare_reads_each_stretch_of_the_plant() {
@@ -88,4 +89,78 @@ fn compare_reads_each_stretch_of_the_plant() {
             );
         }
     }
+}
+
+/// The held-out stretch over its first week (five shifts, 10 to 14 November 2025)
+/// and three seeds, short enough for the ordinary test job: the reality check's
+/// regression for ADR-0042 (issue #140). The planned time off, which the model holds
+/// constant, is judged on the plant's spread (`measured_only`) instead of `no_spread`;
+/// the good pieces, which vary far more from day to day than the model's, are judged
+/// with both spreads, with the warning `compare.measured_varies_more`. Nothing is
+/// left not judged, so the comparison passes. The whole stretch with 30 seeds gives a
+/// spread ratio of 3.45, this week 3.62; the test asserts only that it is above 2.5,
+/// well above the warning's floor of 1.5.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn the_reality_check_is_judged() {
+    let dir = Dir::new();
+    dir.write("checks.yaml", &committed("heavy_clay.checks.yaml"));
+    dir.write("heavy_clay.yaml", &committed("heavy_clay.yaml"));
+    dir.write("test-weeks.csv", &committed("test-weeks.csv"));
+    // Monday 07:15 to Friday 15:00, the end of the week's last shift.
+    let run = dir.taktsim(&[
+        "run",
+        "heavy_clay.yaml",
+        "--seed",
+        "1..3",
+        "--horizon",
+        "6225min",
+        "--no-traces",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let id = run.json()["experiment_id"].as_str().unwrap().to_owned();
+    let compared = dir.taktsim(&[
+        "compare",
+        &id,
+        "test-weeks.csv",
+        "--checks",
+        "checks.yaml",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(compared.code, 0, "{}", compared.stderr);
+    let document = compared.json();
+    assert_eq!(document["passed"], true, "{}", compared.stdout);
+    let checks = document["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 5, "{}", compared.stdout);
+    for check in checks {
+        assert!(
+            check["verdict"].as_str().unwrap() != "not_judged",
+            "{}",
+            compared.stdout
+        );
+    }
+    let good = &checks[0];
+    assert_eq!(good["metric"].as_str(), Some("throughput(packed)"));
+    assert_eq!(
+        good["gap"]["method"].as_str(),
+        Some("prediction_both_spreads")
+    );
+    let ratio = good["gap"]["spread_ratio"].as_f64().unwrap();
+    assert!(ratio > 2.5, "spread ratio {ratio}");
+    let off = checks
+        .iter()
+        .find(|c| c["row"]["code"].as_f64() == Some(6.0))
+        .unwrap();
+    assert_eq!(off["gap"]["method"].as_str(), Some("measured_only"));
+    let warned: Vec<&str> = document["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["type"].as_str() == Some("compare.measured_varies_more"))
+        .map(|w| w["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(warned, ["checks[0]", "checks[1]"], "{}", compared.stdout);
 }
