@@ -79,7 +79,8 @@ fn describe_carries_its_format_version_and_schema() {
             "store remove",
             "store show",
             "trace query",
-            "validate"
+            "validate",
+            "what-if"
         ])
     );
     let run = command(&description, "run");

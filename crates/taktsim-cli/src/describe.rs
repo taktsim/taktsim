@@ -7,7 +7,7 @@ use clap::CommandFactory;
 use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
 use taktsim_run::{
     comparison_schema, diagnostic_schema, diagram_schema, removal_schema, result_schema,
-    store_listing_schema, trace_page_schema, validation_schema,
+    store_listing_schema, trace_page_schema, validation_schema, what_if_schema,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand};
@@ -79,11 +79,18 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
             allowed: "a run id, as a result's `runs[].run_id` gives it: a name, `-` and 64 lowercase hex digits",
             example: "taktsim-core-0000000000000000000000000000000000000000000000000000000000000000",
         }),
-        b"ID" => Some(ValueType {
+        b"ID" | b"BASE" | b"OTHER" => Some(ValueType {
             word: "id",
             allowed: "a run id or an experiment id, as a result's `runs[].run_id` or `experiment_id`, or `taktsim store list`, gives it: a name, `-` and 64 lowercase hex digits; an experiment's name is `exp`",
             example: "exp-0000000000000000000000000000000000000000000000000000000000000000",
         }),
+        _ => more_value_types(value_name),
+    }
+}
+
+/// The rest of [`value_type`]'s table.
+const fn more_value_types(value_name: &str) -> Option<ValueType> {
+    match value_name.as_bytes() {
         b"FILTER" => Some(ValueType {
             word: "filter",
             allowed: "a condition in the expression language over the fields of a trace record: index (int), kind (event, item_created, item_disposed, note, decision), time (duration), component and from (component ids), seq (int), item (int), age (duration since the item was created), how (delivered, scrapped, consumed), message (the domain's message names) and state (a state of a component type); a field a record lacks is unknown, in three-valued logic: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note",
@@ -99,9 +106,24 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
             allowed: "the `next_cursor` of the previous page of the same run and filter, passed back as given; its content is not part of the contract",
             example: "1.48113.3ac90e2b51f7d604",
         }),
+        b"METRIC" => Some(ValueType {
+            word: "metric",
+            allowed: "a metric's name as a result gives it, optionally with labels in brackets that every row it selects holds: `<metric name>` or `<metric name>[<label>=<value>,…]`",
+            example: "state_shares(weld)[state=setup]",
+        }),
+        b"TARGET" => Some(ValueType {
+            word: "target",
+            allowed: "`<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, the quantity in the row's dimension: a count of parts, a rate, a share in `%` or a duration",
+            example: "delivered(sink) >= 450 parts",
+        }),
+        b"OVERRIDE" => Some(ValueType {
+            word: "override",
+            allowed: "`<PATH>=<VALUE>`: the path starts with `model`, `experiment` or `components.<id>`, its segments separated by `.`, a key that is not an identifier in brackets and quotes (`experiment.precision[\"throughput(sink)\"]`); the value is one YAML node in flow style",
+            example: "components.buffer.capacity=40 parts",
+        }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -215,6 +237,7 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
             "run.seed_list_with_precision",
             "run.no_traces_with_detected_warm_up",
             "run.build",
+            "set.*",
         ],
     ),
     (
@@ -297,6 +320,19 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
 ];
 
 /// The exit codes of `trace query`, with the error types of each.
+/// The exit codes of `what-if`, with the error types of each (ADR-0038 §12). Nothing
+/// passes or fails: no 5.
+const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (1, &["args.*", "store.unknown_id", "what_if.*"]),
+    (2, &["run.stored_run_differs", "internal.what_if"]),
+    (
+        7,
+        &["io.stdout", "store.format", "store.read", "store.result"],
+    ),
+    INTERNAL,
+];
+
 const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
     (
@@ -376,7 +412,7 @@ fn facts(command: &Command) -> Facts {
             result_schema: diagram_schema(),
             exits: &[
                 (0, &[]),
-                (1, &["args.*", "model.*"]),
+                (1, &["args.*", "model.*", "set.*"]),
                 (2, &["internal.render"]),
                 (7, &["io.stdout", "model.io"]),
                 INTERNAL,
@@ -396,19 +432,8 @@ fn facts(command: &Command) -> Facts {
             example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
         },
         Command::Store { command } => store_facts(command),
-        Command::Compare(_) => Facts {
-            writes: "nothing",
-            long_running: false,
-            budget: None,
-            needs_person: false,
-            input_schemas: &[
-                ("<observations>", "taktsim schema observations"),
-                ("--checks", "taktsim schema checks"),
-            ],
-            result_schema: comparison_schema(),
-            exits: COMPARE_EXITS,
-            example: "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
-        },
+        Command::Compare(_) => compare_facts(),
+        Command::WhatIf(_) => what_if_facts(),
         Command::Describe => Facts {
             writes: "nothing",
             long_running: false,
@@ -447,7 +472,7 @@ fn facts(command: &Command) -> Facts {
             result_schema: validation_schema(),
             exits: &[
                 (0, &[]),
-                (1, &["args.*", "model.*"]),
+                (1, &["args.*", "model.*", "set.*"]),
                 (7, &["io.stdout", "model.io"]),
                 INTERNAL,
             ],
@@ -463,6 +488,37 @@ fn facts(command: &Command) -> Facts {
             exits: RUN_EXITS,
             example: "taktsim run line.yaml --seed 42 --horizon 8h --format json",
         },
+    }
+}
+
+/// The facts of `compare` (ADR-0036 §11).
+fn compare_facts() -> Facts {
+    Facts {
+        writes: "nothing",
+        long_running: false,
+        budget: None,
+        needs_person: false,
+        input_schemas: &[
+            ("<observations>", "taktsim schema observations"),
+            ("--checks", "taktsim schema checks"),
+        ],
+        result_schema: comparison_schema(),
+        exits: COMPARE_EXITS,
+        example: "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
+    }
+}
+
+/// The facts of `what-if` (ADR-0038 §12).
+fn what_if_facts() -> Facts {
+    Facts {
+        writes: "nothing",
+        long_running: false,
+        budget: None,
+        needs_person: false,
+        input_schemas: &[],
+        result_schema: what_if_schema(),
+        exits: WHAT_IF_EXITS,
+        example: "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json",
     }
 }
 
@@ -531,11 +587,13 @@ pub(crate) fn every_command() -> Vec<Command> {
         },
         Command::Validate {
             model: std::path::PathBuf::new(),
+            set: Vec::new(),
         },
         Command::Run(crate::args::RunArgs {
             model: std::path::PathBuf::new(),
             seed: Vec::new(),
             horizon: None,
+            set: Vec::new(),
             store: None,
             max_events: None,
             max_runs: None,
@@ -547,6 +605,7 @@ pub(crate) fn every_command() -> Vec<Command> {
         }),
         Command::Render {
             model: std::path::PathBuf::new(),
+            set: Vec::new(),
         },
     ];
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
@@ -554,6 +613,15 @@ pub(crate) fn every_command() -> Vec<Command> {
             id,
             observations: std::path::PathBuf::new(),
             checks: std::path::PathBuf::new(),
+            store: None,
+        }));
+    }
+    if let Ok(base) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
+        commands.push(Command::WhatIf(crate::args::WhatIfArgs {
+            base,
+            other: None,
+            metric: Vec::new(),
+            target: Vec::new(),
             store: None,
         }));
     }
@@ -600,6 +668,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::Run(_) => "run",
         Command::Render { .. } => "render",
         Command::Compare(_) => "compare",
+        Command::WhatIf(_) => "what-if",
         Command::Trace {
             command: TraceCommand::Query(_),
         } => "trace query",
@@ -654,6 +723,14 @@ impl Decode for AnyJson {
     }
 }
 
+/// Whether an argument may be given more than once: `repeatable` in the document
+/// (ADR-0038 §12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Repeat {
+    Once,
+    Repeatable,
+}
+
 /// One argument or flag of a command.
 #[derive(Debug, Clone, PartialEq)]
 struct ArgumentInfo {
@@ -663,6 +740,7 @@ struct ArgumentInfo {
     required: bool,
     positional: bool,
     takes_value: bool,
+    repeatable: Repeat,
     default: Option<String>,
     allowed: Vec<String>,
 }
@@ -676,6 +754,7 @@ impl Encode for ArgumentInfo {
             .with("required", &self.required)
             .with("positional", &self.positional)
             .with("takes_value", &self.takes_value)
+            .with("repeatable", &(self.repeatable == Repeat::Repeatable))
             .with_optional("default", self.default.as_ref())
             .with("allowed", &self.allowed)
     }
@@ -694,6 +773,7 @@ impl Record for ArgumentInfo {
         let required = fields.required("required");
         let positional = fields.required("positional");
         let takes_value = fields.required("takes_value");
+        let repeatable = fields.required::<bool>("repeatable");
         let default = fields.optional("default");
         let allowed = fields.required("allowed");
         Some(Self {
@@ -703,6 +783,11 @@ impl Record for ArgumentInfo {
             required: required?,
             positional: positional?,
             takes_value: takes_value?,
+            repeatable: if repeatable? {
+                Repeat::Repeatable
+            } else {
+                Repeat::Once
+            },
             default: default?,
             allowed: allowed?,
         })
@@ -924,6 +1009,11 @@ fn argument_info(arg: &clap::Arg) -> ArgumentInfo {
         required: arg.is_required_set(),
         positional,
         takes_value,
+        repeatable: if matches!(arg.get_action(), clap::ArgAction::Append) {
+            Repeat::Repeatable
+        } else {
+            Repeat::Once
+        },
         default,
         allowed: arg
             .get_possible_values()

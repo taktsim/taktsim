@@ -11,6 +11,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -59,6 +60,7 @@
           "help": "What to print the schema of",
           "name": "<type>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "string"
@@ -72,6 +74,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -106,7 +109,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`",
       "result_schema": {
         "description": "A JSON Schema, draft 2020-12.",
         "type": "object"
@@ -120,9 +123,20 @@
           "help": "The model file, `.yaml`, `.yml` or `.json`",
           "name": "<model>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
         },
         {
           "allowed": [
@@ -133,6 +147,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -148,7 +163,8 @@
           "code": 1,
           "error_types": [
             "args.*",
-            "model.*"
+            "model.*",
+            "set.*"
           ]
         },
         {
@@ -174,7 +190,7 @@
       "long_running": false,
       "name": "validate",
       "needs_person": false,
-      "purpose": "Check a model without running it",
+      "purpose": "Check a model without running it; with `--set`, return the new version",
       "result_schema": {
         "$defs": {
           "Diagnostic": {
@@ -274,6 +290,7 @@
           "format": {
             "const": "taktsim-validation/1"
           },
+          "model": {},
           "model_hash": {
             "$ref": "#/$defs/Sha256"
           },
@@ -301,6 +318,7 @@
           "help": "The model file, `.yaml`, `.yml` or `.json`",
           "name": "<model>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "path"
@@ -310,6 +328,7 @@
           "help": "The seed, over `model.seed`; a model that draws nothing has none. Repeat it, or give a range such as `1..20`, for an experiment over several seeds; with `experiment.precision`, one seed is the first of a sequence",
           "name": "--seed",
           "positional": false,
+          "repeatable": true,
           "required": false,
           "takes_value": true,
           "type": "seeds"
@@ -319,15 +338,27 @@
           "help": "Another horizon: a new version of the model, with its own hash",
           "name": "--horizon",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "duration"
         },
         {
           "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash, the same as the file edited the same way. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
+        },
+        {
+          "allowed": [],
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "path"
@@ -337,6 +368,7 @@
           "help": "The most events to process; a run stopped by it is partial and exits 3",
           "name": "--max-events",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "integer"
@@ -346,6 +378,7 @@
           "help": "The most replications of an experiment; required with `experiment.precision` and for more than 1000 seeds",
           "name": "--max-runs",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "integer"
@@ -355,6 +388,7 @@
           "help": "The most wall-clock seconds of an experiment; required with `experiment.precision` and for more than 1000 seeds. Only how many replications count depends on it",
           "name": "--max-seconds",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "integer"
@@ -364,6 +398,7 @@
           "help": "The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer. No byte of a result depends on it",
           "name": "--threads",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "integer"
@@ -373,6 +408,7 @@
           "help": "The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication",
           "name": "--max-memory-mib",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "integer"
@@ -382,6 +418,7 @@
           "help": "Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back",
           "name": "--no-reuse",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": false,
           "type": "boolean"
@@ -391,6 +428,7 @@
           "help": "Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays",
           "name": "--no-traces",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": false,
           "type": "boolean"
@@ -404,6 +442,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -437,7 +476,8 @@
             "run.budget_too_large",
             "run.seed_list_with_precision",
             "run.no_traces_with_detected_warm_up",
-            "run.build"
+            "run.build",
+            "set.*"
           ]
         },
         {
@@ -1174,9 +1214,20 @@
           "help": "The model file, `.yaml`, `.yml` or `.json`",
           "name": "<model>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
         },
         {
           "allowed": [
@@ -1187,6 +1238,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -1202,7 +1254,8 @@
           "code": 1,
           "error_types": [
             "args.*",
-            "model.*"
+            "model.*",
+            "set.*"
           ]
         },
         {
@@ -1276,6 +1329,7 @@
           "help": "The run or experiment in the store: a result's `runs[].run_id` or its `experiment_id`",
           "name": "<id>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "id"
@@ -1285,6 +1339,7 @@
           "help": "The measured data: an observation CSV (`taktsim schema observations`)",
           "name": "<observations>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "path"
@@ -1294,6 +1349,7 @@
           "help": "The checks file: which data are which metric, the periods and the thresholds (`taktsim schema checks`)",
           "name": "--checks",
           "positional": false,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "path"
@@ -1303,6 +1359,7 @@
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "path"
@@ -1316,6 +1373,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -2144,46 +2202,50 @@
       "arguments": [
         {
           "allowed": [],
-          "help": "The run, a `runs[].run_id` of its result",
-          "name": "<run-id>",
+          "help": "The base run or experiment: a result's `runs[].run_id` or its `experiment_id`. Every difference is other − base",
+          "name": "<base>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
-          "type": "run_id"
+          "type": "id"
         },
         {
           "allowed": [],
-          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message and state, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note. Every record without it",
-          "name": "--filter",
-          "positional": false,
+          "help": "The other run or experiment; without it, only the targets are reported",
+          "name": "<other>",
+          "positional": true,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
-          "type": "filter"
+          "type": "id"
         },
         {
           "allowed": [],
-          "default": "100",
-          "help": "The most records on the page",
-          "name": "--limit",
+          "help": "A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results",
+          "name": "--metric",
           "positional": false,
+          "repeatable": true,
           "required": false,
           "takes_value": true,
-          "type": "integer"
+          "type": "metric"
         },
         {
           "allowed": [],
-          "help": "The previous page's `next_cursor`, passed back as given, for the next page",
-          "name": "--cursor",
+          "help": "A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more",
+          "name": "--target",
           "positional": false,
+          "repeatable": true,
           "required": false,
           "takes_value": true,
-          "type": "cursor"
+          "type": "target"
         },
         {
           "allowed": [],
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "path"
@@ -2197,6 +2259,1087 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id",
+            "what_if.*"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.stored_run_differs",
+            "internal.what_if"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "what-if",
+      "needs_person": false,
+      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target",
+      "result_schema": {
+        "$defs": {
+          "Accuracy": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "sampling"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "interval": {
+                      "$ref": "#/$defs/SamplingInterval"
+                    }
+                  },
+                  "required": [
+                    "interval"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "none"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "detail"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "censored"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "units_inside": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "units_inside",
+                    "detail"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "partly_undefined"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "of": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "undefined": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "undefined",
+                    "of",
+                    "detail"
+                  ]
+                }
+              }
+            ],
+            "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
+            "properties": {
+              "detail": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "interval": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "kind": {
+                "type": "string"
+              },
+              "of": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "reached": {
+                "type": "boolean"
+              },
+              "reason": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "target": {
+                "$ref": "#/$defs/AccuracyTarget"
+              },
+              "undefined": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              },
+              "units_inside": {
+                "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "AccuracyTarget": {
+            "properties": {
+              "relative": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "Duration": {
+            "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+            "examples": [
+              "42s",
+              "12min",
+              "0.5h",
+              "8h"
+            ],
+            "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+            "type": "string"
+          },
+          "Over": {
+            "oneOf": [
+              {
+                "properties": {
+                  "at": false,
+                  "from": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "to": {
+                    "$ref": "#/$defs/Duration"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "at": {
+                    "$ref": "#/$defs/Duration"
+                  },
+                  "from": false,
+                  "to": false
+                },
+                "required": [
+                  "at"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Provenance": {
+            "properties": {
+              "engine": {
+                "type": "string"
+              },
+              "engine_version": {
+                "type": "string"
+              },
+              "model_hash": {
+                "$ref": "#/$defs/Sha256"
+              },
+              "package": {
+                "type": "string"
+              },
+              "package_version": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "seeds": {
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "system_hash": {
+                "$ref": "#/$defs/Sha256"
+              }
+            },
+            "required": [
+              "engine",
+              "engine_version",
+              "package",
+              "package_version",
+              "model_hash",
+              "system_hash",
+              "platform",
+              "seeds"
+            ],
+            "type": "object"
+          },
+          "SamplingInterval": {
+            "properties": {
+              "half_width": {
+                "type": "number"
+              },
+              "level": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "replications": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "std_dev": {
+                "type": "number"
+              },
+              "stopping": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mean",
+              "half_width",
+              "std_dev",
+              "replications",
+              "level"
+            ],
+            "type": "object"
+          },
+          "Sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Two stored runs or experiments compared, paired by seed (ADR-0038 §10): each value's difference other − base with its 95 % interval and a verdict corrected for the values judged at once, and the share of replications that reach each target. Nothing passes or fails. Readers ignore unknown keys.",
+        "properties": {
+          "base": {
+            "properties": {
+              "complete": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "provenance": {
+                "$ref": "#/$defs/Provenance"
+              },
+              "replications": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stop_reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "complete",
+              "stop_reason",
+              "replications",
+              "provenance"
+            ],
+            "type": "object"
+          },
+          "changes": {
+            "items": {
+              "properties": {
+                "base": {},
+                "only_in": {
+                  "type": "string"
+                },
+                "other": {},
+                "path": {
+                  "type": "string"
+                },
+                "what": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "properties": {
+              "higher": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lower": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "no_significant_difference": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "not_judged": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "higher",
+              "lower",
+              "no_significant_difference",
+              "not_judged"
+            ],
+            "type": "object"
+          },
+          "error_rate": {
+            "properties": {
+              "assumes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "correction": {
+                "type": "string"
+              },
+              "covered": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "judged": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "nominal": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "per_value": {
+                "type": "number"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "stated",
+              "judged",
+              "covered",
+              "nominal",
+              "correction",
+              "scope",
+              "assumes"
+            ],
+            "type": "object"
+          },
+          "format": {
+            "const": "taktsim-what-if/1"
+          },
+          "not_compared": {
+            "items": {
+              "properties": {
+                "labels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "metric": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "metric",
+                "labels",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "other": {
+            "properties": {
+              "complete": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "provenance": {
+                "$ref": "#/$defs/Provenance"
+              },
+              "replications": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stop_reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "complete",
+              "stop_reason",
+              "replications",
+              "provenance"
+            ],
+            "type": "object"
+          },
+          "pairing": {
+            "properties": {
+              "left_out": {
+                "properties": {
+                  "base": {
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "other": {
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "base",
+                  "other"
+                ],
+                "type": "object"
+              },
+              "paired": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "seeds": {
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "paired",
+              "seeds",
+              "left_out"
+            ],
+            "type": "object"
+          },
+          "streams": {
+            "properties": {
+              "not_shared": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "not_shared"
+            ],
+            "type": "object"
+          },
+          "taktsim_version": {
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "properties": {
+                "base": {
+                  "properties": {
+                    "accuracy": {
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "properties": {
+                              "level": {
+                                "type": "number"
+                              },
+                              "lower": {
+                                "type": "number"
+                              },
+                              "upper": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "lower",
+                              "upper",
+                              "level"
+                            ],
+                            "type": "object"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "of": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reached": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "undefined": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "reached",
+                    "of",
+                    "undefined",
+                    "accuracy"
+                  ],
+                  "type": "object"
+                },
+                "labels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "metric": {
+                  "type": "string"
+                },
+                "operator": {
+                  "type": "string"
+                },
+                "other": {
+                  "properties": {
+                    "accuracy": {
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "properties": {
+                              "level": {
+                                "type": "number"
+                              },
+                              "lower": {
+                                "type": "number"
+                              },
+                              "upper": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "lower",
+                              "upper",
+                              "level"
+                            ],
+                            "type": "object"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "stopping": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "of": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reached": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "undefined": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "reached",
+                    "of",
+                    "undefined",
+                    "accuracy"
+                  ],
+                  "type": "object"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "target",
+                "metric",
+                "labels",
+                "operator",
+                "value",
+                "unit",
+                "base"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "properties": {
+                "base": {
+                  "properties": {
+                    "accuracy": {
+                      "items": {
+                        "$ref": "#/$defs/Accuracy"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "values": {
+                      "items": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "accuracy",
+                    "values"
+                  ],
+                  "type": "object"
+                },
+                "claim": {
+                  "type": "string"
+                },
+                "claim_reason": {
+                  "type": "string"
+                },
+                "difference": {
+                  "properties": {
+                    "accuracy": {
+                      "items": {
+                        "properties": {
+                          "detail": {
+                            "type": "string"
+                          },
+                          "interval": {
+                            "properties": {
+                              "degrees_of_freedom": {
+                                "maximum": 4294967295,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "half_width": {
+                                "type": "number"
+                              },
+                              "level": {
+                                "type": "number"
+                              },
+                              "mean": {
+                                "type": "number"
+                              },
+                              "replications": {
+                                "maximum": 4294967295,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "standard_error": {
+                                "type": "number"
+                              },
+                              "std_dev": {
+                                "type": "number"
+                              },
+                              "stopping": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "mean",
+                              "half_width",
+                              "level",
+                              "standard_error",
+                              "degrees_of_freedom"
+                            ],
+                            "type": "object"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "of": {
+                            "maximum": 4294967295,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "side": {
+                            "type": "string"
+                          },
+                          "undefined": {
+                            "maximum": 4294967295,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "units_inside": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "values": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "accuracy"
+                  ],
+                  "type": "object"
+                },
+                "labels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "metric": {
+                  "type": "string"
+                },
+                "other": {
+                  "properties": {
+                    "accuracy": {
+                      "items": {
+                        "$ref": "#/$defs/Accuracy"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "values": {
+                      "items": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "accuracy",
+                    "values"
+                  ],
+                  "type": "object"
+                },
+                "over": {
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/Over"
+                    },
+                    "other": {
+                      "$ref": "#/$defs/Over"
+                    }
+                  },
+                  "required": [
+                    "base",
+                    "other"
+                  ],
+                  "type": "object"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "verdict": {
+                  "type": "string"
+                },
+                "verdict_interval": {
+                  "properties": {
+                    "degrees_of_freedom": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "half_width": {
+                      "type": "number"
+                    },
+                    "level": {
+                      "type": "number"
+                    },
+                    "lower": {
+                      "type": "number"
+                    },
+                    "upper": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "half_width",
+                    "lower",
+                    "upper",
+                    "degrees_of_freedom"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "metric",
+                "labels",
+                "unit",
+                "base",
+                "other",
+                "over",
+                "difference",
+                "verdict",
+                "claim"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "base",
+          "streams",
+          "values",
+          "counts",
+          "error_rate",
+          "not_compared",
+          "targets",
+          "taktsim_version"
+        ],
+        "title": "taktsim-what-if/1",
+        "type": "object"
+      },
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run, a `runs[].run_id` of its result",
+          "name": "<run-id>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "run_id"
+        },
+        {
+          "allowed": [],
+          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message and state, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note. Every record without it",
+          "name": "--filter",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "filter"
+        },
+        {
+          "allowed": [],
+          "default": "100",
+          "help": "The most records on the page",
+          "name": "--limit",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The previous page's `next_cursor`, passed back as given, for the next page",
+          "name": "--cursor",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "cursor"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -2387,6 +3530,7 @@
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "path"
@@ -2400,6 +3544,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -2651,6 +3796,7 @@
           "help": "The run or the experiment: a `run_id` or an `experiment_id` of a result",
           "name": "<id>",
           "positional": true,
+          "repeatable": false,
           "required": true,
           "takes_value": true,
           "type": "id"
@@ -2660,6 +3806,7 @@
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "path"
@@ -2673,6 +3820,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -3379,6 +4527,7 @@
           "help": "The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment",
           "name": "<id>",
           "positional": true,
+          "repeatable": true,
           "required": true,
           "takes_value": true,
           "type": "id"
@@ -3388,6 +4537,7 @@
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "path"
@@ -3401,6 +4551,7 @@
           "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
           "name": "--format",
           "positional": false,
+          "repeatable": false,
           "required": false,
           "takes_value": true,
           "type": "enum"
@@ -3573,6 +4724,40 @@
             "allowed"
           ]
         }
+      },
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "pattern": "^set\\."
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "path",
+            "found",
+            "allowed",
+            "example"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "pattern": "^what_if\\."
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "path",
+            "found",
+            "allowed",
+            "example"
+          ]
+        }
       }
     ],
     "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
@@ -3706,6 +4891,9 @@
           "positional": {
             "type": "boolean"
           },
+          "repeatable": {
+            "type": "boolean"
+          },
           "required": {
             "type": "boolean"
           },
@@ -3723,6 +4911,7 @@
           "required",
           "positional",
           "takes_value",
+          "repeatable",
           "allowed"
         ],
         "type": "object"

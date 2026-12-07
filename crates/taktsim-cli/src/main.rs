@@ -12,6 +12,7 @@ mod parse_error;
 mod render;
 mod report;
 mod signal;
+mod what_if_text;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -29,7 +30,7 @@ use taktsim_run::{
 
 use crate::args::{
     Cli, Command, CompareArgs, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs,
-    StoreShowArgs, TraceCommand, TraceQueryArgs,
+    StoreShowArgs, TraceCommand, TraceQueryArgs, WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -109,10 +110,11 @@ fn run_command(cli: &Cli) -> u8 {
     match &cli.command {
         Command::Describe => print(&describe::describe_text(), cli.format),
         Command::Schema { name } => schema(name, cli.format),
-        Command::Validate { model } => validate(model, cli.format),
+        Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),
-        Command::Render { model } => render(model, cli.format),
+        Command::Render { model, set } => render(model, set, cli.format),
         Command::Compare(args) => compare(args, cli.format),
+        Command::WhatIf(args) => what_if(args, cli.format),
         Command::Trace {
             command: TraceCommand::Query(args),
         } => trace_query(args, cli.format),
@@ -177,12 +179,16 @@ fn store_remove(args: &StoreRemoveArgs, format: Format) -> u8 {
 
 /// Prints the flow of `model` as a Mermaid diagram: the text alone, or the document
 /// with `--format json` (ADR-0033 §5).
-fn render(model: &Path, format: Format) -> u8 {
+fn render(model: &Path, set: &[String], format: Format) -> u8 {
     let registry = match registry(format) {
         Ok(registry) => registry,
         Err(code) => return code,
     };
-    match taktsim_run::render(&registry, ModelSource::Path(model)) {
+    let overrides = match taktsim_run::parse_sets(set) {
+        Ok(overrides) => overrides,
+        Err(failure) => return fail(&failure, format),
+    };
+    match taktsim_run::render_with(&registry, ModelSource::Path(model), &overrides) {
         Ok(diagram) => print(
             &match format {
                 Format::Json => diagram.to_text(),
@@ -227,6 +233,41 @@ fn compare(args: &CompareArgs, format: Format) -> u8 {
         0 => CHECK_NOT_PASSED,
         code => code,
     }
+}
+
+/// Compares two stored runs or experiments (ADR-0038): exit 0 whenever the document
+/// was made, whatever its verdicts; one warning per value not judged.
+fn what_if(args: &WhatIfArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let (metrics, targets) = match taktsim_run::parse_what_if_args(&args.metric, &args.target) {
+        Ok(parsed) => parsed,
+        Err(failure) => return fail(&failure, format),
+    };
+    let store = match open_store(args.store.as_deref()) {
+        Ok(store) => store,
+        Err(failure) => return fail(&failure, format),
+    };
+    let request = taktsim_run::WhatIfRequest {
+        base: &args.base,
+        other: args.other.as_ref(),
+        metrics: &metrics,
+        targets: &targets,
+    };
+    let response = match taktsim_run::what_if(&registry, &store, &request) {
+        Ok(response) => response,
+        Err(failure) => return fail(&failure, format),
+    };
+    for warning in &response.warnings {
+        write_stderr(&render::line(warning, format));
+    }
+    let text = match format {
+        Format::Json => response.text.clone(),
+        Format::Text => what_if_text::what_if_text(&response.result),
+    };
+    print(&text, format)
 }
 
 /// Prints one page of a stored run's trace (ADR-0033 §3).
@@ -303,12 +344,23 @@ fn schema(name: &str, format: Format) -> u8 {
     1
 }
 
-fn validate(model: &Path, format: Format) -> u8 {
+fn validate(model: &Path, set: &[String], format: Format) -> u8 {
     let registry = match registry(format) {
         Ok(registry) => registry,
         Err(code) => return code,
     };
-    let report = taktsim_run::validate(&registry, ModelSource::Path(model));
+    let report = match taktsim_run::parse_sets(set) {
+        Ok(overrides) => {
+            taktsim_run::validate_with(&registry, ModelSource::Path(model), &overrides)
+        }
+        Err(failure) => taktsim_run::ValidationReport {
+            valid: false,
+            errors: failure.diagnostics,
+            model_hash: None,
+            system_hash: None,
+            model: None,
+        },
+    };
     let text = match format {
         Format::Json => report.to_text(),
         Format::Text => render::validation_text(&report),
@@ -352,6 +404,10 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         Ok(store) => store,
         Err(failure) => return fail(&failure, format),
     };
+    let overrides = match taktsim_run::parse_sets(&args.set) {
+        Ok(overrides) => overrides,
+        Err(failure) => return fail(&failure, format),
+    };
     let budget = Budget {
         max_runs: args.max_runs,
         max_seconds: args.max_seconds,
@@ -376,6 +432,7 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         threads: args.threads,
         max_memory_mib: args.max_memory_mib,
         horizon: args.horizon,
+        overrides: &overrides,
         max_events: args.max_events,
         reuse: !args.no_reuse,
         no_traces: args.no_traces,

@@ -1,0 +1,609 @@
+//! `taktsim what-if` and `--set` through the real binary (ADR-0038): docs/try-it.md's
+//! steps 10 and 15 as snapshots, with the lines the page shows, and the table of B2,
+//! each malformed invocation with its typed error, argument and exit code (§12).
+
+mod support;
+
+use regex::Regex;
+use support::{Dir, Outcome, repo};
+
+/// The try-it page.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn page() -> String {
+    std::fs::read_to_string(repo(&["docs", "try-it.md"]))
+        .unwrap()
+        .replace("\r\n", "\n")
+}
+
+/// The text of step `n` of the page, up to the next step.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_of(page: &str, n: &str) -> String {
+    page.split(&format!("\n## {n}. "))
+        .nth(1)
+        .unwrap()
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// Step 2's line, the page's first whole model.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn line() -> String {
+    page()
+        .split("```yaml\n")
+        .find(|block| block.starts_with("format:"))
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// The words of a command line, `"…"` kept as one word.
+fn words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let (mut quoted, mut started) = (false, false);
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            ' ' if !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            _ => {
+                word.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        words.push(word);
+    }
+    words
+}
+
+/// Runs `line`, a command of the page starting with `taktsim`, in `dir`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn run_line(dir: &Dir, line: &str) -> Outcome {
+    let words = words(line);
+    assert_eq!(words[0], "taktsim", "{line}");
+    let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+    let outcome = dir.taktsim(&args);
+    assert_eq!(outcome.code, 0, "{line}: {}", outcome.stderr);
+    outcome
+}
+
+/// The experiment id on the last line of `run`'s text output, as the page says to copy it.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn experiment_in_the_text(outcome: &Outcome) -> String {
+    let last = outcome.stdout.lines().last().unwrap();
+    last.strip_prefix("Experiment id: ").unwrap().to_owned()
+}
+
+/// What-if's text with each id shortened as the page shows it, `exp-` and eight digits.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn shortened(text: &str) -> String {
+    Regex::new(r"exp-([0-9a-f]{8})[0-9a-f]{56}")
+        .unwrap()
+        .replace_all(text, "exp-$1…")
+        .into_owned()
+}
+
+/// Every line of the `text` block after `after` in `step` is a line of `printed`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn page_shows(step: &str, after: &str, printed: &str) {
+    let shown = step
+        .split(after)
+        .nth(1)
+        .unwrap()
+        .split("```text\n")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    assert!(shown.lines().count() >= 4, "{shown}");
+    let printed = shortened(printed);
+    for line in shown.lines() {
+        assert!(
+            printed.lines().any(|l| l == line),
+            "the page shows `{line}`, what-if prints:\n{printed}"
+        );
+    }
+}
+
+/// Step 15, run from the page's own commands: `run`, `run --set` and `what-if` with a
+/// metric and a target print the lines it shows; without `--metric` every main value is
+/// judged at the level it states; other seeds are not paired and the interval is the one
+/// it says; and `validate --set` returns a model that runs as the same experiment.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn step_15_prints_what_the_page_shows() {
+    let page = page();
+    let step = step_of(&page, "15");
+    let commands: Vec<&str> = step
+        .split("```sh\n")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap()
+        .lines()
+        .collect();
+    assert_eq!(commands.len(), 3, "{step}");
+    let dir = Dir::new();
+    dir.write("line.yaml", &line());
+    let first = experiment_in_the_text(&run_line(&dir, commands[0]));
+    let second = experiment_in_the_text(&run_line(&dir, commands[1]));
+    assert_ne!(first, second);
+    let what_if = commands[2]
+        .replace("<first-id>", &first)
+        .replace("<second-id>", &second);
+    let outcome = run_line(&dir, &what_if);
+    assert_eq!(outcome.stderr, "");
+    page_shows(&step, "taktsim what-if <first-id>", &outcome.stdout);
+    insta::assert_snapshot!("what_if_step_15", dir.masked(&outcome));
+
+    // Every main value, at the level the page states.
+    let every = dir.taktsim(&["what-if", &first, &second]);
+    assert_eq!(every.code, 0, "{}", every.stderr);
+    let level = "16 values judged, each verdict at 99.6875 % so that all hold together at 95 %";
+    assert!(
+        step.contains("16 here, each verdict read at 99.6875 %"),
+        "{step}"
+    );
+    assert!(every.stdout.contains(level), "{}", every.stdout);
+
+    // Other seeds: not paired, and the interval the page gives.
+    let unpaired_run = commands[1].replace("--seed 1..20", "--seed 21..40");
+    assert_ne!(unpaired_run, commands[1]);
+    let third = experiment_in_the_text(&run_line(&dir, &unpaired_run));
+    let unpaired = dir.taktsim(&["what-if", &first, &third, "--metric", "throughput(sink)"]);
+    assert_eq!(unpaired.code, 0, "{}", unpaired.stderr);
+    assert!(step.contains("`not paired: no seed in common`"), "{step}");
+    assert!(step.contains("to ±1.1 items/h"), "{step}");
+    assert!(
+        unpaired
+            .stdout
+            .contains("not paired: no seed in common; compared as independent samples"),
+        "{}",
+        unpaired.stdout
+    );
+    let throughput = unpaired
+        .stdout
+        .lines()
+        .find(|l| l.starts_with("throughput(sink)"))
+        .unwrap();
+    assert!(throughput.contains(" ± 1.1 items/h "), "{throughput}");
+
+    // The new version as a file: the same experiment.
+    let set =
+        r#"taktsim validate line.yaml --set "components.buffer.capacity=40 parts" --format json"#;
+    assert!(step.replace('\n', " ").contains(set), "{step}");
+    let validated = run_line(&dir, set).json();
+    assert_eq!(validated["valid"], true);
+    dir.write("bigger.json", &validated["model"].to_string());
+    let again = dir.taktsim(&["run", "bigger.json", "--seed", "1..20", "--format", "json"]);
+    assert_eq!(again.code, 0, "{}", again.stderr);
+    assert_eq!(again.json()["experiment_id"], second.as_str());
+}
+
+/// Step 10: `even.yaml` against `shares.yaml`, twenty seeds each, paired; what-if prints
+/// the lines the page shows, both changes listed, the setup share lower.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn step_10_prints_what_the_page_shows() {
+    let page = page();
+    let step = step_of(&page, "10");
+    let line = line();
+    let source = line.lines().find(|l| l.contains("id: source")).unwrap();
+    let with_setup = line.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}");
+    assert_ne!(with_setup, line);
+    let sources = step
+        .split("```yaml\n")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let dir = Dir::new();
+    let mut ids = Vec::new();
+    for name in ["even.yaml", "shares.yaml"] {
+        let replacement = sources
+            .lines()
+            .skip_while(|l| !l.starts_with(&format!("# {name}")))
+            .nth(1)
+            .unwrap();
+        dir.write(name, &with_setup.replace(source, replacement));
+        let ran = run_line(&dir, &format!("taktsim run {name} --seed 1..20"));
+        ids.push(experiment_in_the_text(&ran));
+    }
+    let command = step
+        .split("```sh\n")
+        .nth(2)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+        .replace("<even-id>", &ids[0])
+        .replace("<shares-id>", &ids[1]);
+    assert!(command.starts_with("taktsim what-if "), "{command}");
+    let outcome = run_line(&dir, &command);
+    assert_eq!(outcome.stderr, "");
+    page_shows(&step, "taktsim what-if <even-id>", &outcome.stdout);
+    insta::assert_snapshot!("what_if_step_10", dir.masked(&outcome));
+}
+
+/// One row of B2: the command, `{base}` and `{other}` standing for two stored
+/// experiments of step 2's line, and what is expected.
+struct Case {
+    name: &'static str,
+    args: &'static [&'static str],
+    error: &'static str,
+    path: &'static str,
+}
+
+/// ADR-0038 §12's B2 list, every row exit 1.
+const CASES: &[Case] = &[
+    Case {
+        name: "one id and no target",
+        args: &["what-if", "{base}"],
+        error: "args.nothing_asked",
+        path: "<OTHER>",
+    },
+    Case {
+        name: "--metric without <OTHER>",
+        args: &[
+            "what-if",
+            "{base}",
+            "--metric",
+            "throughput(sink)",
+            "--target",
+            "delivered(sink) >= 450 parts",
+        ],
+        error: "args.metric_without_other",
+        path: "--metric[0]",
+    },
+    Case {
+        name: "a selector with an unclosed bracket",
+        args: &[
+            "what-if",
+            "{base}",
+            "{other}",
+            "--metric",
+            "throughput(sink)",
+            "--metric",
+            "state_shares(weld)[state=busy",
+        ],
+        error: "what_if.metric_syntax",
+        path: "--metric[1]",
+    },
+    Case {
+        name: "an unknown metric",
+        args: &[
+            "what-if",
+            "{base}",
+            "{other}",
+            "--metric",
+            "throughput(snk)",
+        ],
+        error: "what_if.unknown_metric",
+        path: "--metric[0]",
+    },
+    Case {
+        name: "an unknown label value",
+        args: &[
+            "what-if",
+            "{base}",
+            "{other}",
+            "--metric",
+            "state_shares(weld)[state=bsy]",
+        ],
+        error: "what_if.unknown_metric",
+        path: "--metric[0]",
+    },
+    Case {
+        name: "a target with >",
+        args: &[
+            "what-if",
+            "{base}",
+            "--target",
+            "delivered(sink) > 449 parts",
+        ],
+        error: "what_if.target_syntax",
+        path: "--target[0]",
+    },
+    Case {
+        name: "a target matching six rows",
+        args: &["what-if", "{base}", "--target", "state_shares(weld) <= 10%"],
+        error: "what_if.target_rows",
+        path: "--target[0]",
+    },
+    Case {
+        name: "a target in seconds on a throughput",
+        args: &["what-if", "{base}", "--target", "throughput(sink) >= 4s"],
+        error: "what_if.target_unit",
+        path: "--target[0]",
+    },
+    Case {
+        name: "an unknown id",
+        args: &[
+            "what-if",
+            "{base}",
+            "exp-0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+        error: "store.unknown_id",
+        path: "<OTHER>",
+    },
+    Case {
+        name: "run --set without =",
+        args: &["run", "line.yaml", "--set", "components.buffer.capacity"],
+        error: "set.syntax",
+        path: "--set[0]",
+    },
+    Case {
+        name: "run --set flow.0",
+        args: &["run", "line.yaml", "--set", "flow.0=x"],
+        error: "set.not_settable",
+        path: "--set[0]",
+    },
+    Case {
+        name: "run --set on an unknown component",
+        args: &[
+            "run",
+            "line.yaml",
+            "--set",
+            "components.press.capacity=3 parts",
+        ],
+        error: "set.unknown_component",
+        path: "--set[0]",
+    },
+    Case {
+        name: "run --set .mean on a constant",
+        args: &[
+            "run",
+            "line.yaml",
+            "--set",
+            "components.cut.cycle_time.mean=3s",
+        ],
+        error: "set.not_a_mapping",
+        path: "--set[0]",
+    },
+    Case {
+        name: "run --set the same path twice",
+        args: &[
+            "run",
+            "line.yaml",
+            "--set",
+            "experiment.horizon=1h",
+            "--set",
+            "experiment.horizon=2h",
+        ],
+        error: "set.overlap",
+        path: "--set[1]",
+    },
+    Case {
+        name: "run --horizon with --set experiment.horizon",
+        args: &[
+            "run",
+            "line.yaml",
+            "--horizon",
+            "1h",
+            "--set",
+            "experiment.horizon=1h",
+        ],
+        error: "set.overlap",
+        path: "--set[0]",
+    },
+    Case {
+        name: "validate --set without =",
+        args: &[
+            "validate",
+            "line.yaml",
+            "--set",
+            "components.buffer.capacity",
+        ],
+        error: "set.syntax",
+        path: "--set[0]",
+    },
+    Case {
+        name: "render --set on an unknown component",
+        args: &[
+            "render",
+            "line.yaml",
+            "--set",
+            "components.press.capacity=3 parts",
+        ],
+        error: "set.unknown_component",
+        path: "--set[0]",
+    },
+];
+
+/// A folder with step 2's line and two experiments of it, the second with a bigger
+/// buffer, both on seeds 1 and 2.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn two_experiments() -> (Dir, String, String) {
+    let dir = Dir::new();
+    dir.write("line.yaml", &line());
+    let mut ids = Vec::new();
+    for sets in [&[][..], &["--set", "components.buffer.capacity=40 parts"]] {
+        let mut args = vec!["run", "line.yaml", "--seed", "1..2", "--format", "json"];
+        args.extend_from_slice(sets);
+        let outcome = dir.taktsim(&args);
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        ids.push(outcome.json()["experiment_id"].as_str().unwrap().to_owned());
+    }
+    let other = ids.pop().unwrap();
+    (dir, ids.pop().unwrap(), other)
+}
+
+/// The first JSON line of `outcome`'s stderr, if it is a complete error: its type, path
+/// and whether it has the message, found, allowed and example.
+fn first_error(outcome: &Outcome) -> Option<(String, String, bool)> {
+    let line = outcome.lines().into_iter().next()?;
+    let complete = ["message", "found", "allowed", "example"]
+        .iter()
+        .all(|key| line[*key].as_str().is_some());
+    Some((
+        line["type"].as_str().unwrap_or_default().to_owned(),
+        line["path"].as_str().unwrap_or_default().to_owned(),
+        complete,
+    ))
+}
+
+/// B2: every malformed invocation is refused with exit 1 and nothing on stdout (for
+/// `validate`, its invalid report), its type, its argument as the path, what was found, what is allowed and an example, in
+/// JSON and in text.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn every_malformed_invocation_names_its_argument() {
+    let (dir, base, other) = two_experiments();
+    let mut wrong = Vec::new();
+    for case in CASES {
+        let mut args: Vec<String> = case
+            .args
+            .iter()
+            .map(|a| a.replace("{base}", &base).replace("{other}", &other))
+            .collect();
+        let text = dir.taktsim(&args.iter().map(String::as_str).collect::<Vec<_>>());
+        args.extend(["--format".to_owned(), "json".to_owned()]);
+        let outcome = dir.taktsim(&args.iter().map(String::as_str).collect::<Vec<_>>());
+        let got = first_error(&outcome);
+        // `validate` reports on stdout whatever it refuses (ADR-0024 §9).
+        let stdout_right = if case.args[0] == "validate" {
+            outcome.json()["valid"] == false
+        } else {
+            outcome.stdout.is_empty()
+        };
+        if outcome.code != 1
+            || !stdout_right
+            || got != Some((case.error.to_owned(), case.path.to_owned(), true))
+        {
+            wrong.push(format!(
+                "{}: exit {}, {got:?}\n{}",
+                case.name, outcome.code, outcome.stderr
+            ));
+        }
+        if text.code != 1 || !text.stderr.starts_with(&format!("error[{}]", case.error)) {
+            wrong.push(format!("{} in text: {}", case.name, text.stderr));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// B2: a value the model refuses gives the loader's error, with `--set[0]` as its file
+/// and the path inside the model (ADR-0038 §7), exit 1.
+#[test]
+fn a_value_the_model_refuses_names_its_override_as_the_file() {
+    let (dir, _, _) = two_experiments();
+    let outcome = dir.taktsim(&[
+        "run",
+        "line.yaml",
+        "--set",
+        "components.buffer.capacity=-3 parts",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(outcome.code, 1, "{}", outcome.stderr);
+    assert_eq!(outcome.stdout, "");
+    let line = &outcome.lines()[0];
+    assert_eq!(line["type"], "model.unit");
+    assert_eq!(line["file"], "--set[0]");
+    assert_eq!(line["path"], "components[2].capacity");
+    assert_eq!(line["found"], "-3 parts");
+}
+
+/// B2: a stored result edited by `edit` is refused at `<OTHER>` with `error`, exit 1.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn refused_after_editing(from: &str, to: &str, error: &str) {
+    let (dir, base, other) = two_experiments();
+    let path = dir
+        .path()
+        .join(".taktsim")
+        .join("experiments")
+        .join(&other)
+        .join("result.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains(from), "{from}");
+    std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+    let outcome = dir.taktsim(&[
+        "what-if",
+        &base,
+        &other,
+        "--metric",
+        "throughput(sink)",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(outcome.code, 1, "{}", outcome.stderr);
+    assert_eq!(outcome.stdout, "");
+    assert_eq!(
+        first_error(&outcome),
+        Some((error.to_owned(), "<OTHER>".to_owned(), true)),
+        "{}",
+        outcome.stderr
+    );
+}
+
+/// B2: a stored result without its provenance (ADR-0038 §11).
+#[test]
+fn a_result_without_provenance_is_refused() {
+    refused_after_editing(
+        "\"provenance\":",
+        "\"provenance_was\":",
+        "what_if.provenance",
+    );
+}
+
+/// B2: an experiment document without `per_replication` (ADR-0038 §11).
+#[test]
+fn an_experiment_without_per_replication_is_refused() {
+    refused_after_editing(
+        "\"per_replication\":",
+        "\"per_replication_was\":",
+        "what_if.no_replication_values",
+    );
+}
+
+/// §12: a value that cannot be judged is in the document, exit 0, with one warning line
+/// on stderr naming the fix.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn a_value_not_judged_warns_and_exits_0() {
+    let dir = Dir::new();
+    dir.write("line.yaml", &line());
+    let mut ids = Vec::new();
+    for seed in ["1", "2"] {
+        let outcome = dir.taktsim(&["run", "line.yaml", "--seed", seed, "--format", "json"]);
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        ids.push(
+            outcome.json()["runs"][0]["run_id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let (base, other) = (&ids[0], &ids[1]);
+    let outcome = dir.taktsim(&[
+        "what-if",
+        base,
+        other,
+        "--metric",
+        "throughput(sink)",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.json()["format"], "taktsim-what-if/1");
+    let warnings = outcome.lines();
+    assert_eq!(warnings.len(), 1, "{}", outcome.stderr);
+    assert_eq!(warnings[0]["kind"], "warning");
+    assert_eq!(warnings[0]["type"], "what_if.not_judged");
+}

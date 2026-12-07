@@ -48,7 +48,7 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 10);
+    assert_eq!(commands.len(), 11);
     // A run id and an experiment id are known only after the run: the examples'
     // stand for these.
     let ran = dir
@@ -89,6 +89,12 @@ fn every_example_in_describe_runs() {
          checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 50%}}]\n",
     );
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
+    // `what-if`'s second experiment.
+    let second = dir
+        .taktsim(&["run", "line.yaml", "--seed", "103..104", "--format", "json"])
+        .json();
+    let second = second["experiment_id"].as_str().unwrap().to_owned();
+    let second_placeholder = format!("exp-{}", "1".repeat(64));
     for command in commands {
         let example = command["example"].as_str().unwrap();
         // `store remove` may come before `compare`: each has its own experiment.
@@ -99,7 +105,8 @@ fn every_example_in_describe_runs() {
         };
         let example = example
             .replace(&placeholder, &id)
-            .replace(&experiment_placeholder, stands_for);
+            .replace(&experiment_placeholder, stands_for)
+            .replace(&second_placeholder, &second);
         let words = words(&example);
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let outcome = dir.taktsim(&words);

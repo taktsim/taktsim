@@ -1247,7 +1247,7 @@ fn an_extra_positional_is_at_its_argument() {
         (
             &["validate", "m.yaml", "Extra.YAML"][..],
             "<model>",
-            "one <model>, --format",
+            "one <model>, --set, --format",
         ),
         (
             &["schema", "result", "Extra"],
@@ -2021,7 +2021,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
     },
     CommandRow {
         name: "validate",
-        flags: &["<model>", "--format"],
+        // `--set`: ADR-0038 §7 (M15b), on every command that reads a model.
+        flags: &["<model>", "--set", "--format"],
         codes: &[0, 1, 7, 101],
         writes: false,
         long_running: false,
@@ -2042,6 +2043,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "--max-memory-mib",
             // ADR-0033 §7 (M14b).
             "--no-traces",
+            // ADR-0038 §7 (M15b).
+            "--set",
         ],
         codes: &[0, 1, 2, 3, 4, 7, 101],
         writes: true,
@@ -2055,10 +2058,21 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
+    // M15b (ADR-0038 §12): what-if reads two stored results and writes nothing; no 5,
+    // since nothing passes or fails.
+    CommandRow {
+        name: "what-if",
+        flags: &[
+            "<base>", "<other>", "--metric", "--target", "--store", "--format",
+        ],
+        codes: &[0, 1, 2, 7, 101],
+        writes: false,
+        long_running: false,
+    },
     // M14a (ADR-0033 §1, §8): two commands that read, one of them nested.
     CommandRow {
         name: "render",
-        flags: &["<model>", "--format"],
+        flags: &["<model>", "--set", "--format"],
         codes: &[0, 1, 2, 7, 101],
         writes: false,
         long_running: false,
@@ -2185,7 +2199,19 @@ fn example_here(dir: &Path, example: &str) -> String {
             .as_str()
             .unwrap()
             .to_owned();
-        example.replace(&experiment_placeholder, &id)
+        let example = example.replace(&experiment_placeholder, &id);
+        // M15b: `what-if` names a second experiment.
+        let second = format!("exp-{}", "1".repeat(64));
+        if example.contains(&second) {
+            let ran = taktsim(dir, &["run", model, "--seed", "13..14", "--format", "json"]);
+            let other = json(&ran.stdout)["experiment_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            example.replace(&second, &other)
+        } else {
+            example
+        }
     } else {
         example
     }
@@ -2310,6 +2336,8 @@ fn describe_tells_how_to_use_each_flag() {
             "--max-seconds" => "600",
             "--threads" => "2",
             "--max-memory-mib" => "512",
+            // ADR-0038 §7.
+            "--set" => "components.cut.cycle_time=30s",
             other => panic!("{other} is not in ADR-0024 §10 or ADR-0025 §4 and §8"),
         };
         assert_eq!(takes, !good.is_empty(), "{name}");

@@ -1,0 +1,14 @@
+---
+source: crates/taktsim-cli/tests/what_if.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+what-if · base <experiment id> (20 runs) · other <experiment id> (20 runs) · paired on seeds 1..20
+2 changes; the differences below may come from any of them
+  components.source.sequence only in base
+  components.source.variants only in other
+                                                base           other          other − base (95 %)
+state_shares(weld)[resource=weld,state=setup]   25.3 ± 0.6 %   18.4 ± 0.6 %   -6.9 ± 0.4 points     lower
+One comparison of two runs, 1 value judged. Comparing many designs at once waits for experiment (v0.4).
+--- stderr ---
