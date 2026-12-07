@@ -659,9 +659,9 @@ Written where they belong, each marked "Amended by ADR-0041", in this pull reque
    still while `off` or `stopped`; §6, tags 29 to 32 and the codes; §7, the invariants; §8,
    the rows and the identity of a shift's shares; §10, a check's `states` may map a code to
    `stopped` where the component can enter it.
-8. **ADR-0036** §3: `states` may map a code to `stopped`, only for a component whose
+7. **ADR-0036** §3: `states` may map a code to `stopped`, only for a component whose
    `states_of` lists it.
-7. **ADR-0039** §1: a planned stop is planned downtime, like a break, unless it counts as a
+8. **ADR-0039** §1: a planned stop is planned downtime, like a break, unless it counts as a
    loss; §2: `stopped` among the losses; §10: the `assumes` line; its open point
    "conventions as keys" gains that a planned stop can be a loss (this ADR).
 
@@ -710,8 +710,8 @@ rule is wrong and this ADR is revised. The seed and limits do not change to make
   a calendar, so they refuse the calendar's messages as unexpected today (`buffer.rs`,
   `sink.rs`); the two new messages join that arm, refused the same way. `Roles::states_of`
   drops names as §5's table says, and returns a list instead of a slice of `STATES`.
-- `taktsim-run`: `Places` holds that list instead of a static slice; the fold and
-  `compare` read it as now. `taktsim-stats`, `taktsim-model`, `taktsim-core` and the trace
+- `taktsim-run`: `Places` (`facts.rs`) and `KpiSpec.states` (`metrics.rs`) hold that list
+  instead of a static slice; the fold and `compare` read it as now. `taktsim-stats`, `taktsim-model`, `taktsim-core` and the trace
   format do not change: `CatalogError::NoOffState` and the registry's check stay as they
   are (§5). M18's time roles give `stopped` no role, so it is a loss.
 - `taktsim-components` 0.2.0 was already a breaking release (ADR-0037). The `Stopped`
