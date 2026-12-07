@@ -1,0 +1,8 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 1min}"])
+    c1(["sink<br/>Sink"])
+    c0 --> c1

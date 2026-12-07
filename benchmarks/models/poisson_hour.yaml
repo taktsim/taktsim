@@ -1,0 +1,14 @@
+# Reference model: a Poisson count (ADR-0038 §14, B12). Parts arrive with
+# exponential gaps of mean 1 min straight into a sink; the first comes after the
+# first gap (ADR-0022), so the parts delivered in the hour are Poisson with mean 60,
+# up to the rounding of each gap to a nanosecond. Closed form:
+#   P(delivered >= 62) = 1 − P(N <= 61) = 0.415149
+#   P(delivered >= 70) = 1 − P(N <= 69) = 0.111790
+format: "1.0"
+model: {name: poisson-hour, seed: 1}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 1min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, sink]

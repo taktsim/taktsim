@@ -64,6 +64,22 @@ pub(crate) use format_word;
 format_word!(ResultFormat, RESULT_FORMAT);
 format_word!(ValidationFormat, VALIDATION_FORMAT);
 
+/// Any JSON value, kept as it is: a model's normalized form, or a changed value.
+pub(crate) struct AnyJson(pub(crate) Json);
+
+impl Decode for AnyJson {
+    const EXPECTED: &'static str = "a JSON value";
+    const EXAMPLE: &'static str = "{name: line}";
+
+    fn decode(node: &Node, _: &mut Decoder) -> Option<Self> {
+        Some(Self(node.to_json()))
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([])
+    }
+}
+
 /// A list with at least one entry.
 struct NonEmpty<T>(Vec<T>);
 
@@ -1021,7 +1037,7 @@ impl Decode for Scalar {
 }
 
 /// The labels that tell values of a table apart, so no reader splits a string.
-struct Labels(BTreeMap<String, String>);
+pub(crate) struct Labels(pub(crate) BTreeMap<String, String>);
 
 impl Decode for Labels {
     const EXPECTED: &'static str = "a mapping of text, such as `{resource: cut, state: busy}`";
@@ -1947,17 +1963,17 @@ impl Record for Unreported {
 }
 
 /// What `validate` found (ADR-0024 §9). The hashes are present only when the model
-/// is valid.
+/// is valid; `model` only when it is valid and `--set` was given (ADR-0038 §7).
 ///
 /// ```
 /// use taktsim_model::Encode;
 /// use taktsim_run::ValidationReport;
 ///
-/// let report = ValidationReport { valid: false, errors: vec![], model_hash: None, system_hash: None };
+/// let report = ValidationReport { valid: false, errors: vec![], model_hash: None, system_hash: None, model: None };
 /// assert_eq!(report.encode()["format"], "taktsim-validation/1");
 /// assert_eq!(report.failure_class(), None);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ValidationReport {
     /// Whether the model is valid.
     pub valid: bool,
@@ -1967,6 +1983,9 @@ pub struct ValidationReport {
     pub model_hash: Option<ModelHash>,
     /// The system hash of a valid model.
     pub system_hash: Option<SystemHash>,
+    /// The new version's normalized form, with `--set` (ADR-0038 §7): itself a valid
+    /// model with the same hash, to save as a file.
+    pub model: Option<Json>,
 }
 
 impl ValidationReport {
@@ -1981,6 +2000,7 @@ impl ValidationReport {
     ///     errors: vec![Diagnostic::error("model.io", "cannot read the file")],
     ///     model_hash: None,
     ///     system_hash: None,
+    ///     model: None,
     /// };
     /// assert_eq!(report.failure_class(), Some(FailureClass::Io));
     /// ```
@@ -1998,7 +2018,7 @@ impl ValidationReport {
     /// The report as printed: keys sorted, `\n` line ends.
     ///
     /// ```
-    /// let report = taktsim_run::ValidationReport { valid: true, errors: vec![], model_hash: None, system_hash: None };
+    /// let report = taktsim_run::ValidationReport { valid: true, errors: vec![], model_hash: None, system_hash: None, model: None };
     /// assert!(report.to_text().ends_with("}\n"));
     /// ```
     #[must_use]
@@ -2023,6 +2043,7 @@ impl Encode for ValidationReport {
                 "system_hash",
                 self.system_hash.map(|h| h.to_string()).as_ref(),
             )
+            .with_optional("model", self.model.as_ref())
     }
 }
 
@@ -2039,12 +2060,14 @@ impl Record for ValidationReport {
         let errors = fields.required("errors");
         let model_hash = fields.optional::<Sha256<ModelHash>>("model_hash");
         let system_hash = fields.optional::<Sha256<SystemHash>>("system_hash");
+        let model = fields.optional::<AnyJson>("model");
         format?;
         Some(Self {
             valid: valid?,
             errors: errors?,
             model_hash: model_hash?.map(|h| h.0),
             system_hash: system_hash?.map(|h| h.0),
+            model: model?.map(|m| m.0),
         })
     }
 }
@@ -2108,6 +2131,8 @@ pub fn diagnostic_schema() -> Json {
             &Json::Array(vec![
                 when("^args\\.", &["path", "found", "allowed", "example"]),
                 when("^model\\.", &["path", "found", "allowed"]),
+                when("^set\\.", &["path", "found", "allowed", "example"]),
+                when("^what_if\\.", &["path", "found", "allowed", "example"]),
             ]),
         )
 }

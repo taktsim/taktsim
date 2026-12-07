@@ -159,7 +159,7 @@ pub fn compare<D: Domain>(
     store: &Store,
     request: &CompareRequest<'_>,
 ) -> Result<CompareResponse, Failure> {
-    let stored = read_stored(registry, store, request.id)?;
+    let stored = read_stored(registry, store, request.id, &COMPARE)?;
     let document = stored.model.document();
     let Some(start) = document.experiment().start() else {
         return Err(no_start(request.id));
@@ -293,24 +293,39 @@ fn not_compared(checks: &Checks) -> Vec<NotCompared> {
 }
 
 /// A stored result and the model of its first run.
-struct Stored {
-    result: ResultDocument,
-    model: Model,
-    replications: u32,
-    sequential: bool,
+pub(crate) struct Stored {
+    pub(crate) result: ResultDocument,
+    pub(crate) model: Model,
+    pub(crate) replications: u32,
+    pub(crate) sequential: bool,
 }
 
-fn unknown_id(id: &StoredId) -> Failure {
+/// Which command reads a stored result, for its errors: the namespace of its own
+/// error types, the argument that named the id, and an example of the command.
+pub(crate) struct Reader {
+    pub(crate) namespace: &'static str,
+    pub(crate) argument: &'static str,
+    pub(crate) example: &'static str,
+}
+
+/// `compare`'s reading of its `<ID>`.
+const COMPARE: Reader = Reader {
+    namespace: "compare",
+    argument: "<id>",
+    example: "taktsim compare exp-1f… measured.csv --checks line.checks.yaml",
+};
+
+fn unknown_id(id: &StoredId, reader: &Reader) -> Failure {
     Failure::one(
         FailureClass::Invalid,
         Diagnostic::error(
             "store.unknown_id",
             format!("no run or experiment {id} in the store"),
         )
-        .at("<id>")
+        .at(reader.argument)
         .found(id.to_string())
         .allowed("the id of a run or an experiment in the store")
-        .example("taktsim compare exp-1f… measured.csv --checks line.checks.yaml"),
+        .example(reader.example),
     )
 }
 
@@ -332,7 +347,7 @@ fn no_start(id: &StoredId) -> Failure {
 
 /// Refuses a stored result without provenance, or lacking a field of it, before it is
 /// read as a result (ADR-0036 §10).
-fn check_provenance(path: &Path, id: &StoredId) -> Result<(), Failure> {
+fn check_provenance(path: &Path, id: &StoredId, reader: &Reader) -> Result<(), Failure> {
     let Ok(text) = std::fs::read_to_string(path) else {
         // Reading again below reports why.
         return Ok(());
@@ -364,13 +379,13 @@ fn check_provenance(path: &Path, id: &StoredId) -> Result<(), Failure> {
         return Ok(());
     }
     let mut line = Diagnostic::error(
-        "compare.provenance",
+        &format!("{}.provenance", reader.namespace),
         format!(
             "the stored result of {id} has no provenance or lacks {}; a comparison without the provenance of what it compared is refused; remove the entry and run the model again",
             missing.join(", ")
         ),
     )
-    .at("<id>")
+    .at(reader.argument)
     .found(format!("missing: {}", missing.join(", ")))
     .allowed(format!("a result whose provenance states {}", PROVENANCE_FIELDS.join(", ")))
     .example("taktsim store remove <ID>, then taktsim run <MODEL>");
@@ -388,22 +403,23 @@ fn file_failure(type_name: &str, argument: &str, path: &Path, error: &std::io::E
     Failure::one(FailureClass::Io, line)
 }
 
-fn read_stored<D: Domain>(
+pub(crate) fn read_stored<D: Domain>(
     registry: &Registry<D>,
     store: &Store,
     id: &StoredId,
+    reader: &Reader,
 ) -> Result<Stored, Failure> {
     let path = match id {
         StoredId::Run(run) => store.run_file(run, RESULT_FILE),
         StoredId::Experiment(experiment) => store.experiment_file(experiment, RESULT_FILE),
     };
-    check_provenance(&path, id)?;
+    check_provenance(&path, id, reader)?;
     let read = match id {
         StoredId::Run(run) => store.read_result(run)?,
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
     let Some(stored) = read else {
-        return Err(unknown_id(id));
+        return Err(unknown_id(id, reader));
     };
     let result = stored.document;
     let first = match id {
