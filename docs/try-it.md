@@ -12,7 +12,7 @@ formula, run variants in a planned order, ask a run what happened inside it,
 draw the line as a diagram, inspect parts, scrapping some and sending others back
 for rework, see what is stored, free its space, run without keeping traces,
 compare a run with a week of measured data, and read each machine's OEE and
-the factor that costs most.
+its lowest factor.
 
 ## 1. Install
 
@@ -784,12 +784,16 @@ Lowest factor: availability of cut, 60.9 ± 1.0 %
 
 Availability is the time `busy` over the planned time (here the whole shift, since
 nothing in the model is off). Every other moment is a loss, whatever the reason, and
-the machine table above says which: `cut` waits for parts 35 % of the time, so the
-factor that costs most on this line is `cut`'s availability, though `cut` never
-breaks down. Performance compares the parts made with the time `busy`, against an
-ideal time; with none stated it is the mean cycle time, so performance is about 100 %
-by construction (below it here only by the cycle under way when the shift ends), and
-the notes say so. Quality is 100 %: no Inspection, so no part is ever found bad.
+the machine table above says which: `cut` is `idle` 35 % of the time, waiting for a
+part to arrive, so the lowest factor on this line is `cut`'s availability, though
+`cut` never breaks down. The lowest factor is where a machine's OEE loses most, not
+the bottleneck: `cut` is idle because parts arrive more slowly than it cuts them.
+Performance compares the parts made with the time `busy`, against an ideal time;
+with none stated it is the mean cycle time, so performance is about 100 % by
+construction, and the notes say so. `cut`, with a constant 40 s, falls short only by
+the cycle under way when the shift ends; `weld`'s cycle times are random, so its
+performance moves around 100 % from run to run. Quality is 100 %: no Inspection, so
+no part is ever found bad.
 
 Now say what `weld` should take at its rated speed: add `ideal_cycle_time: 40s` to its
 line (beside `mttr: 10min`) and run the twenty seeds again. Its row becomes
@@ -807,7 +811,7 @@ time leaves out breaks and nights, and each shift has its own OEE in
 changeovers, by change of variant: try it on step 10's `even.yaml`.
 
 **Look for:** Is "Lowest factor" the question you would ask first? Does counting the
-time `cut` waits for parts against its availability match how your plant counts it?
+time `cut` is `idle` against its availability match how your plant counts it?
 
 ## 18. Tell us
 

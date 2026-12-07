@@ -790,7 +790,7 @@ fn step_17_prints_what_the_page_shows(dir: &Dir, line: &str, page: &str) {
             outcome.stdout
         );
     }
-    // The page's reading of the machine table: `cut` waits for parts 35 % of the time.
+    // The page's reading of the machine table: `cut` is `idle` 35 % of the time.
     assert!(
         outcome
             .stdout
@@ -799,7 +799,12 @@ fn step_17_prints_what_the_page_shows(dir: &Dir, line: &str, page: &str) {
         "{}",
         outcome.stdout
     );
-    assert!(step.contains("`cut` waits for parts 35 % of the time"));
+    assert!(step.contains("`cut` is `idle` 35 % of the time"));
+    assert!(
+        outcome.stdout.contains("Machine          idle "),
+        "{}",
+        outcome.stdout
+    );
     // The notes say why performance is about 100 %.
     assert!(
         outcome
