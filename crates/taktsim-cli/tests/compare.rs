@@ -28,6 +28,109 @@ fn experiment(dir: &Dir, seeds: &str) -> String {
     outcome.json()["experiment_id"].as_str().unwrap().to_owned()
 }
 
+/// The text of step `n` of the try-it page, up to the next step.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_of(page: &str, n: &str) -> String {
+    let start = format!("\n## {n}. ");
+    page.split(start.as_str())
+        .nth(1)
+        .unwrap()
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// Step 18: the plant's reported OEE of the welder differs from the model's while its
+/// availability agrees, and the comparison states the ideal time it assumes; with the
+/// rated time the page asks for, it passes (ADR-0039 §10). Each line the page shows is
+/// one `compare` prints, and the commands are the page's.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn step_18_prints_what_the_page_shows() {
+    let page = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
+    let step = step_of(&page, "18");
+    let commands: Vec<&str> = step
+        .split("```sh\n")
+        .skip(1)
+        .filter_map(|block| block.split("```").next())
+        .flat_map(str::lines)
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "taktsim run line.yaml --seed 1..20",
+            "taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml"
+        ]
+    );
+    let blocks: Vec<&str> = step
+        .split("```text\n")
+        .skip(1)
+        .map(|block| block.split("```").next().unwrap())
+        .collect();
+    assert_eq!(blocks.len(), 2, "{step}");
+    let dir = Dir::new();
+    for name in ["line.yaml", "oee.csv", "oee.checks.yaml"] {
+        dir.write(name, &try_it(name));
+    }
+    let compare = |dir: &Dir| {
+        let id = experiment(dir, "1..20");
+        let text = dir.taktsim(&["compare", &id, "oee.csv", "--checks", "oee.checks.yaml"]);
+        let json = dir.taktsim(&[
+            "compare",
+            &id,
+            "oee.csv",
+            "--checks",
+            "oee.checks.yaml",
+            "--format",
+            "json",
+        ]);
+        (text, json)
+    };
+    let (before, json) = compare(&dir);
+    assert_eq!(before.code, 5, "{}", before.stderr);
+    for shown in blocks[0].lines() {
+        assert!(
+            before.stdout.lines().any(|l| l == shown),
+            "the page shows `{shown}`, compare says:\n{}",
+            before.stdout
+        );
+    }
+    assert!(
+        before
+            .stdout
+            .contains("oee(weld) availability: simulated 0.682816, measured 0.683600 share"),
+        "{}",
+        before.stdout
+    );
+    let ideal_line =
+        "the ideal time of weld is its mean cycle time, so performance is about 1 by construction";
+    let words = step.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains(ideal_line), "{step}");
+    let assumes = json.json()["error_rate"]["assumes"].clone();
+    let assumes = assumes.as_array().unwrap();
+    assert!(
+        assumes
+            .iter()
+            .any(|a| a.as_str().unwrap().starts_with(ideal_line)),
+        "{assumes:?}"
+    );
+
+    let key = "ideal_cycle_time: 40s";
+    assert!(step.contains(&format!("`{key}`")) && step.contains("`mttr: 10min`"));
+    let rated = try_it("line.yaml").replace("mttr: 10min}", &format!("mttr: 10min, {key}}}"));
+    assert_ne!(rated, try_it("line.yaml"));
+    dir.write("line.yaml", &rated);
+    let (after, _) = compare(&dir);
+    assert_eq!(after.code, 0, "{}", after.stderr);
+    assert_eq!(
+        after.stdout.lines().next(),
+        Some(blocks[1].trim_end()),
+        "{}",
+        after.stdout
+    );
+}
+
 /// Step 14: the week names the welder's starved share; the model fixed, it passes,
 /// with a warning for each value the week cannot show within its threshold.
 #[test]
