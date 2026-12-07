@@ -700,6 +700,7 @@ impl ComponentType<Flow> for ShiftCalendar {
         };
         Ok(Box::new(CalendarBehaviour {
             names: self.pattern.0.iter().map(|e| e.shift.clone()).collect(),
+            told_working: !plan.starts_off(),
             plan,
             followers: Vec::new(),
             at: 0,
@@ -949,6 +950,9 @@ struct CalendarBehaviour {
     clock_end: ClockEnd,
     /// When its next boundary is, if one is scheduled.
     next: Option<SimTime>,
+    /// Whether its followers were last told that working time began (or learnt it at
+    /// build), rather than that it ended.
+    told_working: bool,
 }
 
 impl CalendarBehaviour {
@@ -1016,6 +1020,7 @@ impl Component<FlowMessage> for CalendarBehaviour {
                     for follower in &self.followers {
                         ctx.send(*follower, message.clone())?;
                     }
+                    self.told_working = now_working;
                 }
                 self.schedule_next(ctx)
             }
@@ -1072,6 +1077,16 @@ impl Component<FlowMessage> for CalendarBehaviour {
                 detail: format!("stretch {}", self.at),
             });
         }
+        if self.told_working != (segment.note.state() == CalendarState::Working) {
+            return Err(Violation {
+                invariant: "a calendar has told each follower the state it is in",
+                detail: format!(
+                    "in {:?}, told working: {}",
+                    segment.note.state(),
+                    self.told_working
+                ),
+            });
+        }
         Ok(())
     }
 }
@@ -1100,6 +1115,73 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    /// A calendar off at 0 and working from 10 ns, waiting for that boundary.
+    fn behaviour() -> CalendarBehaviour {
+        let shift = Some(ShiftRef {
+            entry: 0,
+            number: 0,
+        });
+        let stretch = |at, state, shift| Stretch {
+            at,
+            note: CalendarStateNote::new(state, shift).unwrap(),
+        };
+        CalendarBehaviour {
+            names: vec!["s".to_owned()],
+            plan: Plan {
+                segments: vec![
+                    stretch(0, CalendarState::Off, None),
+                    stretch(10, CalendarState::Working, shift),
+                ],
+                followers: Vec::new(),
+            },
+            followers: Vec::new(),
+            at: 0,
+            clock_end: ClockEnd::default(),
+            next: Some(SimTime::from_nanos(10)),
+            told_working: false,
+        }
+    }
+
+    fn violated(c: &CalendarBehaviour) -> &'static str {
+        c.check_invariants().unwrap_err().invariant
+    }
+
+    /// ADR-0037 §7, each invariant of the calendar.
+    #[test]
+    fn its_invariants_catch_what_they_say() {
+        assert!(behaviour().check_invariants().is_ok());
+
+        let mut c = behaviour();
+        c.at = 2;
+        assert_eq!(violated(&c), "a calendar is in one of its stretches");
+
+        let mut c = behaviour();
+        c.next = Some(SimTime::from_nanos(11));
+        assert_eq!(
+            violated(&c),
+            "a calendar's next boundary is the one its expansion gives"
+        );
+
+        let mut c = behaviour();
+        c.plan.segments[1].at = 0;
+        c.next = Some(SimTime::from_nanos(0));
+        assert_eq!(
+            violated(&c),
+            "a calendar's next boundary is after its current one"
+        );
+
+        let mut c = behaviour();
+        c.told_working = true;
+        assert_eq!(
+            violated(&c),
+            "a calendar has told each follower the state it is in"
+        );
+        // In working time, having told it so.
+        c.at = 1;
+        c.next = None;
+        assert!(c.check_invariants().is_ok());
     }
 
     #[test]

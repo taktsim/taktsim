@@ -1216,6 +1216,46 @@ mod tests {
         assert_eq!(v.invariant, "held > 0 or on demand => offer outstanding");
     }
 
+    /// ADR-0037 §7: while off, the interval stands still, nothing is created and
+    /// nothing offered; a part held stays held, with no offer.
+    #[test]
+    fn its_calendar_invariants_catch_what_they_say() {
+        let off = |s: &mut SourceBehaviour| {
+            s.outside = true;
+            s.created_at_close = s.created;
+            s.outlet = Outlet::with_unoffered_target();
+        };
+        let mut s = source(false);
+        s.created = 1;
+        hold(&mut s, 0);
+        off(&mut s);
+        assert!(s.check_invariants().is_ok());
+
+        let mut s = source(false);
+        off(&mut s);
+        s.interval = Timer::Running {
+            event: taktsim_core::EventId::from_raw(1),
+            ends: SimTime::START,
+        };
+        let v = s.check_invariants().unwrap_err();
+        assert_eq!(v.invariant, "while off, a Source's interval does not run");
+
+        let mut s = source(false);
+        off(&mut s);
+        s.created = 1;
+        hold(&mut s, 0);
+        let v = s.check_invariants().unwrap_err();
+        assert_eq!(v.invariant, "while off, a Source creates nothing");
+
+        let mut s = source(false);
+        s.created = 1;
+        hold(&mut s, 0);
+        off(&mut s);
+        s.outlet = Outlet::with_offered_target();
+        let v = s.check_invariants().unwrap_err();
+        assert_eq!(v.invariant, "while off, a Source offers nothing");
+    }
+
     #[test]
     fn a_source_without_variants_cannot_choose_one() {
         let mut s = source(false);

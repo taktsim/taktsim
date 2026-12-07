@@ -1351,10 +1351,19 @@ impl Inlet {
 impl Outlet {
     /// An outlet with one target and no offer to it.
     pub(crate) fn with_unoffered_target() -> Self {
+        Self::with_target(false)
+    }
+
+    /// An outlet with one target and an offer standing at it.
+    pub(crate) fn with_offered_target() -> Self {
+        Self::with_target(true)
+    }
+
+    fn with_target(offered: bool) -> Self {
         Self {
             targets: vec![Target {
                 id: ComponentId::from_index(0),
-                offered: false,
+                offered,
                 crossing_at: None,
             }],
             table: None,

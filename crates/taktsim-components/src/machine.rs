@@ -727,9 +727,9 @@ pub(crate) struct MachineBehaviour {
     pub(crate) inspector: Option<Box<Inspector>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
-    /// Outside working time, its calendar not working: the cycles started when
-    /// working time ended, for the invariant that none starts outside it.
-    closed: Option<u64>,
+    /// Outside working time, its calendar not working: what it had when working time
+    /// ended, for the invariants of ADR-0037 §7.
+    closed: Option<Closed>,
     /// Whether its cycle and changeover timers run now, so they are paused or resumed
     /// only on a change: a machine holds up to 65,535 cycles.
     timers: Timers,
@@ -740,6 +740,37 @@ pub(crate) struct MachineBehaviour {
 enum Timers {
     Running,
     Paused,
+}
+
+/// What a station had when working time ended, and what has landed since: outside
+/// working time nothing starts and no `Accept` is sent, so a part lands only on a
+/// place reserved before, or in the return lane (ADR-0037 §7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Closed {
+    /// Cycles started up to then.
+    started: u64,
+    /// Places reserved then: `Accept`s sent whose part had not landed.
+    promised: u64,
+    /// Parts landed since by `Arrive`.
+    landed: u64,
+}
+
+impl Closed {
+    const fn at(started: u64, promised: u64) -> Self {
+        Self {
+            started,
+            promised,
+            landed: 0,
+        }
+    }
+}
+
+/// Whether a part is leaving a station at once as its note is written: scrapped,
+/// sent to rework or returned into a loop (ADR-0022 §5, ADR-0037 §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    No,
+    AtOnce,
 }
 
 impl Carries for (ItemId, ItemAttrs) {
@@ -776,7 +807,9 @@ impl MachineBehaviour {
         let follow = shared.follow(wiring.id());
         Ok(Self {
             follow,
-            closed: follow.is_some_and(|f| f.starts_off).then_some(0),
+            closed: follow
+                .is_some_and(|f| f.starts_off)
+                .then_some(Closed::at(0, 0)),
             timers: Timers::Running,
             capacity: station.capacity,
             cycle_time: sampler(station.cycle_time, path)?,
@@ -826,6 +859,18 @@ impl MachineBehaviour {
         self.closed.is_some()
     }
 
+    /// What its work timers must change to, if anything: they are walked only when
+    /// the machine goes down or off or comes back, never on every event, since it may
+    /// hold 65,535 cycles (`clock_stopped.rs` runs that many at one instant).
+    fn timers_change(&self) -> Option<Timers> {
+        let timers = if self.timers_run() {
+            Timers::Running
+        } else {
+            Timers::Paused
+        };
+        (timers != self.timers).then_some(timers)
+    }
+
     /// Whether its cycle and changeover timers run: neither down nor off.
     fn timers_run(&self) -> bool {
         !self.down && !self.is_off()
@@ -838,14 +883,9 @@ impl MachineBehaviour {
         &mut self,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        let timers = if self.timers_run() {
-            Timers::Running
-        } else {
-            Timers::Paused
-        };
-        if timers == self.timers {
+        let Some(timers) = self.timers_change() else {
             return Ok(());
-        }
+        };
         self.timers = timers;
         if timers == Timers::Running {
             let mut cycles: Vec<_> = self.cycles.iter_mut().collect();
@@ -885,7 +925,14 @@ impl MachineBehaviour {
     /// The state, from what the machine holds. The first line that holds
     /// wins.
     fn state(&self) -> MachineState {
-        if self.is_off() {
+        self.state_while(Leaving::No)
+    }
+
+    /// The state, while a part may be leaving at once: as it leaves, the machine is
+    /// `blocked` for zero time, also in overtime, where it would otherwise be `off`
+    /// (ADR-0037 §5).
+    fn state_while(&self, leaving: Leaving) -> MachineState {
+        if self.is_off() && leaving == Leaving::No {
             MachineState::Off
         } else if self.down {
             MachineState::Down
@@ -1065,10 +1112,23 @@ impl MachineBehaviour {
         }
     }
 
+    /// Writes the note of a part leaving at once, which holds its finished place for
+    /// zero time.
+    fn write_leaving_note(&mut self, ctx: &mut Context<'_, FlowMessage>) {
+        if let Some(note) = self.next_note_while(Leaving::AtOnce) {
+            ctx.note(&FlowMessage::MachineState(note));
+        }
+    }
+
     /// The note to write, if anything changed since the last one; remembers
     /// it, and a change of state the table does not allow.
     fn next_note(&mut self) -> Option<MachineStateNote> {
-        let state = self.state();
+        self.next_note_while(Leaving::No)
+    }
+
+    /// As [`Self::next_note`], while a part may be leaving at once.
+    fn next_note_while(&mut self, leaving: Leaving) -> Option<MachineStateNote> {
+        let state = self.state_while(leaving);
         // At most 65,535 units (`capacity`).
         let running = u32::try_from(self.cycles.len()).unwrap_or(u32::MAX);
         let note = MachineStateNote {
@@ -1176,7 +1236,7 @@ impl Component<FlowMessage> for MachineBehaviour {
                 if let Some((position, to)) = self.outlet.returns_to(route) {
                     // A way back into a loop never waits. A finished unit still
                     // passes through `blocked`, for zero time (ADR-0022 §5).
-                    self.write_note(ctx);
+                    self.write_leaving_note(ctx);
                     self.finished.pop_back(&mut self.ledger);
                     self.outlet.leaving(route, position, *item, ctx);
                     ctx.transfer(*item, to, FlowMessage::Return(attrs))?;
@@ -1190,7 +1250,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             }
             FlowMessage::Pick => self.inlet.pick_came(),
             FlowMessage::OffBegins => {
-                self.closed = Some(self.started);
+                self.closed = Some(Closed::at(self.started, self.inlet.reserved()));
             }
             FlowMessage::OffEnds => {
                 self.closed = None;
@@ -1204,6 +1264,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
             FlowMessage::Arrive(attrs) => {
                 self.inlet.release("Arrive")?;
+                if let Some(closed) = &mut self.closed {
+                    closed.landed += 1;
+                }
                 let Some(item) = d.item else {
                     return Err(self.unexpected(d.message));
                 };
@@ -1350,13 +1413,24 @@ impl MachineBehaviour {
     /// ADR-0037 §7: outside working time nothing starts and nothing is offered, and
     /// while off no work timer runs.
     fn check_calendar_invariants(&self) -> Result<(), Violation> {
-        if let Some(at_close) = self.closed {
-            if self.started != at_close {
+        if let Some(closed) = self.closed {
+            if self.started != closed.started {
                 return Err(Violation {
                     invariant: "outside working time, no unit starts",
                     detail: format!(
                         "{} started since working time ended",
-                        self.started - at_close
+                        self.started - closed.started
+                    ),
+                });
+            }
+            if self.inlet.reserved() + closed.landed > closed.promised {
+                return Err(Violation {
+                    invariant: "outside working time, no Accept is sent and a part lands only on a place promised before",
+                    detail: format!(
+                        "{} promised when working time ended, {} landed since, {} reserved",
+                        closed.promised,
+                        closed.landed,
+                        self.inlet.reserved()
                     ),
                 });
             }
@@ -1400,7 +1474,7 @@ impl MachineBehaviour {
             route: Route::default(),
         };
         self.finished.push_back(part, &mut self.ledger);
-        self.write_note(ctx);
+        self.write_leaving_note(ctx);
         self.finished.pop_back(&mut self.ledger);
         match outcome {
             Outcome::Scrap => ctx.dispose(item, Disposal::Scrapped)?,
@@ -1620,6 +1694,98 @@ mod tests {
         m.down = true;
         note(&mut m);
         assert!(m.check_invariants().is_ok());
+        // So does an off one (ADR-0037 §5).
+        let mut m = machine(1);
+        m.lane_bound = 3;
+        m.lane.push_back(unit(0), &mut m.ledger);
+        m.closed = Some(Closed::at(0, 0));
+        note(&mut m);
+        assert!(m.check_invariants().is_ok());
+    }
+
+    /// The work timers are walked only on a change: going down or off, or coming back,
+    /// however many units are in their cycle. At capacity 1,000 a walk on every event
+    /// would cost a thousand timer operations each time.
+    #[test]
+    fn work_timers_change_only_with_the_state() {
+        let mut m = machine(1_000);
+        for n in 0..1_000 {
+            running(&mut m, n);
+        }
+        assert_eq!(m.timers_change(), None);
+        m.down = true;
+        assert_eq!(m.timers_change(), Some(Timers::Paused));
+        m.timers = Timers::Paused;
+        assert_eq!(m.timers_change(), None);
+        // Down and off: still paused, no walk.
+        m.closed = Some(Closed::at(1_000, 0));
+        assert_eq!(m.timers_change(), None);
+        m.down = false;
+        assert_eq!(m.timers_change(), None);
+        m.closed = None;
+        assert_eq!(m.timers_change(), Some(Timers::Running));
+        m.timers = Timers::Running;
+        assert_eq!(m.timers_change(), None);
+    }
+
+    /// ADR-0037 §7, each invariant of a station on a calendar.
+    #[test]
+    fn its_calendar_invariants_catch_what_they_say() {
+        let mut m = machine(1);
+        m.closed = Some(Closed::at(0, 0));
+        note(&mut m);
+        assert_eq!(m.state(), MachineState::Off);
+        assert!(m.check_invariants().is_ok());
+
+        let mut m = machine(2);
+        m.closed = Some(Closed::at(0, 0));
+        m.started = 1;
+        note(&mut m);
+        assert_eq!(violated(&m), "outside working time, no unit starts");
+
+        let mut m = machine(1);
+        m.finished.push_back(done(0), &mut m.ledger);
+        m.outlet = Outlet::with_offered_target();
+        m.closed = Some(Closed::at(0, 0));
+        note(&mut m);
+        assert_eq!(
+            violated(&m),
+            "outside working time, no offer of its own stands"
+        );
+
+        // A part landed with no place promised before working time ended.
+        let mut m = machine(2);
+        m.closed = Some(Closed {
+            started: 0,
+            promised: 0,
+            landed: 1,
+        });
+        m.waiting.push_back(unit(0), &mut m.ledger);
+        note(&mut m);
+        assert_eq!(
+            violated(&m),
+            "outside working time, no Accept is sent and a part lands only on a place promised before"
+        );
+        // One promised before may land.
+        m.closed = Some(Closed {
+            started: 0,
+            promised: 1,
+            landed: 1,
+        });
+        assert!(m.check_invariants().is_ok());
+
+        let mut m = machine(1);
+        let (item, attrs) = unit(0);
+        let timer = Timer::Running {
+            event: taktsim_core::EventId::from_raw(1),
+            ends: SimTime::START,
+        };
+        m.cycles.insert(item, (attrs, timer, 0), &mut m.ledger);
+        m.closed = Some(Closed::at(1, 0));
+        m.started = 1;
+        note(&mut m);
+        assert_eq!(m.state(), MachineState::Off);
+        assert_eq!(violated(&m), "while off, no cycle or changeover timer runs");
     }
 
     #[test]
