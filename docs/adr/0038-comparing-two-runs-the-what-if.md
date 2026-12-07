@@ -760,9 +760,9 @@ returns where the inputs should make it impossible, such as an interval of a sha
 more replications reaching it than counted, or a difference, interval or verdict over
 values that always allow one. Such an error is returned, not a panic. ADR-0007's 101
 stays for violated invariants caught on its single panic path, and an error the library
-returns is said with the run's other failures, at exit 2, never dropped. `describe`
-already listed `internal.what_if` under exit 2. The code is right, and the table now says
-so.
+returns is said with the run's other failures, at exit 2, never dropped, as ADR-0036 §12
+does for `internal.compare`. `describe` already listed `internal.what_if` under exit 2.
+The code is right, and the table now says so.
 
 Errors, each with `path` (the argument: `<OTHER>`, `--metric[1]`, `--target[0]`,
 `--set[0]`), `found`, `allowed` and `example` (principle 2):
@@ -906,33 +906,63 @@ blocks of the same design, not in CI (seeds 31,000,000, 32,000,000 and 33,000,00
 1 to + 10), and records them here as the estimate, so that the fixed block is not taken
 for it, as ADR-0027 §6 did for A2. The fixed block stays the test.
 
-**Measured in the implementing pull request** (release, the seeds above, unchanged):
+**Measured in the implementing pull request** (release, the seeds above, unchanged).
+First each side was measured over its own window. Then, after PR #120's review found that
+wrong, both sides were measured over one window per pair (§3 as amended):
 
-| Block | Throughput, arrival pair | Utilization, service pair | Wrong calls, service pair's throughput |
-| --- | --- | --- | --- |
-| B11 short, fixed (30,000,000) | 941 of 1,000 | 949 | **74** (limit 70) |
-| estimate, 31,000,000 | 953 | 944 | 77 |
-| estimate, 32,000,000 | 953 | 941 | 69 |
-| estimate, 33,000,000 | 949 | 933 | 77 |
-| B11 long, nightly (40,000,000; of 3,000) | 2,835 | 2,848 | **239** (limit 185; mm1 40, mm3 145, tandem 54 of 1,000) |
+| Block | Throughput, arrival pair | Utilization, service pair | Wrong calls, own windows | Wrong calls, one window |
+| --- | --- | --- | --- | --- |
+| B11 short, fixed (30,000,000) | 945 of 1,000 | 949 | 74 | **43** (limit 70; mm1 12, mm3 23, tandem 8) |
+| estimate, 31,000,000 | 956 | 943 | 77 | 40 |
+| estimate, 32,000,000 | 950 | 938 | 69 | 42 |
+| estimate, 33,000,000 | 949 | 936 | 77 | 38 |
+| B11 long, nightly (40,000,000; of 3,000) | 2,839 | 2,856 | 239 | **217** (limit 185; mm1 32, mm3 139, tandem 46 of 1,000) |
 
-B11 long's other counts: WIP and lead time of the arrival pair 2,829 and 2,836, of the
-service pair 2,846 and 2,841; every case at least 934 of 1,000. B12: 987 and 981 of 1,000
-(expected about 979 and 981). The claim of §5: 5 of 400 (limit 33).
+Coverage is shown with one window. With own windows it was 941 and 949, 953 and 944,
+953 and 941, 949 and 933, and 2,835 and 2,848.
 
-Every coverage count is inside its window. **The wrong calls are past their limits in
-both blocks: a finding**, under the pre-commitment above, and no seed, window or model was
-changed. Over the four short blocks the paired verdict on a true difference of 0 calls
-higher or lower in about 7.4 % of experiments, not 5 %. In the fixed short block, mm3's
-calls lean one way (17 higher, 8 lower; mm1 14 and 15, tandem 9 and 11), and on long runs
-mm3 alone is at 14.5 %. A likely reading, not yet shown: the warm-up the pilot picks
-leaves a small bias in the window's throughput, and the paired intervals are sharp enough
-to see it, so the true difference over the window is not exactly 0. The discreteness
-risk said beforehand would show on every case alike. Whether the claim on throughput's
-verdict narrows is the owner's decision (above).
+Other counts, with one window:
+- B11 long: WIP and lead time of the arrival pair 2,827 and 2,837, of the service pair
+  2,850 and 2,835; every case at least 932 of 1,000.
+- B12: 987 and 981 of 1,000 (expected about 979 and 981).
+- The claim of §5: 5 of 400 (limit 33).
+
+Every coverage count is inside its window, before and after the fix. The wrong calls:
+
+- **Short runs: within the limit.** One window brings the four blocks from about 7.4 %
+  to 4.1 %. The excess there was the two windows, a bug, now fixed.
+- **Long runs: still past the limit, 217 of 3,000: a finding** under the pre-commitment
+  above. No seed, window or model was changed. Most of the excess is mm3's, and its
+  cause was measured with diagnostics that are not committed: 1,000 experiments of mm3's
+  service pair at 800 min, the long block's seeds.
+  - On 562 of the 1,000 pairs, both pilots' MSER-5 cut no warm-up (0 s), so the one
+    window starts with the system empty. Over a window from 0 with common arrivals, the
+    throughput difference is the difference of the WIPs left at the end, over T. Its
+    expectation is not 0 but ΔL/T = 0.443/48,000 s ≈ 9.2e-6/s. Those pairs' mean
+    difference was +8.9e-6/s, and 21.4 % of them were called, all higher.
+  - The 438 pairs with a cut above 0 were called in 4.6 %.
+  - With common random numbers the paired standard error shrinks like 1/T, as that bias
+    does, so a longer run does not help.
+  - With a fixed warm-up of 100 min instead, the same experiments call 3.2 % (mm3) and
+    1.6 % (mm1).
+
+  The engineering options are:
+  1. a floor on the cut of a paired steady-state difference (a revision of this ADR);
+  2. a revision of MSER-5's zero cut (ADR-0030's scope);
+  3. otherwise, narrowing the claim on throughput's verdict on long steady-state runs,
+     which is the owner's decision (above).
 
 **Cost.** B11's short block is three designs where A2 has one, so about three times A2's
-statistics-job time (an estimate; measured in the implementing pull request). If that
+statistics-job time (an estimate). **Measured in the implementing pull request**, so far
+only on a developer machine (12 cores), which is not evidence for the limit (CLAUDE.md):
+- B11's short block takes 16 s alone and 53 s beside the others; B12 takes 2 s, and §5's
+  claim 42 s. They run beside B5, whose own time varied from 143 to 245 s between two runs.
+- Main's set (A1 to A3, B5) took 247 s of wall time, and the set with B11, B12 and the
+  claim took 147 s: the noise is larger than what they add.
+
+On the CI runner the job takes 5 min 52 s on `main` today (run 47702338532), so the
+30-minute limit is far. Its time with B11 is read from the first CI run after the gate
+pull request has landed, and written in the milestone summary. If that
 takes the `statistics` job past its 30-minute limit, B11 and B12 move to a required job of
 their own on the same runner, as ADR-0025 §7 planned for A2, with no count, seed or window
 changed. That job is itself a change to `ci.yml` and to the `main` ruleset's required
