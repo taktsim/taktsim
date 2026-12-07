@@ -679,7 +679,10 @@ at night it makes one part and holds it until `cut` takes it in the morning, and
 parts left in the machines at 22:00 wait there until 6:00, which is why the mean lead
 time is longer than the time 90 % of the parts take.
 
-Three changes to try. Write `work: finish` and compare the `off` shares. Add
+Three changes to try. Add `offset_changes: ["2026-03-29T03:00:00+02:00"]` beside
+`start`, for the summer time that begins that Sunday: seven days of simulation time
+now end at 7:00 summer time on Monday 30 March, so the table gains a row
+`10  early  2026-03-30 (part)`, the first hour of that shift. Add
 `holidays: ["2026-03-25"]` to the calendar (beside `pattern`): Wednesday's shifts are
 gone from the table. Then add `warm_up: {detect: mser5}` with `type: steady_state`:
 taktsim refuses it, since a line that stops every night never settles into one

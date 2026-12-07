@@ -779,13 +779,23 @@ fn step_15_prints_what_the_page_shows(dir: &Dir, model: &str, page: &str) {
             outcome.stdout
         );
     }
-    // `work: finish` loads and runs.
-    let finish = model.replace("work: pause", "work: finish");
-    assert_ne!(finish, model);
-    assert!(step.contains("`work: finish`"));
-    assert_eq!(validated(dir, &finish), (0, None), "{finish}");
+    // Summer time from Sunday: the week ends at 7:00 summer time on Monday 30 March,
+    // and the table gains that shift's first hour.
+    let change = r#"offset_changes: ["2026-03-29T03:00:00+02:00"]"#;
+    assert!(step.contains(&format!("`{change}`")));
+    let start = r#"start: "2026-03-23T06:00:00+01:00""#;
+    let summer = model.replace(start, &format!("{start}, {change}"));
+    assert_ne!(summer, model);
+    assert_eq!(validated(dir, &summer), (0, None), "{summer}");
     let outcome = dir.taktsim(&["run", "page.yaml"]);
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let row = "10  early  2026-03-30 (part)";
+    assert!(step.contains(&format!("`{row}`")));
+    assert!(
+        outcome.stdout.lines().any(|l| l.starts_with(row)),
+        "{}",
+        outcome.stdout
+    );
     // A holiday on Wednesday takes its two shifts out of the table.
     let holiday = r#"holidays: ["2026-03-25"]"#;
     assert!(step.contains(&format!("`{holiday}`")));
