@@ -351,6 +351,22 @@ fn one_run_has_no_interval_over_its_shifts_and_replications_give_one() {
         assert_eq!(per_replication(shift, "delivered(sink)"), Some(3));
         assert_eq!(per_replication(shift, "throughput(sink)"), Some(3));
     }
+    // A model that draws nothing: its shifts carry the run's statement, as its
+    // whole-run rows do (the slip recorded in ADR-0037 §8).
+    let exact = run(
+        &line("2026-03-23T06:00:00+01:00", "horizon: 2d"),
+        &RunRequest::new(),
+    );
+    for shift in exact.shifts.as_ref().unwrap() {
+        for metric in &shift.metrics {
+            for row in &metric.values {
+                let AccuracyKind::None { reason, .. } = &row.accuracy[0].kind else {
+                    panic!("{:?}", row.accuracy[0]);
+                };
+                assert_eq!(reason, "no_random_draws", "{}", metric.name);
+            }
+        }
+    }
 }
 
 /// §8's limit: at most 10,000 shifts of one calendar meet a run, refused at load at
