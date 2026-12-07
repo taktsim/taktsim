@@ -1138,11 +1138,50 @@ fn none_reason(accuracy: &[taktsim_run::Accuracy]) -> Option<&str> {
     })
 }
 
+/// The checks of `compare_shifts_by_hand`, judged on the plant's spread (ADR-0042 §4):
+/// the measured and simulated values of its two shifts.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn judged_on_the_plant(
+    document: &ComparisonDocument,
+    (early, late): (f64, f64),
+    (sim_early, sim_late): (f64, f64),
+) {
+    let check = &document.checks[0];
+    let gap = check.gap.as_ref().unwrap();
+    assert_eq!(gap.method.as_deref(), Some("measured_only"));
+    assert_eq!(gap.degrees_of_freedom, Some(1));
+    let spread = ((early - sim_early) - (late - sim_late)).abs() / 2.0;
+    let t = taktsim_stats::StudentT::new(1)
+        .unwrap()
+        .critical_value(taktsim_stats::ConfidenceLevel::DEFAULT);
+    assert!(close(gap.half_width, t * spread), "{gap:?}");
+    assert_eq!(gap.spread_ratio, None);
+    assert_ne!(check.verdict, "not_judged");
+    assert!(
+        document
+            .warnings
+            .iter()
+            .any(|w| w.type_name == "compare.measured_varies_more"
+                && w.path.as_deref() == Some("checks[0]")
+                && w.message.contains("the model holds this value constant")),
+        "{:?}",
+        document.warnings
+    );
+    assert!(
+        document.error_rate.assumes.iter().any(|a| a
+            .starts_with("throughput(sink): the model holds this value constant")
+            && a.contains("with 2 shifts")),
+        "{:?}",
+        document.error_rate.assumes
+    );
+}
+
 /// Each shift is a window `[from, to)`: early's throughput is (10 + 5) parts / 2 h,
 /// late's (4 + 20) / 2 h, and the measured value is one, their mean (ADR-0037 §10).
 /// The simulated value is the mean of the same shifts' values in the run; a model
-/// that draws nothing has no spread to judge one measured value by. Each shift is
-/// shown with its own values.
+/// that draws nothing is judged on the plant's spread around it, `s_e` / √2 on one degree
+/// of freedom, with the warning and its assumption (ADR-0042 §4; it was `no_spread`
+/// before). Each shift is shown with its own values.
 #[test]
 fn compare_shifts_by_hand() {
     let csv = "2026-03-02T06:30:00Z,Line,good,10,parts\n\
@@ -1171,8 +1210,7 @@ fn compare_shifts_by_hand() {
         check.simulated.value,
         f64::midpoint(sim_early, sim_late)
     ));
-    assert_eq!(check.verdict, "not_judged");
-    assert_eq!(check.reason.as_deref(), Some("no_spread"));
+    judged_on_the_plant(&document, (early, late), (sim_early, sim_late));
     let shown: Vec<(u32, &str, f64, Option<f64>)> = check
         .per_shift
         .iter()

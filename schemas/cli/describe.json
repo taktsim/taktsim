@@ -51,6 +51,7 @@
         "description": "This document; its schema is its key `schema`.",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -114,6 +115,7 @@
         "description": "A JSON Schema, draft 2020-12.",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -309,6 +311,7 @@
         "title": "taktsim-validation/1",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -1227,6 +1230,11 @@
         "title": "taktsim-result/1",
         "type": "object"
       },
+      "warning_types": [
+        "run.flag_unused",
+        "run.seed_unused",
+        "run.no_signal_handler"
+      ],
       "writes": "a run in the run store"
     },
     {
@@ -1342,6 +1350,7 @@
         "title": "taktsim-diagram/1",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -1641,6 +1650,75 @@
             },
             "type": "object"
           },
+          "Diagnostic": {
+            "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
+            "properties": {
+              "allowed": {
+                "type": "string"
+              },
+              "column": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "example": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "found": {
+                "type": "string"
+              },
+              "items_alive": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "error",
+                  "warning",
+                  "progress"
+                ]
+              },
+              "line": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "recent": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "reused": {
+                "type": "boolean"
+              },
+              "store": {
+                "type": "string"
+              },
+              "time": {
+                "$ref": "#/$defs/Duration"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "type",
+              "message"
+            ],
+            "type": "object"
+          },
           "Duration": {
             "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
             "examples": [
@@ -1820,6 +1898,9 @@
                     },
                     "method": {
                       "type": "string"
+                    },
+                    "spread_ratio": {
+                      "type": "number"
                     },
                     "value": {
                       "type": "number"
@@ -2266,6 +2347,12 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/$defs/Diagnostic"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2285,6 +2372,11 @@
         "title": "taktsim-comparison/1",
         "type": "object"
       },
+      "warning_types": [
+        "compare.not_shown_within",
+        "compare.measured_varies_more",
+        "compare.unequal_totals"
+      ],
       "writes": "nothing"
     },
     {
@@ -3422,6 +3514,11 @@
         "title": "taktsim-what-if/1",
         "type": "object"
       },
+      "warning_types": [
+        "what_if.not_judged",
+        "what_if.windows_differ",
+        "what_if.floor_not_applied"
+      ],
       "writes": "nothing"
     },
     {
@@ -3668,6 +3765,7 @@
         "title": "taktsim-trace-page/1",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -3934,6 +4032,7 @@
         "title": "taktsim-store-listing/1",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -4687,6 +4786,7 @@
         "title": "taktsim-result/1",
         "type": "object"
       },
+      "warning_types": [],
       "writes": "nothing"
     },
     {
@@ -4842,6 +4942,9 @@
         "title": "taktsim-removal/1",
         "type": "object"
       },
+      "warning_types": [
+        "store.tmp_left"
+      ],
       "writes": "removes runs and experiment documents from the run store"
     }
   ],
@@ -5125,6 +5228,12 @@
           },
           "result_schema": {
             "description": "Any JSON value."
+          },
+          "warning_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "writes": {
             "type": "string"

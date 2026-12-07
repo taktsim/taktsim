@@ -34,6 +34,7 @@
 //! # Ok::<(), taktsim_stats::StatsError>(())
 //! ```
 
+use crate::over_shifts::ShiftSpread;
 use crate::{ConfidenceLevel, Probability, StatsError, StudentT, Summary};
 
 /// One side of a comparison: its values, or one exact value with no spread (a model
@@ -104,6 +105,12 @@ pub enum Method {
     /// Two or more simulated values against an exact measured one: `s_x / √n`, n − 1.
     /// `compare` never measures an exact value; this keeps the rule symmetric.
     SimulatedOnly,
+    /// Over two or more calendar shifts (ADR-0042 §2): the replications' means against
+    /// the plant's mean, `√((1 + 1/n) s_x̄² + c)` with c the plant's spread beyond the
+    /// model's, Satterthwaite's degrees of freedom. See [`judge_over_shifts`].
+    ///
+    /// [`judge_over_shifts`]: crate::judge_over_shifts
+    PredictionBothSpreads,
 }
 
 impl Method {
@@ -113,6 +120,7 @@ impl Method {
     /// use taktsim_stats::Method;
     ///
     /// assert_eq!(Method::PredictionFromSimulated.as_str(), "prediction_from_simulated");
+    /// assert_eq!(Method::PredictionBothSpreads.as_str(), "prediction_both_spreads");
     /// ```
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -122,6 +130,7 @@ impl Method {
             Self::PredictionFromMeasured => "prediction_from_measured",
             Self::MeasuredOnly => "measured_only",
             Self::SimulatedOnly => "simulated_only",
+            Self::PredictionBothSpreads => "prediction_both_spreads",
         }
     }
 }
@@ -228,6 +237,24 @@ pub struct GapInterval {
 }
 
 impl GapInterval {
+    /// The interval of `method` with this standard error and degrees of freedom, at
+    /// `level`: its half-width is t(ν, 1 − α/2) times the standard error.
+    pub(crate) fn new(
+        method: Method,
+        standard_error: f64,
+        degrees_of_freedom: u32,
+        level: ConfidenceLevel,
+    ) -> Result<Self, StatsError> {
+        let half_width = StudentT::new(degrees_of_freedom)?.critical_value(level) * standard_error;
+        Ok(Self {
+            method,
+            standard_error,
+            degrees_of_freedom,
+            level,
+            half_width,
+        })
+    }
+
     /// How the interval is formed.
     ///
     /// ```
@@ -362,9 +389,57 @@ pub struct Judgement {
     interval: Option<GapInterval>,
     threshold: f64,
     verdict: Verdict,
+    spread: Option<ShiftSpread>,
 }
 
 impl Judgement {
+    /// The judgement of x̄ against ȳ with `interval`, or with `reason` when there is
+    /// none (`None`: the same number everywhere, which agrees).
+    pub(crate) fn of(
+        simulated: Option<f64>,
+        measured: Option<f64>,
+        interval: Result<GapInterval, Option<NotJudged>>,
+        threshold: f64,
+    ) -> Self {
+        let (interval, verdict) = match interval {
+            Err(Some(reason)) => (None, Verdict::NotJudged(reason)),
+            Err(None) => (
+                None,
+                Verdict::Agrees {
+                    shown_within_threshold: true,
+                },
+            ),
+            Ok(interval) => {
+                let gap = match (simulated, measured) {
+                    (Some(x), Some(y)) => (x - y).abs(),
+                    _ => 0.0,
+                };
+                let verdict = if gap > threshold + interval.half_width {
+                    Verdict::Differs
+                } else {
+                    Verdict::Agrees {
+                        shown_within_threshold: gap + interval.half_width <= threshold,
+                    }
+                };
+                (Some(interval), verdict)
+            }
+        };
+        Self {
+            simulated,
+            measured,
+            interval,
+            threshold,
+            verdict,
+            spread: None,
+        }
+    }
+
+    /// The same judgement with the spreads over shifts attached.
+    pub(crate) const fn with_spread(mut self, spread: Option<ShiftSpread>) -> Self {
+        self.spread = spread;
+        self
+    }
+
     /// The simulated mean, x̄, if the simulated side has a value.
     ///
     /// ```
@@ -461,6 +536,39 @@ impl Judgement {
             (Verdict::Agrees { .. } | Verdict::Differs | Verdict::NotJudged(_), _) => None,
         }
     }
+
+    /// Over two or more calendar shifts: the plant's shift-to-shift spread over the
+    /// model's, each around the model's shift levels (ADR-0042 §3, `gap.spread_ratio`).
+    /// `None` from [`judge`], over one shift, and when the model's shifts do not vary
+    /// within a run.
+    ///
+    /// ```
+    /// use taktsim_stats::{Probability, Shifts, judge_over_shifts};
+    ///
+    /// let runs = vec![vec![10.0, 11.0, 9.0], vec![10.5, 10.0, 9.5], vec![9.5, 10.5, 10.0]];
+    /// let j = judge_over_shifts(Shifts::Replications(&runs), &[14.0, 6.0, 10.0], 0.0, Probability::new(0.05)?, 1)?;
+    /// assert!(j.spread_ratio().unwrap() > 3.0);
+    /// # Ok::<(), taktsim_stats::StatsError>(())
+    /// ```
+    #[must_use]
+    pub fn spread_ratio(&self) -> Option<f64> {
+        self.spread.and_then(|s| s.ratio())
+    }
+
+    /// Over two or more calendar shifts: the two spreads and the warning's tests
+    /// (ADR-0042 §3). `None` from [`judge`] and over one shift.
+    ///
+    /// ```
+    /// use taktsim_stats::{Probability, Side, judge};
+    ///
+    /// let j = judge(Side::Values(&[1.0, 3.0]), Side::Values(&[2.0, 2.5]), 0.0, Probability::new(0.05)?, 1)?;
+    /// assert!(j.spread().is_none());
+    /// # Ok::<(), taktsim_stats::StatsError>(())
+    /// ```
+    #[must_use]
+    pub const fn spread(&self) -> Option<ShiftSpread> {
+        self.spread
+    }
 }
 
 /// Judges the gap between `simulated` and `measured` against `threshold` (in the
@@ -495,51 +603,24 @@ pub fn judge(
     let (sim_summary, meas_summary) = (summary(simulated)?, summary(measured)?);
     let x = simulated.mean(sim_summary.as_ref());
     let y = measured.mean(meas_summary.as_ref());
-    let formed = spread(simulated, measured);
-    let (interval, verdict) = match formed {
-        Err(reason) => (None, Verdict::NotJudged(reason)),
-        Ok(Formed::SameEverywhere) => (
-            None,
-            Verdict::Agrees {
-                shown_within_threshold: true,
-            },
-        ),
+    let interval = match spread(simulated, measured) {
+        Err(reason) => Err(Some(reason)),
+        Ok(Formed::SameEverywhere) => Err(None),
         Ok(Formed::Interval {
             method,
             standard_error,
             degrees_of_freedom,
         }) => {
             let level = ConfidenceLevel::from_alpha(alpha.get())?.bonferroni(judged)?;
-            let half_width =
-                StudentT::new(degrees_of_freedom)?.critical_value(level) * standard_error;
-            let interval = GapInterval {
+            Ok(GapInterval::new(
                 method,
                 standard_error,
                 degrees_of_freedom,
                 level,
-                half_width,
-            };
-            let gap = match (x, y) {
-                (Some(x), Some(y)) => (x - y).abs(),
-                _ => 0.0,
-            };
-            let verdict = if gap > threshold + half_width {
-                Verdict::Differs
-            } else {
-                Verdict::Agrees {
-                    shown_within_threshold: gap + half_width <= threshold,
-                }
-            };
-            (Some(interval), verdict)
+            )?)
         }
     };
-    Ok(Judgement {
-        simulated: x,
-        measured: y,
-        interval,
-        threshold,
-        verdict,
-    })
+    Ok(Judgement::of(x, y, interval, threshold))
 }
 
 /// The summary of a side's values; `None` for an exact side.
@@ -630,8 +711,13 @@ pub(crate) fn welch_df(a: f64, b: f64, n: u32, p: u32) -> u32 {
         // Both variances zero: the standard error is zero, which is no spread.
         return 0;
     }
-    let df = ((a + b) * (a + b) / denominator).floor();
-    if df < 1.0 {
+    whole_df((a + b) * (a + b) / denominator)
+}
+
+/// Satterthwaite's degrees of freedom `df`, rounded down, at least 1.
+pub(crate) fn whole_df(df: f64) -> u32 {
+    let df = df.floor();
+    if df.is_nan() || df < 1.0 {
         1
     } else if df >= f64::from(u32::MAX) {
         u32::MAX

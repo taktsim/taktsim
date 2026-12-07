@@ -146,8 +146,9 @@ and 14 to 82 % with correlated. `error_rate.assumes` gains, for a value judged
 independent from shift to shift (between batches of about √m shifts, from 17 shifts); if
 it runs in campaigns the error rate is higher: with m shifts, measured up to X % with
 neighbouring shifts correlated 0.5 (Y % at 0.8)", X and Y from the row for m; where the
-row says "not measured", the text says so ("(not measured at 0.8)"), and for m = 2: "with two shifts the plant's spread rests on one degree of freedom: measured up to
-13 % even with independent shifts".
+row says "not measured", the text says so ("(not measured at 0.8)"), and for m = 2:
+"with two shifts the plant's spread rests on one degree of freedom: measured up to 13 %
+even with independent shifts".
 
 The power cost (the plant as the model, its mean shifted by Δ per-shift standard
 deviations, n = 10; `results.txt`, "rechoose"; the line's count predicted by
@@ -421,7 +422,8 @@ The warnings went to stderr only, so an agent that reads only the comparison doc
 optional key of an open record (ADR-0024 §2): every warning the comparison gives
 (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), each
 in the shape of the diagnostic stderr prints (ADR-0024 §9: code, path, message, `found`,
-`allowed`, example), in the order stderr shows them. stderr keeps them too.
+`allowed`, example), in the order stderr shows them: each value's in turn, then each
+check's `compare.unequal_totals`. stderr keeps them too.
 
 ## 7. What changes for a user
 
@@ -509,6 +511,31 @@ is a finding reported in the pull request, never a reason to change a seed or a 
 
 The schemas (`taktsim-comparison/1` gains `gap.spread_ratio` and `warnings`; `describe`
 lists the two warnings) are regenerated in the same pull request as the code.
+
+*Settled by the code in PR #128*, where the text above leaves a choice:
+
+- **Where the two coverage tests of `taktsim-stats` run:** in the ordinary test jobs, on
+  every target, not the statistics job. They are arithmetic only (about two seconds in a
+  debug build), and the statistics job's list is a gate file (`ci/`). Their cells, sizes
+  and limits are as declared above; their seeds (42,000 and 45,000 onward) were fixed in
+  the test before its first run.
+- **`describe` lists warnings** in a new key of each command, `warning_types`, beside
+  `exit_codes`: `compare` gives `compare.not_shown_within`,
+  `compare.measured_varies_more` and `compare.unequal_totals`; `run`, `what-if` and
+  `store remove` list theirs too.
+- **The beta module** (`beta.rs`) holds the continued fraction that `StudentT` had. The
+  Clopper–Pearson interval of M15b (PR #120), which used it from `StudentT`, now calls
+  the module; the code is the same, so its values do not change.
+- **The judgement over shifts in `taktsim-stats`** is `judge_over_shifts`, with
+  `basis_over_shifts` for k, `Shifts` (the replications' rows over J, or a model's exact
+  values), and `ShiftSpread`, which holds both spreads, the ratio, the lag-1
+  autocorrelations and the two tests, from `Judgement::spread`. A ragged table is
+  refused with a new error, `StatsError::UnequalLengths`.
+- **A constant model against a plant equal to it within rounding in every shift** (the
+  plant's spread zero and the gap below 10⁻⁹ · max(1, |x̄|)) agrees with no interval, as
+  the same number everywhere does; a constant plant at another value is `no_spread`.
+- **"Ignored codes hold rows"** is read as "hold time": the seconds in ignored codes over
+  the compared periods are above zero.
 
 ## Consequences
 

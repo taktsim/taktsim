@@ -12,12 +12,14 @@
 //! - Otherwise: Hill's (1970) approximation as a start, refined by Newton's
 //!   method on the exact CDF, safeguarded by bisection. The CDF is the
 //!   regularized incomplete beta function, evaluated with its continued
-//!   fraction (modified Lentz) and a prefactor written through the t density.
+//!   fraction (modified Lentz, in `beta.rs`) and a prefactor written through
+//!   the t density.
 
 use std::f64::consts::PI;
 
 use libm::{exp, expm1, log, log1p, pow, tan};
 
+use crate::beta::continued_fraction;
 use crate::{ConfidenceLevel, Probability, StatsError};
 
 /// Student's t distribution with a whole number of degrees of freedom.
@@ -302,7 +304,7 @@ impl Density {
         let y = t2 / (nu + t2);
         let ln_density = self.ln_density(t);
         if t2 * (nu + 2.0) >= 3.0 * nu {
-            let fraction = beta_continued_fraction(nu / 2.0, 0.5, x, y);
+            let fraction = continued_fraction(nu / 2.0, 0.5, x, y);
             let ln_upper = ln_density + log(t / nu) + log(fraction);
             let upper = exp(ln_upper);
             Evaluation {
@@ -312,7 +314,7 @@ impl Density {
                 upper_over_t_density: fraction / nu,
             }
         } else {
-            let fraction = beta_continued_fraction(0.5, nu / 2.0, y, x);
+            let fraction = continued_fraction(0.5, nu / 2.0, y, x);
             let t_density = t * exp(ln_density);
             let central = 2.0 * t_density * fraction;
             let upper = (1.0 - central) / 2.0;
@@ -360,48 +362,10 @@ fn gamma_half_ratio(df: u32) -> f64 {
     }
 }
 
-/// Most terms of the continued fraction, a guard only: where it is used
-/// (ν < 3000, or t far in the tail) it converges in a few dozen terms (at
-/// most 50 in a prototype over ν ≤ 10⁷).
-const MAX_FRACTION_TERMS: u32 = 10_000;
-
-/// The continued fraction of `I_x(a, b)` (Numerical Recipes `betacf`, modified
-/// Lentz), with `complement` = 1 − x given separately so its first term,
-/// 1 − (a + b)x/(a + 1) = ((a + 1)(1 − x) + (1 − b)x)/(a + 1), has no
-/// cancellation.
-pub(crate) fn beta_continued_fraction(a: f64, b: f64, x: f64, complement: f64) -> f64 {
-    const TINY: f64 = 1e-300;
-    let guard = |v: f64| if v.abs() < TINY { TINY } else { v };
-    let qab = a + b;
-    let qap = a + 1.0;
-    let qam = a - 1.0;
-    // Lentz's C, D and the value of the fraction so far.
-    let mut lentz_c = 1.0;
-    let mut lentz_d = 1.0 / guard((qap * complement + (1.0 - b) * x) / qap);
-    let mut value = lentz_d;
-    for step in 1..=MAX_FRACTION_TERMS {
-        let m = f64::from(step);
-        let m2 = 2.0 * m;
-        let even = m * (b - m) * x / ((qam + m2) * (a + m2));
-        lentz_d = 1.0 / guard(1.0 + even * lentz_d);
-        lentz_c = guard(1.0 + even / lentz_c);
-        value *= lentz_d * lentz_c;
-        let odd = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-        lentz_d = 1.0 / guard(1.0 + odd * lentz_d);
-        lentz_c = guard(1.0 + odd / lentz_c);
-        let delta = lentz_d * lentz_c;
-        value *= delta;
-        if (delta - 1.0).abs() <= f64::EPSILON {
-            break;
-        }
-    }
-    value
-}
-
 /// The z > 0 with P(Z > z) = q for the standard normal, 0 < q ≤ 0.5:
 /// Wichura (1988), Algorithm AS 241 (PPND16), about 16 digits. The
 /// coefficients are those of the paper, lowest power first.
-fn normal_upper_quantile(q: f64) -> f64 {
+pub(crate) fn normal_upper_quantile(q: f64) -> f64 {
     const A: [f64; 8] = [
         3.387_132_872_796_366_5,
         133.141_667_891_784_38,

@@ -19,7 +19,7 @@
 
 use libm::{exp, lgamma, log, log1p};
 
-use crate::student_t::beta_continued_fraction;
+use crate::beta::continued_fraction;
 use crate::{ConfidenceLevel, Probability, StatsError};
 
 /// A share's interval: lower and upper bounds at a level (ADR-0038 §9).
@@ -218,8 +218,8 @@ pub fn regularized_incomplete_beta(a: f64, b: f64, x: f64) -> f64 {
     let ln_front = lgamma(a + b) - lgamma(a) - lgamma(b) + a * log(x) + b * log1p(-x);
     let front = exp(ln_front);
     if x < (a + 1.0) / (a + b + 2.0) {
-        front * beta_continued_fraction(a, b, x, complement) / a
+        front * continued_fraction(a, b, x, complement) / a
     } else {
-        1.0 - front * beta_continued_fraction(b, a, complement, x) / b
+        1.0 - front * continued_fraction(b, a, complement, x) / b
     }
 }

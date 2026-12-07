@@ -7,6 +7,7 @@ use taktsim_model::{
 };
 use taktsim_units::SimDuration;
 
+use crate::diagnostic::Diagnostic;
 use crate::result::{Accuracy, Provenance, format_word};
 
 /// The format of a [`ComparisonDocument`].
@@ -171,7 +172,7 @@ record! {
     /// The gap between the two sides and its interval (ADR-0036 §7).
     ///
     /// ```
-    /// let gap = taktsim_run::Gap { value: -5.3, half_width: Some(7.3), level: Some(0.95), degrees_of_freedom: Some(42), method: Some("welch".into()) };
+    /// let gap = taktsim_run::Gap { value: -5.3, half_width: Some(7.3), level: Some(0.95), degrees_of_freedom: Some(42), method: Some("welch".into()), spread_ratio: None };
     /// assert!(gap.value.abs() < gap.half_width.unwrap());
     /// ```
     pub struct Gap ("the gap of a compared value", "{value: -5.3}") {
@@ -184,8 +185,13 @@ record! {
         /// Its degrees of freedom.
         opt degrees_of_freedom: Option<u32>,
         /// `welch`, `prediction_from_simulated`, `prediction_from_measured`,
-        /// `measured_only` or `simulated_only`.
+        /// `measured_only`, `simulated_only` or, over calendar shifts,
+        /// `prediction_both_spreads` (ADR-0042 §2).
         opt method: Option<String>,
+        /// Over two or more calendar shifts: the plant's shift-to-shift spread over the
+        /// model's, each around the model's shift levels (ADR-0042 §3); absent when the
+        /// model's shifts do not vary within a run.
+        opt spread_ratio: Option<f64>,
     }
 }
 
@@ -544,6 +550,9 @@ pub struct ComparisonDocument {
     pub unused: Vec<UnusedGroup>,
     /// The comparing build's package version.
     pub taktsim_version: String,
+    /// Every warning the comparison gives, as stderr shows them (ADR-0042 §6); written
+    /// only when there is one.
+    pub warnings: Vec<Diagnostic>,
 }
 
 impl ComparisonDocument {
@@ -577,6 +586,10 @@ impl Encode for ComparisonDocument {
             .with("not_compared", &self.not_compared)
             .with("unused", &self.unused)
             .with("taktsim_version", &self.taktsim_version)
+            .with_optional(
+                "warnings",
+                (!self.warnings.is_empty()).then_some(&self.warnings),
+            )
     }
 }
 
@@ -602,6 +615,7 @@ impl Record for ComparisonDocument {
         let not_compared = fields.required("not_compared");
         let unused = fields.required("unused");
         let taktsim_version = fields.required("taktsim_version");
+        let warnings = fields.optional::<Vec<Diagnostic>>("warnings");
         format?;
         Some(Self {
             passed: passed?,
@@ -615,6 +629,7 @@ impl Record for ComparisonDocument {
             not_compared: not_compared?,
             unused: unused?,
             taktsim_version: taktsim_version?,
+            warnings: warnings?.unwrap_or_default(),
         })
     }
 }

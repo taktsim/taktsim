@@ -51,7 +51,6 @@ fn ran(
 
 /// One case: the experiment of `simulated` seeds of `model`, against one week of the
 /// benchmark line, run with `measured`, made into a CSV.
-#[allow(clippy::unwrap_used)] // Test helper.
 fn case(
     registry: &Registry<Flow>,
     model: &str,
@@ -59,13 +58,28 @@ fn case(
     measured: u64,
 ) -> ComparisonDocument {
     let line = benchmark("two_shifts.yaml");
+    let checks = benchmark("two_shifts.checks.yaml");
+    case_with(registry, model, simulated, &line, measured, &checks)
+}
+
+/// One case: the experiment of `simulated` seeds of `model`, against one week of
+/// `line`, run with `measured`, made into a CSV, under `checks`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn case_with(
+    registry: &Registry<Flow>,
+    model: &str,
+    simulated: &[u64],
+    line: &str,
+    measured: u64,
+    checks: &str,
+) -> ComparisonDocument {
     let dir = TempDir::new();
     let store = dir.store();
     let experiment = ran(registry, &store, model, simulated)
         .result
         .experiment_id
         .unwrap();
-    let week = ran(registry, &store, &line, &[measured]).result.runs[0]
+    let week = ran(registry, &store, line, &[measured]).result.runs[0]
         .run_id
         .clone()
         .unwrap();
@@ -79,7 +93,6 @@ fn case(
         SourceOffset::Known(UtcOffset::from_minutes(60).unwrap()),
         &TWO_SHIFTS,
     );
-    let checks = benchmark("two_shifts.checks.yaml");
     let id = StoredId::Experiment(experiment);
     compare(
         registry,
@@ -87,7 +100,7 @@ fn case(
         &CompareRequest {
             id: &id,
             observations: ObservationSource::Text(&csv),
-            checks: ModelSource::Text(&checks, Format::Yaml),
+            checks: ModelSource::Text(checks, Format::Yaml),
         },
     )
     .unwrap()
@@ -151,8 +164,9 @@ fn calendar_periods_find_a_wrong_cycle_time() {
 }
 
 /// One case, in the ordinary test job: every check has a value over the compared shifts,
-/// each value lists its shifts, judged by a prediction interval, and nothing is left
-/// unread but what has a reason. The seeds are the first case's.
+/// each value lists its shifts, judged by a prediction interval (ADR-0037 §10's, or
+/// with both spreads, ADR-0042 §2), and nothing is left unread but what has a reason.
+/// The seeds are the first case's.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
 fn one_calendar_case_reads_every_check() {
@@ -178,10 +192,12 @@ fn one_calendar_case_reads_every_check() {
         );
         let method = check.gap.as_ref().and_then(|g| g.method.as_deref());
         if check.verdict != "agrees" || check.gap.as_ref().is_some_and(|g| g.half_width.is_some()) {
-            assert_eq!(
-                method,
-                Some("prediction_from_simulated"),
-                "{}",
+            assert!(
+                matches!(
+                    method,
+                    Some("prediction_from_simulated" | "prediction_both_spreads")
+                ),
+                "{}: {method:?}",
                 check.metric
             );
         }
@@ -195,5 +211,111 @@ fn one_calendar_case_reads_every_check() {
             .all(|g| ["unmapped", "excepted_period", "outside_shifts"].contains(&g.reason.as_str())),
         "{:?}",
         document.unused
+    );
+}
+
+/// ADR-0042 §4, "Tests": the two-shift line, whose breaks are fixed, against a week
+/// whose early breaks are 30 minutes longer on Tuesday and Thursday. The weld's `off`
+/// share is the same in every replication, so it is judged on the plant's spread,
+/// `measured_only`, not `no_spread`; the comparison gives `compare.measured_varies_more`
+/// for it, in the document's `warnings` too, and states its assumption.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn a_fixed_break_against_a_varying_plant_is_judged() {
+    let registry = taktsim_components::standard().unwrap();
+    let line = benchmark("two_shifts.yaml");
+    let early = "      - shift: early\n        days: [mon, tue, wed, thu, fri]\n";
+    assert!(line.contains(early));
+    let varying = line.replace(
+        early,
+        "      - shift: early-long\n        days: [tue, thu]\n        from: \"06:00\"\n        to: \"14:00\"\n        breaks: [{from: \"09:00\", to: \"09:45\"}, {from: \"11:45\", to: \"12:15\"}]\n      - shift: early\n        days: [mon, wed, fri]\n",
+    );
+    let simulated: Vec<u64> = (1..=10).map(|j| 7_000_000 + j).collect();
+    let checks = benchmark("two_shifts.checks.yaml");
+    let document = case_with(&registry, &line, &simulated, &varying, 8_000_000, &checks);
+    println!("{}", taktsim_run::comparison_text(&document));
+    let off = document
+        .checks
+        .iter()
+        .find(|c| c.metric == "state_shares(weld)" && c.row.code == Some(6))
+        .unwrap();
+    assert_ne!(off.verdict, "not_judged", "{off:?}");
+    let gap = off.gap.as_ref().unwrap();
+    assert_eq!(gap.method.as_deref(), Some("measured_only"));
+    assert_eq!(gap.degrees_of_freedom, Some(8));
+    assert_eq!(gap.spread_ratio, None);
+    let warning = document
+        .warnings
+        .iter()
+        .find(|w| {
+            w.type_name == "compare.measured_varies_more" && w.path.as_deref() == Some("checks[2]")
+        })
+        .unwrap_or_else(|| panic!("{:?}", document.warnings));
+    assert!(
+        warning
+            .message
+            .starts_with("state_shares(weld) code 6 (off): the model holds this value constant"),
+        "{}",
+        warning.message
+    );
+    assert!(
+        document
+            .error_rate
+            .assumes
+            .iter()
+            .any(|a| a.contains("state_shares(weld) code 6 (off)")
+                && a.contains("the model holds this value constant")
+                && a.contains("with 9 shifts")),
+        "{:?}",
+        document.error_rate.assumes
+    );
+    let text = document.to_text();
+    assert!(text.contains("\"compare.measured_varies_more\""), "{text}");
+}
+
+/// ADR-0042 §5, "Tests": the two-shift checks with the weld's code 6 under
+/// `ignore_codes` leave the plant's planned stops out of its shares while the model's
+/// `off` still holds time: `compare.unequal_totals` names `off`. With code 6 under
+/// `states`, as the benchmark has it, no such warning.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn ignored_off_time_warns_of_unequal_totals() {
+    let registry = taktsim_components::standard().unwrap();
+    let line = benchmark("two_shifts.yaml");
+    let checks = benchmark("two_shifts.checks.yaml");
+    let weld =
+        "    states: {\"1\": busy, \"2\": idle, \"3\": starved, \"4\": blocked, \"6\": \"off\"}\n";
+    assert!(checks.contains(weld));
+    let ignoring = checks.replace(
+        weld,
+        "    states: {\"1\": busy, \"2\": idle, \"3\": starved, \"4\": blocked}\n    ignore_codes: {\"6\": planned stop}\n",
+    );
+    let simulated: Vec<u64> = (1..=10).map(|j| 7_000_000 + j).collect();
+    let document = case_with(&registry, &line, &simulated, &line, 8_000_000, &ignoring);
+    let unequal: Vec<_> = document
+        .warnings
+        .iter()
+        .filter(|w| w.type_name == "compare.unequal_totals")
+        .collect();
+    assert_eq!(unequal.len(), 1, "{:?}", document.warnings);
+    assert_eq!(unequal[0].path.as_deref(), Some("checks[2].ignore_codes"));
+    assert!(
+        unequal[0].message.contains("`off`"),
+        "{}",
+        unequal[0].message
+    );
+    assert!(
+        unequal[0].message.contains("6: planned stop"),
+        "{}",
+        unequal[0].message
+    );
+    let mapped = case_with(&registry, &line, &simulated, &line, 8_000_000, &checks);
+    assert!(
+        mapped
+            .warnings
+            .iter()
+            .all(|w| w.type_name != "compare.unequal_totals"),
+        "{:?}",
+        mapped.warnings
     );
 }

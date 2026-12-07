@@ -88,6 +88,21 @@ pub enum StatsError {
         /// The value found.
         found: f64,
     },
+    /// A table of values per replication and shift with a row of the wrong length
+    /// (ADR-0042): every replication needs one value per measured shift.
+    #[error(
+        "{what}: replication {index} has {found} values; allowed: one per measured shift, {expected}; example: drop a replication without a value in every shift"
+    )]
+    UnequalLengths {
+        /// The input, e.g. "the simulated values over shifts".
+        what: &'static str,
+        /// The replication, from 0.
+        index: usize,
+        /// The values it has.
+        found: usize,
+        /// The measured shifts.
+        expected: usize,
+    },
     /// The inputs are finite, but a derived value (a sum of squares, a
     /// half-width) overflows `f64`.
     #[error(
