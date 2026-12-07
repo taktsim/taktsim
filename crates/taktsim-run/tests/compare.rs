@@ -1170,7 +1170,7 @@ fn judged_on_the_plant(
     assert!(
         document.error_rate.assumes.iter().any(|a| a
             .starts_with("throughput(sink): the model holds this value constant")
-            && a.contains("with 2 shifts")),
+            && a.contains("not measured with 2 shifts")),
         "{:?}",
         document.error_rate.assumes
     );

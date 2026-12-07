@@ -337,8 +337,8 @@ levels); campaigns longer than about √m shifts make the interval too narrow (s
 `StudentT` (`beta_continued_fraction`, generic in its two parameters, with ln B from
 `libm::lgamma`); it moves to a module of its own, and an internal F quantile uses it, as
 `StudentT` does: a start refined by Newton's method on the exact CDF, safeguarded by
-bisection (ADR-0013, ADR-0014). No new dependency; nothing new becomes public but
-`spread_ratio` on the judgement.
+bisection (ADR-0013, ADR-0014). No new dependency; the F quantile stays internal (the
+judgement over shifts and its spreads are public, Decision 7).
 
 ## 4. A model that holds a value constant (answers (a))
 

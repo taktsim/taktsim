@@ -7,8 +7,8 @@
 use proptest::prelude::*;
 use rstest::rstest;
 use taktsim_stats::{
-    Basis, Judgement, Method, NotJudged, Probability, Shifts, Side, Verdict, basis_over_shifts,
-    judge, judge_over_shifts,
+    Basis, Judgement, Method, NotJudged, Probability, Shifts, Side, StatsError, Verdict,
+    basis_over_shifts, judge, judge_over_shifts,
 };
 
 #[allow(clippy::unwrap_used)] // test helper: 0.05 is a probability
@@ -324,8 +324,14 @@ fn constant_offsets_without_spread_within_a_run() {
 #[test]
 fn bad_input_is_refused_and_empty_sides_are_not_judged() {
     let ragged = vec![vec![1.0, 2.0], vec![1.0]];
-    assert!(
-        judge_over_shifts(Shifts::Replications(&ragged), &[1.0, 2.0], 0.0, alpha(), 1).is_err()
+    assert_eq!(
+        judge_over_shifts(Shifts::Replications(&ragged), &[1.0, 2.0], 0.0, alpha(), 1).unwrap_err(),
+        StatsError::UnequalLengths {
+            what: "the simulated values over shifts",
+            index: 1,
+            found: 1,
+            expected: 2,
+        }
     );
     assert!(judge_over_shifts(Shifts::Exact(&[1.0]), &[1.0, 2.0], 0.0, alpha(), 1).is_err());
     let nan = vec![vec![1.0, f64::NAN], vec![1.0, 2.0]];

@@ -271,6 +271,9 @@ fn a_fixed_break_against_a_varying_plant_is_judged() {
     );
     let text = document.to_text();
     assert!(text.contains("\"compare.measured_varies_more\""), "{text}");
+    // The document reads back as itself, its warnings included (ADR-0042 §6).
+    let read: ComparisonDocument = taktsim_model::decode_str(&text, Format::Json).unwrap();
+    assert_eq!(read, document);
 }
 
 /// ADR-0042 §5, "Tests": the two-shift checks with the weld's code 6 under
