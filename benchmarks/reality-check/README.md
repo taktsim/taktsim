@@ -19,9 +19,12 @@ and so are the derived files here. The authors give no warranty, and they do
 not endorse taktsim.
 
 **What was changed.** `make_observations.py` here read the authors' files and
-wrote, for each working day, the day's good pieces and scrapped pieces (total
-minus good) and the state of the extrusion and cutting station from the stop
-log, in taktsim's observation format (`timestamp,entity,signal,value,unit`).
+wrote, for each working day, the good pieces and scrapped pieces (total minus
+good) as counters read at the shift's start and end, and the state of the
+extrusion and cutting station from the stop log, in taktsim's observation
+format (`timestamp,entity,signal,value,unit`). The shift ends at 15:30, but at
+15:15 on Wednesdays and at 15:00 on Fridays, where the stop log ends on every
+such day.
 Stop reasons were grouped into five codes (the script's docstring lists them);
 reason texts, product codes, stop locations and the OEE columns were left
 out. The stretches:
