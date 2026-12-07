@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The statistical tests: A1 (the analytical suite), A2 (coverage of the
 # confidence intervals), A3 (warm-up recovery), B5 (compare's error rate
-# and power, ADR-0036 §14), and B11, B12 and the claim of §5 (the what-if's
-# coverage and error rate, ADR-0038 §14), each of which runs hundreds or
-# thousands of seeded experiments. ADR-0025 §7 and ADR-0027 §8 planned a
+# and power, ADR-0036 §14, and its rule over shifts, ADR-0037 §10), and
+# B11, B12 and the claim of §5 (the what-if's coverage and error rate,
+# ADR-0038 §14), each of which runs hundreds or thousands of seeded
+# experiments. ADR-0025 §7 and ADR-0027 §8 planned a
 # separate required job for them once they made the test jobs too slow; the
 # owner approved it on 2026-12-05.
 #
@@ -18,10 +19,11 @@
 # (ADR-0025 §11); the trace-hashes job checks that the engine gives the
 # same bytes on every target.
 #
-# B5, B11, B12 and the claim of §5 are named by package, not by binary_id
-# (`taktsim-run::compare_coverage`, `taktsim-run::what_if_coverage`): such a
-# line can land before its test binary does, and nextest refuses a binary_id
-# that matches none. The test names are unique in the package.
+# B5, the rule over shifts, B11, B12 and the claim of §5 are named by
+# package, not by binary_id (`taktsim-run::compare_coverage`,
+# `taktsim-run::compare_calendar_coverage`, `taktsim-run::what_if_coverage`):
+# such a line can land before its test binary does, and nextest refuses a
+# binary_id that matches none. The test names are unique in the package.
 #
 # Usage: ci/statistics-filter.sh            the statistical tests
 #        ci/statistics-filter.sh --others   every other test
@@ -43,6 +45,8 @@ filter=$(tr -s ' \n' ' ' <<'EOF'
   | test(=b11_paired_coverage_on_the_analytical_cases)
   | test(=b12_share_coverage_on_a_poisson_count)
   | test(=a_model_against_itself_is_rarely_called_different)
+  | test(=calendar_periods_keep_the_error_rate)
+  | test(=calendar_periods_find_a_wrong_cycle_time)
 ))
 EOF
 )
