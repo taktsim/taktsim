@@ -145,8 +145,8 @@ and 14 to 82 % with correlated. `error_rate.assumes` gains, for a value judged
 `prediction_both_spreads`: "the plant's variation beyond the model's is taken as
 independent from shift to shift (between batches of about √m shifts, from 17 shifts); if
 it runs in campaigns the error rate is higher: with m shifts, measured up to X % with
-neighbouring shifts correlated 0.5 (Y % at 0.8)", X and Y from the row for m, and for
-m = 2: "with two shifts the plant's spread rests on one degree of freedom: measured up to
+neighbouring shifts correlated 0.5 (Y % at 0.8)", X and Y from the row for m; where the
+row says "not measured", the text says so ("(not measured at 0.8)"), and for m = 2: "with two shifts the plant's spread rests on one degree of freedom: measured up to
 13 % even with independent shifts".
 
 The power cost (the plant as the model, its mean shifted by Δ per-shift standard
@@ -313,7 +313,10 @@ ratio / by the autocorrelation / either):
 
 The autocorrelation test is nearly silent on a correct model and catches strong campaigns
 only with many shifts (19 % alone at m = 29, correlation 0.8): a lag-1 autocorrelation is
-hard to estimate from a few dozen values. It is kept because it costs almost no false
+hard to estimate from a few dozen values. **Below about 17 shifts it almost never fires**:
+its cut is z(1 − α/(2k)) / √m, about 0.83 at m = 9 with k = 4, beyond what a lag-1
+autocorrelation gap reaches in practice; there the error rates under campaigns of §2 are
+the only statement. It is kept because it costs almost no false
 warnings and names the one case the interval may still understate. The reality check's
 good pieces warn by the ratio in all three stretches; its autocorrelation gaps (at most
 0.34 against a cut of about 0.48 at m = 29) do not.
@@ -513,8 +516,9 @@ lists the two warnings) are regenerated in the same pull request as the code.
   interval it prints is honest about the plant's own spread, including variation on the
   scale of a week.
 - The user learns when the model misses variation the plant has, with a number.
-- Over few shifts, or with campaigns longer than the batches, the stated error rate is
-  approximate, and the document says by how much.
+- Over few shifts, or when the plant's extra variation runs in campaigns (below 17
+  shifts, any campaign; from 17, campaigns longer than the batches), the stated error
+  rate is approximate, and the document says by how much.
 - `compare` over calendar periods gives wider intervals on noisy plants, so more values
   "agree, not shown within" their thresholds: A's accepted cost, flagged as before.
 - **The power cost, as numbers** (§2): on a one-week line (9 shifts, per-value level
