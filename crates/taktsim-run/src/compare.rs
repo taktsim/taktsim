@@ -1774,7 +1774,7 @@ const fn campaign_rates(m: usize) -> (&'static str, &'static str) {
         0..=2 => ("19 %", "not measured at 0.8"),
         3 => ("18 %", "not measured at 0.8"),
         4..=16 => ("22 %", "46 % at 0.8, measured at 9 shifts"),
-        _ => ("7.4 %", "19 % at 0.8, measured at 29 shifts"),
+        17.. => ("7.4 %", "19 % at 0.8, measured at 29 shifts"),
     }
 }
 

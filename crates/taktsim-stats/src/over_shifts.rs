@@ -322,7 +322,10 @@ pub fn judge_over_shifts(
 
 /// What a value over shifts can be judged on, before the level is known: the k of the
 /// Bonferroni correction counts the values with an interval. Input that
-/// [`judge_over_shifts`] refuses gives `NotJudged(NoSpread)`.
+/// [`judge_over_shifts`] refuses gives `NotJudged(NoSpread)`. Where the plant
+/// varies more than the model, it says [`Method::PredictionBothSpreads`] even
+/// when the judgement then finds the floor wider and reports the method of the
+/// floor: k counts the values with an interval, not their methods.
 ///
 /// ```
 /// use taktsim_stats::{Basis, Method, NotJudged, Shifts, basis_over_shifts};
