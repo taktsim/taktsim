@@ -6,6 +6,7 @@
 
 - [Try it](try-it.md)
 - [v0.1 acceptance checklist](v0.1-acceptance.md)
+- [The v0.2 reality check](reality-check-v0.2.md)
 - [Releasing](releasing.md)
 
 # Concepts
