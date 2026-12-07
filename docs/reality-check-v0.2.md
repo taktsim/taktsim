@@ -219,7 +219,7 @@ Each gap is marked:
 
 | # | Gap | Effect here | Mark |
 | --- | --- | --- | --- |
-| G1 | **Planned stops at varying times.** Cleaning and quality control happen at a different time every day (from 07:15 to 15:23); a Machine has one kind of failure, and a break is fixed. | Cleaning is a fixed break. Its share cannot vary, so `compare` cannot judge it and fails. | engineering, placed in v0.2 by the owner on 2026-12-07: a minimal planned stop per shift with a random start and duration, part of the shift calendar (ADR-0041). A stop on a Machine by operating hours stays maintenance, v0.5. It feeds M18's availability. |
+| G1 | **Planned stops at varying times.** Cleaning and quality control happen at a different time every day (from 07:15 to 15:23); a Machine has one kind of failure, and a break is fixed. | Cleaning is a fixed break. Its share cannot vary, so `compare` cannot judge it and fails. | engineering, placed in v0.2 by the owner on 2026-12-07: a minimal planned stop per shift with a random start and duration, part of the shift calendar (ADR-0041, code in PR #131). A stop on a Machine by operating hours stays maintenance, v0.5. It feeds M18's availability. |
 | G2 | **Time off decided on the day.** "No production scheduled" (23 stops, about an hour each) and overtime (31 March 2026, stops logged after 15:30) are known only afterwards; a calendar holds whole-day holidays only. | Most of the model's 7 % excess of good pieces in the fitted weeks. The six overtime rows are unused (`outside_shifts`). | engineering: dated exceptions to a calendar for part of a day, closed or extra, as an M16 follow-up. M18 needs them too: the plant's OEE leaves this time out of planned time. |
 | G3 | **Products of different speed.** taktsim can do this: `cycle_time_by_variant` with a `sequence`. The data give no pieces or run time per product; only 9 of 62 days ran one product. | One cycle time. The model's daily spread is about a quarter of the plant's. | data |
 | G4 | **Scrap.** The model scraps at the fitted rate, and the scrapped pieces are in the observations. `compare` cannot check `scrapped(quality)`: its error `checks.not_comparable` lists lead time, state shares, throughput and WIP. | Scrap tripled after the improvement cycle, and nothing caught it. | engineering: scrap and inspection outcomes as metrics for `compare`. M18's quality factor needs them. |
@@ -311,9 +311,9 @@ only match them with:
 - G2: time off that is decided on the day, left out of planned time as the
   plant does;
 - G4: scrap as a comparable metric;
-- G1: planned stops at varying times (ADR-0041). The plant counts cleaning as
-  an availability loss in its OEE, so the model must say how each planned stop
-  counts.
+- G1: planned stops at varying times, which ADR-0041 adds (code in PR #131).
+  The plant counts cleaning as an availability loss in its OEE; a stop with
+  `counts_as: loss` counts the same way.
 
 **For the tutorial (M19).** The tutorial must end with a model that `compare`
 passes, and a what-if.
@@ -342,7 +342,11 @@ This report asked whether a planned stop at a varying time, such as cleaning, is
 engineering in v0.2 or maintenance in v0.5. **The owner answered on 2026-12-07:
 minimal in v0.2.** A planned stop per shift with a random start and/or duration
 comes in as part of the shift calendar (M16/M18). Full maintenance, by machine
-counters, crews and spare parts, stays in v0.5. ADR-0041 designs it.
+counters, crews and spare parts, stays in v0.5. ADR-0041 (accepted) adds it,
+with its code in PR #131. The reference model
+`benchmarks/models/brick_line_calendar.yaml` writes this plant's calendar with
+its four planned stops. The runs in this report came before it, so their models
+still write cleaning as a fixed break.
 
 Nothing else here needs a scope decision. Line vocabulary and order lists
 (G6, G7) would not help with these data.
@@ -352,7 +356,8 @@ Nothing else here needs a scope decision. Line vocabulary and order lists
 [`benchmarks/reality-check/README.md`](https://github.com/taktsim/taktsim/tree/main/benchmarks/reality-check/README.md)
 gives the commands. The numbers above come from `taktsim run <model> --seed
 1..30 --no-traces`, then `taktsim compare` with `heavy_clay.checks.yaml`,
-built from PR #123. The runs took about a minute per stretch on six threads of
+built from PR #123. Rerun on `main` after PRs #125, #131 and #123 had merged,
+all three comparisons gave the same output, byte for byte. The runs took about a minute per stretch on six threads of
 a development machine; that is not a performance measurement (ADR-0010).
 `crates/taktsim-cli/tests/reality_check.rs` checks on every pull request that
 the models validate and that `compare` reads all three stretches.
