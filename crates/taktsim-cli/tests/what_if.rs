@@ -1,5 +1,5 @@
 //! `taktsim what-if` and `--set` through the real binary (ADR-0038): docs/try-it.md's
-//! steps 10 and 15 as snapshots, with the lines the page shows, and the table of B2,
+//! steps 10 and 16 as snapshots, with the lines the page shows, and the table of B2,
 //! each malformed invocation with its typed error, argument and exit code (§12).
 
 mod support;
@@ -119,15 +119,15 @@ fn page_shows(step: &str, after: &str, printed: &str) {
     }
 }
 
-/// Step 15, run from the page's own commands: `run`, `run --set` and `what-if` with a
+/// Step 16, run from the page's own commands: `run`, `run --set` and `what-if` with a
 /// metric and a target print the lines it shows; without `--metric` every main value is
 /// judged at the level it states; other seeds are not paired and the interval is the one
 /// it says; and `validate --set` returns a model that runs as the same experiment.
 #[test]
 #[allow(clippy::unwrap_used)]
-fn step_15_prints_what_the_page_shows() {
+fn step_16_prints_what_the_page_shows() {
     let page = page();
-    let step = step_of(&page, "15");
+    let step = step_of(&page, "16");
     let commands: Vec<&str> = step
         .split("```sh\n")
         .nth(1)
@@ -149,7 +149,7 @@ fn step_15_prints_what_the_page_shows() {
     let outcome = run_line(&dir, &what_if);
     assert_eq!(outcome.stderr, "");
     page_shows(&step, "taktsim what-if <first-id>", &outcome.stdout);
-    insta::assert_snapshot!("what_if_step_15", dir.masked(&outcome));
+    insta::assert_snapshot!("what_if_step_16", dir.masked(&outcome));
 
     // Every main value, at the level the page states.
     let every = dir.taktsim(&["what-if", &first, &second]);
