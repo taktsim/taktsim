@@ -9,9 +9,9 @@ Usage (run it from outside the folder that holds the downloads):
 
   python3 -I make_observations.py observations DAILY STOPS FIRST LAST OUT
       writes the observations of the days FIRST to LAST (inclusive) as a taktsim
-      CSV: each day's good and scrapped pieces as counts over the shift, and the
-      state of the extrusion-cutting station, local time without an offset (the checks file
-      reads it with `naive_offset: run`).
+      CSV: the good and scrapped pieces as counters read at each shift's start
+      and end, and the state of the extrusion-cutting station, local time without
+      an offset (the checks file reads it with `naive_offset: run`).
   python3 -I make_observations.py fit DAILY STOPS FIRST LAST
       prints the model's parameters fitted on the days FIRST to LAST.
 
@@ -30,8 +30,9 @@ import sys
 from datetime import date, datetime
 
 SHIFT_START = "07:15"
-SHIFT_END = "15:30"
-SHIFT_SECONDS = (8 * 60 + 15) * 60
+# The stop log ends each day's shift at 15:30, but at 15:15 on Wednesdays and at
+# 15:00 on Fridays, as the authors' run and stop times do.
+SHIFT_ENDS = {0: "15:30", 1: "15:30", 2: "15:15", 3: "15:30", 4: "15:00"}
 RUNNING, DOWN, PLANNED, CHANGEOVER, UNSCHEDULED = 1, 5, 6, 7, 9
 STAMP = "%Y-%m-%d %H:%M"
 
@@ -44,6 +45,12 @@ COLUMNS = {
 }
 
 Stop = tuple[datetime, datetime, int, float]
+
+
+def shift_end(day: date | str) -> str:
+    if isinstance(day, str):
+        day = date.fromisoformat(day)
+    return SHIFT_ENDS[day.weekday()]
 
 
 def rows(path: str) -> list[dict[str, str]]:
@@ -88,10 +95,11 @@ def observations(daily: list[dict[str, str]], stops: list[Stop], out: str) -> No
     for stop in stops:
         by_day.setdefault(stop[0].date().isoformat(), []).append(stop)
     lines = ["timestamp,entity,signal,value,unit"]
+    # The pieces are cumulative counters, read at each shift's start and end, since
+    # the shifts are not all equally long.
+    good = scrapped = 0
     for day in daily:
         d = day["date"]
-        good = int(float(day["goodQty"]))
-        scrapped = int(float(day["totQty"])) - good
         lines.append(f"{d}T{SHIFT_START}:00,Line,good,{good},parts")
         lines.append(f"{d}T{SHIFT_START}:00,Line,scrapped,{scrapped},parts")
         events: list[tuple[str, int]] = []
@@ -102,13 +110,20 @@ def observations(daily: list[dict[str, str]], stops: list[Stop], out: str) -> No
                 events.append((at, RUNNING))
             events.append((begins, code))
             at = end.strftime(STAMP)
-        if at < f"{d} {SHIFT_END}":
+        end = f"{d} {shift_end(d)}"
+        if at < end:
             events.append((at, RUNNING))
-        events.append((f"{d} {SHIFT_END}", PLANNED))
+        events.append((end, PLANNED))
         # A stop logged after the shift's end (overtime) stays in time order.
         events.sort(key=lambda e: e[0])
         for t, code in events:
             lines.append(f"{t.replace(' ', 'T')}:00,Extruder,state,{code},1")
+        made = int(float(day["goodQty"]))
+        good += made
+        scrapped += int(float(day["totQty"])) - made
+        stamp = end.replace(" ", "T")
+        lines.append(f"{stamp}:00,Line,good,{good},parts")
+        lines.append(f"{stamp}:00,Line,scrapped,{scrapped},parts")
     with open(out, "w", newline="", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -129,11 +144,18 @@ def fit(daily: list[dict[str, str]], stops: list[Stop]) -> None:
     stopped = 0.0
     for start, end, _, _ in stops:
         shift_start = start.replace(hour=7, minute=15)
-        shift_end = start.replace(hour=15, minute=30)
-        a, b = max(start, shift_start), min(end, shift_end)
+        ends = datetime.strptime(f"{start.date()} {shift_end(start.date())}", STAMP)
+        a, b = max(start, shift_start), min(end, ends)
         if b > a:
             stopped += (b - a).total_seconds()
-    running = days * SHIFT_SECONDS - stopped
+    shifts = sum(
+        (
+            datetime.strptime(f"{r['date']} {shift_end(r['date'])}", STAMP)
+            - datetime.strptime(f"{r['date']} {SHIFT_START}", STAMP)
+        ).total_seconds()
+        for r in daily
+    )
+    running = shifts - stopped
     up = sum(float(r["planned_uniform_s"]) - float(r["ustop_s"]) for r in daily)
     unplanned = [d for _, _, c, d in stops if c == DOWN]
     changeovers = [d for _, _, c, d in stops if c == CHANGEOVER]
@@ -143,6 +165,8 @@ def fit(daily: list[dict[str, str]], stops: list[Stop]) -> None:
     setup, setup_sigma = lognormal(changeovers)
     print(f"days {days}")
     print(f"cycle_time {running / total:.4f} s (running time / total pieces)")
+    run_s = sum(float(r["run_s"]) for r in daily)
+    print(f"  the authors' run time / total pieces: {run_s / total:.4f} s")
     print(f"scrap_rate {100 * (1 - good / total):.2f} %")
     print(f"mtbf {up / len(unplanned):.0f} s (up time / {len(unplanned)} stops)")
     print(f"mttr lognormal mean {mttr:.2f} min sigma {mttr_sigma:.2f}")

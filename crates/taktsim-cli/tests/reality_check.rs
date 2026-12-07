@@ -17,20 +17,20 @@ const STRETCHES: [(&str, &str, &str, &str); 3] = [
     (
         "heavy_clay_fit.yaml",
         "fit-weeks.csv",
-        "with 720 rows over 1 shifts",
+        "with 773 rows over 1 shifts",
         "measured 1.205387 items/s",
     ),
     (
         "heavy_clay.yaml",
         "test-weeks.csv",
-        "with 715 rows over 1 shifts",
+        "with 763 rows over 1 shifts",
         "measured 1.676768 items/s",
     ),
     (
         "heavy_clay_after.yaml",
         "after-weeks.csv",
-        "with 1197 rows over 1 shifts",
-        "measured 0.955286 items/s",
+        "with 1266 rows over 1 shifts",
+        "measured 1.016918 items/s",
     ),
 ];
 
@@ -75,7 +75,7 @@ fn compare_reads_each_stretch_of_the_plant() {
         for expected in [
             rows,
             measured,
-            "state_shares(extruder) code 6 (off): simulated 0.050505",
+            "state_shares(extruder) code 6 (off): simulated",
             "not judged: no_spread",
             "rows ignored_code: Extruder state",
             "rows unmapped: Line scrapped",

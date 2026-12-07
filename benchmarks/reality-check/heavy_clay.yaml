@@ -10,17 +10,28 @@ experiment:
   start: "2025-11-10T07:15:00+02:00"
   horizon: 55215min
 components:
-  # One shift a day. The break stands for the plant's cleaning and quality
-  # control, 25 minutes a day in the fitted weeks, which the plant does at other
-  # times each day: a model has no planned stop at a random time.
+  # One shift a day, to 15:30, but to 15:15 on Wednesdays and 15:00 on Fridays,
+  # as the plant's stop log has it. The break stands for the plant's cleaning
+  # and quality control, 25 minutes a day in the fitted weeks, which the plant
+  # does at other times each day: a model has no planned stop at a random time.
   - id: one-shift
     type: ShiftCalendar
     pattern:
       - shift: day
-        days: [mon, tue, wed, thu, fri]
+        days: [mon, tue, thu]
         from: "07:15"
         to: "15:30"
         breaks: [{from: "14:50", to: "15:15"}]
+      - shift: day
+        days: [wed]
+        from: "07:15"
+        to: "15:15"
+        breaks: [{from: "14:35", to: "15:00"}]
+      - shift: day
+        days: [fri]
+        from: "07:15"
+        to: "15:00"
+        breaks: [{from: "14:20", to: "14:45"}]
   # The clay is always there. Two variants alternate, so that a changeover comes
   # after the pieces the plant makes between changeovers; the data give no
   # pieces per product, so the variants share one cycle time.
@@ -31,7 +42,7 @@ components:
   # and the changeovers of the stop log.
   - id: extruder
     type: Machine
-    cycle_time: 657ms
+    cycle_time: 639ms
     mtbf: {dist: exponential, mean: 3502s}
     mttr: {dist: lognormal, mean: 14.44min, sigma: 0.80}
     setup: {per_variant: {dist: lognormal, mean: 16.57min, sigma: 0.48}}
