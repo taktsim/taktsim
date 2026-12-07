@@ -1,0 +1,10 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, offset_changes: ["2026-03-29T03:00:00+02:00"], horizon: 1d}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: m, type: Machine, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, m, sink]
+# expect: experiment.start @ 3:13 MissingField

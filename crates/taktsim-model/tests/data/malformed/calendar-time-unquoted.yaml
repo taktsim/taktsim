@@ -1,0 +1,13 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 1d}
+components:
+  - {id: day, type: ShiftCalendar, pattern: [{shift: day, days: [mon], from: 06:00, to: "14:00"}]}
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: m, type: Machine, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, m, sink]
+shifts:
+  - {calendar: day, applies_to: [m], work: pause}
+# expect: components[0].pattern[0].from @ 5:78 Ambiguous

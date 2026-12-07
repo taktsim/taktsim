@@ -572,6 +572,14 @@ pub struct Fields<'n, 'd> {
 }
 
 impl<'n> Fields<'n, '_> {
+    /// Where `key` is written, if it is: its key, so an example `key: value` fits it;
+    /// `None` when describing.
+    pub(crate) fn place_of(&self, key: &str) -> Option<crate::error::Place> {
+        self.entry(key).map(|entry| {
+            crate::error::Place::new(self.cx.file().map(str::to_owned), entry.key_start())
+        })
+    }
+
     /// The value of `key`, marking it read; `None` when describing.
     pub(crate) fn take(&mut self, key: &'static str) -> Option<&'n Node> {
         let Mode::Read {

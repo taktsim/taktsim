@@ -98,7 +98,8 @@ pub(crate) fn check(
                 .to_owned(),
             example: "warm_up: 14d".to_owned(),
         };
-        findings.error(first.place(), &experiment_path("warm_up"), kind);
+        let place = experiment.place_of("warm_up").unwrap_or(first.place());
+        findings.error(place, &experiment_path("warm_up"), kind);
     }
     let Some(local) = experiment.local_time() else {
         return;
@@ -115,7 +116,8 @@ pub(crate) fn check(
                 limit: calendar::MAX_SHIFTS,
                 longest: too_many.longest.to_string(),
             };
-            findings.error(component.place(), &experiment_path("horizon"), kind);
+            let place = experiment.place_of("horizon").unwrap_or(component.place());
+            findings.error(place, &experiment_path("horizon"), kind);
         }
     }
 }
@@ -143,10 +145,9 @@ fn check_calendar_ref(
             } else {
                 format!("a calendar of this model: {}", calendar_ids.join(", "))
             },
-            example: calendar_ids.first().map_or_else(
-                || "{id: two-shift, type: ShiftCalendar, pattern: [...]}".to_owned(),
-                |id| format!("calendar: {id}"),
-            ),
+            example: calendar_ids
+                .first()
+                .map_or_else(|| "two-shift".to_owned(), |id| (*id).to_owned()),
         };
         at(findings, rule.calendar(), kind);
     }
@@ -176,7 +177,11 @@ fn check_rule<'a>(
                     "a component that can follow a calendar: of type {}",
                     followers.join(", ")
                 ),
-                example: "applies_to: [cut]".to_owned(),
+                // An id that can follow, as `applies_to` lists it.
+                example: types
+                    .iter()
+                    .find(|(_, t)| roles.follows_calendar(t))
+                    .map_or_else(|| "cut".to_owned(), |(id, _)| (*id).to_owned()),
             };
             at(findings, reference, kind);
             continue;

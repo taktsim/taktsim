@@ -440,6 +440,11 @@ fn every_example_has_the_shape_of_the_value_at_its_path() {
             if found.starts_with("no edge entering") || found.starts_with("no edge leaving") {
                 continue;
             }
+            // An id listed twice has, as the model crate gives it for every list, the
+            // list with the id once: `[weld]` (as in a chain of `flow`).
+            if kind.starts_with("Repeated") && example == format!("[{found}]") {
+                continue;
+            }
             let value = &lines[at.line() - 1][at.column() - 1..];
             let segments = e.path().segments();
             let expected = match segments {

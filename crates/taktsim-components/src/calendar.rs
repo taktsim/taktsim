@@ -145,14 +145,13 @@ impl Decode for Days {
         }
         let days = Vec::<Day>::decode(node, cx)?;
         let mut seen: Vec<Weekday> = Vec::new();
-        for (i, day) in days.iter().enumerate() {
+        for day in &days {
             if seen.contains(&day.0) {
-                cx.within(Segment::Index(i), |cx| {
-                    let kind = LoadErrorKind::Repeated {
-                        id: day.0.name().to_owned(),
-                    };
-                    cx.error(items[i].start(), kind);
-                });
+                // At the list, whose example is the day once.
+                let kind = LoadErrorKind::Repeated {
+                    id: day.0.name().to_owned(),
+                };
+                cx.error(node.start(), kind);
                 return None;
             }
             seen.push(day.0);
@@ -221,20 +220,19 @@ impl Decode for Holidays {
     const EXAMPLE: &'static str = "[\"2026-04-03\"]";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let Value::List(items) = node.value() else {
+        let Value::List(_) = node.value() else {
             cx.wrong_type::<Self>(node);
             return None;
         };
         let dates = Vec::<Holiday>::decode(node, cx)?;
         let mut seen: Vec<Date> = Vec::new();
-        for (i, date) in dates.iter().enumerate() {
+        for date in &dates {
             if seen.contains(&date.0) {
-                cx.within(Segment::Index(i), |cx| {
-                    let kind = LoadErrorKind::Repeated {
-                        id: date.0.to_string(),
-                    };
-                    cx.error(items[i].start(), kind);
-                });
+                // At the list, whose example is the date once, quoted.
+                let kind = LoadErrorKind::Repeated {
+                    id: format!("\"{}\"", date.0),
+                };
+                cx.error(node.start(), kind);
                 return None;
             }
             seen.push(date.0);
@@ -359,15 +357,15 @@ impl Decode for ShiftName {
         Some(Self(text.clone()))
     }
 
-    fn schema(_: &mut Schemas) -> Json {
-        Json::object([
-            ("type", Json::from("string")),
-            ("maxLength", Json::from(255)),
-            (
+    fn schema(schemas: &mut Schemas) -> Json {
+        // A component id's form, and at most 255 bytes.
+        schemas
+            .of::<taktsim_model::ComponentRef>()
+            .with("maxLength", &255_u32)
+            .with(
                 "description",
-                Json::from("The shift's name, as a component id; several entries may share it."),
-            ),
-        ])
+                &"The shift's name, as a component id; several entries may share it.",
+            )
     }
 }
 
@@ -562,6 +560,7 @@ impl Decode for Pattern {
                 };
                 let entry = &entries[j];
                 let o = &entries[other.2];
+                let days: Vec<&str> = entry.days.0.iter().map(|d| d.name()).collect();
                 let kind = LoadErrorKind::Overlap {
                     found: format!(
                         "`{}` on {day}, from {} to {}",
@@ -571,7 +570,14 @@ impl Decode for Pattern {
                         "`{}` on {}, from {} to {}",
                         o.shift, other.3, o.from.0, o.to.0
                     ),
-                    example: format!("from: \"{}\"", o.to.0),
+                    // The entry, starting when the other ends.
+                    example: format!(
+                        "{{shift: {}, days: [{}], from: \"{}\", to: \"{}\"}}",
+                        entry.shift,
+                        days.join(", "),
+                        o.to.0,
+                        entry.to.0
+                    ),
                 };
                 cx.within(Segment::Index(j), |cx| cx.error(items[j].start(), kind));
                 return None;

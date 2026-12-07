@@ -206,6 +206,66 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     // other (as `priority_mix` with `priority` in the routed corpus).
     ("source-sequence-with-batch.yaml", "not stated yet"),
     ("source-sequence-with-variants.yaml", "not stated yet"),
+    // A shift calendar (ADR-0037 §11): times compared within an entry and across the
+    // week, a real date, the experiment read with the calendar, local time across the
+    // offset changes, and `shifts` read against the components and their types.
+    ("calendar-break-at-start.yaml", "two values compared"),
+    ("calendar-break-outside.yaml", "two values compared"),
+    ("calendar-break-overlap.yaml", "entries of a list compared"),
+    (
+        "calendar-entries-overlap.yaml",
+        "entries of a list compared",
+    ),
+    ("calendar-from-equals-to.yaml", "two values compared"),
+    ("calendar-holiday-not-a-date.yaml", "the calendar's days"),
+    (
+        "calendar-night-overlaps-the-next-day.yaml",
+        "entries of a list compared",
+    ),
+    ("calendar-too-many-shifts.yaml", "the calendar's expansion"),
+    ("calendar-warm-up-mser5.yaml", "the catalog's calendars"),
+    ("calendar-without-start.yaml", "the catalog's calendars"),
+    ("offset-change-before-start.yaml", "two values compared"),
+    (
+        "offset-change-out-of-order.yaml",
+        "entries of a list compared",
+    ),
+    ("offset-change-same-offset.yaml", "two values compared"),
+    (
+        "offset-change-stretches-overlap.yaml",
+        "entries of a list compared",
+    ),
+    ("offset-change-unknown-offset.yaml", "the offset's value"),
+    (
+        "shifts-applies-to-a-sink.yaml",
+        "the referenced component's type",
+    ),
+    (
+        "shifts-applies-to-repeated.yaml",
+        "entries of two lists compared",
+    ),
+    ("shifts-applies-to-unknown.yaml", "the model's ids"),
+    (
+        "shifts-calendar-not-a-calendar.yaml",
+        "the referenced component's type",
+    ),
+    ("shifts-calendar-unknown.yaml", "the model's ids"),
+    (
+        "shifts-failures-without-mtbf.yaml",
+        "the referenced components' keys",
+    ),
+    (
+        "shifts-repairs-missing.yaml",
+        "the referenced components' keys",
+    ),
+    (
+        "shifts-work-missing.yaml",
+        "the referenced component's type",
+    ),
+    (
+        "shifts-work-on-a-source.yaml",
+        "the referenced component's type",
+    ),
 ];
 
 #[test]
@@ -239,9 +299,10 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     }
     // The corpus files whose rule a schema can state, all rejected; among them
     // rules between keys (`mtbf` with `mttr`, `batch` with `interarrival`, an
-    // Inspection's `retest` and `max_reworks` with `rework_rate`) and the length of a
-    // variant name.
-    assert_eq!((files, rejected), (91, 41));
+    // Inspection's `retest` and `max_reworks` with `rework_rate`, `offset_changes` with
+    // `start`), the length of a variant name, a shift's name as an id and a non-empty
+    // `applies_to`.
+    assert_eq!((files, rejected), (132, 58));
 }
 
 #[test]

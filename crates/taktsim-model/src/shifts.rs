@@ -4,7 +4,7 @@
 //! words, as `control` does (ADR-0023 §2), and the domain that honours it
 //! ([`Catalog::with_shifts`](crate::Catalog::with_shifts)) checks what the ids name.
 
-use taktsim_units::instant::{LocalTime, LocalTimeError, Timestamp, UtcOffset};
+use taktsim_units::instant::{LocalTime, LocalTimeError, SourceOffset, Timestamp, UtcOffset};
 
 use crate::component::ComponentRef;
 use crate::decode::{Decode, Decoder, Fields, Record, Schemas};
@@ -297,6 +297,11 @@ impl Record for ShiftRule {
         let path = fields.decoder().path().clone();
         let calendar = fields.required::<ComponentRef>("calendar");
         let applies_to = fields.required::<Vec<ComponentRef>>("applies_to");
+        // At least one id, as the check below says.
+        fields.rule(Json::object([(
+            "properties",
+            Json::object([("applies_to", Json::object([("minItems", Json::from(1))]))]),
+        )]));
         let work = fields.optional::<WorkRule>("work");
         let repairs = fields.optional::<ClockRule>("repairs");
         let failures = fields.optional::<ClockRule>("failures");
@@ -309,7 +314,7 @@ impl Record for ShiftRule {
                 what: "`applies_to`",
                 min: 1,
                 found: 0,
-                example: "applies_to: [cut]",
+                example: "[cut]",
             };
             fields
                 .decoder()
@@ -462,53 +467,20 @@ pub(crate) fn local_time(
     LocalTime::new(start.instant(), start.offset(), &changes)
 }
 
-/// Checks `experiment.offset_changes` against `start` (ADR-0037 §3, §11): `start` beside
-/// it, at most [`LocalTime::MAX_CHANGES`], each after the one before with another
-/// offset, and local time never running backwards. Records each error and returns
-/// `false` on one.
-pub(crate) fn offset_changes_fit(
-    fields: &mut Fields<'_, '_>,
-    start: Option<Start>,
+/// The error of offset changes that do not fit `start`, with the index of the change it
+/// is about, or `None` when they fit.
+fn offset_change_error(
+    start: Start,
     changes: &[OffsetChange],
-) -> bool {
-    if changes.is_empty() {
-        return true;
-    }
-    let list_at = fields
-        .entry("offset_changes")
-        .map_or(Location::new(1, 1), |e| e.value().start());
-    let Some(start) = start else {
-        let at = fields.node().map_or(list_at, Node::start);
-        let kind = LoadErrorKind::MissingField {
-            field: "start",
-            expected: "the instant simulation time zero stands for, which offset changes \
-                       are counted from",
-            example: "start: \"2026-03-02T06:00:00+01:00\"",
-        };
-        fields
-            .decoder()
-            .within(Segment::Key("start".to_owned()), |cx| cx.error(at, kind));
-        return false;
-    };
-    let item_at = |fields: &Fields<'_, '_>, index: usize| {
-        fields
-            .entry("offset_changes")
-            .and_then(|e| {
-                let Value::List(items) = e.value().value() else {
-                    return None;
-                };
-                items.get(index).map(Node::start)
-            })
-            .unwrap_or(list_at)
-    };
+) -> Option<(Option<usize>, LoadErrorKind)> {
     let error = match local_time(start, changes) {
-        Ok(_) => return true,
+        Ok(_) => return None,
         Err(LocalTimeError::TooMany { count }) => (
             None,
             LoadErrorKind::NotAllowed {
                 found: format!("{count} offset changes"),
                 allowed: format!("at most {} offset changes", LocalTime::MAX_CHANGES),
-                example: "offset_changes: [\"2026-03-29T03:00:00+02:00\"]".to_owned(),
+                example: "[\"2026-03-29T03:00:00+02:00\"]".to_owned(),
             },
         ),
         Err(LocalTimeError::NotAfter { index }) => (
@@ -549,7 +521,17 @@ pub(crate) fn offset_changes_fit(
                      runs backwards",
                     changes[index - 1]
                 ),
-                example: "a change months after the one before, as real schedules are".to_owned(),
+                // The same change a week after the one before, past any stretch.
+                example: format!(
+                    "\"{}\"",
+                    Timestamp::from_unix_nanos(
+                        changes[index - 1]
+                            .instant()
+                            .as_unix_nanos()
+                            .saturating_add(WEEK_NANOS)
+                    )
+                    .rfc3339(SourceOffset::Known(changes[index].offset()))
+                ),
             },
         ),
         Err(_) => (
@@ -557,11 +539,58 @@ pub(crate) fn offset_changes_fit(
             LoadErrorKind::NotAllowed {
                 found: "offset changes".to_owned(),
                 allowed: "offset changes after the start, each with a new offset".to_owned(),
-                example: "offset_changes: [\"2026-03-29T03:00:00+02:00\"]".to_owned(),
+                example: "[\"2026-03-29T03:00:00+02:00\"]".to_owned(),
             },
         ),
     };
-    let (index, kind) = error;
+    Some(error)
+}
+
+/// A week in nanoseconds: an example change after the one before is a week later.
+const WEEK_NANOS: i64 = 7 * 86_400 * 1_000_000_000;
+
+/// Checks `experiment.offset_changes` against `start` (ADR-0037 §3, §11): `start` beside
+/// it, at most [`LocalTime::MAX_CHANGES`], each after the one before with another
+/// offset, and local time never running backwards. Records each error and returns
+/// `false` on one.
+pub(crate) fn offset_changes_fit(
+    fields: &mut Fields<'_, '_>,
+    start: Option<Start>,
+    changes: &[OffsetChange],
+) -> bool {
+    if changes.is_empty() {
+        return true;
+    }
+    let list_at = fields
+        .entry("offset_changes")
+        .map_or(Location::new(1, 1), |e| e.value().start());
+    let Some(start) = start else {
+        let at = fields.node().map_or(list_at, Node::start);
+        let kind = LoadErrorKind::MissingField {
+            field: "start",
+            expected: "the instant simulation time zero stands for, which offset changes \
+                       are counted from",
+            example: "start: \"2026-03-02T06:00:00+01:00\"",
+        };
+        fields
+            .decoder()
+            .within(Segment::Key("start".to_owned()), |cx| cx.error(at, kind));
+        return false;
+    };
+    let item_at = |fields: &Fields<'_, '_>, index: usize| {
+        fields
+            .entry("offset_changes")
+            .and_then(|e| {
+                let Value::List(items) = e.value().value() else {
+                    return None;
+                };
+                items.get(index).map(Node::start)
+            })
+            .unwrap_or(list_at)
+    };
+    let Some((index, kind)) = offset_change_error(start, changes) else {
+        return true;
+    };
     let at = index.map_or(list_at, |i| item_at(fields, i));
     fields.decoder().within(
         Segment::Key("offset_changes".to_owned()),

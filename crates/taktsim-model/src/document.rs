@@ -644,6 +644,9 @@ pub struct Experiment {
     offset_changes: Vec<crate::shifts::OffsetChange>,
     warm_up: Option<WarmUp>,
     precision: Vec<Precision>,
+    /// Where `horizon` and `warm_up` are written, for a rule a catalog finds after
+    /// load (ADR-0037 §11).
+    places: Vec<(&'static str, Place)>,
 }
 
 impl Encode for Experiment {
@@ -674,6 +677,23 @@ impl Encode for Experiment {
 }
 
 impl Experiment {
+    /// Where `key` is written in the model, at the key, for `horizon` and `warm_up`:
+    /// a catalog's check reports a rule about them there. `None` for another key or
+    /// one not written.
+    ///
+    /// ```
+    /// fn line_of_horizon(doc: &taktsim_model::Document) -> Option<usize> {
+    ///     doc.experiment().place_of("horizon").map(|p| p.location().line())
+    /// }
+    /// ```
+    #[must_use]
+    pub fn place_of(&self, key: &str) -> Option<&Place> {
+        self.places
+            .iter()
+            .find(|(written, _)| *written == key)
+            .map(|(_, place)| place)
+    }
+
     pub(crate) fn set_horizon(&mut self, horizon: SimDuration) {
         self.horizon = horizon;
     }
@@ -1324,6 +1344,7 @@ pub(crate) struct RawExperiment {
     pub(crate) offset_changes: Vec<crate::shifts::OffsetChange>,
     pub(crate) warm_up: Option<WarmUp>,
     pub(crate) precision: Vec<RawPrecision>,
+    pub(crate) places: Vec<(&'static str, Place)>,
 }
 
 impl RawExperiment {
@@ -1335,6 +1356,7 @@ impl RawExperiment {
             offset_changes: self.offset_changes,
             warm_up: self.warm_up,
             precision,
+            places: self.places,
         }
     }
 }
@@ -1378,10 +1400,16 @@ impl Record for RawExperiment {
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let places = ["horizon", "warm_up"]
+            .into_iter()
+            .filter_map(|key| fields.place_of(key).map(|place| (key, place)))
+            .collect();
         let kind = fields.required::<ExperimentKind>("type");
         let horizon = fields.required::<Horizon>("horizon");
         let start = fields.optional::<Start>("start");
         let offset_changes = fields.optional::<Vec<crate::shifts::OffsetChange>>("offset_changes");
+        // Offset changes count from `start` (ADR-0037 §3); `offset_changes_fit` says so.
+        fields.needs("offset_changes", &["start"]);
         let warm_up = fields.optional::<WarmUp>("warm_up");
         let precision = fields.optional::<Targets>("precision");
         let required = || Json::object([("required", Json::Array(vec![Json::from("warm_up")]))]);
@@ -1411,6 +1439,7 @@ impl Record for RawExperiment {
             offset_changes,
             warm_up,
             precision: precision?.map(|t| t.0).unwrap_or_default(),
+            places,
         })
     }
 }
