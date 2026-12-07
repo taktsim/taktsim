@@ -1349,6 +1349,16 @@ impl ShiftCalendar {
         self.pattern.0.iter().any(|e| !e.stops().is_empty())
     }
 
+    /// Each of its planned stops by name, in pattern order and then as written, with
+    /// whether it counts as a loss (ADR-0041 §5).
+    pub(crate) fn stop_names(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.pattern.0.iter().flat_map(|e| {
+            e.stops()
+                .iter()
+                .map(|s| (s.stop.as_str(), s.counts() == CountsAs::Loss))
+        })
+    }
+
     /// Whether one of its planned stops counts as a loss (ADR-0041 §5).
     pub(crate) fn has_loss_stops(&self) -> bool {
         self.pattern

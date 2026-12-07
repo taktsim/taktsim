@@ -132,6 +132,30 @@ pub trait Domain: 'static {
         Vec::new()
     }
 
+    /// The names of the planned stops of `document` that count as a loss in OEE, each
+    /// once, in model order; `None` for a model without planned stops: what a
+    /// comparison of OEE states it assumes (ADR-0041 §9). By default `None`.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source, interarrival: 1min}, {id: sink, type: Sink}]\n\
+    ///      flow: [[source, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// assert_eq!(Flow::loss_stops(model.document()), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn loss_stops(document: &Document) -> Option<Vec<String>> {
+        let _ = document;
+        None
+    }
+
     /// The states of `component` that no run of `document` can enter, by name, beyond
     /// `off` for a component on no calendar, which every domain drops: a `state_shares`
     /// row lists only the states a run can reach (ADR-0041 §5, §8). By default none.
