@@ -475,11 +475,12 @@ impl From<io::Error> for ReadError {
 /// assert_eq!(ReadOptions::default().max_errors.get(), 100);
 /// assert_eq!(ReadOptions::default().max_row_bytes.get(), 65_536);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ReadOptions {
-    /// Timestamps without an offset: rejected (the default), or read at a
-    /// declared fixed offset. See [`NaiveTimestamps`] for when that is safe.
+    /// Timestamps without an offset: rejected (the default), read at a
+    /// declared fixed offset, or read in a local time with its offset changes.
+    /// See [`NaiveTimestamps`] for when that is safe.
     pub naive_timestamps: NaiveTimestamps,
     /// Stop after this many errors (default 100).
     pub max_errors: NonZeroUsize,
@@ -605,6 +606,11 @@ pub enum QualityIssue {
         /// Why it is implausible.
         implausibility: Implausibility,
     },
+    /// A timestamp without an offset, read in a local time
+    /// ([`NaiveTimestamps::Local`]), that falls in an hour a change of offset
+    /// repeated: it names two instants, so the row is not in the table. The
+    /// flag's timestamp is the first of them (ADR-0037 §10).
+    AmbiguousLocalTime,
 }
 
 impl fmt::Display for QualityIssue {
@@ -615,6 +621,10 @@ impl fmt::Display for QualityIssue {
                 measurement,
                 implausibility,
             } => write!(f, "implausible {measurement}: {implausibility}"),
+            Self::AmbiguousLocalTime => f.write_str(
+                "its local time happened twice, as an offset change repeated it; the row is \
+                 not in the table",
+            ),
         }
     }
 }
@@ -689,7 +699,7 @@ pub fn read_observations<R: BufRead>(input: R, options: &ReadOptions) -> Result<
         header(&record).map_err(|errors| invalid(errors, Some(Stopped::InvalidHeader)))?;
     let mut rows = Rows {
         columns,
-        naive: options.naive_timestamps,
+        naive: options.naive_timestamps.clone(),
         builder: TableBuilder::default(),
         flags: Vec::new(),
         lines: Vec::new(),
@@ -908,12 +918,22 @@ impl Rows {
         let errors_before = self.errors.len();
         let (mut timestamp, mut entity, mut signal, mut value, mut unit) =
             (None, None, None, None, None);
+        // A local time an offset change repeated: kept as a flag, not an error.
+        let mut ambiguous = false;
         for (index, &column) in self.columns.iter().enumerate() {
             let Some(bytes) = record.field(index) else {
                 break;
             };
-            match parse(column, bytes, record.syntax(index), self.naive) {
+            match parse(column, bytes, record.syntax(index), &self.naive) {
                 Ok(Parsed::Timestamp(t, offset)) => timestamp = Some((t, offset)),
+                Err(Problem::Timestamp(TimestampError::AmbiguousLocalTime {
+                    first,
+                    offset,
+                    ..
+                })) => {
+                    timestamp = Some((first, SourceOffset::Known(offset)));
+                    ambiguous = true;
+                }
                 Ok(Parsed::Name(name)) if column == Column::Entity => entity = Some(name),
                 Ok(Parsed::Name(name)) => signal = Some(name),
                 Ok(Parsed::Value(v)) => value = Some(v),
@@ -979,6 +999,11 @@ impl Rows {
             self.flags.push(flag(None, QualityIssue::MissingValue));
             return;
         };
+        if ambiguous {
+            self.flags
+                .push(flag(None, QualityIssue::AmbiguousLocalTime));
+            return;
+        }
         let measurement = Measurement::from_finite(value, unit);
         let added = self
             .builder
@@ -995,12 +1020,12 @@ impl Rows {
 }
 
 /// Parses one field of `column`.
-fn parse(
+fn parse<'a>(
     column: Column,
-    bytes: &[u8],
+    bytes: &'a [u8],
     syntax: Option<Syntax>,
-    naive: NaiveTimestamps,
-) -> Result<Parsed<'_>, Problem> {
+    naive: &NaiveTimestamps,
+) -> Result<Parsed<'a>, Problem> {
     if let Some(syntax) = syntax {
         return Err(syntax_problem(syntax));
     }
@@ -1550,6 +1575,87 @@ mod tests {
         assert_eq!(
             table.get(0).unwrap().timestamp.to_string(),
             "2026-03-02T06:00:00Z"
+        );
+    }
+
+    /// Read in Europe's local time of autumn 2026 (ADR-0037 §10): the repeated hour is
+    /// a flag and not in the table; a missing value there is a missing value; a time
+    /// the spring change skipped is an error with its row and column.
+    #[test]
+    fn naive_timestamps_in_a_local_time() {
+        use crate::observation::UtcOffset;
+        use taktsim_units::instant::LocalTime;
+        let at = |text: &str| Timestamp::parse_rfc3339(text).unwrap().0;
+        let (winter, summer) = (
+            UtcOffset::from_minutes(60).unwrap(),
+            UtcOffset::from_minutes(120).unwrap(),
+        );
+        let local = LocalTime::new(
+            at("2026-03-02T06:00:00+01:00"),
+            winter,
+            &[
+                (at("2026-03-29T03:00:00+02:00"), summer),
+                (at("2026-10-25T02:00:00+01:00"), winter),
+            ],
+        )
+        .unwrap();
+        let options = ReadOptions {
+            naive_timestamps: NaiveTimestamps::Local(local),
+            ..ReadOptions::default()
+        };
+        let csv = format!(
+            "{HEADER}2026-10-25T01:30:00,M1,state,1,1\n2026-10-25T02:30:00,M1,state,2,1\n\
+             2026-10-25T02:40:00,M1,state,,1\n2026-10-25T03:30:00,M1,state,3,1\n"
+        );
+        let import = read_observations(csv.as_bytes(), &options).unwrap();
+        let times: Vec<String> = import
+            .table
+            .iter()
+            .map(|o| o.timestamp.rfc3339(o.source_offset).to_string())
+            .collect();
+        assert_eq!(
+            times,
+            ["2026-10-25T01:30:00+02:00", "2026-10-25T03:30:00+01:00"]
+        );
+        let flags: Vec<(u64, QualityIssue, Option<usize>, String)> = import
+            .flags
+            .iter()
+            .map(|f| (f.row, f.issue, f.table_index, f.timestamp.to_string()))
+            .collect();
+        assert_eq!(
+            flags,
+            [
+                (
+                    3,
+                    QualityIssue::AmbiguousLocalTime,
+                    None,
+                    "2026-10-25T00:30:00Z".to_owned()
+                ),
+                (
+                    4,
+                    QualityIssue::MissingValue,
+                    None,
+                    "2026-10-25T00:40:00Z".to_owned()
+                ),
+            ]
+        );
+        assert!(import.flags[0].to_string().contains("happened twice"));
+        let skipped = format!("{HEADER}2026-03-29T02:30:00,M1,state,1,1\n");
+        let Err(ReadError::Invalid { errors, .. }) =
+            read_observations(skipped.as_bytes(), &options)
+        else {
+            panic!("a skipped local time is read");
+        };
+        assert_eq!(
+            errors,
+            [field_error(
+                2,
+                FieldRef::Column(Column::Timestamp),
+                "2026-03-29T02:30:00",
+                Problem::Timestamp(TimestampError::MissingLocalTime {
+                    local: "2026-03-29T02:30:00".to_owned()
+                })
+            )]
         );
     }
 }
