@@ -1425,6 +1425,7 @@
             "observations.*",
             "compare.no_start",
             "compare.provenance",
+            "compare.repeated_report",
             "compare.unit_mismatch",
             "compare.unmapped_state"
           ]
@@ -2018,6 +2019,9 @@
                       "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
+                    },
+                    "factor": {
+                      "type": "string"
                     },
                     "states": {
                       "items": {

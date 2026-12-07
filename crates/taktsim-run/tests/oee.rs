@@ -8,8 +8,10 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use proptest::prelude::*;
 use support::{TempDir, run_text};
+use taktsim_model::Format;
 use taktsim_run::{
-    Accuracy, AccuracyKind, Budget, Metric, MetricValue, ResultDocument, RunRequest, Scalar,
+    Accuracy, AccuracyKind, Budget, CompareRequest, Metric, MetricValue, ModelSource,
+    ObservationSource, ResultDocument, RunRequest, Scalar, StoredId, compare,
 };
 
 /// The document of one run of `yaml`, or of an experiment over `seeds`.
@@ -929,6 +931,31 @@ proptest! {
     }
 }
 
+/// The `assumes` lines of a comparison of `oee(cut)` against a run of `yaml`, with no
+/// rows: they come from the model and the checks file alone.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn oee_assumes(yaml: &str) -> Vec<String> {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let response = run_text(yaml, &RunRequest::new(), &store).unwrap();
+    let id = StoredId::Run(response.result.runs[0].run_id.clone().unwrap());
+    let registry = taktsim_components::standard().unwrap();
+    let checks = "format: taktsim-checks/1\nchecks:\n  - {metric: oee(cut), data: {entity: Cut, signal: oee, kind: reported, interval: 8h, stamped: end}, threshold: {absolute: 2%}}\n";
+    compare(
+        &registry,
+        &store,
+        &CompareRequest {
+            id: &id,
+            observations: ObservationSource::Text("timestamp,entity,signal,value,unit\n"),
+            checks: ModelSource::Text(checks, Format::Yaml),
+        },
+    )
+    .unwrap()
+    .result
+    .error_rate
+    .assumes
+}
+
 /// Planned stops count in OEE as declared (ADR-0041 §5, §8). One shift, 06:00 to 14:00
 /// on Monday 23 March 2026, horizon 8 h; a part every 30 s from a Source on no calendar;
 /// `cut`'s cycle is 1 min, its ideal 50 s. `meeting`, 08:00 to 08:30, is planned
@@ -942,6 +969,8 @@ proptest! {
 ///   `stopped` row.
 /// - Performance is 429 × 50 s ÷ (429.5 × 60 s) in both; quality 1. Setup share is 0
 ///   over the same planned time.
+/// - An `oee` comparison states it (ADR-0041 §9): planned stops are outside planned
+///   time except `clean`, or except none.
 #[test]
 fn stops_count_in_oee_as_declared() {
     let yaml = |counts: &str| {
@@ -981,4 +1010,16 @@ fn stops_count_in_oee_as_declared() {
     factors(&doc.metrics, "cut", [429.5 / 430.0, performance, 1.0]);
     assert_close(share(&doc, "off").unwrap(), 50.0 / 480.0, "off");
     assert!(share(&doc, "stopped").is_none(), "no `stopped` row");
+
+    for (counts, names) in [("loss", "clean"), ("planned_downtime", "none")] {
+        let line = format!(
+            "planned stops are outside planned time, except those that count as a loss: {names} (ADR-0041 §5)"
+        );
+        let assumes = oee_assumes(&yaml(counts));
+        assert_eq!(
+            assumes.iter().filter(|a| **a == line).count(),
+            1,
+            "{counts}: {assumes:?}"
+        );
+    }
 }
