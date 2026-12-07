@@ -172,8 +172,8 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
    and M18 are accepted (0036, 0038, 0037, 0039). M15a's and M15b's code
    is done (PRs #116 and #120), and M16's (PRs #121 and #123: shift
    calendars, the state `off`, KPIs per shift, and `compare` with shift
-   calendars), and M18's part 1 (PR #125: OEE and setup share in every
-   result); M18's part 2, `compare` of a plant's reported OEE, follows. M20's
+   calendars), and M18's (PRs #125 and #141: OEE and setup share in every
+   result, and `compare` of a plant's reported OEE and setup share). M20's
    performance measurement runs beside them (ADR-0040). Planned stops at
    varying times come into v0.2 (owner, 2026-12-07, after the reality
    check): ADR-0041 is accepted (PR #127), and its code is done (PR #131,
@@ -724,11 +724,12 @@ trace messages, and what limits a unit's rework passes. Among its cases
 
 ### M18 — OEE and setup share
 
-Status: ADR-0039 accepted (PR #114, 2026-12-06). Part 1 is done (PR #125): OEE,
-setup share and setups in every result, the ideal-time keys, tag 28, the what-if's
-default rows (ADR-0038 §6) and Try it step 17. Part 2, `compare`'s kind `reported` and
-key `factor` (ADR-0039 §10), follows; it builds on M16's comparison over shifts
-(PR #123).
+Status: done (PRs #125 and #141; ADR-0039 accepted, PR #114, 2026-12-06). Part 1
+(PR #125): OEE, setup share and setups in every result, the ideal-time keys, tag 28, the
+what-if's default rows (ADR-0038 §6) and Try it step 17. Part 2 (PR #141): `compare`'s
+kind `reported` and key `factor` (ADR-0039 §10), per period or over shifts, and the
+`assumes` lines an OEE figure must share, with ADR-0041 §9's line on planned stops,
+and Try it step 18.
 
 - OEE per machine as availability × performance × quality (ISO 22400),
   with planned time from the shift calendar and quality from inspection.
