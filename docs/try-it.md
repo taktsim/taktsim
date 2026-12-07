@@ -397,10 +397,31 @@ about 4.2 times in 10, and the campaign only twice in 100. A mistake is caught
 with the fix, for example `sequence: {large: 3, small: 7}` is refused: counts are
 not spread for you, so write the order out.
 
+Is the gap between `even` and `shares` more than noise? Each run prints its
+experiment id on its last line (`Experiment id: exp-…`). Give the two to `what-if`:
+
+```sh
+taktsim what-if <even-id> <shares-id> --metric "state_shares(weld)[state=setup]"
+```
+
+```text
+what-if · base exp-18e41482… (20 runs) · other exp-21b4cbf7… (20 runs) · paired on seeds 1..20
+2 changes; the differences below may come from any of them
+  components.source.sequence only in base
+  components.source.variants only in other
+                                                base           other          other − base (95 %)
+state_shares(weld)[resource=weld,state=setup]   25.3 ± 0.6 %   18.4 ± 0.6 %   -6.9 ± 0.4 points     lower
+```
+
+(The ids are shortened here; yours are printed in full.) The two Sources share their
+arrival times, and `weld` its cycle times and breakdowns, because their ids are the
+same in both files; only `shares` draws variants. So each seed's two runs move
+together, and the difference's interval, ±0.4 points, is narrower than the two
+intervals side by side suggest.
+
 **Look for:** Does the order of the setup shares match the changes you count by
-hand? Is the gap between `even` and `shares` more than noise? For now you have to
-judge that from the two intervals. Comparing two runs properly, as a difference
-with its own interval, comes with M15b.
+hand? Is the difference's interval narrower than you would have guessed from the two
+intervals?
 
 ## 11. Ask a run what happened inside it (M14a)
 
@@ -692,7 +713,51 @@ level, and suggests a fixed warm-up of whole weeks.
 would you rather read a rate per hour of working time? With `--format json`, each
 shift is an entry of `shifts` with every metric of the run: is that easy to use?
 
-## 16. Tell us
+## 16. A bigger buffer: does it help, or is it noise? (M15b)
+
+Does a buffer of 40 instead of 5 help the line of step 2? You need no second file:
+`--set` changes one value for one command, and the run is of a new version of the
+model, with its own id, exactly as if you had edited the file (the file itself is
+never written). Use `line.yaml` as step 2 has it, then:
+
+```sh
+taktsim run line.yaml --seed 1..20
+taktsim run line.yaml --seed 1..20 --set "components.buffer.capacity=40 parts"
+taktsim what-if <first-id> <second-id> --metric "throughput(sink)" --target "delivered(sink) >= 450 parts"
+```
+
+```text
+what-if · base exp-df5154f7… (20 runs) · other exp-899eaadc… (20 runs) · paired on seeds 1..20
+1 change: components.buffer.capacity 5 parts → 40 parts
+                   base                 other                other − base (95 %)
+throughput(sink)   54.6 ± 0.9 items/h   56.8 ± 0.7 items/h   +2.2 ± 0.5 items/h    higher
+target delivered(sink) >= 450 parts:
+  base   2 of 20 replications reach it (10 %; 95 % from 1.2 to 31.7 %)
+  other  13 of 20 replications reach it (65 %; 95 % from 40.8 to 84.6 %)
+One comparison of two runs, 1 value judged. Comparing many designs at once waits for experiment (v0.4).
+```
+
+The change is read from the two stored models, however the second came about.
+Every difference is other − base, and "higher" means its interval leaves out zero.
+Both runs used seeds 1 to 20, so each seed's two runs had the same arrivals and the
+same breakdowns: the difference's interval, ±0.5 items/h, is narrower than either
+run's own. The target line says how often a shift delivers 450 parts, with what
+twenty shifts can tell: somewhere between 41 and 85 %, not "65 %".
+
+Then try two things. Without `--metric`, every main value of both runs is judged at
+once: 16 here, each verdict read at 99.6875 % so that all of them hold together at
+95 %, a wider interval for each. And run the bigger buffer with `--seed 21..40`
+instead: the what-if says `not paired: no seed in common`, and the throughput's
+interval doubles, to ±1.1 items/h.
+
+To keep the bigger buffer as a file, `taktsim validate line.yaml --set
+"components.buffer.capacity=40 parts" --format json` returns the new version under
+`model`, itself a valid model with the same hash.
+
+**Look for:** Were the one change and the verdict clear? Did the target's interval
+change how you read "65 %"? Did `--set` feel safe to use?
+
+## 17. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -700,5 +765,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16?
 - What would you ask next about a line of your own?
