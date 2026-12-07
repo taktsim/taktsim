@@ -11,8 +11,8 @@ they are, leave out the hours a line takes to fill, check a run against a
 formula, run variants in a planned order, ask a run what happened inside it,
 draw the line as a diagram, inspect parts, scrapping some and sending others back
 for rework, see what is stored, free its space, run without keeping traces,
-compare a run with a week of measured data, and read each machine's OEE and
-its lowest factor.
+compare a run with a week of measured data, read each machine's OEE and
+its lowest factor, and check it against the OEE a plant reports.
 
 ## 1. Install
 
@@ -813,7 +813,57 @@ changeovers, by change of variant: try it on step 10's `even.yaml`.
 **Look for:** Is "Lowest factor" the question you would ask first? Does counting the
 time `cut` is `idle` against its availability match how your plant counts it?
 
-## 18. Tell us
+## 18. Check it against the plant's OEE (M18)
+
+A plant already reports OEE, per machine and per shift, from its own system. That figure
+is the first thing to check a model against. Copy `oee.csv` and `oee.checks.yaml` from
+`benchmarks/compare/try-it/` into the folder of `line.yaml`, and copy `line.yaml` from
+there too: it is step 2's line with step 14's start, so the data's clock and the
+model's agree.
+
+`oee.csv` is the welder's OEE and availability for five shifts, as the plant reports them:
+one row per figure, stamped at 14:00, the end of the 8-hour shift it covers.
+`oee.checks.yaml` reads each row as `kind: reported` over `interval: 8h`, `stamped: end`,
+so each figure is compared with the shift it covers, within 2 points. The check with
+`factor: availability` compares that factor; the other compares the OEE itself.
+
+```sh
+taktsim run line.yaml --seed 1..20
+taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml
+```
+
+`compare` fails, with exit code 5:
+
+```text
+failed: 1 of 2 values differ, 0 not judged
+  oee(weld) oee: simulated 0.682344, measured 0.606400 share, gap 0.075944 ± 0.046772: differs
+```
+
+The welder's availability agrees: it is `busy` as much on the line as in the model.
+Its OEE does not: 68 % in the model, 61 % at the plant. Availability matches, quality
+is 100 % with no Inspection, so the gap is in performance. The plant counts the welder's
+speed against its rated 40 s; the model, with no ideal time stated, counts it against
+its own mean, so its performance is about 100 % by construction. The comparison says so
+in `--format json`, under `error_rate.assumes`: "the ideal time of weld is its mean cycle
+time, so performance is about 1 by construction".
+
+Add `ideal_cycle_time: 40s` to `weld`'s line (beside `mttr: 10min`), as in step 17, run
+the twenty seeds again and compare again. Now it passes:
+
+```text
+passed, but 2 of 2 values could not be shown within their thresholds
+```
+
+Five shifts cannot show a gap of 2 points; "agrees" says only that none showed. A figure
+must cover exactly a compared shift: a row whose span is another (a daily figure against
+a shift of 8 hours, say) is listed as `span_mismatch`, and two figures for one span are
+refused.
+
+**Look for:** Is reading a plant's figure as `reported` over its span clear? Did the
+failing line, with availability agreeing, point you to performance? Would you want the
+conventions behind a comparison (`assumes`) in the text output too?
+
+## 19. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -821,5 +871,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18?
 - What would you ask next about a line of your own?
