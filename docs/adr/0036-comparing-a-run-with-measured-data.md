@@ -4,7 +4,7 @@
   answered in the lead session on 2026-12-06 ("A", "Warning is enough", "Yes"); the rest
   by review; §8 amended by ADR-0038 (`against` gets no `run`); §3, §5, §7, §9 and §13
   amended by ADR-0037 (shift calendars); §3, §5 and §9 amended by ADR-0039 (OEE and
-  setup share); §3 and §7 amended by ADR-0042 (both spreads over shifts, the guards)
+  setup share); §3, §7 and §8 amended by ADR-0042 (both spreads over shifts, the guards)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
@@ -504,7 +504,7 @@ standard errors instead of half-widths:
 | 1 | 2 or more | s_y · √(1 + 1/p) | p − 1 | `prediction_from_measured` |
 | exact (draws nothing) | 2 or more | s_y / √p | p − 1 | `measured_only` |
 | 2 or more | exact | s_x / √n | n − 1 | `simulated_only` (*slip settled by the code in PR #116:* `judge` keeps the rule symmetric; `compare` never measures an exact value, so it never shows) |
-| over m ≥ 2 calendar shifts, 2 or more | 1 (the mean over the shifts) | √((1 + 1/n) s_x̄² + c), c the plant's spread beyond the model's, when positive | Satterthwaite, rounded down | `prediction_both_spreads` (*amended by ADR-0042 §2*) |
+| over m ≥ 2 calendar shifts, 2 or more | 1 (the mean over the shifts) | √((1 + 1/n) s_x̄² + c), c the plant's spread beyond the model's over batches of shifts, when positive; never below `prediction_from_simulated`'s | Satterthwaite, rounded down | `prediction_both_spreads` (*amended by ADR-0042 §2*) |
 
 With one measured period, the measured value is one more draw of what the replications
 show, so their spread is its spread when the model is right: a prediction interval, exact
@@ -591,16 +591,20 @@ measured mean against the replications' means over the same shifts, so the metho
 judged, and `error_rate.assumes` states that the measured shifts together are distributed as
 the same shifts of one run from its start.
 
-*Amended by ADR-0042:* over calendar periods with two or more compared shifts, the
-measured side's spread enters too. When the plant's shifts vary around the model's shift
-levels more than the replications do, the standard error adds that excess, c (ADR-0042
-§2), the method is `prediction_both_spreads`, and the half-width is never below
-`prediction_from_simulated`'s; `error_rate.assumes` adds that the plant's variation beyond
-the model's is independent from shift to shift. The ratio of the two spreads is shown as
-`gap.spread_ratio`, and `compare.measured_varies_more` warns when it is beyond chance at
-α/k and at least 1.5 (§3 there). A value the model holds constant, against shifts that
-vary, is judged `measured_only` on the measured shifts' spread, taken as independent, with
-the same warning (§4 there); it is no longer `no_spread`.
+*Amended by ADR-0042:* over calendar periods with two or more compared shifts and two or
+more replications, the measured side's spread enters too. When the plant's batch means of
+about √m consecutive shifts vary around the model's shift levels more than the
+replications' do, the standard error adds that excess, c (ADR-0042 §2), the method is
+`prediction_both_spreads`, and the half-width is never below
+`prediction_from_simulated`'s (whose `method` and degrees of freedom are reported when it
+wins). `error_rate.assumes` adds that the plant's extra variation is taken as independent
+between batches, with the error rate measured when it is not, as a number. The ratio of the
+two spreads is shown as `gap.spread_ratio`, and `compare.measured_varies_more` warns when
+the plant varies clearly more, or in clearly longer runs (§3 there). A value the model holds
+constant (it draws nothing, or two or more replications agree within rounding), against
+shifts that vary, is judged `measured_only` on the plant's batch means, with the same
+warning (§4 there); it is no longer `no_spread`. One replication of a model that draws
+stays `no_spread`.
 
 The h values are near the page's (7.5 and 5.8, from combined half-widths), and every
 verdict at threshold 0 is the page's. At 2 % the constant model agrees because its gap of
@@ -682,6 +686,7 @@ Every number above is illustrative.
 | `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
 | `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. |
 | `not_compared` | Model rows the checks file did not ask about where it could have: a state of a mapped component named by no code. Information, not a failure. |
+| `warnings` | *Amended by ADR-0042 §6:* every warning the comparison gives (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), with code, path, message, `found`, `allowed` and example, in stderr's order; stderr keeps them too. |
 | `unused` | §9. |
 | `taktsim_version` | The comparing build's package version. |
 

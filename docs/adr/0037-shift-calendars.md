@@ -743,17 +743,20 @@ So the replication stays the unit:
   draws nothing, there is no spread: `not_judged`, `no_spread`, with the fix (more seeds;
   for a model that draws nothing, several measured weeks compared as ADR-0036's periods).
 - *Amended by ADR-0042:* the interval above is right only when the plant varies as the
-  model does. With m ≥ 2 shifts in J, the plant's spread around the model's shift levels,
-  beyond the replications' own, is added when positive: SE² = (1 + 1/n) s²_x̄ + c, c =
-  (s²_e − (1 + 1/n) s²_r)/m, Satterthwaite's degrees of freedom, `method`
-  `prediction_both_spreads`, the half-width never below `prediction_from_simulated`'s
-  (ADR-0042 §2). The within-week dependence cancels in c, since both spreads are taken over
-  the shifts of a week; the replications still carry it. With m = 1, or c ≤ 0, the rule
-  above holds unchanged. The ratio of the two spreads is `gap.spread_ratio`, with the
-  warning `compare.measured_varies_more` (ADR-0042 §3). A value without spread in the model
-  (a fixed break, or a model that draws nothing) against m ≥ 2 shifts that vary is judged
-  `measured_only`, s_e/√m on m − 1 degrees of freedom, with the warning (ADR-0042 §4); it
-  stays `no_spread` with one shift.
+  model does. With m ≥ 2 shifts in J and n ≥ 2 replications, the plant's spread around the
+  model's shift levels, beyond the replications' own, is added when positive, over ⌈√m⌉
+  batches of consecutive shifts: SE² = (1 + 1/n) s²_x̄ + c, c = (s²_e − (1 + 1/n) s²_r)/b
+  over the batches (with 2 to 4 shifts, the larger of that and the same over single
+  shifts), Satterthwaite's degrees of freedom, `method` `prediction_both_spreads`, the
+  half-width never below `prediction_from_simulated`'s (ADR-0042 §2). The within-week
+  dependence cancels in c, since both spreads are taken over the same batches of a week;
+  the replications still carry it. With m = 1, n = 1 or c ≤ 0, the rule above holds
+  unchanged: **one run is still `no_spread`**. The ratio of the two spreads is
+  `gap.spread_ratio`, with the warning `compare.measured_varies_more` (ADR-0042 §3). A value
+  without spread in the model (a model that draws nothing, or n ≥ 2 replications equal
+  within rounding in every shift, as a fixed break gives) against m ≥ 2 shifts that vary
+  is judged `measured_only` over the same batches, with the warning (ADR-0042 §4); it stays
+  `no_spread` with one shift.
 - Each value of the comparison document (`taktsim-comparison/1`) gains `per_shift`: for
   each shift of J, its number, name, window, measured value, and simulated mean with its
   interval across replications. **Shown, not judged**: they let an agent see that the late
@@ -763,9 +766,11 @@ So the replication stays the unit:
   shifts of one run of the model from its start; the run starts empty (ADR-0027), so the
   first shifts are left out with `except` when the line takes them to fill". *Amended by
   ADR-0042:* with `prediction_both_spreads`, also that the plant's variation beyond the
-  model's is independent from shift to shift (and, with two shifts, that the stated error
-  rate is approximate); with `measured_only`, that the measured shifts are taken as
-  independent, since the model holds the value constant.
+  model's is taken as independent between batches of about √m shifts, with the error rate
+  measured for campaigns as a number (and, with two shifts, the rate measured even for
+  independent shifts); with `measured_only`, that the measured shifts are taken as
+  independent between batches, with its measured rates, since the model holds the value
+  constant (ADR-0042 §2, §4).
 
 **Local timestamps without offsets.** ADR-0017 reads naive timestamps only at one fixed
 offset (`observations.naive_offset`). The checks file gains `naive_offset: run`: read each
