@@ -11,5 +11,6 @@ throughput(sink)   54.6 ± 0.9 items/h   56.8 ± 0.7 items/h   +2.2 ± 0.5 items
 target delivered(sink) >= 450 parts:
   base   2 of 20 replications reach it (10 %; 95 % from 1.2 to 31.7 %)
   other  13 of 20 replications reach it (65 %; 95 % from 40.8 to 84.6 %)
+The two shares are not compared: each is stated with its own interval.
 One comparison of two runs, 1 value judged. Comparing many designs at once waits for experiment (v0.4).
 --- stderr ---

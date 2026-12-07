@@ -15,11 +15,17 @@ use crate::report::{number, number_plain};
 /// The what-if as text.
 pub(crate) fn what_if_text(document: &WhatIfDocument) -> String {
     let mut text = header(document);
+    if let Some(pairing) = &document.pairing {
+        text.push_str(&pairing_notes(pairing));
+    }
     if let Some(changes) = &document.changes {
         text.push_str(&changes_text(changes));
+        text.push_str(&not_shared_text(&document.streams.not_shared, changes));
     }
     if !document.values.is_empty() {
         text.push_str(&values_table(&document.values));
+        text.push_str(&over_text(document));
+        text.push_str(&verdict_notes(document));
     }
     for entry in &document.not_compared {
         let side = entry
@@ -39,6 +45,17 @@ pub(crate) fn what_if_text(document: &WhatIfDocument) -> String {
         if let Some(other) = &target.other {
             let _ = writeln!(text, "  other  {}", share_text(other));
         }
+    }
+    if document.other.is_some() && !document.targets.is_empty() {
+        let shares = if document.targets.len() == 1 {
+            "The two shares are"
+        } else {
+            "Each target's two shares are"
+        };
+        let _ = writeln!(
+            text,
+            "{shares} not compared: each is stated with its own interval."
+        );
     }
     if document.other.is_some() {
         text.push_str(&closing(document));
@@ -86,6 +103,165 @@ fn pairing_text(pairing: &Pairing) -> String {
             "not paired: no seed in common; compared as independent samples".to_owned()
         }
     }
+}
+
+/// What a person needs to know of the pairing beyond the first line: the fix for runs
+/// that could not pair (ADR-0038 §3), and the one window of two steady-state
+/// experiments whose warm-ups differ (amended by PR #120).
+fn pairing_notes(pairing: &Pairing) -> String {
+    let mut text = String::new();
+    if !pairing.paired {
+        match pairing.reason.as_deref() {
+            Some("no_common_seeds") => text.push_str(
+                "could not pair: the runs have no seed in common; the interval is wider than a paired one. Run both with the same --seed list.\n",
+            ),
+            Some("one_common_seed") => text.push_str(
+                "could not pair: the runs have one seed in common, too few to pair, so it is left out of both; the interval is wider than a paired one. Run both with the same --seed list of at least 2 seeds.\n",
+            ),
+            Some(_) | None => {}
+        }
+    }
+    if let Some(window) = &pairing.window {
+        let earlier = if window.base_warm_up < window.other_warm_up {
+            "base"
+        } else {
+            "other"
+        };
+        if window.not_applied.is_some() {
+            let _ = writeln!(
+                text,
+                "the warm-ups differ (base {}, other {}) and the {earlier}'s runs keep no trace: each difference is over the two sides' own windows, judged at a nominal level. Give both the same warm-up: --set experiment.warm_up={}",
+                window.base_warm_up, window.other_warm_up, window.from
+            );
+        } else if !window.refolded.is_empty() {
+            let _ = writeln!(
+                text,
+                "differences over one window from {}: the warm-ups differ (base {}, other {}), so the {earlier}'s paired runs were folded again from their traces; each side's value is over its own window",
+                window.from, window.base_warm_up, window.other_warm_up
+            );
+        }
+    }
+    text
+}
+
+/// ADR-0038 §3: the components whose random numbers the two runs do not share.
+fn not_shared_text(not_shared: &[String], changes: &[ChangeEntry]) -> String {
+    if not_shared.is_empty() {
+        return String::new();
+    }
+    let named: Vec<String> = not_shared
+        .iter()
+        .map(|id| {
+            let path = format!("components.{id}");
+            match changes
+                .iter()
+                .find(|c| c.path == path)
+                .and_then(|c| c.only_in.as_deref())
+            {
+                Some(side) => format!("`{id}` (only in {side})"),
+                None => format!("`{id}`"),
+            }
+        })
+        .collect();
+    let list = match named.as_slice() {
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [] => String::new(),
+    };
+    let verb = if named.len() == 1 { "shares" } else { "share" };
+    format!("{list} {verb} no random numbers: a renamed component counts as changed.\n")
+}
+
+/// ADR-0038 §4: when seeds were left out, the differences are over the paired seeds and
+/// each side's mean over all of its own.
+fn over_text(document: &WhatIfDocument) -> String {
+    let (Some(pairing), Some(other)) = (&document.pairing, &document.other) else {
+        return String::new();
+    };
+    if !pairing.paired || pairing.left_out.base.len() + pairing.left_out.other.len() == 0 {
+        return String::new();
+    }
+    format!(
+        "differences over {} paired seeds; the means above are over {} and {}\n",
+        pairing.seeds.len(),
+        document.base.replications,
+        other.replications
+    )
+}
+
+/// ADR-0038 §5: how large a difference could hide behind each "no significant
+/// difference", why a ± that leaves out 0 can stand beside it, and the rows not counted
+/// among the values judged.
+fn verdict_notes(document: &WhatIfDocument) -> String {
+    let judged = document.error_rate.judged;
+    let mut text = String::new();
+    let hidden: Vec<&ValueEntry> = document
+        .values
+        .iter()
+        .filter(|v| v.verdict == "no_significant_difference" && v.verdict_interval.is_some())
+        .collect();
+    let excludes_zero = hidden.iter().any(|v| {
+        v.difference
+            .accuracy
+            .iter()
+            .find_map(|a| a.interval.as_ref())
+            .is_some_and(|i| (i.mean - i.half_width) * (i.mean + i.half_width) > 0.0)
+    });
+    if excludes_zero && judged > 1 {
+        let _ = writeln!(
+            text,
+            "The ± above is each difference's own 95 % interval. A verdict reads a wider one, so that all {judged} verdicts hold together at 95 %: a ± that leaves out 0 can still be no significant difference."
+        );
+    }
+    for value in hidden {
+        let Some(interval) = &value.verdict_interval else {
+            continue;
+        };
+        let (factor, _, difference_unit) = scale(&value.unit);
+        let signed = |x: f64| {
+            let sign = if x > 0.0 { "+" } else { "" };
+            format!("{sign}{}", number_plain(x * factor))
+        };
+        let at_once = if judged > 1 {
+            format!(", {judged} values at once")
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            text,
+            "{}{}: no significant difference: the true difference lies between {} and {} {difference_unit} ({} %{at_once})",
+            value.metric,
+            labels_text(&value.labels),
+            signed(interval.lower),
+            signed(interval.upper),
+            trim(100.0 * interval.level)
+        );
+    }
+    let uncounted: Vec<String> = document
+        .values
+        .iter()
+        .filter(|v| v.verdict != "not_judged" && v.verdict_interval.is_none())
+        .map(|v| {
+            let why = match v
+                .difference
+                .accuracy
+                .iter()
+                .find_map(|a| a.reason.as_deref())
+            {
+                Some("no_variation_observed") => "the same in every pair",
+                Some(_) | None => "exact",
+            };
+            format!("{}{} ({why})", v.metric, labels_text(&v.labels))
+        })
+        .collect();
+    if !uncounted.is_empty() {
+        let _ = writeln!(
+            text,
+            "not counted among the values judged: {}",
+            uncounted.join(", ")
+        );
+    }
+    text
 }
 
 /// `1..20` for a run of consecutive seeds, else the seeds themselves, or their count.
@@ -311,7 +487,7 @@ fn closing(document: &WhatIfDocument) -> String {
         let level = 100.0 * (1.0 - rate.stated / f64::from(rate.judged));
         let _ = write!(
             text,
-            ", each verdict at {} % so that all hold together at 95 %",
+            ", each verdict at {} % so that all hold together at 95 %; ask about one with --metric for a sharper verdict",
             trim(level)
         );
     }
