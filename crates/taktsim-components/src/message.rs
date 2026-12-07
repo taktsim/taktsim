@@ -165,8 +165,8 @@ pub struct ShiftRef {
     pub number: u32,
 }
 
-/// A calendar's state as its note states it (ADR-0037 §6): `working` and `break`
-/// belong to a shift, `off` to none.
+/// A calendar's state as its note states it (ADR-0037 §6): `working`, `break` and
+/// `planned_stop` belong to a shift, `off` to none (ADR-0041 §6).
 ///
 /// ```
 /// use taktsim_components::{CalendarState, CalendarStateNote, ShiftRef};
@@ -183,8 +183,8 @@ pub struct CalendarStateNote {
 }
 
 impl CalendarStateNote {
-    /// The note of `state` in `shift`; `None` if they disagree: `working` and `break`
-    /// need a shift, `off` has none.
+    /// The note of `state` in `shift`; `None` if they disagree: `working`, `break`
+    /// and `planned_stop` need a shift, `off` has none.
     ///
     /// ```
     /// use taktsim_components::{CalendarState, CalendarStateNote};
@@ -194,9 +194,12 @@ impl CalendarStateNote {
     #[must_use]
     pub const fn new(state: CalendarState, shift: Option<ShiftRef>) -> Option<Self> {
         match (state, shift) {
-            (CalendarState::Working | CalendarState::Break, Some(_))
+            (
+                CalendarState::Working | CalendarState::Break | CalendarState::PlannedStop,
+                Some(_),
+            )
             | (CalendarState::Off, None) => Some(Self { state, shift }),
-            (CalendarState::Working | CalendarState::Break, None)
+            (CalendarState::Working | CalendarState::Break | CalendarState::PlannedStop, None)
             | (CalendarState::Off, Some(_)) => None,
         }
     }
@@ -658,6 +661,30 @@ pub enum FlowMessage {
         /// The variant it is set up for next.
         to: VariantId,
     },
+    /// Calendar → resource: a planned stop that counts as a loss begins, from working
+    /// time or from time off: the resource is `stopped` (ADR-0041 §4).
+    StopBegins,
+    /// Calendar → resource: such a stop ends, and working time begins.
+    StopEnds,
+    /// Note: a planned stop the calendar took begins or ends (ADR-0041 §6).
+    PlannedStopEdge {
+        /// Its entry in the calendar's `pattern`.
+        entry: u16,
+        /// Its position in that entry's `planned_stops`.
+        stop: u16,
+        /// Whether it begins (`true`) or ends.
+        begins: bool,
+    },
+    /// Note: the name of a planned stop, one per stop at start, after the `ShiftName`
+    /// notes.
+    PlannedStopName {
+        /// Its entry in the calendar's `pattern`.
+        entry: u16,
+        /// Its position in that entry's `planned_stops`.
+        stop: u16,
+        /// Its name.
+        name: String,
+    },
 }
 
 impl Message for FlowMessage {
@@ -667,7 +694,11 @@ impl Message for FlowMessage {
         match self {
             Self::Failure => 0,
             Self::Repaired => 1,
-            Self::CalendarTick | Self::OffBegins | Self::OffEnds => 2,
+            Self::CalendarTick
+            | Self::OffBegins
+            | Self::OffEnds
+            | Self::StopBegins
+            | Self::StopEnds => 2,
             Self::CycleDone { .. } | Self::SetupDone => 3,
             Self::NextArrival => 4,
             Self::Arrive(_) | Self::Status(_) | Self::Return(_) => 5,
@@ -686,7 +717,9 @@ impl Message for FlowMessage {
             | Self::EdgeCondition { .. }
             | Self::CalendarState(_)
             | Self::ShiftName { .. }
-            | Self::Changeover { .. } => 9,
+            | Self::Changeover { .. }
+            | Self::PlannedStopEdge { .. }
+            | Self::PlannedStopName { .. } => 9,
         }
     }
 }
@@ -720,6 +753,10 @@ const OFF_ENDS: u8 = 25;
 const CALENDAR_STATE: u8 = 26;
 const SHIFT_NAME: u8 = 27;
 const CHANGEOVER: u8 = 28;
+const STOP_BEGINS: u8 = 29;
+const STOP_ENDS: u8 = 30;
+const PLANNED_STOP_EDGE: u8 = 31;
+const PLANNED_STOP_NAME: u8 = 32;
 
 /// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
 fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
@@ -738,12 +775,51 @@ fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError
     })
 }
 
+/// Tag 9: a known state, a setup variant only with its flag, and neither units in
+/// cycle nor a setup variant while off or stopped (ADR-0037 §6, ADR-0041 §4).
+fn decode_machine_state(input: &mut Decoder<'_>) -> Result<MachineStateNote, DecodeError> {
+    let code = input.u8()?;
+    let Some(state) = MachineState::from_code(code) else {
+        return Err(input.invalid("machine state", code.into(), "0 to 7"));
+    };
+    let units_in_cycle = input.u32()?;
+    let has_variant = input.bool()?;
+    let raw = input.u16()?;
+    let setup_variant = if has_variant {
+        Some(VariantId::new(raw))
+    } else if raw == 0 {
+        None
+    } else {
+        return Err(input.invalid("setup variant of a note without one", raw.into(), 0));
+    };
+    let resting = matches!(state, MachineState::Off | MachineState::Stopped);
+    if resting && units_in_cycle != 0 {
+        return Err(input.invalid(
+            "units in cycle of a machine off or stopped",
+            units_in_cycle.into(),
+            0,
+        ));
+    }
+    if resting && setup_variant.is_some() {
+        return Err(input.invalid(
+            "setup variant of a machine off or stopped",
+            raw.into(),
+            "no setup variant",
+        ));
+    }
+    Ok(MachineStateNote {
+        state,
+        units_in_cycle,
+        setup_variant,
+    })
+}
+
 /// Tag 26: a state that agrees with its shift, and no shift fields without a shift
 /// (ADR-0037 §6).
 fn decode_calendar_state(input: &mut Decoder<'_>) -> Result<CalendarStateNote, DecodeError> {
     let code = input.u8()?;
     let Some(state) = CalendarState::from_code(code) else {
-        return Err(input.invalid("calendar state", code.into(), "0 to 2"));
+        return Err(input.invalid("calendar state", code.into(), "0 to 3"));
     };
     let has_shift = flag(input, "shift flag")?;
     let entry = input.u16()?;
@@ -766,7 +842,7 @@ fn decode_calendar_state(input: &mut Decoder<'_>) -> Result<CalendarStateNote, D
             if has_shift {
                 "0: time off belongs to no shift"
             } else {
-                "1: working time and breaks belong to a shift"
+                "1: working time, breaks and planned stops belong to a shift"
             },
         )
     })
@@ -1231,6 +1307,24 @@ impl TraceMessage for FlowMessage {
                 out.u16(from.get());
                 out.u16(to.get());
             }
+            Self::StopBegins => out.u8(STOP_BEGINS),
+            Self::StopEnds => out.u8(STOP_ENDS),
+            Self::PlannedStopEdge {
+                entry,
+                stop,
+                begins,
+            } => {
+                out.u8(PLANNED_STOP_EDGE);
+                out.u16(*entry);
+                out.u16(*stop);
+                out.u8(u8::from(*begins));
+            }
+            Self::PlannedStopName { entry, stop, name } => {
+                out.u8(PLANNED_STOP_NAME);
+                out.u16(*entry);
+                out.u16(*stop);
+                out.str(name);
+            }
         }
     }
 
@@ -1249,49 +1343,11 @@ impl TraceMessage for FlowMessage {
             DECLINE => Self::Decline,
             OFFER => Self::Offer,
             WITHDRAW => Self::Withdraw,
-            MACHINE_STATE => {
-                let code = input.u8()?;
-                let Some(state) = MachineState::from_code(code) else {
-                    return Err(input.invalid("machine state", code.into(), "0 to 6"));
-                };
-                let units_in_cycle = input.u32()?;
-                let has_variant = input.bool()?;
-                let raw = input.u16()?;
-                let setup_variant = if has_variant {
-                    Some(VariantId::new(raw))
-                } else if raw == 0 {
-                    None
-                } else {
-                    return Err(input.invalid(
-                        "setup variant of a note without one",
-                        raw.into(),
-                        0,
-                    ));
-                };
-                if state == MachineState::Off && units_in_cycle != 0 {
-                    return Err(input.invalid(
-                        "units in cycle of a machine off",
-                        units_in_cycle.into(),
-                        0,
-                    ));
-                }
-                if state == MachineState::Off && setup_variant.is_some() {
-                    return Err(input.invalid(
-                        "setup variant of a machine off",
-                        raw.into(),
-                        "no setup variant",
-                    ));
-                }
-                Self::MachineState(MachineStateNote {
-                    state,
-                    units_in_cycle,
-                    setup_variant,
-                })
-            }
+            MACHINE_STATE => Self::MachineState(decode_machine_state(input)?),
             SOURCE_STATE => {
                 let code = input.u8()?;
                 let Some(state) = SourceState::from_code(code) else {
-                    return Err(input.invalid("source state", code.into(), "0 to 2"));
+                    return Err(input.invalid("source state", code.into(), "0 to 3"));
                 };
                 Self::SourceState(SourceStateNote {
                     state,
@@ -1324,7 +1380,19 @@ impl TraceMessage for FlowMessage {
                 name: input.str()?.to_owned(),
             },
             CHANGEOVER => decode_changeover(input)?,
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 28")),
+            STOP_BEGINS => Self::StopBegins,
+            STOP_ENDS => Self::StopEnds,
+            PLANNED_STOP_EDGE => Self::PlannedStopEdge {
+                entry: input.u16()?,
+                stop: input.u16()?,
+                begins: flag(input, "begins flag")?,
+            },
+            PLANNED_STOP_NAME => Self::PlannedStopName {
+                entry: input.u16()?,
+                stop: input.u16()?,
+                name: input.str()?.to_owned(),
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 32")),
         })
     }
 }

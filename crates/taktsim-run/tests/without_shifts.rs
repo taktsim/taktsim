@@ -67,21 +67,40 @@ fn sha(bytes: &[u8]) -> String {
     TraceHash::sha256(bytes).to_string()
 }
 
+/// Whether `model` has a calendar.
+fn has_calendar(model: &taktsim_model::Model) -> bool {
+    model
+        .document()
+        .components()
+        .iter()
+        .any(|c| c.type_name() == "ShiftCalendar")
+}
+
 #[test]
-#[allow(clippy::unwrap_used)] // A test.
 fn models_without_shifts_keep_their_bytes() {
+    // The models with a calendar are new with it, and have golden traces of their own.
+    insta::assert_snapshot!(lines(|model, _| !has_calendar(model)));
+}
+
+/// A model with a calendar and no planned stops keeps every byte (ADR-0041 §6): the
+/// same hashes as above, for the reference models with a calendar, from a snapshot
+/// written by this test on the code before ADR-0041's.
+#[test]
+fn models_without_planned_stops_keep_their_bytes() {
+    let picked = lines(|model, text| has_calendar(model) && !text.contains("planned_stops"));
+    assert!(picked.contains("two_shifts_with_breaks"), "{picked}");
+    insta::assert_snapshot!(picked);
+}
+
+/// The hashes of every model of `benchmarks/` that `keep` picks, from its model and its
+/// text.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn lines(keep: impl Fn(&taktsim_model::Model, &str) -> bool) -> String {
     let registry = standard().unwrap();
     let mut lines = String::new();
     for (name, path) in models() {
         let model = Loader::new(registry.catalog()).load_file(&path).unwrap();
-        // The models with a calendar are new with it, and have golden traces of
-        // their own.
-        if model
-            .document()
-            .components()
-            .iter()
-            .any(|c| c.type_name() == "ShiftCalendar")
-        {
+        if !keep(&model, &std::fs::read_to_string(&path).unwrap()) {
             continue;
         }
         let dir = TempDir::new();
@@ -102,7 +121,7 @@ fn models_without_shifts_keep_their_bytes() {
         };
         let response = run(&registry, ModelSource::Path(&path), &request, &store).unwrap();
         let mut result = response.result.clone();
-        result.provenance.platform = "<platform>".to_owned();
+        "<platform>".clone_into(&mut result.provenance.platform);
         let experiment = result
             .experiment_id
             .as_ref()
@@ -133,5 +152,5 @@ fn models_without_shifts_keep_their_bytes() {
             .unwrap();
         }
     }
-    insta::assert_snapshot!(lines);
+    lines
 }

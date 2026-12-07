@@ -113,6 +113,18 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             from: VariantId::new(1),
             to: VariantId::new(4),
         },
+        FlowMessage::StopBegins,
+        FlowMessage::StopEnds,
+        FlowMessage::PlannedStopEdge {
+            entry: 0,
+            stop: 0,
+            begins: true,
+        },
+        FlowMessage::PlannedStopName {
+            entry: 0,
+            stop: 0,
+            name: "clean".to_owned(),
+        },
     ];
     messages
         .into_iter()
@@ -138,7 +150,13 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::CalendarTick
                 | FlowMessage::OffBegins
                 | FlowMessage::OffEnds
-                | FlowMessage::ShiftName { .. } => vec![],
+                | FlowMessage::ShiftName { .. }
+                // A planned stop's messages, edges and names state nothing either;
+                // the calendar's state says it (ADR-0041 §7).
+                | FlowMessage::StopBegins
+                | FlowMessage::StopEnds
+                | FlowMessage::PlannedStopEdge { .. }
+                | FlowMessage::PlannedStopName { .. } => vec![],
                 FlowMessage::CalendarState(_) => {
                     vec!["State { name: \"break\", in_progress: 0 }".to_owned()]
                 }
@@ -194,15 +212,16 @@ fn states_match_the_enums() {
     assert_eq!(roles.states("Source"), source);
     assert_eq!(roles.states("Buffer"), [] as [&str; 0]);
     assert_eq!(roles.states("Sink"), [] as [&str; 0]);
-    // `ALL` holds each state once, in code order, so a new state must join it.
-    for (code, state) in MachineState::ALL.iter().enumerate() {
-        assert_eq!(usize::from(state.code()), code);
-    }
-    assert_eq!(MachineState::from_code(7), None);
-    for (code, state) in SourceState::ALL.iter().enumerate() {
-        assert_eq!(usize::from(state.code()), code);
-    }
-    assert_eq!(SourceState::from_code(3), None);
+    // `ALL` holds each state once, `off` last (ADR-0041 §6), so a new state must join
+    // it: every code up to the last is in it.
+    let mut codes: Vec<u8> = MachineState::ALL.iter().map(|s| s.code()).collect();
+    codes.sort_unstable();
+    assert_eq!(codes, (0..8).collect::<Vec<u8>>());
+    assert_eq!(MachineState::from_code(8), None);
+    let mut codes: Vec<u8> = SourceState::ALL.iter().map(|s| s.code()).collect();
+    codes.sort_unstable();
+    assert_eq!(codes, (0..4).collect::<Vec<u8>>());
+    assert_eq!(SourceState::from_code(4), None);
 }
 
 /// A state belongs to a type: a type with its own states changes nothing another type

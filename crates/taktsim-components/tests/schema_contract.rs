@@ -225,6 +225,37 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("calendar-too-many-shifts.yaml", "the calendar's expansion"),
     ("calendar-warm-up-mser5.yaml", "the catalog's calendars"),
     ("calendar-without-start.yaml", "the catalog's calendars"),
+    // Planned stops (ADR-0041 §11): a window and a start against the shift, names
+    // across the list, and values a schema type does not bound.
+    (
+        "calendar-planned-stop-after-above-window.yaml",
+        "two values compared",
+    ),
+    (
+        "calendar-planned-stop-after-at-shift-end.yaml",
+        "three values compared",
+    ),
+    (
+        "calendar-planned-stop-chance-above-100.yaml",
+        "a share's bounds",
+    ),
+    ("calendar-planned-stop-chance-zero.yaml", "a share's bounds"),
+    (
+        "calendar-planned-stop-duration-zero.yaml",
+        "one value of a distribution",
+    ),
+    (
+        "calendar-planned-stop-name-repeated.yaml",
+        "entries of a list compared",
+    ),
+    (
+        "calendar-planned-stop-window-from-equals-to.yaml",
+        "two values compared",
+    ),
+    (
+        "calendar-planned-stop-window-outside.yaml",
+        "two values compared",
+    ),
     ("offset-change-before-start.yaml", "two values compared"),
     (
         "offset-change-out-of-order.yaml",
@@ -320,8 +351,8 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // rules between keys (`mtbf` with `mttr`, `batch` with `interarrival`, an
     // Inspection's `retest` and `max_reworks` with `rework_rate`, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
-    // `applies_to`.
-    assert_eq!((files, rejected), (147, 65));
+    // `applies_to`, and a planned stop's keys, name, words and bounded start.
+    assert_eq!((files, rejected), (167, 77));
 }
 
 #[test]

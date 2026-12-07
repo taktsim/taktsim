@@ -6,13 +6,17 @@
 //! 5-minute grid, with 0 to 2 breaks; the last may run past midnight. Entries never
 //! overlap on the week by construction. Up to two holidays, a start on any weekday at
 //! any time of day with one of six offsets, up to two offset changes drawn only as
-//! §3's order rule admits, and a horizon of 1 to 21 days.
+//! §3's order rule admits, and a horizon of 1 to 21 days. For the lines, each entry
+//! also has 0 to 3 planned stops (ADR-0041): windows on the grid, from the shift's
+//! start or later, overlapping each other and the breaks as they fall; constant,
+//! uniform, triangular or absent starts; constant or exponential durations; chances of
+//! 30 to 100 %; each stop counting as a loss or as planned downtime.
 
 mod support;
 
 use proptest::prelude::*;
 use support::{Run, load, run_model};
-use taktsim_components::{CalendarState, FlowMessage, MachineState, SourceState};
+use taktsim_components::{CalendarState, Domain, Flow, FlowMessage, MachineState, SourceState};
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
 
@@ -33,6 +37,67 @@ struct Entry {
     len: i64,
     /// Its breaks, from the shift's start, in order.
     breaks: Vec<(i64, i64)>,
+    /// Its planned stops, in the order written.
+    stops: Vec<Stop>,
+}
+
+/// A generated planned stop, in minutes.
+#[derive(Debug, Clone)]
+struct Stop {
+    /// Its window's start, from the shift's start, and its length.
+    from: i64,
+    len: i64,
+    after: After,
+    /// Its duration, and whether that is an exponential's mean.
+    duration: u32,
+    exponential: bool,
+    /// Its chance in percent, if written.
+    chance: Option<u32>,
+    loss: bool,
+}
+
+/// How a generated stop's start in its window is written.
+#[derive(Debug, Clone, Copy)]
+enum After {
+    Absent,
+    /// A constant below the window's length, in minutes.
+    Constant(i64),
+    Uniform,
+    Triangular,
+}
+
+impl Stop {
+    fn yaml(&self, k: usize, shift_from: i64, hhmm: &dyn Fn(i64) -> String) -> String {
+        let after = match self.after {
+            After::Absent => String::new(),
+            After::Constant(m) => format!(", after: {m}min"),
+            After::Uniform => format!(", after: {{dist: uniform, min: 0s, max: {}min}}", self.len),
+            After::Triangular => format!(
+                ", after: {{dist: triangular, min: 0s, mode: {}min, max: {}min}}",
+                self.len / 2,
+                self.len
+            ),
+        };
+        let duration = if self.exponential {
+            format!("{{dist: exponential, mean: {}min}}", self.duration)
+        } else {
+            format!("{}min", self.duration)
+        };
+        let chance = self
+            .chance
+            .map_or(String::new(), |c| format!(", chance: {c}%"));
+        let counts = if self.loss {
+            "loss"
+        } else {
+            "planned_downtime"
+        };
+        format!(
+            "{{stop: p{k}, window: {{from: {}, to: {}}}{after}, duration: {duration}{chance}, \
+             counts_as: {counts}}}",
+            hhmm(shift_from + self.from),
+            hhmm(shift_from + self.from + self.len)
+        )
+    }
 }
 
 /// A generated calendar and the run's local time.
@@ -129,6 +194,7 @@ impl Cal {
                 }
                 out.push(Occurrence {
                     entry: j,
+                    base,
                     from,
                     to,
                     breaks,
@@ -197,8 +263,19 @@ impl Cal {
                         .collect();
                     format!(", breaks: [{}]", list.join(", "))
                 };
+                let stops = if e.stops.is_empty() {
+                    String::new()
+                } else {
+                    let list: Vec<String> = e
+                        .stops
+                        .iter()
+                        .enumerate()
+                        .map(|(k, s)| s.yaml(k, e.from, &hhmm))
+                        .collect();
+                    format!(", planned_stops: [{}]", list.join(", "))
+                };
                 format!(
-                    "{{shift: s{j}, days: [{}], from: {}, to: {}{breaks}}}",
+                    "{{shift: s{j}, days: [{}], from: {}, to: {}{breaks}{stops}}}",
                     days.join(", "),
                     hhmm(e.from),
                     hhmm(e.from + e.len)
@@ -248,6 +325,8 @@ impl Cal {
 #[derive(Debug, Clone)]
 struct Occurrence {
     entry: u16,
+    /// Its start in local time, in minutes from the start's local midnight.
+    base: i64,
     from: i64,
     to: i64,
     breaks: Vec<(i64, i64)>,
@@ -301,7 +380,54 @@ fn entry(days: Vec<u8>, from: u32, to: u32, breaks: &[u32]) -> Entry {
         from: i64::from(from) * 5,
         len: i64::from(to - from) * 5,
         breaks,
+        stops: Vec::new(),
     }
+}
+
+/// 0 to 3 planned stops in a shift of `len` minutes.
+fn stops_in(len: i64) -> impl Strategy<Value = Vec<Stop>> {
+    let slots = len / 5;
+    let one = (0..slots)
+        .prop_flat_map(move |from| (Just(from), 1..=slots - from))
+        .prop_flat_map(|(from, window)| {
+            (
+                Just(from),
+                Just(window),
+                prop_oneof![
+                    Just(After::Absent),
+                    (0..window).prop_map(|m| After::Constant(m * 5)),
+                    Just(After::Uniform),
+                    Just(After::Triangular),
+                ],
+                (5..=120_u32, any::<bool>()),
+                proptest::option::of(30..=100_u32),
+                any::<bool>(),
+            )
+        })
+        .prop_map(
+            |(from, window, after, (duration, exponential), chance, loss)| Stop {
+                from: from * 5,
+                len: window * 5,
+                after,
+                duration,
+                exponential,
+                chance,
+                loss,
+            },
+        );
+    proptest::collection::vec(one, 0..=3)
+}
+
+/// `cal` with planned stops in its entries.
+fn with_stops(cal: Cal) -> impl Strategy<Value = Cal> {
+    let lists: Vec<_> = cal.entries.iter().map(|e| stops_in(e.len)).collect();
+    lists.prop_map(move |lists| {
+        let mut cal = cal.clone();
+        for (e, stops) in cal.entries.iter_mut().zip(lists) {
+            e.stops = stops;
+        }
+        cal
+    })
 }
 
 /// Breaks inside the slots `from` to `to`: none, one or two, starting after the shift
@@ -634,7 +760,7 @@ fn station(capacities: std::ops::RangeInclusive<u32>) -> impl Strategy<Value = S
 
 fn line() -> impl Strategy<Value = Line> {
     (
-        calendar(),
+        calendar().prop_flat_map(with_stops),
         (1..=60_u32, any::<bool>(), any::<bool>()),
         station(1..=2),
         1..=3_u32,
@@ -682,26 +808,200 @@ fn source_states(r: &Run) -> Vec<(SimTime, SourceState)> {
     )
 }
 
-/// B7 from the trace: each follower's `off` against the calendar, and what moves while
-/// the calendar is outside working time.
+/// What a calendar tells its followers they are (ADR-0041 §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Told {
+    Working,
+    Off,
+    Stopped,
+}
+
+/// The condition §4's table gives at the end of each instant, read from the calendar's
+/// notes alone: its state, and the stops whose begin note came and end note did not.
+fn conditions(line: &Line, r: &Run) -> Vec<(SimTime, Told)> {
+    let id = r.id("cal");
+    let mut state = CalendarState::Off;
+    let mut under: Vec<(u16, u16)> = Vec::new();
+    let mut out = Vec::new();
+    for (i, record) in r.records.iter().enumerate() {
+        match record {
+            Record::Note {
+                by,
+                message: FlowMessage::CalendarState(note),
+                ..
+            } if *by == id => state = note.state(),
+            Record::Note {
+                by,
+                message:
+                    FlowMessage::PlannedStopEdge {
+                        entry,
+                        stop,
+                        begins,
+                    },
+                ..
+            } if *by == id => {
+                if *begins {
+                    under.push((*entry, *stop));
+                } else {
+                    under.retain(|s| *s != (*entry, *stop));
+                }
+            }
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => {}
+        }
+        let now = time_of(record);
+        if r.records
+            .get(i + 1)
+            .is_some_and(|next| time_of(next) == now)
+        {
+            continue;
+        }
+        let loss = |&(entry, stop): &(u16, u16)| {
+            line.cal.entries[usize::from(entry)].stops[usize::from(stop)].loss
+        };
+        let told = match state {
+            CalendarState::Working => Told::Working,
+            CalendarState::PlannedStop if under.iter().all(loss) => Told::Stopped,
+            CalendarState::Break | CalendarState::Off | CalendarState::PlannedStop => Told::Off,
+        };
+        out.push((now, told));
+    }
+    at_ends(out.into_iter())
+}
+
+/// Each taken stop's notes lie inside its window and its shift (ADR-0041 §7): its begin
+/// note inside the window as G1 places it, its end note after it and by the shift's end.
+fn check_stop_edges(line: &Line, r: &Run) -> Result<(), TestCaseError> {
+    let id = r.id("cal");
+    let Some(shifts) = line.cal.shifts() else {
+        return Ok(());
+    };
+    let mut begun: Vec<(u16, u16, SimTime, SimTime)> = Vec::new();
+    for record in &r.records {
+        let Record::Note {
+            time,
+            by,
+            message:
+                FlowMessage::PlannedStopEdge {
+                    entry,
+                    stop,
+                    begins,
+                },
+        } = record
+        else {
+            continue;
+        };
+        if *by != id {
+            continue;
+        }
+        if *begins {
+            let shift = shifts.iter().find(|o| {
+                o.entry == *entry && minutes(o.from.max(0)) <= *time && *time < minutes(o.to)
+            });
+            prop_assert!(
+                shift.is_some(),
+                "stop {}/{} at {:?} in no shift",
+                entry,
+                stop,
+                time
+            );
+            let Some(o) = shift else { continue };
+            let s = &line.cal.entries[usize::from(*entry)].stops[usize::from(*stop)];
+            let (Some(from), Some(to)) = (
+                line.cal.instant(o.base + s.from),
+                line.cal.instant(o.base + s.from + s.len),
+            ) else {
+                continue;
+            };
+            prop_assert!(
+                minutes(from.max(0)) <= *time && *time <= minutes(to.max(0)) && time.as_nanos() > 0,
+                "stop {}/{} begins at {:?} outside {}..{}",
+                entry,
+                stop,
+                time,
+                from,
+                to
+            );
+            begun.push((*entry, *stop, *time, minutes(o.to)));
+        } else {
+            let at = begun.iter().position(|b| (b.0, b.1) == (*entry, *stop));
+            prop_assert!(
+                at.is_some(),
+                "stop {}/{} ends unbegun at {:?}",
+                entry,
+                stop,
+                time
+            );
+            let Some(at) = at else { continue };
+            let (_, _, start, shift_end) = begun.remove(at);
+            prop_assert!(
+                start < *time && *time <= shift_end,
+                "stop {}/{} ends at {:?}",
+                entry,
+                stop,
+                time
+            );
+        }
+    }
+    Ok(())
+}
+
+/// B7 from the trace: each follower's `off` and `stopped` against the calendar, and
+/// what moves while the calendar is outside working time.
 fn check_b7(line: &Line, r: &Run) -> Result<(), TestCaseError> {
     let end = r.end;
     let off = time_off(r, end);
-    // Under `pause`, and for a Source, `off` is the calendar's time off, instant for
-    // instant; under `finish` each `off` lies in one, from its start or later, to its
-    // end.
+    let told = conditions(line, r);
+    let told_at = |t: SimTime| {
+        told.iter()
+            .rev()
+            .find(|(at, _)| *at <= t)
+            .map_or(Told::Off, |(_, c)| *c)
+    };
+    let expected_off = stretches(&told, end, |c| c == Told::Off);
+    let expected_stopped = stretches(&told, end, |c| c == Told::Stopped);
+    check_stop_edges(line, r)?;
+    // Under `pause`, and for a Source, `off` and `stopped` together are the calendar's
+    // time off, instant for instant, each where §4's table says; under `finish` each
+    // stretch of either lies in one, from its start or later, to its end.
     if line.source_follows {
-        let own = stretches(&source_states(r), end, |s| s == SourceState::Off);
+        let states = source_states(r);
+        let own = stretches(&states, end, |s| {
+            matches!(s, SourceState::Off | SourceState::Stopped)
+        });
         prop_assert_eq!(&own, &off, "source");
+        let own = stretches(&states, end, |s| s == SourceState::Off);
+        prop_assert_eq!(&own, &expected_off, "source off");
+        let own = stretches(&states, end, |s| s == SourceState::Stopped);
+        prop_assert_eq!(&own, &expected_stopped, "source stopped");
     }
     for (name, s) in line.stations() {
         let Some((work, _, _)) = s.follows else {
             continue;
         };
         let states = machine_states(r, name);
-        let own = stretches(&states, end, |s| s == MachineState::Off);
+        let resting = |s: MachineState| matches!(s, MachineState::Off | MachineState::Stopped);
+        let own = stretches(&states, end, resting);
+        // Whenever it rests, it rests as told.
+        for &(at, state) in states.iter().filter(|(at, s)| resting(*s) && *at < end) {
+            let expected = if state == MachineState::Off {
+                Told::Off
+            } else {
+                Told::Stopped
+            };
+            prop_assert_eq!(told_at(at), expected, "{} {:?} at {:?}", name, state, at);
+        }
         match work {
-            Rule::Pause => prop_assert_eq!(&own, &off, "{}", name),
+            Rule::Pause => {
+                prop_assert_eq!(&own, &off, "{}", name);
+                let own_off = stretches(&states, end, |s| s == MachineState::Off);
+                prop_assert_eq!(&own_off, &expected_off, "{} off", name);
+                let own_stopped = stretches(&states, end, |s| s == MachineState::Stopped);
+                prop_assert_eq!(&own_stopped, &expected_stopped, "{} stopped", name);
+            }
             Rule::Other => {
                 for &(from, to) in &own {
                     let within = off.iter().find(|(f, t)| *f <= from && to == *t);
@@ -732,62 +1032,87 @@ fn check_b7(line: &Line, r: &Run) -> Result<(), TestCaseError> {
             }
         }
     }
-    // From the messages: `OffBegins` and `OffEnds` alternate; while a follower is off by
-    // its calendar it sends no `Accept`, takes a part only on an `Accept` sent before
-    // (or a return), sends none on, and a Source creates none.
     let starts_off = calendar_notes(r)
         .first()
         .is_none_or(|n| n.1 != CalendarState::Working);
     for name in line.followers() {
-        let id = r.id(name);
-        // Whether it is off, and the sequence number of the `OffBegins` that made it so:
-        // what it schedules later is sent while off (none from build).
-        let (mut is_off, mut since, mut promised) = (starts_off, None::<u64>, 0_u32);
-        for record in &r.records {
-            match record {
-                Record::Event {
-                    seq,
-                    target,
-                    from,
-                    message,
-                    ..
-                } => {
-                    let (to_it, by_it) = (*target == id, *from == id);
-                    let sent_off = is_off && since.is_none_or(|s| *seq > s);
-                    let arrive = matches!(message, FlowMessage::Arrive(_));
-                    if to_it && matches!(message, FlowMessage::OffBegins) {
-                        prop_assert!(!is_off, "{} OffBegins twice", name);
-                        (is_off, since) = (true, Some(*seq));
-                    } else if to_it && matches!(message, FlowMessage::OffEnds) {
-                        prop_assert!(is_off, "{} OffEnds twice", name);
-                        is_off = false;
-                    } else if by_it && matches!(message, FlowMessage::Accept) {
-                        // An `Accept` sent before working time ended may arrive after it,
-                        // to be declined (§5).
-                        prop_assert!(!sent_off, "{} accepts while off at {}", name, seq);
-                        promised += 1;
-                    } else if to_it && matches!(message, FlowMessage::Decline) {
-                        promised = promised.saturating_sub(1);
-                    } else if to_it && arrive {
-                        prop_assert!(
-                            !is_off || promised > 0,
-                            "{} takes an unpromised part while off at {}",
-                            name,
-                            seq
-                        );
-                        promised = promised.saturating_sub(1);
-                    } else if by_it && arrive {
-                        prop_assert!(!sent_off, "{} sends a part on while off at {}", name, seq);
+        check_told(r, name, starts_off)?;
+    }
+    Ok(())
+}
+
+/// From the messages to follower `name`, by §4's table: `OffEnds` only while told
+/// `off`, `StopEnds` only while told `stopped`, and no message to what it already is;
+/// while it is outside working time it sends no `Accept`, takes a part only on an
+/// `Accept` sent before (or a return), sends none on, and a Source creates none.
+fn check_told(r: &Run, name: &str, starts_off: bool) -> Result<(), TestCaseError> {
+    let id = r.id(name);
+    // What it was last told, and the sequence number of the message that ended its
+    // working time: what it schedules later is sent while off (none from build).
+    let mut condition = if starts_off { Told::Off } else { Told::Working };
+    let (mut since, mut promised) = (None::<u64>, 0_u32);
+    for record in &r.records {
+        match record {
+            Record::Event {
+                seq,
+                target,
+                from,
+                message,
+                ..
+            } => {
+                let (to_it, by_it) = (*target == id, *from == id);
+                let is_off = condition != Told::Working;
+                let sent_off = is_off && since.is_none_or(|s| *seq > s);
+                let arrive = matches!(message, FlowMessage::Arrive(_));
+                let next = match (to_it, <Flow as Domain>::message_name(message)) {
+                    (true, "off_begins") => Some(Told::Off),
+                    (true, "stop_begins") => Some(Told::Stopped),
+                    (true, "off_ends") => {
+                        prop_assert_eq!(condition, Told::Off, "{} OffEnds at {}", name, seq);
+                        Some(Told::Working)
                     }
+                    (true, "stop_ends") => {
+                        prop_assert_eq!(condition, Told::Stopped, "{} StopEnds at {}", name, seq);
+                        Some(Told::Working)
+                    }
+                    _ => None,
+                };
+                if let Some(next) = next {
+                    prop_assert_ne!(next, condition, "{} told twice at {}", name, seq);
+                    if condition == Told::Working {
+                        since = Some(*seq);
+                    }
+                    condition = next;
+                } else if by_it && matches!(message, FlowMessage::Accept) {
+                    // An `Accept` sent before working time ended may arrive after it,
+                    // to be declined (§5).
+                    prop_assert!(!sent_off, "{} accepts while off at {}", name, seq);
+                    promised += 1;
+                } else if to_it && matches!(message, FlowMessage::Decline) {
+                    promised = promised.saturating_sub(1);
+                } else if to_it && arrive {
+                    prop_assert!(
+                        !is_off || promised > 0,
+                        "{} takes an unpromised part while off at {}",
+                        name,
+                        seq
+                    );
+                    promised = promised.saturating_sub(1);
+                } else if by_it && arrive {
+                    prop_assert!(!sent_off, "{} sends a part on while off at {}", name, seq);
                 }
-                Record::ItemCreated { by, .. } if *by == id => {
-                    prop_assert!(!is_off, "{} creates a part while off", name);
-                }
-                Record::ItemCreated { .. }
-                | Record::ItemDisposed { .. }
-                | Record::Note { .. }
-                | Record::Decision { .. } => {}
             }
+            Record::ItemCreated { by, .. } if *by == id => {
+                prop_assert!(
+                    condition == Told::Working,
+                    "{} creates a part while off",
+                    name
+                );
+            }
+            Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => {}
         }
     }
     Ok(())

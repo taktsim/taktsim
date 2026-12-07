@@ -2085,6 +2085,16 @@ impl Domain for Flow {
         crate::shifts::shifts(document)
     }
 
+    /// A calendar without planned stops is never in `planned_stop`, and a follower
+    /// whose calendar has no stop that counts as a loss is never `stopped` (ADR-0041
+    /// §6).
+    fn unreachable_states(
+        document: &Document,
+        component: &taktsim_model::Component,
+    ) -> Vec<&'static str> {
+        crate::shifts::unreachable_states(document, component)
+    }
+
     /// A `split` on an edge draws for every part it sends (ADR-0023 §1); a split
     /// has at least two targets. Nothing else outside the components'
     /// parameters draws.
@@ -2151,7 +2161,11 @@ impl Domain for Flow {
             | FlowMessage::CalendarTick
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
-            | FlowMessage::ShiftName { .. } => {}
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::StopBegins
+            | FlowMessage::StopEnds
+            | FlowMessage::PlannedStopEdge { .. }
+            | FlowMessage::PlannedStopName { .. } => {}
         }
     }
 
@@ -2183,6 +2197,10 @@ impl Domain for Flow {
         "calendar_state",
         "shift_name",
         "changeover",
+        "stop_begins",
+        "stop_ends",
+        "planned_stop_edge",
+        "planned_stop_name",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2215,6 +2233,10 @@ impl Domain for Flow {
             FlowMessage::CalendarState(_) => "calendar_state",
             FlowMessage::ShiftName { .. } => "shift_name",
             FlowMessage::Changeover { .. } => "changeover",
+            FlowMessage::StopBegins => "stop_begins",
+            FlowMessage::StopEnds => "stop_ends",
+            FlowMessage::PlannedStopEdge { .. } => "planned_stop_edge",
+            FlowMessage::PlannedStopName { .. } => "planned_stop_name",
         }
     }
 }

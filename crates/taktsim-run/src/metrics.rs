@@ -886,7 +886,7 @@ pub(crate) struct KpiSpec {
     /// The component's position; `None` for the system.
     place: Option<usize>,
     /// The states of its type.
-    states: &'static [&'static str],
+    states: Vec<&'static str>,
     /// The outcomes of its type.
     outcomes: &'static [&'static str],
     /// What `utilization` divides by.
@@ -1076,7 +1076,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                 kpi,
                 subject: String::new(),
                 place: None,
-                states: &[],
+                states: Vec::new(),
                 outcomes: &[],
                 places: 1,
                 ideal_not_stated: false,

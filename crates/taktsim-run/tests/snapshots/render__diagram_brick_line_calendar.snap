@@ -1,0 +1,11 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0{{"one-shift<br/>ShiftCalendar"}}
+    c1(["source<br/>Source<br/>interarrival: 20s"])
+    c2["extruder<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 24s, sigma: 0.1}<br/>mtbf: {dist: exponential, mean: 5h}<br/>mttr: {dist: exponential, mean: 12min}<br/>calendar: one-shift"]
+    c3(["sink<br/>Sink"])
+    c1 --> c2
+    c2 --> c3

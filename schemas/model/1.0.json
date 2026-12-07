@@ -1043,6 +1043,109 @@
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
       "type": "string"
     },
+    "PlannedStop": {
+      "additionalProperties": false,
+      "description": "A planned stop at a varying time (ADR-0041): in each occurrence of its shift it happens with `chance`, begins `after` the start of its `window` (uniform over the window when absent; a constant, `uniform` or `triangular`), lasts `duration`, cut at the shift's end, and counts in OEE as `counts_as` says.",
+      "properties": {
+        "after": {
+          "description": "When in its window the stop begins, from the window's start: a constant, or a `uniform` or `triangular` distribution, at most the window's length. Absent, uniform over the whole window.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "dist": {
+                  "const": "uniform"
+                },
+                "max": {
+                  "$ref": "#/$defs/Duration"
+                },
+                "min": {
+                  "$ref": "#/$defs/Duration"
+                }
+              },
+              "required": [
+                "dist",
+                "min",
+                "max"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "dist": {
+                  "const": "triangular"
+                },
+                "max": {
+                  "$ref": "#/$defs/Duration"
+                },
+                "min": {
+                  "$ref": "#/$defs/Duration"
+                },
+                "mode": {
+                  "$ref": "#/$defs/Duration"
+                }
+              },
+              "required": [
+                "dist",
+                "min",
+                "mode",
+                "max"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "chance": {
+          "$ref": "#/$defs/Ratio",
+          "description": "The share of the shift's occurrences in which the stop happens, above 0% and at most 100%, written with its unit. Absent, 100%."
+        },
+        "counts_as": {
+          "description": "How the stop counts in OEE: `planned_downtime` (the default), outside planned time like a break, its followers `off`; or `loss`, inside planned time, its followers `stopped` (ADR-0041 §5).",
+          "enum": [
+            "planned_downtime",
+            "loss"
+          ]
+        },
+        "duration": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "stop": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The stop's name, as a component id; once per pattern entry. The same name in two entries is the same stop on other days, and shares its streams.",
+          "maxLength": 255
+        },
+        "window": {
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            "to": {
+              "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "stop",
+        "window",
+        "duration"
+      ],
+      "type": "object"
+    },
     "Ratio": {
       "description": "A percentage.",
       "examples": [
@@ -1100,6 +1203,14 @@
           "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
           "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
           "type": "string"
+        },
+        "planned_stops": {
+          "description": "Planned stops at varying times in this shift, each at most once per occurrence, in the order written (ADR-0041).",
+          "items": {
+            "$ref": "#/$defs/PlannedStop"
+          },
+          "minItems": 1,
+          "type": "array"
         },
         "shift": {
           "$ref": "#/$defs/ComponentId",

@@ -859,6 +859,9 @@ struct Closed {
     promised: u64,
     /// Parts landed since by `Arrive`.
     landed: u64,
+    /// In a planned stop that counts as a loss: `stopped`, not `off`, once no work
+    /// under way is finishing (ADR-0041 §4, §5).
+    stopped: bool,
 }
 
 impl Closed {
@@ -867,6 +870,7 @@ impl Closed {
             started,
             promised,
             landed: 0,
+            stopped: false,
         }
     }
 }
@@ -1038,8 +1042,15 @@ impl MachineBehaviour {
     /// `blocked` for zero time, also in overtime, where it would otherwise be `off`
     /// (ADR-0037 §5).
     fn state_while(&self, leaving: Leaving) -> MachineState {
-        if self.is_off() && leaving == Leaving::No {
-            MachineState::Off
+        if let Some(closed) = self.closed
+            && self.is_off()
+            && leaving == Leaving::No
+        {
+            if closed.stopped {
+                MachineState::Stopped
+            } else {
+                MachineState::Off
+            }
         } else if self.down {
             MachineState::Down
         } else if self.changeover.is_some() {
@@ -1242,7 +1253,9 @@ impl MachineBehaviour {
         let running = u32::try_from(self.cycles.len()).unwrap_or(u32::MAX);
         let note = MachineStateNote {
             state,
-            units_in_cycle: if self.down || state == MachineState::Off {
+            units_in_cycle: if self.down
+                || matches!(state, MachineState::Off | MachineState::Stopped)
+            {
                 0
             } else {
                 running
@@ -1254,7 +1267,8 @@ impl MachineBehaviour {
                 | MachineState::Blocked
                 | MachineState::Starved
                 | MachineState::Down
-                | MachineState::Off => None,
+                | MachineState::Off
+                | MachineState::Stopped => None,
             },
         };
         if self.noted == Some(note) {
@@ -1358,10 +1372,15 @@ impl Component<FlowMessage> for MachineBehaviour {
                 self.ready_for = Some(changeover.to);
             }
             FlowMessage::Pick => self.inlet.pick_came(),
-            FlowMessage::OffBegins => {
-                self.closed = Some(Closed::at(self.started, self.inlet.reserved()));
+            // Working time ends at `OffBegins` or `StopBegins`; between `off` and
+            // `stopped` nothing under way changes (ADR-0041 §4).
+            FlowMessage::OffBegins | FlowMessage::StopBegins => {
+                let (started, promised) = (self.started, self.inlet.reserved());
+                self.closed
+                    .get_or_insert_with(|| Closed::at(started, promised))
+                    .stopped = matches!(d.message, FlowMessage::StopBegins);
             }
-            FlowMessage::OffEnds => {
+            FlowMessage::OffEnds | FlowMessage::StopEnds => {
                 self.closed = None;
                 // Rank once more, since it moved nothing while off.
                 self.outlet.repaired();
@@ -1412,7 +1431,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::CalendarTick
             | FlowMessage::CalendarState(_)
             | FlowMessage::ShiftName { .. }
-            | FlowMessage::Changeover { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::Changeover { .. }
+            | FlowMessage::PlannedStopEdge { .. }
+            | FlowMessage::PlannedStopName { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }
@@ -1551,7 +1572,7 @@ impl MachineBehaviour {
                 });
             }
         }
-        if self.state() == MachineState::Off
+        if matches!(self.state(), MachineState::Off | MachineState::Stopped)
             && (self.cycles.values().any(|(_, timer, _)| timer.is_running())
                 || self
                     .changeover
@@ -1559,7 +1580,7 @@ impl MachineBehaviour {
                     .is_some_and(|c| c.timer.is_running()))
         {
             return Err(Violation {
-                invariant: "while off, no cycle or changeover timer runs",
+                invariant: "while off or stopped, no cycle or changeover timer runs",
                 detail: format!("{} units in a cycle", self.cycles.len()),
             });
         }
@@ -1869,6 +1890,7 @@ mod tests {
             started: 0,
             promised: 0,
             landed: 1,
+            stopped: false,
         });
         m.waiting.push_back(unit(0), &mut m.ledger);
         note(&mut m);
@@ -1881,6 +1903,7 @@ mod tests {
             started: 0,
             promised: 1,
             landed: 1,
+            stopped: false,
         });
         assert!(m.check_invariants().is_ok());
 
@@ -1895,7 +1918,10 @@ mod tests {
         m.started = 1;
         note(&mut m);
         assert_eq!(m.state(), MachineState::Off);
-        assert_eq!(violated(&m), "while off, no cycle or changeover timer runs");
+        assert_eq!(
+            violated(&m),
+            "while off or stopped, no cycle or changeover timer runs"
+        );
     }
 
     #[test]

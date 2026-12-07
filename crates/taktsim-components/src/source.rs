@@ -677,6 +677,7 @@ impl ComponentType<Flow> for Source {
             ledger: Ledger::new(),
             interval: Timer::Never,
             outside: shared.follow(wiring.id()).is_some_and(|f| f.starts_off),
+            stopped: false,
             created_at_close: 0,
         }))
     }
@@ -746,6 +747,9 @@ struct SourceBehaviour {
     interval: Timer,
     /// Outside working time: its calendar is not working.
     outside: bool,
+    /// Outside working time in a planned stop that counts as a loss: `stopped`
+    /// (ADR-0041 §5).
+    stopped: bool,
     /// Parts created when working time last ended, for the invariant that none is
     /// created outside it.
     created_at_close: u64,
@@ -851,7 +855,9 @@ impl SourceBehaviour {
         } else {
             self.outlet.withdraw(ctx)?;
         }
-        let state = if self.outside {
+        let state = if self.outside && self.stopped {
+            SourceState::Stopped
+        } else if self.outside {
             SourceState::Off
         } else if self.held.is_empty() {
             SourceState::Waiting
@@ -976,13 +982,19 @@ impl Component<FlowMessage> for SourceBehaviour {
                 }
             }
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
-            FlowMessage::OffBegins => {
-                self.outside = true;
-                self.created_at_close = self.created;
-                self.interval.pause(ctx)?;
+            // Working time ends at `OffBegins` or `StopBegins`; between `off` and
+            // `stopped` nothing changes but the state (ADR-0041 §4).
+            FlowMessage::OffBegins | FlowMessage::StopBegins => {
+                if !self.outside {
+                    self.outside = true;
+                    self.created_at_close = self.created;
+                    self.interval.pause(ctx)?;
+                }
+                self.stopped = matches!(d.message, FlowMessage::StopBegins);
             }
-            FlowMessage::OffEnds => {
+            FlowMessage::OffEnds | FlowMessage::StopEnds => {
                 self.outside = false;
+                self.stopped = false;
                 self.outlet.repaired();
                 self.interval
                     .resume(FlowMessage::NextArrival, &self.clock_end, ctx)?;
@@ -1040,7 +1052,9 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::CalendarTick
             | FlowMessage::CalendarState(_)
             | FlowMessage::ShiftName { .. }
-            | FlowMessage::Changeover { .. }) => {
+            | FlowMessage::Changeover { .. }
+            | FlowMessage::PlannedStopEdge { .. }
+            | FlowMessage::PlannedStopName { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),
@@ -1168,6 +1182,7 @@ mod tests {
             ledger: Ledger::new(),
             interval: Timer::Never,
             outside: false,
+            stopped: false,
             created_at_close: 0,
         }
     }

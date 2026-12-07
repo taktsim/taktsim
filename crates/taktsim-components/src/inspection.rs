@@ -417,14 +417,15 @@ impl ComponentParams for Inspection {
     }
 }
 
-/// The states an Inspection uses: a Machine's but `setup`, in their order, `off` last
-/// (ADR-0037 §4).
-const STATES: [&str; 6] = [
+/// The states an Inspection uses: a Machine's but `setup`, in their order, `stopped`
+/// then `off` last (ADR-0037 §4, ADR-0041 §5).
+const STATES: [&str; 7] = [
     MachineState::Idle.as_str(),
     MachineState::Busy.as_str(),
     MachineState::Blocked.as_str(),
     MachineState::Starved.as_str(),
     MachineState::Down.as_str(),
+    MachineState::Stopped.as_str(),
     MachineState::Off.as_str(),
 ];
 

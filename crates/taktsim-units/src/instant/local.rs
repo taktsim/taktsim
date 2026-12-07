@@ -573,6 +573,37 @@ impl LocalTime {
     pub fn instant_of(&self, date: Date, time: TimeOfDay) -> Timestamp {
         let wanted = i128::from(date.days_since_epoch()) * i128::from(NANOS_PER_DAY)
             + i128::from(time.minutes()) * i128::from(NANOS_PER_MINUTE);
+        self.instant_of_local(wanted)
+    }
+
+    /// The instant a reading of local nanoseconds since 1970-01-01 00:00 stands for,
+    /// by G1 as [`instant_of`](Self::instant_of), to the nanosecond: a planned stop's
+    /// start is a local time of day plus a drawn duration (ADR-0041 §2).
+    ///
+    /// ```
+    /// use taktsim_units::instant::{Date, LocalTime, Timestamp, UtcOffset};
+    ///
+    /// let (start, _) = Timestamp::parse_rfc3339("2026-03-23T06:00:00+01:00")?;
+    /// let (spring, _) = Timestamp::parse_rfc3339("2026-03-29T03:00:00+02:00")?;
+    /// let at = |m| UtcOffset::from_minutes(m).unwrap();
+    /// let local = LocalTime::new(start, at(60), &[(spring, at(120))]).unwrap();
+    /// let day = Date::parse("2026-03-29").unwrap().days_since_epoch();
+    /// let minute = 60_000_000_000_i64;
+    /// // 02:30 and 10 seconds was skipped: it happens at the change.
+    /// let skipped = day * 1440 * minute + 150 * minute + 10_000_000_000;
+    /// assert_eq!(local.instant_of_nanos(skipped), spring);
+    /// // 01:30 and 10 seconds is an ordinary reading.
+    /// let early = local.instant_of_nanos(day * 1440 * minute + 90 * minute + 10_000_000_000);
+    /// assert_eq!(early.to_string(), "2026-03-29T00:30:10Z");
+    /// # Ok::<(), taktsim_units::instant::TimestampError>(())
+    /// ```
+    #[must_use]
+    pub fn instant_of_nanos(&self, local_nanos: i64) -> Timestamp {
+        self.instant_of_local(i128::from(local_nanos))
+    }
+
+    /// G1 for a local reading in nanoseconds.
+    fn instant_of_local(&self, wanted: i128) -> Timestamp {
         let mut offset = self.first;
         let mut begins: Option<Timestamp> = None;
         for &(at, next) in &self.changes {

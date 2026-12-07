@@ -1010,3 +1010,66 @@ fn every_malformed_checks_file_names_its_field() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// A plant's codes mapped to `stopped` and `off` against a model with random planned
+/// stops are judged (ADR-0041 §9): the shares have a spread across replications, so
+/// neither is `not_judged` for `no_spread`, as a fixed break's would be.
+#[test]
+fn compare_judges_a_share_with_stops() {
+    let model = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 16h, start: \"2026-03-02T06:00:00Z\"}\n\
+        components:\n  - {id: day, type: ShiftCalendar, pattern: [{shift: day, days: [mon], \
+        from: \"06:00\", to: \"22:00\", planned_stops: [\
+        {stop: clean, window: {from: \"08:00\", to: \"12:00\"}, duration: {dist: exponential, mean: 30min}, counts_as: loss}, \
+        {stop: unplanned, window: {from: \"13:00\", to: \"17:00\"}, duration: {dist: exponential, mean: 40min}}]}]}\n  \
+        - {id: source, type: Source, interarrival: 30s}\n  - {id: cut, type: Machine, cycle_time: 1min}\n  \
+        - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n\
+        shifts:\n  - {calendar: day, applies_to: [cut], work: pause}\n";
+    let dir = TempDir::new();
+    let store = dir.store();
+    let registry = taktsim_components::standard().unwrap();
+    let seeds: Vec<u64> = (1..=10).collect();
+    let response = run(
+        &registry,
+        ModelSource::Text(model, Format::Yaml),
+        &RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        },
+        &store,
+    )
+    .unwrap();
+    let csv = "2026-03-02T06:00:00Z,Cut,state,1,1\n\
+               2026-03-02T09:00:00Z,Cut,state,5,1\n\
+               2026-03-02T09:30:00Z,Cut,state,1,1\n\
+               2026-03-02T14:00:00Z,Cut,state,9,1\n\
+               2026-03-02T14:40:00Z,Cut,state,1,1\n";
+    let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
+        states: {\"1\": busy, \"5\": stopped, \"9\": \"off\"}, threshold: {absolute: 2%}}\n";
+    let stored_id = StoredId::Experiment(response.result.experiment_id.clone().unwrap());
+    let document = compare(
+        &registry,
+        &store,
+        &CompareRequest {
+            id: &stored_id,
+            observations: ObservationSource::Text(&format!("{HEADER}{csv}")),
+            checks: ModelSource::Text(&checks("", entry), Format::Yaml),
+        },
+    )
+    .unwrap()
+    .result;
+    let verdicts: Vec<(Option<u64>, &str, Option<&str>)> = document
+        .checks
+        .iter()
+        .map(|c| (c.row.code, c.verdict.as_str(), c.reason.as_deref()))
+        .collect();
+    for code in [5, 9] {
+        let (_, verdict, reason) = verdicts
+            .iter()
+            .find(|(c, _, _)| *c == Some(code))
+            .copied()
+            .unwrap();
+        assert_ne!(reason, Some("no_spread"), "{verdicts:?}");
+        assert!(matches!(verdict, "agrees" | "differs"), "{verdicts:?}");
+    }
+}
