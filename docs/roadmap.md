@@ -177,7 +177,7 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
    reported OEE. M20's performance measurement runs beside them
    (ADR-0040). Planned stops at varying times come into v0.2 (owner,
    2026-12-07, after the reality check): ADR-0041 is accepted (PR #127), and
-   its code follows M18's part 1. Each ADR is reviewed before its code. The owner's release steps are done
+   its code is done (PR #131, 2026-12-07). Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
    in work (PR #102).
@@ -657,8 +657,8 @@ Status: M16 part 1 done (PR #121, 2026-12-07): shift calendars, the state
 
 Planned stops at varying times (owner, 2026-12-07, after the reality
 check): a minimal form comes into v0.2, as part of the shift calendar; full
-maintenance stays in v0.5. ADR-0041 accepted (PR #127); its code comes after
-M18's part 1.
+maintenance stays in v0.5. ADR-0041 accepted (PR #127); its code in PR #131
+(2026-12-07).
 
 - `ShiftCalendar`: shift pattern, breaks and holidays; `shifts:` applies a
   calendar to resources (spec §4).
