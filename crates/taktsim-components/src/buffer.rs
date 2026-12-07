@@ -444,7 +444,8 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. }) => return Err(unexpected(message)),
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. }) => return Err(unexpected(message)),
         }
         self.settle(ctx)
     }

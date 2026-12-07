@@ -84,6 +84,7 @@ fn censored(accuracy: &[taktsim_run::Accuracy]) -> Option<f64> {
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
     })
 }
@@ -658,6 +659,12 @@ fn rows_follow_the_stated_order() {
             "items_alive",
             "held(source)",
             "lead_time(sink)",
+            "oee(weld)",
+            "oee(cut)",
+            "setup_share(weld)",
+            "setup_share(cut)",
+            "setups(weld)",
+            "setups(cut)",
             "state_shares(source)",
             "state_shares(weld)",
             "state_shares(cut)",

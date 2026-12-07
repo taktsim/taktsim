@@ -9,8 +9,8 @@ model hash: 649ba37dc18dfc7d1386a92dc1ea02d1832432604b92036774cc7d1ff00a874e
 system hash: bb63f7a952aecad55fe8da542b1c948e21f662519064234b29ce8925ef78fd2e
 seed: 2026
 components: source, buf, weld, sink
-records: 3065 (1897 events) in 2 chunks
-stream sha256: 6f756a1848fa5e4dd49e7d9d2a6359fbb6c503415c104565b78e846843a4b1b0
+records: 3080 (1897 events) in 2 chunks
+stream sha256: abc3999c87979cd49101982e94b64d594d04dce2f95d3b2a4fbc8ff8560db7b9
 end: 4h (horizon)
 ---
 0s note by source VariantName { id: VariantId(0), name: "basic" }
@@ -365,6 +365,7 @@ end: 4h (horizon)
 1419.365062343s event #210 buf -> weld Offer
 1419.365062343s event #214 weld -> buf Accept
 1419.365062343s event #215 buf -> weld Arrive(ItemAttrs { variant: VariantId(1), priority: 2, due: None }), item 20
+1419.365062343s note by weld Changeover { from: VariantId(0), to: VariantId(1) }
 1419.365062343s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
 1419.365062343s event #213 source -> buf Offer
 1419.365062343s event #218 buf -> source Accept
@@ -412,8 +413,7 @@ end: 4h (horizon)
 1822.000542345s event #243 buf -> weld Offer
 1869.136663725s event #244 weld -> weld CycleDone { item: ItemId(21) }
 1869.136663725s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-1869.136663725s event #245 weld -> sink Offer
-... 2565 records not shown ...
+... 2580 records not shown ...
 14050.589684248s event #1832 buf -> source Accept
 14050.589684248s note by source SourceState(SourceStateNote { state: Blocked, held: 2 })
 14050.589684248s event #1835 source -> buf Arrive(ItemAttrs { variant: VariantId(0), priority: 2, due: None }), item 185

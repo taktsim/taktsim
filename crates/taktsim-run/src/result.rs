@@ -1312,6 +1312,63 @@ impl Accuracy {
         }
     }
 
+    /// Quality covers judged cycles only, and some of the cycles in the window were not
+    /// judged by the end: `units` still inside carry `cycles` of them (ADR-0039 §4).
+    ///
+    /// ```
+    /// use taktsim_run::{Accuracy, AccuracyKind};
+    ///
+    /// let entry = Accuracy::unjudged(2.0, Some(3));
+    /// assert!(matches!(entry.kind, AccuracyKind::Censored { units_inside, .. } if units_inside == 2.0));
+    /// // Over replications, the mean of the units, and no count of cycles.
+    /// assert!(matches!(Accuracy::unjudged(0.5, None).kind, AccuracyKind::Censored { .. }));
+    /// ```
+    #[must_use]
+    pub fn unjudged(units: f64, cycles: Option<u64>) -> Self {
+        let detail = match cycles {
+            Some(cycles) => format!(
+                "quality covers judged cycles only: {cycles} cycles of units still inside, ahead \
+                 of an inspection, were not judged by the end"
+            ),
+            None => "quality covers judged cycles only: some cycles of units still inside, ahead \
+                     of an inspection, were not judged by the end of a run"
+                .to_owned(),
+        };
+        Self {
+            kind: AccuracyKind::Censored {
+                units_inside: units,
+                detail,
+            },
+            target: None,
+            reached: None,
+        }
+    }
+
+    /// The ideal time of `subject` is its mean time for some variant, since no key
+    /// states it: performance is about 1 by construction (ADR-0039 §6).
+    ///
+    /// ```
+    /// use taktsim_run::{Accuracy, AccuracyKind};
+    ///
+    /// let entry = Accuracy::ideal_time_not_stated("weld");
+    /// assert!(matches!(entry.kind, AccuracyKind::IdealTimeNotStated { .. }));
+    /// ```
+    #[must_use]
+    pub fn ideal_time_not_stated(subject: &str) -> Self {
+        Self {
+            kind: AccuracyKind::IdealTimeNotStated {
+                detail: format!(
+                    "no key states the ideal time of {subject} for every variant, so it is the \
+                     mean time there: performance is about 1 by construction, above 1 in about \
+                     half the runs, and says nothing about speed losses; state \
+                     `ideal_cycle_time` to measure them"
+                ),
+            },
+            target: None,
+            reached: None,
+        }
+    }
+
     /// What can be said about a row over counted replications, in seed order, with
     /// `None` for a replication that left it undefined: the only way to a replicated
     /// value (ADR-0025 §5). `None` if no replication defines it.
@@ -1550,6 +1607,12 @@ pub enum AccuracyKind {
         /// What follows from it, for a person.
         detail: String,
     },
+    /// The ideal time performance is measured against is the mean time, since no key
+    /// states it (ADR-0039 §6).
+    IdealTimeNotStated {
+        /// What follows from it, for a person.
+        detail: String,
+    },
     /// A kind this build does not know.
     Unknown {
         /// Its word.
@@ -1706,6 +1769,9 @@ impl Encode for Accuracy {
                 .with("undefined", undefined)
                 .with("of", of)
                 .with("detail", detail),
+            AccuracyKind::IdealTimeNotStated { detail } => Json::object([])
+                .with("kind", &"ideal_time_not_stated")
+                .with("detail", detail),
             AccuracyKind::Unknown { kind } => Json::object([]).with("kind", kind),
         };
         statement
@@ -1751,7 +1817,12 @@ impl Record for AccuracyKeys {
         } else {
             Some(None)
         };
-        let detail = if under(&["none", "censored", "partly_undefined"]) {
+        let detail = if under(&[
+            "none",
+            "censored",
+            "partly_undefined",
+            "ideal_time_not_stated",
+        ]) {
             fields.optional("detail")
         } else {
             Some(None)
@@ -1810,6 +1881,9 @@ impl Decode for Accuracy {
                 }),
                 (Some(_) | None, Some(_) | None, Some(_) | None) => None,
             },
+            "ideal_time_not_stated" => keys
+                .detail
+                .map(|detail| AccuracyKind::IdealTimeNotStated { detail }),
             _ => Some(AccuracyKind::Unknown {
                 kind: keys.kind.clone(),
             }),
@@ -1819,7 +1893,8 @@ impl Decode for Accuracy {
                 node,
                 format!("`kind: {}` without its keys", keys.kind),
                 "`interval` with `sampling`, `reason` and `detail` with `none`, `units_inside` and \
-                 `detail` with `censored`, `undefined`, `of` and `detail` with `partly_undefined`",
+                 `detail` with `censored`, `undefined`, `of` and `detail` with `partly_undefined`, \
+                 `detail` with `ideal_time_not_stated`",
                 Self::EXAMPLE,
             );
             return None;
@@ -1884,6 +1959,10 @@ impl Decode for Accuracy {
                 ("detail", schemas.of::<String>()),
             ],
         );
+        let ideal_time_not_stated = when(
+            "ideal_time_not_stated",
+            vec![("detail", schemas.of::<String>())],
+        );
         let mut schema = <AccuracyKeys as Decode>::schema(schemas);
         // Declared on every kind, so a reader finds each key the document may hold,
         // but typed only in `allOf`, under its kind.
@@ -1903,7 +1982,7 @@ impl Decode for Accuracy {
                     Json::object([(
                         "description",
                         Json::from(
-                            "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last three.",
+                            "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under each of the last four, `ideal_time_not_stated` too.",
                         ),
                     )]),
                 );
@@ -1916,7 +1995,13 @@ impl Decode for Accuracy {
             )
             .with(
                 "allOf",
-                &Json::Array(vec![sampling, none, censored, partly_undefined]),
+                &Json::Array(vec![
+                    sampling,
+                    none,
+                    censored,
+                    partly_undefined,
+                    ideal_time_not_stated,
+                ]),
             )
     }
 }

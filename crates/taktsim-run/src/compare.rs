@@ -1446,7 +1446,13 @@ fn simulated(result: &ResultDocument, check: &Check, states: Option<&[String]>) 
             }),
             Kpi::Deliveries | Kpi::Occupancy => v.labels.is_none(),
             // Not comparable (§3): the checks file refuses them before this.
-            Kpi::InProgress | Kpi::AwaitingRelease | Kpi::Outcomes | Kpi::OutcomeShares => false,
+            Kpi::InProgress
+            | Kpi::AwaitingRelease
+            | Kpi::Outcomes
+            | Kpi::OutcomeShares
+            | Kpi::Oee
+            | Kpi::ChangeoverShare
+            | Kpi::Changeovers => false,
         })
         .collect();
     let exact = rows.iter().any(|v| {

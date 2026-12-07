@@ -127,7 +127,8 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. }) => return Err(unexpected(message)),
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. }) => return Err(unexpected(message)),
         }
         Ok(())
     }

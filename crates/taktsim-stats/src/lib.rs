@@ -67,7 +67,9 @@ pub use difference::{
 pub use error::StatsError;
 pub use interval::{ConfidenceInterval, Summary};
 pub use judge::{Basis, GapInterval, Judgement, Method, NotJudged, Side, Verdict, basis, judge};
-pub use kpi::{Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpec};
+pub use kpi::{
+    Creation, Fact, Ideal, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpec, StateRoles,
+};
 pub use level::{ConfidenceLevel, Probability};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};
 pub use series::LevelSeries;

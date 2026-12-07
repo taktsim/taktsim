@@ -115,6 +115,54 @@ impl MeanTimes {
     }
 }
 
+/// The ideal time of a unit by variant, ISO 22400's planned run time per item
+/// (ADR-0039 §3): what a key states, or else the variant's mean time, and which of
+/// them a key states.
+///
+/// ```
+/// use std::collections::BTreeSet;
+/// use taktsim_components::{IdealTime, MeanTimes};
+///
+/// let ideal = IdealTime {
+///     times: MeanTimes { default: "45s".parse()?, by_variant: Default::default() },
+///     default_stated: false,
+///     stated: BTreeSet::new(),
+/// };
+/// assert!(!ideal.stated_for("basic"));
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdealTime {
+    /// The time of each variant.
+    pub times: MeanTimes,
+    /// Whether a key states the time of a variant that `stated` does not list.
+    pub default_stated: bool,
+    /// The variants whose own time a key states.
+    pub stated: BTreeSet<String>,
+}
+
+impl IdealTime {
+    /// Whether a key states the ideal time of `variant`, rather than its mean.
+    ///
+    /// ```
+    /// use std::collections::BTreeSet;
+    /// use taktsim_components::{IdealTime, MeanTimes};
+    ///
+    /// let ideal = IdealTime {
+    ///     times: MeanTimes { default: "45s".parse()?, by_variant: Default::default() },
+    ///     default_stated: false,
+    ///     stated: BTreeSet::from(["premium".to_owned()]),
+    /// };
+    /// assert!(ideal.stated_for("premium"));
+    /// assert!(!ideal.stated_for("basic"));
+    /// # Ok::<(), taktsim_units::UnitError>(())
+    /// ```
+    #[must_use]
+    pub fn stated_for(&self, variant: &str) -> bool {
+        self.default_stated || self.stated.contains(variant)
+    }
+}
+
 /// The mean time of a change of variant (ADR-0023 §6). The default states that no
 /// change takes time, which is a fact about a machine with no `setup`.
 ///
@@ -1897,6 +1945,17 @@ fn check_variants(document: &Document, findings: &mut Findings) {
                 .iter()
                 .flat_map(|change| [&change.from, &change.to])
         });
+        for name in machine.variants_ideal() {
+            if !declared.contains(name.id()) {
+                let kind = LoadErrorKind::UnknownValue {
+                    what: "variant",
+                    found: name.id().to_owned(),
+                    allowed: declared.iter().map(|known| (*known).to_owned()).collect(),
+                    suggestion: taktsim_model::suggest(name.id(), declared.iter().copied()),
+                };
+                findings.error(name.place(), name.path(), kind);
+            }
+        }
         for name in changes.chain(machine.variants_timed()) {
             if !declared.contains(name.id()) {
                 let known: Vec<&str> = declared.iter().copied().collect();
@@ -2011,6 +2070,17 @@ impl Domain for Flow {
     }
 
     /// Each `ShiftCalendar`'s shifts that meet the run (ADR-0037 §8).
+    /// The variants, sorted: a [`VariantId`] is a position here.
+    fn classes(document: &Document) -> Vec<(&'static str, Vec<String>)> {
+        vec![(
+            VARIANT,
+            declared_variants(document)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        )]
+    }
+
     fn calendars(document: &Document) -> Vec<crate::run::CalendarShifts> {
         crate::shifts::shifts(document)
     }
@@ -2056,9 +2126,16 @@ impl Domain for Flow {
                 name: note.state().as_str(),
                 in_progress: 0,
             }),
+            FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
+                item: item.as_u64(),
+            }),
+            FlowMessage::Changeover { from, to } => facts(MessageFact::Change {
+                dimension: VARIANT,
+                from: from.get(),
+                to: to.get(),
+            }),
             FlowMessage::Failure
             | FlowMessage::Repaired
-            | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
             | FlowMessage::NextArrival
             | FlowMessage::Accept
@@ -2105,6 +2182,7 @@ impl Domain for Flow {
         "off_ends",
         "calendar_state",
         "shift_name",
+        "changeover",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2136,6 +2214,7 @@ impl Domain for Flow {
             FlowMessage::OffEnds => "off_ends",
             FlowMessage::CalendarState(_) => "calendar_state",
             FlowMessage::ShiftName { .. } => "shift_name",
+            FlowMessage::Changeover { .. } => "changeover",
         }
     }
 }
@@ -2360,7 +2439,10 @@ fn status_subscribers(
 /// );
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
-///     ["held", "inspected", "lead_time", "outcome_shares", "state_shares", "throughput", "utilization", "wip"]
+///     [
+///         "held", "inspected", "lead_time", "oee", "outcome_shares", "setup_share", "setups",
+///         "state_shares", "throughput", "utilization", "wip",
+///     ]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
@@ -2385,6 +2467,9 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection", "Machine"]);
     let inspected = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
+    let oee = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection", "Machine"]);
+    let setup_share = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Machine"]);
+    let setups = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Machine"]);
     Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
@@ -2399,7 +2484,10 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with_kpi("state_shares", state_shares, Kpi::StateShares)?
         .with_kpi("utilization", utilization, Kpi::InProgress)?
         .with_kpi("inspected", inspected, Kpi::Outcomes)?
-        .with_kpi("outcome_shares", outcome_shares, Kpi::OutcomeShares)
+        .with_kpi("outcome_shares", outcome_shares, Kpi::OutcomeShares)?
+        .with_kpi("oee", oee, Kpi::Oee)?
+        .with_kpi("setup_share", setup_share, Kpi::ChangeoverShare)?
+        .with_kpi("setups", setups, Kpi::Changeovers)
 }
 
 /// The JSON Schema of a model of the standard catalog: the bytes of

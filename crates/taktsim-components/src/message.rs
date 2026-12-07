@@ -650,6 +650,14 @@ pub enum FlowMessage {
         /// Its shift's name.
         name: String,
     },
+    /// Note: a machine begins a changeover from one variant to another, written before
+    /// that instant's `setup` note (ADR-0039 §7). Never from a variant to itself.
+    Changeover {
+        /// The variant it was set up for.
+        from: VariantId,
+        /// The variant it is set up for next.
+        to: VariantId,
+    },
 }
 
 impl Message for FlowMessage {
@@ -677,7 +685,8 @@ impl Message for FlowMessage {
             | Self::InspectionDecision(_)
             | Self::EdgeCondition { .. }
             | Self::CalendarState(_)
-            | Self::ShiftName { .. } => 9,
+            | Self::ShiftName { .. }
+            | Self::Changeover { .. } => 9,
         }
     }
 }
@@ -710,6 +719,24 @@ const OFF_BEGINS: u8 = 24;
 const OFF_ENDS: u8 = 25;
 const CALENDAR_STATE: u8 = 26;
 const SHIFT_NAME: u8 = 27;
+const CHANGEOVER: u8 = 28;
+
+/// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
+fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
+    let from = input.u16()?;
+    let to = input.u16()?;
+    if from == to {
+        return Err(input.invalid(
+            "changeover to the variant it is from",
+            to.into(),
+            "another variant than `from`",
+        ));
+    }
+    Ok(FlowMessage::Changeover {
+        from: VariantId::new(from),
+        to: VariantId::new(to),
+    })
+}
 
 /// Tag 26: a state that agrees with its shift, and no shift fields without a shift
 /// (ADR-0037 §6).
@@ -1199,6 +1226,11 @@ impl TraceMessage for FlowMessage {
                 out.u16(*entry);
                 out.str(name);
             }
+            Self::Changeover { from, to } => {
+                out.u8(CHANGEOVER);
+                out.u16(from.get());
+                out.u16(to.get());
+            }
         }
     }
 
@@ -1291,7 +1323,8 @@ impl TraceMessage for FlowMessage {
                 entry: input.u16()?,
                 name: input.str()?.to_owned(),
             },
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 27")),
+            CHANGEOVER => decode_changeover(input)?,
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 28")),
         })
     }
 }

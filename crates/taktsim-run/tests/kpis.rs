@@ -261,6 +261,9 @@ fn rows_are_in_their_order() {
             "items_alive",
             "held(source)",
             "lead_time(sink)",
+            "oee(cut)",
+            "setup_share(cut)",
+            "setups(cut)",
             "state_shares(source)",
             "state_shares(cut)",
             "throughput(sink)",
@@ -716,9 +719,15 @@ fn a_run_cut_at_zero_has_no_time_weighted_rows() {
         "flow:\n  - [source, buf, cut, sink]\nobserve:\n  - wip(buf)\n  - held(source)\n",
     );
     let (metrics, unreported) = fold(&yaml, &hand.finish(0));
+    // `setups` is a count, as `created` is (ADR-0039 §5): it has a row at zero.
     assert_eq!(
         names(&metrics),
-        ["created(source)", "delivered(sink)", "items_alive"]
+        [
+            "created(source)",
+            "delivered(sink)",
+            "items_alive",
+            "setups(cut)"
+        ]
     );
     assert_eq!(scalar(&metrics, "items_alive"), 1.0);
     let missing: Vec<(&str, &str)> = unreported
@@ -811,7 +820,8 @@ fn every_kpi_name_is_an_observable_text() {
         .skip_while(|name| *name != "items_alive")
         .skip(1)
         .collect();
-    assert_eq!(kpis.len(), 9);
+    // ADR-0039 adds `oee`, `setup_share` and `setups`.
+    assert_eq!(kpis.len(), 12);
     for name in kpis {
         let yaml = line_model("", 1).replace(
             "flow:\n  - [source, buf, cut, sink]\n",
@@ -895,7 +905,8 @@ impl Domain for Ward {
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::CalendarState(_)
-            | FlowMessage::ShiftName { .. } => {}
+            | FlowMessage::ShiftName { .. }
+            | FlowMessage::Changeover { .. } => {}
         }
     }
 }

@@ -213,11 +213,19 @@ fn models_without_inspection_keep_their_metrics() {
             &store,
         )
         .unwrap();
+        // The metrics of ADR-0039 are new in every result with a Machine; every other
+        // metric keeps its value.
+        let new_in_m18 = |name: &str| {
+            ["oee(", "setup_share(", "setups("]
+                .iter()
+                .any(|word| name.starts_with(word))
+        };
         let metrics = taktsim_model::Json::Array(
             response
                 .result
                 .metrics
                 .iter()
+                .filter(|metric| !new_in_m18(&metric.name))
                 .map(taktsim_model::Encode::encode)
                 .collect(),
         );

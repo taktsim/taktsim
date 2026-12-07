@@ -122,6 +122,7 @@ fn every_message() -> Vec<(FlowMessage, u8, u8)> {
             9,
             27,
         ),
+        changeover(),
         (
             FlowMessage::MachineState(MachineStateNote {
                 state: MachineState::Off,
@@ -140,6 +141,15 @@ fn every_message() -> Vec<(FlowMessage, u8, u8)> {
             10,
         ),
     ]
+}
+
+/// Tag 28 (ADR-0039 §7), with its priority.
+fn changeover() -> (FlowMessage, u8, u8) {
+    let message = FlowMessage::Changeover {
+        from: VariantId::new(2),
+        to: VariantId::new(5),
+    };
+    (message, 9, 28)
 }
 
 fn status() -> TargetStatus {
@@ -442,7 +452,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[28], "FlowMessage tag");
+    reject(&[29], "FlowMessage tag");
     reject(&[9, 7, 0, 0, 0, 0, 0, 0, 0], "machine state");
     reject(&[10, 3, 0, 0, 0, 0], "source state");
     // A machine off with units in a cycle or a setup variant (ADR-0037 §6).
@@ -604,7 +614,9 @@ fn priorities_keep_their_order() {
             !calendar(m)
                 && !matches!(
                     m,
-                    FlowMessage::CalendarState(_) | FlowMessage::ShiftName { .. }
+                    FlowMessage::CalendarState(_)
+                        | FlowMessage::ShiftName { .. }
+                        | FlowMessage::Changeover { .. }
                 )
         })
         .map(|(m, p, tag)| (m, *p, *tag))
@@ -657,6 +669,32 @@ fn the_byte_layout_of_tags_23_to_27_is_pinned() {
         .unwrap(),
         [27, 1, 0, 1, 0, b'a']
     );
+}
+
+/// Tag 28 (ADR-0039 §7): a changeover's variants, from u16 then to u16, round trip.
+#[test]
+fn tag_28_round_trips() {
+    let message = FlowMessage::Changeover {
+        from: VariantId::new(258),
+        to: VariantId::new(1),
+    };
+    let bytes = encode_message(&message).unwrap();
+    assert_eq!(bytes, [28, 2, 1, 1, 0]);
+    assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
+    assert_eq!(message.priority(), 9);
+}
+
+/// A changeover from a variant to itself is no changeover, so a trace that says one is
+/// refused (ADR-0039 §7).
+#[test]
+fn tag_28_refuses_from_equal_to() {
+    let e = decode_message::<FlowMessage>(&[28, 3, 0, 3, 0]).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("changeover to the variant it is from"),
+        "{e}"
+    );
+    assert!(decode_message::<FlowMessage>(&[28, 3, 0]).is_err());
 }
 
 /// Tags 20 to 22 (ADR-0035 §6): a part with a quality other than the initial one is

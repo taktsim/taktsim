@@ -370,7 +370,7 @@ taktsim run shares.yaml --seed 1..20
 Look at the output and at the `setup` column of `weld`. For `even.yaml`:
 
 ```text
-Output      404 ± 10 items delivered · 50.5 ± 1.3 items/h
+Output       404 ± 10 items delivered · 50.5 ± 1.3 items/h
 Machine          idle          busy   blocked      starved     down         setup
 weld                –  63.2 ± 1.6 %         –  3.1 ± 0.7 %  8 ± 2 %  25.3 ± 0.6 %
 ```
@@ -378,7 +378,7 @@ weld                –  63.2 ± 1.6 %         –  3.1 ± 0.7 %  8 ± 2 %  25.3
 For `shares.yaml`:
 
 ```text
-Output      420 ± 10 items delivered · 52.5 ± 1.2 items/h
+Output       420 ± 10 items delivered · 52.5 ± 1.2 items/h
 Machine          idle          busy  blocked      starved     down         setup
 weld                –  65.6 ± 1.5 %        –  7.5 ± 0.8 %  8 ± 2 %  18.4 ± 0.6 %
 ```
@@ -386,7 +386,7 @@ weld                –  65.6 ± 1.5 %        –  7.5 ± 0.8 %  8 ± 2 %  18.4 
 For `campaign.yaml`:
 
 ```text
-Output      436 ± 7 items delivered · 54.6 ± 0.9 items/h
+Output       436 ± 7 items delivered · 54.6 ± 0.9 items/h
 Machine          idle          busy      blocked       starved     down          setup
 weld                –  68.2 ± 1.1 %            –  22.4 ± 1.4 %  8 ± 2 %  0.91 ± 0.02 %
 ```

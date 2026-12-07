@@ -125,6 +125,10 @@
             "id": {
               "$ref": "#/$defs/ComponentId"
             },
+            "ideal_inspection_time": {
+              "$ref": "#/$defs/Duration",
+              "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+            },
             "inspection_time": {
               "$ref": "#/$defs/Distribution",
               "description": "The time one inspection takes, per part, drawn when it starts. A bare duration is a constant; not a constant 0s."
@@ -234,6 +238,21 @@
             },
             "id": {
               "$ref": "#/$defs/ComponentId"
+            },
+            "ideal_cycle_time": {
+              "$ref": "#/$defs/Duration",
+              "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+            },
+            "ideal_cycle_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Duration",
+                "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+              },
+              "description": "The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
             },
             "mtbf": {
               "$ref": "#/$defs/Distribution",
@@ -1010,8 +1029,8 @@
       "type": "object"
     },
     "Observable": {
-      "description": "An observable: a call of held, inspected, lead_time, outcome_shares, state_shares, throughput, utilization, wip on component ids, e.g. `held(<id>)` (ADR-0009, ADR-0015). The loader checks its arguments and type.",
-      "pattern": "^[ \\t]*(held|inspected|lead_time|outcome_shares|state_shares|throughput|utilization|wip)[ \\t]*\\(",
+      "description": "An observable: a call of held, inspected, lead_time, oee, outcome_shares, setup_share, setups, state_shares, throughput, utilization, wip on component ids, e.g. `held(<id>)` (ADR-0009, ADR-0015). The loader checks its arguments and type.",
+      "pattern": "^[ \\t]*(held|inspected|lead_time|oee|outcome_shares|setup_share|setups|state_shares|throughput|utilization|wip)[ \\t]*\\(",
       "type": "string"
     },
     "ObservableRef": {

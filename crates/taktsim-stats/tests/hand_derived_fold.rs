@@ -33,21 +33,9 @@ const SINK: u32 = 2;
 
 fn places() -> [PlaceSpec; 3] {
     [
-        PlaceSpec {
-            states: 2,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 6,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(2, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(6, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ]
 }
 
@@ -291,16 +279,8 @@ fn in_system_creation_is_wip_at_once() {
     // sink. Item 1 created at 2, moved to the sink at 5 and delivered at 8.
     // WIP: [2, 8] = 6 item-seconds over 10 s = 0.6; held 0; lead time 8 - 2 = 6 s.
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::InSystem,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::InSystem, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let facts = [
         Fact::Created {
@@ -345,16 +325,8 @@ fn disposed_before_release_touches_no_wip() {
     // It was held for 3 s and never released: WIP stays 0, held 3 / 10 = 0.3, no lead
     // time, one removal at the source, nothing delivered.
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let facts = [
         Fact::Created {
@@ -385,16 +357,8 @@ fn removed_after_release_leaves_wip_without_a_lead_time() {
     // Item 1 created at 0, moved to place 1 at 2, scrapped there at 6. WIP over [2, 6]
     // = 4 item-seconds over 10 s; it was not delivered, so no lead time anywhere.
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let facts = [
         Fact::Created {
@@ -426,11 +390,7 @@ fn units_in_progress_of_a_two_place_machine() {
     // Capacity 2: two units in a cycle over [0, 5], one over [5, 10], both busy.
     // Mean in progress (10 + 5) / 10 = 1.5, which over 2 places is a utilization of
     // 0.75, while the busy share is 1.0 (ADR-0025 §2: busy is not utilization).
-    let places = [PlaceSpec {
-        states: 6,
-        creation: Creation::Never,
-        outcomes: 0,
-    }];
+    let places = [PlaceSpec::new(6, Creation::Never, 0)];
     let facts = [
         Fact::State {
             time: t(0),
@@ -461,16 +421,8 @@ fn classes_count_the_last_one_stated() {
     // By (dimension, class): (0, 2) 1, (0, 3) 1, (1, 0) 2. Each dimension sums to the
     // two deliveries.
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let facts = [
         Fact::Created {
@@ -548,26 +500,10 @@ fn simultaneous_moves_hold_for_no_time() {
     // created at 0 and is held 4 s, then released and delivered at once: lead time 0,
     // WIP integral 0, held 4 / 8 = 0.5.
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let facts = [
         Fact::Created {
@@ -615,16 +551,8 @@ fn an_item_id_can_be_used_again_after_it_left() {
     // Only an id that is alive is refused (ItemAlreadyAlive). Item 1 is created,
     // delivered, and created again: two creations, one alive at the end.
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let facts = [
         Fact::Created {
@@ -1125,26 +1053,10 @@ fn facts_of(parts: &[Part]) -> Vec<(u64, usize, Fact)> {
 
 fn line_places() -> [PlaceSpec; 4] {
     [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ]
 }
 
@@ -1208,8 +1120,11 @@ proptest! {
                 Fact::Created { .. }
                 | Fact::Moved { .. }
                 | Fact::Removed { .. }
+                | Fact::Consumed { .. }
                 | Fact::State { .. }
                 | Fact::Outcome { .. }
+                | Fact::Finished { .. }
+                | Fact::Change { .. }
                 | Fact::Class { .. } => continue,
             }
             match changes.last_mut() {
@@ -1230,7 +1145,7 @@ proptest! {
         start in 0u64..60,
         extra in 0u64..10,
     ) {
-        let places = [PlaceSpec { states: 6, creation: Creation::Never, outcomes: 0 }];
+        let places = [PlaceSpec::new(6, Creation::Never, 0)];
         let mut facts = vec![Fact::State { time: t(0), resource: 0, state: 0, in_progress: 0 }];
         let mut now = 0;
         for (gap, state) in changes {

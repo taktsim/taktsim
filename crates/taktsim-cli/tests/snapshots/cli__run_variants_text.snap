@@ -21,8 +21,18 @@ pack        –  45 %        –     55 %
 
 source blocked 24 % of the time
 
+OEE     availability  performance  quality   oee
+cut             62 %        >99 %    100 %  62 %
+weld-1          61 %        >99 %    100 %  61 %
+weld-2          47 %        100 %    100 %  47 %
+qc              31 %        100 %    100 %  31 %
+paint           54 %        >99 %    100 %  54 %
+pack            45 %        100 %    100 %  45 %
+Lowest factor: availability of qc, 31 %
+
 One run, so no error bar. For one: --seed 1..20
 Lead time leaves out the 3 items still inside at the end.
+Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
 Details: --format json
 Run id: <run id>
 --- stderr ---

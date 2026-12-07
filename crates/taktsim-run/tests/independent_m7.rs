@@ -511,6 +511,14 @@ fn zero_rows_are_stated_and_only_the_documented_rows_exist() {
             Scalar::Integer(value),
         )
     };
+    let oee = |factor: &str, value: u64| {
+        (
+            "oee(cut)".to_owned(),
+            "share",
+            Some(format!("factor={factor},resource=cut")),
+            Scalar::Integer(value),
+        )
+    };
     let plain = |name: &str, unit: &'static str, value: u64| {
         (name.to_owned(), unit, None, Scalar::Integer(value))
     };
@@ -519,6 +527,13 @@ fn zero_rows_are_stated_and_only_the_documented_rows_exist() {
         plain("delivered(sink)", "items", 0),
         plain("items_alive", "items", 1),
         plain("held(source)", "items", 0),
+        // ADR-0039: `cut` was busy all the time and finished no cycle, so performance
+        // is 0 and OEE is 0 by the zero rule; quality has no judged cycle and no row.
+        oee("availability", 1),
+        oee("performance", 0),
+        oee("oee", 0),
+        plain("setup_share(cut)", "share", 0),
+        plain("setups(cut)", "setups", 0),
         share("waiting", "source", 1),
         share("blocked", "source", 0),
         share("idle", "cut", 0),
@@ -1802,6 +1817,22 @@ fn every_value_states_what_can_be_said_of_its_error() {
                     );
                     assert_ne!(detail, "");
                     censored_rows += 1;
+                } else if metric.name.starts_with("oee(")
+                    && value.labels.as_ref().is_some_and(|labels| {
+                        ["performance", "oee"].contains(&labels["factor"].as_str())
+                    })
+                {
+                    // No `ideal_cycle_time` is stated (ADR-0039 §3), and with no
+                    // Inspection every cycle is judged at once: nothing is censored.
+                    assert_eq!(value.accuracy.len(), 2, "{}", metric.name);
+                    assert!(
+                        matches!(
+                            value.accuracy[1].kind,
+                            AccuracyKind::IdealTimeNotStated { .. }
+                        ),
+                        "{}",
+                        metric.name
+                    );
                 } else {
                     assert_eq!(value.accuracy.len(), 1, "{}", metric.name);
                 }

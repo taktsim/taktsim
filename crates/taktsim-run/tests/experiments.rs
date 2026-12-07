@@ -56,8 +56,9 @@ fn reason(result: &ResultDocument, name: &str, row: usize) -> String {
     match &metric(result, name).values[row].accuracy[0].kind {
         AccuracyKind::None { reason, .. } => reason.clone(),
         AccuracyKind::Sampling(_) => "sampling".to_owned(),
-        AccuracyKind::Censored { .. } => "censored".to_owned(),
         AccuracyKind::PartlyUndefined { .. } => "partly_undefined".to_owned(),
+        AccuracyKind::IdealTimeNotStated { .. } => "ideal_time_not_stated".to_owned(),
+        AccuracyKind::Censored { .. } => "censored".to_owned(),
         AccuracyKind::Unknown { kind } => kind.clone(),
     }
 }
@@ -635,6 +636,7 @@ fn censored_counts_the_units_inside_a_run_that_delivered_nothing() {
                     AccuracyKind::Sampling(_)
                     | AccuracyKind::None { .. }
                     | AccuracyKind::PartlyUndefined { .. }
+                    | AccuracyKind::IdealTimeNotStated { .. }
                     | AccuracyKind::Unknown { .. } => None,
                 })
             })

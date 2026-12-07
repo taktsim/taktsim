@@ -5,11 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
-    CalendarShifts, Creation as ComponentCreation, Domain, MessageFact, Registry,
+    CalendarShifts, Creation as ComponentCreation, Domain, IdealTime, MessageFact, Registry,
+    TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal};
 use taktsim_model::Document;
-use taktsim_stats::{Creation, Fact, KpiFold, KpiReport, PlaceSpec, StatsError};
+use taktsim_stats::{Creation, Fact, Ideal, KpiFold, KpiReport, PlaceSpec, StateRoles, StatsError};
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
 
@@ -22,18 +23,34 @@ pub(crate) struct Place {
     states: &'static [&'static str],
     creation: Creation,
     outcomes: &'static [&'static str],
+    roles: TimeRoles,
+    ideal: Option<IdealTime>,
+    /// Whether a component that decides outcomes can be reached from it along the
+    /// flow (ADR-0039 §4).
+    judged_later: bool,
 }
 
 /// The components of a model, in document order: a record's ids are positions here;
-/// and the shifts of its calendars, whose windows the KPIs are also folded over
-/// (ADR-0037 §8).
+/// the shifts of its calendars, whose windows the KPIs are also folded over
+/// (ADR-0037 §8); and the classes of each dimension, by name.
 #[derive(Debug, Clone)]
-pub(crate) struct Places(Vec<Place>, Vec<CalendarShifts>);
+pub(crate) struct Places(
+    Vec<Place>,
+    Vec<CalendarShifts>,
+    Vec<(&'static str, Vec<String>)>,
+);
 
 impl Places {
     /// The components of `document`, with what their types declare.
     pub(crate) fn of<D: Domain>(registry: &Registry<D>, document: &Document) -> Self {
         let roles = registry.roles();
+        let deciders: BTreeSet<&str> = document
+            .components()
+            .iter()
+            .filter(|entry| !roles.outcomes(entry.type_name()).is_empty())
+            .map(taktsim_model::Component::id)
+            .collect();
+        let judged = judged_later(document, &deciders);
         Self(
             document
                 .components()
@@ -45,10 +62,28 @@ impl Places {
                         .creation(entry.type_name())
                         .map_or(Creation::Never, creation),
                     outcomes: roles.outcomes(entry.type_name()),
+                    roles: roles.time_roles(entry.type_name()),
+                    ideal: registry.ideal_time(entry),
+                    judged_later: judged.contains(entry.id()),
                 })
                 .collect(),
             D::calendars(document),
+            D::classes(document),
         )
+    }
+
+    /// Whether some variant of the component at `index` takes its mean time as its
+    /// ideal time, since no key states one (ADR-0039 §6).
+    pub(crate) fn ideal_not_stated(&self, index: usize) -> bool {
+        let Some(ideal) = self.0.get(index).and_then(|place| place.ideal.as_ref()) else {
+            return false;
+        };
+        let variants = self
+            .2
+            .iter()
+            .find(|(dimension, _)| *dimension == "variant")
+            .map_or(&[][..], |(_, names)| names.as_slice());
+        variants.is_empty() || variants.iter().any(|name| !ideal.stated_for(name))
     }
 
     /// The shifts of each calendar, in model order; empty for a model with none.
@@ -81,13 +116,85 @@ impl Places {
     pub(crate) fn specs(&self) -> Vec<PlaceSpec> {
         self.0
             .iter()
-            .map(|place| PlaceSpec {
-                states: u16::try_from(place.states.len()).unwrap_or(u16::MAX),
-                creation: place.creation,
-                outcomes: u16::try_from(place.outcomes.len()).unwrap_or(u16::MAX),
+            .map(|place| {
+                let position = |name: Option<&'static str>| {
+                    name.and_then(|name| place.states.iter().position(|known| *known == name))
+                        .and_then(|position| u16::try_from(position).ok())
+                };
+                PlaceSpec {
+                    states: u16::try_from(place.states.len()).unwrap_or(u16::MAX),
+                    creation: place.creation,
+                    outcomes: u16::try_from(place.outcomes.len()).unwrap_or(u16::MAX),
+                    roles: StateRoles {
+                        productive: position(place.roles.productive),
+                        changeover: position(place.roles.changeover),
+                        off: position(place.roles.off),
+                    },
+                    ideal: place.ideal.as_ref().map(|ideal| self.ideal_nanos(ideal)),
+                    decides: !place.outcomes.is_empty(),
+                    judged_later: place.judged_later,
+                }
             })
             .collect()
     }
+
+    /// An ideal time as the fold takes it: by the class ids of the variant dimension,
+    /// which the bridge places first among the dimensions the model names.
+    fn ideal_nanos(&self, ideal: &IdealTime) -> Ideal {
+        let (dimension, names) = self
+            .2
+            .iter()
+            .enumerate()
+            .find(|(_, (dimension, _))| *dimension == "variant")
+            .map_or((0, &[][..]), |(position, (_, names))| {
+                (position, names.as_slice())
+            });
+        Ideal {
+            dimension: u16::try_from(dimension).unwrap_or(u16::MAX),
+            default: ideal.times.default.as_nanos(),
+            by_class: names
+                .iter()
+                .enumerate()
+                .filter_map(|(class, name)| {
+                    let time = ideal.times.by_variant.get(name)?;
+                    Some((u16::try_from(class).ok()?, time.as_nanos()))
+                })
+                .collect(),
+        }
+    }
+
+    /// The dimensions the model names, in order.
+    fn dimensions(&self) -> Vec<&'static str> {
+        self.2.iter().map(|(dimension, _)| *dimension).collect()
+    }
+}
+
+/// The components from which one of `deciders` can be reached along the flow, through
+/// any edge whatever its condition (ADR-0039 §4).
+fn judged_later<'a>(document: &'a Document, deciders: &BTreeSet<&'a str>) -> BTreeSet<&'a str> {
+    let mut next: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for edge in document.flow() {
+        for from in edge.from() {
+            for to in edge.to() {
+                next.entry(from.id()).or_default().push(to.id());
+            }
+        }
+    }
+    let mut judged = BTreeSet::new();
+    for entry in document.components() {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut stack: Vec<&str> = next.get(entry.id()).cloned().unwrap_or_default();
+        while let Some(id) = stack.pop() {
+            if deciders.contains(id) {
+                judged.insert(entry.id());
+                break;
+            }
+            if seen.insert(id) {
+                stack.extend(next.get(id).into_iter().flatten().copied());
+            }
+        }
+    }
+    judged
 }
 
 /// The stats crate's word for a component type's. Neither crate depends on the other.
@@ -165,7 +272,7 @@ impl<'a> Bridge<'a> {
             places,
             fold,
             shift_folds,
-            dimensions: Vec::new(),
+            dimensions: places.dimensions(),
             names: BTreeMap::new(),
         })
     }
@@ -275,6 +382,25 @@ impl<'a> Bridge<'a> {
                     outcome: u16::try_from(outcome).unwrap_or(u16::MAX),
                 })?;
             }
+            MessageFact::Finished { item } => self.fact(Fact::Finished {
+                time,
+                item,
+                resource: place(resource),
+            })?,
+            MessageFact::Change {
+                dimension,
+                from,
+                to,
+            } => {
+                let dimension = self.dimension(dimension);
+                self.fact(Fact::Change {
+                    time,
+                    resource: place(resource),
+                    dimension,
+                    from,
+                    to,
+                })?;
+            }
         }
         Ok(())
     }
@@ -320,7 +446,8 @@ impl<'a> Bridge<'a> {
                 let (time, item, by) = (*time, item.as_u64(), place(*by));
                 self.fact(match how {
                     Disposal::Delivered => Fact::Delivered { time, item, by },
-                    Disposal::Scrapped | Disposal::Consumed => Fact::Removed { time, item, by },
+                    Disposal::Scrapped => Fact::Removed { time, item, by },
+                    Disposal::Consumed => Fact::Consumed { time, item, by },
                 })?;
             }
             // A decision (ADR-0023 §9) is read like a note: the domain says what its
@@ -378,6 +505,14 @@ impl KpiFacts {
             names: self.names.clone(),
             shifts: Vec::new(),
         }
+    }
+
+    /// The name of `class` in `dimension`: as named, or its number.
+    pub(crate) fn class_name(&self, dimension: u16, class: u16) -> String {
+        self.names
+            .get(&(dimension, class))
+            .cloned()
+            .unwrap_or_else(|| class.to_string())
     }
 
     /// The class rows of the place at `index`: per dimension with two or more classes

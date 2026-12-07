@@ -13,8 +13,13 @@ WIP        1 items in the system on average
 Machine   busy
 cut      100 %
 
+OEE  availability  performance  quality    oee
+cut         100 %        100 %    100 %  100 %
+Lowest factor: availability of cut, 100 %
+
 Exact: the model draws no random numbers, so every seed gives these numbers.
 Lead time leaves out the 1 item still inside at the end.
+Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
 Details: --format json
 Run id: <run id>
 --- stderr ---

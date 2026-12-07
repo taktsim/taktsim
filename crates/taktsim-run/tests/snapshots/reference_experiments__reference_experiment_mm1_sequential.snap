@@ -842,6 +842,428 @@ expression: masked(&document)
       ]
     },
     {
+      "name": "oee(server)",
+      "over": {
+        "from": "0s",
+        "to": "10min"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.012970449781865125,
+                "level": 0.95,
+                "mean": 0.4965169249323611,
+                "replications": 36,
+                "std_dev": 0.03833426667037481,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            }
+          ],
+          "labels": {
+            "factor": "availability",
+            "resource": "server"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0.47446272632,
+              0.49192013382,
+              0.5407685848916667,
+              0.4715645278783333,
+              0.4853363111833333,
+              0.46379021302,
+              0.482947406415,
+              0.48393044853666667,
+              0.458082095195,
+              0.5274414343666667,
+              0.508862346685,
+              0.5519510957116667,
+              0.5881542871616666,
+              0.48944132188,
+              0.47037550661833333,
+              0.59655964246,
+              0.5017842014033334,
+              0.46607794862,
+              0.48142882529166664,
+              0.4735380301016667,
+              0.4532873577516667,
+              0.5310454980783333,
+              0.49852054995833334,
+              0.5386678704133333,
+              0.4448653617516667,
+              0.5202105780483334,
+              0.46799007392,
+              0.4925268884,
+              0.46051754443166665,
+              0.47633078617,
+              0.42750322444333333,
+              0.5041128546383333,
+              0.5452676008416667,
+              0.47947340275666667,
+              0.48406750613166666,
+              0.54180511227
+            ]
+          },
+          "value": 0.4965169249323611
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.01942705499680501,
+                "level": 0.95,
+                "mean": 0.9983000525750141,
+                "replications": 36,
+                "std_dev": 0.05741681432734949,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of server for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "performance",
+            "resource": "server"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of server for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              1.0046451285304554,
+              1.026589410111004,
+              0.9061177251969301,
+              0.9365985788918786,
+              1.026779414295854,
+              1.0241699515541882,
+              1.045662515818648,
+              1.0504264298112618,
+              1.0078251726257512,
+              0.9353329131711293,
+              1.012061519888402,
+              0.9300340869356534,
+              0.9464636725731373,
+              1.0454096207106025,
+              0.9885718823733416,
+              0.9415096608790915,
+              1.039623537783231,
+              1.044174409254133,
+              0.9554891104023854,
+              0.9643716821827852,
+              0.9964245835290031,
+              0.913292743757445,
+              0.9294167178706254,
+              0.9653443774194125,
+              1.0902174943230067,
+              0.983576052194631,
+              0.979365501268479,
+              1.0185569122862668,
+              1.1327834801830738,
+              1.0706845217810121,
+              1.0799138819778933,
+              1.0546580230494247,
+              0.9139243420370359,
+              1.0671429608501937,
+              0.936508498486214,
+              0.9751353786969194
+            ]
+          },
+          "value": 0.9983000525750141
+        },
+        {
+          "accuracy": [
+            {
+              "detail": "all 36 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "labels": {
+            "factor": "quality",
+            "resource": "server"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "value": 1
+        },
+        {
+          "accuracy": [
+            {
+              "interval": {
+                "half_width": 0.010009273106706568,
+                "level": 0.95,
+                "mean": 0.4943518518518518,
+                "replications": 36,
+                "std_dev": 0.029582485642523755,
+                "stopping": "sequential"
+              },
+              "kind": "sampling"
+            },
+            {
+              "detail": "no key states the ideal time of server for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+              "kind": "ideal_time_not_stated"
+            }
+          ],
+          "labels": {
+            "factor": "oee",
+            "resource": "server"
+          },
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              },
+              {
+                "detail": "no key states the ideal time of server for every variant, so it is the mean time there: performance is about 1 by construction, above 1 in about half the runs, and says nothing about speed losses; state `ideal_cycle_time` to measure them",
+                "kind": "ideal_time_not_stated"
+              }
+            ],
+            "values": [
+              0.4766666666666667,
+              0.505,
+              0.49,
+              0.44166666666666665,
+              0.4983333333333333,
+              0.47500000000000003,
+              0.505,
+              0.5083333333333333,
+              0.46166666666666667,
+              0.49333333333333335,
+              0.515,
+              0.5133333333333333,
+              0.5566666666666666,
+              0.5116666666666667,
+              0.46499999999999997,
+              0.5616666666666668,
+              0.5216666666666667,
+              0.48666666666666664,
+              0.45999999999999996,
+              0.45666666666666667,
+              0.4516666666666667,
+              0.48500000000000004,
+              0.4633333333333333,
+              0.52,
+              0.48500000000000004,
+              0.5116666666666667,
+              0.45833333333333337,
+              0.5016666666666667,
+              0.5216666666666667,
+              0.51,
+              0.46166666666666667,
+              0.5316666666666666,
+              0.49833333333333335,
+              0.5116666666666667,
+              0.4533333333333333,
+              0.5283333333333334
+            ]
+          },
+          "value": 0.4943518518518518
+        }
+      ]
+    },
+    {
+      "name": "setup_share(server)",
+      "over": {
+        "from": "0s",
+        "to": "10min"
+      },
+      "unit": "share",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 36 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
+      "name": "setups(server)",
+      "over": {
+        "from": "0s",
+        "to": "10min"
+      },
+      "unit": "setups",
+      "values": [
+        {
+          "accuracy": [
+            {
+              "detail": "all 36 replications gave this value; an interval of width zero would not be certainty, since a rarer outcome may not have shown",
+              "kind": "none",
+              "reason": "no_variation_observed"
+            }
+          ],
+          "per_replication": {
+            "accuracy": [
+              {
+                "detail": "each value is one run's; the interval beside it is over these",
+                "kind": "none",
+                "reason": "single_replication"
+              }
+            ],
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "value": 0
+        }
+      ]
+    },
+    {
       "name": "state_shares(source)",
       "over": {
         "from": "0s",

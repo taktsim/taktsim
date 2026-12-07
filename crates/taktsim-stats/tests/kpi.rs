@@ -18,21 +18,9 @@ fn t(seconds: u64) -> SimTime {
 
 fn line() -> [PlaceSpec; 3] {
     [
-        PlaceSpec {
-            states: 2,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(2, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ]
 }
 
@@ -239,7 +227,10 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Delivered { time, .. }
         | Fact::Removed { time, .. }
         | Fact::State { time, .. }
-        | Fact::Outcome { time, .. } => *time,
+        | Fact::Outcome { time, .. }
+        | Fact::Consumed { time, .. }
+        | Fact::Finished { time, .. }
+        | Fact::Change { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
 }
@@ -267,11 +258,7 @@ fn created_by_a_never_type_is_conservation() {
 
 #[test]
 fn created_in_system_is_wip_at_once() {
-    let places = [PlaceSpec {
-        states: 0,
-        creation: Creation::InSystem,
-        outcomes: 0,
-    }];
+    let places = [PlaceSpec::new(0, Creation::InSystem, 0)];
     let mut fold = KpiFold::new(&places, SimTime::START);
     fold.push(Fact::Created {
         time: t(0),
@@ -574,33 +561,19 @@ fn item_of(fact: &Fact) -> u64 {
         | Fact::Delivered { item, .. }
         | Fact::Removed { item, .. }
         | Fact::Outcome { item, .. }
+        | Fact::Consumed { item, .. }
+        | Fact::Finished { item, .. }
         | Fact::Class { item, .. } => *item,
-        Fact::State { .. } => 0,
+        Fact::State { .. } | Fact::Change { .. } => 0,
     }
 }
 
 fn four_places() -> [PlaceSpec; 4] {
     [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::HeldUntilFirstMove,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::HeldUntilFirstMove, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
     ]
 }
 
@@ -616,10 +589,14 @@ proptest! {
         for (_, _, fact) in &facts {
             match fact {
                 Fact::Created { .. } => created += 1,
-                Fact::Delivered { .. } | Fact::Removed { .. } => disposed += 1,
+                Fact::Delivered { .. } | Fact::Removed { .. } | Fact::Consumed { .. } => {
+                    disposed += 1;
+                }
                 Fact::Moved { .. }
                 | Fact::State { .. }
                 | Fact::Outcome { .. }
+                | Fact::Finished { .. }
+                | Fact::Change { .. }
                 | Fact::Class { .. } => {}
             }
             fold.push(*fact).unwrap();
@@ -639,7 +616,7 @@ proptest! {
         start in 0_u64..10,
         extra in 1_u64..20,
     ) {
-        let places = [PlaceSpec { states: 4, creation: Creation::Never, outcomes: 0 }];
+        let places = [PlaceSpec::new(4, Creation::Never, 0)];
         let mut fold = KpiFold::new(&places, t(start));
         let mut time = 0;
         fold.push(Fact::State { time: t(0), resource: 0, state: 0, in_progress: 0 }).unwrap();
@@ -749,21 +726,9 @@ proptest! {
 fn outcome_facts_count_by_position() {
     const INSPECTION: u32 = 1;
     let places = [
-        PlaceSpec {
-            states: 0,
-            creation: Creation::InSystem,
-            outcomes: 0,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 3,
-        },
-        PlaceSpec {
-            states: 0,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
+        PlaceSpec::new(0, Creation::InSystem, 0),
+        PlaceSpec::new(0, Creation::Never, 3),
+        PlaceSpec::new(0, Creation::Never, 0),
     ];
     let outcome = |seconds, item, outcome| Fact::Outcome {
         time: t(seconds),
@@ -849,17 +814,7 @@ fn windows_of(cuts: &[(u64, bool)]) -> Vec<(SimTime, SimTime)> {
 /// A place with states, beside the four of `four_places`.
 fn five_places() -> [PlaceSpec; 5] {
     let [a, b, c, d] = four_places();
-    [
-        a,
-        b,
-        c,
-        d,
-        PlaceSpec {
-            states: 3,
-            creation: Creation::Never,
-            outcomes: 0,
-        },
-    ]
+    [a, b, c, d, PlaceSpec::new(3, Creation::Never, 0)]
 }
 
 proptest! {

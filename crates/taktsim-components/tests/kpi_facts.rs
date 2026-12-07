@@ -109,6 +109,10 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             entry: 0,
             name: "early".to_owned(),
         },
+        FlowMessage::Changeover {
+            from: VariantId::new(1),
+            to: VariantId::new(4),
+        },
     ];
     messages
         .into_iter()
@@ -116,7 +120,6 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             let expected = match &message {
                 FlowMessage::Failure
                 | FlowMessage::Repaired
-                | FlowMessage::CycleDone { .. }
                 | FlowMessage::SetupDone
                 | FlowMessage::NextArrival
                 | FlowMessage::Accept
@@ -139,6 +142,13 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 FlowMessage::CalendarState(_) => {
                     vec!["State { name: \"break\", in_progress: 0 }".to_owned()]
                 }
+                // A cycle ended, and a changeover begins (ADR-0039 §8).
+                FlowMessage::CycleDone { item } => {
+                    vec![format!("Finished {{ item: {} }}", item.as_u64())]
+                }
+                FlowMessage::Changeover { .. } => vec![
+                    "Change { dimension: \"variant\", from: 1, to: 4 }".to_owned(),
+                ],
                 // A part coming back on a loop states its variant, as an arrival does.
                 FlowMessage::Arrive(_) | FlowMessage::Return(_) => {
                     vec!["Class { dimension: \"variant\", value: 4 }".to_owned()]
@@ -282,7 +292,11 @@ fn the_standard_kpis_of_adr_0025() {
             // ADR-0035 §8.
             ("inspected", Kpi::Outcomes, words(&["Inspection"])),
             ("lead_time", Kpi::Transit, words(&["Sink"])),
+            // ADR-0039 §4, §5.
+            ("oee", Kpi::Oee, words(&["Inspection", "Machine"])),
             ("outcome_shares", Kpi::OutcomeShares, words(&["Inspection"])),
+            ("setup_share", Kpi::ChangeoverShare, words(&["Machine"])),
+            ("setups", Kpi::Changeovers, words(&["Machine"])),
             (
                 "state_shares",
                 Kpi::StateShares,

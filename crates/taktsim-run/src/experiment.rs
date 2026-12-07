@@ -455,13 +455,15 @@ impl RowPlan {
         });
         for spec in metrics::kpi_specs(registry, document) {
             let kind = match spec.kpi {
-                Kpi::Deliveries | Kpi::Outcomes => RowKind::Zero,
+                Kpi::Deliveries | Kpi::Outcomes | Kpi::Changeovers => RowKind::Zero,
                 Kpi::Occupancy
                 | Kpi::StateShares
                 | Kpi::InProgress
                 | Kpi::AwaitingRelease
                 | Kpi::Transit
-                | Kpi::OutcomeShares => RowKind::Undefined,
+                | Kpi::OutcomeShares
+                | Kpi::Oee
+                | Kpi::ChangeoverShare => RowKind::Undefined,
             };
             metrics.push(PlanMetric {
                 name: spec.metric.clone(),
@@ -631,6 +633,10 @@ impl RowPlan {
                 if let Some(inside) = censored_mean(metric, inside) {
                     accuracy.insert(1, Accuracy::censored(inside));
                 }
+                if let Some(spec) = &metric.spec {
+                    let unjudged = unjudged_mean(&metric.name, label.as_ref(), runs);
+                    accuracy.extend(spec.oee_entries(label.as_ref(), unjudged));
+                }
                 // The column itself, and what each entry is: one run's value, then the
                 // value's own statements after its first (ADR-0033 §4).
                 let per_replication = PerReplication {
@@ -689,6 +695,24 @@ fn censored_mean(metric: &PlanMetric, inside: &[f64]) -> Option<f64> {
     (sum > 0.0).then(|| sum / n)
 }
 
+/// The mean over the runs that define an OEE row of the units each run's `censored`
+/// entry on it states, 0 for a run without one; `None` if it is 0 (ADR-0039 §6).
+fn unjudged_mean(name: &str, labels: Option<&Labels>, runs: &[&[Metric]]) -> Option<Accuracy> {
+    let units: Vec<f64> = runs
+        .iter()
+        .filter_map(|run| {
+            run.iter()
+                .find(|m| m.name == name)
+                .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels))
+                .map(censored_entry)
+        })
+        .collect();
+    let sum: f64 = units.iter().sum();
+    #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
+    let n = units.len() as f64;
+    (sum > 0.0).then(|| Accuracy::unjudged(sum / n, None))
+}
+
 /// What a run's `censored` entry states on a lead time row: its units inside at the
 /// end, or 0 without one.
 fn censored_entry(value: &MetricValue) -> f64 {
@@ -700,6 +724,7 @@ fn censored_entry(value: &MetricValue) -> f64 {
             AccuracyKind::Sampling(_)
             | AccuracyKind::None { .. }
             | AccuracyKind::PartlyUndefined { .. }
+            | AccuracyKind::IdealTimeNotStated { .. }
             | AccuracyKind::Unknown { .. } => None,
         })
         .unwrap_or(0.0)

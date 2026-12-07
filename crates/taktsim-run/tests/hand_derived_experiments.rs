@@ -58,6 +58,7 @@ fn censored(accuracy: &[Accuracy]) -> Option<f64> {
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
     })
 }
@@ -69,6 +70,7 @@ fn partly_undefined(accuracy: &[Accuracy]) -> Option<(u32, u32)> {
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
     })
 }
@@ -370,6 +372,7 @@ fn true_zero_is_averaged_and_partly_undefined_states_the_count() {
         }
         other @ (AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. }) => panic!("{other:?}"),
     }
     let partly = partly_undefined(&value.accuracy);

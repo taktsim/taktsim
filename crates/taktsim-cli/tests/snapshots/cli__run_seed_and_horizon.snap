@@ -14,8 +14,14 @@ Machine  busy  blocked  starved
 cut      98 %      2 %        –
 weld     99 %        –      1 %
 
+OEE   availability  performance  quality    oee
+cut           98 %        102 %    100 %  >99 %
+weld          99 %        >99 %    100 %   99 %
+Lowest factor: availability of cut, 98 %
+
 One run, so no error bar. For one: --seed 1..20
 Lead time leaves out the 7 items still inside at the end.
+Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
 Details: --format json
 Run id: <run id>
 --- stderr ---
