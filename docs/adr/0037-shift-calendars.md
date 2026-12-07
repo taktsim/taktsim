@@ -1,7 +1,7 @@
 # ADR-0037: Shift calendars
 
 - Status: accepted (2026-12-06, PR #113), by review; its open points for M18 answered by
-  ADR-0039
+  ADR-0039; §10 amended by ADR-0042 (both spreads over shifts, the guards)
 - Date: 2026-12-06
 - Blocks: M16; used by M18 (OEE's planned time, setup share's available time), M19 (the
   tutorial's line works in shifts), the reality check after M15c (a brick line that works
@@ -699,6 +699,10 @@ and no longer in `ignore_codes`, and its time is compared instead of left out.
 *Amended by ADR-0041 §9:* a code may also map to `stopped`, for a component whose calendar
 has a planned stop that counts as a loss, such as a plant's cleaning code. The
 throughput gap that breaks caused before M16 (ADR-0036 §5) is gone when the model has them.
+*Amended by ADR-0042 §5:* an ignored code that is the plant's record of a state the model
+has (such as `off`) compares the shares over unequal totals; `compare` warns,
+`compare.unequal_totals`, when ignored codes hold rows and a state named by no code holds
+time.
 
 **Shifts as periods.** `periods` (ADR-0036 §3) gains a second form, exclusive with `every`
 and `count`:
@@ -738,6 +742,18 @@ So the replication stays the unit:
   so the interval is right for them, exact for normal values. With one run, or a model that
   draws nothing, there is no spread: `not_judged`, `no_spread`, with the fix (more seeds;
   for a model that draws nothing, several measured weeks compared as ADR-0036's periods).
+- *Amended by ADR-0042:* the interval above is right only when the plant varies as the
+  model does. With m ≥ 2 shifts in J, the plant's spread around the model's shift levels,
+  beyond the replications' own, is added when positive: SE² = (1 + 1/n) s²_x̄ + c, c =
+  (s²_e − (1 + 1/n) s²_r)/m, Satterthwaite's degrees of freedom, `method`
+  `prediction_both_spreads`, the half-width never below `prediction_from_simulated`'s
+  (ADR-0042 §2). The within-week dependence cancels in c, since both spreads are taken over
+  the shifts of a week; the replications still carry it. With m = 1, or c ≤ 0, the rule
+  above holds unchanged. The ratio of the two spreads is `gap.spread_ratio`, with the
+  warning `compare.measured_varies_more` (ADR-0042 §3). A value without spread in the model
+  (a fixed break, or a model that draws nothing) against m ≥ 2 shifts that vary is judged
+  `measured_only`, s_e/√m on m − 1 degrees of freedom, with the warning (ADR-0042 §4); it
+  stays `no_spread` with one shift.
 - Each value of the comparison document (`taktsim-comparison/1`) gains `per_shift`: for
   each shift of J, its number, name, window, measured value, and simulated mean with its
   interval across replications. **Shown, not judged**: they let an agent see that the late
@@ -745,7 +761,11 @@ So the replication stays the unit:
   Bonferroni over the shifts, would be valid but weak; it can come later as an option.
 - `error_rate.assumes` gains: "the measured shifts, together, are distributed as the same
   shifts of one run of the model from its start; the run starts empty (ADR-0027), so the
-  first shifts are left out with `except` when the line takes them to fill".
+  first shifts are left out with `except` when the line takes them to fill". *Amended by
+  ADR-0042:* with `prediction_both_spreads`, also that the plant's variation beyond the
+  model's is independent from shift to shift (and, with two shifts, that the stated error
+  rate is approximate); with `measured_only`, that the measured shifts are taken as
+  independent, since the model holds the value constant.
 
 **Local timestamps without offsets.** ADR-0017 reads naive timestamps only at one fixed
 offset (`observations.naive_offset`). The checks file gains `naive_offset: run`: read each
@@ -777,7 +797,8 @@ offsets at the source. In `taktsim_units::instant`, `NaiveTimestamps` gains the 
   `checks.missing_field`, as before.
 - **The measured side's statement** is `none`, `single_realization`: the compared
   shifts are one realization of a run, one value, judged against the spread of the
-  replications' means. Its `values` hold that one value, ȳ; each shift's own value is in
+  replications' means (*amended by ADR-0042:* and, over two or more shifts, the plant's
+  spread beyond the model's; the statement's detail says so). Its `values` hold that one value, ȳ; each shift's own value is in
   `per_shift`, with the simulated mean of the same shift and its accuracy across the
   replications. With no shift of J, the simulated side is shown over every compared
   shift and the value is not judged (`no_measured_value`).
