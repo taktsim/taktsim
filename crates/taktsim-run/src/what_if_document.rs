@@ -147,7 +147,9 @@ record! {
         req refolded: Vec<String>,
         /// Why the window could not be applied, when it could not: `traces_not_kept`,
         /// a side whose warm-up ends earlier keeps no trace. The differences are then
-        /// over each side's own window, and their claim is nominal.
+        /// over each side's own window, and their claim is nominal: `windows_differ` when
+        /// the two warm-ups differ, `floor_not_applied` when they are equal and so one
+        /// window, but one that starts before `floor`.
         opt not_applied: Option<String>,
     }
 }

@@ -939,6 +939,50 @@ fn without_traces_the_window_is_not_applied_and_said() {
     );
 }
 
+/// The second pass of PR #120's review: equal warm-ups without traces are one window,
+/// only too early. They are said as such, `floor_not_applied`, never as windows that
+/// differ.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn equal_warm_ups_without_traces_say_the_floor_was_not_applied() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = mm3();
+    let list = seeds(1..=10);
+    let two = "experiment.warm_up=2min";
+    let (base, _) = stored_steady(&store, &model, &list, &[two], true);
+    let (other, _) = stored_steady(&store, &model, &list, &[FASTER, two], true);
+    let response = ask(&store, &base, Some(&other), &["throughput(sink)"], &[]).unwrap();
+    let window = response.result.pairing.unwrap().window.unwrap();
+    assert_eq!(window.not_applied.as_deref(), Some("traces_not_kept"));
+    assert_eq!(
+        (window.base_warm_up.to_string(), window.from.to_string()),
+        ("2min".to_owned(), "5min".to_owned())
+    );
+    assert_eq!(response.result.values[0].claim, "nominal");
+    assert_eq!(
+        response.result.values[0].claim_reason.as_deref(),
+        Some("floor_not_applied")
+    );
+    assert!(
+        response
+            .result
+            .error_rate
+            .assumes
+            .iter()
+            .any(|a| a.contains("could not be moved there")),
+        "{:?}",
+        response.result.error_rate.assumes
+    );
+    assert_eq!(response.warnings.len(), 1);
+    let warning = &response.warnings[0];
+    assert_eq!(warning.type_name, "what_if.floor_not_applied");
+    assert!(warning.message.starts_with(
+        "the pair's window could not start at a tenth of the horizon (5min) because a side kept no traces"
+    ));
+    assert!(!warning.message.contains("own windows"));
+}
+
 /// The run id of `model` with `request`.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn run_id(model: &Path, request: &RunRequest<'_>) -> String {
