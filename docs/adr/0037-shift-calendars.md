@@ -550,6 +550,12 @@ counting every shift whose window meets the run's, from time zero to the horizon
 shift's number does not depend on the warm-up. A shift that the clock change drops (§3) has
 no number.
 
+*Slip settled by the code in PR #121:* a window is half-open, `[from, to)`, in the
+expansion, the fold and the counters alike: a fact at a shift's end belongs to the window
+that starts there, so a part delivered at 14:00 is the late shift's, not the early one's,
+and two shifts that touch share no instant. A window the run's end cuts is folded up to the
+end, as the run's own window is.
+
 | | P1. Rows labelled by shift inside each metric | P2. The same metric repeated with other `over` windows | P3. A `shifts` block beside `metrics`, each shift with its own metrics |
 | --- | --- | --- | --- |
 | Whole-run metrics keep their bytes | no: every metric gains rows | no: a name is no longer one metric | yes |
@@ -609,6 +615,13 @@ interval from the shifts of one run, and a single run's shift values carry accur
 `single_replication`, with the fix to run several seeds; the result's schema description
 says that the spread between shifts of one run is not an accuracy statement. `compare`
 treats them by §10's rule.
+
+*Slip settled by the code in PR #121:* a single run's shift values carry the run's own
+accuracy statement, the one its whole-run rows carry (ADR-0024 §4): `none`,
+`single_replication` for a model that draws, and `none`, `no_random_draws` ("exact for this
+model") for one that draws nothing, whose run is the same for every seed, as ADR-0025 already
+does for the run. The sentence above names the first case only. Either way no interval is
+formed from the shifts of one run.
 
 **The fold.** `KpiFold` in `taktsim-stats` takes, besides the run's window, a sorted list of
 non-overlapping windows and reports each in the same pass (`with_windows`), so a year of
