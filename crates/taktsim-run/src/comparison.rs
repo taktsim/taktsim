@@ -58,8 +58,10 @@ macro_rules! record {
     (@read opt $fields:ident, $key:expr) => { $fields.optional($key) };
 }
 
+pub(crate) use record;
+
 /// A number or `null`, in a list of values.
-struct Maybe(Option<f64>);
+pub(crate) struct Maybe(pub(crate) Option<f64>);
 
 impl Decode for Maybe {
     const EXPECTED: &'static str = "a number or null";
@@ -85,7 +87,7 @@ impl Decode for Maybe {
     }
 }
 
-fn encode_values(values: &[Option<f64>]) -> Json {
+pub(crate) fn encode_values(values: &[Option<f64>]) -> Json {
     Json::Array(
         values
             .iter()

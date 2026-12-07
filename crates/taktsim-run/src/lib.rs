@@ -53,6 +53,8 @@ mod schemas;
 mod seeds;
 mod store;
 mod warm_up;
+mod what_if;
+mod what_if_document;
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -62,7 +64,9 @@ use std::sync::atomic::AtomicBool;
 
 use taktsim_components::{Domain, Registry, RunFailure, RunOptions, RunReport};
 use taktsim_core::{ENGINE_NAME, ENGINE_VERSION, RunOutcome};
-use taktsim_model::{Document, Encode, Format, LoadErrors, Loader, Model};
+use taktsim_model::{
+    Document, Encode, Format, LoadErrors, Loader, Model, Override, parse_overrides,
+};
 use taktsim_trace::{
     FORMAT_VERSION, RECORD_FORMAT, ReplayError, Summary, TraceHash, TraceMessage, TraceReader,
     WriteError,
@@ -82,7 +86,7 @@ pub use comparison::{
     ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
-pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render};
+pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
 pub use query::{
@@ -98,6 +102,16 @@ pub use result::{
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
 pub use store::Store;
+pub use what_if::{
+    MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,
+    parse_what_if_args, what_if,
+};
+pub use what_if_document::{
+    ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,
+    OverPair, Pairing, ShareAccuracy, ShareIntervalEntry, Streams, TargetEntry, TargetSide,
+    ValueEntry, VerdictIntervalEntry, WHAT_IF_FORMAT, WhatIfCounts, WhatIfDocument,
+    WhatIfErrorRate, WhatIfNotCompared, WhatIfRun, WhatIfSide, what_if_schema,
+};
 
 use crate::ending::Ending;
 use crate::experiment::SeedList;
@@ -127,8 +141,14 @@ pub enum ModelSource<'a> {
 }
 
 impl ModelSource<'_> {
-    fn load<D: Domain>(self, registry: &Registry<D>) -> Result<Model, LoadErrors> {
-        let loader = Loader::new(registry.catalog());
+    /// The model, with `overrides` applied to each file's tree before it is decoded
+    /// (ADR-0038 §7).
+    fn load<D: Domain>(
+        self,
+        registry: &Registry<D>,
+        overrides: &[Override],
+    ) -> Result<Model, LoadErrors> {
+        let loader = Loader::new(registry.catalog()).with_overrides(overrides);
         match self {
             Self::Path(path) => loader.load_file(path),
             Self::Text(text, format) => loader.load_str(text, format),
@@ -170,6 +190,10 @@ pub struct RunRequest<'a> {
     pub max_memory_mib: Option<NonZeroU64>,
     /// Another horizon: a new version of the model, with its own hash.
     pub horizon: Option<SimDuration>,
+    /// Values changed before the model is decoded (`--set`, ADR-0038 §7): a new version
+    /// of the model, with its own hash, the same as the file edited the same way. One of
+    /// `experiment.horizon` with `horizon` is `set.overlap`.
+    pub overrides: &'a [Override],
     /// The most events the run processes. A run stopped by it is partial.
     pub max_events: Option<u64>,
     /// Whether a stored run is returned without running. `false` runs anyway and
@@ -204,6 +228,7 @@ impl RunRequest<'_> {
             threads: None,
             max_memory_mib: None,
             horizon: None,
+            overrides: &[],
             max_events: None,
             reuse: true,
             no_traces: false,
@@ -291,20 +316,98 @@ pub struct ReplaySummary {
 /// ```
 #[must_use]
 pub fn validate<D: Domain>(registry: &Registry<D>, source: ModelSource<'_>) -> ValidationReport {
-    match source.load(registry) {
+    validate_with(registry, source, &[])
+}
+
+/// Checks a model with `overrides` applied (`--set`, ADR-0038 §7), without running it.
+/// Reads only. With overrides, a valid model's report holds the new version's
+/// normalized form, `model`: itself a valid model with the same hash.
+///
+/// ```
+/// use taktsim_model::{Format, parse_overrides};
+/// use taktsim_run::{ModelSource, validate_with};
+///
+/// let registry = taktsim_components::standard()?;
+/// let text = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+///             components: [{id: source, type: Source, interarrival: 40s}, {id: sink, type: Sink}]\nflow: [[source, sink]]\n";
+/// let sets = parse_overrides(&["experiment.horizon=2h"])?;
+/// let report = validate_with(&registry, ModelSource::Text(text, Format::Yaml), &sets);
+/// assert!(report.valid);
+/// let model = report.model.ok_or("the new version")?;
+/// assert_eq!(model["experiment"]["horizon"], "2h");
+///
+/// let sets = parse_overrides(&["components.press.capacity=3 parts"])?;
+/// let report = validate_with(&registry, ModelSource::Text(text, Format::Yaml), &sets);
+/// assert_eq!(report.errors[0].type_name, "set.unknown_component");
+/// assert_eq!(report.errors[0].path.as_deref(), Some("--set[0]"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn validate_with<D: Domain>(
+    registry: &Registry<D>,
+    source: ModelSource<'_>,
+    overrides: &[Override],
+) -> ValidationReport {
+    match source.load(registry, overrides) {
         Ok(model) => ValidationReport {
             valid: true,
             errors: Vec::new(),
             model_hash: Some(model.hash()),
             system_hash: Some(model.system_hash()),
+            model: (!overrides.is_empty()).then(|| model.normalized_json()),
         },
         Err(errors) => ValidationReport {
             valid: false,
             errors: errors.iter().map(Diagnostic::from).collect(),
             model_hash: None,
             system_hash: None,
+            model: None,
         },
     }
+}
+
+/// Parses `--set` texts (ADR-0038 §7), each error at its flag, `--set[i]`.
+///
+/// # Errors
+///
+/// Every override that does not parse, and two of one path (`set.overlap`).
+///
+/// ```
+/// let sets = taktsim_run::parse_sets(&["components.buffer.capacity=40 parts"])?;
+/// assert_eq!(sets[0].path(), "components.buffer.capacity");
+/// let failure = taktsim_run::parse_sets(&["flow.0=x"]).unwrap_err();
+/// assert_eq!(failure.diagnostics[0].type_name, "set.not_settable");
+/// assert_eq!(failure.diagnostics[0].path.as_deref(), Some("--set[0]"));
+/// # Ok::<(), taktsim_run::Failure>(())
+/// ```
+pub fn parse_sets<S: AsRef<str>>(texts: &[S]) -> Result<Vec<Override>, Failure> {
+    parse_overrides(texts).map_err(|errors| Failure::from_load(&errors))
+}
+
+/// `--horizon` and an override of `experiment.horizon` at once: one change asked
+/// twice (ADR-0038 §7).
+fn horizon_overlap(request: &RunRequest<'_>) -> Result<(), Failure> {
+    let Some(set) = request
+        .overrides
+        .iter()
+        .find(|set| request.horizon.is_some() && set.overlaps(&["experiment", "horizon"]))
+    else {
+        return Ok(());
+    };
+    Err(Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "set.overlap",
+            format!(
+                "--set {} and --horizon both change experiment.horizon; give one of them",
+                set.path()
+            ),
+        )
+        .at(format!("--set[{}]", set.index()))
+        .found(format!("{} and --horizon", set.path()))
+        .allowed("one change to each path")
+        .example("--horizon 10h, or --set experiment.horizon=10h"),
+    ))
 }
 
 /// The inputs of the run id of `model` with `seed` under this registry's domain.
@@ -854,8 +957,9 @@ pub fn run<D: Domain>(
     request: &RunRequest<'_>,
     store: &Store,
 ) -> Result<RunResponse, Failure> {
+    horizon_overlap(request)?;
     let model = source
-        .load(registry)
+        .load(registry, request.overrides)
         .map_err(|errors| Failure::from_load(&errors))?;
     let model = match request.horizon {
         Some(horizon) => {

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use taktsim_components::{Domain, Ports, Registry};
 use taktsim_model::{
-    Document, Encode, Fields, Format, Json, Model, Record, SystemHash, record_schema,
+    Document, Encode, Fields, Format, Json, Model, Override, Record, SystemHash, record_schema,
 };
 
 use crate::ModelSource;
@@ -329,8 +329,37 @@ pub fn render<D: Domain>(
     registry: &Registry<D>,
     source: ModelSource<'_>,
 ) -> Result<Diagram, Failure> {
+    render_with(registry, source, &[])
+}
+
+/// The diagram of a model with `overrides` applied (`--set`, ADR-0038 §7): the new
+/// version's, with its system hash.
+///
+/// # Errors
+///
+/// The loader's errors, and `set.*` at `--set[i]`: `Invalid` (exit 1), or `Io` (exit 7)
+/// for a file that cannot be read.
+///
+/// ```
+/// use taktsim_model::{Format, parse_overrides};
+/// use taktsim_run::{ModelSource, render_with};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+///              components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min}, {id: sink, type: Sink}]\n\
+///              flow: [[source, cut, sink]]\n";
+/// let sets = parse_overrides(&["components.cut.cycle_time=2min"])?;
+/// let diagram = render_with(&registry, ModelSource::Text(model, Format::Yaml), &sets)?;
+/// assert!(diagram.text.contains("cycle_time: 2min"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn render_with<D: Domain>(
+    registry: &Registry<D>,
+    source: ModelSource<'_>,
+    overrides: &[Override],
+) -> Result<Diagram, Failure> {
     let model = source
-        .load(registry)
+        .load(registry, overrides)
         .map_err(|errors| Failure::from_load(&errors))?;
     Ok(Diagram {
         system_hash: model.system_hash(),

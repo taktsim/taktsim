@@ -633,6 +633,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "checks",
             "observations",
             "comparison",
+            "what-if",
             "Buffer",
             "Inspection",
             "Machine",

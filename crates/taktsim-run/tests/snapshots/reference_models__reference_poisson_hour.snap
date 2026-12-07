@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_poisson_hour
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: 1a9480dd1ec3d825c1b8cc21762e2966a24ed91e704054a863e401663c5db3b1
+system hash: 832ac539c40e743ee750b7001cc73c16e7920da745093507596f3eb46e0b83e5
+seed: 1
+components: source, sink
+records: 514 (256 events) in 1 chunks
+stream sha256: f0930488bbaf582be897e3f980158bdd31740fe367294d53d4d5545d8bc4ce55
+end: 1h (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+25.914820235s event #0 source -> source NextArrival
+25.914820235s item 0 created by source
+25.914820235s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+25.914820235s event #1 source -> sink Offer
+25.914820235s event #2 sink -> source Accept
+25.914820235s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+25.914820235s event #3 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+25.914820235s item 0 delivered by sink
+103.82258822s event #4 source -> source NextArrival
+103.82258822s item 1 created by source
+103.82258822s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+103.82258822s event #5 source -> sink Offer
+103.82258822s event #6 sink -> source Accept
+103.82258822s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+103.82258822s event #7 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+103.82258822s item 1 delivered by sink
+123.607145426s event #8 source -> source NextArrival
+123.607145426s item 2 created by source
+123.607145426s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+123.607145426s event #9 source -> sink Offer
+123.607145426s event #10 sink -> source Accept
+123.607145426s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+123.607145426s event #11 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+123.607145426s item 2 delivered by sink
+257.014461753s event #12 source -> source NextArrival
+257.014461753s item 3 created by source
+257.014461753s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+257.014461753s event #13 source -> sink Offer
+257.014461753s event #14 sink -> source Accept
+257.014461753s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+257.014461753s event #15 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+257.014461753s item 3 delivered by sink
+288.429082254s event #16 source -> source NextArrival
+288.429082254s item 4 created by source
+288.429082254s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+288.429082254s event #17 source -> sink Offer
+288.429082254s event #18 sink -> source Accept
+288.429082254s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+288.429082254s event #19 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+288.429082254s item 4 delivered by sink
+311.270794326s event #20 source -> source NextArrival
+311.270794326s item 5 created by source
+311.270794326s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+311.270794326s event #21 source -> sink Offer
+311.270794326s event #22 sink -> source Accept
+311.270794326s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+311.270794326s event #23 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+311.270794326s item 5 delivered by sink
+510.224365816s event #24 source -> source NextArrival
+510.224365816s item 6 created by source
+510.224365816s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+510.224365816s event #25 source -> sink Offer
+510.224365816s event #26 sink -> source Accept
+510.224365816s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+510.224365816s event #27 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+510.224365816s item 6 delivered by sink
+529.20037784s event #28 source -> source NextArrival
+529.20037784s item 7 created by source
+529.20037784s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+529.20037784s event #29 source -> sink Offer
+529.20037784s event #30 sink -> source Accept
+529.20037784s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+529.20037784s event #31 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+529.20037784s item 7 delivered by sink
+545.147911259s event #32 source -> source NextArrival
+545.147911259s item 8 created by source
+545.147911259s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+545.147911259s event #33 source -> sink Offer
+545.147911259s event #34 sink -> source Accept
+545.147911259s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+545.147911259s event #35 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+545.147911259s item 8 delivered by sink
+552.002704141s event #36 source -> source NextArrival
+552.002704141s item 9 created by source
+552.002704141s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+552.002704141s event #37 source -> sink Offer
+552.002704141s event #38 sink -> source Accept
+552.002704141s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+552.002704141s event #39 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+552.002704141s item 9 delivered by sink
+622.591903477s event #40 source -> source NextArrival
+622.591903477s item 10 created by source
+622.591903477s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+622.591903477s event #41 source -> sink Offer
+622.591903477s event #42 sink -> source Accept
+622.591903477s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+622.591903477s event #43 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+622.591903477s item 10 delivered by sink
+642.630408517s event #44 source -> source NextArrival
+642.630408517s item 11 created by source
+642.630408517s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+642.630408517s event #45 source -> sink Offer
+642.630408517s event #46 sink -> source Accept
+642.630408517s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+642.630408517s event #47 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+642.630408517s item 11 delivered by sink
+656.69668797s event #48 source -> source NextArrival
+656.69668797s item 12 created by source
+656.69668797s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+656.69668797s event #49 source -> sink Offer
+656.69668797s event #50 sink -> source Accept
+656.69668797s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+656.69668797s event #51 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+656.69668797s item 12 delivered by sink
+744.581263627s event #52 source -> source NextArrival
+744.581263627s item 13 created by source
+744.581263627s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+744.581263627s event #53 source -> sink Offer
+744.581263627s event #54 sink -> source Accept
+744.581263627s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+744.581263627s event #55 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+744.581263627s item 13 delivered by sink
+772.938648997s event #56 source -> source NextArrival
+772.938648997s item 14 created by source
+772.938648997s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+772.938648997s event #57 source -> sink Offer
+772.938648997s event #58 sink -> source Accept
+772.938648997s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+772.938648997s event #59 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+772.938648997s item 14 delivered by sink
+836.458351192s event #60 source -> source NextArrival
+836.458351192s item 15 created by source
+836.458351192s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+836.458351192s event #61 source -> sink Offer
+836.458351192s event #62 sink -> source Accept
+836.458351192s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+836.458351192s event #63 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+836.458351192s item 15 delivered by sink
+893.527233941s event #64 source -> source NextArrival
+893.527233941s item 16 created by source
+893.527233941s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+893.527233941s event #65 source -> sink Offer
+893.527233941s event #66 sink -> source Accept
+893.527233941s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+893.527233941s event #67 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+893.527233941s item 16 delivered by sink
+983.194571472s event #68 source -> source NextArrival
+983.194571472s item 17 created by source
+983.194571472s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+983.194571472s event #69 source -> sink Offer
+983.194571472s event #70 sink -> source Accept
+983.194571472s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+983.194571472s event #71 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+983.194571472s item 17 delivered by sink
+1004.85627591s event #72 source -> source NextArrival
+1004.85627591s item 18 created by source
+1004.85627591s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1004.85627591s event #73 source -> sink Offer
+1004.85627591s event #74 sink -> source Accept
+1004.85627591s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1004.85627591s event #75 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+1004.85627591s item 18 delivered by sink
+1110.762148038s event #76 source -> source NextArrival
+1110.762148038s item 19 created by source
+1110.762148038s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1110.762148038s event #77 source -> sink Offer
+1110.762148038s event #78 sink -> source Accept
+1110.762148038s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1110.762148038s event #79 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+1110.762148038s item 19 delivered by sink
+1190.657894954s event #80 source -> source NextArrival
+1190.657894954s item 20 created by source
+1190.657894954s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1190.657894954s event #81 source -> sink Offer
+1190.657894954s event #82 sink -> source Accept
+1190.657894954s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1190.657894954s event #83 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+1190.657894954s item 20 delivered by sink
+1191.194971344s event #84 source -> source NextArrival
+1191.194971344s item 21 created by source
+1191.194971344s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1191.194971344s event #85 source -> sink Offer
+1191.194971344s event #86 sink -> source Accept
+1191.194971344s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1191.194971344s event #87 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 21
+1191.194971344s item 21 delivered by sink
+1193.10779661s event #88 source -> source NextArrival
+1193.10779661s item 22 created by source
+1193.10779661s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1193.10779661s event #89 source -> sink Offer
+1193.10779661s event #90 sink -> source Accept
+1193.10779661s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1193.10779661s event #91 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
+1193.10779661s item 22 delivered by sink
+1212.929450943s event #92 source -> source NextArrival
+1212.929450943s item 23 created by source
+1212.929450943s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1212.929450943s event #93 source -> sink Offer
+1212.929450943s event #94 sink -> source Accept
+1212.929450943s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1212.929450943s event #95 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 23
+1212.929450943s item 23 delivered by sink
+1340.482678138s event #96 source -> source NextArrival
+1340.482678138s item 24 created by source
+1340.482678138s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1340.482678138s event #97 source -> sink Offer
+1340.482678138s event #98 sink -> source Accept
+1340.482678138s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1340.482678138s event #99 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 24
+1340.482678138s item 24 delivered by sink
+1501.038870026s event #100 source -> source NextArrival
+1501.038870026s item 25 created by source
+1501.038870026s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1501.038870026s event #101 source -> sink Offer
+1501.038870026s event #102 sink -> source Accept
+1501.038870026s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1501.038870026s event #103 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 25
+1501.038870026s item 25 delivered by sink
+1514.204820293s event #104 source -> source NextArrival
+1514.204820293s item 26 created by source
+1514.204820293s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1514.204820293s event #105 source -> sink Offer
+1514.204820293s event #106 sink -> source Accept
+1514.204820293s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1514.204820293s event #107 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 26
+1514.204820293s item 26 delivered by sink
+1650.368725236s event #108 source -> source NextArrival
+1650.368725236s item 27 created by source
+1650.368725236s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1650.368725236s event #109 source -> sink Offer
+1650.368725236s event #110 sink -> source Accept
+1650.368725236s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1650.368725236s event #111 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 27
+1650.368725236s item 27 delivered by sink
+1762.79434672s event #112 source -> source NextArrival
+1762.79434672s item 28 created by source
+1762.79434672s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1762.79434672s event #113 source -> sink Offer
+1762.79434672s event #114 sink -> source Accept
+1762.79434672s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1762.79434672s event #115 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 28
+1762.79434672s item 28 delivered by sink
+1802.812072632s event #116 source -> source NextArrival
+1802.812072632s item 29 created by source
+1802.812072632s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1802.812072632s event #117 source -> sink Offer
+1802.812072632s event #118 sink -> source Accept
+1802.812072632s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1802.812072632s event #119 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 29
+1802.812072632s item 29 delivered by sink
+1804.310604638s event #120 source -> source NextArrival
+1804.310604638s item 30 created by source
+1804.310604638s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1804.310604638s event #121 source -> sink Offer
+1804.310604638s event #122 sink -> source Accept
+1804.310604638s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1804.310604638s event #123 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 30
+1804.310604638s item 30 delivered by sink
+1851.300416241s event #124 source -> source NextArrival
+1851.300416241s item 31 created by source
+1851.300416241s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1851.300416241s event #125 source -> sink Offer
+1851.300416241s event #126 sink -> source Accept
+1851.300416241s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1851.300416241s event #127 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 31
+1851.300416241s item 31 delivered by sink
+1881.701744487s event #128 source -> source NextArrival
+1881.701744487s item 32 created by source
+1881.701744487s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1881.701744487s event #129 source -> sink Offer
+1881.701744487s event #130 sink -> source Accept
+1881.701744487s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1881.701744487s event #131 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 32
+1881.701744487s item 32 delivered by sink
+1902.115395732s event #132 source -> source NextArrival
+1902.115395732s item 33 created by source
+1902.115395732s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1902.115395732s event #133 source -> sink Offer
+1902.115395732s event #134 sink -> source Accept
+1902.115395732s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1902.115395732s event #135 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 33
+1902.115395732s item 33 delivered by sink
+1985.099448622s event #136 source -> source NextArrival
+1985.099448622s item 34 created by source
+1985.099448622s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+1985.099448622s event #137 source -> sink Offer
+1985.099448622s event #138 sink -> source Accept
+1985.099448622s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+1985.099448622s event #139 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 34
+1985.099448622s item 34 delivered by sink
+2006.549483402s event #140 source -> source NextArrival
+2006.549483402s item 35 created by source
+2006.549483402s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2006.549483402s event #141 source -> sink Offer
+2006.549483402s event #142 sink -> source Accept
+2006.549483402s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2006.549483402s event #143 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 35
+2006.549483402s item 35 delivered by sink
+2047.186963951s event #144 source -> source NextArrival
+2047.186963951s item 36 created by source
+2047.186963951s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2047.186963951s event #145 source -> sink Offer
+2047.186963951s event #146 sink -> source Accept
+2047.186963951s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2047.186963951s event #147 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 36
+2047.186963951s item 36 delivered by sink
+2144.583822233s event #148 source -> source NextArrival
+2144.583822233s item 37 created by source
+2144.583822233s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2144.583822233s event #149 source -> sink Offer
+2144.583822233s event #150 sink -> source Accept
+2144.583822233s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2144.583822233s event #151 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 37
+2144.583822233s item 37 delivered by sink
+2157.632739742s event #152 source -> source NextArrival
+2157.632739742s item 38 created by source
+2157.632739742s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2157.632739742s event #153 source -> sink Offer
+2157.632739742s event #154 sink -> source Accept
+2157.632739742s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2157.632739742s event #155 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 38
+2157.632739742s item 38 delivered by sink
+2174.22919878s event #156 source -> source NextArrival
+2174.22919878s item 39 created by source
+2174.22919878s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2174.22919878s event #157 source -> sink Offer
+2174.22919878s event #158 sink -> source Accept
+2174.22919878s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2174.22919878s event #159 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 39
+2174.22919878s item 39 delivered by sink
+2282.3011548s event #160 source -> source NextArrival
+2282.3011548s item 40 created by source
+2282.3011548s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2282.3011548s event #161 source -> sink Offer
+2282.3011548s event #162 sink -> source Accept
+2282.3011548s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2282.3011548s event #163 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 40
+2282.3011548s item 40 delivered by sink
+2421.181715015s event #164 source -> source NextArrival
+2421.181715015s item 41 created by source
+2421.181715015s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2421.181715015s event #165 source -> sink Offer
+2421.181715015s event #166 sink -> source Accept
+2421.181715015s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2421.181715015s event #167 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 41
+2421.181715015s item 41 delivered by sink
+2450.26530988s event #168 source -> source NextArrival
+2450.26530988s item 42 created by source
+2450.26530988s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2450.26530988s event #169 source -> sink Offer
+2450.26530988s event #170 sink -> source Accept
+2450.26530988s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2450.26530988s event #171 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 42
+2450.26530988s item 42 delivered by sink
+2490.848899438s event #172 source -> source NextArrival
+2490.848899438s item 43 created by source
+2490.848899438s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2490.848899438s event #173 source -> sink Offer
+2490.848899438s event #174 sink -> source Accept
+2490.848899438s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2490.848899438s event #175 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 43
+2490.848899438s item 43 delivered by sink
+2500.421924186s event #176 source -> source NextArrival
+2500.421924186s item 44 created by source
+2500.421924186s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2500.421924186s event #177 source -> sink Offer
+2500.421924186s event #178 sink -> source Accept
+2500.421924186s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2500.421924186s event #179 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 44
+2500.421924186s item 44 delivered by sink
+2541.772569908s event #180 source -> source NextArrival
+2541.772569908s item 45 created by source
+2541.772569908s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2541.772569908s event #181 source -> sink Offer
+2541.772569908s event #182 sink -> source Accept
+2541.772569908s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2541.772569908s event #183 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 45
+2541.772569908s item 45 delivered by sink
+2616.141914198s event #184 source -> source NextArrival
+2616.141914198s item 46 created by source
+2616.141914198s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2616.141914198s event #185 source -> sink Offer
+2616.141914198s event #186 sink -> source Accept
+2616.141914198s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2616.141914198s event #187 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 46
+2616.141914198s item 46 delivered by sink
+2646.007842512s event #188 source -> source NextArrival
+2646.007842512s item 47 created by source
+2646.007842512s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2646.007842512s event #189 source -> sink Offer
+2646.007842512s event #190 sink -> source Accept
+2646.007842512s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2646.007842512s event #191 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 47
+2646.007842512s item 47 delivered by sink
+2655.792051103s event #192 source -> source NextArrival
+2655.792051103s item 48 created by source
+2655.792051103s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2655.792051103s event #193 source -> sink Offer
+2655.792051103s event #194 sink -> source Accept
+2655.792051103s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2655.792051103s event #195 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 48
+2655.792051103s item 48 delivered by sink
+2692.267355763s event #196 source -> source NextArrival
+2692.267355763s item 49 created by source
+2692.267355763s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2692.267355763s event #197 source -> sink Offer
+2692.267355763s event #198 sink -> source Accept
+2692.267355763s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+... 14 records not shown ...
+2723.668985177s event #206 sink -> source Accept
+2723.668985177s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2723.668985177s event #207 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 51
+2723.668985177s item 51 delivered by sink
+2819.160958565s event #208 source -> source NextArrival
+2819.160958565s item 52 created by source
+2819.160958565s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2819.160958565s event #209 source -> sink Offer
+2819.160958565s event #210 sink -> source Accept
+2819.160958565s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2819.160958565s event #211 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 52
+2819.160958565s item 52 delivered by sink
+2918.615711293s event #212 source -> source NextArrival
+2918.615711293s item 53 created by source
+2918.615711293s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2918.615711293s event #213 source -> sink Offer
+2918.615711293s event #214 sink -> source Accept
+2918.615711293s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2918.615711293s event #215 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 53
+2918.615711293s item 53 delivered by sink
+2923.507228106s event #216 source -> source NextArrival
+2923.507228106s item 54 created by source
+2923.507228106s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2923.507228106s event #217 source -> sink Offer
+2923.507228106s event #218 sink -> source Accept
+2923.507228106s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2923.507228106s event #219 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 54
+2923.507228106s item 54 delivered by sink
+2951.540005268s event #220 source -> source NextArrival
+2951.540005268s item 55 created by source
+2951.540005268s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+2951.540005268s event #221 source -> sink Offer
+2951.540005268s event #222 sink -> source Accept
+2951.540005268s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+2951.540005268s event #223 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 55
+2951.540005268s item 55 delivered by sink
+3082.109587861s event #224 source -> source NextArrival
+3082.109587861s item 56 created by source
+3082.109587861s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3082.109587861s event #225 source -> sink Offer
+3082.109587861s event #226 sink -> source Accept
+3082.109587861s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3082.109587861s event #227 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 56
+3082.109587861s item 56 delivered by sink
+3130.344562828s event #228 source -> source NextArrival
+3130.344562828s item 57 created by source
+3130.344562828s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3130.344562828s event #229 source -> sink Offer
+3130.344562828s event #230 sink -> source Accept
+3130.344562828s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3130.344562828s event #231 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 57
+3130.344562828s item 57 delivered by sink
+3288.299456032s event #232 source -> source NextArrival
+3288.299456032s item 58 created by source
+3288.299456032s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3288.299456032s event #233 source -> sink Offer
+3288.299456032s event #234 sink -> source Accept
+3288.299456032s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3288.299456032s event #235 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 58
+3288.299456032s item 58 delivered by sink
+3306.575965874s event #236 source -> source NextArrival
+3306.575965874s item 59 created by source
+3306.575965874s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3306.575965874s event #237 source -> sink Offer
+3306.575965874s event #238 sink -> source Accept
+3306.575965874s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3306.575965874s event #239 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 59
+3306.575965874s item 59 delivered by sink
+3415.396503109s event #240 source -> source NextArrival
+3415.396503109s item 60 created by source
+3415.396503109s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3415.396503109s event #241 source -> sink Offer
+3415.396503109s event #242 sink -> source Accept
+3415.396503109s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3415.396503109s event #243 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 60
+3415.396503109s item 60 delivered by sink
+3450.62485785s event #244 source -> source NextArrival
+3450.62485785s item 61 created by source
+3450.62485785s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3450.62485785s event #245 source -> sink Offer
+3450.62485785s event #246 sink -> source Accept
+3450.62485785s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3450.62485785s event #247 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 61
+3450.62485785s item 61 delivered by sink
+3486.737011485s event #248 source -> source NextArrival
+3486.737011485s item 62 created by source
+3486.737011485s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3486.737011485s event #249 source -> sink Offer
+3486.737011485s event #250 sink -> source Accept
+3486.737011485s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3486.737011485s event #251 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 62
+3486.737011485s item 62 delivered by sink
+3591.57263517s event #252 source -> source NextArrival
+3591.57263517s item 63 created by source
+3591.57263517s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+3591.57263517s event #253 source -> sink Offer
+3591.57263517s event #254 sink -> source Accept
+3591.57263517s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+3591.57263517s event #255 source -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 63
+3591.57263517s item 63 delivered by sink

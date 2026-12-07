@@ -1278,7 +1278,7 @@ fn resolve_check<D: Domain>(
 }
 
 /// A number of parts, where a fraction is allowed: `1.5 parts`.
-fn parse_parts(text: &str) -> Option<f64> {
+pub(crate) fn parse_parts(text: &str) -> Option<f64> {
     let number = text
         .strip_suffix("parts")
         .or_else(|| text.strip_suffix("part"))?

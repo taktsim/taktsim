@@ -325,7 +325,9 @@ impl From<&LoadError> for Diagnostic {
         let kind = error.kind();
         // The model file itself that cannot be read has no path inside it; an
         // included one is at its `include` entry.
-        let path = if kind.is_io() && error.path().segments().is_empty() {
+        let path = if let Some(index) = error.override_index() {
+            format!("--set[{index}]")
+        } else if kind.is_io() && error.path().segments().is_empty() {
             "<model>".to_owned()
         } else {
             error.path().to_string()
