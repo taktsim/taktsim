@@ -343,7 +343,8 @@ impl fmt::Display for TimeOfDay {
 /// ```
 /// use taktsim_units::instant::{LocalReading, Timestamp};
 ///
-/// assert_ne!(LocalReading::Skipped, LocalReading::Repeated);
+/// let first = Timestamp::UNIX_EPOCH;
+/// assert_ne!(LocalReading::Skipped, LocalReading::Repeated { first });
 /// assert_eq!(LocalReading::At(Timestamp::UNIX_EPOCH), LocalReading::At(Timestamp::UNIX_EPOCH));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,7 +354,10 @@ pub enum LocalReading {
     /// The clock never showed it: a change skipped it.
     Skipped,
     /// The clock showed it twice: a change repeated it.
-    Repeated,
+    Repeated {
+        /// The first of the instants it names.
+        first: Timestamp,
+    },
 }
 
 /// Why a list of offset changes was refused.
@@ -669,8 +673,8 @@ impl LocalTime {
         }
         match (count, found) {
             (1, Some(at)) => LocalReading::At(at),
-            (0, _) | (1, None) => LocalReading::Skipped,
-            _ => LocalReading::Repeated,
+            (_, Some(first)) if count > 1 => LocalReading::Repeated { first },
+            _ => LocalReading::Skipped,
         }
     }
 }
@@ -880,7 +884,9 @@ mod tests {
         );
         assert_eq!(
             local.read(minute("2026-10-25", 2, 30)),
-            LocalReading::Repeated
+            LocalReading::Repeated {
+                first: at("2026-10-25T00:30:00Z")
+            }
         );
         assert_eq!(
             local.read(minute("2026-06-01", 12, 0)),

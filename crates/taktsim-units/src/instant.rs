@@ -133,46 +133,76 @@ impl Timestamp {
     /// # Ok::<(), TimestampError>(())
     /// ```
     pub fn parse_rfc3339(text: &str) -> Result<(Self, SourceOffset), TimestampError> {
-        Self::parse(text, NaiveTimestamps::Reject)
+        Self::parse(text, &NaiveTimestamps::Reject)
     }
 
     /// Like [`Timestamp::parse_rfc3339`], but a date-time without an offset
-    /// is handled as `naive` says: rejected, or read in a declared fixed
-    /// offset.
+    /// is handled as `naive` says: rejected, read in a declared fixed offset,
+    /// or read in a local time with its offset changes (ADR-0037 §10).
     ///
     /// # Errors
     ///
     /// As [`Timestamp::parse_rfc3339`]; [`TimestampError::MissingOffset`]
-    /// only with [`NaiveTimestamps::Reject`].
+    /// only with [`NaiveTimestamps::Reject`];
+    /// [`TimestampError::MissingLocalTime`] and
+    /// [`TimestampError::AmbiguousLocalTime`] only with
+    /// [`NaiveTimestamps::Local`].
     ///
     /// ```
     /// use taktsim_units::instant::{NaiveTimestamps, SourceOffset, Timestamp, UtcOffset};
     ///
     /// let utc_plus_one = UtcOffset::from_minutes(60).unwrap();
     /// let naive = NaiveTimestamps::AtOffset(utc_plus_one);
-    /// let (t, offset) = Timestamp::parse("2026-03-02T06:00:00", naive)?;
+    /// let (t, offset) = Timestamp::parse("2026-03-02T06:00:00", &naive)?;
     /// assert_eq!(t.to_string(), "2026-03-02T05:00:00Z");
     /// assert_eq!(offset, SourceOffset::Known(utc_plus_one));
     /// // An explicit offset in the text always wins.
-    /// let (t, _) = Timestamp::parse("2026-03-02T06:00:00Z", naive)?;
+    /// let (t, _) = Timestamp::parse("2026-03-02T06:00:00Z", &naive)?;
     /// assert_eq!(t.to_string(), "2026-03-02T06:00:00Z");
     /// # Ok::<(), taktsim_units::instant::TimestampError>(())
     /// ```
     pub fn parse(
         text: &str,
-        naive: NaiveTimestamps,
+        naive: &NaiveTimestamps,
     ) -> Result<(Self, SourceOffset), TimestampError> {
         let fields = Fields::parse(text)?;
-        let offset = match (fields.offset, naive) {
-            (Some(offset), _) => offset,
-            (None, NaiveTimestamps::AtOffset(offset)) => SourceOffset::Known(offset),
-            (None, NaiveTimestamps::Reject) => return Err(TimestampError::MissingOffset),
-        };
         let days = days_from_civil(fields.year, fields.month, fields.day);
         let local_secs = days * SECS_PER_DAY
             + i64::from(fields.hour) * 3_600
             + i64::from(fields.minute) * 60
             + i64::from(fields.second);
+        let offset = match (fields.offset, naive) {
+            (Some(offset), _) => offset,
+            (None, NaiveTimestamps::AtOffset(offset)) => SourceOffset::Known(*offset),
+            (None, NaiveTimestamps::Reject) => return Err(TimestampError::MissingOffset),
+            (None, NaiveTimestamps::Local(local)) => {
+                let nanos =
+                    i128::from(local_secs) * i128::from(NANOS_PER_SEC) + i128::from(fields.nanos);
+                let nanos = i64::try_from(nanos).map_err(|_| TimestampError::Unrepresentable)?;
+                let shown = || {
+                    format!(
+                        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+                        fields.year,
+                        fields.month,
+                        fields.day,
+                        fields.hour,
+                        fields.minute,
+                        fields.second
+                    )
+                };
+                return match local.read(nanos) {
+                    LocalReading::At(t) => Ok((t, SourceOffset::Known(local.offset_at(t)))),
+                    LocalReading::Skipped => {
+                        Err(TimestampError::MissingLocalTime { local: shown() })
+                    }
+                    LocalReading::Repeated { first } => Err(TimestampError::AmbiguousLocalTime {
+                        local: shown(),
+                        first,
+                        offset: local.offset_at(first),
+                    }),
+                };
+            }
+        };
         let utc_secs = local_secs - offset.seconds();
         let nanos = i128::from(utc_secs) * i128::from(NANOS_PER_SEC) + i128::from(fields.nanos);
         let nanos = i64::try_from(nanos).map_err(|_| TimestampError::Unrepresentable)?;
@@ -372,28 +402,35 @@ impl fmt::Display for SourceOffset {
 /// What to do with a date-time that has no UTC offset, such as
 /// `2026-03-02T06:00:00`.
 ///
-/// v0.1 has no time-zone database, so only a fixed offset can be declared.
-/// That is exact for a source whose clock never changes offset (UTC, or a
-/// controller kept on standard time all year). It is wrong for local
-/// wall-clock time in a zone with daylight saving time: summer readings
-/// would be off by the DST shift, and the repeated hour in autumn is
-/// ambiguous. For such data, write the offset into each timestamp at the
-/// source (ADR-0017).
+/// There is no time-zone database: a fixed offset can be declared, or a
+/// [`LocalTime`] that lists each change of offset (ADR-0037 §10). A fixed
+/// offset is exact for a source whose clock never changes offset (UTC, or a
+/// controller kept on standard time all year), and wrong for wall-clock time
+/// across a change of daylight saving time. A local time reads such a clock
+/// right, except in the hour a change skips (no clock showed it: an error)
+/// and the hour it repeats (it cannot be placed). Writing the offset into
+/// each timestamp at the source is still best (ADR-0017).
 ///
 /// ```
-/// use taktsim_units::instant::{NaiveTimestamps, UtcOffset};
+/// use taktsim_units::instant::{LocalTime, NaiveTimestamps, UtcOffset};
 ///
 /// assert_eq!(NaiveTimestamps::default(), NaiveTimestamps::Reject);
 /// let utc = NaiveTimestamps::AtOffset(UtcOffset::UTC);
 /// assert_ne!(utc, NaiveTimestamps::Reject);
+/// let local = NaiveTimestamps::Local(LocalTime::fixed(UtcOffset::UTC));
+/// assert_ne!(local, utc);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum NaiveTimestamps {
     /// Reject it with [`TimestampError::MissingOffset`] (the default).
     #[default]
     Reject,
     /// Read it as local time at this fixed offset.
     AtOffset(UtcOffset),
+    /// Read it in this local time, with its offset changes: a time a change
+    /// skipped is [`TimestampError::MissingLocalTime`], one it repeated
+    /// [`TimestampError::AmbiguousLocalTime`].
+    Local(LocalTime),
 }
 
 /// Why a timestamp could not be read.
@@ -457,6 +494,30 @@ pub enum TimestampError {
          1677-09-21T00:12:43.145224192Z to 2262-04-11T23:47:16.854775807Z"
     )]
     Unrepresentable,
+    /// A local time without an offset that a change of offset skipped: no
+    /// clock showed it, so it cannot have been read (ADR-0037 §10).
+    #[error(
+        "local time {local} never happened: an offset change skipped it, so no clock showed it; \
+         check the data's clock, or write the offset into each timestamp"
+    )]
+    MissingLocalTime {
+        /// The local date and time, `YYYY-MM-DDThh:mm:ss`.
+        local: String,
+    },
+    /// A local time without an offset that a change of offset repeated: it
+    /// names two instants, and which one is not written (ADR-0037 §10).
+    #[error(
+        "local time {local} happened twice, as an offset change repeated it, so its instant \
+         cannot be told; the first is {}", first.rfc3339(SourceOffset::Known(*offset))
+    )]
+    AmbiguousLocalTime {
+        /// The local date and time, `YYYY-MM-DDThh:mm:ss`.
+        local: String,
+        /// The first of the two instants it names.
+        first: Timestamp,
+        /// The offset in force at `first`.
+        offset: UtcOffset,
+    },
 }
 
 impl TimestampError {
@@ -900,12 +961,66 @@ mod tests {
         assert_eq!(err("2026-03-02T06:00:00"), TimestampError::MissingOffset);
         assert_eq!(err("2026-03-02T06:00:00.5"), TimestampError::MissingOffset);
         let utc = NaiveTimestamps::AtOffset(UtcOffset::UTC);
-        let (t, offset) = Timestamp::parse("2026-03-02T06:00:00", utc).unwrap();
+        let (t, offset) = Timestamp::parse("2026-03-02T06:00:00", &utc).unwrap();
         assert_eq!(t.as_unix_nanos(), nanos("2026-03-02T06:00:00Z"));
         assert_eq!(offset, SourceOffset::Known(UtcOffset::UTC));
         let minus_three = NaiveTimestamps::AtOffset(UtcOffset(-180));
-        let (t, _) = Timestamp::parse("2026-03-02T06:00:00", minus_three).unwrap();
+        let (t, _) = Timestamp::parse("2026-03-02T06:00:00", &minus_three).unwrap();
         assert_eq!(t.as_unix_nanos(), nanos("2026-03-02T09:00:00Z"));
+    }
+
+    /// Europe's 2026: +01:00, summer time from 29 March 01:00 UTC, back on 25
+    /// October 01:00 UTC (ADR-0037 §10).
+    #[test]
+    fn naive_timestamps_in_a_local_time() {
+        let at = |text: &str| Timestamp::parse_rfc3339(text).unwrap().0;
+        let (winter, summer) = (UtcOffset(60), UtcOffset(120));
+        let local = LocalTime::new(
+            at("2026-03-02T06:00:00+01:00"),
+            winter,
+            &[
+                (at("2026-03-29T03:00:00+02:00"), summer),
+                (at("2026-10-25T02:00:00+01:00"), winter),
+            ],
+        )
+        .unwrap();
+        let naive = NaiveTimestamps::Local(local);
+        let read = |text: &str| Timestamp::parse(text, &naive);
+        // Each side of the spring change at its own offset.
+        assert_eq!(
+            read("2026-03-29T01:59:59"),
+            Ok((at("2026-03-29T00:59:59Z"), SourceOffset::Known(winter)))
+        );
+        assert_eq!(
+            read("2026-03-29T03:00:00"),
+            Ok((at("2026-03-29T01:00:00Z"), SourceOffset::Known(summer)))
+        );
+        // The skipped hour cannot have been read; the repeated one cannot be placed.
+        assert_eq!(
+            read("2026-03-29T02:30:00"),
+            Err(TimestampError::MissingLocalTime {
+                local: "2026-03-29T02:30:00".to_owned()
+            })
+        );
+        let ambiguous = read("2026-10-25T02:30:00").unwrap_err();
+        assert_eq!(
+            ambiguous,
+            TimestampError::AmbiguousLocalTime {
+                local: "2026-10-25T02:30:00".to_owned(),
+                first: at("2026-10-25T00:30:00Z"),
+                offset: summer,
+            }
+        );
+        assert!(
+            ambiguous
+                .to_string()
+                .ends_with("the first is 2026-10-25T02:30:00+02:00")
+        );
+        // An offset written in the text wins, in the repeated hour too.
+        assert_eq!(
+            read("2026-10-25T02:30:00+01:00").map(|(t, _)| t),
+            Ok(at("2026-10-25T01:30:00Z"))
+        );
     }
 
     #[test]
