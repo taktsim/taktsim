@@ -406,8 +406,15 @@ pub(crate) fn shifts(document: &Document) -> Vec<CalendarShifts> {
                     end: i128::from(o.to.as_unix_nanos()) - origin,
                 })
                 .collect();
+            let mut unique: Vec<String> = Vec::new();
+            for name in names {
+                if !unique.iter().any(|n| n == name) {
+                    unique.push(name.to_owned());
+                }
+            }
             Some(CalendarShifts {
                 calendar: component.id().to_owned(),
+                names: unique,
                 shifts,
             })
         })

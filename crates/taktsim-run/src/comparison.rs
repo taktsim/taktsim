@@ -260,6 +260,7 @@ record! {
     ///     shown_within_threshold: None,
     ///     differs_beyond: None,
     ///     reason: Some("no_measured_value".into()),
+    ///     per_shift: None,
     /// };
     /// assert_eq!(entry.verdict, "not_judged");
     /// ```
@@ -288,6 +289,47 @@ record! {
         opt differs_beyond: Option<f64>,
         /// Why a value was not judged.
         opt reason: Option<String>,
+        /// With calendar periods, each compared shift with a defined measured value:
+        /// shown, not judged; the verdict rests on the mean over them (ADR-0037 §10).
+        opt per_shift: Option<Vec<ShiftValue>>,
+    }
+}
+
+record! {
+    /// One compared shift of a value with calendar periods (ADR-0037 §10): its measured
+    /// value and the simulated mean of the same shift across replications. Shown, not
+    /// judged: the shifts of one run are not independent, so the verdict rests on their
+    /// mean.
+    ///
+    /// ```
+    /// let late = taktsim_run::ShiftValue {
+    ///     number: 1,
+    ///     shift: "late".into(),
+    ///     from: "2026-03-23T14:00:00+01:00".into(),
+    ///     to: "2026-03-23T22:00:00+01:00".into(),
+    ///     measured: 0.021,
+    ///     simulated: Some(0.023),
+    ///     accuracy: vec![],
+    /// };
+    /// assert_eq!(late.shift, "late");
+    /// ```
+    pub struct ShiftValue ("one compared shift of a value", "{number: 1, shift: late, measured: 0.021}") {
+        /// Its number in the run, as in the result's `shifts`.
+        req number: u32,
+        /// The name of its pattern entry.
+        req shift: String,
+        /// Its start, with the local offset in force then.
+        req from: String,
+        /// Its end, with the local offset in force then.
+        req to: String,
+        /// The value the data give over it.
+        req measured: f64,
+        /// The mean of its value across replications, or its exact value; `None` if
+        /// undefined in every replication.
+        opt simulated: Option<f64>,
+        /// What can be said about the simulated mean's error (ADR-0024 §4): its interval
+        /// across replications.
+        req accuracy: Vec<Accuracy>,
     }
 }
 
@@ -369,18 +411,20 @@ record! {
     /// A compared period.
     ///
     /// ```
-    /// let p = taktsim_run::PeriodEntry { index: 0, from: "2026-03-02T06:00:00+01:00".into(), to: "2026-03-02T14:00:00+01:00".into(), rows: 10 };
+    /// let p = taktsim_run::PeriodEntry { index: 0, from: "2026-03-02T06:00:00+01:00".into(), to: "2026-03-02T14:00:00+01:00".into(), rows: 10, shift: None };
     /// assert_eq!(p.index, 0);
     /// ```
     pub struct PeriodEntry ("a compared period", "{index: 0}") {
-        /// Its number, from 0.
+        /// Its number, from 0; with calendar periods, the shift's number in the run.
         req index: u32,
-        /// Its start, in the start's offset.
+        /// Its start, in the start's offset; a shift's in the offset in force then.
         req from: String,
-        /// Its end, in the start's offset.
+        /// Its end, in the start's offset; a shift's in the offset in force then.
         req to: String,
         /// The data rows in it.
         req rows: u64,
+        /// With calendar periods, the name of the shift's pattern entry (ADR-0037 §10).
+        opt shift: Option<String>,
     }
 }
 

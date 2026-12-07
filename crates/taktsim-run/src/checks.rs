@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_adapters::observation::{Dimension, NaiveTimestamps, Name, UtcOffset};
-use taktsim_components::{Domain, Kpi, Registry};
+use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
 use taktsim_model::expr::{ExprKind, parse as parse_expr};
 use taktsim_model::{
     Decode, Decoder, Document, Fields, Format, Json, LoadError, Location, Node, Record, Schemas,
@@ -76,10 +76,6 @@ impl Decode for DataName {
 }
 
 /// A UTC offset: `Z` or `±hh:mm`.
-struct Offset(UtcOffset);
-
-const OFFSET_PATTERN: &str = "^(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$";
-
 fn parse_offset(text: &str) -> Option<UtcOffset> {
     if text == "Z" {
         return Some(UtcOffset::UTC);
@@ -102,8 +98,18 @@ fn parse_offset(text: &str) -> Option<UtcOffset> {
     }
 }
 
-impl Decode for Offset {
-    const EXPECTED: &'static str = "a UTC offset: `Z` or `±hh:mm`";
+/// `observations.naive_offset`: a fixed offset, or `run` for the run's local time
+/// (ADR-0037 §10).
+enum NaiveOffset {
+    At(UtcOffset),
+    Run,
+}
+
+const NAIVE_OFFSET_PATTERN: &str = "^(run|Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$";
+
+impl Decode for NaiveOffset {
+    const EXPECTED: &'static str =
+        "`run`, for the run's local time with its offset changes, or a UTC offset: `Z` or `±hh:mm`";
     const EXAMPLE: &'static str = "+01:00";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
@@ -111,17 +117,20 @@ impl Decode for Offset {
             cx.wrong_type::<Self>(node);
             return None;
         };
+        if text == "run" {
+            return Some(Self::Run);
+        }
         let parsed = parse_offset(text);
         if parsed.is_none() {
             cx.not_allowed(node, text.clone(), Self::EXPECTED, Self::EXAMPLE);
         }
-        parsed.map(Self)
+        parsed.map(Self::At)
     }
 
     fn schema(_: &mut Schemas) -> Json {
         Json::object([
             ("type", Json::from("string")),
-            ("pattern", Json::from(OFFSET_PATTERN)),
+            ("pattern", Json::from(NAIVE_OFFSET_PATTERN)),
         ])
     }
 }
@@ -342,7 +351,7 @@ impl Decode for IgnoreMap {
 
 /// `observations`: what belongs to the data.
 struct RawObservations {
-    naive_offset: Option<UtcOffset>,
+    naive_offset: Option<NaiveOffset>,
 }
 
 impl Record for RawObservations {
@@ -350,41 +359,58 @@ impl Record for RawObservations {
     const EXAMPLE: &'static str = "{naive_offset: \"+01:00\"}";
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let naive_offset = fields.optional::<Offset>("naive_offset");
+        let naive_offset = fields.optional::<NaiveOffset>("naive_offset");
         Some(Self {
-            naive_offset: naive_offset?.map(|o| o.0),
+            naive_offset: naive_offset?,
         })
     }
 }
 
-/// `periods`, as written.
+/// `periods`, as written: `every` and `count`, or `calendar` and `shifts` (ADR-0037
+/// §10), with `except`.
 struct RawPeriods {
-    every: SimDuration,
+    every: Option<SimDuration>,
     every_at: Option<Location>,
-    count: u32,
+    count: Option<u32>,
     count_at: Option<Location>,
+    calendar: Option<String>,
+    calendar_at: Option<Location>,
+    shifts: Option<Vec<String>>,
+    shifts_at: Option<Location>,
     except: Vec<u32>,
     except_at: Option<Location>,
 }
 
 impl Record for RawPeriods {
-    const EXPECTED: &'static str = "the periods to compare";
+    const EXPECTED: &'static str =
+        "the periods to compare: `every` and `count`, or a `calendar` of the run's model";
     const EXAMPLE: &'static str = "{every: 24h, count: 10, except: [5, 6]}";
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let (every_at, count_at, except_at) = (
+        let (every_at, count_at, calendar_at, shifts_at, except_at) = (
             at(fields, "every"),
             at(fields, "count"),
+            at(fields, "calendar"),
+            at(fields, "shifts"),
             at(fields, "except"),
         );
-        let every = fields.required("every");
-        let count = fields.required("count");
+        fields.needs("every", &["count"]);
+        fields.needs("count", &["every"]);
+        fields.needs("shifts", &["calendar"]);
+        let every = fields.optional("every");
+        let count = fields.optional("count");
+        let calendar = fields.optional("calendar");
+        let shifts = fields.optional("shifts");
         let except = fields.optional("except");
         Some(Self {
             every: every?,
             every_at,
             count: count?,
             count_at,
+            calendar: calendar?,
+            calendar_at,
+            shifts: shifts?,
+            shifts_at,
             except: except?.unwrap_or_default(),
             except_at,
         })
@@ -658,11 +684,22 @@ impl Check {
 
 /// The periods to compare.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Periods {
-    /// From one period's start to the next, in nanoseconds.
-    pub(crate) every: u64,
-    pub(crate) count: u32,
-    pub(crate) except: BTreeSet<u32>,
+pub(crate) enum Periods {
+    /// `count` periods as long as the run, one every `every` (ADR-0036 §5).
+    Every {
+        /// From one period's start to the next, in nanoseconds.
+        every: u64,
+        count: u32,
+        except: BTreeSet<u32>,
+    },
+    /// The shifts of a calendar of the run's model (ADR-0037 §10).
+    Calendar {
+        calendar: String,
+        /// The names of its pattern entries compared: every name if none is written.
+        shifts: BTreeSet<String>,
+        /// Shift numbers of the run left out.
+        except: BTreeSet<u32>,
+    },
 }
 
 /// A checks file checked against a model.
@@ -796,7 +833,8 @@ pub(crate) fn load_checks<D: Domain>(
     let raw = decode_str::<ChecksFile>(text, format)
         .map_err(|errors| invalid(errors.iter().map(|e| place.load_error(e)).collect()))?;
     let mut errors = Vec::new();
-    let periods = resolve_periods(&raw, document, &place, &mut errors);
+    let calendars = D::calendars(document);
+    let periods = resolve_periods(&raw, document, &calendars, &place, &mut errors);
     let mut checks = Vec::new();
     let mut seen = BTreeMap::new();
     for (index, check) in raw.checks.iter().enumerate() {
@@ -826,12 +864,19 @@ pub(crate) fn load_checks<D: Domain>(
     if !errors.is_empty() {
         return Err(invalid(errors));
     }
+    let naive = match raw.observations.and_then(|o| o.naive_offset) {
+        None => NaiveTimestamps::Reject,
+        Some(NaiveOffset::At(offset)) => NaiveTimestamps::AtOffset(offset),
+        // Without `experiment.start` there is no local time; `compare` refuses such a
+        // model before it reads the data (`compare.no_start`).
+        Some(NaiveOffset::Run) => document
+            .experiment()
+            .local_time()
+            .map_or(NaiveTimestamps::Reject, NaiveTimestamps::Local),
+    };
     Ok(Checks {
-        naive: raw
-            .observations
-            .and_then(|o| o.naive_offset)
-            .map_or(NaiveTimestamps::Reject, NaiveTimestamps::AtOffset),
-        periods: periods.unwrap_or(Periods {
+        naive,
+        periods: periods.unwrap_or(Periods::Every {
             every: document.experiment().horizon().as_nanos(),
             count: 1,
             except: BTreeSet::new(),
@@ -844,12 +889,42 @@ pub(crate) fn load_checks<D: Domain>(
 fn resolve_periods(
     raw: &ChecksFile,
     document: &Document,
+    calendars: &[CalendarShifts],
     place: &Place<'_>,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<Periods> {
     let periods = raw.periods.as_ref()?;
+    if periods.calendar.is_some() {
+        return resolve_calendar_periods(raw, periods, calendars, place, errors);
+    }
     let horizon = document.experiment().horizon();
     let before = errors.len();
+    let (Some(every), Some(count)) = (periods.every, periods.count) else {
+        let (missing, beside) = if periods.every.is_none() {
+            ("every", "count")
+        } else {
+            ("count", "every")
+        };
+        errors.push(
+            place
+                .error(
+                    "checks.missing_field",
+                    format!(
+                        "`periods` needs `{missing}`: `every` and `count` go together, or `calendar` names the shifts of a calendar"
+                    ),
+                    &format!("periods.{missing}"),
+                    raw.periods_at,
+                )
+                .found(if periods.every.is_none() && periods.count.is_none() {
+                    "neither `every` nor `count`".to_owned()
+                } else {
+                    format!("`{beside}` without `{missing}`")
+                })
+                .allowed("`every` and `count`, or `calendar`")
+                .example("periods: {every: 24h, count: 10, except: [5, 6]}"),
+        );
+        return None;
+    };
     let mut error =
         |path: &str, at: Option<Location>, found: String, allowed: String, message: String| {
             errors.push(
@@ -860,54 +935,206 @@ fn resolve_periods(
                     .example("periods: {every: 24h, count: 10, except: [5, 6]}"),
             );
         };
-    if periods.every < horizon {
+    if every < horizon {
         error(
             "periods.every",
             periods.every_at,
-            periods.every.to_string(),
+            every.to_string(),
             format!("at least the run's horizon, {horizon}, so periods do not overlap"),
-            format!(
-                "periods every {} would overlap: the run's horizon is {horizon}",
-                periods.every
-            ),
+            format!("periods every {every} would overlap: the run's horizon is {horizon}"),
         );
     }
-    if periods.count == 0 || periods.count > MAX_PERIODS {
+    if count == 0 || count > MAX_PERIODS {
         error(
             "periods.count",
             periods.count_at,
-            periods.count.to_string(),
+            count.to_string(),
             format!("1 to {MAX_PERIODS}"),
-            format!("{} periods: allowed are 1 to {MAX_PERIODS}", periods.count),
+            format!("{count} periods: allowed are 1 to {MAX_PERIODS}"),
         );
     }
     let mut except = BTreeSet::new();
     for (i, &number) in periods.except.iter().enumerate() {
-        if number >= periods.count || !except.insert(number) {
+        if number >= count || !except.insert(number) {
             error(
                 &format!("periods.except[{i}]"),
                 periods.except_at,
                 number.to_string(),
                 format!(
                     "a period number from 0 to {}, each once",
-                    periods.count.saturating_sub(1)
+                    count.saturating_sub(1)
                 ),
                 format!("period {number} cannot be left out: it is out of range or listed twice"),
             );
         }
     }
-    if periods.count > 0 && except.len() as u64 >= u64::from(periods.count) {
+    if count > 0 && except.len() as u64 >= u64::from(count) {
         error(
             "periods.except",
             periods.except_at,
-            format!("{} of {} periods", except.len(), periods.count),
+            format!("{} of {count} periods", except.len()),
             "at least one period left to compare".to_owned(),
             "every period is left out".to_owned(),
         );
     }
-    (errors.len() == before).then(|| Periods {
-        every: periods.every.as_nanos(),
-        count: periods.count,
+    (errors.len() == before).then(|| Periods::Every {
+        every: every.as_nanos(),
+        count,
+        except,
+    })
+}
+
+/// `periods: {calendar, shifts, except}` against the calendars of the run's model
+/// (ADR-0037 §10): exclusive with `every` and `count`; a calendar of the model; names of
+/// its entries, each once; shift numbers of the run, each once, leaving one to compare.
+#[allow(clippy::too_many_lines)] // One rule after another, each with its own message.
+fn resolve_calendar_periods(
+    raw: &ChecksFile,
+    periods: &RawPeriods,
+    calendars: &[CalendarShifts],
+    place: &Place<'_>,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<Periods> {
+    let id = periods.calendar.as_deref().unwrap_or_default();
+    let before = errors.len();
+    let example = format!(
+        "periods: {{calendar: {}}}",
+        calendars
+            .first()
+            .map_or("two-shift", |c| c.calendar.as_str())
+    );
+    let error = |errors: &mut Vec<Diagnostic>,
+                 path: &str,
+                 at: Option<Location>,
+                 found: String,
+                 allowed: String,
+                 message: String| {
+        errors.push(
+            place
+                .error("checks.periods", message, path, at.or(raw.periods_at))
+                .found(found)
+                .allowed(allowed)
+                .example(example.clone()),
+        );
+    };
+    for (key, written, at) in [
+        ("every", periods.every.is_some(), periods.every_at),
+        ("count", periods.count.is_some(), periods.count_at),
+    ] {
+        if written {
+            error(
+                errors,
+                &format!("periods.{key}"),
+                at,
+                format!("`{key}` beside `calendar`"),
+                "`calendar` with `shifts` and `except`, or `every` and `count`, not both"
+                    .to_owned(),
+                format!(
+                    "`periods` names the shifts of calendar {id}, so `{key}` has no meaning beside it"
+                ),
+            );
+        }
+    }
+    let Some(calendar) = calendars.iter().find(|c| c.calendar == id) else {
+        let ids: Vec<&str> = calendars.iter().map(|c| c.calendar.as_str()).collect();
+        let allowed = if ids.is_empty() {
+            "a calendar of the run's model; it has none, so compare periods with `every` and `count`".to_owned()
+        } else {
+            format!("a calendar of the run's model: {}", ids.join(", "))
+        };
+        errors.push(
+            place
+                .error(
+                    "checks.unknown_calendar",
+                    format!("the run's model has no calendar {id}"),
+                    "periods.calendar",
+                    periods.calendar_at.or(raw.periods_at),
+                )
+                .found(id)
+                .allowed(allowed)
+                .example(example),
+        );
+        return None;
+    };
+    let names = calendar.names.join(", ");
+    let mut shifts = BTreeSet::new();
+    match &periods.shifts {
+        None => shifts.extend(calendar.names.iter().cloned()),
+        Some(written) if written.is_empty() => error(
+            errors,
+            "periods.shifts",
+            periods.shifts_at,
+            "[]".to_owned(),
+            format!("at least one of {names}; leave `shifts` out for all of them"),
+            "`periods.shifts` names no shift".to_owned(),
+        ),
+        Some(written) => {
+            for (i, name) in written.iter().enumerate() {
+                if !calendar.names.contains(name) {
+                    error(
+                        errors,
+                        &format!("periods.shifts[{i}]"),
+                        periods.shifts_at,
+                        name.clone(),
+                        format!("a shift of calendar {id}: {names}"),
+                        format!("calendar {id} has no shift {name}"),
+                    );
+                } else if !shifts.insert(name.clone()) {
+                    error(
+                        errors,
+                        &format!("periods.shifts[{i}]"),
+                        periods.shifts_at,
+                        name.clone(),
+                        format!("each shift of calendar {id} once"),
+                        format!("shift {name} is listed twice"),
+                    );
+                }
+            }
+        }
+    }
+    let count = u32::try_from(calendar.shifts.len()).unwrap_or(u32::MAX);
+    let mut except = BTreeSet::new();
+    for (i, &number) in periods.except.iter().enumerate() {
+        if number >= count || !except.insert(number) {
+            let allowed = if count == 0 {
+                format!("none: no shift of calendar {id} meets the run")
+            } else {
+                format!(
+                    "a shift number of the run from 0 to {}, each once",
+                    count - 1
+                )
+            };
+            error(
+                errors,
+                &format!("periods.except[{i}]"),
+                periods.except_at,
+                number.to_string(),
+                allowed,
+                format!("shift {number} cannot be left out: it is out of range or listed twice"),
+            );
+        }
+    }
+    let left = calendar
+        .shifts
+        .iter()
+        .filter(|s| shifts.contains(&s.name) && !except.contains(&s.number))
+        .count();
+    if errors.len() == before && left == 0 {
+        error(
+            errors,
+            "periods.except",
+            periods.except_at,
+            format!(
+                "{} of the run's {count} shifts of calendar {id} left out",
+                except.len()
+            ),
+            "at least one shift left to compare".to_owned(),
+            format!("no shift of calendar {id} is left to compare"),
+        );
+    }
+    (errors.len() == before).then(|| Periods::Calendar {
+        calendar: calendar.calendar.clone(),
+        shifts,
         except,
     })
 }

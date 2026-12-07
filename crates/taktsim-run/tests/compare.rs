@@ -1073,3 +1073,457 @@ fn compare_judges_a_share_with_stops() {
         assert!(matches!(verdict, "agrees" | "differs"), "{verdicts:?}");
     }
 }
+
+/// `MODEL`'s line on a calendar (ADR-0037 §10): on Monday 2 March 2026, `early` from
+/// 06:00 to 08:00 with a break from 07:00 to 07:15, and `late` from 09:00 to 11:00, in a
+/// run from 06:00 to 12:00 UTC. Shift 0 is early, shift 1 late; it draws nothing.
+const CALENDAR: &str = "format: \"1.0\"\nmodel: {name: m}\n\
+    experiment: {type: terminating, horizon: 6h, start: \"2026-03-02T06:00:00Z\"}\n\
+    components: [{id: plan, type: ShiftCalendar, pattern: [\
+    {shift: early, days: [mon], from: \"06:00\", to: \"08:00\", breaks: [{from: \"07:00\", to: \"07:15\"}]}, \
+    {shift: late, days: [mon], from: \"09:00\", to: \"11:00\"}]}, \
+    {id: source, type: Source, interarrival: 1min}, {id: cut, type: Machine, cycle_time: 30s}, \
+    {id: buf, type: Buffer, capacity: 5 parts}, {id: weld, type: Machine, cycle_time: 40s}, {id: sink, type: Sink}]\n\
+    flow: [[source, cut, buf, weld, sink]]\n\
+    shifts: [{calendar: plan, applies_to: [cut, weld], work: pause}]\n";
+
+const THROUGHPUT: &str = "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n";
+
+/// The comparison of `csv` under `checks` against a fresh run of `model`, and that
+/// run's result.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn compared_with(
+    model: &str,
+    csv: &str,
+    checks: &str,
+) -> (ComparisonDocument, taktsim_run::ResultDocument) {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let registry = taktsim_components::standard().unwrap();
+    let response = run(
+        &registry,
+        ModelSource::Text(model, Format::Yaml),
+        &RunRequest::new(),
+        &store,
+    )
+    .unwrap();
+    let id = response.result.runs[0].run_id.clone().unwrap();
+    let compared = compare_with(&store, &id, &format!("{HEADER}{csv}"), checks).unwrap();
+    assert_eq!(compared.text, compared.result.to_text());
+    (compared.result, response.result)
+}
+
+/// A metric's single value in a shift of a stored result.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn shift_value(result: &taktsim_run::ResultDocument, number: u32, metric: &str) -> f64 {
+    let shift = result
+        .shifts
+        .iter()
+        .flatten()
+        .find(|s| s.number == number)
+        .unwrap();
+    let metric = shift.metrics.iter().find(|m| m.name == metric).unwrap();
+    metric.values[0].value.as_f64().unwrap()
+}
+
+/// The reason of a side's first accuracy statement, if it is none.
+fn none_reason(accuracy: &[taktsim_run::Accuracy]) -> Option<&str> {
+    accuracy.first().and_then(|a| match &a.kind {
+        taktsim_run::AccuracyKind::None { reason, .. } => Some(reason.as_str()),
+        taktsim_run::AccuracyKind::Sampling(_)
+        | taktsim_run::AccuracyKind::Censored { .. }
+        | taktsim_run::AccuracyKind::PartlyUndefined { .. }
+        | taktsim_run::AccuracyKind::IdealTimeNotStated { .. }
+        | taktsim_run::AccuracyKind::Unknown { .. } => None,
+    })
+}
+
+/// Each shift is a window `[from, to)`: early's throughput is (10 + 5) parts / 2 h,
+/// late's (4 + 20) / 2 h, and the measured value is one, their mean (ADR-0037 §10).
+/// The simulated value is the mean of the same shifts' values in the run; a model
+/// that draws nothing has no spread to judge one measured value by. Each shift is
+/// shown with its own values.
+#[test]
+fn compare_shifts_by_hand() {
+    let csv = "2026-03-02T06:30:00Z,Line,good,10,parts\n\
+               2026-03-02T07:59:00Z,Line,good,5,parts\n\
+               2026-03-02T08:00:00Z,Line,good,7,parts\n\
+               2026-03-02T09:00:00Z,Line,good,4,parts\n\
+               2026-03-02T10:00:00Z,Line,good,20,parts\n";
+    let (document, result) = compared_with(
+        CALENDAR,
+        csv,
+        &checks("periods: {calendar: plan}\n", THROUGHPUT),
+    );
+    let check = &document.checks[0];
+    let (early, late) = (15.0 / 7200.0, 24.0 / 7200.0);
+    assert_eq!(check.measured.values.len(), 1);
+    assert!(close(check.measured.value, f64::midpoint(early, late)));
+    assert_eq!(
+        none_reason(&check.measured.accuracy),
+        Some("single_realization")
+    );
+    let (sim_early, sim_late) = (
+        shift_value(&result, 0, "throughput(sink)"),
+        shift_value(&result, 1, "throughput(sink)"),
+    );
+    assert!(close(
+        check.simulated.value,
+        f64::midpoint(sim_early, sim_late)
+    ));
+    assert_eq!(check.verdict, "not_judged");
+    assert_eq!(check.reason.as_deref(), Some("no_spread"));
+    let shown: Vec<(u32, &str, f64, Option<f64>)> = check
+        .per_shift
+        .iter()
+        .flatten()
+        .map(|s| (s.number, s.shift.as_str(), s.measured, s.simulated))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (0, "early", early, Some(sim_early)),
+            (1, "late", late, Some(sim_late))
+        ]
+    );
+    let periods: Vec<(u32, Option<&str>, &str, &str, u64)> = document
+        .periods
+        .iter()
+        .map(|p| {
+            (
+                p.index,
+                p.shift.as_deref(),
+                p.from.as_str(),
+                p.to.as_str(),
+                p.rows,
+            )
+        })
+        .collect();
+    let shifts = result.shifts.as_deref().unwrap_or_default();
+    assert_eq!(
+        periods,
+        [
+            (
+                0,
+                Some("early"),
+                shifts[0].from.as_str(),
+                shifts[0].to.as_str(),
+                2
+            ),
+            (
+                1,
+                Some("late"),
+                shifts[1].from.as_str(),
+                shifts[1].to.as_str(),
+                2
+            )
+        ]
+    );
+    assert!(document.error_rate.assumes[0].starts_with("the measured shifts, together"));
+    assert_eq!(
+        unused(&document),
+        [group("outside_shifts", "Line", "good", 1)]
+    );
+    let text = taktsim_run::comparison_text(&document);
+    assert!(text.contains("over 2 shifts"), "{text}");
+    assert!(text.contains("    shift 1 late: simulated"), "{text}");
+}
+
+/// Rows outside every compared shift are `outside_shifts`: between shifts, after the
+/// last, and in a shift whose name is not compared; rows in a shift `except` leaves out
+/// are `excepted_period`; before and after the run they are `before_start` and
+/// `after_end`. A compared shift without rows is undefined and left out of the mean.
+#[test]
+fn outside_shifts_rows_are_unused() {
+    let csv = "2026-03-02T05:30:00Z,Line,good,1,parts\n\
+               2026-03-02T06:30:00Z,Line,good,10,parts\n\
+               2026-03-02T08:30:00Z,Line,good,2,parts\n\
+               2026-03-02T09:30:00Z,Line,good,6,parts\n\
+               2026-03-02T11:30:00Z,Line,good,3,parts\n\
+               2026-03-02T12:30:00Z,Line,good,4,parts\n";
+    for (periods, early) in [
+        (
+            "periods: {calendar: plan, shifts: [late]}\n",
+            vec![group("outside_shifts", "Line", "good", 3)],
+        ),
+        (
+            "periods: {calendar: plan, except: [0]}\n",
+            vec![
+                group("excepted_period", "Line", "good", 1),
+                group("outside_shifts", "Line", "good", 2),
+            ],
+        ),
+    ] {
+        let document = compared_with(CALENDAR, csv, &checks(periods, THROUGHPUT)).0;
+        assert!(
+            close(document.checks[0].measured.value, 6.0 / 7200.0),
+            "{periods}"
+        );
+        assert_eq!(document.against.observations.used, 1, "{periods}");
+        let mut expected = vec![
+            group("before_start", "Line", "good", 1),
+            group("after_end", "Line", "good", 1),
+        ];
+        expected.extend(early);
+        assert_eq!(unused(&document), expected, "{periods}");
+    }
+    // Only late has rows: early is undefined, and the mean is late's alone.
+    let document = compared_with(
+        CALENDAR,
+        "2026-03-02T09:30:00Z,Line,good,6,parts\n",
+        &checks("periods: {calendar: plan}\n", THROUGHPUT),
+    )
+    .0;
+    let check = &document.checks[0];
+    assert!(close(check.measured.value, 6.0 / 7200.0));
+    let undefined: Vec<(u32, &str)> = check
+        .measured
+        .undefined
+        .iter()
+        .flatten()
+        .map(|u| (u.period, u.reason.as_str()))
+        .collect();
+    assert_eq!(undefined, [(0, "no_rows")]);
+    let numbers: Vec<u32> = check.per_shift.iter().flatten().map(|s| s.number).collect();
+    assert_eq!(numbers, [1]);
+}
+
+/// A plant's break code maps to `off` for a machine on a calendar, and its time is
+/// compared: early holds busy 75 min, off 15 min and idle 30 min of 120, late busy and
+/// idle an hour each, so the means are 0.5625, 0.375 and 0.0625. For a machine on no
+/// calendar, `off` is a state it cannot enter.
+#[test]
+fn a_break_code_maps_to_off() {
+    let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, states: {\"1\": busy, \"2\": idle, \"6\": \"off\"}, threshold: {absolute: 2%}}\n";
+    let csv = "2026-03-02T05:59:00Z,Cut,state,1,1\n\
+               2026-03-02T07:00:00Z,Cut,state,6,1\n\
+               2026-03-02T07:15:00Z,Cut,state,1,1\n\
+               2026-03-02T07:30:00Z,Cut,state,2,1\n\
+               2026-03-02T08:30:00Z,Cut,state,6,1\n\
+               2026-03-02T09:00:00Z,Cut,state,1,1\n\
+               2026-03-02T10:00:00Z,Cut,state,2,1\n";
+    let document = compared_with(CALENDAR, csv, &checks("periods: {calendar: plan}\n", entry)).0;
+    let means: Vec<(Option<u64>, Option<f64>)> = document
+        .checks
+        .iter()
+        .map(|c| (c.row.code, c.measured.value))
+        .collect();
+    assert_eq!(means.len(), 3);
+    for ((code, value), expected) in means.iter().zip([0.5625, 0.375, 0.0625]) {
+        assert!(close(*value, expected), "code {code:?}: {value:?}");
+    }
+    let off: Vec<f64> = document.checks[2]
+        .per_shift
+        .iter()
+        .flatten()
+        .map(|s| s.measured)
+        .collect();
+    assert_eq!(off, [15.0 / 120.0, 0.0]);
+    assert_eq!(
+        unused(&document),
+        [group("outside_shifts", "Cut", "state", 1)]
+    );
+    // MODEL's machines follow no calendar.
+    let refused = failure("", &checks("", entry));
+    let line = &refused.diagnostics[0];
+    assert_eq!(line.type_name, "checks.unknown_state");
+    assert_eq!(line.path.as_deref(), Some("checks[0].states[\"6\"]"));
+    assert!(
+        line.allowed.as_deref().is_some_and(|a| !a.contains("off")),
+        "{line:?}"
+    );
+}
+
+/// `MODEL` over Europe's autumn night: from 00:00 summer time on Sunday 25 October
+/// 2026, back to +01:00 at 03:00 summer time, so 02:00 to 03:00 local happens twice.
+fn autumn_model() -> String {
+    MODEL.replace(
+        "experiment: {type: terminating, horizon: 1h, start: \"2026-03-02T06:00:00Z\"}",
+        "experiment: {type: terminating, horizon: 6h, start: \"2026-10-25T00:00:00+02:00\", offset_changes: [\"2026-10-25T02:00:00+01:00\"]}",
+    )
+}
+
+/// With `naive_offset: run`, a naive time is read in the run's local time: at +02:00
+/// before the change and +01:00 after it. One in the repeated hour cannot be placed and
+/// is unused, `ambiguous_local_time`, right after `implausible`; the rest is compared. A
+/// missing value there is still `missing_value`; an implausible one is ambiguous, since
+/// the reader flags implausible values of rows in its table, which have an instant.
+#[test]
+fn naive_local_time_in_the_repeated_hour_is_unused() {
+    let model = autumn_model();
+    assert_ne!(model, MODEL);
+    let csv = "2026-10-25T01:30:00,Line,good,10,parts\n\
+               2026-10-25T02:30:00,Line,good,7,parts\n\
+               2026-10-25T02:40:00,Line,good,,parts\n\
+               2026-10-25T02:50:00,Line,good,-1,parts\n\
+               2026-10-25T01:40:00,Line,good,-1,parts\n\
+               2026-10-25T03:30:00,Line,good,5,parts\n";
+    let (document, _) = compared_with(
+        &model,
+        csv,
+        &format!(
+            "format: taktsim-checks/1\nobservations: {{naive_offset: run}}\nchecks:\n{THROUGHPUT}"
+        ),
+    );
+    assert!(close(
+        document.checks[0].measured.values[0],
+        15.0 / 21_600.0
+    ));
+    assert_eq!(
+        unused(&document),
+        [
+            group("missing_value", "Line", "good", 1),
+            group("implausible", "Line", "good", 1),
+            group("ambiguous_local_time", "Line", "good", 2),
+        ]
+    );
+    let ambiguous = &document.unused[2];
+    assert_eq!((ambiguous.first_row, ambiguous.last_row), (3, 5));
+    assert_eq!(
+        document.against.observations.source_offsets,
+        ["+01:00", "+02:00"]
+    );
+}
+
+/// A naive time in the hour Europe's spring change skips never showed on a clock: an
+/// error with its row and column, `observations.missing_local_time`.
+#[test]
+fn naive_local_time_in_the_missing_hour_is_an_error() {
+    let model = MODEL.replace(
+        "experiment: {type: terminating, horizon: 1h, start: \"2026-03-02T06:00:00Z\"}",
+        "experiment: {type: terminating, horizon: 6h, start: \"2026-03-29T00:00:00+01:00\", offset_changes: [\"2026-03-29T03:00:00+02:00\"]}",
+    );
+    assert_ne!(model, MODEL);
+    let dir = TempDir::new();
+    let store = dir.store();
+    let id = stored(&store, &model);
+    let failure = compare_with(
+        &store,
+        &id,
+        &format!(
+            "{HEADER}2026-03-29T01:30:00,Line,good,3,parts\n2026-03-29T02:30:00,Line,good,3,parts\n"
+        ),
+        &format!(
+            "format: taktsim-checks/1\nobservations: {{naive_offset: run}}\nchecks:\n{THROUGHPUT}"
+        ),
+    )
+    .unwrap_err();
+    assert_eq!(failure.class, FailureClass::Invalid);
+    let line = &failure.diagnostics[0];
+    assert_eq!(line.type_name, "observations.missing_local_time");
+    assert_eq!(line.path.as_deref(), Some("observations[3].timestamp"));
+    assert_eq!(line.line, Some(3));
+    assert_eq!(line.found.as_deref(), Some("2026-03-29T02:30:00"));
+    assert_eq!(failure.diagnostics.len(), 1);
+}
+
+/// Each error of calendar periods: what is wrong, the `periods` line, its type and path.
+const CALENDAR_PERIODS_ERRORS: &[(&str, &str, &str, &str)] = &[
+    (
+        "calendar with every",
+        "periods: {calendar: plan, every: 6h}\n",
+        "checks.periods",
+        "periods.every",
+    ),
+    (
+        "calendar with count",
+        "periods: {calendar: plan, count: 2}\n",
+        "checks.periods",
+        "periods.count",
+    ),
+    (
+        "an unknown calendar",
+        "periods: {calendar: plans}\n",
+        "checks.unknown_calendar",
+        "periods.calendar",
+    ),
+    (
+        "an unknown shift",
+        "periods: {calendar: plan, shifts: [night]}\n",
+        "checks.periods",
+        "periods.shifts[0]",
+    ),
+    (
+        "a shift twice",
+        "periods: {calendar: plan, shifts: [late, late]}\n",
+        "checks.periods",
+        "periods.shifts[1]",
+    ),
+    (
+        "no shift",
+        "periods: {calendar: plan, shifts: []}\n",
+        "checks.periods",
+        "periods.shifts",
+    ),
+    (
+        "except out of range",
+        "periods: {calendar: plan, except: [2]}\n",
+        "checks.periods",
+        "periods.except[0]",
+    ),
+    (
+        "except twice",
+        "periods: {calendar: plan, except: [0, 0]}\n",
+        "checks.periods",
+        "periods.except[1]",
+    ),
+    (
+        "except leaving none",
+        "periods: {calendar: plan, shifts: [late], except: [1]}\n",
+        "checks.periods",
+        "periods.except",
+    ),
+    (
+        "every without count",
+        "periods: {every: 6h}\n",
+        "checks.missing_field",
+        "periods.count",
+    ),
+    (
+        "neither",
+        "periods: {except: [0]}\n",
+        "checks.missing_field",
+        "periods.every",
+    ),
+];
+
+/// `periods` with a calendar (ADR-0037 §11's row for the checks file): each error with
+/// its path, what was found, what is allowed and an example naming the model's calendar.
+#[test]
+fn every_calendar_periods_error_names_its_field() {
+    let mut wrong = Vec::new();
+    for &(name, periods, error, path) in CALENDAR_PERIODS_ERRORS {
+        let dir = TempDir::new();
+        let store = dir.store();
+        let id = stored(&store, CALENDAR);
+        let Err(failure) = compare_with(&store, &id, HEADER, &checks(periods, THROUGHPUT)) else {
+            wrong.push(format!("{name}: accepted"));
+            continue;
+        };
+        let line = &failure.diagnostics[0];
+        let complete = line.found.is_some() && line.allowed.is_some() && line.example.is_some();
+        let example = error == "checks.missing_field"
+            || line.example.as_deref() == Some("periods: {calendar: plan}");
+        if failure.class != FailureClass::Invalid
+            || line.type_name != error
+            || line.path.as_deref() != Some(path)
+            || !complete
+            || !example
+            || line.line.is_none()
+        {
+            wrong.push(format!("{name}: {line:?}"));
+        }
+    }
+    // A model without a calendar has none to name.
+    let refused = failure("", &checks("periods: {calendar: plan}\n", THROUGHPUT));
+    let line = &refused.diagnostics[0];
+    if line.type_name != "checks.unknown_calendar"
+        || !line
+            .allowed
+            .as_deref()
+            .is_some_and(|a| a.contains("it has none"))
+    {
+        wrong.push(format!("no calendar: {line:?}"));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

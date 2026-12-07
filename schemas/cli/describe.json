@@ -1886,6 +1886,48 @@
                 "metric": {
                   "type": "string"
                 },
+                "per_shift": {
+                  "items": {
+                    "properties": {
+                      "accuracy": {
+                        "items": {
+                          "$ref": "#/$defs/Accuracy"
+                        },
+                        "type": "array"
+                      },
+                      "from": {
+                        "type": "string"
+                      },
+                      "measured": {
+                        "type": "number"
+                      },
+                      "number": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "shift": {
+                        "type": "string"
+                      },
+                      "simulated": {
+                        "type": "number"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "shift",
+                      "from",
+                      "to",
+                      "measured",
+                      "accuracy"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "reason": {
                   "type": "string"
                 },
@@ -2156,6 +2198,9 @@
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
+                },
+                "shift": {
+                  "type": "string"
                 },
                 "to": {
                   "type": "string"
