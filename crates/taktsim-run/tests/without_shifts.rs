@@ -51,6 +51,16 @@ fn models_without_shifts_keep_their_bytes() {
     let mut lines = String::new();
     for (name, path) in models() {
         let model = Loader::new(registry.catalog()).load_file(&path).unwrap();
+        // The models with a calendar are new with it, and have golden traces of
+        // their own.
+        if model
+            .document()
+            .components()
+            .iter()
+            .any(|c| c.type_name() == "ShiftCalendar")
+        {
+            continue;
+        }
         let dir = TempDir::new();
         let store = dir.store();
         // A model without its own seed runs with seed 1.

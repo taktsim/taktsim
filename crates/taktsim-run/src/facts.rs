@@ -4,7 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use taktsim_components::{Creation as ComponentCreation, Domain, MessageFact, Registry};
+use taktsim_components::{
+    CalendarShifts, Creation as ComponentCreation, Domain, MessageFact, Registry,
+};
 use taktsim_core::{ComponentId, Disposal};
 use taktsim_model::Document;
 use taktsim_stats::{Creation, Fact, KpiFold, KpiReport, PlaceSpec, StatsError};
@@ -22,9 +24,11 @@ pub(crate) struct Place {
     outcomes: &'static [&'static str],
 }
 
-/// The components of a model, in document order: a record's ids are positions here.
+/// The components of a model, in document order: a record's ids are positions here;
+/// and the shifts of its calendars, whose windows the KPIs are also folded over
+/// (ADR-0037 §8).
 #[derive(Debug, Clone)]
-pub(crate) struct Places(Vec<Place>);
+pub(crate) struct Places(Vec<Place>, Vec<CalendarShifts>);
 
 impl Places {
     /// The components of `document`, with what their types declare.
@@ -43,7 +47,34 @@ impl Places {
                     outcomes: roles.outcomes(entry.type_name()),
                 })
                 .collect(),
+            D::calendars(document),
         )
+    }
+
+    /// The shifts of each calendar, in model order; empty for a model with none.
+    pub(crate) fn calendars(&self) -> &[CalendarShifts] {
+        &self.1
+    }
+
+    /// For each calendar, the shifts that meet the window from `start`, by their
+    /// position in its list, with that window cut to start no earlier: a shift wholly
+    /// before it (in a warm-up) is not one (ADR-0037 §8).
+    pub(crate) fn shift_windows(&self, start: SimTime) -> Vec<Vec<(usize, (SimTime, SimTime))>> {
+        let from = i128::from(start.as_nanos());
+        let time =
+            |nanos: i128| SimTime::from_nanos(u64::try_from(nanos.max(0)).unwrap_or(u64::MAX));
+        self.1
+            .iter()
+            .map(|calendar| {
+                calendar
+                    .shifts
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, shift)| shift.end > from)
+                    .map(|(index, shift)| (index, (time(shift.start.max(from)), time(shift.end))))
+                    .collect()
+            })
+            .collect()
     }
 
     /// What the fold is told about them.
@@ -106,6 +137,8 @@ fn place(id: ComponentId) -> u32 {
 pub(crate) struct Bridge<'a> {
     places: &'a Places,
     fold: KpiFold,
+    /// One fold per calendar, over the windows of its shifts.
+    shift_folds: Vec<KpiFold>,
     dimensions: Vec<&'static str>,
     names: BTreeMap<(u16, u16), String>,
 }
@@ -114,13 +147,24 @@ impl<'a> Bridge<'a> {
     /// A pass whose KPI window starts at `window.start`, sampling the system WIP if
     /// the window asks for it (ADR-0026 §3).
     pub(crate) fn new(places: &'a Places, window: Window) -> Result<Self, BridgeError> {
-        let mut fold = KpiFold::new(&places.specs(), window.start);
+        let specs = places.specs();
+        let mut fold = KpiFold::new(&specs, window.start);
         if let Some(interval) = window.sample {
             fold = fold.sample_wip(interval)?;
         }
+        let shift_folds = places
+            .shift_windows(window.start)
+            .iter()
+            .map(|shifts| {
+                let windows: Vec<(SimTime, SimTime)> =
+                    shifts.iter().map(|(_, window)| *window).collect();
+                KpiFold::new(&specs, window.start).with_windows(&windows)
+            })
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             places,
             fold,
+            shift_folds,
             dimensions: Vec::new(),
             names: BTreeMap::new(),
         })
@@ -137,6 +181,15 @@ impl<'a> Bridge<'a> {
                 self.dimensions.len() - 1
             });
         u16::try_from(position).unwrap_or(u16::MAX)
+    }
+
+    /// Adds a fact to the run's fold and to each calendar's.
+    fn fact(&mut self, fact: Fact) -> Result<(), BridgeError> {
+        self.fold.push(fact)?;
+        for fold in &mut self.shift_folds {
+            fold.push(fact)?;
+        }
+        Ok(())
     }
 
     /// What a message states, about `resource` and the item it carries.
@@ -177,7 +230,7 @@ impl<'a> Bridge<'a> {
                         declared: at.map_or_else(String::new, |at| at.states.join(", ")),
                     });
                 };
-                self.fold.push(Fact::State {
+                self.fact(Fact::State {
                     time,
                     resource: place(resource),
                     state: u16::try_from(state).unwrap_or(u16::MAX),
@@ -187,7 +240,7 @@ impl<'a> Bridge<'a> {
             MessageFact::Class { dimension, value } => {
                 let dimension = self.dimension(dimension);
                 if let Some(item) = item {
-                    self.fold.push(Fact::Class {
+                    self.fact(Fact::Class {
                         item,
                         dimension,
                         class: value,
@@ -215,7 +268,7 @@ impl<'a> Bridge<'a> {
                         declared: at.map_or_else(String::new, |at| at.outcomes.join(", ")),
                     });
                 };
-                self.fold.push(Fact::Outcome {
+                self.fact(Fact::Outcome {
                     time,
                     item,
                     resource: place(resource),
@@ -245,7 +298,7 @@ impl<'a> Bridge<'a> {
                 if let Some(item) = carried
                     && from != target
                 {
-                    self.fold.push(Fact::Moved {
+                    self.fact(Fact::Moved {
                         time: *time,
                         item,
                         from: place(*from),
@@ -253,7 +306,7 @@ impl<'a> Bridge<'a> {
                     })?;
                 }
             }
-            Record::ItemCreated { time, item, by } => self.fold.push(Fact::Created {
+            Record::ItemCreated { time, item, by } => self.fact(Fact::Created {
                 time: *time,
                 item: item.as_u64(),
                 by: place(*by),
@@ -265,7 +318,7 @@ impl<'a> Bridge<'a> {
                 how,
             } => {
                 let (time, item, by) = (*time, item.as_u64(), place(*by));
-                self.fold.push(match how {
+                self.fact(match how {
                     Disposal::Delivered => Fact::Delivered { time, item, by },
                     Disposal::Scrapped | Disposal::Consumed => Fact::Removed { time, item, by },
                 })?;
@@ -283,10 +336,16 @@ impl<'a> Bridge<'a> {
 
     /// What the run's records say, over the window from its start to `end`.
     pub(crate) fn finish(self, end: SimTime) -> Result<KpiFacts, BridgeError> {
+        let shifts = self
+            .shift_folds
+            .into_iter()
+            .map(|fold| Ok(fold.finish(end)?.windows().to_vec()))
+            .collect::<Result<_, StatsError>>()?;
         Ok(KpiFacts {
             report: self.fold.finish(end)?,
             dimensions: self.dimensions,
             names: self.names,
+            shifts,
         })
     }
 }
@@ -297,6 +356,9 @@ pub(crate) struct KpiFacts {
     pub(crate) report: KpiReport,
     dimensions: Vec<&'static str>,
     names: BTreeMap<(u16, u16), String>,
+    /// Per calendar, the report of each shift window, in the order of
+    /// [`Places::shift_windows`].
+    pub(crate) shifts: Vec<Vec<KpiReport>>,
 }
 
 /// One class: its dimension's name, its own name, and what `place` delivered of it.
@@ -308,6 +370,16 @@ pub(crate) struct ClassRow {
 }
 
 impl KpiFacts {
+    /// The same facts over one shift's window: its report, and the run's names.
+    pub(crate) fn over(&self, report: &KpiReport) -> Self {
+        Self {
+            report: report.clone(),
+            dimensions: self.dimensions.clone(),
+            names: self.names.clone(),
+            shifts: Vec::new(),
+        }
+    }
+
     /// The class rows of the place at `index`: per dimension with two or more classes
     /// named or seen, sorted by dimension and name. A class named at the start and not
     /// delivered is a row with 0, so runs of one model have the same rows.

@@ -167,6 +167,9 @@ pub struct ResultDocument {
     /// The warm-up the KPIs leave out: present exactly for a steady-state experiment
     /// (ADR-0026 §5).
     pub warm_up: Option<WarmUpReport>,
+    /// Each shift of each calendar that meets the KPI window, with its own metrics:
+    /// present exactly when the model has a calendar (ADR-0037 §8).
+    pub shifts: Option<Vec<ShiftEntry>>,
 }
 
 impl ResultDocument {
@@ -207,6 +210,7 @@ impl Encode for ResultDocument {
             .with("metrics", &self.metrics)
             .with("unreported", &self.unreported)
             .with_optional("warm_up", self.warm_up.as_ref())
+            .with_optional("shifts", self.shifts.as_ref())
     }
 }
 
@@ -228,6 +232,7 @@ impl Record for ResultDocument {
         let metrics = fields.required("metrics");
         let unreported = fields.required("unreported");
         let warm_up = fields.optional("warm_up");
+        let shifts = fields.optional("shifts");
         format?;
         Some(Self {
             complete: complete?,
@@ -238,6 +243,113 @@ impl Record for ResultDocument {
             metrics: metrics?,
             unreported: unreported?,
             warm_up: warm_up?,
+            shifts: shifts?,
+        })
+    }
+}
+
+/// One shift of a run, or of every replication of an experiment (ADR-0037 §8): one
+/// occurrence of one entry of a calendar's pattern, and every metric of the run folded
+/// over its window. The shifts of one run are not independent of each other, since a
+/// shift inherits the line the one before it left, so the spread between them is not
+/// an accuracy statement: an interval comes only from the same shift across
+/// replications.
+///
+/// ```
+/// use taktsim_model::Encode;
+/// use taktsim_run::{Over, ShiftEntry};
+///
+/// let early = ShiftEntry {
+///     calendar: "two-shift".into(),
+///     shift: "early".into(),
+///     number: 0,
+///     date: "2026-03-23".into(),
+///     from: "2026-03-23T06:00:00+01:00".into(),
+///     to: "2026-03-23T14:00:00+01:00".into(),
+///     over: Over::Window { from: "0s".parse()?, to: "8h".parse()? },
+///     whole: true,
+///     metrics: vec![],
+///     unreported: vec![],
+/// };
+/// assert_eq!(early.encode()["over"]["to"], "8h");
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShiftEntry {
+    /// The calendar's id.
+    pub calendar: String,
+    /// The name of its pattern entry.
+    pub shift: String,
+    /// Its number in the run for its calendar, from 0 in time order, counting every
+    /// shift from time zero, so it does not depend on the warm-up.
+    pub number: u32,
+    /// The local date it starts on, `YYYY-MM-DD`.
+    pub date: String,
+    /// Its start, RFC 3339 with the local offset in force then.
+    pub from: String,
+    /// Its end, RFC 3339 with the local offset in force then.
+    pub to: String,
+    /// Its window in simulation time, cut to the run's KPI window.
+    pub over: Over,
+    /// `false` when the run's window cut it: `over` is then the part folded.
+    pub whole: bool,
+    /// Every metric of the run, folded over `over`.
+    pub metrics: Vec<Metric>,
+    /// What the model declares that has no value in this shift.
+    pub unreported: Vec<Unreported>,
+}
+
+impl Encode for ShiftEntry {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("calendar", &self.calendar)
+            .with("shift", &self.shift)
+            .with("number", &self.number)
+            .with("date", &self.date)
+            .with("from", &self.from)
+            .with("to", &self.to)
+            .with("over", &self.over)
+            .with("whole", &self.whole)
+            .with("metrics", &self.metrics)
+            .with("unreported", &self.unreported)
+    }
+}
+
+impl Record for ShiftEntry {
+    const EXPECTED: &'static str = "one shift of a result";
+    const EXAMPLE: &'static str =
+        "{calendar: two-shift, shift: early, number: 0, date: 2026-03-23, whole: true}";
+    const SCHEMA_NAME: Option<&'static str> = Some("ShiftEntry");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "One shift of a calendar (ADR-0037 §8), with every metric of the run folded over its \
+         window. The shifts of one run are not independent of each other, so the spread \
+         between them is not an accuracy statement; a shift's interval comes only from the \
+         same shift across replications.",
+    );
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let calendar = fields.required("calendar");
+        let shift = fields.required("shift");
+        let number = fields.required("number");
+        let date = fields.required("date");
+        let from = fields.required("from");
+        let to = fields.required("to");
+        let over = fields.required("over");
+        let whole = fields.required("whole");
+        let metrics = fields.required("metrics");
+        let unreported = fields.required("unreported");
+        Some(Self {
+            calendar: calendar?,
+            shift: shift?,
+            number: number?,
+            date: date?,
+            from: from?,
+            to: to?,
+            over: over?,
+            whole: whole?,
+            metrics: metrics?,
+            unreported: unreported?,
         })
     }
 }

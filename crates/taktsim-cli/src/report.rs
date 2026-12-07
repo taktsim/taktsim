@@ -190,6 +190,9 @@ pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry
     }
     let sentences: String = sentences.iter().map(|g| g.text()).collect();
     section(&mut text, &sentences);
+    for table in shift_tables(result, &rows) {
+        section(&mut text, &table);
+    }
     let mut unreported = String::new();
     for missing in &result.unreported {
         let _ = writeln!(
@@ -205,6 +208,132 @@ pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry
     }
     closing.push_str(&details(result));
     section(&mut text, &closing);
+    text
+}
+
+/// A column of a shift table: a metric, one of its rows by its labels, and its head.
+type Column<'a> = (
+    &'a str,
+    Option<&'a std::collections::BTreeMap<String, String>>,
+    String,
+);
+
+/// One table per calendar (ADR-0037 §8): a row per shift, with its number, name and
+/// local date, and the values of the observables the model declares, or the
+/// throughput of each Sink if it declares none. A labelled row of a metric is a
+/// column of its own.
+fn shift_tables(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
+    let Some(shifts) = &result.shifts else {
+        return Vec::new();
+    };
+    let declared: Vec<&str> = rows
+        .iter()
+        .filter(|row| !row.metric.observables.is_empty())
+        .map(|row| row.metric.name.as_str())
+        .collect();
+    let names: Vec<&str> = if declared.is_empty() {
+        rows.iter()
+            .filter(|row| row.section == Section::Output)
+            .map(|row| row.metric.name.as_str())
+            .collect()
+    } else {
+        declared
+    };
+    // The columns: a metric and one of its rows, by the labels the run gave it.
+    let columns: Vec<Column<'_>> = names
+        .iter()
+        .filter_map(|name| result.metrics.iter().find(|m| m.name == *name))
+        .flat_map(|metric| {
+            metric.values.iter().map(move |value| {
+                let words: Vec<&str> = value
+                    .labels
+                    .iter()
+                    .flatten()
+                    .filter(|(key, _)| key.as_str() != "resource")
+                    .map(|(_, word)| word.as_str())
+                    .collect();
+                let head = if words.is_empty() {
+                    metric.name.clone()
+                } else {
+                    format!("{} {}", metric.name, words.join(" "))
+                };
+                (metric.name.as_str(), value.labels.as_ref(), head)
+            })
+        })
+        .collect();
+    let mut calendars: Vec<&str> = Vec::new();
+    for shift in shifts {
+        if !calendars.contains(&shift.calendar.as_str()) {
+            calendars.push(&shift.calendar);
+        }
+    }
+    calendars
+        .iter()
+        .map(|calendar| {
+            let mut table: Vec<Vec<String>> = vec![
+                ["#", "shift", "date"]
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .chain(columns.iter().map(|(_, _, head)| head.clone()))
+                    .collect(),
+            ];
+            for shift in shifts.iter().filter(|s| s.calendar == *calendar) {
+                let mut row = vec![
+                    shift.number.to_string(),
+                    shift.shift.clone(),
+                    if shift.whole {
+                        shift.date.clone()
+                    } else {
+                        format!("{} (part)", shift.date)
+                    },
+                ];
+                row.extend(columns.iter().map(|(name, labels, _)| {
+                    shift
+                        .metrics
+                        .iter()
+                        .find(|m| m.name == *name)
+                        .and_then(|m| {
+                            m.values
+                                .iter()
+                                .find(|v| v.labels.as_ref() == *labels)
+                                .map(|v| value_text(m, v))
+                        })
+                        .unwrap_or_else(|| "–".to_owned())
+                }));
+                table.push(row);
+            }
+            format!("Shifts of {calendar}\n{}", table_text(&table))
+        })
+        .collect()
+}
+
+/// Rows of cells, the first column to the left and the rest to the right.
+fn table_text(table: &[Vec<String>]) -> String {
+    let columns = table.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..columns)
+        .map(|col| {
+            table
+                .iter()
+                .filter_map(|row| row.get(col))
+                .map(|cell| cell.chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let mut text = String::new();
+    for row in table {
+        let mut line = String::new();
+        for (col, (cell, width)) in row.iter().zip(&widths).enumerate() {
+            if col == 0 {
+                let _ = write!(line, "{cell:<width$}");
+            } else if col < 3 {
+                let _ = write!(line, "  {cell:<width$}");
+            } else {
+                let _ = write!(line, "  {cell:>width$}");
+            }
+        }
+        let _ = writeln!(text, "{}", line.trim_end());
+    }
     text
 }
 

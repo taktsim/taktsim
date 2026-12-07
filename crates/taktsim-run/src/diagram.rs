@@ -3,7 +3,9 @@
 use std::fmt::Write as _;
 
 use taktsim_components::{Domain, Ports, Registry};
-use taktsim_model::{Encode, Fields, Format, Json, Model, Record, SystemHash, record_schema};
+use taktsim_model::{
+    Document, Encode, Fields, Format, Json, Model, Record, SystemHash, record_schema,
+};
 
 use crate::ModelSource;
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
@@ -184,6 +186,28 @@ fn flow_yaml(value: &Json, out: &mut String) {
     }
 }
 
+/// What a component follows besides its own keys: its station's dispatch rule, and
+/// its calendar (ADR-0037 §12).
+fn rule_lines(document: &Document, id: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some((_, rule)) = document
+        .control()
+        .dispatch()
+        .iter()
+        .find(|(r, _)| r.id() == id)
+    {
+        lines.push(format!("dispatch: {}", rule.as_str()));
+    }
+    if let Some(rule) = document
+        .shifts()
+        .iter()
+        .find(|rule| rule.applies_to().iter().any(|r| r.id() == id))
+    {
+        lines.push(format!("calendar: {}", rule.calendar().id()));
+    }
+    lines
+}
+
 /// The diagram of `model` under `registry`'s types.
 fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String, Failure> {
     let document = model.document();
@@ -217,14 +241,7 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
                 lines.push(line);
             }
         }
-        if let Some((_, rule)) = document
-            .control()
-            .dispatch()
-            .iter()
-            .find(|(r, _)| r.id() == component.id())
-        {
-            lines.push(format!("dispatch: {}", rule.as_str()));
-        }
+        lines.extend(rule_lines(document, component.id()));
         let label = lines
             .iter()
             .map(|l| mermaid_escape(l))

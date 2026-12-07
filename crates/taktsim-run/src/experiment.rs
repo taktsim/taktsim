@@ -23,7 +23,7 @@ use crate::memory;
 use crate::metrics::{self, KpiSpec, Labels, Targets, Window};
 use crate::result::{
     Accuracy, AccuracyKind, AccuracyPlan, Metric, MetricValue, Over, PerReplication, Provenance,
-    ResultDocument, Scalar, WarmUpReport,
+    ResultDocument, Scalar, ShiftEntry, WarmUpReport,
 };
 use crate::store::{Store, StoredResult, TRACE_FILE};
 use crate::warm_up::{self, PILOT, Rule};
@@ -515,13 +515,8 @@ impl RowPlan {
     }
 
     /// A run's value on one row.
-    fn value_of(
-        metric: &PlanMetric,
-        labels: Option<&Labels>,
-        result: &ResultDocument,
-    ) -> Option<f64> {
-        let found = result
-            .metrics
+    fn value_of(metric: &PlanMetric, labels: Option<&Labels>, metrics: &[Metric]) -> Option<f64> {
+        let found = metrics
             .iter()
             .find(|m| m.name == metric.name)
             .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels))
@@ -538,7 +533,7 @@ impl RowPlan {
         self.target_rows()
             .iter()
             .map(|(index, labels, _)| {
-                Self::value_of(&self.metrics[*index], labels.as_ref(), result)
+                Self::value_of(&self.metrics[*index], labels.as_ref(), &result.metrics)
             })
             .collect()
     }
@@ -551,13 +546,44 @@ impl RowPlan {
         runs: &[&ResultDocument],
         inside: &[f64],
         sequential: bool,
+        window: (SimDuration, SimDuration),
+    ) -> Result<Vec<Metric>, StatsError> {
+        let runs: Vec<&[Metric]> = runs.iter().map(|run| run.metrics.as_slice()).collect();
+        self.metrics_over(&runs, inside, sequential, window, true)
+    }
+
+    /// The same shift of every counted run (ADR-0037 §8): each row across them, its
+    /// interval from them alone, with no target, which is the run's. Its counters and
+    /// KPIs are over the shift's window, `(from, end)`.
+    pub(crate) fn shift_metrics(
+        &self,
+        runs: &[&[Metric]],
+        inside: &[f64],
+        sequential: bool,
+        window: (SimDuration, SimDuration),
+    ) -> Result<Vec<Metric>, StatsError> {
+        let mut metrics = self.metrics_over(runs, inside, sequential, window, false)?;
+        for metric in &mut metrics {
+            if let Over::Window { from, .. } = &mut metric.over {
+                *from = window.0;
+            }
+        }
+        Ok(metrics)
+    }
+
+    fn metrics_over(
+        &self,
+        runs: &[&[Metric]],
+        inside: &[f64],
+        sequential: bool,
         (from, end): (SimDuration, SimDuration),
+        with_targets: bool,
     ) -> Result<Vec<Metric>, StatsError> {
         let mut out = Vec::new();
         for metric in &self.metrics {
             let seen: Vec<&Metric> = runs
                 .iter()
-                .filter_map(|run| run.metrics.iter().find(|m| m.name == metric.name))
+                .filter_map(|run| run.iter().find(|m| m.name == metric.name))
                 .collect();
             if !metric.required && seen.is_empty() {
                 continue;
@@ -581,6 +607,7 @@ impl RowPlan {
                     AccuracyPlan::fixed()
                 };
                 if let (Some(spec), Some(target)) = (&metric.spec, self.targets.get(&metric.name))
+                    && with_targets
                     && spec.is_target_row(label.as_ref())
                 {
                     plan = plan.with_target(*target);
@@ -1631,6 +1658,7 @@ fn experiment_document(
             Diagnostic::error("internal.experiment_id", e.to_string()),
         )
     })?;
+    let shifts = experiment_shifts(document, plan, &documents, sequential)?;
     let first = &counted[0].result.provenance;
     Ok(ResultDocument {
         complete: ended == Ended::Complete,
@@ -1645,7 +1673,60 @@ fn experiment_document(
         metrics,
         runs,
         warm_up,
+        shifts,
     })
+}
+
+/// Each shift across the counted runs (ADR-0037 §8). Every run lists the same
+/// shifts, since they share their calendar, KPI window and end; the first run's
+/// list names them.
+fn experiment_shifts(
+    document: &Document,
+    plan: &RowPlan,
+    documents: &[&ResultDocument],
+    sequential: bool,
+) -> Result<Option<Vec<ShiftEntry>>, Failure> {
+    let Some(listed) = documents.first().and_then(|first| first.shifts.as_ref()) else {
+        return Ok(None);
+    };
+    let transit = plan.transit();
+    let mut shifts = Vec::with_capacity(listed.len());
+    for (position, shift) in listed.iter().enumerate() {
+        let each: Vec<&ShiftEntry> = documents
+            .iter()
+            .filter_map(|result| result.shifts.as_ref()?.get(position))
+            .collect();
+        if each.len() != documents.len()
+            || each
+                .iter()
+                .any(|other| (&other.calendar, other.number) != (&shift.calendar, shift.number))
+        {
+            return Err(internal_line("replications list different shifts"));
+        }
+        let runs: Vec<&[Metric]> = each.iter().map(|one| one.metrics.as_slice()).collect();
+        let inside: Vec<f64> = runs
+            .iter()
+            .map(|metrics| {
+                metrics
+                    .iter()
+                    .filter(|metric| transit.contains(&metric.name.as_str()))
+                    .find_map(|metric| metric.values.first())
+                    .map_or(0.0, censored_entry)
+            })
+            .collect();
+        let Over::Window { from, to } = shift.over else {
+            return Err(internal_line("a shift is over a window"));
+        };
+        let metrics = plan
+            .shift_metrics(&runs, &inside, sequential, (from, to))
+            .map_err(|e| internal(&e))?;
+        shifts.push(ShiftEntry {
+            unreported: crate::metrics::unreported(document, &metrics),
+            metrics,
+            ..shift.clone()
+        });
+    }
+    Ok(Some(shifts))
 }
 
 #[cfg(test)]

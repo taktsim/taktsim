@@ -92,8 +92,8 @@ pub use query::{
 pub use result::{
     Accuracy, AccuracyKind, AccuracyPlan, AccuracyTarget, Metric, MetricValue, Mser5Report, Over,
     PerReplication, Provenance, RESULT_FORMAT, Replicated, ResultDocument, RunEntry,
-    SamplingInterval, Scalar, TraceRef, Unreported, VALIDATION_FORMAT, ValidationReport,
-    WarmUpReport, diagnostic_schema, result_schema, validation_schema,
+    SamplingInterval, Scalar, ShiftEntry, TraceRef, Unreported, VALIDATION_FORMAT,
+    ValidationReport, WarmUpReport, diagnostic_schema, result_schema, validation_schema,
 };
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
@@ -347,19 +347,7 @@ fn platform() -> String {
 /// Each declared observable that these metrics do not answer: only a value that does
 /// not exist (ADR-0025 §2).
 fn unreported(document: &Document, metrics: &[Metric]) -> Vec<Unreported> {
-    metrics::declared(document)
-        .into_iter()
-        .filter(|entry| {
-            !entry
-                .metric_names()
-                .iter()
-                .all(|name| metrics.iter().any(|metric| metric.name == *name))
-        })
-        .map(|entry| Unreported {
-            observable: entry.text,
-            reason: "undefined".to_owned(),
-        })
-        .collect()
+    metrics::unreported(document, metrics)
 }
 
 /// The failure of a run that did not go through.
@@ -662,6 +650,25 @@ fn run_metrics<D: Domain>(
     fold.metrics(document, registry.roles(), &specs, end, (&accuracy, stated))
 }
 
+/// The `shifts` block of one fold (ADR-0037 §8): `None` without a calendar.
+fn run_shifts<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    fold: &Fold,
+    seed: Option<u64>,
+    end: SimDuration,
+) -> Option<Vec<ShiftEntry>> {
+    let places = Places::of(registry, document);
+    let specs = metrics::kpi_specs(registry, document);
+    fold.shifts(
+        &places,
+        (document, registry.roles()),
+        &specs,
+        end,
+        &run_accuracy(seed),
+    )
+}
+
 /// Runs into the temporary directory, returning the report and its trace's summary.
 fn write_trace<D: Domain>(
     registry: &Registry<D>,
@@ -765,6 +772,7 @@ fn result_document<D: Domain>(
         stream_hash: written.hash,
     });
     let metrics = run_metrics(registry, document, fold, *seed, end);
+    let shifts = run_shifts(registry, document, fold, *seed, end);
     Ok(ResultDocument {
         complete: *complete,
         experiment_id,
@@ -792,6 +800,7 @@ fn result_document<D: Domain>(
         unreported: unreported(document, &metrics),
         metrics,
         warm_up: warm_up.cloned(),
+        shifts,
     })
 }
 
@@ -849,9 +858,19 @@ pub fn run<D: Domain>(
         .load(registry)
         .map_err(|errors| Failure::from_load(&errors))?;
     let model = match request.horizon {
-        Some(horizon) => model
-            .with_horizon(horizon)
-            .map_err(|errors| horizon_refused(&errors))?,
+        Some(horizon) => {
+            let model = model
+                .with_horizon(horizon)
+                .map_err(|errors| horizon_refused(&errors))?;
+            // The rules that read the horizon hold for another one too: no more
+            // shifts than a calendar may have (ADR-0037 §8).
+            let mut findings = taktsim_model::Findings::new();
+            registry.catalog().check(model.document(), &mut findings);
+            findings
+                .finish()
+                .map_err(|errors| horizon_refused(&errors))?;
+            model
+        }
         None => model,
     };
     let document = model.document();

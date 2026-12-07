@@ -979,6 +979,62 @@
             "pattern": "^[0-9a-f]{64}$",
             "type": "string"
           },
+          "ShiftEntry": {
+            "description": "One shift of a calendar (ADR-0037 §8), with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
+            "properties": {
+              "calendar": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "metrics": {
+                "items": {
+                  "$ref": "#/$defs/Metric"
+                },
+                "type": "array"
+              },
+              "number": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "over": {
+                "$ref": "#/$defs/Over"
+              },
+              "shift": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "unreported": {
+                "items": {
+                  "$ref": "#/$defs/Unreported"
+                },
+                "type": "array"
+              },
+              "whole": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "calendar",
+              "shift",
+              "number",
+              "date",
+              "from",
+              "to",
+              "over",
+              "whole",
+              "metrics",
+              "unreported"
+            ],
+            "type": "object"
+          },
           "TraceRef": {
             "properties": {
               "bytes": {
@@ -1076,6 +1132,12 @@
               "$ref": "#/$defs/RunEntry"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/$defs/ShiftEntry"
+            },
             "type": "array"
           },
           "stop_reason": {
@@ -3122,6 +3184,62 @@
             "pattern": "^[0-9a-f]{64}$",
             "type": "string"
           },
+          "ShiftEntry": {
+            "description": "One shift of a calendar (ADR-0037 §8), with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
+            "properties": {
+              "calendar": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "metrics": {
+                "items": {
+                  "$ref": "#/$defs/Metric"
+                },
+                "type": "array"
+              },
+              "number": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "over": {
+                "$ref": "#/$defs/Over"
+              },
+              "shift": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "unreported": {
+                "items": {
+                  "$ref": "#/$defs/Unreported"
+                },
+                "type": "array"
+              },
+              "whole": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "calendar",
+              "shift",
+              "number",
+              "date",
+              "from",
+              "to",
+              "over",
+              "whole",
+              "metrics",
+              "unreported"
+            ],
+            "type": "object"
+          },
           "TraceRef": {
             "properties": {
               "bytes": {
@@ -3219,6 +3337,12 @@
               "$ref": "#/$defs/RunEntry"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/$defs/ShiftEntry"
+            },
             "type": "array"
           },
           "stop_reason": {
