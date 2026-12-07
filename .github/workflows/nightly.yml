@@ -7,9 +7,12 @@
 # that check, a2_every_kpi_on_long_runs in crates/taktsim-run/tests/analytical.rs
 # (ignored in ci.yml): 3,000 experiments, every KPI's 95 % interval covering
 # theory in [93 %, 97 %] of them, on fixed seeds.
+# Also B11 on long runs (ADR-0038 §14): the what-if's paired intervals for
+# every KPI, and its wrong calls, on 3,000 experiments of 800 min,
+# b11_every_kpi_on_long_runs in crates/taktsim-run/tests/what_if_coverage.rs.
 # Not a required check of main: a failure opens (or comments on) an issue
-# titled "Nightly long-run A2 failed", which is a finding to report, never a
-# reason to change the test's seeds or window.
+# titled "Nightly long-run coverage failed", which is a finding to report,
+# never a reason to change the test's seeds or window.
 # Also nightly: the full mutation run on core (ADR-0007, ADR-0031 §6), advisory.
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: nightly
@@ -58,6 +61,27 @@ jobs:
           --run-ignored ignored-only --no-capture
           -E 'test(=a2_every_kpi_on_long_runs)'
 
+  long-run-b11:
+    name: long-run B11 (what-if, every KPI, 800 min, ADR-0038 §14)
+    runs-on: ubuntu-24.04
+    # Sizing only, not evidence (ADR-0010): ADR-0038 §14 estimates 25 to 50
+    # min on this 4-vCPU runner, three times the long-run A2.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-nextest@0.9.149
+      # As above: release, counts in the log, a step limit under the job's.
+      # --no-tests=warn until the test lands with M15b's code (ADR-0038 §14,
+      # the order of the two pull requests); a one-line gate change removes it.
+      - timeout-minutes: 80
+        run: >-
+          cargo nextest run --release -p taktsim-run --locked
+          --run-ignored ignored-only --no-capture --no-tests=warn
+          -E 'test(=b11_every_kpi_on_long_runs)'
+
   mutants-core:
     # ADR-0007: mutation testing of core is advisory until v1.0, "per-PR on the
     # changed code (ci.yml), full run nightly"; this is the full run (ADR-0031
@@ -95,7 +119,7 @@ jobs:
 
   report:
     name: report a failure as an issue
-    needs: long-run-a2
+    needs: [long-run-a2, long-run-b11]
     # A failed or timed-out check; not a cancelled one.
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
@@ -109,11 +133,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: Nightly long-run A2 failed
+          TITLE: Nightly long-run coverage failed
         run: |
-          body="The nightly long-run A2 check (a2_every_kpi_on_long_runs, ADR-0027 question 1 (d)) failed on ${GITHUB_SHA}: ${RUN_URL}
+          body="A nightly long-run check failed on ${GITHUB_SHA}: ${RUN_URL}
+          (A2, a2_every_kpi_on_long_runs, ADR-0027 question 1 (d); or B11, b11_every_kpi_on_long_runs, ADR-0038 §14; the run's log names it.)
 
-          Its seeds and window are fixed: a failure is a finding to report, not a reason to change them."
+          Their seeds and windows are fixed: a failure is a finding to report, not a reason to change them."
           number=$(gh issue list --repo "$REPO" --state open --search "in:title \"$TITLE\"" \
             --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
           if [ -n "$number" ]; then
