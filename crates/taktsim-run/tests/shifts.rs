@@ -217,6 +217,30 @@ fn kpis_per_shift_by_hand() {
     assert!(close(run_delivered, delivered.iter().sum()));
 }
 
+/// Monday's early shift under `work: finish` (ADR-0037 §5). The first part comes at
+/// 06:00:30, so cycles end at half minutes; the one under way at 09:00 runs on into
+/// the break and ends at 09:00:30, and `cut` is off only from then. Its part stays
+/// in `cut` until 09:15, and the next cycle starts then, so cycles end on the minute
+/// after it: the one ending at 11:45, as the next break begins, ends there and waits
+/// until 12:15. Busy: 06:00:30 to 09:00:30, 09:15 to 11:45 and 12:15 to 14:00, 435
+/// minutes, 7.25 h; idle 30 s; off 45 min less 30 s. The deliveries are the same as
+/// under `pause`: 180 + 150 + 104 = 434.
+#[test]
+fn finish_runs_into_the_break() {
+    let result = run(
+        &line("2026-03-23T06:00:00+01:00", "horizon: 1d").replace("work: pause", "work: finish"),
+        &RunRequest::new(),
+    );
+    let early = &result.shifts.as_ref().unwrap()[0];
+    assert_eq!((early.number, early.shift.as_str()), (0, "early"));
+    assert!(close(value(&early.metrics, "delivered(sink)", None), 434.0));
+    let half_minute = 30.0 / 3_600.0;
+    let share = |state| value(&early.metrics, "state_shares(cut)", Some(state));
+    assert!(close(share("busy"), 7.25 / 8.0));
+    assert!(close(share("idle"), half_minute / 8.0));
+    assert!(close(share("off"), (0.75 - half_minute) / 8.0));
+}
+
 /// A warm-up that covers a shift leaves it out, keeping the numbers of the rest; a
 /// horizon inside a shift cuts it, and says so.
 #[test]
