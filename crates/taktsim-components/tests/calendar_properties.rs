@@ -4,7 +4,8 @@
 //!
 //! A generated calendar has 1 to 4 entries, each on some days of the week, on a
 //! 5-minute grid, with 0 to 2 breaks; the last may run past midnight. Entries never
-//! overlap on the week by construction. Up to two holidays, a start on any weekday at
+//! overlap on the week by construction; some touch, the next starting as one ends, so
+//! the two-entry form of a day-long shift is drawn too. Up to two holidays, a start on any weekday at
 //! any time of day with one of six offsets, up to two offset changes drawn only as
 //! §3's order rule admits, and a horizon of 1 to 21 days. For the lines, each entry
 //! also has 0 to 3 planned stops (ADR-0041): windows on the grid, from the shift's
@@ -445,12 +446,20 @@ fn days() -> impl Strategy<Value = Vec<u8>> {
 /// Each entry's start and end slots, from `2k` points in order: past midnight for the
 /// last if `night`, up to `end` or the first start the next day; and always shorter
 /// than a day. A whole day (from midnight to midnight) ends at 23:55 instead, as the
-/// loader refuses a shift with the same start and end (#158).
-fn spans(points: &[u32], night: bool, end: u32) -> Vec<(u32, u32)> {
+/// loader refuses a shift with the same start and end (#158). An entry after the first
+/// starts where the one before ends if `touch` says so for it (ADR-0037 §2: touching
+/// shifts make one stretch of working time); with two entries from midnight to
+/// midnight, that is the two-entry form of a day-long shift (#160).
+fn spans(points: &[u32], night: bool, end: u32, touch: &[bool]) -> Vec<(u32, u32)> {
     let k = points.len() / 2;
     (0..k)
         .map(|i| {
-            let (from, to) = (points[2 * i], points[2 * i + 1]);
+            let from = if i > 0 && touch.get(i).copied().unwrap_or(false) {
+                points[2 * i - 1]
+            } else {
+                points[2 * i]
+            };
+            let to = points[2 * i + 1];
             let past = SLOTS + end.min(points[0]);
             if night && i == k - 1 && past - from < SLOTS {
                 (from, past)
@@ -463,8 +472,8 @@ fn spans(points: &[u32], night: bool, end: u32) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// 1 to 4 entries on disjoint stretches of the day; the last may run past midnight,
-/// up to the first one's start.
+/// 1 to 4 entries on stretches of the day that may touch but not overlap; the last may
+/// run past midnight, up to the first one's start.
 fn entries() -> impl Strategy<Value = Vec<Entry>> {
     (1..=4_usize)
         .prop_flat_map(|k| {
@@ -472,10 +481,11 @@ fn entries() -> impl Strategy<Value = Vec<Entry>> {
                 proptest::sample::subsequence((0..=SLOTS).collect::<Vec<_>>(), 2 * k),
                 any::<bool>(),
                 0..=SLOTS,
+                proptest::collection::vec(proptest::bool::weighted(0.3), k),
             )
         })
-        .prop_flat_map(|(points, night, end)| {
-            spans(&points, night, end)
+        .prop_flat_map(|(points, night, end, touch)| {
+            spans(&points, night, end, &touch)
                 .into_iter()
                 .map(|(from, to)| {
                     (days(), breaks_in(from, to))
@@ -642,10 +652,10 @@ fn pattern_notes(cal: &Cal) -> (Vec<Note>, Option<Vec<Note>>, String) {
 /// days, Wednesday, Saturday and Sunday) follows its pattern.
 #[test]
 fn a_whole_day_is_drawn_ending_at_23_55() {
-    assert_eq!(spans(&[0, SLOTS], false, 0), vec![(0, SLOTS - 1)]);
-    assert_eq!(spans(&[0, SLOTS], true, 0), vec![(0, SLOTS - 1)]);
+    assert_eq!(spans(&[0, SLOTS], false, 0, &[false]), vec![(0, SLOTS - 1)]);
+    assert_eq!(spans(&[0, SLOTS], true, 0, &[false]), vec![(0, SLOTS - 1)]);
     // A shift that ends at midnight, but not from it, keeps its end.
-    assert_eq!(spans(&[1, SLOTS], false, 0), vec![(1, SLOTS)]);
+    assert_eq!(spans(&[1, SLOTS], false, 0, &[false]), vec![(1, SLOTS)]);
     let cal = Cal {
         entries: vec![entry(vec![2, 5, 6], 0, SLOTS - 1, &[])],
         holidays: vec![],
@@ -658,6 +668,62 @@ fn a_whole_day_is_drawn_ending_at_23_55() {
     let (got, expected, yaml) = pattern_notes(&cal);
     assert!(yaml.contains("from: \"00:00\", to: \"23:55\""), "{yaml}");
     assert_eq!(Some(got), expected, "{yaml}");
+}
+
+/// #160: the two-entry form of a day-long shift (ADR-0037 §2), `00:00` to `12:00` and
+/// `12:00` to `00:00`, is drawn by touching spans and follows its pattern: one stretch
+/// of working time with a note at each boundary. On every day, and on Wednesday only
+/// with a break in each half, an offset change and a holiday.
+#[test]
+fn a_day_long_shift_in_two_entries_follows_its_pattern() {
+    let half = SLOTS / 2;
+    assert_eq!(
+        spans(&[0, 1, half, SLOTS], false, 0, &[false, true]),
+        vec![(0, 1), (1, SLOTS)]
+    );
+    assert_eq!(
+        spans(&[0, half, half + 1, SLOTS], true, 0, &[false, true]),
+        vec![(0, half), (half, SLOTS)]
+    );
+    let every_day = Cal {
+        entries: vec![
+            entry((0..7).collect(), 0, half, &[]),
+            entry((0..7).collect(), half, SLOTS, &[]),
+        ],
+        holidays: vec![],
+        start_day: 0,
+        start_minute: 600,
+        offset: 60,
+        changes: vec![],
+        hours: 3 * 24,
+    };
+    let wednesday = Cal {
+        entries: vec![
+            entry(vec![2], 0, half, &[12, 24]),
+            entry(vec![2], half, SLOTS, &[200, 212]),
+        ],
+        holidays: vec![9],
+        start_day: 0,
+        start_minute: 0,
+        offset: 60,
+        changes: vec![(2 * 1440 + 600, 120)],
+        hours: 14 * 24,
+    };
+    for cal in [every_day, wednesday] {
+        let (got, expected, yaml) = pattern_notes(&cal);
+        assert!(
+            yaml.contains("from: \"00:00\", to: \"12:00\"")
+                && yaml.contains("from: \"12:00\", to: \"00:00\""),
+            "{yaml}"
+        );
+        assert!(
+            got.windows(2).any(|w| w[0].1 == CalendarState::Working
+                && w[1].1 == CalendarState::Working
+                && w[0].2.map(|s| s.0) != w[1].2.map(|s| s.0)),
+            "the halves meet with no time off between: {got:?}"
+        );
+        assert_eq!(Some(got), expected, "{yaml}");
+    }
 }
 
 /// How a follower's work, repairs or failures go while off.
