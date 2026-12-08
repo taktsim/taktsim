@@ -576,9 +576,9 @@ pub enum LoadErrorKind {
         "`{text}` is read as {reading} by some YAML parsers and as text by others; \
          quote it for text, or write a JSON {}",
         match reading {
-            Ambiguity::Boolean => "boolean: true or false",
-            Ambiguity::Number => "number such as 12, 0.5 or 1e-3",
-            Ambiguity::Timestamp => "string: '2026-10-26'",
+            Ambiguity::Boolean => "boolean: true or false".to_owned(),
+            Ambiguity::Number => "number such as 12, 0.5 or 1e-3".to_owned(),
+            Ambiguity::Timestamp => format!("string: \"{}\"", .text),
         }
     )]
     Ambiguous {
@@ -1128,10 +1128,11 @@ impl LoadErrorKind {
             Self::Empty | Self::UnsupportedFormat { .. } => "format: \"1.0\"",
             Self::Tag { .. } => "cycle_time: 42s",
             Self::NonStringKey { .. } => "\"1\": value",
-            Self::Ambiguous { reading, .. } => match reading {
+            Self::Ambiguous { reading, text } => match reading {
                 Ambiguity::Boolean => "true",
                 Ambiguity::Number => "12",
-                Ambiguity::Timestamp => "'2026-10-26'",
+                // The value itself, quoted: text in YAML, and a JSON string (issue #151).
+                Ambiguity::Timestamp => return Some(format!("\"{text}\"")),
             },
             Self::IntegerRange { .. } => "42",
             Self::NotFinite { .. } => "1e300",
