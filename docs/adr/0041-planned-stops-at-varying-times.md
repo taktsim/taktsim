@@ -242,12 +242,17 @@ What that buys:
   components[0].pattern[0].planned_stops[3].chance=15%`, which ADR-0038 §7 does not allow:
   a `--set` path names a component by its id and then keys, never a place in a list. To
   change one stop, set the calendar's whole `pattern`, written out with that stop changed,
-  or use a second model file. For example, checked with `taktsim validate` on
-  `benchmarks/models/brick_line_calendar.yaml`: `--set 'components.one-shift.pattern=[{shift:
-  day, days: [mon, tue, wed, thu, fri], from: "07:15", to: "15:30", planned_stops: [{stop:
-  clean, window: {from: "12:00", to: "15:20"}, duration: {dist: lognormal, mean: 22min,
-  sigma: 0.84}, chance: 15%, counts_as: loss}]}]'`. The what-if then lists the whole
-  `pattern` as its one change, since a list is compared whole, ADR-0038 §8.)
+  or use a second model file. For `benchmarks/models/brick_line_calendar.yaml`, the old
+  path's change (the first entry's `no-schedule` at 15 % instead of 30 %) is the
+  benchmark's pattern with only that `chance` changed:
+
+  ```sh
+  taktsim validate benchmarks/models/brick_line_calendar.yaml --set 'components.one-shift.pattern=[{shift: day, days: [mon, tue, thu], from: "07:15", to: "15:30", planned_stops: [{stop: start-up-clean, window: {from: "07:15", to: "07:20"}, duration: {dist: lognormal, mean: 7.6min, sigma: 0.51}, chance: 64%, counts_as: loss}, {stop: clean, window: {from: "12:00", to: "15:20"}, after: {dist: triangular, min: 0s, mode: 150min, max: 200min}, duration: {dist: lognormal, mean: 22min, sigma: 0.84}, chance: 70%, counts_as: loss}, {stop: second-clean, window: {from: "12:00", to: "15:20"}, duration: {dist: lognormal, mean: 22min, sigma: 0.84}, chance: 21%, counts_as: loss}, {stop: no-schedule, window: {from: "13:00", to: "15:10"}, duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}, chance: 15%}]}, {shift: day, days: [wed], from: "07:15", to: "15:15", planned_stops: [{stop: start-up-clean, window: {from: "07:15", to: "07:20"}, duration: {dist: lognormal, mean: 7.6min, sigma: 0.51}, chance: 64%, counts_as: loss}, {stop: clean, window: {from: "12:00", to: "15:05"}, after: {dist: triangular, min: 0s, mode: 135min, max: 185min}, duration: {dist: lognormal, mean: 22min, sigma: 0.84}, chance: 70%, counts_as: loss}, {stop: second-clean, window: {from: "12:00", to: "15:05"}, duration: {dist: lognormal, mean: 22min, sigma: 0.84}, chance: 21%, counts_as: loss}, {stop: no-schedule, window: {from: "13:00", to: "14:55"}, duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}, chance: 30%}]}, {shift: day, days: [fri], from: "07:15", to: "15:00", planned_stops: [{stop: start-up-clean, window: {from: "07:15", to: "07:20"}, duration: {dist: lognormal, mean: 7.6min, sigma: 0.51}, chance: 64%, counts_as: loss}, {stop: clean, window: {from: "12:00", to: "14:50"}, after: {dist: triangular, min: 0s, mode: 120min, max: 170min}, duration: {dist: lognormal, mean: 22min, sigma: 0.84}, chance: 70%, counts_as: loss}, {stop: second-clean, window: {from: "12:00", to: "14:50"}, duration: {dist: lognormal, mean: 22min, sigma: 0.84}, chance: 21%, counts_as: loss}, {stop: no-schedule, window: {from: "13:00", to: "14:40"}, duration: {dist: lognormal, mean: 57.6min, sigma: 0.50}, chance: 30%}]}]'
+  ```
+
+  It is valid, with the same model and system hashes as the file with that one `chance`
+  edited (checked 2026-12-08). The what-if then lists the whole `pattern` as its one
+  change, since a list is compared whole, ADR-0038 §8.)
 - **No other component's draws move.** Followers still draw at the same moments of their
   own history (ADR-0037 §5).
 - **A model that draws nothing still draws nothing.** Planned stops with a constant start,
@@ -745,7 +750,7 @@ None ships before the v0.2 release; the cost below is after it.
 | A window holds the stop's start, inside its shift, from its start allowed; G1 for the start; elapsed durations; a stop cut at its shift's end | every result of such a model | every such result | `the_spring_change_moves_a_start`, `a_stop_is_cut_at_its_shift_end` |
 | Bounded starts only (constant, uniform, triangular); uniform by default | which models load; every result | relaxing is free; changing the default changes results | malformed corpus |
 | Streams `planned_stop/<name>/{chance,after,duration}` under the calendar's id, shared by every entry with the name; drawn at each occurrence's start in written order, each one that is random in that entry, whether or not the stop happens; nothing for a constant or at a cancelled shift | every result of such a model; every what-if over one | every such result | `planned_stops_follow_their_streams`, `changing_one_stop_moves_no_other_draw`, `a_constant_entry_draws_nothing_from_a_shared_name` |
-| Written defaults stay written (N1) for `counts_as`, `chance` and `after`; `planned_stops` keeps its written order | every model and system hash, run id and `--set` path of such a model | every such hash and run id | `written_default_is_part_of_the_hash`, `planned_stops_keep_their_order` |
+| Written defaults stay written (N1) for `counts_as`, `chance` and `after`; `planned_stops` keeps its written order | every model and system hash and run id of such a model (*Corrected 2026-12-08:* this also listed its `--set` path, but a `--set` path has no list indexes, ADR-0038 §7; see §3) | every such hash and run id | `written_default_is_part_of_the_hash`, `planned_stops_keep_their_order` |
 | A stop at or before time zero is not taken | the first day of every such run | every such result | `a_stop_at_time_zero_is_not_taken` |
 | `counts_as: planned_downtime \| loss` per stop, `planned_downtime` by default; followers `off` during a downtime stop and `stopped` during a loss stop; a downtime stop beats a loss stop where they overlap | every OEE, setup share and state share of such a model | every such result; changing the default changes every model that leaves the key out | `stops_count_in_oee_as_declared`, `a_loss_stop_overlapping_a_downtime_stop` |
 | The follower state `stopped`: codes 7 (`MachineState`) and 3 (`SourceState`), just before `off` in `STATES`, first in the rule with `off`, its row only with a loss stop; it behaves as `off` | every trace, result and saved `state == 'stopped'` filter with loss stops | a new message format; every such result | B7 proptest, decoder tests |
