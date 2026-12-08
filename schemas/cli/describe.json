@@ -5144,6 +5144,182 @@
     }
   ],
   "format": "taktsim-describe/1",
+  "metrics": [
+    {
+      "comparable": false,
+      "forms": [
+        "created(<id>)"
+      ],
+      "name": "created",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "delivered(<id>)"
+      ],
+      "name": "delivered",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "scrapped(<id>)"
+      ],
+      "name": "scrapped",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "consumed(<id>)"
+      ],
+      "name": "consumed",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "items_alive"
+      ],
+      "name": "items_alive",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "held(<id>)"
+      ],
+      "name": "held",
+      "takes": [
+        "Source"
+      ],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "inspected(<id>)"
+      ],
+      "name": "inspected",
+      "takes": [
+        "Inspection"
+      ],
+      "unit": "outcomes"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "lead_time(<id>)"
+      ],
+      "name": "lead_time",
+      "takes": [
+        "Sink"
+      ],
+      "unit": "s"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "oee(<id>)"
+      ],
+      "name": "oee",
+      "takes": [
+        "Inspection",
+        "Machine"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "outcome_shares(<id>)"
+      ],
+      "name": "outcome_shares",
+      "takes": [
+        "Inspection"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "setup_share(<id>)"
+      ],
+      "name": "setup_share",
+      "takes": [
+        "Machine"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "setups(<id>)"
+      ],
+      "name": "setups",
+      "takes": [
+        "Machine"
+      ],
+      "unit": "setups"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "state_shares(<id>)"
+      ],
+      "name": "state_shares",
+      "takes": [
+        "Inspection",
+        "Machine",
+        "ShiftCalendar",
+        "Source"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "throughput(<id>)"
+      ],
+      "name": "throughput",
+      "takes": [
+        "Sink"
+      ],
+      "unit": "items/s"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "utilization(<id>)"
+      ],
+      "name": "utilization",
+      "takes": [
+        "Inspection",
+        "Machine"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "wip(<id>)",
+        "wip()"
+      ],
+      "name": "wip",
+      "takes": [
+        "Buffer",
+        "Inspection",
+        "Machine"
+      ],
+      "unit": "items"
+    }
+  ],
   "package_version": "0.1.0",
   "schema": {
     "$defs": {
@@ -5308,6 +5484,39 @@
           "schema_command"
         ],
         "type": "object"
+      },
+      "MetricKind": {
+        "properties": {
+          "comparable": {
+            "type": "boolean"
+          },
+          "forms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "takes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "forms",
+          "takes",
+          "unit",
+          "comparable"
+        ],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5331,6 +5540,12 @@
       "format": {
         "type": "string"
       },
+      "metrics": {
+        "items": {
+          "$ref": "#/$defs/MetricKind"
+        },
+        "type": "array"
+      },
       "package_version": {
         "type": "string"
       },
@@ -5344,7 +5559,8 @@
       "exit_codes",
       "error_schema",
       "schema",
-      "commands"
+      "commands",
+      "metrics"
     ],
     "title": "taktsim-describe/1",
     "type": "object"

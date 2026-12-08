@@ -47,6 +47,7 @@ mod experiment;
 mod facts;
 mod id;
 mod memory;
+mod metric_kinds;
 mod metrics;
 mod query;
 mod result;
@@ -90,6 +91,7 @@ pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
+pub use metric_kinds::{MetricKind, metric_kinds};
 pub use query::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, PageRecord, Scanned, TRACE_FIELDS, TRACE_PAGE_FORMAT,
     TracePage, TraceQuery, query_trace, trace_page_schema,

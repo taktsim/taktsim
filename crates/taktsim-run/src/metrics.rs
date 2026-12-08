@@ -25,7 +25,7 @@ const RECENT: usize = 32;
 /// The unit of every metric here: the engine's items, in any domain. A lot of a
 /// continuous material is one item (spec §4); a quantity in a material's own unit
 /// is a declared KPI.
-const ITEMS: &str = "items";
+pub(crate) const ITEMS: &str = "items";
 /// The unit of a rate of delivery.
 const ITEMS_PER_SECOND: &str = "items/s";
 /// The unit of a share of the window.
@@ -46,6 +46,22 @@ const FACTOR: &str = "factor";
 pub(crate) const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
 /// The statistic a target on a lead time is about.
 const MEAN: &str = "mean";
+
+/// The unit of the rows of a KPI of kind `kpi`.
+pub(crate) const fn kpi_unit(kpi: Kpi) -> &'static str {
+    match kpi {
+        Kpi::Deliveries => ITEMS_PER_SECOND,
+        Kpi::Occupancy | Kpi::AwaitingRelease => ITEMS,
+        Kpi::StateShares
+        | Kpi::InProgress
+        | Kpi::OutcomeShares
+        | Kpi::Oee
+        | Kpi::ChangeoverShare => SHARE,
+        Kpi::Transit => SECONDS,
+        Kpi::Outcomes => OUTCOMES,
+        Kpi::Changeovers => SETUPS,
+    }
+}
 
 /// Where a fold's KPI window starts, and whether it also averages the system WIP over
 /// intervals for MSER-5 (ADR-0026 §3). M7's counters always cover the whole run.
@@ -900,18 +916,7 @@ pub(crate) struct KpiSpec {
 impl KpiSpec {
     /// The unit of its rows.
     pub(crate) const fn unit(&self) -> &'static str {
-        match self.kpi {
-            Kpi::Deliveries => ITEMS_PER_SECOND,
-            Kpi::Occupancy | Kpi::AwaitingRelease => ITEMS,
-            Kpi::StateShares
-            | Kpi::InProgress
-            | Kpi::OutcomeShares
-            | Kpi::Oee
-            | Kpi::ChangeoverShare => SHARE,
-            Kpi::Transit => SECONDS,
-            Kpi::Outcomes => OUTCOMES,
-            Kpi::Changeovers => SETUPS,
-        }
+        kpi_unit(self.kpi)
     }
 
     /// The labels of OEE's row of `factor`.
