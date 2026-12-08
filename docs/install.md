@@ -50,10 +50,20 @@ and download it again; if it differs again, do not run it, and
 - **Windows:** right-click the `.zip` file, **Extract All…**, then open the folder.
   Or, in PowerShell: `tar -xf taktsim-<version>-x86_64-pc-windows-msvc.zip`.
 
-To run `taktsim` from any folder, move it to a folder on your `PATH`: on Linux and
-macOS, for example `~/.local/bin` (`mkdir -p ~/.local/bin && mv taktsim
-~/.local/bin/`); on Windows, a folder such as `%USERPROFILE%\bin` that you add under
-**Settings → System → About → Advanced system settings → Environment Variables**.
+To run `taktsim` from any folder, move it to a folder on your `PATH`:
+
+- **macOS:** `/usr/local/bin` is on the `PATH` from the start; moving the program
+  there asks for your password: `sudo mkdir -p /usr/local/bin && sudo mv taktsim
+  /usr/local/bin/`. Without administrator rights, use `~/.local/bin` instead, which
+  macOS does not search until you add it: `mkdir -p ~/.local/bin && mv taktsim
+  ~/.local/bin/ && echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, then
+  open a new Terminal window.
+- **Linux:** `mkdir -p ~/.local/bin && mv taktsim ~/.local/bin/`. Most
+  distributions (Debian, Ubuntu, Fedora) put `~/.local/bin` on the `PATH` once it
+  exists, from your next login; if `taktsim` is still not found, add
+  `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`.
+- **Windows:** a folder such as `%USERPROFILE%\bin`, which you add under
+  **Settings → System → About → Advanced system settings → Environment Variables**.
 
 ## 4. The first run
 

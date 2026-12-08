@@ -136,7 +136,8 @@ So each download is one file that needs only the operating system: on Linux, gli
 ### 4. Archive names and contents
 
 For version `<version>` (the tag without its `v`, and what `taktsim --version`
-prints) and target `<target>` (the Rust target triple of §1):
+prints; a pre-release such as `0.2.0-rc.1` included, since the tag pattern `v[0-9]*`
+allows it) and target `<target>` (the Rust target triple of §1):
 
 ```text
 taktsim-<version>-<target>.tar.gz      Linux and macOS
@@ -181,8 +182,10 @@ rehearsal jobs:
   on the archive where it was built (on Linux, inside the glibc 2.28 container), and
   uploads it as the artifact `download-<target>`. **No cache**: a download is built
   from the commit alone, never from files a cache restored, which a pull request's
-  run could have written. In the container, rustup installs the toolchain of
-  `rust-toolchain.toml`, as on the other runners.
+  run could have written. In the container, `rustup-init` of a fixed version
+  (1.29.3), downloaded from `static.rust-lang.org` and checked against its SHA-256
+  in the workflow before it runs, installs rustup; rustup then installs the
+  toolchain of `rust-toolchain.toml`, as on the other runners.
 - **`binary-check`**, one per target, on a fresh runner of the same system: downloads
   the artifact, and runs the check of §6 on it.
 
@@ -221,7 +224,10 @@ folder, as a user would, and fails unless:
 
 1. the name is `taktsim-<version>-<target>` with the right extension for a tier-1
    target, the archive holds exactly the folder and four files of §4, and both
-   licence texts are the repository's;
+   licence texts are the repository's. The target is read from the end of the
+   name, among the four, so a version may contain `-`, as a pre-release does;
+   `ci/release-binary-check-test.sh` tests the names it accepts and refuses, and
+   runs first in each `binary` job;
 2. `taktsim --version` prints `taktsim <version>`; on a tag, `<version>` is the tag's;
 3. `taktsim describe` prints the description of the commands;
 4. for **every** reference model in `benchmarks/models/` (20 today), `taktsim
@@ -295,9 +301,22 @@ no download.
 ## Security
 
 - **What a download is built from.** The tagged commit, checked out without GitHub's
-  credentials, on GitHub-hosted runners, with actions pinned by SHA and the
-  container image pinned by digest, and no cache. Its dependencies are those of
-  `Cargo.lock` (`--locked`), the same that `cargo-deny` checks.
+  credentials, on GitHub-hosted runners, with no cache. What goes into it, and how
+  each is pinned:
+  - the actions, by commit SHA; the Linux container image, by digest;
+  - in the container, `rustup-init` by version and SHA-256, checked before it runs;
+  - the Rust toolchain by version (`rust-toolchain.toml`, 1.99.1). rustup
+    downloads it over HTTPS from `static.rust-lang.org` and checks each component
+    against the hashes of that release's manifest; it does not check a signature;
+  - the crates, by `Cargo.lock` (`--locked`), whose checksums cargo verifies, the
+    same set that `cargo-deny` checks.
+
+  Not pinned by this workflow: the GitHub-hosted runner images, and with them the
+  rustup that comes preinstalled on the Windows and macOS runners, the MSVC and
+  Xcode linkers, and `7z` and `tar`. Every other CI job uses the same images;
+  GitHub updates them weekly. A change there could change how a download is
+  linked, never which code is compiled into it, and the check of §6 runs on the
+  result.
 - **Who can change what is attached.** Before publishing, only someone with write
   access sees the draft; publishing it is the owner's click. A release anyone sees
   still comes only from that click: the guard forbids every other path.
@@ -334,11 +353,12 @@ request. After, as listed.
 | One folder per archive, of the archive's name, with `taktsim`, `LICENSE-MIT`, `LICENSE-APACHE`, `README.txt` and nothing else | scripts that unpack and run the program | a script that expects the program at a path breaks | `ci/release-binary-check.sh` |
 | `SHA256SUMS`, in `sha256sum`'s format, over the archives | scripts that check downloads | adding a file (signatures, attestations) is free; renaming or reformatting breaks them | the `report` and `draft` jobs (`sha256sum -c`) |
 | Linux floor glibc 2.28 (manylinux_2_28) | which Linux systems run the download | lowering is free; raising drops users of the systems in between | `ci/release-binary-check.sh` (glibc symbol versions) |
+| macOS floor macOS 11 (`MACOSX_DEPLOYMENT_TARGET=11.0`) | which Macs run the download | lowering is free; raising drops users of the macOS versions in between | `ci/release-binary-check.sh` (the program's minimum macOS) |
 | The four targets | who can download a program | adding a target is free; removing one drops its users | the `binary` and `binary-check` matrices |
 
-Two-way, free to change by review: the container image's version, the README.txt
-text, what the check runs beyond the above, signing (§7) and attestations (§8),
-both of which add to a release without renaming anything.
+Two-way, free to change by review: the versions of the container image and of
+rustup-init, the README.txt text, what the check runs beyond the above, signing (§7)
+and attestations (§8), both of which add to a release without renaming anything.
 
 ## Amendments
 
@@ -358,5 +378,8 @@ ADR-0048":
 - `ci/release-binary-check.sh` on every archive, in the `binary` and `binary-check`
   jobs of the release rehearsal (§6), on every pull request that changes the
   rehearsal or the packaging, and on the tag.
+- `ci/release-binary-check-test.sh`, first in each `binary` job: the archive names
+  the check accepts (the four targets, releases and pre-releases such as
+  `0.2.0-rc.1`) and refuses (the wrong extension, another target, no version).
 - `ci/release-guard.sh` and `ci/release-guard-test.sh`, the guard's first job,
   unchanged (§5).

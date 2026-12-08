@@ -13,9 +13,6 @@ First steps, in a terminal, in this folder:
     ./taktsim validate line.yaml    check a model
     ./taktsim run line.yaml         run it
 
-To call it from anywhere, put it in a folder on your PATH, such as
-~/.local/bin on Linux and macOS.
-
 The program is not signed, so macOS and Windows warn the first time it runs:
 
 - macOS: "Apple could not verify taktsim". Click Done, then System Settings >
@@ -25,6 +22,14 @@ The program is not signed, so macOS and Windows warn the first time it runs:
 - Windows: SmartScreen, "Windows protected your PC". Click "More info", then
   "Run anyway". Or, in PowerShell, in this folder:
       Unblock-File .\taktsim.exe
+
+To call it from anywhere, put it in a folder on your PATH:
+- macOS: /usr/local/bin, which is on the PATH from the start:
+      sudo mkdir -p /usr/local/bin && sudo mv taktsim /usr/local/bin/
+- Linux: ~/.local/bin, which most distributions put on the PATH once it
+  exists, from your next login:
+      mkdir -p ~/.local/bin && mv taktsim ~/.local/bin/
+The install page below has the other ways, and Windows.
 
 How to check the download against SHA256SUMS, and the rest of the install:
 https://taktsim.github.io/taktsim/install.html
