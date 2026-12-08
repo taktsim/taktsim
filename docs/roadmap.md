@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0045 accepted, the latest on 2026-12-08. Each ADR's
+Status: ADR-0001 to ADR-0046 accepted, the latest on 2026-12-08. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 

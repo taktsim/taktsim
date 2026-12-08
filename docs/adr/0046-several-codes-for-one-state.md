@@ -1,6 +1,6 @@
 # ADR-0046: Several plant codes for the same states
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-08, PR #153), by review
 - Date: 2026-12-08
 - Amends: ADR-0036 §3 (`states`: a state named under two codes) and §8 (the comparison
   document's `row`)
