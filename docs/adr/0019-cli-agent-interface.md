@@ -4,7 +4,7 @@
   recommendation; amends ADR-0003, ADR-0004 and ADR-0005); items 1, 3, 5 and 9
   amended by ADR-0024 (accepted 2026-11-30); answer 6 amended 2026-12-05:
   the nightly run waits for a budget; items 5 and 6 amended by ADR-0033; item 7
-  amended by ADR-0036 and ADR-0038
+  amended by ADR-0036 and ADR-0038; item 1 amended by ADR-0044 (the CLI reference)
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;

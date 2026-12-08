@@ -2,6 +2,10 @@
 
 [Welcome](introduction.md)
 
+# Tutorial
+
+- [The agent tutorial](tutorial.md)
+
 # Try it
 
 - [Try it](try-it.md)
@@ -32,6 +36,7 @@
 # Reference
 
 - [Specification](spec.md)
+- [CLI reference](cli-reference.md)
 - [Roadmap](roadmap.md)
 - [Architecture decisions](adr/README.md)
   - [0001 Event queue](adr/0001-event-queue.md)

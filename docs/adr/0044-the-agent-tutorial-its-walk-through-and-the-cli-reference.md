@@ -94,10 +94,13 @@ offline and exact. The real brick line (`benchmarks/reality-check/`) is the tuto
 last step, in prose: the same commands on real data, with what a real plant adds (shifts
 that vary, codes that mean two things, a model value held constant).
 
-- **The line** (`benchmarks/tutorial/line.md`): a supply area, a press that breaks down,
-  a buffer of 8 parts and a packing station, on one day shift (06:00 to 14:00, Monday to
-  Friday, a break from 10:00 to 10:30), with each machine's datasheet values. It is as
-  small as a line can be and still need a calendar, a breakdown and a buffer.
+- **The line** (`benchmarks/tutorial/line.md`): a feeder that fetches one blank at a
+  time (a Source in front of the press, which holds its blank while the press is busy,
+  ADR-0022 S2), a press that breaks down, a buffer of 8 parts and a packing station, on
+  one day shift (06:00 to 14:00, Monday to Friday, a break from 10:00 to 10:30), with
+  each machine's datasheet values. It is as small as a line can be and still need a
+  calendar, a breakdown and a buffer. `line.md` describes the feeder as the model
+  behaves, so an agent given only `task.md` builds the same line.
 - **The plant** differs from the datasheet in one value: the packing station takes about
   50 s a part, not the datasheet's 40 s. The fit step finds it from the data (the
   station's busy share of the shift times the shift length, over the parts packed), not
