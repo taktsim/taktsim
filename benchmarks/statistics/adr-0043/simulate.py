@@ -77,6 +77,13 @@ Among the eligible, the lowest worst false-call rate over the grid's cells with 
 variation correlated 0.5; within one point of it, the higher mean power; then the
 lower largest 95th-percentile width ratio. If none is eligible, none is chosen and the
 table goes to the review as a trade-off.
+
+**Added after the choice** (``table``, which chooses nothing): the error rates that
+``error_rate.assumes`` states, under ``A42`` and the chosen ``Fc``, in ADR-0042 §2's
+cells and the low-ν case beside them: n ∈ {10, 30}; m ∈ {2, 3, 4, 5} with ρ ∈ {−0.5,
+0, 0.8} and the plant as the model, or δ = 3.5 with ρ_d ∈ {0, 0.5}; m ∈ {9, 29} with
+ρ ∈ {−0.5, 0, 0.5} and the plant as the model, or δ ∈ {1, 3.5} with ρ_d ∈ {0, 0.5,
+0.8}; 4,000 cases a cell, seeds from 50,000.
 """
 
 from __future__ import annotations
@@ -285,15 +292,55 @@ def choose(cases: int, workers: int, line: str | None, packing: str | None) -> N
     print(f"chosen: {min(near, key=lambda e: (e[1], e[2]))[3]}")
 
 
+TABLE_RULES = ("old", "A42", "Fc")
+
+
+def _table_cell(args: tuple[a42.Case, int, int]) -> dict[str, float]:
+    case, cases, seed = args
+    rng = random.Random(seed)
+    fails = dict.fromkeys(TABLE_RULES, 0)
+    for _ in range(cases):
+        x, y = a42.draw(rng, case)
+        for r in TABLE_RULES:
+            fails[r] += judge(x, y, r, ALPHA).failed
+    return {r: fails[r] / cases for r in TABLE_RULES}
+
+
+def table(cases: int, workers: int) -> None:
+    """The error rates that ``error_rate.assumes`` states, after the choice."""
+    cells = []
+    for n in (10, 30):
+        for m in (2, 3, 4, 5):
+            for rho in (-0.5, 0.0, 0.8):
+                cells.append(a42.Case(n, m, rho))
+                cells += [a42.Case(n, m, rho, 0.0, 3.5, rho_d) for rho_d in (0.0, 0.5)]
+        for m in (9, 29):
+            for rho in (-0.5, 0.0, 0.5):
+                cells.append(a42.Case(n, m, rho))
+                for delta in (1.0, 3.5):
+                    for rho_d in (0.0, 0.5, 0.8):
+                        cells.append(a42.Case(n, m, rho, 0.0, delta, rho_d))
+    jobs = [(c, cases, 50_000 + i) for i, c in enumerate(cells)]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_table_cell, jobs))
+    for c, res in zip(cells, results, strict=True):
+        text = "  ".join(f"{r} {res[r] * 100:5.1f} %" for r in TABLE_RULES)
+        print(f"n={c.n:2d} {_label(c)}  {text}", flush=True)
+
+
 def main() -> None:
-    """Run the choice."""
+    """Run the choice, or the table after it."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("table", choices=("choose",))
+    parser.add_argument("table", choices=("choose", "table"))
     parser.add_argument("--line", help="the_line.py's directory of runs (ADR-0042)")
     parser.add_argument("--packing", help="packing_line.py's directory of runs")
     parser.add_argument("--cases", type=int, default=4000)
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
+    if args.table == "table":
+        print(f"# table, {args.cases} cases a cell (after the choice)")
+        table(args.cases, args.workers)
+        return
     print(f"# choose, {args.cases} cases a cell")
     choose(args.cases, args.workers, args.line, args.packing)
 

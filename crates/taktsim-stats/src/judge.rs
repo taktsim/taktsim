@@ -107,7 +107,8 @@ pub enum Method {
     SimulatedOnly,
     /// Over two or more calendar shifts (ADR-0042 §2): the replications' means against
     /// the plant's mean, `√((1 + 1/n) s_x̄² + c)` with c the plant's spread beyond the
-    /// model's, Satterthwaite's degrees of freedom. See [`judge_over_shifts`].
+    /// model's, Satterthwaite's degrees of freedom, at least columns − 1 (ADR-0043). See
+    /// [`judge_over_shifts`].
     ///
     /// [`judge_over_shifts`]: crate::judge_over_shifts
     PredictionBothSpreads,

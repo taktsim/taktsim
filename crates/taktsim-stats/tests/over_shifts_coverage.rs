@@ -2,7 +2,8 @@
 //! error rate of `differs` under the plant as the model and under extra independent
 //! variation, and how often the spread warning fires. The cells, seeds and limits were
 //! fixed in ADR-0042's "Tests" before the first run; a miss is a finding reported in
-//! the pull request, never a reason to change them.
+//! the pull request, never a reason to change them. ADR-0043 adds the width of the
+//! interval when the plant is the model, and one printed cell.
 //!
 //! The data are those of the ADR's simulation (`benchmarks/statistics/adr-0042/
 //! simulate.py`, `draw`): shift j's level μⱼ = 0.3 (j mod 2); each replication
@@ -12,7 +13,7 @@
 //! run in the ordinary test jobs, on every target.
 
 use taktsim_core::random::{Stream, StreamKey};
-use taktsim_stats::{Probability, Shifts, Verdict, judge_over_shifts};
+use taktsim_stats::{Probability, Shifts, Side, Verdict, judge, judge_over_shifts};
 
 /// One cell: n replications against m shifts of one plant.
 #[derive(Debug, Clone, Copy)]
@@ -126,7 +127,9 @@ fn run(cell: Cell, purpose: &str, seed: u64, judged: u32) -> (u32, u32, u32, u32
 
 /// 2,000 cases a cell, n = 10, threshold 0, k = 1 (ADR-0042, "Tests"). At most 140
 /// fail (7 %) in the asserted cells; 140 at m = 3 and 320 at m = 2 with extra sd 3.5;
-/// the correlated cells are printed.
+/// the correlated cells are printed. So is ADR-0043's cell of shifts that offset each
+/// other within a run (AR(1) −0.5) with extra sd 1: ADR-0043's rule states about 9 %
+/// there ("Choice"), so the cell is printed, not held to 7 %.
 #[test]
 fn both_spreads_keep_the_error_rate() {
     let asserted: [(&str, Cell, u32); 12] = [
@@ -171,7 +174,7 @@ fn both_spreads_keep_the_error_rate() {
         ("extra sd 3.5 m=3", Cell::extra(3, 3.5, 0.0), 140),
         ("extra sd 3.5 m=2", Cell::extra(2, 3.5, 0.0), 320),
     ];
-    let printed: [(&str, Cell); 5] = [
+    let printed: [(&str, Cell); 6] = [
         ("extra sd 1 correlated 0.5 m=9", Cell::extra(9, 1.0, 0.5)),
         ("extra sd 1 correlated 0.5 m=29", Cell::extra(29, 1.0, 0.5)),
         ("extra sd 1 correlated 0.8 m=9", Cell::extra(9, 1.0, 0.8)),
@@ -181,6 +184,13 @@ fn both_spreads_keep_the_error_rate() {
             Cell {
                 rho: 0.8,
                 ..Cell::extra(9, 3.5, 0.0)
+            },
+        ),
+        (
+            "model AR(1) -0.5, extra sd 1 m=9",
+            Cell {
+                rho: -0.5,
+                ..Cell::extra(9, 1.0, 0.0)
             },
         ),
     ];
@@ -231,6 +241,104 @@ fn the_spread_warning_is_rare_under_the_model() {
         println!(
             "ADR-0042 §3, extra sd 1 correlated {rho_d} m={m}: {warned} warn, {runs} by the runs test (printed)"
         );
+    }
+    assert!(misses.is_empty(), "{misses:?}");
+}
+
+/// The value at quantile `q` of `values`, as ADR-0043's simulation takes it: the
+/// ⌊q · len⌋-th of the sorted values.
+fn quantile(values: &mut [f64], q: f64) -> f64 {
+    values.sort_by(f64::total_cmp);
+    // A small non-negative count, exact as f64.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let at = ((q * values.len() as f64).floor() as usize).min(values.len() - 1);
+    values[at]
+}
+
+/// The half-width over ADR-0037 §10's (each replication's mean against ȳ), in every
+/// case of `cell`.
+#[allow(clippy::unwrap_used)] // a test
+fn width_ratios(cell: Cell, purpose: &str, seed: u64) -> Vec<f64> {
+    let mut stream = Stream::new(seed, StreamKey::new("over-shifts-width", purpose));
+    (0..CASES)
+        .map(|_| {
+            let (runs, plant) = draw(&mut stream, cell);
+            #[allow(clippy::cast_precision_loss)] // a few shifts, exact as f64
+            let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+            let means: Vec<f64> = runs.iter().map(|r| mean(r)).collect();
+            let old = judge(
+                Side::Values(&means),
+                Side::Values(&[mean(&plant)]),
+                0.0,
+                alpha(),
+                1,
+            )
+            .unwrap()
+            .interval()
+            .unwrap()
+            .half_width();
+            let new = judge_over_shifts(Shifts::Replications(&runs), &plant, 0.0, alpha(), 1)
+                .unwrap()
+                .interval()
+                .unwrap()
+                .half_width();
+            new / old
+        })
+        .collect()
+}
+
+/// ADR-0043's width bound: when the plant is the model, the interval over shifts is at
+/// most 1.5 times ADR-0037 §10's at the median and 3 times at the 95th percentile, in
+/// every cell, shifts that offset each other within a run (AR(1) −0.5) included, where
+/// ADR-0042's rule alone reached 8.6 times. 2,000 cases a cell, n = 10, seeds from
+/// 43,000.
+#[test]
+fn both_spreads_stay_narrow_under_the_model() {
+    let cells: [(&str, Cell); 6] = [
+        ("model m=9", Cell::model(9)),
+        ("model m=29", Cell::model(29)),
+        (
+            "model AR(1) 0.5 m=9",
+            Cell {
+                rho: 0.5,
+                ..Cell::model(9)
+            },
+        ),
+        (
+            "model AR(1) -0.5 m=9",
+            Cell {
+                rho: -0.5,
+                ..Cell::model(9)
+            },
+        ),
+        (
+            "model AR(1) -0.5 m=29",
+            Cell {
+                rho: -0.5,
+                ..Cell::model(29)
+            },
+        ),
+        (
+            "run effect m=9",
+            Cell {
+                run_sd: 1.0,
+                ..Cell::model(9)
+            },
+        ),
+    ];
+    let mut misses = Vec::new();
+    for (i, (name, cell)) in cells.iter().enumerate() {
+        let mut ratios = width_ratios(*cell, name, 43_000 + i as u64);
+        let median = quantile(&mut ratios, 0.5);
+        let p95 = quantile(&mut ratios, 0.95);
+        println!("ADR-0043, {name}: width ×{median:.2} median, ×{p95:.2} 95th percentile");
+        if median > 1.5 || p95 > 3.0 {
+            misses.push(format!("{name}: ×{median:.2}/×{p95:.2}"));
+        }
     }
     assert!(misses.is_empty(), "{misses:?}");
 }

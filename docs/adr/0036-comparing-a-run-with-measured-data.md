@@ -504,7 +504,7 @@ standard errors instead of half-widths:
 | 1 | 2 or more | s_y · √(1 + 1/p) | p − 1 | `prediction_from_measured` |
 | exact (draws nothing) | 2 or more | s_y / √p | p − 1 | `measured_only` |
 | 2 or more | exact | s_x / √n | n − 1 | `simulated_only` (*slip settled by the code in PR #116:* `judge` keeps the rule symmetric; `compare` never measures an exact value, so it never shows) |
-| over m ≥ 2 calendar shifts, 2 or more | 1 (the mean over the shifts) | √((1 + 1/n) s_x̄² + c), c the plant's spread beyond the model's over single shifts (batches of ⌈√m⌉ from 17 shifts), when positive; never below `prediction_from_simulated`'s | Satterthwaite, rounded down | `prediction_both_spreads` (*amended by ADR-0042 §2*) |
+| over m ≥ 2 calendar shifts, 2 or more | 1 (the mean over the shifts) | √((1 + 1/n) s_x̄² + c), c the plant's spread beyond the model's over single shifts (batches of ⌈√m⌉ from 17 shifts), when positive; never below `prediction_from_simulated`'s | Satterthwaite, rounded down, at least the columns − 1 (*amended by ADR-0043*) | `prediction_both_spreads` (*amended by ADR-0042 §2*) |
 
 With one measured period, the measured value is one more draw of what the replications
 show, so their spread is its spread when the model is right: a prediction interval, exact

@@ -14,6 +14,8 @@
   review
 - Evidence: `benchmarks/statistics/adr-0042/simulate.py` and `the_line.py` (Python's
   standard library only) and their output, `results.txt` beside them
+- Amended by: ADR-0043 (§2's degrees of freedom, its error-rate and power tables,
+  Decision 1, Tests, Consequences and the first one-way door; issue #142)
 
 ## Why acceptance by review
 
@@ -150,6 +152,16 @@ row says "not measured", the text says so ("(not measured at 0.8)"), and for m =
 "with two shifts the plant's spread rests on one degree of freedom: measured up to 13 %
 even with independent shifts".
 
+*Amended by ADR-0043:* with ν at least cols − 1 the rates are those of ADR-0043's "The
+amended table": independent, 13 %, 7.4 %, 6.2 % and 5.4 % for 2, 3, 4 to 16 and 17 or
+more shifts; correlated 0.5, 26 %, 21 %, 24 % and 8.9 %; correlated 0.8, 52 % (at 9) and
+20 % (at 29); and a new column, the model's own shifts offsetting each other within a run
+(lag-1 correlation −0.5) with independent extra variation: 18 %, 8.8 %, 9 % and 6.7 %.
+`error_rate.assumes` states them, with the offsetting case in words ("if the model's
+shifts offset each other within a run (work carried from one shift to the next),
+measured up to X % even with independent shifts"). The table above is kept for the
+record.
+
 The power cost (the plant as the model, its mean shifted by Δ per-shift standard
 deviations, n = 10; `results.txt`, "rechoose"; the line's count predicted by
 `the_line.py` from the line's own runs):
@@ -162,6 +174,11 @@ deviations, n = 10; `results.txt`, "rechoose"; the line's count predicted by
 | m = 29, 1 %, Δ = 0.6 | 48.5 % | **28.8 %** | 38.8 % | 28.8 % | 33.9 % |
 | `calendar_periods_find_a_wrong_cycle_time`, of 100 | 100 | **96** | 96 | 75 | 88 |
 | `calendar_periods_keep_the_error_rate`, failed of 500 | 12 | **5** | 5 | 5 | 5 |
+
+*Amended by ADR-0043:* with ν at least cols − 1, re-measured on new seeds: 89.1 %,
+99.9 %, 12.2 % and 31.4 % (ADR-0037 §10 94.9 %, 100.0 %, 20.2 %, 47.1 %; this rule as
+first written 70.4 %, 92.5 %, 11.3 %, 27.9 %), and the wrong cycle time predicted 100 of
+100. The paragraph below describes the rule as first written.
 
 So on a one-week line (9 compared shifts) the proposed rule finds a gap of two per-shift
 standard deviations 70 % of the time where ADR-0037 §10 found it 96 %, and keeps the
@@ -235,6 +252,12 @@ freedom, c the columns (m shifts up to 16, b batches from 17):
 
 rounded down (as Welch's, ADR-0036 §7), at least 1. A term with a minus sign enters
 Satterthwaite's denominator with its square, as here.
+
+*Amended by ADR-0043:* **ν is never below cols − 1**, the degrees of freedom of the
+plant's own spread. When c is a small difference of two large mean squares (the plant
+varying about as the model does), the formula above falls to 1 or 2 and the interval
+grew many times wider than either spread warrants: up to 27 times
+`prediction_from_simulated`'s on a line compared against itself (issue #142).
 
 **Edge cases.**
 
@@ -469,7 +492,8 @@ Nothing here touches the owner's answer, so there is no question for the owner.
    beyond the model's, c, when positive, over single shifts up to 16 shifts and over
    b = ⌈√m⌉ batches of consecutive shifts from 17 (§2), a trade-off between power and
    campaigns that no candidate settled within the declared bounds; method
-   `prediction_both_spreads`; Satterthwaite's degrees of freedom; the half-width never
+   `prediction_both_spreads`; Satterthwaite's degrees of freedom, at least columns − 1
+   (*amended by ADR-0043*); the half-width never
    below `prediction_from_simulated`'s, and the floor's `method` and degrees of freedom
    reported when it wins. With m = 1, n = 1 or c ≤ 0, ADR-0037 §10's rule unchanged.
 2. The ratio q is shown as `gap.spread_ratio`; `compare.measured_varies_more` warns when q
@@ -508,6 +532,12 @@ is a finding reported in the pull request, never a reason to change a seed or a 
 | `a_fixed_break_against_a_varying_plant_is_judged` | unit | the two-shift line against a week whose breaks vary by day: the weld's `off` share is judged `measured_only`, with `compare.measured_varies_more`, its assumption line and the warning in the document's `warnings` |
 | `ignored_off_time_warns_of_unequal_totals` | unit | the two-shift checks with code 6 under `ignore_codes`: `compare.unequal_totals` names `off`; with code 6 under `states`, no warning |
 | `the_reality_check_is_judged` (statistics job, once PR #126 has landed) | regression | the held-out stretch, seeds 1 to 30: no value `not_judged`; good pieces `prediction_both_spreads` with `spread_ratio` between 3 and 4 and the warning; the extruder's `off` `measured_only` |
+
+*Amended by ADR-0043:* the hand cases' ν and h follow ν ≥ cols − 1;
+`both_spreads_keep_the_error_rate` keeps its cells and limits and prints one more cell
+(the model's shifts AR(1) −0.5, extra sd 1, m = 9); `both_spreads_stay_narrow_under_the_model`
+asserts the interval's width when the plant is the model; the reality check's test checks
+the new assumption text.
 
 The schemas (`taktsim-comparison/1` gains `gap.spread_ratio` and `warnings`; `describe`
 lists the two warnings) are regenerated in the same pull request as the code.
@@ -562,7 +592,9 @@ lists the two warnings) are regenerated in the same pull request as the code.
   predicted found in 96 of 100 cases instead of 100. Over 29 shifts at 1 %, a gap of 0.6
   standard deviations is found 29 % of the time instead of 49 % (39 % had single shifts
   been kept there, at 24 % false calls under campaigns instead of 7 %). These belong in the
-  milestone summary to the owner.
+  milestone summary to the owner. *Amended by ADR-0043:* with ν at least cols − 1, 89 %
+  instead of 70 % at two standard deviations on a one-week line, 31 % instead of 28 % at
+  0.6 over 29 shifts, the weld's cycle predicted found in 100 of 100.
 
 ## Amendments
 
@@ -583,7 +615,7 @@ None ships before the v0.2 release; the cost below is after it.
 
 | Door | Commits to | Cost to reverse | Test that proves it |
 | --- | --- | --- | --- |
-| The rule over shifts: c over single shifts up to 16 and ⌈√m⌉ batches from 17, clipped at zero, the half-width never below `prediction_from_simulated`'s, Satterthwaite's ν; `measured_only` over the same columns for a constant model value; the edge cases; zero within 10⁻⁹; the assumptions in `error_rate.assumes`, with their numbers | what taktsim claims over calendar periods | every comparison over a calendar changes its verdicts | `both_spreads_keep_the_error_rate`, `calendar_periods_keep_the_error_rate`, the unit tests |
+| The rule over shifts: c over single shifts up to 16 and ⌈√m⌉ batches from 17, clipped at zero, the half-width never below `prediction_from_simulated`'s, Satterthwaite's ν (at least columns − 1, *amended by ADR-0043*); `measured_only` over the same columns for a constant model value; the edge cases; zero within 10⁻⁹; the assumptions in `error_rate.assumes`, with their numbers | what taktsim claims over calendar periods | every comparison over a calendar changes its verdicts | `both_spreads_keep_the_error_rate`, `calendar_periods_keep_the_error_rate`, the unit tests |
 | The method word `prediction_both_spreads` | every reader of `gap.method` | a comparison format change | CLI snapshots, schema freshness |
 | `gap.spread_ratio`, its definition; the document's `warnings` | every reader of the comparison document | a comparison format change | schema freshness, unit tests |
 | The warning names `compare.measured_varies_more` and `compare.unequal_totals`, their paths | every script and agent that reads warnings | semver major (ADR-0019) | `describe_is_fresh`, the unit tests |

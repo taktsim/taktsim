@@ -1994,24 +1994,27 @@ fn short_ratio(v: f64) -> String {
     }
 }
 
-/// The error rate under campaigns, measured for `prediction_both_spreads` with `m`
-/// shifts (ADR-0042 §2): at correlation 0.5 between neighbours, and at 0.8.
-const fn campaign_rates(m: usize) -> (&'static str, &'static str) {
+/// The error rates measured for `prediction_both_spreads` with `m` shifts (ADR-0042 §2,
+/// amended by ADR-0043): under campaigns, at correlation 0.5 between neighbours and at
+/// 0.8; and with independent extra variation when the model's own shifts offset each
+/// other within a run (lag-1 correlation −0.5).
+const fn campaign_rates(m: usize) -> (&'static str, &'static str, &'static str) {
     match m {
-        0..=2 => ("19 %", "not measured at 0.8"),
-        3 => ("18 %", "not measured at 0.8"),
-        4..=16 => ("22 %", "46 % at 0.8, measured at 9 shifts"),
-        17.. => ("7.4 %", "19 % at 0.8, measured at 29 shifts"),
+        0..=2 => ("26 %", "not measured at 0.8", "18 %"),
+        3 => ("21 %", "not measured at 0.8", "8.8 %"),
+        4..=16 => ("24 %", "52 % at 0.8, measured at 9 shifts", "9 %"),
+        17.. => ("8.9 %", "20 % at 0.8, measured at 29 shifts", "6.7 %"),
     }
 }
 
-/// The assumption a value judged over `m` shifts by `method` adds (ADR-0042 §2, §4).
+/// The assumption a value judged over `m` shifts by `method` adds (ADR-0042 §2, §4,
+/// amended by ADR-0043).
 fn shift_assumption(method: Method, m: usize) -> Option<String> {
     match method {
         Method::PredictionBothSpreads => {
-            let (half, strong) = campaign_rates(m);
+            let (half, strong, offset) = campaign_rates(m);
             let mut text = format!(
-                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 ({strong})"
+                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 ({strong}); if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to {offset} even with independent shifts"
             );
             if m == 2 {
                 text.push_str("; with two shifts the plant's spread rests on one degree of freedom: measured up to 13 % even with independent shifts");

@@ -746,7 +746,7 @@ So the replication stays the unit:
   model does. With m ≥ 2 shifts in J and n ≥ 2 replications, the plant's spread around the
   model's shift levels, beyond the replications' own, is added when positive: SE² =
   (1 + 1/n) s²_x̄ + c, c = (s²_e − (1 + 1/n) s²_r)/(columns), over single shifts up to 16
-  shifts and over ⌈√m⌉ batches of consecutive shifts from 17, Satterthwaite's degrees of freedom, `method` `prediction_both_spreads`, the
+  shifts and over ⌈√m⌉ batches of consecutive shifts from 17, Satterthwaite's degrees of freedom but never fewer than columns − 1 (*amended by ADR-0043*), `method` `prediction_both_spreads`, the
   half-width never below `prediction_from_simulated`'s (ADR-0042 §2). The within-week
   dependence cancels in c, since both spreads are taken over the same columns of a week;
   the replications still carry it. With m = 1, n = 1 or c ≤ 0, the rule above holds
