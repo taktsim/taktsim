@@ -16,6 +16,7 @@ use taktsim_units::{Rate, Ratio, SimDuration, SimTime};
 
 use crate::checks::parse_parts;
 use crate::compare::{Reader, Stored, read_stored};
+use crate::comparison::{LEVEL, per_value};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::RowPlan;
 use crate::id::StoredId;
@@ -29,11 +30,8 @@ use crate::what_if_document::{
     WhatIfNotCompared, WhatIfRun, WhatIfSide,
 };
 
-/// The error rate of one what-if, fixed (ADR-0038 §5).
-const ALPHA: f64 = 0.05;
-
 /// The grammar of a selector, for errors.
-const SELECTOR_GRAMMAR: &str =
+pub(crate) const SELECTOR_GRAMMAR: &str =
     "<metric name>, or <metric name>[<label>=<value>,…]: a result's metric name exactly";
 
 /// The grammar of a target, for errors.
@@ -474,12 +472,10 @@ pub struct WhatIfResponse {
 const READ_BASE: Reader = Reader {
     namespace: "what_if",
     argument: "<BASE>",
-    example: "taktsim what-if exp-3b… exp-9c… --metric \"throughput(sink)\"",
 };
 const READ_OTHER: Reader = Reader {
     namespace: "what_if",
     argument: "<OTHER>",
-    example: "taktsim what-if exp-3b… exp-9c… --metric \"throughput(sink)\"",
 };
 
 /// One row of a result.
@@ -1058,7 +1054,7 @@ fn exact_side(exact: bool, value: Option<f64>, values: &[f64]) -> Side<'_> {
 
 fn internal(error: &taktsim_stats::StatsError) -> Failure {
     Failure::one(
-        FailureClass::RunFailed,
+        FailureClass::Internal,
         Diagnostic::error("internal.what_if", error.to_string()),
     )
 }
@@ -1267,7 +1263,7 @@ pub fn what_if<D: Domain>(
     errors.dedup();
     if !errors.is_empty() {
         let class = if errors.iter().any(|e| e.type_name.starts_with("internal.")) {
-            FailureClass::RunFailed
+            FailureClass::Internal
         } else {
             FailureClass::Invalid
         };
@@ -1282,7 +1278,7 @@ pub fn what_if<D: Domain>(
             Vec::new(),
             targets,
             D::PACKAGE_VERSION,
-        );
+        )?;
         let text = result.to_text();
         return Ok(WhatIfResponse {
             result,
@@ -1310,7 +1306,7 @@ pub fn what_if<D: Domain>(
         not_compared,
         targets,
         D::PACKAGE_VERSION,
-    );
+    )?;
     let text = result.to_text();
     Ok(WhatIfResponse {
         result,
@@ -1378,7 +1374,7 @@ fn judge(
             .count(),
     )
     .unwrap_or(u32::MAX);
-    let alpha = Probability::new(ALPHA).map_err(|e| internal(&e))?;
+    let alpha = Probability::new(LEVEL.alpha()).map_err(|e| internal(&e))?;
     let sequential = base.stored.sequential || other.stored.sequential;
     let steady = base.steady || other.steady;
     let unaligned = window.and_then(OneWindow::unapplied);
@@ -2086,7 +2082,7 @@ fn document_of(
     not_compared: Vec<WhatIfNotCompared>,
     targets: Vec<TargetEntry>,
     version: &str,
-) -> WhatIfDocument {
+) -> Result<WhatIfDocument, Failure> {
     let Judged {
         values,
         k,
@@ -2095,6 +2091,7 @@ fn document_of(
         assumes,
         warnings: _,
     } = judged;
+    let per_value = per_value(k).map_err(|e| internal(&e))?;
     let count = |word: &str| {
         u32::try_from(values.iter().filter(|v| v.verdict == word).count()).unwrap_or(u32::MAX)
     };
@@ -2113,7 +2110,7 @@ fn document_of(
         ),
         None => (None, None, None, Vec::new()),
     };
-    WhatIfDocument {
+    Ok(WhatIfDocument {
         base: base.summary(),
         other: other_run,
         changes,
@@ -2122,11 +2119,11 @@ fn document_of(
         values,
         counts,
         error_rate: WhatIfErrorRate {
-            stated: ALPHA,
+            stated: LEVEL.alpha(),
             judged: k,
             covered,
             nominal,
-            per_value: (k > 0).then(|| ALPHA / f64::from(k)),
+            per_value,
             correction: "bonferroni".to_owned(),
             scope: "one_comparison".to_owned(),
             assumes,
@@ -2134,5 +2131,5 @@ fn document_of(
         not_compared,
         targets,
         taktsim_version: version.to_owned(),
-    }
+    })
 }

@@ -167,7 +167,10 @@ const EXIT_CODES: [(u8, &str); 9] = [
         7,
         "I/O failure: a file or the run store cannot be read or written, or stdout cannot be written",
     ),
-    (101, "internal bug: the single invariant-violation path"),
+    (
+        101,
+        "internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault",
+    ),
 ];
 
 /// One code a command can give, with the error types of that code.
@@ -216,9 +219,9 @@ struct Facts {
 /// The codes every command can give.
 const COMMON_ARGS: &[&str] = &["args.*"];
 const WRITE_ERROR: &[&str] = &["io.stdout"];
-/// The invariant-violation path of ADR-0007, which every command can reach: the
-/// panic hook's `internal.panic`, and a catalog the binary cannot build
-/// (`internal.catalog`).
+/// A bug in taktsim, which every command can reach: the panic hook's
+/// `internal.panic` (ADR-0007), a catalog the binary cannot build
+/// (`internal.catalog`), and every other `internal.*` error (ADR-0047 §4).
 const INTERNAL: (u32, &[&str]) = (101, &["internal.*"]);
 
 /// The exit codes of `run`, with the error types of each.
@@ -263,12 +266,7 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
             "run.kpi_undeclared_state",
             "run.kpi_no_end",
             "run.windows_differ",
-            "run.threads",
-            "internal.no_trace",
-            "internal.experiment_id",
-            "internal.experiment",
-            "internal.stats",
-            "internal.sequencer",
+            "run.thread_pool",
         ],
     ),
     (3, &[]),
@@ -305,7 +303,7 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
             "compare.unmapped_state",
         ],
     ),
-    (2, &["run.stored_run_differs", "internal.compare"]),
+    (2, &["run.stored_run_differs"]),
     (5, &[]),
     (
         7,
@@ -334,7 +332,6 @@ const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
             "run.kpi_conservation",
             "run.kpi_undeclared_state",
             "run.kpi_no_end",
-            "internal.what_if",
         ],
     ),
     (
@@ -357,7 +354,7 @@ const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
             "store.unknown_id",
         ],
     ),
-    (2, &["run.stored_run_differs", "internal.trace_query"]),
+    (2, &["run.stored_run_differs"]),
     (
         7,
         &[
@@ -425,7 +422,6 @@ fn facts(command: &Command) -> Facts {
             exits: &[
                 (0, &[]),
                 (1, &["args.*", "model.*", "set.*"]),
-                (2, &["internal.render"]),
                 (7, &["io.stdout", "model.io"]),
                 INTERNAL,
             ],
@@ -536,6 +532,32 @@ fn what_if_facts() -> Facts {
 
 /// The warning types a command can print; it goes on after each. Exhaustive, so a new
 /// command states its own.
+/// The help of `--format` on a command whose result is JSON whatever the format
+/// (ADR-0047 §5): the flag sets only how errors and warnings are written on stderr.
+const JSON_ONLY_FORMAT_HELP: &str = "How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value";
+
+/// Whether a command prints its result as JSON whatever `--format` says (ADR-0047 §5):
+/// a JSON Schema, `describe`'s own document and a stored document byte for byte.
+/// Exhaustive, as `facts`.
+pub(crate) const fn result_always_json(command: &Command) -> bool {
+    match command {
+        Command::Describe
+        | Command::Schema { .. }
+        | Command::Store {
+            command: StoreCommand::Show(_),
+        } => true,
+        Command::Validate { .. }
+        | Command::Run(_)
+        | Command::Render { .. }
+        | Command::Compare(_)
+        | Command::WhatIf(_)
+        | Command::Trace { .. }
+        | Command::Store {
+            command: StoreCommand::List(_) | StoreCommand::Remove(_),
+        } => false,
+    }
+}
+
 const fn warnings(command: &Command) -> &'static [&'static str] {
     match command {
         Command::Compare(_) => &[
@@ -1107,6 +1129,12 @@ pub(crate) fn describe(registry: &Registry<Flow>) -> Describe {
                     .get_arguments()
                     .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
                     .map(argument_info)
+                    .map(|mut info| {
+                        if info.name == "--format" && result_always_json(command) {
+                            JSON_ONLY_FORMAT_HELP.clone_into(&mut info.help);
+                        }
+                        info
+                    })
                     .collect(),
                 input_schemas: facts
                     .input_schemas

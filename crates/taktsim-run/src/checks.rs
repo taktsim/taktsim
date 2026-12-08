@@ -15,7 +15,9 @@ use taktsim_units::{Rate, Ratio, SimDuration};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::Places;
+use crate::metrics::FACTORS;
 use crate::result::format_word;
+use crate::what_if::{MetricSelector, SELECTOR_GRAMMAR};
 
 /// The format of a checks file.
 ///
@@ -186,13 +188,6 @@ word!(KindWord, "one of events, interval_counts, counter, held, reported", "even
     "counter" => Counter,
     "held" => Held,
     "reported" => Reported,
-]);
-
-word!(FactorWord, "one of availability, performance, quality, oee", "oee", [
-    "availability" => Availability,
-    "performance" => Performance,
-    "quality" => Quality,
-    "oee" => Oee,
 ]);
 
 word!(Stamped, "start or end", "end", ["start" => Start, "end" => End]);
@@ -495,7 +490,7 @@ impl Record for RawThreshold {
 struct MetricText(String);
 
 impl Decode for MetricText {
-    const EXPECTED: &'static str = "a metric such as `throughput(sink)`";
+    const EXPECTED: &'static str = "a metric such as `throughput(sink)`, with its row in brackets: `lead_time(sink)[statistic=p90]`";
     const EXAMPLE: &'static str = "throughput(sink)";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
@@ -506,11 +501,17 @@ impl Decode for MetricText {
         String::schema(schemas)
             .with(
                 "description",
-                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system. `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
+                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it (ADR-0047 §2): `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out). `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
             )
             .with(
                 "examples",
-                &vec!["throughput(sink)", "state_shares(weld)", "lead_time(sink)", "wip()"],
+                &vec![
+                    "throughput(sink)",
+                    "state_shares(weld)",
+                    "lead_time(sink)[statistic=p90]",
+                    "oee(weld)[factor=availability]",
+                    "wip()",
+                ],
             )
     }
 }
@@ -524,10 +525,6 @@ struct RawCheck {
     states_at: Option<Location>,
     ignore_codes: Option<IgnoreMap>,
     ignore_at: Option<Location>,
-    statistic: Option<String>,
-    statistic_at: Option<Location>,
-    factor: Option<FactorWord>,
-    factor_at: Option<Location>,
     threshold: RawThreshold,
 }
 
@@ -539,15 +536,11 @@ impl Record for RawCheck {
         let metric_at = at(fields, "metric");
         let states_at = at(fields, "states");
         let ignore_at = at(fields, "ignore_codes");
-        let statistic_at = at(fields, "statistic");
-        let factor_at = at(fields, "factor");
         let threshold_at = at(fields, "threshold");
         let metric = fields.required::<MetricText>("metric");
         let data = fields.required("data");
         let states = fields.optional("states");
         let ignore_codes = fields.optional("ignore_codes");
-        let statistic = fields.optional("statistic");
-        let factor = fields.optional("factor");
         let threshold = fields.required::<RawThreshold>("threshold");
         let mut threshold = threshold?;
         threshold.at = threshold_at;
@@ -559,10 +552,6 @@ impl Record for RawCheck {
             states_at,
             ignore_codes: ignore_codes?,
             ignore_at,
-            statistic: statistic?,
-            statistic_at,
-            factor: factor?,
-            factor_at,
             threshold,
         })
     }
@@ -914,7 +903,7 @@ pub(crate) fn load_checks<D: Domain>(
             return Err(invalid(vec![
                 place
                     .error(
-                        "checks.format",
+                        "checks.unsupported_format",
                         format!("this is not a checks file this build reads: format {found}"),
                         "format",
                         Some(at),
@@ -1273,7 +1262,28 @@ fn resolve_check<D: Domain>(
 ) -> Option<Check> {
     let path = |key: &str| format!("checks[{index}].{key}");
     let before = errors.len();
-    let Some((name, args)) = metric_call(&raw.metric) else {
+    let selector = match MetricSelector::parse(&raw.metric) {
+        Ok(selector) => selector,
+        Err(error) => {
+            errors.push(
+                place
+                    .error(
+                        "checks.metric_syntax",
+                        format!(
+                            "`{}`: {} (at character {})",
+                            raw.metric, error.reason, error.column
+                        ),
+                        &path("metric"),
+                        raw.metric_at,
+                    )
+                    .found(raw.metric.clone())
+                    .allowed(SELECTOR_GRAMMAR)
+                    .example("lead_time(sink)[statistic=p90]"),
+            );
+            return None;
+        }
+    };
+    let Some((name, args)) = metric_call(selector.name()) else {
         errors.push(
             place
                 .error(
@@ -1644,46 +1654,78 @@ fn resolve_check<D: Domain>(
             ));
         }
     }
-    // The statistic of a lead time.
+    // The row, in brackets after the metric (ADR-0047 §2): a lead time's statistic, an
+    // OEE check's factor (ADR-0039 §10); no other label picks a row of a check.
+    let label = match kpi {
+        Kpi::Transit => Some("statistic"),
+        Kpi::Oee => Some("factor"),
+        Kpi::Deliveries
+        | Kpi::Occupancy
+        | Kpi::StateShares
+        | Kpi::InProgress
+        | Kpi::AwaitingRelease
+        | Kpi::Outcomes
+        | Kpi::OutcomeShares
+        | Kpi::ChangeoverShare
+        | Kpi::Changeovers => None,
+    };
+    let mut row: Option<&str> = None;
+    for (key, value) in selector.labels() {
+        if Some(key.as_str()) != label || row.is_some() {
+            let allowed = match label {
+                Some("statistic") => "one label, `statistic`: `[statistic=p90]`".to_owned(),
+                Some(_) => "one label, `factor`: `[factor=availability]`".to_owned(),
+                None if kpi == Kpi::StateShares => format!(
+                    "no label: one check of `{metric}` compares every state, by the codes under `states`"
+                ),
+                None => format!("no label: `{metric}` has one row"),
+            };
+            errors.push(not_allowed(
+                "metric",
+                raw.metric_at,
+                format!("[{key}={value}]"),
+                allowed,
+                &match label {
+                    Some("statistic") => format!("{metric}[statistic=p90]"),
+                    Some(_) => format!("{metric}[factor=availability]"),
+                    None => metric.clone(),
+                },
+            ));
+        } else {
+            row = Some(value.as_str());
+        }
+    }
     let statistic = if kpi == Kpi::Transit {
-        let word = raw.statistic.as_deref().unwrap_or("mean");
+        let word = row.unwrap_or("mean");
         let found = STATISTICS.iter().find(|(w, _)| *w == word).copied();
         if found.is_none() {
             let words: Vec<&str> = STATISTICS.iter().map(|(w, _)| *w).collect();
             errors.push(not_allowed(
-                "statistic",
-                raw.statistic_at,
-                word.to_owned(),
-                words.join(", "),
-                "p90",
+                "metric",
+                raw.metric_at,
+                format!("[statistic={word}]"),
+                format!("a statistic: {}", words.join(", ")),
+                &format!("{metric}[statistic=p90]"),
             ));
         }
         found
     } else {
-        if let Some(word) = &raw.statistic {
-            errors.push(not_allowed(
-                "statistic",
-                raw.statistic_at,
-                word.clone(),
-                "no `statistic`: only a lead time has one".to_owned(),
-                "metric: lead_time(<id>)",
-            ));
-        }
         None
     };
-    // The factor of an OEE check (ADR-0039 §10).
     let factor = if kpi == Kpi::Oee {
-        Some(raw.factor.unwrap_or(FactorWord::Oee).as_str())
-    } else {
-        if let Some(word) = raw.factor {
+        let word = row.unwrap_or("oee");
+        let found = FACTORS.iter().copied().find(|f| *f == word);
+        if found.is_none() {
             errors.push(not_allowed(
-                "factor",
-                raw.factor_at,
-                word.as_str().to_owned(),
-                "no `factor`: only an OEE check has one".to_owned(),
-                "metric: oee(<id>)",
+                "metric",
+                raw.metric_at,
+                format!("[factor={word}]"),
+                format!("a factor: {}", FACTORS.join(", ")),
+                &format!("{metric}[factor=availability]"),
             ));
         }
+        found
+    } else {
         None
     };
     let position = document.components().iter().position(|c| c.id() == subject);

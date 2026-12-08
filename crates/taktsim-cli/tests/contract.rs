@@ -38,6 +38,36 @@ fn code_of(entry: &Json) -> i128 {
     code
 }
 
+/// `describe`, `schema` and `store show` print JSON whatever `--format` says, and
+/// `describe` says so: their `--format` sets only how stderr is written (ADR-0047 §5).
+#[test]
+fn json_only_commands_say_their_result_is_json() {
+    let description = describe();
+    for name in ["describe", "schema", "store show", "run", "store list"] {
+        let format = command(&description, name)["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == "--format")
+            .unwrap();
+        let help = format["help"].as_str().unwrap();
+        let json_only = ["describe", "schema", "store show"].contains(&name);
+        assert_eq!(
+            help.contains("The result on stdout is JSON under either value"),
+            json_only,
+            "{name}: {help}"
+        );
+        assert_eq!(format["default"], "text", "{name}");
+    }
+    let dir = Dir::new();
+    for args in [&["describe"][..], &["schema", "checks"][..]] {
+        let text = dir.taktsim(&[args, &["--format", "text"]].concat());
+        let json = dir.taktsim(&[args, &["--format", "json"]].concat());
+        assert_eq!((text.code, json.code), (0, 0), "{args:?}");
+        assert_eq!(text.stdout, json.stdout, "{args:?}");
+    }
+}
+
 /// The committed file is what the binary prints (spec §5, ADR-0019 item 1).
 #[test]
 fn describe_is_fresh() {
@@ -418,25 +448,22 @@ fn every_command_lists_the_invariant_violation_path() {
             "{name}"
         );
     }
-    // A library error of the `internal` namespace that is a failed run: exit 2.
-    let run = command(&description, "run")["exit_codes"]
-        .as_array()
-        .unwrap();
-    let failed = run.iter().find(|e| e["code"] == Json::from(2)).unwrap();
-    for kind in [
-        "internal.no_trace",
-        "internal.experiment_id",
-        "internal.experiment",
-        "internal.stats",
-        "internal.sequencer",
-    ] {
-        assert!(
-            failed["error_types"]
-                .as_array()
-                .unwrap()
-                .contains(&Json::from(kind)),
-            "{kind}"
-        );
+    // The prefix decides the code (ADR-0047 §4): an `internal.*` error is a bug in
+    // taktsim, exit 101 on every command, never listed under another code.
+    for entry in description["commands"].as_array().unwrap() {
+        for exit in entry["exit_codes"].as_array().unwrap() {
+            if exit["code"] == Json::from(101) {
+                continue;
+            }
+            for kind in exit["error_types"].as_array().unwrap() {
+                assert!(
+                    !kind.as_str().unwrap().starts_with("internal."),
+                    "{} lists {kind} under {}",
+                    entry["name"],
+                    exit["code"]
+                );
+            }
+        }
     }
     if cfg!(feature = "__test-panic") {
         let dir = Dir::new().with_line();

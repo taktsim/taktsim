@@ -22,17 +22,14 @@ use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
 use crate::compare_advice;
 use crate::comparison::{
     Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, DataEntry,
-    ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry,
-    ThresholdEntry, Undefined, UnusedGroup,
+    ErrorRate, Gap, LEVEL, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue,
+    SideEntry, ThresholdEntry, Undefined, UnusedGroup, per_value,
 };
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
 use crate::{ModelSource, check_filed_under, stored_model, stored_run_differs};
-
-/// The level for the whole comparison (ADR-0036 §7); fixed in M15a.
-const ALPHA: f64 = 0.05;
 
 /// The most errors one stage reports, as the CSV reader collects (ADR-0017).
 const MAX_ERRORS: usize = 100;
@@ -198,7 +195,7 @@ pub fn compare<D: Domain>(
     let total = u64::try_from(rows.all.len()).unwrap_or(u64::MAX);
     let periods = frame.entries(start.offset(), &measure.period_rows);
     let counts = judged.counts();
-    let passed = counts.differ == 0 && counts.not_judged == 0;
+    let passed = counts.differs == 0 && counts.not_judged == 0;
     let mut warnings = judged.warnings();
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
     let k = judged.k;
@@ -233,9 +230,9 @@ pub fn compare<D: Domain>(
         },
         periods,
         error_rate: ErrorRate {
-            stated: ALPHA,
+            stated: LEVEL.alpha(),
             judged: k,
-            per_value: if k == 0 { ALPHA } else { ALPHA / f64::from(k) },
+            per_value: per_value(k).map_err(|e| internal(&e))?,
             correction: "bonferroni".to_owned(),
             assumes,
         },
@@ -431,18 +428,16 @@ pub(crate) struct Stored {
 }
 
 /// Which command reads a stored result, for its errors: the namespace of its own
-/// error types, the argument that named the id, and an example of the command.
+/// error types and the argument that named the id.
 pub(crate) struct Reader {
     pub(crate) namespace: &'static str,
     pub(crate) argument: &'static str,
-    pub(crate) example: &'static str,
 }
 
 /// `compare`'s reading of its `<ID>`.
 const COMPARE: Reader = Reader {
     namespace: "compare",
     argument: "<id>",
-    example: "taktsim compare exp-1f… measured.csv --checks line.checks.yaml",
 };
 
 fn unknown_id(id: &StoredId, reader: &Reader) -> Failure {
@@ -454,8 +449,8 @@ fn unknown_id(id: &StoredId, reader: &Reader) -> Failure {
         )
         .at(reader.argument)
         .found(id.to_string())
-        .allowed("the id of a run or an experiment in the store")
-        .example(reader.example),
+        .allowed("the id of a run or an experiment in the store, as `taktsim store list` gives it")
+        .example(<ExperimentId as taktsim_model::Decode>::EXAMPLE),
     )
 }
 
@@ -1091,7 +1086,7 @@ impl Frame {
                             .map(|(t, _)| i128::from(t.as_unix_nanos()))
                             .map_err(|e| {
                                 Failure::one(
-                                    FailureClass::RunFailed,
+                                    FailureClass::Internal,
                                     Diagnostic::error(
                                         "internal.compare",
                                         format!("a stored shift's time {text}: {e}"),
@@ -1922,20 +1917,20 @@ struct Judged {
 impl Judged {
     fn counts(&self) -> Counts {
         let mut counts = Counts {
-            agree: 0,
-            agree_not_shown: 0,
-            differ: 0,
+            agrees: 0,
+            agrees_not_shown: 0,
+            differs: 0,
             not_judged: 0,
         };
         for entry in &self.entries {
             match entry.verdict.as_str() {
                 "agrees" => {
-                    counts.agree += 1;
+                    counts.agrees += 1;
                     if entry.shown_within_threshold == Some(false) {
-                        counts.agree_not_shown += 1;
+                        counts.agrees_not_shown += 1;
                     }
                 }
-                "differs" => counts.differ += 1,
+                "differs" => counts.differs += 1,
                 _ => counts.not_judged += 1,
             }
         }
@@ -2550,7 +2545,7 @@ fn judge_all(
         .filter(|value| matches!(value.basis(), Basis::Interval(_)))
         .count();
     let judged = u32::try_from(with_interval).unwrap_or(u32::MAX);
-    let alpha = Probability::new(ALPHA).map_err(|e| internal(&e))?;
+    let alpha = Probability::new(LEVEL.alpha()).map_err(|e| internal(&e))?;
     let mut entries = Vec::with_capacity(values.len());
     let mut places = Vec::with_capacity(values.len());
     let mut spreads = Vec::with_capacity(values.len());
@@ -2709,7 +2704,7 @@ fn entry(
 
 fn internal(error: &taktsim_stats::StatsError) -> Failure {
     Failure::one(
-        FailureClass::RunFailed,
+        FailureClass::Internal,
         Diagnostic::error("internal.compare", error.to_string()),
     )
 }

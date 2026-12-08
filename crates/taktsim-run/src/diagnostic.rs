@@ -361,6 +361,9 @@ pub enum FailureClass {
     RunFailed,
     /// A file or the store cannot be read or written (exit code 7).
     Io,
+    /// A bug in taktsim: an `internal.*` error (exit code 101, as the panic path of
+    /// ADR-0007; ADR-0047 §4).
+    Internal,
 }
 
 /// A failed command: what kind of failure, and every error found.

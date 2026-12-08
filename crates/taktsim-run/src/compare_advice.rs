@@ -287,11 +287,11 @@ fn variance(values: &[f64]) -> Option<f64> {
 /// judged, why (issue #134), since a value not judged fails the comparison.
 pub(crate) fn headline(document: &ComparisonDocument) -> String {
     let c = &document.counts;
-    let total = c.agree + c.differ + c.not_judged;
-    if document.passed && c.agree_not_shown > 0 {
+    let total = c.agrees + c.differs + c.not_judged;
+    if document.passed && c.agrees_not_shown > 0 {
         format!(
             "passed, but {} of {total} values could not be shown within their thresholds\n",
-            c.agree_not_shown
+            c.agrees_not_shown
         )
     } else if document.passed {
         format!("passed: all {total} values agree\n")
@@ -299,14 +299,14 @@ pub(crate) fn headline(document: &ComparisonDocument) -> String {
         // Issue #134: name why, since a value not judged fails the comparison.
         format!(
             "failed: {} of {total} values differ, {} not judged ({}); a value not judged fails the comparison\n",
-            c.differ,
+            c.differs,
             c.not_judged,
             not_judged_reasons(document)
         )
     } else {
         format!(
             "failed: {} of {total} values differ, {} not judged\n",
-            c.differ, c.not_judged
+            c.differs, c.not_judged
         )
     }
 }

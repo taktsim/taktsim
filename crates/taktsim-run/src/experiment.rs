@@ -821,7 +821,7 @@ pub(crate) fn units_inside_unstated<D: Domain>(
 
 fn internal(error: &StatsError) -> Failure {
     Failure::one(
-        FailureClass::RunFailed,
+        FailureClass::Internal,
         Diagnostic::error("internal.stats", error.to_string()),
     )
 }
@@ -941,7 +941,7 @@ pub(crate) type Rewindow<'a> =
 
 fn internal_line(message: &str) -> Failure {
     Failure::one(
-        FailureClass::RunFailed,
+        FailureClass::Internal,
         Diagnostic::error("internal.experiment", message.to_owned()),
     )
 }
@@ -1300,7 +1300,7 @@ fn replicate<'r, D: Domain>(
             Failure::one(
                 FailureClass::RunFailed,
                 Diagnostic::error(
-                    "run.threads",
+                    "run.thread_pool",
                     format!("the replication threads cannot start: {e}"),
                 ),
             )
@@ -1352,7 +1352,7 @@ fn replicate<'r, D: Domain>(
         .map_err(|e| internal(&e))?;
     if check.controls != sequencer.controls {
         return Err(Failure::one(
-            FailureClass::RunFailed,
+            FailureClass::Internal,
             Diagnostic::error(
                 "internal.sequencer",
                 "the replication controls differ from a replay of the value matrix",
@@ -1418,7 +1418,7 @@ pub(crate) fn run_experiment<D: Domain>(
     if let Stop::Failed(_) = stop {
         return Err(failure.unwrap_or_else(|| {
             Failure::one(
-                FailureClass::RunFailed,
+                FailureClass::Internal,
                 Diagnostic::error(
                     "internal.experiment",
                     "a replication failed without a reason",
@@ -1445,7 +1445,7 @@ pub(crate) fn run_experiment<D: Domain>(
         // No finished replication: the lowest seed's partial document (ADR-0025 §5).
         let Some(partial) = lowest_partial else {
             return Err(Failure::one(
-                FailureClass::RunFailed,
+                FailureClass::Internal,
                 Diagnostic::error("internal.experiment", "no replication ran"),
             ));
         };
@@ -1691,7 +1691,7 @@ fn experiment_document(
     let ids: Option<Vec<_>> = runs.iter().map(|run| run.run_id.clone()).collect();
     let experiment_id = ids.map(ExperimentId::over).transpose().map_err(|e| {
         Failure::one(
-            FailureClass::RunFailed,
+            FailureClass::Internal,
             Diagnostic::error("internal.experiment_id", e.to_string()),
         )
     })?;

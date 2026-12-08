@@ -8,7 +8,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -72,7 +72,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -505,12 +505,7 @@
             "run.kpi_undeclared_state",
             "run.kpi_no_end",
             "run.windows_differ",
-            "run.threads",
-            "internal.no_trace",
-            "internal.experiment_id",
-            "internal.experiment",
-            "internal.stats",
-            "internal.sequencer"
+            "run.thread_pool"
           ]
         },
         {
@@ -1289,12 +1284,6 @@
           ]
         },
         {
-          "code": 2,
-          "error_types": [
-            "internal.render"
-          ]
-        },
-        {
           "code": 7,
           "error_types": [
             "io.stdout",
@@ -1433,8 +1422,7 @@
         {
           "code": 2,
           "error_types": [
-            "run.stored_run_differs",
-            "internal.compare"
+            "run.stored_run_differs"
           ]
         },
         {
@@ -2187,17 +2175,17 @@
           },
           "counts": {
             "properties": {
-              "agree": {
+              "agrees": {
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
-              "agree_not_shown": {
+              "agrees_not_shown": {
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
-              "differ": {
+              "differs": {
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
@@ -2209,9 +2197,9 @@
               }
             },
             "required": [
-              "agree",
-              "agree_not_shown",
-              "differ",
+              "agrees",
+              "agrees_not_shown",
+              "differs",
               "not_judged"
             ],
             "type": "object"
@@ -2242,7 +2230,6 @@
             "required": [
               "stated",
               "judged",
-              "per_value",
               "correction",
               "assumes"
             ],
@@ -2478,8 +2465,7 @@
             "run.stored_run_differs",
             "run.kpi_conservation",
             "run.kpi_undeclared_state",
-            "run.kpi_no_end",
-            "internal.what_if"
+            "run.kpi_no_end"
           ]
         },
         {
@@ -3620,8 +3606,7 @@
         {
           "code": 2,
           "error_types": [
-            "run.stored_run_differs",
-            "internal.trace_query"
+            "run.stored_run_differs"
           ]
         },
         {
@@ -4075,7 +4060,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -5148,7 +5133,7 @@
     },
     {
       "code": 101,
-      "meaning": "internal bug: the single invariant-violation path"
+      "meaning": "internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault"
     }
   ],
   "format": "taktsim-describe/1",

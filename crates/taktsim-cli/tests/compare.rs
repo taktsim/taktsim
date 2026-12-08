@@ -233,7 +233,7 @@ const CASES: &[Case] = &[
         name: "a checks file of another format",
         files: &[("line.checks.yaml", "taktsim-checks/1", "taktsim-checks/2")],
         args: &["{id}", "week.csv", "--checks", "line.checks.yaml"],
-        error: "checks.format",
+        error: "checks.unsupported_format",
         path: "format",
         exit: 1,
     },
