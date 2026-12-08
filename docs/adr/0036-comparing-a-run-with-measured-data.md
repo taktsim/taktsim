@@ -4,7 +4,8 @@
   answered in the lead session on 2026-12-06 ("A", "Warning is enough", "Yes"); the rest
   by review; §8 amended by ADR-0038 (`against` gets no `run`); §3, §5, §7, §9 and §13
   amended by ADR-0037 (shift calendars); §3, §5 and §9 amended by ADR-0039 (OEE and
-  setup share); §3, §7 and §8 amended by ADR-0042 (both spreads over shifts, the guards)
+  setup share); §3, §7 and §8 amended by ADR-0042 (both spreads over shifts, the guards);
+  §3 and §8 amended by ADR-0046 (several codes for the same states)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
