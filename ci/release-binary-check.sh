@@ -24,8 +24,51 @@
 #
 # Prints a Markdown report (for the job summary and the release report) on
 # stdout; errors on stderr. Run it on the target's own runner.
+#
+# With --name, it only reads an archive's name, which need not exist, and
+# prints "<version> <target> <program>", or fails; ci/release-binary-check-test.sh
+# tests it. The target is read from the end of the name, from the four known
+# targets, so a version may hold `-`, as a pre-release does (`0.2.0-rc.1`).
 # Usage: ci/release-binary-check.sh <archive> [version]
+#        ci/release-binary-check.sh --name <archive name>
 set -euo pipefail
+
+# Sets version, target and exe from an archive's name; fails on another name.
+parse_name() {
+  local file=$1 stem ext t
+  case "$file" in
+    taktsim-*.tar.gz) stem=${file%.tar.gz} ext=tar.gz ;;
+    taktsim-*.zip) stem=${file%.zip} ext=zip ;;
+    *) echo "error: $file is not named taktsim-<version>-<target>.tar.gz or .zip" >&2; return 1 ;;
+  esac
+  for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
+    [[ $stem == taktsim-?*-"$t" ]] || continue
+    version=${stem#taktsim-}
+    version=${version%-"$t"}
+    target=$t
+    case "$t:$ext" in
+      *-windows-msvc:zip) exe=taktsim.exe ;;
+      *-windows-msvc:*) break ;;
+      *:tar.gz) exe=taktsim ;;
+      *) break ;;
+    esac
+    if ! [[ $version =~ $re_version ]]; then
+      echo "error: $file: '$version' is not a version such as 0.2.0 or 0.2.0-rc.1" >&2
+      return 1
+    fi
+    return 0
+  done
+  echo "error: $file: not a tier-1 target's download with its extension (ADR-0010, ADR-0048)" >&2
+  return 1
+}
+re_version='^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$'
+
+if [ "${1:-}" = --name ]; then
+  parse_name "$2"
+  echo "$version $target $exe"
+  exit 0
+fi
+
 archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 want_version=${2:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -37,18 +80,10 @@ sha256() {
 }
 
 file=$(basename "$archive")
+parse_name "$file"
 case "$file" in
-  taktsim-*.tar.gz) stem=${file%.tar.gz} ext=tar.gz ;;
-  taktsim-*.zip) stem=${file%.zip} ext=zip ;;
-  *) echo "error: $file is not named taktsim-<version>-<target>.tar.gz or .zip" >&2; exit 1 ;;
-esac
-rest=${stem#taktsim-}
-version=${rest%%-*}
-target=${rest#*-}
-case "$target:$ext" in
-  x86_64-unknown-linux-gnu:tar.gz | aarch64-unknown-linux-gnu:tar.gz | aarch64-apple-darwin:tar.gz) exe=taktsim ;;
-  x86_64-pc-windows-msvc:zip) exe=taktsim.exe ;;
-  *) echo "error: $file: '$target' with .$ext is not a tier-1 target's download (ADR-0010, ADR-0048)" >&2; exit 1 ;;
+  *.tar.gz) stem=${file%.tar.gz} ext=tar.gz ;;
+  *) stem=${file%.zip} ext=zip ;;
 esac
 if [ -n "$want_version" ] && [ "$version" != "$want_version" ]; then
   err "$file is version $version, expected $want_version"
