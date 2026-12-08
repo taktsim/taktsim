@@ -68,14 +68,6 @@
             ],
             "type": "object"
           },
-          "factor": {
-            "enum": [
-              "availability",
-              "performance",
-              "quality",
-              "oee"
-            ]
-          },
           "ignore_codes": {
             "additionalProperties": {
               "maxLength": 64,
@@ -88,11 +80,12 @@
             "type": "object"
           },
           "metric": {
-            "description": "A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system. `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
+            "description": "A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it (ADR-0047 §2): `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out). `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
             "examples": [
               "throughput(sink)",
               "state_shares(weld)",
-              "lead_time(sink)",
+              "lead_time(sink)[statistic=p90]",
+              "oee(weld)[factor=availability]",
               "wip()"
             ],
             "type": "string"
@@ -116,9 +109,6 @@
               "pattern": "^(0|[1-9][0-9]*)$"
             },
             "type": "object"
-          },
-          "statistic": {
-            "type": "string"
           },
           "threshold": {
             "additionalProperties": false,
