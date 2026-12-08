@@ -3,7 +3,8 @@
 - Status: accepted (2026-11-30, by the owner, explicitly, with every
   recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
   9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036;
-  §3, §9 and §10 amended by ADR-0038; §3 amended by ADR-0037 (the `shifts` block)
+  §3, §9 and §10 amended by ADR-0038; §3 amended by ADR-0037 (the `shifts` block);
+  §10 amended by ADR-0045 (the metrics in `describe`, a type schema's `$defs`)
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)

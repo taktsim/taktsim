@@ -1,6 +1,7 @@
 # ADR-0039: OEE and setup share
 
-- Status: accepted (2026-12-06, PR #114), by review
+- Status: accepted (2026-12-06, PR #114), by review; §1, §2, §10 and the open point
+  "conventions as keys" amended by ADR-0041 (a planned stop that counts as a loss)
 - Date: 2026-12-06
 - Blocks: M18; used by M19 (the tutorial reads a line's OEE), the reality check after M15c
   (a plant's reported OEE is the first number to check a model against)

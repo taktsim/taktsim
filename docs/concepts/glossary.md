@@ -6,8 +6,22 @@
 
 The share of time a station is able to work:
 $\text{MTBF} / (\text{MTBF} + \text{MTTR})$. Says
-nothing about how long the outages are.
+nothing about how long the outages are. Not the availability that taktsim's
+OEE output reports: see [Availability (OEE)](#availability-oee).
 [Page 8](08-unreliable-machines.md).
+
+### Availability (OEE)
+
+The first factor of OEE, and the `availability` that taktsim reports in its
+OEE table and as `oee(<id>)` with `factor` `availability`: the time a station
+is busy, divided by its planned time. Planned time is the run less the
+station's planned time off (breaks, nights, holidays, planned stops that are
+planned downtime). Every other moment of planned time counts against it:
+failures, but also setups, waiting for parts, being blocked, and planned stops
+that count as a loss. So it is lower than the MTBF / (MTBF + MTTR)
+[availability](#availability) of the same station. taktsim does not report
+that one; a station's `down` share shows its failures alone.
+[Page 8](08-unreliable-machines.md), [page 10](10-takt-pull.md).
 
 ### Batch
 

@@ -11,8 +11,11 @@ they are, leave out the hours a line takes to fill, check a run against a
 formula, run variants in a planned order, ask a run what happened inside it,
 draw the line as a diagram, inspect parts, scrapping some and sending others back
 for rework, see what is stored, free its space, run without keeping traces,
-compare a run with a week of measured data, read each machine's OEE and
-its lowest factor, and check it against the OEE a plant reports.
+compare a run with a week of measured data, run a line on two shifts with breaks,
+holidays and planned stops that come at a different time each day, ask whether a
+change helps or is noise with a what-if, read each machine's OEE and
+its lowest factor, check it against the OEE a plant reports, and give an agent the
+tutorial's task to see where it gets stuck.
 
 ## 1. Install
 
@@ -714,9 +717,40 @@ gone from the table. Then add `warm_up: {detect: mser5}` with `type: steady_stat
 taktsim refuses it, since a line that stops every night never settles into one
 level, and suggests a fixed warm-up of whole weeks.
 
+Last, a planned stop that comes at a different time each day. Start again from
+`shifts.yaml` as above, and add this to the early shift's entry, after its `breaks`:
+`planned_stops: [{stop: clean, window: {from: "12:30", to: "14:00"}, duration: {dist: uniform, min: 20min, max: 40min}, chance: 80%, counts_as: loss}]`.
+At the start of each early shift the calendar draws whether the cleaning happens (on
+four days in five), when in its window it starts, and how long it lasts. A plant counts
+such a stop one of two ways, and `counts_as` says which. `loss` counts it against
+availability, as a failure is: `cut` and `weld` are `stopped` during it, a new column of
+the machine table. `planned_downtime`, the default, leaves them `off`, outside planned
+time, as a break does. Save a copy with `planned_downtime` in place of `loss` as
+`shifts-downtime.yaml`, and compare the two:
+
+```sh
+taktsim run shifts.yaml --seed 1..20
+taktsim run shifts-downtime.yaml --seed 1..20
+taktsim what-if <first-id> <second-id> --metric "oee(weld)[factor=availability]"
+```
+
+```text
+                                               base           other          other − base (95 %)
+oee(weld)[factor=availability,resource=weld]   76.3 ± 0.5 %   78.0 ± 0.5 %   +1.6 ± 0.2 points     higher
+```
+
+The line runs the same in both, with the same stops at the same times: add `--metric
+"throughput(sink)"` and the throughput is the same in every pair. Only the counting
+differs. As a loss, the cleaning costs `weld` 1.6 points of availability; as planned
+downtime it leaves planned time, and availability is about what it was without the
+stop. The what-if lists the whole `pattern` as its one change, since a list is compared
+whole. A `--set` path (step 16) names keys, not places in a list, so it cannot reach
+one stop either: to change a stop with `--set`, set the calendar's whole `pattern`.
+
 **Look for:** Are the per-shift rows what you would want from a week of shifts, or
 would you rather read a rate per hour of working time? With `--format json`, each
-shift is an entry of `shifts` with every metric of the run: is that easy to use?
+shift is an entry of `shifts` with every metric of the run: is that easy to use? Does
+`counts_as` match the two ways your plant counts its planned stops?
 
 ## 16. A bigger buffer: does it help, or is it noise? (M15b)
 

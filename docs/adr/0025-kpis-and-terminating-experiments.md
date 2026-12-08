@@ -5,7 +5,8 @@
   the M8 pull request (#70); the rest by review when it merged; §5 and §10 amended by ADR-0033;
   §1 and §2 amended by ADR-0035 (outcomes and their KPIs); §4 amended by ADR-0038;
   §1 and §2 amended by ADR-0037 (the state `off`, KPIs per shift); §1, §2 and §5 amended
-  by ADR-0039 (OEE and setup share)
+  by ADR-0039 (OEE and setup share); §2 amended by ADR-0041 (the rows `planned_stop`
+  and `stopped`)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)

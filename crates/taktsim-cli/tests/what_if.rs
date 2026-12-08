@@ -1,5 +1,6 @@
 //! `taktsim what-if` and `--set` through the real binary (ADR-0038): docs/try-it.md's
-//! steps 10 and 16 as snapshots, with the lines the page shows, and the table of B2,
+//! steps 10 and 16 as snapshots, with the lines the page shows, step 15's planned stop
+//! with the lines it shows, and the table of B2,
 //! each malformed invocation with its typed error, argument and exit code (§12).
 
 mod support;
@@ -226,6 +227,134 @@ fn step_16_prints_what_the_page_shows() {
     let again = dir.taktsim(&["run", "bigger.json", "--seed", "1..20", "--format", "json"]);
     assert_eq!(again.code, 0, "{}", again.stderr);
     assert_eq!(again.json()["experiment_id"], second.as_str());
+}
+
+/// The `n`-th block of `step` that opens with `fence` (counted from 1), without its fences.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn block<'a>(step: &'a str, fence: &str, n: usize) -> &'a str {
+    step.split(fence)
+        .nth(n)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap()
+}
+
+/// Step 15's two models: its `shifts.yaml` with the planned stop the page gives after the
+/// early shift's `breaks`, counted as a loss, and the copy that counts it as planned
+/// downtime.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step_15s_models(step: &str) -> (String, String) {
+    let model = block(step, "```yaml\n", 1);
+    assert!(model.starts_with("format:"), "{model}");
+    let stops = step
+        .split("`planned_stops: ")
+        .nth(1)
+        .unwrap()
+        .split('`')
+        .next()
+        .unwrap();
+    assert!(stops.contains("counts_as: loss"), "{stops}");
+    let breaks = r#"{from: "11:45", to: "12:15"}]"#;
+    let loss = model.replacen(
+        &format!("{breaks}}}"),
+        &format!("{breaks}, planned_stops: {stops}}}"),
+        1,
+    );
+    assert_ne!(loss, model);
+    let downtime = loss.replace("counts_as: loss", "counts_as: planned_downtime");
+    assert_ne!(downtime, loss);
+    (loss, downtime)
+}
+
+/// Step 15's planned stop (ADR-0041 §5), run from the page's own commands: `shifts.yaml`
+/// with the stop the page gives, counted as a loss, against a copy that counts it as
+/// planned downtime. The loss puts the machines in `stopped`; the what-if prints the
+/// lines the page shows, with the whole `pattern` as its one change; the throughput is
+/// the same in every pair; and the whole `pattern` set with `--set`, as the page says,
+/// gives the copy's experiment (ADR-0038 §7).
+#[test]
+#[allow(clippy::unwrap_used)]
+fn step_15s_planned_stop_prints_what_the_page_shows() {
+    let page = page();
+    let step = step_of(&page, "15");
+    let (loss, downtime) = step_15s_models(&step);
+    let commands: Vec<&str> = block(&step, "```sh\n", 1).lines().collect();
+    assert_eq!(commands.len(), 3, "{step}");
+    let dir = Dir::new();
+    dir.write("shifts.yaml", &loss);
+    dir.write("shifts-downtime.yaml", &downtime);
+    let first_run = run_line(&dir, commands[0]);
+    for column in ["planned_stop", "stopped"] {
+        assert!(
+            first_run.stdout.contains(column),
+            "{column}:\n{}",
+            first_run.stdout
+        );
+    }
+    let first = experiment_in_the_text(&first_run);
+    let second = experiment_in_the_text(&run_line(&dir, commands[1]));
+    assert_ne!(first, second);
+    let what_if = commands[2]
+        .replace("<first-id>", &first)
+        .replace("<second-id>", &second);
+    let outcome = run_line(&dir, &what_if);
+    assert_eq!(outcome.stderr, "");
+    // The first two `text` blocks are the run on two shifts, without the stop.
+    let shown = block(&step, "```text\n", 3);
+    assert_eq!(shown.lines().count(), 2, "{shown}");
+    for line in shown.lines() {
+        assert!(
+            outcome.stdout.lines().any(|l| l == line),
+            "the page shows `{line}`, what-if prints:\n{}",
+            outcome.stdout
+        );
+    }
+    assert!(
+        step.contains("costs `weld` 1.6 points of availability"),
+        "{step}"
+    );
+    assert!(
+        outcome
+            .stdout
+            .contains("1 change: components.two-shift.pattern "),
+        "{}",
+        outcome.stdout
+    );
+
+    // The same line both ways: the throughput is the same in every pair.
+    let throughput = dir.taktsim(&["what-if", &first, &second, "--metric", "throughput(sink)"]);
+    assert_eq!(throughput.code, 0, "{}", throughput.stderr);
+    assert!(
+        throughput
+            .stdout
+            .contains("throughput(sink) (the same in every pair)"),
+        "{}",
+        throughput.stdout
+    );
+
+    // One stop changed with `--set`, by setting the calendar's whole `pattern`.
+    let entries: Vec<&str> = downtime
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("- {shift: "))
+        .collect();
+    assert_eq!(entries.len(), 2, "{downtime}");
+    let pattern = format!(
+        "components.two-shift.pattern=[{{shift: {}]",
+        entries.join(", {shift: ")
+    );
+    let set = dir.taktsim(&[
+        "run",
+        "shifts.yaml",
+        "--seed",
+        "1..20",
+        "--set",
+        &pattern,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(set.code, 0, "{pattern}: {}", set.stderr);
+    assert_eq!(set.json()["experiment_id"], second.as_str());
 }
 
 /// Step 10: `even.yaml` against `shares.yaml`, twenty seeds each, paired; what-if prints
