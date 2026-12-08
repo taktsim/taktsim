@@ -60,7 +60,7 @@ taktsim schema Machine
 ```
 
 The first prints the JSON Schema of a model file; the second, of one component
-type. `line.md` needs a `Source` (the arrivals), two `Machine`s, a `Buffer`
+type. `line.md` needs a `Source` (the feeder), two `Machine`s, a `Buffer`
 (the rack), a `Sink` (where packed parts leave) and a `ShiftCalendar`. Each
 property has a description and an example.
 
@@ -94,7 +94,9 @@ shifts:
 
 The experiment starts on Monday 2 March at 06:00 and runs 272 hours, to the end
 of the second Friday's shift. `shifts` stops both machines for the break and
-outside the shift, and a repair waits too.
+outside the shift, and a repair waits too. The `Source` is the feeder of
+`line.md`: while the press is busy it holds its blank, and its next 45 s count
+from when the press takes it, so there is no queue in front of the press.
 
 ```sh
 taktsim validate line.yaml
@@ -206,8 +208,8 @@ failed: 2 of 13 values differ, 0 not judged
 ```
 
 The line packs as many parts as the model, but its packing station is busy
-79 % of the shift where the model's is busy 63 %. The arrivals set the pace,
-so a slower station packs the same parts and waits less for them. How slow?
+79 % of the shift where the model's is busy 63 %. The feeder and the press set
+the pace, so a slower station packs the same parts and waits less for them. How slow?
 Busy time over parts packed, both per second of the shift, read from the
 measured side: 0.786742 / 0.015712 = 50.1 s a part, not the datasheet's 40 s.
 That is a number from the data, not a value tried until the comparison passed.
@@ -297,8 +299,8 @@ throughput(packed): no significant difference: the true difference lies between 
 ```
 
 The answer is a difference with its accuracy: at most 0.008 parts an hour more,
-and possibly none. The rack is not what limits this line: the arrivals set its
-pace, and the packing station keeps up with them. Without
+and possibly none. The rack is not what limits this line: the feeder and the
+press set its pace, and the packing station keeps up with them. Without
 `--metric`, `what-if` judges every value at once, at a stricter level so that
 all hold together. Comparing many designs at once, a rack of 4, 8, 16 and 32,
 waits for `experiment` in v0.4.
