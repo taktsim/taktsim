@@ -307,9 +307,9 @@ fn value<'a>(document: &'a Json, metric: &str, code: Option<f64>) -> &'a Json {
         .unwrap_or_else(|| panic!("no value {metric} {code:?}"))
 }
 
-/// Step 7: the checks file from the schema, the metric names from the error, the
+/// Step 7: the checks file from the schema, the metric names from `describe`, the
 /// comparison that fails, and the packing time read from the measured side.
-#[allow(clippy::unwrap_used)] // Test helper.
+#[allow(clippy::unwrap_used, clippy::panic)] // Test helper.
 fn fits_on_the_first_weeks(agent: &mut Agent, manual: &Manual, page: &Page, id: &str) -> f64 {
     let compare = manual.command("measured data");
     let schemas: Vec<&str> = compare["input_schemas"]
@@ -343,31 +343,45 @@ fn fits_on_the_first_weeks(agent: &mut Agent, manual: &Manual, page: &Page, id: 
         metrics.push(check["metric"].as_str().unwrap().to_owned());
     }
 
-    // Issue #133: the names are not in the schema; the error lists them.
-    let first = &metrics[0];
-    agent.dir.write(
-        "guess.checks.yaml",
-        &checks.replace(first.as_str(), "packed parts"),
-    );
-    let guess = [
-        words(compare)[0],
-        id,
-        "fit-weeks.csv",
-        flag(compare, "the checks file"),
-        "guess.checks.yaml",
-    ];
-    agent.taktsim(&guess);
-    let mut guessed = guess.to_vec();
-    guessed.extend(json_format(compare));
-    let refused = agent.taktsim(&guessed);
-    let error = &refused.lines()[0];
-    assert_eq!(error["path"], "checks[0].metric", "{}", refused.stderr);
-    let allowed = error["allowed"].as_str().unwrap();
+    // The names: the checks schema points to `describe`, whose `metrics` lists each
+    // kind, its forms and the component types it takes (ADR-0045).
+    let pointer = entry["metric"]["description"].as_str().unwrap();
+    assert!(pointer.contains("describe"), "{pointer}");
+    let model = parse_yaml(&page.file("line.yaml"));
+    let types: Vec<(&str, &str)> = model["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap(), c["type"].as_str().unwrap()))
+        .collect();
     for metric in &metrics {
-        let kpi = metric.split('(').next().unwrap();
+        let (kind, rest) = metric.split_once('(').unwrap();
+        let id = rest.trim_end_matches(')');
+        let listed = manual.0["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == kind)
+            .unwrap_or_else(|| panic!("describe lists no metric `{kind}`"));
+        assert_eq!(listed["comparable"], true, "{metric}");
+        let form = format!("{kind}(<id>)");
         assert!(
-            allowed.contains(&format!("{kpi}(<id>)")),
-            "{kpi}: {allowed}"
+            listed["forms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f.as_str() == Some(form.as_str())),
+            "{metric}"
+        );
+        let (_, of) = types.iter().find(|(c, _)| *c == id).unwrap();
+        assert!(
+            listed["takes"].as_array().unwrap().is_empty()
+                || listed["takes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t.as_str() == Some(of)),
+            "{metric}: a {of}"
         );
     }
 

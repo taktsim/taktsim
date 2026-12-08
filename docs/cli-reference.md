@@ -20,6 +20,29 @@ Every command of `taktsim` 0.1.0, as `taktsim describe` prints it (format `takts
 
 An error is one JSON line on stderr, with its `type`, `path`, `found`, `allowed` and `example` (`taktsim describe`'s `error_schema`).
 
+## Metrics
+
+What a run reports, by kind: its forms, the component types it takes, its unit, and whether `compare` can check it. A check names one form, such as `throughput(sink)`.
+
+| Metric | Forms | Takes | Unit | Comparable |
+| --- | --- | --- | --- | --- |
+| `created` | `created(<id>)` | any | items | no |
+| `delivered` | `delivered(<id>)` | any | items | no |
+| `scrapped` | `scrapped(<id>)` | any | items | no |
+| `consumed` | `consumed(<id>)` | any | items | no |
+| `items_alive` | `items_alive` | any | items | no |
+| `held` | `held(<id>)` | `Source` | items | no |
+| `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |
+| `lead_time` | `lead_time(<id>)` | `Sink` | s | yes |
+| `oee` | `oee(<id>)` | `Inspection`, `Machine` | share | yes |
+| `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |
+| `setup_share` | `setup_share(<id>)` | `Machine` | share | yes |
+| `setups` | `setups(<id>)` | `Machine` | setups | no |
+| `state_shares` | `state_shares(<id>)` | `Inspection`, `Machine`, `ShiftCalendar`, `Source` | share | yes |
+| `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |
+| `utilization` | `utilization(<id>)` | `Inspection`, `Machine` | share | no |
+| `wip` | `wip(<id>)`, `wip()` | `Buffer`, `Inspection`, `Machine` | items | yes |
+
 ## Commands
 
 - [`describe`](#taktsim-describe): Print every command with its inputs, outputs and errors, as one JSON document

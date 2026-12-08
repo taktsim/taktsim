@@ -162,6 +162,36 @@ fn render(description: &Json) -> String {
         "\nAn error is one JSON line on stderr, with its `type`, `path`, `found`, \
          `allowed` and `example` (`taktsim describe`'s `error_schema`).\n"
     );
+    let _ = writeln!(out, "## Metrics\n");
+    let _ = writeln!(
+        out,
+        "What a run reports, by kind: its forms, the component types it takes, its unit, \
+         and whether `compare` can check it. A check names one form, such as \
+         `throughput(sink)`.\n"
+    );
+    let _ = writeln!(out, "| Metric | Forms | Takes | Unit | Comparable |");
+    let _ = writeln!(out, "| --- | --- | --- | --- | --- |");
+    for metric in description["metrics"].as_array().unwrap() {
+        let takes = metric["takes"].as_array().unwrap();
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | {} | {} |",
+            metric["name"].as_str().unwrap(),
+            listed(metric["forms"].as_array().unwrap()),
+            if takes.is_empty() {
+                "any".to_owned()
+            } else {
+                listed(takes)
+            },
+            metric["unit"].as_str().unwrap(),
+            if metric["comparable"] == true {
+                "yes"
+            } else {
+                "no"
+            },
+        );
+    }
+    out.push('\n');
     let _ = writeln!(out, "## Commands\n");
     for command in description["commands"].as_array().unwrap() {
         let name = command["name"].as_str().unwrap();
@@ -203,7 +233,8 @@ fn the_cli_reference_is_fresh() {
     );
 }
 
-/// Every command `describe` lists has its section, and every flag its row.
+/// Every command `describe` lists has its section, every flag its row, and every
+/// metric its row.
 #[test]
 fn the_cli_reference_names_every_command_and_flag() {
     let description = Dir::new().taktsim(&["describe"]).json();
@@ -215,5 +246,9 @@ fn the_cli_reference_names_every_command_and_flag() {
             let word = argument["name"].as_str().unwrap();
             assert!(page.contains(&format!("| `{word}")), "{name} {word}");
         }
+    }
+    for metric in description["metrics"].as_array().unwrap() {
+        let name = metric["name"].as_str().unwrap();
+        assert!(page.contains(&format!("| `{name}` |")), "{name}");
     }
 }

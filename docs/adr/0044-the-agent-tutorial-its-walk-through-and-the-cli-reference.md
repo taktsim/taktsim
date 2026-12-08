@@ -1,6 +1,7 @@
 # ADR-0044: The agent tutorial, its walk-through and the CLI reference
 
-- Status: accepted (2026-12-08, PR #149), by review
+- Status: accepted (2026-12-08, PR #149), by review; §1 step 7, §3 and §4 brought
+  in line with ADR-0045 (the metrics in `describe`), 2026-12-08
 - Date: 2026-12-08
 - Blocks: M19's code (the tutorial, the walk-through, the CLI reference); M20's release
   notes point to the tutorial
@@ -45,6 +46,8 @@ fixes #132 to #139; this ADR does not. One of them, #133 (the metric names are n
 `taktsim schema checks`), would stop a walk-through that may read only `describe` and
 the schemas. Until it is fixed, the walk-through learns the names where an agent can
 today: from the error `checks.not_comparable`, whose `allowed` lists them (§3).
+*Since ADR-0045 (PR #147), `describe` lists the metrics, and the walk-through reads them
+there.*
 
 ## Decisions
 
@@ -70,7 +73,7 @@ Its steps:
 6. **Run it:** ten seeds, the result with its accuracy, and `trace query` to see one
    breakdown happen.
 7. **Fit, on the first two weeks:** a checks file written from `schema checks`, its
-   metric names read from the error that refuses a wrong one (#133); `compare` fails and
+   metric names read from `describe`'s `metrics` (ADR-0045); `compare` fails and
    names the values that differ; the model is fixed from what the comparison and the
    data say, not by trying values.
 8. **Check, on the next two weeks:** the same model, its start moved with `--set`,
@@ -135,10 +138,10 @@ It is the scripted walk-through of ADR-0019 answer 6 for the whole tutorial:
   packing time (50 s); `fitted.yaml` must be `line.yaml` with that one value changed,
   and `validate line.yaml --set components.pack.cycle_time.mean=50s` must return the
   same model.
-- **It learns the metric names from the error** (#133): it writes a checks file with a
-  wrong name, and every metric of the page's checks file must be among the error's
-  `allowed`. When #133 lands and `schema checks` lists them, the test reads them from
-  the schema instead, in that pull request.
+- **It learns the metric names from `describe`** (ADR-0045): the checks schema's
+  `metric` points to `describe`, and each metric of the page's checks file must be a
+  comparable kind of `describe`'s `metrics`, in a listed form, of a component whose type
+  the kind takes. (Before ADR-0045 it read them from the error `checks.not_comparable`.)
 - **Every `taktsim` line on the page** names a command of `describe` and only flags that
   command lists. A rename in the CLI that the page does not follow fails the test.
 - **The output lines the page shows** are among the lines printed, as in the Try it test
@@ -154,7 +157,9 @@ only once.
 ADR-0019 §1 says "a CLI reference in the docs is generated from it". It is:
 
 - **One page,** `docs/cli-reference.md`, in the "Reference" part of `docs/SUMMARY.md`.
-  It opens with the exit codes and their meanings, then has one section per command in
+  It opens with the exit codes and their meanings, then the metrics (`describe`'s
+  `metrics`, ADR-0045: forms, the types each takes, unit, comparable), then has one
+  section per command in
   `describe`'s order: its purpose, what it writes, whether it is long-running and its
   budget, its arguments (a table of name, type, required, default, allowed values,
   help), its input schemas, its exit codes with their error types, its warning types, and
@@ -198,20 +203,20 @@ and the tutorial's pull request rebases onto their fixes as they land, rewriting
 output lines they change:
 
 - **#132** (each component's schema carries every component's definitions, about
-  44 kB): step 3 says to read its `properties`.
-- **#133** (the metric names are not in `schema checks`): step 7 reads them from the
-  error, and so does the walk-through (§3).
+  44 kB) and **#133** (the metric names are not in `schema checks`): fixed by ADR-0045
+  (PR #147). The page's notes on them are gone; step 7 and the walk-through read the
+  names from `describe`.
 - **#137** (large traces written without warning): step 9 says each experiment keeps
   about 40 MB, and how to free it.
 - **#138** ("over 1 shifts") shows only with one shift, which the tutorial does not
   compare. **#134**, **#135**, **#136** and **#139** do not show in its output: its
   checks need no code shared by two states, and it runs ten seeds.
 
-Three findings from writing it, not yet issues: `compare`'s text output prints every
-state code that is zero on both sides and every shift's row, about 150 lines for the
-page's three checks, where the page shows four; the `set.syntax` error for an unquoted
-date offers `'2026-10-26'`, a date without a time, as the example for a date-time; and
-the `assumes` of a comparison is only in its JSON.
+Three findings from writing it, filed as #150, #151 and #152: `compare`'s text output
+prints every state code that is zero on both sides and every shift's row, about 150 lines
+for the page's three checks, where the page shows four; the `set.syntax` error for an
+unquoted date offers `'2026-10-26'`, a date without a time, as the example for a
+date-time (fixed by PR #154); and the `assumes` of a comparison is only in its JSON.
 
 ## Tests
 
@@ -234,8 +239,8 @@ the `assumes` of a comparison is only in its JSON.
 - The tutorial's numbers depend on the engine and on `compare`'s rule over shifts. An
   intended change to either rewrites the data or the page's output lines, through the
   recorded tests, in the same pull request.
-- The walk-through reads the metric names from an error until #133 lands; that is the
-  path an agent takes today, and the page says so.
+- The walk-through reads the metric names from `describe` (ADR-0045), as an agent
+  does; a metric renamed there fails it.
 
 ## Amendments
 
