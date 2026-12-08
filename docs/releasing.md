@@ -5,11 +5,16 @@ and no publishing touch your machine: apart from pushing the tag with `git`,
 every step is in a browser (or with `gh`, if you prefer). The crates are published by the workflow `publish.yml`
 on GitHub, and only after you approve it.
 
-Each release publishes the eight crates `taktsim-units`, `-core`, `-stats`,
-`-model`, `-trace`, `-components`, `-run` and `-cli` at the tag's version, and
-the placeholder crate `taktsim` (`packaging/taktsim/`), which reserves the
-project's name. The placeholder stays at 0.0.0, so it is published once, with
-0.1.0, and every later run skips it.
+Each release publishes the nine crates `taktsim-units`, `-core`, `-stats`,
+`-model`, `-trace`, `-components`, `-adapters`, `-run` and `-cli` at the tag's
+version, and the placeholder crate `taktsim` (`packaging/taktsim/`), which
+reserves the project's name. `taktsim-adapters` is published from 0.2.0 on, since
+`taktsim compare` reads measured data with it (ADR-0036 §2); 0.1.0 had the other
+eight. The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
+every later run skips it.
+
+**0.2.0 needs the token once more**, because `taktsim-adapters` is new on
+crates.io: see [Once, for 0.2.0](#once-for-020-the-new-crate-taktsim-adapters).
 
 ## Once, before 0.1.0
 
@@ -28,7 +33,7 @@ On GitHub, in the repository `taktsim/taktsim`:
    then **Add deployment branch or tag rule**: **Ref type: Tag**, **Name
    pattern: `v*`**. Click **Add rule**.
 
-### 2. The crates.io token, for 0.1.0 only
+### 2. The crates.io token, for 0.1.0 (and once more for 0.2.0, below)
 
 crates.io lets trusted publishing (no token at all) only publish a crate that
 already exists, so the first version needs a token. It lives only in the
@@ -83,8 +88,8 @@ With it, a tag `v*` can only come from you.
    changelog and the benchmark report appears under **Releases**. Check it.
 4. **Start the publishing workflow.** **Actions → publish → Run workflow.**
    Under **Use workflow from**, pick **Tags → v0.1.0**. For **auth**, pick
-   **token** for 0.1.0 and **trusted** (the default) for every later release.
-   Click **Run workflow**. Or in a terminal:
+   **token** for 0.1.0 and 0.2.0, each of which adds new crates, and **trusted**
+   (the default) for every other release. Click **Run workflow**. Or in a terminal:
    `gh workflow run publish.yml --ref v0.1.0 -f auth=token`.
 5. **Approve it, if it is yours.** The job `verify` runs first, without any
    token: it checks that the tag is on `main` and matches every crate's version,
@@ -100,8 +105,8 @@ With it, a tag `v*` can only come from you.
    instead and find out who did.
 6. **Watch it publish.** It publishes one crate at a time. crates.io lets an
    account create only a few new crates at once, then about one every ten
-   minutes, so 0.1.0, with nine new crates, can take 40 minutes or more; the
-   job waits by itself, up to an hour in all. Its summary lists each crate as
+   minutes, so 0.1.0, with nine new crates, can take 40 minutes or more (0.2.0
+   has one new crate, so no wait); the job waits by itself, up to an hour in all. Its summary lists each crate as
    published, already on crates.io, uploaded but not yet in the index, or not
    published. If it fails, fix the cause and run it again the same way: it
    skips what is already on crates.io. With **trusted**, the token lasts 30
@@ -136,6 +141,54 @@ revoked when the job ends; start later releases with **auth: trusted**.
 
 A release that adds a crate which does not exist on crates.io yet cannot use
 trusted publishing for it: `verify` stops before asking you, saying "this crate
-is new on crates.io ... run with auth=token". Then create a token as in step 2
-of the one-time setup, store it as `CRATES_IO_TOKEN`, run with **auth: token**,
-add the new crate's trusted publisher, and delete the token again.
+is new on crates.io ... run with auth=token". 0.2.0 is such a release (below);
+any later one is done the same way, with its new crate's name.
+
+## Once, for 0.2.0: the new crate `taktsim-adapters`
+
+crates.io's trusted publishing can only publish a crate that already exists, and
+`taktsim-adapters` is published for the first time with 0.2.0. So 0.2.0 is
+published with a token, as 0.1.0 was; afterwards the new crate gets its trusted
+publisher, the token is deleted, and from 0.2.1 on every release is **trusted**
+again. If you start 0.2.0 with **trusted** by mistake, nothing is published:
+`verify` stops before asking you, saying that `taktsim-adapters` is new.
+
+**Before you start the run** (step 4 of [Each release](#each-release)):
+
+1. On crates.io, signed in with GitHub: **Account Settings → API Tokens → New
+   Token.**
+   - Name: `taktsim 0.2.0 from GitHub`.
+   - Expiration: the shortest that covers the release; a custom date one week
+     ahead at most.
+   - Scopes: tick **publish-new** and **publish-update**, nothing else.
+     **publish-new** alone is not enough: with **auth: token** the workflow
+     publishes every crate with this token, and the eight that already exist
+     need **publish-update** for their 0.2.0.
+   - Crates: add the pattern `taktsim-*`.
+
+   Click **Generate Token** and copy it; crates.io shows it only once.
+2. On GitHub: **Settings → Environments → crates-io → Environment secrets → Add
+   environment secret.** Name: `CRATES_IO_TOKEN`. Value: the token. Not as a
+   repository secret.
+
+**The run:** steps 4 to 7 of [Each release](#each-release), on the tag
+`v0.2.0`, with **auth: token**:
+`gh workflow run publish.yml --ref v0.2.0 -f auth=token`. Before you are asked,
+`verify` checks the tag, the versions and every package (the existence check is
+for **trusted** only); the job `publish` then skips the placeholder `taktsim`,
+already on crates.io at 0.0.0, and publishes the nine crates in order, with
+`taktsim-adapters` after `taktsim-components` and before `taktsim-run`, which
+needs it.
+
+**Right after it is green:**
+
+1. Delete the token, in both places: crates.io, **Account Settings → API Tokens
+   →** the token **→ Revoke**; GitHub, **Settings → Environments → crates-io →**
+   `CRATES_IO_TOKEN` **→ delete**.
+2. Give `taktsim-adapters` its trusted publisher: on crates.io, the crate's page
+   → **Settings → Trusted Publishing → Add** → **GitHub**, with the same four
+   values as the others (owner `taktsim`, repository `taktsim`, workflow
+   `publish.yml`, environment `crates-io`).
+3. If the other eight crates do not have their trusted publisher yet ([Once,
+   after 0.1.0](#once-after-010-trusted-publishing-then-no-token)), add it now
+   too; otherwise the next release, with **trusted**, fails on them.
