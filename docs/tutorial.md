@@ -40,7 +40,8 @@ One JSON document lists every command. For each one, read `purpose` (what it
 does), `arguments` (each flag with its `type`, `help` and `allowed` values),
 `input_schemas` (which `taktsim schema` describes its input file),
 `exit_codes` (with the error types each can carry), `warning_types` and
-`example`. Every command also takes `--format json`, which prints one JSON
+`example`. Its `metrics` lists every value a run reports (step 7 uses it).
+Every command also takes `--format json`, which prints one JSON
 document on stdout and one JSON line per error or warning on stderr: read
 those, not the text, when a program reads the output.
 
@@ -63,9 +64,6 @@ The first prints the JSON Schema of a model file; the second, of one component
 type. `line.md` needs a `Source` (the feeder), two `Machine`s, a `Buffer`
 (the rack), a `Sink` (where packed parts leave) and a `ShiftCalendar`. Each
 property has a description and an example.
-
-Issue #132: each component's schema still carries every other component's
-definitions, so it is about 44 kB where a few would do. Read its `properties`.
 
 ## 4. The first model
 
@@ -160,15 +158,10 @@ The measurements: `taktsim schema observations` describes the CSV format. A
 **checks file** says which signal of which entity is which value of the model,
 the periods to compare and how close is close enough; `taktsim schema checks`
 describes it. The values `compare` can check are KPIs of the model's
-components. Issue #133: the schema does not yet list their names, but the
-error does: write any name, and `compare` refuses it with every name allowed:
-
-```text
-`packed parts` is not a KPI that can be compared
-```
-
-and `allowed` lists `lead_time(<id>)`, `oee(<id>)`, `setup_share(<id>)`,
-`state_shares(<id>)`, `throughput(<id>)` and `wip(<id>)`.
+components: `describe`'s `metrics` lists every kind, with its forms, the
+component types it takes and its unit, and `comparable: true` on those
+`compare` can check. Here: `throughput(<id>)` of the `Sink`, and
+`state_shares(<id>)` of each `Machine`.
 
 ```yaml
 # line.checks.yaml
