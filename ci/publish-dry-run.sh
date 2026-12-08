@@ -7,9 +7,10 @@
 # are the repository's. Prints a Markdown table; the packages stay in
 # target/package/.
 #
-# The list below is the decision of ADR-0031 §5, in dependency order (the direction
-# ci/check-crates.sh enforces); it must match the manifests exactly: a crate with
-# `publish = true` that is not listed, or a listed one that is not, fails.
+# The list below is the decision of ADR-0031 §5, with taktsim-adapters from v0.2
+# (ADR-0036 §2), in dependency order (the direction ci/check-crates.sh enforces);
+# it must match the manifests exactly: a crate with `publish = true` that is not
+# listed, or a listed one that is not, fails.
 #
 # Then the same for the placeholder crate `taktsim` in packaging/taktsim/, a
 # workspace of its own (ADR-0032 §6), whose rust-version, licence and repository
@@ -21,7 +22,7 @@ cd "$(dirname "$0")/.."
 
 crates=(
   taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace
-  taktsim-components taktsim-run taktsim-cli
+  taktsim-components taktsim-adapters taktsim-run taktsim-cli
 )
 
 metadata=$(cargo metadata --no-deps --format-version 1 --locked)
