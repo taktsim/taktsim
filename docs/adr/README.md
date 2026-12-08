@@ -58,6 +58,7 @@ measurements.
 | [0041](0041-planned-stops-at-varying-times.md) | Planned stops at varying times | accepted | M16 |
 | [0042](0042-compare-over-shifts-both-spreads-and-the-guards.md) | `compare` over shifts: both spreads, and the guards | accepted | M16 |
 | [0043](0043-compare-over-shifts-a-floor-under-the-degrees-of-freedom.md) | `compare` over shifts: a floor under the degrees of freedom | accepted | M16 |
+| [0044](0044-the-agent-tutorial-its-walk-through-and-the-cli-reference.md) | The agent tutorial, its walk-through and the CLI reference | accepted | M19 |
 | [0045](0045-the-metrics-in-describe-and-a-type-schemas-defs.md) | The metrics in `describe`, and a type schema's `$defs` | accepted | reality check |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written

@@ -1,6 +1,6 @@
 # ADR-0044: The agent tutorial, its walk-through and the CLI reference
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-08, PR #149), by review
 - Date: 2026-12-08
 - Blocks: M19's code (the tutorial, the walk-through, the CLI reference); M20's release
   notes point to the tutorial
