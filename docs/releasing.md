@@ -13,6 +13,11 @@ reserves the project's name. `taktsim-adapters` is published from 0.2.0 on, sinc
 eight. The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
 every later run skips it.
 
+Only `taktsim-cli` is meant to be installed. The eight library crates are its
+internal parts, published because `cargo install taktsim-cli` needs them; their
+READMEs, descriptions and crate docs say that their API may change in any
+release before 1.0 (owner, 2026-12-08).
+
 **0.2.0 needs the token once more**, because `taktsim-adapters` is new on
 crates.io: see [Once, for 0.2.0](#once-for-020-the-new-crate-taktsim-adapters).
 

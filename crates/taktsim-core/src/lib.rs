@@ -1,3 +1,7 @@
+//! **An internal part of taktsim.** Use the `taktsim` command (crate
+//! [`taktsim-cli`](https://crates.io/crates/taktsim-cli)); this crate's API may
+//! change in any release before 1.0.
+//!
 //! The taktsim engine core: the event loop, items and conservation,
 //! components, runtime invariants, trace records and deterministic
 //! randomness. No I/O; the only taktsim crate it depends on is

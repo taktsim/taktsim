@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-core"
-description = "Event loop, RNG streams, trace records and invariants for taktsim; no I/O"
+description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Event loop, RNG streams, trace records and invariants; no I/O"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,3 +1,7 @@
+//! **An internal part of taktsim.** Use the `taktsim` command (crate
+//! [`taktsim-cli`](https://crates.io/crates/taktsim-cli)); this crate's API may
+//! change in any release before 1.0.
+//!
 //! Validate a model, run it into a run store and report a typed result: the logic
 //! behind the `taktsim` CLI, which the Python bindings call too (ADR-0024 §1). It
 //! is generic over a [`Domain`], so it names no factory word.

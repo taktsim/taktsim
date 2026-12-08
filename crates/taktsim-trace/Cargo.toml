@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-trace"
-description = "Trace writer, reader and replay for taktsim"
+description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Trace writer, reader and replay"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

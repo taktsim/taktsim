@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-model"
-description = "Model types, expression language, loader and schema generation for taktsim"
+description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Model types, expression language, loader and schema generation"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

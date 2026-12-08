@@ -1,3 +1,7 @@
+//! **An internal part of taktsim.** Use the `taktsim` command (crate
+//! [`taktsim-cli`](https://crates.io/crates/taktsim-cli)); this crate's API may
+//! change in any release before 1.0.
+//!
 //! Data adapters, each behind its own Cargo feature (spec §8). v0.2: `csv`, which
 //! reads a CSV of observations.
 //!
