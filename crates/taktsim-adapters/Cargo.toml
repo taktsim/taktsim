@@ -1,13 +1,21 @@
 [package]
 name = "taktsim-adapters"
-description = "Data adapters for taktsim, each behind a Cargo feature"
+description = "Data adapters for taktsim, each behind a Cargo feature: CSV of measured observations from a production line"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-publish.workspace = true
+# Published from v0.2: taktsim-run reads the measured data of `compare` with it
+# (ADR-0036 §2, question 2); publishing itself is the owner's step.
+publish = true
+readme = "README.md"
+keywords = ["csv", "simulation", "manufacturing", "measurements"]
+
+[package.metadata.docs.rs]
+# Without features the crate is empty; document what taktsim-run uses.
+features = ["csv"]
 
 [lints]
 workspace = true
@@ -21,6 +29,8 @@ proptest.workspace = true
 
 [features]
 default = []
-# CSV import into the observation table, CSV export of it, and a typed CSV
-# writer for results and traces (M11, ADR-0017).
+# CSV import into the observation table (M11, ADR-0017; ADR-0036 §4). It also
+# holds a CSV writer, for taktsim's own tests only and hidden from the docs: CSV
+# export is not in v0.2 (spec §8, ADR-0036 §12), so the writer is not part of the
+# published interface.
 csv = ["dep:taktsim-units", "dep:thiserror"]
