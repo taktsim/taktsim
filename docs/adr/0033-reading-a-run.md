@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-06, PR #105), by review; M14a in that pull request, M14b
   in PR #108; §1 and §5 amended by ADR-0035 (Inspection); §1, §2 and §5 amended by
   ADR-0037 (shift calendars); §1 and §2 amended by ADR-0041 (planned stops: message
-  names, states)
+  names, states); §8 amended by ADR-0047 (`internal.*` at 101 only)
 - Date: 2026-12-06, revised the same day after the review of PR #105
 - Blocks: M14 (M14a and M14b); used by M15a and M15b (each replication's value),
   M19 (the tutorial reads runs with these commands)
@@ -709,8 +709,8 @@ cannot be read (ADR-0019 item 3). A malformed id is `args.invalid_value` at `<ru
 
 | Command | Writes | Exit codes and error types |
 | --- | --- | --- |
-| `render <MODEL>` | nothing | 0; 1 `args.*`, `model.*`; 2 `internal.render`; 7 `io.stdout`, `model.io`; 101 `internal.*` |
-| `trace query <RUN_ID>` | nothing | 0; 1 `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`; 2 `run.stored_run_differs`, `internal.trace_query`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`; 101 `internal.*` |
+| `render <MODEL>` | nothing | 0; 1 `args.*`, `model.*`; 2 `internal.render` (*amended by ADR-0047 §4:* no exit 2, `internal.render` is 101); 7 `io.stdout`, `model.io`; 101 `internal.*` |
+| `trace query <RUN_ID>` | nothing | 0; 1 `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`; 2 `run.stored_run_differs`, `internal.trace_query` (*amended by ADR-0047 §4:* at 101); 7 `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`; 101 `internal.*` |
 | `store list` | nothing | 0; 1 `args.*`; 7 `io.stdout`, `store.format`, `store.read`; 101 `internal.*` |
 | `store show <ID>` | nothing | 0; 1 `args.*`, `store.unknown_id`; 7 `io.stdout`, `store.format`, `store.read`, `store.result`; 101 `internal.*` |
 | `store remove <ID>…` | removes runs and experiment documents from the run store | 0; 1 `args.*`, `store.unknown_id`, `store.run_in_experiment`; 7 `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`; 101 `internal.*` |

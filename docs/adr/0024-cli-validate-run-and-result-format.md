@@ -4,7 +4,8 @@
   recommendation; amends spec §5, §6 and §10, ADR-0004, ADR-0019 items 3, 5 and
   9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036;
   §3, §9 and §10 amended by ADR-0038; §3 amended by ADR-0037 (the `shifts` block);
-  §10 amended by ADR-0045 (the metrics in `describe`, a type schema's `$defs`)
+  §10 amended by ADR-0045 (the metrics in `describe`, a type schema's `$defs`); §1 and
+  §9 amended by ADR-0047 (`FailureClass::Internal`, every `internal.*` error at 101)
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -77,6 +78,7 @@ pub fn schema_names(model: &Json) -> Vec<&str>;
 pub struct RunResponse { pub result: ResultDocument, pub text: String, pub reused: bool, pub warnings: Vec<Diagnostic> }
 pub struct Failure { pub class: FailureClass, pub diagnostics: Vec<Diagnostic> }
 pub enum FailureClass { Invalid, RunFailed, Io }   // exit 1, 2, 7
+// Amended by ADR-0047 §4: and `Internal`, exit 101, for every `internal.*` error.
 ```
 
 `replay_stored` is the library half of a later `taktsim replay`; M7 has no such
@@ -555,7 +557,7 @@ The exit codes are ADR-0019's. Which appear in M7:
 | 2 | invariant or conservation violation, engine error, `--no-reuse` mismatch, a stored result that is not its run's, `run.stalled` (§3), `run.clock_stopped` (§3), `run.too_many_items` (§3, ADR-0028), `run.no_draw_claim_false` (§5) |
 | 3 | `--max-events` reached, with the partial result on stdout |
 | 7 | the model file, an included file or the store cannot be read or written (`LoadErrorKind::is_io`), or stdout cannot be written (`io.stdout`) |
-| 101 | the invariant-violation path of ADR-0007; a panic hook writes it as one JSON line first when `--format json` was asked for |
+| 101 | the invariant-violation path of ADR-0007; a panic hook writes it as one JSON line first when `--format json` was asked for. *Amended by ADR-0047 §4:* every `internal.*` error, a bug in taktsim whether a panic or an error a library returns |
 
 Codes 4, 5 and 6 are in the table of `describe` but on no M7 command. Code 4 needs a
 signal handler, which ADR-0019 brings with the first long-running command, M8.

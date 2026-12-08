@@ -4,7 +4,8 @@
   recommendation; amends ADR-0003, ADR-0004 and ADR-0005); items 1, 3, 5 and 9
   amended by ADR-0024 (accepted 2026-11-30); answer 6 amended 2026-12-05:
   the nightly run waits for a budget; items 5 and 6 amended by ADR-0033; item 7
-  amended by ADR-0036 and ADR-0038; item 1 amended by ADR-0044 (the CLI reference)
+  amended by ADR-0036 and ADR-0038; item 1 amended by ADR-0044 (the CLI reference); item 3
+  amended by ADR-0047 (exit 101 for every `internal.*` error)
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;
@@ -123,7 +124,7 @@ Exit codes are part of the contract:
 | 5 | check not passed: `compare` thresholds missed, certificate invalid; the result itself is complete and valid |
 | 6 | a person's confirmation is required (item 8) |
 | 7 | I/O failure: a file or the run store cannot be read or written |
-| 101 | internal bug: the single invariant-violation path of ADR-0007 (Rust's panic exit code) |
+| 101 | internal bug: the single invariant-violation path of ADR-0007 (Rust's panic exit code). *Amended by ADR-0047 §4, a breaking change at 0.2.0:* every `internal.*` error, a bug in taktsim whether a panic or an error a library returns; never the input's fault |
 
 Changing the meaning of a code, removing a command or flag, or removing or
 renaming a result field is a breaking change of the CLI (semver).

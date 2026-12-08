@@ -58,7 +58,7 @@ A model is a YAML or JSON document validated against a published JSON Schema, wh
 **Model document**
 
 ```yaml
-simcode: "1.0"           # format version, semver
+simcode: "1.0"           # format version: changes only on a breaking change (amended by ADR-0047 §6)
 model:
   name: line-a
   time_unit: s
@@ -387,7 +387,7 @@ Adapters convert outside data into one internal observation format, so calibrati
 | Security | No network access from the engine crates. Adapters are opt-in Cargo features. Models are data, never executed as code; components are compiled in, never loaded from model files. |
 | Documentation | Every public item documented; a tutorial that builds, calibrates and optimizes one line end to end in Rust and in Python; the CLI reference generated from `simcode describe` and the schemas. |
 | Licensing | Apache-2.0 for the open core (default; see section 13); CC-BY-4.0 for documentation and benchmark data. `cargo-deny` rejects incompatible dependency licenses in CI. |
-| Compatibility | Semantic versioning for crates and the Python package. The model format version is independent of the package version; the engine reads every format version back to 1.0 and migrates on request. |
+| Compatibility | Semantic versioning for crates and the Python package. The model format version is independent of the package version; the engine reads every format version back to 1.0 and migrates on request. *Amended by ADR-0047 §6:* the format version changes only on a breaking change (a key removed or renamed, a meaning changed, a model that loads refused or read differently); an additive change (a new optional key, a component type, a value in a closed list) keeps it, and an older engine refuses a key it does not know, with its path, never ignoring it. |
 | Accessibility for agents | Every error, report and result is machine-readable first and human-readable second. An agent must be able to complete the end-to-end tutorial from the CLI alone, starting from `simcode describe`, with no access to the docs. |
 | Viewer smoothness | Frame time p95 ≤ 16.7 ms and p99 ≤ 25 ms on the reference load, no main-thread task over 50 ms, scrubbing within 200 ms (initial targets; details in section 14). |
 

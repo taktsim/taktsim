@@ -7,7 +7,8 @@
   setup share); §3, §7 and §8 amended by ADR-0042 (both spreads over shifts, the guards);
   §3 and §8 amended by ADR-0046 (several codes for the same states); §3 amended by
   ADR-0041 (`stopped` in `states`); §7 amended by ADR-0043 (a floor under the degrees
-  of freedom)
+  of freedom); §3, §7, §8 and §11 amended by ADR-0047 (a row in brackets, `counts` keys,
+  `per_value`, error names)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
@@ -259,9 +260,8 @@ checks:
   - metric: wip(buffer)
     data: {entity: "Puffer", signal: level, kind: held}
     threshold: {absolute: 1.5 parts}
-  - metric: lead_time(sink)
+  - metric: lead_time(sink)[statistic=p90]   # amended by ADR-0047 §2: was `statistic: p90`
     data: {entity: "Line 1", signal: lead_time, kind: events}
-    statistic: p90
     threshold: {relative: 10%}
 ```
 
@@ -309,7 +309,10 @@ keys are errors, as in a model:
   totals; `compare` warns, `compare.unequal_totals`, naming the states, their shares and
   the fix (map the ignored code under `states` if it is the plant's record of that state).
 - `statistic`: for a lead time only, one of its rows (ADR-0025 §3): `mean` (the default),
-  `min`, `p50`, `p90`, `p95`, `p99`, `max`.
+  `min`, `p50`, `p90`, `p95`, `p99`, `max`. *Amended by ADR-0047 §2:* written in brackets
+  after the metric, as `what-if --metric` writes it, `lead_time(sink)[statistic=p90]`; the
+  key `statistic` goes (`checks.unknown_field`), another label is `checks.not_allowed`
+  and a selector that does not parse `checks.metric_syntax`, at `checks[i].metric`.
 - `threshold`: required. `{relative: 3%}`, a share of the measured value written with its
   unit (ADR-0020 §10), or `{absolute: <quantity>}` in the metric's dimension: a rate for a
   throughput (`5 parts/h`), a share for a state share (`2%`, two points), a duration for a
@@ -334,7 +337,7 @@ keys are errors, as in a model:
 - *Amended by ADR-0039 §10:* `data.kind` may be `reported`, with `interval` and `stamped`
   as for `interval_counts`, for `oee` and `setup_share` only; a check of `oee(<id>)` takes
   `factor` (`availability`, `performance`, `quality`, `oee` by default), refused for any
-  other metric; a `threshold` of `{absolute: …}` for `oee` and `setup_share` is a share
+  other metric (*amended by ADR-0047 §2:* in brackets, `oee(weld)[factor=availability]`); a `threshold` of `{absolute: …}` for `oee` and `setup_share` is a share
   (`2%`, two points).
 
 **Which data each comparable KPI takes:**
@@ -574,7 +577,7 @@ few data a model whose true gap is beyond its threshold can still agree, because
 interval is wide (the example below, with 3 shifts). `shown_within_threshold` and
 `differs_beyond` say how much an agreement shows. So that an agent reading only `passed`
 still meets it, an agreement not shown within its threshold is made visible in three
-places: `counts.agree_not_shown` in the document; a `warning` line on stderr per such value
+places: `counts.agree_not_shown` (*amended by ADR-0047 §1:* `agrees_not_shown`) in the document; a `warning` line on stderr per such value
 (`compare.not_shown_within`, with the value, `differs_beyond` and the fix: more seeds or
 more periods); and the text view's first line ("passed, but 2 of 8 values could not be
 shown within their thresholds"). It does not fail the comparison: the owner chose the
@@ -667,7 +670,7 @@ same bytes on every platform.
   "compared": {"complete": true, "horizon": "8h", "id": "exp-1f…",
                "provenance": {"…": "the run's, as stored"}, "replications": 10,
                "start": "2026-03-02T06:00:00+01:00", "stop_reason": "seeds_finished"},
-  "counts": {"agree": 7, "agree_not_shown": 2, "differ": 1, "not_judged": 0},
+  "counts": {"agrees": 7, "agrees_not_shown": 2, "differs": 1, "not_judged": 0},
   "error_rate": {"assumes": ["each period is like one run of the model, starting as it starts",
                              "periods are independent of each other"],
                  "correction": "bonferroni", "judged": 8, "per_value": 0.00625, "stated": 0.05},
@@ -692,9 +695,9 @@ Every number above is illustrative.
 | `against` | What it was compared with. M15a has `observations`: the file's SHA-256, its data rows, how many were used and unused (`rows = used + unused`), and the set of source offsets (ADR-0017). M15b may add `run` here, for a second run in place of data. (*Amended by ADR-0038 §10:* it does not; a run against another run is `what-if`, with its own document, `taktsim-what-if/1`.) |
 | `checks_file` | Its SHA-256. With the two hashes, the run id and `taktsim_version`, the comparison can be made again. |
 | `periods` | Every compared period with its window in the start's offset and its number of rows; an excepted one is not listed. |
-| `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words, with one line per check that ignores codes (§5). |
+| `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k; *amended by ADR-0047 §3:* absent when k = 0, as in the what-if), `correction`, and `assumes`, the assumptions in words, with one line per check that ignores codes (§5). |
 | `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`; *amended by ADR-0046:* `{code: 6, codes: [6, 8], states: [off]}` for several codes read as one). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
-| `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. |
+| `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. *Amended by ADR-0047 §1:* the keys are the verdict words, `agrees`, `agrees_not_shown`, `differs`, `not_judged` (the example above is written so). |
 | `not_compared` | Model rows the checks file did not ask about where it could have: a state of a mapped component named by no code. Information, not a failure. |
 | `warnings` | *Amended by ADR-0042 §6:* every warning the comparison gives (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), with code, path, message, `found`, `allowed` and example, in stderr's order; stderr keeps them too. |
 | `unused` | §9. |
@@ -781,20 +784,23 @@ taktsim compare <ID> <OBSERVATIONS> --checks <PATH> [--store <DIR>] [--format te
 | --- | --- |
 | 0 | the comparison passed |
 | 1 | `args.*`; `store.unknown_id`; `checks.*`; `observations.*`; `compare.no_start`, `compare.provenance`, `compare.unit_mismatch`, `compare.unmapped_state` |
-| 2 | `run.stored_run_differs`: the stored result is not its run's (§10); `internal.compare` (below) |
+| 2 | `run.stored_run_differs`: the stored result is not its run's (§10); `internal.compare` (below; *amended by ADR-0047 §4:* at 101) |
 | 5 | a value differs or a check could not be judged; the complete document is on stdout |
 | 7 | `io.stdout`; `store.format`, `store.read`, `store.result`; `checks.io` and `observations.io` for a file that cannot be read |
 | 101 | `internal.*` (ADR-0007) |
 
 `checks.*` takes the loader's error names under its own namespace (`checks.unknown_key`,
-`checks.wrong_type`, `checks.syntax`, as `model.*` has them) and adds `checks.format`,
+`checks.wrong_type`, `checks.syntax`, as `model.*` has them) and adds `checks.format`
+(*amended by ADR-0047 §4:* `checks.unsupported_format`, as `model.unsupported_format`;
+and `checks.metric_syntax`, §2),
 `checks.not_comparable`, `checks.unknown_component`, `checks.not_accepted`,
 `checks.unknown_state`, `checks.duplicate` and `checks.periods`. *Slip settled by the
 code in PR #116:* "as `model.*` has them" decides: an unknown key is
 `checks.unknown_field`, as `model.unknown_field`, and a YAML error `checks.yaml`. The
 list is not closed: `checks.not_allowed` is a value or key the check does not take (a
 kind of data the KPI does not read, `interval` or `stamped` where the kind has none,
-`statistic` off a lead time, `states` or `ignore_codes` off state shares, a threshold
+`statistic` off a lead time (*amended by ADR-0047 §2:* a label in brackets the metric
+does not take, at `checks[i].metric`), `states` or `ignore_codes` off state shares, a threshold
 with both keys or neither, or not in the metric's dimension), and
 `checks.missing_field` a key the check needs (`interval` and `stamped` of
 `interval_counts`, `states` of state shares, `threshold`); `checks.io` is the file that
@@ -804,7 +810,8 @@ words, `observations.io`, and `observations.invalid` for a reader's error this b
 not know (ADR-0017's `ReadError` is non-exhaustive). An error of the comparison's own
 arithmetic that the checks rule out (a value `judge` refuses) is `internal.compare`,
 exit 2, as `run` reports its own `internal.*` failures; 101 stays the panic path of
-ADR-0007. One warning type:
+ADR-0007. (*Amended by ADR-0047 §4:* every `internal.*` error exits 101, this one too: it
+is a bug in taktsim, and exit 2 says the run failed.) One warning type:
 `compare.not_shown_within` (§7), a `warning` line, not an error. Every exit-1 line has
 `path`, `found`, `allowed` and `example`; a checks error also `file`, `line` and `column`,
 a CSV error `file` and `line` (§4). Errors are collected per stage (the id, the checks

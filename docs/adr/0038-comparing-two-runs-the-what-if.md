@@ -1,7 +1,9 @@
 # ADR-0038: Comparing two runs: the what-if
 
 - Status: accepted (2026-12-06, PR #112), by review; §6 amended by ADR-0039 (the default
-  rows); §3, §10, §12 and §14 amended by PR #120 (one window per pair, found by its review)
+  rows); §3, §10, §12 and §14 amended by PR #120 (one window per pair, found by its review);
+  §5, §12 and the document's table amended by ADR-0047 (`per_value`, `internal.what_if` at
+  101)
 - Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)
@@ -782,7 +784,7 @@ Every number above is illustrative.
 | `streams.not_shared` | §3. |
 | `values[]` | One entry per value compared, judged or not, in the base result's row order (ADR-0025 §5). `metric`, `labels` and `unit` as in the results. `base` and `other`: `value` and `accuracy` as stored, and `values`, the side's `per_replication.values` (`null` where undefined), so the difference can be recomputed from the document. `over` per side: two warm-ups may differ (ADR-0026), and each side's values are over its own window; a paired `difference` is over `pairing.window` (amended by PR #120). `difference`: `value`, `values` (one per paired seed, for a paired difference), `accuracy` (§4: kind `paired`, `welch` with `standard_error` and `degrees_of_freedom`, `one_side_exact`, or `none` with a reason; always at level 0.95). `verdict` (§5), `verdict_interval` (level 1 − α/k, `half_width`, `lower`, `upper`, `degrees_of_freedom`), absent when not judged. `claim`: `covered` or `nominal` (§5's scope), with `claim_reason` (`steady_state_short_run_coverage`, `sequential_stopping`, and, when `pairing.window` could not be applied, `windows_differ` or `floor_not_applied`, amended by PR #120) when nominal. |
 | `counts` | How many values are `higher`, `lower`, `no_significant_difference`, `not_judged`. |
-| `error_rate` | §5's claim: `stated` (0.05), `judged` (k), `covered` and `nominal` (how many of the k values the claim covers, and how many are judged at a nominal level), `per_value` (α/k), `correction`, `scope` (`one_comparison`) and `assumes`, in words, with "the level is nominal under sequential stopping" when either side stopped so, and the line on steady-state values of §5 when one is judged. |
+| `error_rate` | §5's claim: `stated` (0.05), `judged` (k), `covered` and `nominal` (how many of the k values the claim covers, and how many are judged at a nominal level), `per_value` (α/k, absent when k = 0; *amended by ADR-0047 §3:* the one rule of both documents, from `ConfidenceLevel::bonferroni`), `correction`, `scope` (`one_comparison`) and `assumes`, in words, with "the level is nominal under sequential stopping" when either side stopped so, and the line on steady-state values of §5 when one is judged. |
 | `not_compared` | Target rows of only one side (`only_in_base`, `only_in_other`); information. |
 | `targets[]` | One per `--target`, in the order given: the text as given, `metric`, `labels`, `operator` (`at_least`, `at_most`), `value` and `unit` in the row's base unit, and per run given `reached`, `of`, `undefined`, `value` (the share) and `accuracy` (kind `binomial`, `method: clopper_pearson`, `interval` with `lower`, `upper`, `level`; or `none` with a reason, §9). |
 | `taktsim_version` | The build's package version. |
@@ -813,7 +815,7 @@ the provenance of what it compared.
 | --- | --- |
 | 0 | the document was made, whatever its verdicts: a what-if has no pass or fail |
 | 1 | `args.*`; `store.unknown_id`; `what_if.*`; for `validate`, `render` and `run`, `set.*` |
-| 2 | `run.stored_run_differs` (§11); `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end` from a side folded again over the pair's window (§3, amended by PR #120); `internal.what_if` (the slip below) |
+| 2 | `run.stored_run_differs` (§11); `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end` from a side folded again over the pair's window (§3, amended by PR #120); `internal.what_if` (the slip below; *amended by ADR-0047 §4:* at 101) |
 | 7 | `io.stdout`; `store.format`, `store.read`, `store.result` |
 | 101 | `internal.*` (ADR-0007) |
 
@@ -834,7 +836,8 @@ values that always allow one. Such an error is returned, not a panic. ADR-0007's
 stays for violated invariants caught on its single panic path, and an error the library
 returns is said with the run's other failures, at exit 2, never dropped, as ADR-0036 §12
 does for `internal.compare`. `describe` already listed `internal.what_if` under exit 2.
-The code is right, and the table now says so.
+The code is right, and the table now says so. (*Amended by ADR-0047 §4:* reversed; every
+`internal.*` error exits 101, a bug in taktsim whichever path finds it.)
 
 Errors, each with `path` (the argument: `<OTHER>`, `--metric[1]`, `--target[0]`,
 `--set[0]`), `found`, `allowed` and `example` (principle 2):
