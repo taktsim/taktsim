@@ -1,6 +1,6 @@
 # ADR-0048: Prebuilt downloads of the program
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-08, PR #168), by review
 - Date: 2026-12-08
 - Decided by the owner (2026-12-08): v0.2 gets prebuilt downloads of the `taktsim`
   program before it is published; they are not signed for now, because signing

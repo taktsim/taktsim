@@ -87,3 +87,4 @@
   - [0045 The metrics in describe, and a type schema's $defs](adr/0045-the-metrics-in-describe-and-a-type-schemas-defs.md)
   - [0046 Several plant codes for the same states](adr/0046-several-codes-for-one-state.md)
   - [0047 v0.2's formats made consistent before release](adr/0047-v0.2s-formats-made-consistent-before-release.md)
+  - [0048 Prebuilt downloads of the program](adr/0048-prebuilt-downloads-of-the-program.md)
