@@ -882,8 +882,7 @@ impl Rows {
                     // A whole number at least 0; one too large for u64 names no code.
                     let code = code.map(|v| v as u64);
                     if code.is_some_and(|code| {
-                        check.codes.iter().any(|s| s.code == code)
-                            || check.ignored.contains_key(&code)
+                        check.codes.iter().any(|s| s.has(code)) || check.ignored.contains_key(&code)
                     }) {
                         continue;
                     }
@@ -1712,7 +1711,7 @@ impl<'a> Measure<'a> {
             .map(|code| {
                 let held: f64 = segments
                     .iter()
-                    .filter(|(v, _)| code_of(*v) == Some(code.code))
+                    .filter(|(v, _)| code_of(*v).is_some_and(|c| code.has(c)))
                     .map(|(_, d)| d)
                     .sum::<f64>()
                     + 0.0;
@@ -2087,11 +2086,19 @@ pub(crate) fn row_text(row: &RowEntry) -> String {
     if let Some(factor) = &row.factor {
         return format!(" {factor}");
     }
-    match (&row.statistic, row.code) {
+    // Several codes for the same states (ADR-0046): ` codes 6, 8 (off)`.
+    let code = match (&row.codes, row.code) {
+        (Some(codes), _) => {
+            let codes: Vec<String> = codes.iter().map(ToString::to_string).collect();
+            Some(format!("codes {}", codes.join(", ")))
+        }
+        (None, code) => code.map(|code| format!("code {code}")),
+    };
+    match (&row.statistic, code) {
         (Some(statistic), _) => format!(" {statistic}"),
         (None, Some(code)) => match &row.states {
-            Some(states) => format!(" code {code} ({})", states.join(", ")),
-            None => format!(" code {code}"),
+            Some(states) => format!(" {code} ({})", states.join(", ")),
+            None => format!(" {code}"),
         },
         (None, None) => String::new(),
     }
@@ -2304,6 +2311,7 @@ fn values_of(
                         statistic: None,
                         factor: None,
                         code: Some(code.code),
+                        codes: code.merged(),
                         states: Some(code.states.clone()),
                     },
                     Some(&code.states),
@@ -2316,6 +2324,7 @@ fn values_of(
                     statistic: check.statistic.map(|s| s.0.to_owned()),
                     factor: check.factor.map(str::to_owned),
                     code: None,
+                    codes: None,
                     states: None,
                 },
                 None,

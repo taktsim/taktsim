@@ -291,6 +291,71 @@ fn ignored_codes_leave_their_time_out() {
     assert_eq!(not_compared, ["blocked", "setup"]);
 }
 
+/// A state-share row: its code, its codes when several, its first measured value.
+type Row = (Option<u64>, Option<Vec<u64>>, Option<f64>);
+
+/// ADR-0046 (issue #136): two codes that stand for the same states are one row, its
+/// share the time under either; its code is the lowest, and `codes` lists both.
+#[test]
+fn codes_for_the_same_states_are_read_as_one() {
+    // 06:00-06:20 busy (held from 05:50), down under code 3 to 06:30 and under code 8
+    // to 06:40, a break to 06:50, busy to 07:00: 50 counted minutes, 20 of them down.
+    let csv = "2026-03-02T05:50:00Z,Cut,state,1,1\n\
+               2026-03-02T06:20:00Z,Cut,state,3,1\n\
+               2026-03-02T06:30:00Z,Cut,state,8,1\n\
+               2026-03-02T06:40:00Z,Cut,state,9,1\n\
+               2026-03-02T06:50:00Z,Cut,state,1,1\n";
+    // Code 8 is written before code 3, and the two lists name `down` alike.
+    let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
+        states: {\"1\": busy, \"8\": [down], \"2\": [idle, starved], \"3\": down}, ignore_codes: {\"9\": break}, threshold: {absolute: 2%}}\n";
+    let document = comparison(csv, &checks("", entry));
+    let rows: Vec<Row> = document
+        .checks
+        .iter()
+        .map(|c| (c.row.code, c.row.codes.clone(), c.measured.values[0]))
+        .collect();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(
+        close(rows[0].2, 0.6) && rows[0].0 == Some(1) && rows[0].1.is_none(),
+        "{rows:?}"
+    );
+    assert!(close(rows[1].2, 0.0) && rows[1].0 == Some(2), "{rows:?}");
+    assert!(
+        close(rows[2].2, 0.4) && rows[2].0 == Some(3) && rows[2].1 == Some(vec![3, 8]),
+        "{rows:?}"
+    );
+    assert_eq!(document.checks[2].row.states, Some(vec!["down".to_owned()]));
+    // Every row is used but the break, which is listed with its label: code 8 is
+    // mapped.
+    assert_eq!(document.against.observations.used, 4);
+    assert!(document.unused.iter().all(|g| g.reason == "ignored_code"));
+    let text = taktsim_run::comparison_text(&document);
+    assert!(
+        text.contains("  state_shares(cut) codes 3, 8 (down): "),
+        "{text}"
+    );
+    // The document reads back with the new key.
+    let read =
+        taktsim_model::decode_str::<ComparisonDocument>(&document.to_text(), Format::Json).unwrap();
+    assert_eq!(read.checks[2].row.codes, Some(vec![3, 8]));
+}
+
+/// ADR-0046: a state under two codes with different states is still refused, and the
+/// example shows how to read two codes as one.
+#[test]
+fn a_state_under_two_codes_with_different_states_is_refused() {
+    let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
+        states: {\"6\": idle, \"8\": [idle, starved]}, threshold: {absolute: 2%}}\n";
+    let failure = failure("2026-03-02T06:00:00Z,Cut,state,6,1\n", &checks("", entry));
+    let line = &failure.diagnostics[0];
+    assert_eq!(line.type_name, "checks.duplicate");
+    assert_eq!(line.path.as_deref(), Some("checks[0].states[\"8\"]"));
+    assert_eq!(
+        line.example.as_deref(),
+        Some("states: {\"6\": idle, \"8\": idle}")
+    );
+}
+
 #[test]
 fn an_ignored_row_is_unused_with_its_label() {
     let csv = "2026-03-02T05:50:00Z,Cut,state,1,1\n\

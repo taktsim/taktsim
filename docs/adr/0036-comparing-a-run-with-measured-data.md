@@ -290,8 +290,10 @@ keys are errors, as in a model:
   code as the data writes it, a whole number in decimal (keys are text in the format,
   ADR-0020 §3); each value is a state name of the component's type (`STATES`, ADR-0025 §1)
   or a list of them, when the plant records several of the model's states under one code.
-  A state named under two codes is an error. A model state named by no code is not
-  compared, and the result says so (§8).
+  A state named under two codes is an error. *Amended by ADR-0046:* codes that name the
+  same states are one row, read together; only a state under two codes with different
+  states is an error. A model state named by no code is not compared, and the result says
+  so (§8).
 - `ignore_codes`: optional, for a state-share check only. Codes the plant records that
   have no state in the model yet, such as a break or "no order" before M16 brings planned
   time off, each with a short label of the user's (1 to 64 characters, shown in the
@@ -688,7 +690,7 @@ Every number above is illustrative.
 | `checks_file` | Its SHA-256. With the two hashes, the run id and `taktsim_version`, the comparison can be made again. |
 | `periods` | Every compared period with its window in the start's offset and its number of rows; an excepted one is not listed. |
 | `error_rate` | §7's claim, which covers a wrong `differs` and not `not_judged`: `stated` (0.05), `judged` (k), `per_value` (α/k), `correction`, and `assumes`, the assumptions in words, with one line per check that ignores codes (§5). |
-| `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
+| `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`; *amended by ADR-0046:* `{code: 6, codes: [6, 8], states: [off]}` for several codes read as one). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
 | `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. |
 | `not_compared` | Model rows the checks file did not ask about where it could have: a state of a mapped component named by no code. Information, not a failure. |
 | `warnings` | *Amended by ADR-0042 §6:* every warning the comparison gives (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), with code, path, message, `found`, `allowed` and example, in stderr's order; stderr keeps them too. |

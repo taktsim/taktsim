@@ -694,11 +694,31 @@ pub(crate) enum Threshold {
     Absolute(f64),
 }
 
-/// One code of a state-share check and the states it stands for.
+/// One row of a state-share check: its code, the states it stands for, and the other
+/// codes that stand for the same states and are read with it (ADR-0046).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StateCode {
+    /// The lowest of its codes.
     pub(crate) code: u64,
     pub(crate) states: Vec<String>,
+    /// Its other codes, in numeric order; empty for a row of one code.
+    pub(crate) also: Vec<u64>,
+}
+
+impl StateCode {
+    /// Whether `code` is one of its codes.
+    pub(crate) fn has(&self, code: u64) -> bool {
+        self.code == code || self.also.contains(&code)
+    }
+
+    /// All its codes, in numeric order, when there are two or more.
+    pub(crate) fn merged(&self) -> Option<Vec<u64>> {
+        (!self.also.is_empty()).then(|| {
+            std::iter::once(self.code)
+                .chain(self.also.iter().copied())
+                .collect()
+        })
+    }
 }
 
 /// One check, checked against the model.
@@ -1482,6 +1502,14 @@ fn resolve_check<D: Domain>(
             Some(StateMap(entries)) => {
                 let mut named: BTreeMap<&str, u64> = BTreeMap::new();
                 for entry in entries {
+                    // Codes that stand for the same states are one row (ADR-0046).
+                    let same: BTreeSet<&str> = entry.value.iter().map(String::as_str).collect();
+                    if let Some(row) = codes.iter_mut().find(|c: &&mut StateCode| {
+                        c.states.iter().map(String::as_str).collect::<BTreeSet<_>>() == same
+                    }) {
+                        row.also.push(entry.code);
+                        continue;
+                    }
                     for state in &entry.value {
                         let state_path = path(&format!("states[\"{}\"]", entry.code));
                         if !type_states.contains(&state.as_str()) {
@@ -1503,21 +1531,25 @@ fn resolve_check<D: Domain>(
                                     .error(
                                         "checks.duplicate",
                                         format!(
-                                            "state `{state}` is named under codes {first} and {}",
+                                            "state `{state}` is named under codes {first} and {} with different states; codes that mean the same take the same states, and are read as one",
                                             entry.code
                                         ),
                                         &state_path,
                                         Some(entry.at),
                                     )
                                     .found(state.clone())
-                                    .allowed("each state under one code")
-                                    .example("states: {\"2\": [idle, starved]}"),
+                                    .allowed("each state under one code, or the same states under several codes")
+                                    .example(format!(
+                                        "states: {{\"{first}\": {state}, \"{}\": {state}}}",
+                                        entry.code
+                                    )),
                             );
                         }
                     }
                     codes.push(StateCode {
                         code: entry.code,
                         states: entry.value.clone(),
+                        also: Vec::new(),
                     });
                 }
                 unnamed_states = type_states
@@ -1529,7 +1561,7 @@ fn resolve_check<D: Domain>(
         }
         if let Some(IgnoreMap(entries)) = &raw.ignore_codes {
             for entry in entries {
-                if codes.iter().any(|c| c.code == entry.code) {
+                if codes.iter().any(|c| c.has(entry.code)) {
                     errors.push(
                         place
                             .error(
@@ -1548,6 +1580,11 @@ fn resolve_check<D: Domain>(
                 }
                 ignored.insert(entry.code, entry.value.clone());
             }
+        }
+        for row in &mut codes {
+            row.also.push(row.code);
+            row.also.sort_unstable();
+            row.code = row.also.remove(0);
         }
         codes.sort_by_key(|c| c.code);
     } else {
