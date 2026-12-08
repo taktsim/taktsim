@@ -167,6 +167,10 @@ again. If you start 0.2.0 with **trusted** by mistake, nothing is published:
    - Crates: add the pattern `taktsim-*`.
 
    Click **Generate Token** and copy it; crates.io shows it only once.
+
+   **Do not tick "trusted publishing only"** on any crate's **Settings → Trusted
+   Publishing** page before this run: a crate with it refuses every token, so the
+   run fails on that crate. Tick it, if you want it, after 0.2.0 is published.
 2. On GitHub: **Settings → Environments → crates-io → Environment secrets → Add
    environment secret.** Name: `CRATES_IO_TOKEN`. Value: the token. Not as a
    repository secret.

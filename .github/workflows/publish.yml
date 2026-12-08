@@ -4,8 +4,9 @@
 # environment `crates-io`, which accepts only tags `v*`. The steps, and the
 # one-time setup, are in docs/releasing.md:
 #
-#   gh workflow run publish.yml --ref v0.1.0 -f auth=token   # the first release
-#   gh workflow run publish.yml --ref v0.2.0                 # trusted publishing
+#   gh workflow run publish.yml --ref v0.1.0 -f auth=token   # the first release, and the
+#   gh workflow run publish.yml --ref v0.2.0 -f auth=token   # first of each new crate (0.2.0: taktsim-adapters)
+#   gh workflow run publish.yml --ref v0.2.1                 # trusted publishing
 #
 # verify, with no token, before the owner is asked: the run is on a tag whose
 # commit is on main, the tag's version is every crate's, with auth=trusted
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       auth:
-        description: "trusted: trusted publishing; token: the crates-io environment's CRATES_IO_TOKEN (the first release only)"
+        description: "trusted: trusted publishing; token: the crates-io environment's CRATES_IO_TOKEN (the first release, and the first of each new crate (0.2.0: taktsim-adapters))"
         type: choice
         options: [trusted, token]
         default: trusted
