@@ -610,8 +610,8 @@ taktsim compare <experiment-id> week.csv --checks line.checks.yaml
 ```text
 failed: 1 of 7 values differ, 0 not judged
 compared exp-cd55f7aa…5c64 (10 replications) with 10746 rows over 5 periods
-  throughput(sink): simulated 0.015059, measured 0.014847 items/s, gap 0.000212 ± 0.001868: agrees, but these data cannot show it is within 5 % (0.000742 items/s): a gap up to 0.00261 items/s would not show
-  state_shares(weld) code 1 (busy): simulated 0.678920, measured 0.817521 share, gap -0.138600 ± 0.099640: agrees, but these data cannot show it is within 0.05 share: a gap up to 0.14964 share would not show
+  throughput(sink): simulated 0.015059, measured 0.014847 items/s, gap 0.000212 ± 0.001868: agrees, but these data cannot show it is within 5 % (0.000742 items/s): the gap's 99 % interval is -0.001656 to 0.002080 items/s; a gap up to 0.00261 items/s would not show
+  state_shares(weld) code 1 (busy): simulated 0.678920, measured 0.817521 share, gap -0.138600 ± 0.099640: agrees, but these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.238241 to -0.038960 share, below zero: the model is lower than the plant; a gap up to 0.14964 share would not show
   ...
   state_shares(weld) code 3 (starved): simulated 0.241913, measured 0.086646 share, gap 0.155267 ± 0.044754: differs
   ...
@@ -630,7 +630,11 @@ passed, but 5 of 7 values could not be shown within their thresholds
 "Agrees" means the gap is within what chance and your threshold explain; it does not
 mean the data prove the model right. Where a week is not enough to show a value
 within its threshold, `compare` says so, on each line and as a warning, with the
-largest gap that could have hidden. **How much data you need:** on the benchmark line
+gap's interval and the largest gap that could have hidden; the warning also says
+whether more seeds could show it within, and how many, or only more periods. An
+interval that lies wholly on one side of zero, as the busy share's does, says the
+model is surely off in that direction, but not shown to be off by more than the
+threshold. **How much data you need:** on the benchmark line
 of ADR-0036 §14 (two machines that break down, nine values judged at once, no
 tolerance), one week of data finds a bottleneck 20 % slower than the model says about
 two times in three; four weeks find it nearly always. More seeds narrow the model's
