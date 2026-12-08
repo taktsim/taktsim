@@ -61,6 +61,7 @@ measurements.
 | [0044](0044-the-agent-tutorial-its-walk-through-and-the-cli-reference.md) | The agent tutorial, its walk-through and the CLI reference | accepted | M19 |
 | [0045](0045-the-metrics-in-describe-and-a-type-schemas-defs.md) | The metrics in `describe`, and a type schema's `$defs` | accepted | reality check |
 | [0046](0046-several-codes-for-one-state.md) | Several plant codes for the same states | accepted | reality check |
+| [0047](0047-v0.2s-formats-made-consistent-before-release.md) | v0.2's formats made consistent before release | accepted | v0.2 release |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
