@@ -1,6 +1,7 @@
 # Releasing
 
-How a version of taktsim reaches crates.io (ADR-0031 §4, ADR-0032). No token
+How a version of taktsim reaches crates.io and the releases page (ADR-0031 §4,
+ADR-0032, ADR-0048). No token
 and no publishing touch your machine: apart from pushing the tag with `git`,
 every step is in a browser (or with `gh`, if you prefer). The crates are published by the workflow `publish.yml`
 on GitHub, and only after you approve it.
@@ -91,7 +92,9 @@ With it, a tag `v*` can only come from you.
    at the tag.
 3. **Wait for the release rehearsal.** The tag starts the workflow `release`
    (**Actions → release**). When it is green, a draft release with the
-   changelog and the benchmark report appears under **Releases**. Check it.
+   changelog, the benchmark report and, from 0.2.0, the four downloads of the
+   program and `SHA256SUMS` appears under **Releases**. Check it:
+   [What to check on the draft](#what-to-check-on-the-draft).
 4. **Start the publishing workflow.** **Actions → publish → Run workflow.**
    Under **Use workflow from**, pick **Tags → v0.1.0**. For **auth**, pick
    **token** for 0.1.0 and 0.2.0, each of which adds new crates, and **trusted**
@@ -119,7 +122,43 @@ With it, a tag `v*` can only come from you.
    minutes, so a run that waits long on crates.io's limits can fail on
    authentication; that is safe, run it again.
 7. **Publish the draft release.** **Releases → the draft → Edit → Publish
-   release.**
+   release.** From then on anyone can download its files.
+
+### What to check on the draft
+
+Only you and others with write access see a draft. Before you publish it (step
+7), on **Releases →** the draft:
+
+1. **The title and the notes:** `taktsim v0.2.0`, with the changelog of this
+   version as the notes.
+2. **The files** (under **Assets**): exactly these six, with the tag's version
+   in each archive's name (ADR-0048):
+   - `benchmark-report.md`
+   - `SHA256SUMS`
+   - `taktsim-0.2.0-aarch64-apple-darwin.tar.gz`
+   - `taktsim-0.2.0-aarch64-unknown-linux-gnu.tar.gz`
+   - `taktsim-0.2.0-x86_64-pc-windows-msvc.zip`
+   - `taktsim-0.2.0-x86_64-unknown-linux-gnu.tar.gz`
+
+   GitHub adds the two source archives (**Source code**) by itself.
+3. **The benchmark report's "Downloads" section:** one line per archive, each
+   with **20 of 20** reference models (or as many as `benchmarks/models/` holds)
+   giving the golden hashes, and what each needs: glibc 2.28 at most on Linux,
+   no Visual C++ runtime on Windows, macOS 11 on the Mac. The SHA-256 on each
+   line is the one in `SHA256SUMS`.
+4. **One download, by hand** (a few minutes; recommended for 0.2.0, the first
+   release with downloads): download the archive for your own computer and
+   `SHA256SUMS`, and follow [Install](install.md) from step 2: the check says
+   `OK`, the first-run steps work as written, and `taktsim --version` prints
+   `taktsim 0.2.0`. This is the one thing CI cannot check: GitHub's runners do
+   not put the download mark on files, so the macOS and Windows warnings appear
+   only on a real computer.
+
+If anything is wrong, publish nothing: delete the draft (**Delete** on its
+page) and have the cause fixed through a pull request. If you have not started
+the publishing workflow yet (step 4), you can then delete the tag (`git push
+origin :v0.2.0`, which the tag ruleset lets only you do) and tag the fixed
+commit on `main` again; otherwise the fix becomes the next patch version.
 
 ## Once, after 0.1.0: trusted publishing, then no token
 
