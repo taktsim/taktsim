@@ -8,6 +8,7 @@
 
 # Try it
 
+- [Install](install.md)
 - [Try it](try-it.md)
 - [v0.1 acceptance checklist](v0.1-acceptance.md)
 - [v0.2 acceptance checklist](v0.2-acceptance.md)

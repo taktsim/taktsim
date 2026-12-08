@@ -19,7 +19,11 @@ tutorial's task to see where it gets stuck.
 
 ## 1. Install
 
-You need Rust (`rustup`). From a checkout of the repository:
+From v0.2.0, a release comes with the program ready to run, for Windows, macOS and
+Linux, with no Rust needed: [Install](install.md) says how to download it, check it,
+and get past the warning macOS and Windows show the first time, since it is not
+signed yet. To try what is on `main` before it is released, you need Rust
+(`rustup`). From a checkout of the repository:
 
 ```sh
 cargo install --path crates/taktsim-cli
