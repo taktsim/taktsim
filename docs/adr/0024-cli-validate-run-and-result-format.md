@@ -615,10 +615,13 @@ table, the JSON Schema of an error line, and its own schema. It is committed as
 `schemas/cli/describe.json`. A freshness test and `ci/check-schemas.sh` compare it,
 and `ci/schemas-test.sh` tests that comparison. Result schemas sit inside it, since
 ADR-0019 asks for the schema of each result there. Input schemas are by reference, as
-`taktsim schema model`.
+`taktsim schema model`. (*Amended by ADR-0045 §1–§2:* it also carries `metrics`, the
+kinds of metric a run may report, each with `name`, `forms`, `takes`, `unit` and
+`comparable`; the key is required in its schema.)
 
 `taktsim schema <type|all>`: `all` and `model` print the bytes of
-`schemas/model/1.0.json`; a component type prints its entry from `$defs`; `result`,
+`schemas/model/1.0.json`; a component type prints its entry from `$defs` (*amended by
+ADR-0045 §4:* with only the `$defs` its references reach); `result`,
 `validation`, `error` and `describe` print those. An unknown name is exit 1 with the
 list in `allowed`.
 
