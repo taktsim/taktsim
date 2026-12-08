@@ -1,0 +1,370 @@
+# CLI reference
+
+<!-- Generated from `taktsim describe` by `the_cli_reference_is_fresh` (crates/taktsim-cli/tests/cli_reference.rs); do not edit. -->
+
+Every command of `taktsim` 0.1.0, as `taktsim describe` prints it (format `taktsim-describe/1`). An agent reads the same in JSON; `taktsim schema <name>` prints the schemas named below. The tutorial uses them in order: [the agent tutorial](tutorial.md).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | success |
+| 1 | invalid input: arguments, model, data, unknown run id; nothing ran |
+| 2 | run failed: invariant or conservation violation, engine error |
+| 3 | budget exhausted: partial result printed, with the stop reason |
+| 4 | interrupted: partial result printed, with the stop reason |
+| 5 | check not passed; the result itself is complete and valid |
+| 6 | a person's confirmation is required |
+| 7 | I/O failure: a file or the run store cannot be read or written, or stdout cannot be written |
+| 101 | internal bug: the single invariant-violation path |
+
+An error is one JSON line on stderr, with its `type`, `path`, `found`, `allowed` and `example` (`taktsim describe`'s `error_schema`).
+
+## Commands
+
+- [`describe`](#taktsim-describe): Print every command with its inputs, outputs and errors, as one JSON document
+- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`
+- [`validate`](#taktsim-validate): Check a model without running it; with `--set`, return the new version
+- [`run`](#taktsim-run): Run a model and keep the run in the run store
+- [`render`](#taktsim-render): Draw a model's flow as a Mermaid diagram, for a person to check that it is their line
+- [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
+- [`what-if`](#taktsim-what-if): Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target
+- [`trace query`](#taktsim-trace-query): Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page
+- [`store list`](#taktsim-store-list): List the experiments and the runs that belong to no experiment, with what removing each would free
+- [`store show`](#taktsim-store-show): Print the stored result of a run or an experiment, byte for byte
+- [`store remove`](#taktsim-store-remove): Remove runs and experiments, with their runs that no other experiment needs; all or nothing
+
+## `taktsim describe`
+
+Print every command with its inputs, outputs and errors, as one JSON document.
+
+- Writes: nothing.
+- Long-running: no.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim describe
+```
+
+## `taktsim schema`
+
+Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`.
+
+- Writes: nothing.
+- Long-running: no.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<type>` | string | yes |  |  | What to print the schema of |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim schema Machine
+```
+
+## `taktsim validate`
+
+Check a model without running it; with `--set`, return the new version.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-validation/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
+| `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Input schemas:
+
+- `<model>`: `taktsim schema model`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim validate line.yaml --format json
+```
+
+## `taktsim run`
+
+Run a model and keep the run in the run store.
+
+- Writes: a run in the run store.
+- Long-running: yes.
+- Budget: `--max-runs`, `--max-seconds` (both, with `experiment.precision`, and for a list of more than 1000 seeds; a shorter list is its own budget); at most 100000 seeds.
+- Result: `taktsim-result/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
+| `--seed …` | seeds | no |  |  | The seed, over `model.seed`; a model that draws nothing has none. Repeat it, or give a range such as `1..20`, for an experiment over several seeds; with `experiment.precision`, one seed is the first of a sequence |
+| `--horizon` | duration | no |  |  | Another horizon: a new version of the model, with its own hash |
+| `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash, the same as the file edited the same way. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--max-events` | integer | no |  |  | The most events to process; a run stopped by it is partial and exits 3 |
+| `--max-runs` | integer | no |  |  | The most replications of an experiment; required with `experiment.precision` and for more than 1000 seeds |
+| `--max-seconds` | integer | no |  |  | The most wall-clock seconds of an experiment; required with `experiment.precision` and for more than 1000 seeds. Only how many replications count depends on it |
+| `--threads` | integer | no |  |  | The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer. No byte of a result depends on it |
+| `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication |
+| `--no-reuse` | boolean | no |  |  | Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back |
+| `--no-traces` | boolean | no |  |  | Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Input schemas:
+
+- `<model>`: `taktsim schema model`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `run.no_seed`, `run.seed_out_of_range`, `run.duplicate_seed`, `run.no_budget`, `run.budget_too_small`, `run.budget_too_large`, `run.seed_list_with_precision`, `run.no_traces_with_detected_warm_up`, `run.build`, `set.*`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.threads`, `internal.no_trace`, `internal.experiment_id`, `internal.experiment`, `internal.stats`, `internal.sequencer`.
+- **3**: budget exhausted: partial result printed, with the stop reason.
+- **4**: interrupted: partial result printed, with the stop reason.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: `run.flag_unused`, `run.seed_unused`, `run.no_signal_handler`.
+
+```sh
+taktsim run line.yaml --seed 42 --horizon 8h --format json
+```
+
+## `taktsim render`
+
+Draw a model's flow as a Mermaid diagram, for a person to check that it is their line.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-diagram/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
+| `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Input schemas:
+
+- `<model>`: `taktsim schema model`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `internal.render`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim render line.yaml --format json
+```
+
+## `taktsim compare`
+
+Compare a stored run or experiment with measured data, check by check.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-comparison/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<id>` | id | yes |  |  | The run or experiment in the store: a result's `runs[].run_id` or its `experiment_id` |
+| `<observations>` | path | yes |  |  | The measured data: an observation CSV (`taktsim schema observations`) |
+| `--checks` | path | yes |  |  | The checks file: which data are which metric, the periods and the thresholds (`taktsim schema checks`) |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Input schemas:
+
+- `<observations>`: `taktsim schema observations`
+- `--checks`: `taktsim schema checks`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `internal.compare`.
+- **5**: check not passed; the result itself is complete and valid.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`.
+
+```sh
+taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json
+```
+
+## `taktsim what-if`
+
+Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-what-if/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<base>` | id | yes |  |  | The base run or experiment: a result's `runs[].run_id` or its `experiment_id`. Every difference is other − base |
+| `<other>` | id | no |  |  | The other run or experiment; without it, only the targets are reported |
+| `--metric …` | metric | no |  |  | A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results |
+| `--target …` | target | no |  |  | A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `what_if.*`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `internal.what_if`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: `what_if.not_judged`, `what_if.windows_differ`, `what_if.floor_not_applied`.
+
+```sh
+taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric "throughput(sink)" --format json
+```
+
+## `taktsim trace query`
+
+Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-trace-page/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<run-id>` | run_id | yes |  |  | The run, a `runs[].run_id` of its result |
+| `--filter` | filter | no |  |  | Which records: a condition over index, kind, time, component, from, seq, item, age, how, message and state, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note. Every record without it |
+| `--limit` | integer | no | `100` |  | The most records on the page |
+| `--cursor` | cursor | no |  |  | The previous page's `next_cursor`, passed back as given, for the next page |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `internal.trace_query`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter "kind == 'item_disposed' and age > 20min" --format json
+```
+
+## `taktsim store list`
+
+List the experiments and the runs that belong to no experiment, with what removing each would free.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-store-listing/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim store list --format json
+```
+
+## `taktsim store show`
+
+Print the stored result of a run or an experiment, byte for byte.
+
+- Writes: nothing.
+- Long-running: no.
+- Result: `taktsim-result/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<id>` | id | yes |  |  | The run or the experiment: a `run_id` or an `experiment_id` of a result |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json
+```
+
+## `taktsim store remove`
+
+Remove runs and experiments, with their runs that no other experiment needs; all or nothing.
+
+- Writes: removes runs and experiment documents from the run store.
+- Long-running: no.
+- Result: `taktsim-removal/1`.
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<id> …` | id | yes |  |  | The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `store.run_in_experiment`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`.
+- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+
+Warnings: `store.tmp_left`.
+
+```sh
+taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json
+```
