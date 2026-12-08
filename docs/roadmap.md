@@ -775,14 +775,17 @@ flag it needs is missing from `describe`.
 
 Status: both engine targets met on the CI proxy runner (ADR-0040, PR #118,
 2026-12-06); the release rehearsal fails on a miss (PR #117). The acceptance
-checklist and publishing remain.
+checklist is written (PR #144, 2026-12-08):
+[`docs/v0.2-acceptance.md`](v0.2-acceptance.md). B1 waits for M19, and B5's
+rule over shifts for issue #142. Publishing remains.
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
   (spec §9), met, or revised in an ADR, with measurements from the CI
   proxy runner. The physical reference machine comes with the viewer
   (ADR-0010, amendment of 2026-12-05).
-- Acceptance checklist: each of B1 to B13 linked to its test or report.
+- Acceptance checklist: each of B1 to B13 linked to its test or report
+  ([`docs/v0.2-acceptance.md`](v0.2-acceptance.md)).
 - Publishing, as for v0.1, is the owner's call.
 
 **Proves:** B10; tier acceptance.
