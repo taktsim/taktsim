@@ -1,14 +1,17 @@
 //! The metrics a run reports, by kind, for an agent writing a checks file before it
-//! has a run (issue #133): `taktsim describe` lists them under `metrics`.
+//! has a run (issue #133, ADR-0045): `taktsim describe` lists them under `metrics`.
 
 use taktsim_components::{Domain, Registry};
+use taktsim_model::expr::Arity;
 use taktsim_model::{Encode, Fields, Json, Record};
 
 use crate::checks::is_comparable;
 use crate::metrics::{ITEMS, kpi_unit};
 
-/// The counts every run reports for each component that has them, besides the
-/// catalog's KPIs (`Fold::metrics` in `metrics.rs`).
+/// The counts a run reports beside the catalog's KPIs (`Fold::metrics` in
+/// `metrics.rs`): `created` for a component with an outlet or one that created items,
+/// `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed`
+/// only where they are not 0.
 const COUNTS: [&str; 4] = ["created", "delivered", "scrapped", "consumed"];
 /// The count of items alive at the end of a run, for the whole system.
 const ITEMS_ALIVE: &str = "items_alive";
@@ -31,7 +34,9 @@ pub struct MetricKind {
     /// How a run names a metric of this kind: `throughput(<id>)`, with `<id>` a
     /// component's id; `wip()` for the whole system; `items_alive`.
     pub forms: Vec<String>,
-    /// The component types `<id>` may be; empty for any type.
+    /// The component types `<id>` may be; empty for no restriction by type. A run
+    /// reports a metric only for a component that has it (the counts: see
+    /// [`metric_kinds`]).
     pub takes: Vec<String>,
     /// The unit of its values.
     pub unit: String,
@@ -54,6 +59,9 @@ impl Record for MetricKind {
     const EXPECTED: &'static str = "a kind of metric";
     const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("MetricKind");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "A kind of metric a run may report (ADR-0045). `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
+    );
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
@@ -99,33 +107,60 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         unit: ITEMS.to_owned(),
         comparable: false,
     };
-    let kpis = registry.kpis().map(|(name, signature, kpi)| {
-        let arity = signature.arity();
-        let mut forms = Vec::new();
-        if arity.allows(1) {
-            forms.push(format!("{name}(<id>)"));
-        }
-        if arity.allows(0) {
-            forms.push(format!("{name}()"));
-        }
-        MetricKind {
-            name: name.to_owned(),
-            forms,
-            takes: signature
-                .accepts()
-                .map(|types| types.iter().cloned().collect())
-                .unwrap_or_default(),
-            unit: kpi_unit(kpi).to_owned(),
-            comparable: is_comparable(kpi),
-        }
+    let kpis = registry.kpis().map(|(name, signature, kpi)| MetricKind {
+        name: name.to_owned(),
+        forms: forms(name, signature.arity()),
+        takes: signature
+            .accepts()
+            .map(|types| types.iter().cloned().collect())
+            .unwrap_or_default(),
+        unit: kpi_unit(kpi).to_owned(),
+        comparable: is_comparable(kpi),
     });
     counts.chain([alive]).chain(kpis).collect()
 }
 
+/// How a run names a KPI called `name` that takes `arity` components: `name(<id>)` and
+/// `name()` where one or none is allowed; otherwise, so that no kind has no form, the
+/// fewest ids it takes, `name(<id>, <id>)`, with `, …` when it takes more.
+fn forms(name: &str, arity: Arity) -> Vec<String> {
+    let mut forms = Vec::new();
+    if arity.allows(1) {
+        forms.push(format!("{name}(<id>)"));
+    }
+    if arity.allows(0) {
+        forms.push(format!("{name}()"));
+    }
+    if forms.is_empty() {
+        let (fewest, more) = match arity {
+            Arity::Exactly(n) => (n, ""),
+            Arity::AtLeast(n) => (n, ", …"),
+        };
+        let ids = vec!["<id>"; fewest].join(", ");
+        forms.push(format!("{name}({ids}{more})"));
+    }
+    forms
+}
+
 #[cfg(test)]
 mod tests {
-    use super::metric_kinds;
+    use taktsim_model::expr::Arity;
+
+    use super::{forms, metric_kinds};
     use crate::checks::comparable_names;
+
+    /// No kind is listed without a form, whatever its arity.
+    #[test]
+    fn every_kind_has_a_form() {
+        let registry = taktsim_components::standard().unwrap();
+        for kind in metric_kinds(&registry) {
+            assert!(!kind.forms.is_empty(), "{}", kind.name);
+        }
+        assert_eq!(forms("pair", Arity::Exactly(2)), ["pair(<id>, <id>)"]);
+        assert_eq!(forms("many", Arity::AtLeast(2)), ["many(<id>, <id>, …)"]);
+        assert_eq!(forms("any", Arity::AtLeast(0)), ["any(<id>)", "any()"]);
+        assert_eq!(forms("one", Arity::Exactly(1)), ["one(<id>)"]);
+    }
 
     /// Issue #133: the kinds `describe` marks comparable are those a checks file may
     /// name: what `checks.not_comparable` allows.

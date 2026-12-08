@@ -44,7 +44,7 @@ fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
 /// `model` itself; `result`, `validation`, `error`, `trace-page`, `diagram`,
 /// `store-listing` and `removal` the documents of this crate;
 /// a component type its entry of `$defs.Component`, with only the `$defs` its
-/// references reach, directly or through each other (issue #132). `None` for any
+/// references reach, directly or through each other (ADR-0045 §4). `None` for any
 /// other name; [`schema_names`] lists those there are.
 ///
 /// ```

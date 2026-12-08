@@ -491,7 +491,6 @@ impl Record for RawThreshold {
     }
 }
 
-/// One entry of `checks`, as written.
 /// The `metric` of a check, as written: text whose schema says what it names.
 struct MetricText(String);
 
@@ -516,6 +515,7 @@ impl Decode for MetricText {
     }
 }
 
+/// One entry of `checks`, as written.
 struct RawCheck {
     metric: String,
     metric_at: Option<Location>,
