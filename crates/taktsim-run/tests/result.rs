@@ -655,7 +655,57 @@ fn every_listed_schema_name_gives_a_schema() {
     let source = pick("Source").unwrap();
     assert_eq!(source["properties"]["type"]["const"], "Source");
     assert_eq!(source["title"], "Source");
-    assert_eq!(source["$defs"], model["$defs"]);
+    // Issue #132: each type's schema carries only the `$defs` it reaches, and every
+    // reference in it resolves within them.
+    for name in [
+        "Buffer",
+        "Inspection",
+        "Machine",
+        "ShiftCalendar",
+        "Sink",
+        "Source",
+    ] {
+        let schema = pick(name).unwrap();
+        let defs = schema["$defs"].as_object().unwrap();
+        assert!(!defs.contains_key("Component"), "{name}");
+        let mut targets = Vec::new();
+        local_refs(&schema, &mut targets);
+        assert_ne!(targets.len(), 0, "{name}");
+        for target in &targets {
+            assert!(defs.contains_key(target), "{name}: #/$defs/{target}");
+            assert_eq!(
+                defs[target],
+                model["$defs"][target.as_str()],
+                "{name}: {target}"
+            );
+        }
+        // Nothing unreached: each kept entry is a target.
+        for kept in defs.keys() {
+            assert!(targets.contains(kept), "{name}: {kept} is not reached");
+        }
+    }
     assert_eq!(pick("Conveyor"), None);
     assert_eq!(pick("describe"), None, "the CLI's own");
+}
+
+/// The names of the local `$defs` references in `value`, its `$defs` included.
+#[allow(clippy::unwrap_used)] // Test helper: every reference here is local.
+fn local_refs(value: &taktsim_model::Json, out: &mut Vec<String>) {
+    use taktsim_model::Json;
+    match value {
+        Json::Object(entries) => {
+            for (key, inner) in entries {
+                if let (true, Some(target)) = (key == "$ref", inner.as_str()) {
+                    let name = target.strip_prefix("#/$defs/").unwrap().to_owned();
+                    if !out.contains(&name) {
+                        out.push(name);
+                    }
+                } else {
+                    local_refs(inner, out);
+                }
+            }
+        }
+        Json::Array(items) => items.iter().for_each(|item| local_refs(item, out)),
+        Json::Null | Json::Bool(_) | Json::Integer(_) | Json::Float(_) | Json::String(_) => {}
+    }
 }
