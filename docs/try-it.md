@@ -848,8 +848,9 @@ Its OEE does not: 68 % in the model, 61 % at the plant. Availability matches, qu
 is 100 % with no Inspection, so the gap is in performance. The plant counts the welder's
 speed against its rated 40 s; the model, with no ideal time stated, counts it against
 its own mean, so its performance is about 100 % by construction. The comparison says so
-in `--format json`, under `error_rate.assumes`: "the ideal time of weld is its mean cycle
-time, so performance is about 1 by construction".
+under `assumes:`, after the rows (and with `--format json` under `error_rate.assumes`):
+"the ideal time of weld is its mean cycle time, so performance is about 1 by
+construction".
 
 Add `ideal_cycle_time: 40s` to `weld`'s line (beside `mttr: 10min`), as in step 17, run
 the twenty seeds again and compare again. Now it passes:
@@ -864,8 +865,7 @@ a shift of 8 hours, say) is listed as `span_mismatch`, and two figures for one s
 refused.
 
 **Look for:** Is reading a plant's figure as `reported` over its span clear? Did the
-failing line, with availability agreeing, point you to performance? Would you want the
-conventions behind a comparison (`assumes`) in the text output too?
+failing line, with availability agreeing, point you to performance?
 
 ## 19. Give an agent the tutorial's task (M19)
 

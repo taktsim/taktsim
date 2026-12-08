@@ -2690,16 +2690,21 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
         document.against.observations.rows,
         document.periods.len()
     );
-    let mut zeros: Vec<String> = Vec::new();
+    let mut zeros: Vec<(String, usize)> = Vec::new();
     for (i, entry) in document.checks.iter().enumerate() {
         let number = |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), fixed);
         if zero_on_both_sides(entry) {
-            zeros.push(
-                row_text(&entry.row)
-                    .trim_start()
-                    .trim_start_matches("code ")
+            // `3 (down)`, or `6, 8 (off)` for a row of several codes (ADR-0046).
+            let row = row_text(&entry.row);
+            let row = row.trim_start();
+            let codes = entry.row.codes.as_ref().map_or(1, Vec::len);
+            zeros.push((
+                row.strip_prefix("codes ")
+                    .or_else(|| row.strip_prefix("code "))
+                    .unwrap_or(row)
                     .to_owned(),
-            );
+                codes,
+            ));
             flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
             continue;
         }
@@ -2782,28 +2787,40 @@ fn zero_on_both_sides(entry: &CheckEntry) -> bool {
         && entry.measured.value == Some(0.0)
 }
 
+/// Whether `next`, the value after `entry`, belongs to the same check: the same metric
+/// and data, and a later code. Two checks of one metric each get their own line.
+fn same_check(entry: &CheckEntry, next: &CheckEntry) -> bool {
+    next.metric == entry.metric
+        && next.data == entry.data
+        && matches!((entry.row.code, next.row.code), (Some(a), Some(b)) if b > a)
+}
+
 /// Writes the codes collected in `zeros` as one line, once `entry` is the last value
-/// of its metric (`next` is of another metric, or there is none).
+/// of its check (`next` is of another check, or there is none).
 fn flush_zeros(
     text: &mut String,
-    zeros: &mut Vec<String>,
+    zeros: &mut Vec<(String, usize)>,
     next: Option<&CheckEntry>,
     entry: &CheckEntry,
 ) {
     use std::fmt::Write as _;
-    if zeros.is_empty() || next.is_some_and(|n| n.metric == entry.metric) {
+    if zeros.is_empty() || next.is_some_and(|n| same_check(entry, n)) {
         return;
     }
-    let (word, verb) = if zeros.len() == 1 {
+    let codes: usize = zeros.iter().map(|(_, n)| n).sum();
+    let (word, verb) = if codes == 1 {
         ("code", "is")
     } else {
         ("codes", "are")
     };
+    // A row of several codes has commas of its own: then rows are kept apart by `; `.
+    let several = zeros.iter().any(|(_, n)| *n > 1);
+    let rows: Vec<&str> = zeros.iter().map(|(row, _)| row.as_str()).collect();
     let _ = writeln!(
         text,
         "  {}: {word} {} {verb} 0 on both sides",
         entry.metric,
-        zeros.join(", ")
+        rows.join(if several { "; " } else { ", " })
     );
     zeros.clear();
 }
