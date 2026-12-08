@@ -156,7 +156,8 @@ even with independent shifts".
 amended table": independent, 13 %, 7.4 %, 6.2 % and 5.4 % for 2, 3, 4 to 16 and 17 or
 more shifts; correlated 0.5, 26 %, 21 %, 24 % and 8.9 %; correlated 0.8, 52 % (at 9) and
 20 % (at 29); and a new column, the model's own shifts offsetting each other within a run
-(lag-1 correlation −0.5) with independent extra variation: 18 %, 8.8 %, 9 % and 6.7 %.
+(lag-1 correlation −0.5; more when stronger, 13 % at −0.8 with 9 shifts) with
+independent extra variation: 18 %, 8.8 %, 9 % and 6.7 %.
 `error_rate.assumes` states them, with the offsetting case in words ("if the model's
 shifts offset each other within a run (work carried from one shift to the next),
 measured up to X % even with independent shifts"). The table above is kept for the
