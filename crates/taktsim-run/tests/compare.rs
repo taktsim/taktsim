@@ -370,6 +370,65 @@ fn a_state_under_two_codes_with_different_states_is_refused() {
     );
 }
 
+/// The codes zero on both sides are one line per check, after its other values: two
+/// adjacent checks each get their own line (issue #150), and a row of several codes
+/// (ADR-0046) is kept apart from the others by `; `. Two checks of one metric cannot
+/// occur: the checks file refuses them (`checks.duplicate`).
+#[test]
+fn zero_codes_are_one_line_per_check() {
+    // Neither machine is ever down (no failures) nor blocked (each keeps up); both are
+    // busy all hour in the data, which has a row in the hour for each.
+    let csv = "2026-03-02T05:50:00Z,Cut,state,1,1\n\
+               2026-03-02T05:50:00Z,Weld,state,1,1\n\
+               2026-03-02T06:30:00Z,Cut,state,1,1\n\
+               2026-03-02T06:30:00Z,Weld,state,1,1\n";
+    let states = "{\"1\": busy, \"2\": idle, \"3\": down, \"4\": blocked}";
+    let entry = |id: &str, entity: &str, states: &str| {
+        format!(
+            "  - {{metric: state_shares({id}), data: {{entity: {entity}, signal: state, kind: held}}, \
+             states: {states}, threshold: {{absolute: 2%}}}}\n"
+        )
+    };
+    // `weld`'s `down` is under two codes, one row (ADR-0046).
+    let merged = "{\"1\": busy, \"2\": idle, \"3\": down, \"8\": down, \"4\": blocked}";
+    let both = format!(
+        "{}{}",
+        entry("cut", "Cut", states),
+        entry("weld", "Weld", merged)
+    );
+    let document = comparison(csv, &checks("", &both));
+    let text = taktsim_run::comparison_text(&document);
+    // Each check's folded line follows its last other value; `weld` is never idle
+    // either, in the model and in the data.
+    let lines: Vec<&str> = text.lines().collect();
+    let folded = [
+        (
+            "  state_shares(cut) code 2 (idle)",
+            "  state_shares(cut): codes 3 (down), 4 (blocked) are 0 on both sides",
+        ),
+        (
+            "  state_shares(weld) code 1 (busy)",
+            "  state_shares(weld): codes 2 (idle); 3, 8 (down); 4 (blocked) are 0 on both sides",
+        ),
+    ];
+    for (before, line) in folded {
+        let at = lines
+            .iter()
+            .position(|l| *l == line)
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!(lines[at - 1].starts_with(before), "{text}");
+    }
+    assert!(!text.contains("code 3 (down): simulated"), "{text}");
+    // The same metric twice is refused, so no two checks can share a line.
+    let twice = format!(
+        "{}{}",
+        entry("cut", "Cut", states),
+        entry("cut", "Weld", states)
+    );
+    let refused = failure(csv, &checks("", &twice));
+    assert_eq!(refused.diagnostics[0].type_name, "checks.duplicate");
+}
+
 #[test]
 fn an_ignored_row_is_unused_with_its_label() {
     let csv = "2026-03-02T05:50:00Z,Cut,state,1,1\n\
@@ -1429,14 +1488,22 @@ fn compare_shifts_by_hand() {
     assert!(text.contains("over 2 shifts"), "{text}");
     // The values per shift are in the JSON document, and the text says where (#150);
     // what the verdict assumes is in the text too (#152).
-    assert!(document.checks[0].per_shift.as_ref().is_some_and(|s| s.len() == 2));
+    assert!(
+        document.checks[0]
+            .per_shift
+            .as_ref()
+            .is_some_and(|s| s.len() == 2)
+    );
     assert!(!text.contains("shift 1 late: simulated"), "{text}");
     assert!(
         text.contains("each value per shift: with --format json, in checks[].per_shift"),
         "{text}"
     );
     assert!(
-        text.contains(&format!("assumes:\n  - {}\n", document.error_rate.assumes[0])),
+        text.contains(&format!(
+            "assumes:\n  - {}\n",
+            document.error_rate.assumes[0]
+        )),
         "{text}"
     );
 }
