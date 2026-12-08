@@ -62,8 +62,11 @@ pub(crate) struct Advice {
 enum Form {
     /// Welch: `s_x²/n' + b` with `b = s_y²/p`, Welch–Satterthwaite's degrees of freedom.
     Welch { sx2: f64, b: f64, p: usize },
-    /// A prediction of one measured period: `s_x² (1 + 1/n')`, n' − 1.
-    Prediction { sx2: f64 },
+    /// A prediction of one measured period: `s_x² (1 + 1/n')`, n' − 1. With `floor`,
+    /// over two or more calendar shifts, it is the floor that won (ADR-0043): the
+    /// judgement reports the wider of it and the both-spreads interval, which can take
+    /// over as the seeds grow, so its half-width is a lower bound.
+    Prediction { sx2: f64, floor: bool },
     /// Simulated values against an exact measured one: `s_x²/n'`, n' − 1.
     SimulatedOnly { sx2: f64 },
     /// Over calendar shifts, where the document gives the whole variance `v` but not
@@ -78,7 +81,8 @@ impl Form {
     /// Whether [`Form::half_width`] is the half-width itself, not a lower bound.
     const fn exact(self) -> bool {
         match self {
-            Self::Welch { .. } | Self::Prediction { .. } | Self::SimulatedOnly { .. } => true,
+            Self::Welch { .. } | Self::SimulatedOnly { .. } => true,
+            Self::Prediction { floor, .. } => !floor,
             Self::Bound { .. } => false,
         }
     }
@@ -94,7 +98,7 @@ impl Form {
                 let df = welch_df(a, b, u32::try_from(seeds).ok()?, u32::try_from(p).ok()?);
                 (a + b, df)
             }
-            Self::Prediction { sx2 } => (sx2 * (1.0 + 1.0 / m), whole(seeds - 1)),
+            Self::Prediction { sx2, .. } => (sx2 * (1.0 + 1.0 / m), whole(seeds - 1)),
             Self::SimulatedOnly { sx2 } => (sx2 / m, whole(seeds - 1)),
             Self::Bound { v } => (v - v / (count(n) + 1.0) * (1.0 - count(n) / m), u32::MAX),
         };
@@ -108,7 +112,7 @@ impl Form {
     fn limit(self, n: usize, level: ConfidenceLevel) -> Option<f64> {
         let (se2, df) = match self {
             Self::Welch { b, p, .. } => (b, whole(p - 1)),
-            Self::Prediction { sx2 } => (sx2, u32::MAX),
+            Self::Prediction { sx2, .. } => (sx2, u32::MAX),
             Self::SimulatedOnly { .. } => return Some(0.0),
             Self::Bound { v } => (v - v / (count(n) + 1.0), u32::MAX),
         };
@@ -176,7 +180,10 @@ pub(crate) fn more_data(e: &CheckEntry) -> Advice {
             _ => return generic,
         },
         Method::PredictionFromSimulated => match variance(&simulated) {
-            Some(sx2) => Form::Prediction { sx2 },
+            Some(sx2) => Form::Prediction {
+                sx2,
+                floor: e.per_shift.as_ref().is_some_and(|shifts| shifts.len() >= 2),
+            },
             None => return generic,
         },
         Method::SimulatedOnly => match variance(&simulated) {
@@ -340,7 +347,9 @@ mod tests {
     use taktsim_stats::ConfidenceLevel;
 
     use super::{Advice, Form, advise, more_data, not_shown};
-    use crate::comparison::{CheckEntry, DataEntry, Gap, RowEntry, SideEntry, ThresholdEntry};
+    use crate::comparison::{
+        CheckEntry, DataEntry, Gap, RowEntry, ShiftValue, SideEntry, ThresholdEntry,
+    };
 
     fn entry(gap: f64, half: f64, method: &str, simulated: &[f64], measured: &[f64]) -> CheckEntry {
         let side = |values: &[f64]| SideEntry {
@@ -475,7 +484,10 @@ mod tests {
     /// × √(1 + 1/31) = 2.7940 ≤ 2.8. So 31 seeds.
     #[test]
     fn prediction_degrees_of_freedom_grow_with_more_seeds() {
-        let prediction = Form::Prediction { sx2: 1.0 };
+        let prediction = Form::Prediction {
+            sx2: 1.0,
+            floor: false,
+        };
         let level = level_99();
         let at_30 = prediction.half_width(30, 10, level).unwrap();
         let at_31 = prediction.half_width(31, 10, level).unwrap();
@@ -487,6 +499,48 @@ mod tests {
                 text: "about 31 seeds (--seed 1..31) could show it within, if the gap and the spreads stay where they are".into(),
                 example: "--seed 1..31".into(),
             })
+        );
+    }
+
+    /// Over two or more calendar shifts, a prediction is the floor that won (ADR-0043):
+    /// the both-spreads interval can take over as the seeds grow, so the count is a
+    /// lower bound, "at least". The review's case (b) as a floor: at least 31 seeds.
+    #[test]
+    fn a_floor_over_shifts_gives_at_least() {
+        let floor = Form::Prediction {
+            sx2: 1.0,
+            floor: true,
+        };
+        let advice = advise(floor, 10, 2.8, level_99()).unwrap();
+        assert!(
+            advice.text.starts_with("at least 31 seeds (--seed 1..31)"),
+            "{}",
+            advice.text
+        );
+        // From the document: a prediction over two shifts is a floor.
+        let sims = [0.0, 0.002, 0.0, 0.002, 0.0, 0.002, 0.0, 0.002, 0.0, 0.002];
+        let mut e = entry(0.01, 0.05, "prediction_from_simulated", &sims, &[0.3, 0.4]);
+        let shift = |number| ShiftValue {
+            number,
+            shift: "day".into(),
+            from: "2026-03-23T06:00:00+01:00".into(),
+            to: "2026-03-23T14:00:00+01:00".into(),
+            measured: 0.3,
+            simulated: Some(0.001),
+            accuracy: vec![],
+        };
+        e.per_shift = Some(vec![shift(0), shift(1)]);
+        assert!(
+            more_data(&e).text.starts_with("at least "),
+            "{}",
+            more_data(&e).text
+        );
+        // One shift: the prediction is the method itself.
+        e.per_shift = Some(vec![shift(0)]);
+        assert!(
+            more_data(&e).text.starts_with("about "),
+            "{}",
+            more_data(&e).text
         );
     }
 
