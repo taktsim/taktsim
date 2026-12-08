@@ -4,7 +4,8 @@
   recommendation; amends spec §4's Source, Machine and Sink rows, ADR-0018,
   ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028;
   §5, §7, §8, §9 and §10 amended by ADR-0035 (Inspection); §5, §6, §8, §9 and
-  §10 amended by ADR-0037 (shift calendars); §9 amended by ADR-0039 (tag 28)
+  §10 amended by ADR-0037 (shift calendars); §9 amended by ADR-0039 (tag 28);
+  §5 and §9 amended by ADR-0041 (planned stops: the state `stopped`, tags 29 to 32)
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component

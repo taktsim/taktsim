@@ -1,5 +1,7 @@
 //! Python bindings for taktsim: a thin one-to-one layer over the Rust API
-//! (ADR-0005). `validate` and `run` arrive in roadmap M12.
+//! (ADR-0005). `validate` and `run` come with the Python bindings, which left
+//! v0.1 (the former M12) and are built when early users ask for them (roadmap,
+//! "Later tiers").
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

@@ -236,9 +236,18 @@ nothing.
 What that buys:
 
 - **Common random numbers.** A what-if that changes one stop's duration, chance or start
-  (ADR-0038, `--set components[0].pattern[0].planned_stops[3].chance=15%`) leaves every
-  other stream's draws in place. Each draw is made at the same moment of the calendar's
-  own history, and that history does not depend on the line.
+  (ADR-0038) leaves every other stream's draws in place. Each draw is made at the same
+  moment of the calendar's own history, and that history does not depend on the line.
+  (*Corrected 2026-12-08:* this said `--set
+  components[0].pattern[0].planned_stops[3].chance=15%`, which ADR-0038 §7 does not allow:
+  a `--set` path names a component by its id and then keys, never a place in a list. To
+  change one stop, set the calendar's whole `pattern`, written out with that stop changed,
+  or use a second model file. For example, checked with `taktsim validate` on
+  `benchmarks/models/brick_line_calendar.yaml`: `--set 'components.one-shift.pattern=[{shift:
+  day, days: [mon, tue, wed, thu, fri], from: "07:15", to: "15:30", planned_stops: [{stop:
+  clean, window: {from: "12:00", to: "15:20"}, duration: {dist: lognormal, mean: 22min,
+  sigma: 0.84}, chance: 15%, counts_as: loss}]}]'`. The what-if then lists the whole
+  `pattern` as its one change, since a list is compared whole, ADR-0038 §8.)
 - **No other component's draws move.** Followers still draw at the same moments of their
   own history (ADR-0037 §5).
 - **A model that draws nothing still draws nothing.** Planned stops with a constant start,
@@ -630,8 +639,11 @@ Every rule that refuses can be relaxed later without changing a model that loads
   and a written 100 % both take no stream, and the two `counts_as` act alike. The test
   `written_default_is_part_of_the_hash` (ADR-0022's) gains these three cases.
 - **`planned_stops` keeps its written order**, as `pattern` does (ADR-0037 §2): a stop's
-  index is in tag 31 and in a `--set` path, and the draws of an occurrence follow it (§3).
+  index is in tag 31, and the draws of an occurrence follow it (§3).
   Reordering two stops gives another model, with another hash and other draws.
+  (*Corrected 2026-12-08:* this also put the index "in a `--set` path"; a `--set` path
+  has no list indexes (ADR-0038 §7), so one stop is changed by setting the calendar's
+  whole `pattern`, as §3 shows.)
 - `schemas/model/1.0.json`, the result schema (the rows `planned_stop` and `stopped` in its
   description) and `describe.json` regenerate in the same change as the types (CLAUDE.md).
 - `render`: no change. A calendar's box has no summary (ADR-0037 §12).

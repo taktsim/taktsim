@@ -241,7 +241,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | Command | Input | Output | Notes |
 | --- | --- | --- | --- |
 | `describe` | none | the CLI's self-description | the starting point for an agent |
-| `schema` | component type or `all` | JSON Schema | lets an agent discover parameters without reading docs |
+| `schema` | component type or `all`; also `model`, `result`, `validation`, `error` and `describe` (ADR-0024 §10), `trace-page`, `diagram`, `store-listing` and `removal` (ADR-0033 §8), `checks`, `observations` and `comparison` (ADR-0036 §11), and `what-if` (ADR-0038 §12) | JSON Schema | lets an agent discover parameters and documents without reading docs (amended 2026-12-08 to record the names those ADRs added) |
 | `validate` | model document, overrides (`--set <path>=<value>`) | list of errors with path, message, fix hint; with overrides, the new version of the model | always run before `run` (amended by ADR-0038 §7) |
 | `render` | model document, overrides (`--set <path>=<value>`) | Mermaid or SVG of the flow | agents show the model to people; Mermaid first, SVG later (amended by ADR-0033 §5; overrides by ADR-0038 §7) |
 | `run` | model, seed(s), horizon, observables, overrides (`--set <path>=<value>`) | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel; an override runs a new version of the model, with its own hash (amended by ADR-0038 §7) |
@@ -409,7 +409,7 @@ simcode/
     simcode-share/       opt-in sharing client: preview, send, withdraw, receipts
     simcode-wasm/        WebAssembly build of the engine for the viewer
     simcode-run/         run a model into the run store, result document, typed errors: what the CLI and the Python bindings share (ADR-0024 §1)
-    simcode-cli/         `simcode describe | schema | validate | run | trace | store | compare | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6)
+    simcode-cli/         `simcode describe | schema | validate | run | trace | store | compare | what-if | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6; `what-if` amended by ADR-0038 §1, written here 2026-12-08)
   python/                PyO3 bindings, generated .pyi stubs, pytest suite
   viewer/                TypeScript web app, component symbols, visual regression tests
   benchmarks/            reference models, analytical cases, anonymized datasets

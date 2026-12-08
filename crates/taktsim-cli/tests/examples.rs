@@ -844,9 +844,13 @@ fn step_15_prints_what_the_page_shows(dir: &Dir, model: &str, page: &str) {
     let outcome = dir.taktsim(&["run", "page.yaml"]);
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let step = step_of(page, "15");
+    // The first two `text` blocks are this run's; the third is the planned stop's
+    // what-if, which `what_if.rs` checks.
+    assert_eq!(step.matches("```text\n").count(), 3, "{step}");
     let shown: Vec<&str> = step
         .split("```text\n")
         .skip(1)
+        .take(2)
         .flat_map(|block| block.split("```").next().unwrap().lines())
         .collect();
     assert_eq!(shown.len(), 7, "{shown:?}");

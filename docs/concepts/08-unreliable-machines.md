@@ -48,6 +48,11 @@ One hour between failures and three minutes of repair gives
 *A* = 60 / 63 = 95.2 %. So do ten hours and thirty minutes. Availability
 alone cannot tell the two apart.
 
+This availability counts failures only. The availability in an OEE figure,
+and in taktsim's OEE table, is wider: the share of planned time the station
+is busy, so setups, waiting for parts and being blocked count against it too
+([Availability (OEE)](glossary.md#availability-oee)).
+
 ## The running example
 
 Line A again, variable as before, but now cutting also fails. With an

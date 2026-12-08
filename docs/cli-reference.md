@@ -18,7 +18,7 @@ Every command of `taktsim` 0.1.0, as `taktsim describe` prints it (format `takts
 | 7 | I/O failure: a file or the run store cannot be read or written, or stdout cannot be written |
 | 101 | internal bug: the single invariant-violation path |
 
-An error is one JSON line on stderr, with its `type`, `path`, `found`, `allowed` and `example` (`taktsim describe`'s `error_schema`).
+With `--format json`, an error is one JSON line on stderr, with its `type`, `path`, `found`, `allowed` and `example` (`taktsim describe`'s `error_schema`). As text, the default, it is a line `error[<type>] <path>: <message>` followed by `found`, `allowed` and `example`, one per line.
 
 ## Metrics
 

@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #105), by review; M14a in that pull request, M14b
   in PR #108; §1 and §5 amended by ADR-0035 (Inspection); §1, §2 and §5 amended by
-  ADR-0037 (shift calendars)
+  ADR-0037 (shift calendars); §1 and §2 amended by ADR-0041 (planned stops: message
+  names, states)
 - Date: 2026-12-06, revised the same day after the review of PR #105
 - Blocks: M14 (M14a and M14b); used by M15a and M15b (each replication's value),
   M19 (the tutorial reads runs with these commands)

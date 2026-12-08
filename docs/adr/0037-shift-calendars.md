@@ -1,7 +1,9 @@
 # ADR-0037: Shift calendars
 
 - Status: accepted (2026-12-06, PR #113), by review; its open points for M18 answered by
-  ADR-0039; §10 amended by ADR-0042 (both spreads over shifts, the guards)
+  ADR-0039; §10 amended by ADR-0042 (both spreads over shifts, the guards); §1, §2, §4,
+  §5, §6, §7, §8 and §10 amended by ADR-0041 (planned stops at varying times); §10
+  amended by ADR-0043 (a floor under the degrees of freedom)
 - Date: 2026-12-06
 - Blocks: M16; used by M18 (OEE's planned time, setup share's available time), M19 (the
   tutorial's line works in shifts), the reality check after M15c (a brick line that works

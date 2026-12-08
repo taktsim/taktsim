@@ -218,38 +218,55 @@ approach.
 
 ## Where it stands
 
-**Works today** (v0.1.0)
+**Works today** (v0.2 on `main`; the version on crates.io is 0.1.0 until v0.2 is
+published)
 
-- Lines of Sources, Machines, Buffers and Sinks; machines that break down,
-  set up between variants, or take several parts at once.
+- Lines of Sources, Machines, Buffers, Inspections and Sinks; machines that
+  break down, set up between variants, or take several parts at once; a
+  Source that releases its variants in a stated, repeating order.
+- Inspection that passes, scraps or sends parts back for rework.
+- Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
+  planned stops that come at a different time each day, each counted as a loss
+  or as planned downtime; every KPI per shift.
 - Routing: conditions on a part's variant, choosing the shortest queue or
   the first free machine, splits by share, rework loops, dispatching
   rules.
 - Experiments over a shift or in steady state, with the warm-up left out
   (fixed, or found by MSER-5); many seeds in parallel; or as many runs as
   a declared precision needs, within a budget.
-- Throughput, work in progress, lead time, utilization and the share of
-  time in each state, each with a 95 % confidence interval over several
-  seeds.
-- `validate` and `run` from the command line and from Rust; `describe`
-  and `schema`, so an agent learns the commands and formats from the
-  command itself; every run kept in a store and reused.
+- Throughput, work in progress, lead time, utilization, the share of time
+  in each state, OEE with its three factors and the lowest of them, setup
+  share, and scrap and rework rates, each with a 95 % confidence interval
+  over several seeds.
+- `compare`: a run checked against a CSV of what the plant measured, or of
+  the OEE it reports, value by value, each with a verdict and a stated
+  error rate; every row it did not use is listed with the reason.
+- `what-if`: two runs compared, paired by seed, each difference with its
+  95 % interval and a verdict; `--set` changes one value of a model without
+  a second file.
+- For agents: `describe` and `schema`, so an agent learns the commands and
+  formats from the command itself; `validate`, `run`, `render` (the line as
+  a diagram), `trace query` and the run store. [The agent
+  tutorial](docs/tutorial.md) goes from a description of a line and two CSV
+  files to a model that `compare` passes and a what-if, and a test runs it
+  on every change; the [CLI reference](docs/cli-reference.md) is what
+  `describe` prints.
 - Checked against queues whose answers are known (M/M/1, M/M/c, a line
   of three stations), and the same trace, byte for byte, on Windows,
   Linux and macOS.
 
-The [acceptance checklist](docs/v0.1-acceptance.md) links each criterion
-of v0.1 to its test, with the latest result.
+The acceptance checklists of [v0.1](docs/v0.1-acceptance.md) and
+[v0.2](docs/v0.2-acceptance.md) link each criterion to its test, with the
+latest result.
 
-**Not yet:** Python bindings, reading measured data to compare a model
-with (v0.2).
+**Not yet:** fitting a model to data (v0.3), Python bindings.
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
 
 | Release | What you get |
 | --- | --- |
 | v0.1 Engine | Machines, buffers, sources and sinks; routing; `validate` and `run` from the CLI and Rust, with error bars |
-| v0.2 Agent | An agent models a real line, checks the model against measured data and answers a what-if about it: the rest of the CLI for agents, shifts, inspection with scrap and rework, OEE, and `compare` against a CSV of measurements or against another run |
+| v0.2 Agent | An agent models a real line, checks the model against measured data and answers a what-if about it: the rest of the CLI for agents, shifts with planned stops, inspection with scrap and rework, OEE, `compare` against a CSV of measurements, and `what-if` against another run |
 | v0.3 Calibrate | Fit a model to observed data, with an accuracy report |
 | v0.4 Optimize | Optimization, what-if experiments over many designs, bottleneck explanation |
 | v0.5 Plant | Transport, maintenance, energy and cost, whole-plant models |
@@ -297,14 +314,14 @@ against seven [design principles](docs/spec.md#2-design-principles).
 | [`taktsim-core`](crates/taktsim-core) | Event loop, random streams, trace records and invariants; no I/O |
 | [`taktsim-stats`](crates/taktsim-stats) | Confidence intervals, replication control, warm-up detection |
 | [`taktsim-model`](crates/taktsim-model) | Model types, the expression language, the loader and the JSON Schema |
-| [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`, first used in v0.2) |
+| [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`, read by `compare`) |
 | [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |
-| [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Sink, and the routing between them |
-| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document |
-| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `validate`, `run`, `describe`, `schema` |
+| [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Inspection, Sink and ShiftCalendar, and the routing between them |
+| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `compare` and `what-if` |
+| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `compare`, `what-if`, `trace query` and `store` |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
-The Python bindings will live in [`python/`](python), after v0.1. Supported
+The Python bindings will live in [`python/`](python), once users ask for them. Supported
 platforms are Windows x86-64, Linux x86-64 and ARM64, and macOS ARM64
 ([ADR-0010](docs/adr/0010-platforms-and-reference-hardware.md)).
 
