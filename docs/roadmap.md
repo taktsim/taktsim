@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0047 accepted, the latest on 2026-12-08. Each ADR's
+Status: ADR-0001 to ADR-0048 accepted, the latest on 2026-12-08. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -790,8 +790,10 @@ Status: both engine targets met on the CI proxy runner (ADR-0040, PR #118,
 2026-12-06); the release rehearsal fails on a miss (PR #117). The acceptance
 checklist is written (PR #144, 2026-12-08):
 [`docs/v0.2-acceptance.md`](v0.2-acceptance.md). B1 is met by M19 (PR
-#149); B5's rule over shifts is fixed by ADR-0043 (PR #146). Publishing
-remains.
+#149); B5's rule over shifts is fixed by ADR-0043 (PR #146). Prebuilt
+downloads of the program for the four tier-1 targets, checked on each
+target and attached to the draft release, unsigned for now (owner,
+2026-12-08; ADR-0048, PR #168). Publishing remains.
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
@@ -800,6 +802,11 @@ remains.
   (ADR-0010, amendment of 2026-12-05).
 - Acceptance checklist: each of B1 to B13 linked to its test or report
   ([`docs/v0.2-acceptance.md`](v0.2-acceptance.md)).
+- Prebuilt downloads of the `taktsim` program for the four tier-1
+  targets, with `SHA256SUMS`, each proved on its target to give the golden
+  traces' hashes, on the draft release (owner, 2026-12-08; ADR-0048);
+  not signed for now, with the first-run steps in
+  [`docs/install.md`](install.md).
 - Publishing, as for v0.1, is the owner's call.
 
 **Proves:** B10; tier acceptance.
