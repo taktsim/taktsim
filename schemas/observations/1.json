@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One data row of an observation CSV (ADR-0017): UTF-8, RFC 4180, `,` between fields, `\\n` or `\\r\\n` between rows, an optional byte-order mark. The first line that is not blank is a header naming exactly the columns timestamp, entity, signal, value and unit, in any order. An empty value is a missing value.",
+  "properties": {
+    "entity": {
+      "description": "1 to 256 bytes of UTF-8 text without control characters and without leading or trailing whitespace",
+      "examples": [
+        "M1"
+      ],
+      "type": "string"
+    },
+    "signal": {
+      "description": "1 to 256 bytes of UTF-8 text without control characters and without leading or trailing whitespace",
+      "examples": [
+        "good_count"
+      ],
+      "type": "string"
+    },
+    "timestamp": {
+      "description": "an RFC 3339 date-time YYYY-MM-DDThh:mm:ss with an optional fraction of up to 9 digits and `Z` or a UTC offset `±hh:mm`, between 1677-09-21 and 2262-04-11",
+      "examples": [
+        "2026-03-02T06:00:00+01:00"
+      ],
+      "type": "string"
+    },
+    "unit": {
+      "description": "ms, s, min, h, d, parts, parts/s, parts/min, parts/h, %, 1 (dimensionless), case-sensitive",
+      "examples": [
+        "parts"
+      ],
+      "type": "string"
+    },
+    "value": {
+      "description": "a finite decimal number with `.` as decimal separator and an optional exponent, or an empty field for a missing value",
+      "examples": [
+        "1520"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "timestamp",
+    "entity",
+    "signal",
+    "value",
+    "unit"
+  ],
+  "title": "taktsim observations, one CSV row",
+  "type": "object"
+}

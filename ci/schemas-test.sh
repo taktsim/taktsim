@@ -76,6 +76,30 @@ dir=$(copy cli-empty)
 rm -rf "${dir:?}/cli"
 expect "a missing CLI directory fails" 1 "$dir"
 
+for kind in checks observations; do
+  dir=$(copy "$kind-changed")
+  file=$dir/$kind/1.json
+  sed -i.bak 's/"title": "taktsim/"title": "stale/' "$file" && rm -f "$file.bak"
+  if cmp -s "$file" "schemas/$kind/1.json"; then
+    echo "FAIL setup: the edit did not change $file"
+    failures=$((failures + 1))
+  fi
+  expect "a changed $kind schema fails" 1 "$dir"
+
+  dir=$(copy "$kind-extra")
+  echo '{}' >"$dir/$kind/0.json"
+  expect "an extra file beside the $kind schema fails" 1 "$dir"
+
+  dir=$(copy "$kind-missing")
+  rm -rf "${dir:?}/$kind"
+  expect "a missing $kind directory fails" 1 "$dir"
+done
+
+dir=$(copy unknown-directory)
+mkdir "$dir/comparison"
+echo '{}' >"$dir/comparison/1.json"
+expect "a directory no generator writes fails" 1 "$dir"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed" >&2
   exit 1

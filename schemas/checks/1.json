@@ -1,0 +1,235 @@
+{
+  "$defs": {
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "Ratio": {
+      "description": "A percentage.",
+      "examples": [
+        "2%",
+        "0.5%"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?%$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A checks file (ADR-0036 §3): which signal of which entity is which observable of which component, the periods to compare, and each value's threshold. Read by `taktsim compare --checks`.",
+  "properties": {
+    "checks": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "interval": {
+                "$ref": "#/$defs/Duration"
+              },
+              "kind": {
+                "enum": [
+                  "events",
+                  "interval_counts",
+                  "counter",
+                  "held",
+                  "reported"
+                ]
+              },
+              "signal": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "stamped": {
+                "enum": [
+                  "start",
+                  "end"
+                ]
+              }
+            },
+            "required": [
+              "entity",
+              "signal",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "factor": {
+            "enum": [
+              "availability",
+              "performance",
+              "quality",
+              "oee"
+            ]
+          },
+          "ignore_codes": {
+            "additionalProperties": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "propertyNames": {
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "type": "object"
+          },
+          "metric": {
+            "description": "A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system. `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
+            "examples": [
+              "throughput(sink)",
+              "state_shares(weld)",
+              "lead_time(sink)",
+              "wip()"
+            ],
+            "type": "string"
+          },
+          "states": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              ]
+            },
+            "propertyNames": {
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "type": "object"
+          },
+          "statistic": {
+            "type": "string"
+          },
+          "threshold": {
+            "additionalProperties": false,
+            "properties": {
+              "absolute": {
+                "type": "string"
+              },
+              "relative": {
+                "$ref": "#/$defs/Ratio"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "metric",
+          "data",
+          "threshold"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "format": {
+      "const": "taktsim-checks/1"
+    },
+    "observations": {
+      "additionalProperties": false,
+      "properties": {
+        "naive_offset": {
+          "pattern": "^(run|Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "periods": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "every"
+            ]
+          },
+          "then": {
+            "required": [
+              "count"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "count"
+            ]
+          },
+          "then": {
+            "required": [
+              "every"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "shifts"
+            ]
+          },
+          "then": {
+            "required": [
+              "calendar"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "calendar": {
+          "type": "string"
+        },
+        "count": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "every": {
+          "$ref": "#/$defs/Duration"
+        },
+        "except": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "shifts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "format",
+    "checks"
+  ],
+  "title": "taktsim-checks/1",
+  "type": "object"
+}
