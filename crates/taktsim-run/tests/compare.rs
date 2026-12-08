@@ -1427,7 +1427,18 @@ fn compare_shifts_by_hand() {
     );
     let text = taktsim_run::comparison_text(&document);
     assert!(text.contains("over 2 shifts"), "{text}");
-    assert!(text.contains("    shift 1 late: simulated"), "{text}");
+    // The values per shift are in the JSON document, and the text says where (#150);
+    // what the verdict assumes is in the text too (#152).
+    assert!(document.checks[0].per_shift.as_ref().is_some_and(|s| s.len() == 2));
+    assert!(!text.contains("shift 1 late: simulated"), "{text}");
+    assert!(
+        text.contains("each value per shift: with --format json, in checks[].per_shift"),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("assumes:\n  - {}\n", document.error_rate.assumes[0])),
+        "{text}"
+    );
 }
 
 /// Rows outside every compared shift are `outside_shifts`: between shifts, after the

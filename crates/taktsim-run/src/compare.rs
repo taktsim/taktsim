@@ -2667,7 +2667,10 @@ fn internal(error: &taktsim_stats::StatsError) -> Failure {
     )
 }
 
-/// The text view of a comparison, for a person: the verdict first.
+/// The text view of a comparison, for a person: the verdict first, then one line per
+/// value, the rows used and unused, and what the verdict assumes (issues #150, #152).
+/// A share that is zero on both sides is one line per check, not one per code; the
+/// values per shift are only in the JSON document, which this view leaves unchanged.
 ///
 /// ```
 /// use taktsim_run::{ComparisonDocument, comparison_text};
@@ -2687,8 +2690,19 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
         document.against.observations.rows,
         document.periods.len()
     );
-    for entry in &document.checks {
+    let mut zeros: Vec<String> = Vec::new();
+    for (i, entry) in document.checks.iter().enumerate() {
         let number = |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), fixed);
+        if zero_on_both_sides(entry) {
+            zeros.push(
+                row_text(&entry.row)
+                    .trim_start()
+                    .trim_start_matches("code ")
+                    .to_owned(),
+            );
+            flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
+            continue;
+        }
         let verdict = match (entry.verdict.as_str(), entry.shown_within_threshold) {
             ("agrees", Some(true)) => format!(
                 "agrees (shown within {})",
@@ -2719,17 +2733,7 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
             number(entry.measured.value),
             entry.unit
         );
-        // Shown, not judged (ADR-0037 §10).
-        for shift in entry.per_shift.iter().flatten() {
-            let _ = writeln!(
-                text,
-                "    shift {} {}: simulated {}, measured {}",
-                shift.number,
-                shift.shift,
-                number(shift.simulated),
-                fixed(shift.measured)
-            );
-        }
+        flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
     }
     let o = &document.against.observations;
     let _ = writeln!(
@@ -2753,7 +2757,55 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
                 .map_or_else(String::new, |l| format!(", {l}"))
         );
     }
+    if !document.error_rate.assumes.is_empty() {
+        let _ = writeln!(text, "assumes:");
+        for assumption in &document.error_rate.assumes {
+            let _ = writeln!(text, "  - {assumption}");
+        }
+    }
+    // Shown, not judged (ADR-0037 §10): in the JSON document, not here.
+    if document.checks.iter().any(|e| e.per_shift.is_some()) {
+        let _ = writeln!(
+            text,
+            "each value per shift: with --format json, in checks[].per_shift"
+        );
+    }
     text
+}
+
+/// Whether `entry` is a share whose simulated and measured values are both exactly
+/// zero, and which agrees: a state neither side was ever in.
+fn zero_on_both_sides(entry: &CheckEntry) -> bool {
+    entry.row.code.is_some()
+        && entry.verdict == "agrees"
+        && entry.simulated.value == Some(0.0)
+        && entry.measured.value == Some(0.0)
+}
+
+/// Writes the codes collected in `zeros` as one line, once `entry` is the last value
+/// of its metric (`next` is of another metric, or there is none).
+fn flush_zeros(
+    text: &mut String,
+    zeros: &mut Vec<String>,
+    next: Option<&CheckEntry>,
+    entry: &CheckEntry,
+) {
+    use std::fmt::Write as _;
+    if zeros.is_empty() || next.is_some_and(|n| n.metric == entry.metric) {
+        return;
+    }
+    let (word, verb) = if zeros.len() == 1 {
+        ("code", "is")
+    } else {
+        ("codes", "are")
+    };
+    let _ = writeln!(
+        text,
+        "  {}: {word} {} {verb} 0 on both sides",
+        entry.metric,
+        zeros.join(", ")
+    );
+    zeros.clear();
 }
 
 #[cfg(test)]

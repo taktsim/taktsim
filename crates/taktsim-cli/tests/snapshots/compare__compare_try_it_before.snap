@@ -8,12 +8,14 @@ failed: 1 of 7 values differ, 0 not judged
 compared <experiment id> (10 replications) with 10746 rows over 5 periods
   throughput(sink): simulated 0.015059, measured 0.014847 items/s, gap 0.000212 ± 0.001868: agrees, but these data cannot show it is within 5 % (0.000742 items/s): the gap's 99 % interval is -0.001656 to 0.002080 items/s; a gap up to 0.00261 items/s would not show
   state_shares(weld) code 1 (busy): simulated 0.678920, measured 0.817521 share, gap -0.138600 ± 0.099640: agrees, but these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.238241 to -0.038960 share, below zero: the model is lower than the plant; a gap up to 0.14964 share would not show
-  state_shares(weld) code 2 (idle): simulated 0.000000, measured 0.000000 share, gap 0.000000: agrees (shown within 0.05 share)
   state_shares(weld) code 3 (starved): simulated 0.241913, measured 0.086646 share, gap 0.155267 ± 0.044754: differs
-  state_shares(weld) code 4 (blocked): simulated 0.000000, measured 0.000000 share, gap 0.000000: agrees (shown within 0.05 share)
   state_shares(weld) code 5 (down): simulated 0.079167, measured 0.095833 share, gap -0.016667 ± 0.080186: agrees, but these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.096852 to 0.063519 share; a gap up to 0.130186 share would not show
+  state_shares(weld): codes 2 (idle), 4 (blocked) are 0 on both sides
   lead_time(sink) mean: simulated 140.190580, measured 248.427679 s, gap -108.237099 ± 79.436652: agrees, but these data cannot show it is within 20 % (49.685536 s): the gap's 99 % interval is -187.673750 to -28.800447 s, below zero: the model is lower than the plant; a gap up to 129.122187 s would not show
 rows: 10746 used, 0 unused of 10746
+assumes:
+  - each period is like one run of the model, starting as it starts
+  - periods are independent of each other
 --- stderr ---
 warning[compare.not_shown_within] checks[0]: throughput(sink) agrees, but these data cannot show it is within its threshold of 5 % (0.000742 items/s): the gap's 99 % interval is -0.001656 to 0.002080 items/s; a gap up to 0.00261 items/s would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.00261 items/s
