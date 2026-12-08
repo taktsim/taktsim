@@ -354,6 +354,20 @@ fn a_state_under_two_codes_with_different_states_is_refused() {
         line.example.as_deref(),
         Some("states: {\"6\": idle, \"8\": idle}")
     );
+    let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
+        states: {\"6\": [idle, idle]}, threshold: {absolute: 2%}}\n";
+    let twice = crate::failure("2026-03-02T06:00:00Z,Cut,state,6,1\n", &checks("", entry));
+    let line = &twice.diagnostics[0];
+    assert_eq!(line.type_name, "checks.duplicate");
+    assert_eq!(line.message, "state `idle` is named twice under code 6");
+    assert_eq!(line.example.as_deref(), Some("states: {\"6\": idle}"));
+    let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
+        states: {\"6\": [idle, starved, idle]}, threshold: {absolute: 2%}}\n";
+    let twice = crate::failure("2026-03-02T06:00:00Z,Cut,state,6,1\n", &checks("", entry));
+    assert_eq!(
+        twice.diagnostics[0].example.as_deref(),
+        Some("states: {\"6\": [idle, starved]}")
+    );
 }
 
 #[test]
@@ -812,6 +826,18 @@ const ENTRY_ERRORS: &[(&str, &str, &str, &str)] = &[
         "  - {metric: \"wip(buf, weld)\", data: {entity: Buffer, signal: level, kind: held}, threshold: {absolute: 1 parts}}\n",
         "checks.not_comparable",
         "checks[0].metric",
+    ),
+    (
+        "a state twice under one code",
+        "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, states: {\"1\": busy, \"2\": [idle, idle]}, threshold: {absolute: 2%}}\n",
+        "checks.duplicate",
+        "checks[0].states[\"2\"]",
+    ),
+    (
+        "a merged code also ignored",
+        "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, states: {\"1\": busy, \"6\": down, \"8\": down}, ignore_codes: {\"8\": break}, threshold: {absolute: 2%}}\n",
+        "checks.duplicate",
+        "checks[0].ignore_codes[\"8\"]",
     ),
     (
         "a state under two codes",

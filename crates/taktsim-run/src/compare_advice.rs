@@ -370,6 +370,7 @@ mod tests {
                 statistic: None,
                 factor: None,
                 code: None,
+                codes: None,
                 states: None,
             },
             unit: "items/s".into(),

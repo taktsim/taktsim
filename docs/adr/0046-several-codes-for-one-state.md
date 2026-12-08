@@ -43,10 +43,13 @@ leaves its time out of the measured shares, which changes them.
    `states: {"6": idle, "8": idle}`.
 3. **The row says which codes it read.** In the comparison document a row's `code` is
    the lowest of its codes, so the row is identified as before. A new optional key
-   `codes` lists all of them in numeric order, and is absent for a row of one code. The
-   text view writes such a row `codes 6, 8 (off)`. Rows stay ordered by `code`.
+   `codes` lists all of them in numeric order, and is absent for a row of one code. Its
+   `states` are written as the first of its codes in the file lists them. The text view
+   writes such a row `codes 6, 8 (off)`. Rows stay ordered by `code`.
    `taktsim-comparison/1` stays: the key is optional and new.
-4. **Nothing else changes.** A code in both `states` and `ignore_codes` is still an
+4. **Nothing else changes.** A state named twice in one code's list is still
+   `checks.duplicate`, now with its own message ("named twice under code 6") and the list
+   as it should read. A code in both `states` and `ignore_codes` is still an
    error, whichever row it joined. A row of any merged code is used, never
    `unmapped`. Each type state named by no code is still listed as not compared.
 

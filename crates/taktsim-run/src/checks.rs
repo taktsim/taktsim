@@ -1502,6 +1502,43 @@ fn resolve_check<D: Domain>(
             Some(StateMap(entries)) => {
                 let mut named: BTreeMap<&str, u64> = BTreeMap::new();
                 for entry in entries {
+                    // A state twice in one code's list says nothing more: refused, with
+                    // the list as it should read.
+                    let mut once: Vec<&str> = Vec::new();
+                    for state in &entry.value {
+                        if !once.contains(&state.as_str()) {
+                            once.push(state.as_str());
+                        }
+                    }
+                    if once.len() < entry.value.len() {
+                        let twice = entry
+                            .value
+                            .iter()
+                            .enumerate()
+                            .find(|(i, s)| entry.value[..*i].contains(s))
+                            .map_or("", |(_, s)| s.as_str());
+                        let list = if once.len() == 1 {
+                            once.join("")
+                        } else {
+                            format!("[{}]", once.join(", "))
+                        };
+                        errors.push(
+                            place
+                                .error(
+                                    "checks.duplicate",
+                                    format!(
+                                        "state `{twice}` is named twice under code {}",
+                                        entry.code
+                                    ),
+                                    &path(&format!("states[\"{}\"]", entry.code)),
+                                    Some(entry.at),
+                                )
+                                .found(twice.to_owned())
+                                .allowed("each state once in a code's list")
+                                .example(format!("states: {{\"{}\": {list}}}", entry.code)),
+                        );
+                        continue;
+                    }
                     // Codes that stand for the same states are one row (ADR-0046).
                     let same: BTreeSet<&str> = entry.value.iter().map(String::as_str).collect();
                     if let Some(row) = codes.iter_mut().find(|c: &&mut StateCode| {
