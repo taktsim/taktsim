@@ -4,6 +4,9 @@
 //! (issue #135) and whether more seeds could show the value within, and how many
 //! (issue #139). Words only: the verdicts stay ADR-0036's.
 
+use taktsim_stats::{ConfidenceLevel, Method, StudentT, welch_df};
+
+use crate::compare::{fixed, short};
 use crate::comparison::{CheckEntry, ComparisonDocument};
 
 /// The most seeds the advice names, as a multiple of those run; past it, seeds would
@@ -53,24 +56,86 @@ pub(crate) struct Advice {
     pub(crate) example: String,
 }
 
-/// The part of the gap's variance that falls as 1/n with n seeds: known, or at most
-/// this much.
+/// How the gap's standard error and degrees of freedom follow the number of seeds n'
+/// (ADR-0036 §7, ADR-0042 §2), read from the document.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum SeedShare {
-    Exact(f64),
-    AtMost(f64),
+enum Form {
+    /// Welch: `s_x²/n' + b` with `b = s_y²/p`, Welch–Satterthwaite's degrees of freedom.
+    Welch { sx2: f64, b: f64, p: usize },
+    /// A prediction of one measured period: `s_x² (1 + 1/n')`, n' − 1.
+    Prediction { sx2: f64 },
+    /// Simulated values against an exact measured one: `s_x²/n'`, n' − 1.
+    SimulatedOnly { sx2: f64 },
+    /// Over calendar shifts, where the document gives the whole variance `v` but not
+    /// its parts: the seeds' part is at most v/(n + 1), so with n' seeds the variance
+    /// is at least `v − v/(n + 1) · (1 − n/n')`, and t at df = ∞ is the smallest t
+    /// there is. The half-width is a lower bound, so "at least" and "would not" hold
+    /// whatever the degrees of freedom become (ADR-0043 may change them).
+    Bound { v: f64 },
+}
+
+impl Form {
+    /// Whether [`Form::half_width`] is the half-width itself, not a lower bound.
+    const fn exact(self) -> bool {
+        match self {
+            Self::Welch { .. } | Self::Prediction { .. } | Self::SimulatedOnly { .. } => true,
+            Self::Bound { .. } => false,
+        }
+    }
+
+    /// The half-width with `seeds` seeds, `n` run, at `level`: the t quantile at the
+    /// degrees of freedom those seeds give, times the standard error. `None` if a t
+    /// distribution cannot be formed.
+    fn half_width(self, seeds: usize, n: usize, level: ConfidenceLevel) -> Option<f64> {
+        let m = count(seeds);
+        let (se2, df) = match self {
+            Self::Welch { sx2, b, p } => {
+                let a = sx2 / m;
+                let df = welch_df(a, b, u32::try_from(seeds).ok()?, u32::try_from(p).ok()?);
+                (a + b, df)
+            }
+            Self::Prediction { sx2 } => (sx2 * (1.0 + 1.0 / m), whole(seeds - 1)),
+            Self::SimulatedOnly { sx2 } => (sx2 / m, whole(seeds - 1)),
+            Self::Bound { v } => (v - v / (count(n) + 1.0) * (1.0 - count(n) / m), u32::MAX),
+        };
+        let t = StudentT::new(df).ok()?.critical_value(level);
+        Some(t * se2.max(0.0).sqrt())
+    }
+
+    /// The half-width as the seeds grow without end: Welch's `t(p − 1)·√b`, a
+    /// prediction's `t(∞)·s_x`, none for simulated values against an exact one, and
+    /// the bound's `t(∞)·√(v − v/(n + 1))`.
+    fn limit(self, n: usize, level: ConfidenceLevel) -> Option<f64> {
+        let (se2, df) = match self {
+            Self::Welch { b, p, .. } => (b, whole(p - 1)),
+            Self::Prediction { sx2 } => (sx2, u32::MAX),
+            Self::SimulatedOnly { .. } => return Some(0.0),
+            Self::Bound { v } => (v - v / (count(n) + 1.0), u32::MAX),
+        };
+        let t = StudentT::new(df).ok()?.critical_value(level);
+        Some(t * se2.max(0.0).sqrt())
+    }
+
+    /// Why the interval stays wide however many seeds run.
+    const fn stays(self) -> &'static str {
+        match self {
+            Self::Welch { .. } | Self::Bound { .. } | Self::SimulatedOnly { .. } => {
+                "the rest of the interval comes from the spread over the periods compared"
+            }
+            Self::Prediction { .. } => {
+                "with one measured period, the rest of the interval is the model's own spread from run to run"
+            }
+        }
+    }
 }
 
 /// Whether more seeds could show `e` within its threshold, and how many, if the gap
-/// stayed where it is.
+/// and the spreads stayed where they are.
 ///
-/// The gap's variance is a part that seeds narrow, as 1/n, and a part they do not (the
-/// plant's periods, or a measured period's own spread). Its form (`gap.method`) says
-/// which: Welch's `s_x²/n + s_y²/p`; a prediction from the simulated values,
-/// `s_x² (1 + 1/n)`; over calendar shifts, `(1 + 1/n) s_x̄² + c` (ADR-0042 §2), whose
-/// seed part is at most 1/(n + 1) of the whole; none for an exact model. With the t
-/// quantile held, n' seeds give the half-width `h √(share · n/n' + 1 − share)`, and
-/// the value is shown within once `|gap| + h' ≤ threshold`.
+/// For each seed count n' past those run, up to [`MOST_SEEDS_FACTOR`] times them, the
+/// half-width is formed as `judge` would form it (`gap.method`): the standard error
+/// with n' seeds and the t quantile at the degrees of freedom n' gives. The value
+/// would be shown within at the first n' with `|gap| + h' ≤ threshold`.
 pub(crate) fn more_data(e: &CheckEntry) -> Advice {
     let generic = Advice {
         text: "run more seeds or compare more periods".to_owned(),
@@ -93,77 +158,106 @@ pub(crate) fn more_data(e: &CheckEntry) -> Advice {
             example: "more seeds or more periods, to show whether it differs".to_owned(),
         };
     }
+    let (Some(method), Some(level)) = (
+        gap.method.as_deref().and_then(method_of),
+        gap.level.and_then(|l| ConfidenceLevel::new(l).ok()),
+    ) else {
+        return generic;
+    };
     let simulated: Vec<f64> = e.simulated.values.iter().flatten().copied().collect();
     let measured: Vec<f64> = e.measured.values.iter().flatten().copied().collect();
-    let n = simulated.len();
-    let share = match gap.method.as_deref() {
-        Some("welch") => match welch_share(&simulated, &measured) {
-            Some(share) => SeedShare::Exact(share),
+    let form = match method {
+        Method::Welch => match (variance(&simulated), variance(&measured)) {
+            (Some(sx2), Some(sy2)) => Form::Welch {
+                sx2,
+                b: sy2 / count(measured.len()),
+                p: measured.len(),
+            },
+            _ => return generic,
+        },
+        Method::PredictionFromSimulated => match variance(&simulated) {
+            Some(sx2) => Form::Prediction { sx2 },
             None => return generic,
         },
-        Some("prediction_from_simulated") => SeedShare::Exact(1.0 / (count(n) + 1.0)),
+        Method::SimulatedOnly => match variance(&simulated) {
+            Some(sx2) => Form::SimulatedOnly { sx2 },
+            None => return generic,
+        },
         // n counts the replications with a value; the judgement uses those with a value
         // in every compared shift, which is all of them unless a shift lacks one.
-        Some("prediction_both_spreads") => SeedShare::AtMost(1.0 / (count(n) + 1.0)),
-        Some("measured_only") => SeedShare::Exact(0.0),
-        Some("simulated_only") => SeedShare::Exact(1.0),
-        Some("prediction_from_measured") => {
+        Method::PredictionBothSpreads => {
+            let Some(t) = gap.degrees_of_freedom.and_then(|df| StudentT::new(df).ok()) else {
+                return generic;
+            };
+            let se = half / t.critical_value(level);
+            Form::Bound { v: se * se }
+        }
+        Method::MeasuredOnly => {
+            return periods(": the model draws nothing here, so seeds change nothing");
+        }
+        Method::PredictionFromMeasured => {
             return Advice {
                 text: "run more seeds: one replication gives the model no spread of its own"
                     .to_owned(),
                 example: "--seed 1..10".to_owned(),
             };
         }
-        _ => return generic,
     };
-    advise(share, n, half, room)
+    advise(form, simulated.len(), room, level).unwrap_or(generic)
 }
 
-/// The advice for a seed share `share` of the variance, with `n` seeds run, the
-/// half-width `half` and `room`, the half-width that would show the value within.
-fn advise(share: SeedShare, n: usize, half: f64, room: f64) -> Advice {
-    let periods = |why: &str| Advice {
-        text: format!("more seeds would not show it within: {why}; compare more periods"),
-        example: "more periods".to_owned(),
-    };
-    let (SeedShare::Exact(fraction) | SeedShare::AtMost(fraction)) = share;
-    if fraction <= 0.0 {
-        return periods("the model draws nothing here, so seeds change nothing");
+/// The method named `word` in the document.
+fn method_of(word: &str) -> Option<Method> {
+    match word {
+        "welch" => Some(Method::Welch),
+        "prediction_from_simulated" => Some(Method::PredictionFromSimulated),
+        "prediction_from_measured" => Some(Method::PredictionFromMeasured),
+        "measured_only" => Some(Method::MeasuredOnly),
+        "simulated_only" => Some(Method::SimulatedOnly),
+        "prediction_both_spreads" => Some(Method::PredictionBothSpreads),
+        _ => None,
     }
-    let kept = 1.0 - fraction;
-    let ratio = room / half;
-    let reachable = ratio * ratio - kept;
-    if reachable <= 0.0 {
-        return periods("the rest of the interval comes from the spread over the periods compared");
-    }
-    let seeds = (fraction * count(n) / reachable).ceil();
-    let most = n.max(1).saturating_mul(MOST_SEEDS_FACTOR);
-    if seeds > count(most) {
-        return periods(&format!(
-            "about {} seeds would be needed, more than {MOST_SEEDS_FACTOR} times those run",
-            short(seeds)
-        ));
-    }
-    let words = match share {
-        SeedShare::Exact(_) => "about",
-        SeedShare::AtMost(_) => "at least",
-    };
-    let seeds = short(seeds);
+}
+
+/// The advice to compare more periods, since seeds would not do; `why` follows
+/// "more seeds would not show it within", with its own punctuation.
+fn periods(why: &str) -> Advice {
     Advice {
-        text: format!(
-            "{words} {seeds} seeds (--seed 1..{seeds}) could show it within, if the gap stays where it is"
-        ),
-        example: format!("--seed 1..{seeds}"),
+        text: format!("more seeds would not show it within{why}; compare more periods"),
+        example: "more periods".to_owned(),
     }
 }
 
-/// Welch's seed share `(s_x²/n) / (s_x²/n + s_y²/p)`, if both sides have two values and
-/// a spread.
-fn welch_share(simulated: &[f64], measured: &[f64]) -> Option<f64> {
-    let a = variance(simulated)? / count(simulated.len());
-    let b = variance(measured)? / count(measured.len());
-    let total = a + b;
-    (total > 0.0).then(|| a / total)
+/// The advice for the gap's form `form`, with `n` seeds run, `room` the half-width
+/// that would show the value within, at `level`.
+fn advise(form: Form, n: usize, room: f64, level: ConfidenceLevel) -> Option<Advice> {
+    let most = n.max(1).saturating_mul(MOST_SEEDS_FACTOR);
+    for seeds in n + 1..=most {
+        if form.half_width(seeds, n, level)? <= room {
+            let words = if form.exact() { "about" } else { "at least" };
+            return Some(Advice {
+                text: format!(
+                    "{words} {seeds} seeds (--seed 1..{seeds}) could show it within, if the gap and the spreads stay where they are"
+                ),
+                example: format!("--seed 1..{seeds}"),
+            });
+        }
+    }
+    if form.limit(n, level)? > room {
+        return Some(periods(&format!(
+            ", even {MOST_SEEDS_FACTOR} times those run: {}",
+            form.stays()
+        )));
+    }
+    Some(periods(&format!(
+        ": it would take more than {MOST_SEEDS_FACTOR} times those run"
+    )))
+}
+
+/// A count as whole degrees of freedom; past `u32::MAX`, `u32::MAX`, which the t
+/// distribution reads as all but infinite.
+fn whole(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// The sample variance of `values`, if there are two.
@@ -241,34 +335,11 @@ fn count(n: usize) -> f64 {
     n as f64
 }
 
-/// `v` to six decimals, without a minus on zero.
-fn fixed(v: f64) -> String {
-    let text = format!("{v:.6}");
-    if text
-        .trim_start_matches('-')
-        .bytes()
-        .all(|b| b == b'0' || b == b'.')
-    {
-        text.trim_start_matches('-').to_owned()
-    } else {
-        text
-    }
-}
-
-/// `v` to six decimals without trailing zeros.
-fn short(v: f64) -> String {
-    let text = format!("{v:.6}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".to_owned()
-    } else {
-        text.to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Advice, SeedShare, advise, more_data, not_shown, welch_share};
+    use taktsim_stats::ConfidenceLevel;
+
+    use super::{Advice, Form, advise, more_data, not_shown};
     use crate::comparison::{CheckEntry, DataEntry, Gap, RowEntry, SideEntry, ThresholdEntry};
 
     fn entry(gap: f64, half: f64, method: &str, simulated: &[f64], measured: &[f64]) -> CheckEntry {
@@ -332,20 +403,21 @@ mod tests {
         assert!(not_shown(&e, "t").contains("interval is -0.047181 to 0.067181 items/s; a gap"));
     }
 
-    /// Issue #139, a prediction over 30 seeds: seeds narrow 1/31 of the variance, so
-    /// they cannot halve the interval.
+    fn level_99() -> ConfidenceLevel {
+        ConfidenceLevel::new(0.99).unwrap()
+    }
+
+    /// Issue #139, a prediction over 30 seeds: its standard error tends to `s_x`, far
+    /// beyond the room, so seeds would not do.
     #[test]
     fn seeds_cannot_narrow_a_prediction() {
         let sims: Vec<f64> = (0..30).map(f64::from).collect();
         let e = entry(0.02, 0.05, "prediction_from_simulated", &sims, &[1.0]);
         let advice = more_data(&e);
         assert_eq!(advice.example, "more periods");
-        assert!(
-            advice.text.contains(
-                "the rest of the interval comes from the spread over the periods compared"
-            ),
-            "{}",
-            advice.text
+        assert_eq!(
+            advice.text,
+            "more seeds would not show it within, even 100 times those run: with one measured period, the rest of the interval is the model's own spread from run to run; compare more periods"
         );
     }
 
@@ -369,46 +441,104 @@ mod tests {
         );
     }
 
-    /// Issue #139, Welch: the seed share read from both sides' values.
+    /// The review of #145, case (a): Welch with 10 seeds and 5 periods, equal parts
+    /// (`s_x²/n = s_y²/p = 1`), room 3.5 at 99 %. Holding t would say "about 38 seeds",
+    /// but the degrees of freedom fall toward p − 1 = 4 as the seeds grow, and the
+    /// half-width never gets within.
     #[test]
-    fn welch_reads_the_share_from_both_sides() {
-        // s_x² = 1 over n = 3 (a = 1/3); s_y² = 8 over p = 2 (b = 4): share 1/13.
-        let share = welch_share(&[1.0, 2.0, 3.0], &[1.0, 5.0]).unwrap();
-        assert!((share - 1.0 / 13.0).abs() < 1e-15, "{share}");
-        // One measured value has no spread of its own: no Welch share.
-        assert_eq!(welch_share(&[1.0, 2.0, 3.0], &[1.0]), None);
+    fn welch_degrees_of_freedom_fall_with_more_seeds() {
+        let welch = Form::Welch {
+            sx2: 10.0,
+            b: 1.0,
+            p: 5,
+        };
+        let level = level_99();
+        // At 38 seeds, a = 10/38: Welch–Satterthwaite gives 6, t(6) = 3.707, h = 4.17.
+        let at_38 = welch.half_width(38, 10, level).unwrap();
+        assert!((at_38 - 4.17).abs() < 0.01, "{at_38}");
+        // With many seeds: t(4) = 4.604 times √b = 1.
+        let limit = welch.limit(10, level).unwrap();
+        assert!((limit - 4.604).abs() < 0.001, "{limit}");
+        assert_eq!(
+            advise(welch, 10, 3.5, level),
+            Some(Advice {
+                text: "more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods".into(),
+                example: "more periods".into(),
+            })
+        );
     }
 
-    /// Issue #139: the number of seeds that would show it within, worked out by hand.
+    /// The review of #145, case (b): a prediction from 10 seeds, `s_x = 1`, threshold 3,
+    /// gap 0.2, so room 2.8 at 99 %. Holding t (df 9, h = 3.41) would say seeds cannot
+    /// do; but the degrees of freedom grow with the seeds. By hand, at 99 %:
+    /// t(29) = 2.7564, × √(1 + 1/30) = 2.8020 > 2.8; t(30) = 2.7500,
+    /// × √(1 + 1/31) = 2.7940 ≤ 2.8. So 31 seeds.
     #[test]
-    fn the_seeds_that_would_do() {
+    fn prediction_degrees_of_freedom_grow_with_more_seeds() {
+        let prediction = Form::Prediction { sx2: 1.0 };
+        let level = level_99();
+        let at_30 = prediction.half_width(30, 10, level).unwrap();
+        let at_31 = prediction.half_width(31, 10, level).unwrap();
+        assert!((at_30 - 2.8020).abs() < 1e-4 && at_30 > 2.8, "{at_30}");
+        assert!((at_31 - 2.7940).abs() < 1e-4 && at_31 <= 2.8, "{at_31}");
         assert_eq!(
-            advise(SeedShare::Exact(5.0 / 6.0), 4, 0.05, 0.03),
-            // ratio² = 0.36, kept = 1/6: reachable = 0.36 − 1/6 = 0.19333…;
-            // seeds = (5/6 · 4) / 0.19333… = 17.24… → 18.
-            Advice {
-                text: "about 18 seeds (--seed 1..18) could show it within, if the gap stays where it is".into(),
-                example: "--seed 1..18".into(),
-            }
+            advise(prediction, 10, 2.8, level),
+            Some(Advice {
+                text: "about 31 seeds (--seed 1..31) could show it within, if the gap and the spreads stay where they are".into(),
+                example: "--seed 1..31".into(),
+            })
         );
-        // An upper bound on the share gives a lower bound on the seeds.
+    }
+
+    /// Over calendar shifts, a lower bound: t at df = ∞, and the seeds' part of the
+    /// variance at most v/(n + 1). With v = 1 and n = 30 it tends to
+    /// 2.5758 · √(30/31) = 2.534 at 99 %.
+    #[test]
+    fn over_shifts_the_advice_is_a_bound() {
+        let bound = Form::Bound { v: 1.0 };
+        let level = level_99();
+        let limit = bound.limit(30, level).unwrap();
+        assert!((limit - 2.534).abs() < 0.001, "{limit}");
         assert!(
-            advise(SeedShare::AtMost(5.0 / 6.0), 4, 0.05, 0.03)
+            advise(bound, 30, 2.0, level)
+                .unwrap()
                 .text
-                .starts_with("at least 18 seeds")
+                .contains("would not show it within, even 100 times those run")
         );
-        // Too many seeds: past 100 times those run.
-        let far = advise(SeedShare::Exact(0.5), 4, 0.05, 0.0355);
+        let advice = advise(bound, 30, 2.55, level).unwrap();
+        let seeds: usize = advice
+            .example
+            .strip_prefix("--seed 1..")
+            .unwrap()
+            .parse()
+            .unwrap();
+        // By hand: 1 − (1 − 30/m)/31 ≤ (2.55/2.5758)², so m ≥ 78.6.
+        assert_eq!(seeds, 79);
         assert!(
-            far.text.contains("more than 100 times those run"),
+            advice.text.starts_with("at least 79 seeds"),
             "{}",
-            far.text
+            advice.text
         );
-        // An exact model: seeds change nothing.
+        assert!(bound.half_width(seeds, 30, level).unwrap() <= 2.55);
+        assert!(bound.half_width(seeds - 1, 30, level).unwrap() > 2.55);
+    }
+
+    /// Seeds that would do, but only past 100 times those run; and an exact model.
+    #[test]
+    fn too_many_seeds_and_an_exact_model() {
+        let advice = advise(Form::SimulatedOnly { sx2: 1.0 }, 2, 0.05, level_99()).unwrap();
         assert!(
-            advise(SeedShare::Exact(0.0), 4, 0.05, 0.04)
+            advice
                 .text
-                .contains("the model draws nothing here")
+                .contains("it would take more than 100 times those run"),
+            "{}",
+            advice.text
+        );
+        let e = entry(0.01, 0.03, "measured_only", &[0.5], &[0.4, 0.6, 0.5]);
+        assert!(
+            more_data(&e)
+                .text
+                .contains("the model draws nothing here, so seeds change nothing")
         );
     }
 }

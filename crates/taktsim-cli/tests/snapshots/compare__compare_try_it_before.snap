@@ -15,7 +15,7 @@ compared <experiment id> (10 replications) with 10746 rows over 5 periods
   lead_time(sink) mean: simulated 140.190580, measured 248.427679 s, gap -108.237099 ± 79.436652: agrees, but these data cannot show it is within 20 % (49.685536 s): the gap's 99 % interval is -187.673750 to -28.800447 s, below zero: the model is lower than the plant; a gap up to 129.122187 s would not show
 rows: 10746 used, 0 unused of 10746
 --- stderr ---
-warning[compare.not_shown_within] checks[0]: throughput(sink) agrees, but these data cannot show it is within its threshold of 5 % (0.000742 items/s): the gap's 99 % interval is -0.001656 to 0.002080 items/s; a gap up to 0.00261 items/s would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[0]: throughput(sink) agrees, but these data cannot show it is within its threshold of 5 % (0.000742 items/s): the gap's 99 % interval is -0.001656 to 0.002080 items/s; a gap up to 0.00261 items/s would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.00261 items/s
   allowed: a gap shown within 5 % (0.000742 items/s)
   example: more periods
@@ -23,7 +23,7 @@ warning[compare.not_shown_within] checks[1]: state_shares(weld) code 1 (busy) ag
   found: differs_beyond 0.14964 share
   allowed: a gap shown within 0.05 share
   example: more seeds or more periods, to show whether it differs
-warning[compare.not_shown_within] checks[1]: state_shares(weld) code 5 (down) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.096852 to 0.063519 share; a gap up to 0.130186 share would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 5 (down) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.096852 to 0.063519 share; a gap up to 0.130186 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.130186 share
   allowed: a gap shown within 0.05 share
   example: more periods
