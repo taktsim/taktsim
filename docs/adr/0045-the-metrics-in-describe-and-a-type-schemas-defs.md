@@ -1,6 +1,6 @@
 # ADR-0045: The metrics in `describe`, and a type schema's `$defs`
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-08, PR #147), by review
 - Date: 2026-12-08
 - Amends: ADR-0024 §10 (what `describe` carries; what `schema <type>` prints)
 - Spec: §2 principles 1 (anything a person can do, an agent can do through the same
