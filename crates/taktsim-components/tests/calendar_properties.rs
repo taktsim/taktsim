@@ -442,6 +442,27 @@ fn days() -> impl Strategy<Value = Vec<u8>> {
     proptest::sample::subsequence((0..7_u8).collect::<Vec<_>>(), 1..=7)
 }
 
+/// Each entry's start and end slots, from `2k` points in order: past midnight for the
+/// last if `night`, up to `end` or the first start the next day; and always shorter
+/// than a day. A whole day (from midnight to midnight) ends at 23:55 instead, as the
+/// loader refuses a shift with the same start and end (#158).
+fn spans(points: &[u32], night: bool, end: u32) -> Vec<(u32, u32)> {
+    let k = points.len() / 2;
+    (0..k)
+        .map(|i| {
+            let (from, to) = (points[2 * i], points[2 * i + 1]);
+            let past = SLOTS + end.min(points[0]);
+            if night && i == k - 1 && past - from < SLOTS {
+                (from, past)
+            } else if to - from == SLOTS {
+                (from, to - 1)
+            } else {
+                (from, to)
+            }
+        })
+        .collect()
+}
+
 /// 1 to 4 entries on disjoint stretches of the day; the last may run past midnight,
 /// up to the first one's start.
 fn entries() -> impl Strategy<Value = Vec<Entry>> {
@@ -454,21 +475,7 @@ fn entries() -> impl Strategy<Value = Vec<Entry>> {
             )
         })
         .prop_flat_map(|(points, night, end)| {
-            let k = points.len() / 2;
-            let spans: Vec<(u32, u32)> = (0..k)
-                .map(|i| {
-                    let (from, to) = (points[2 * i], points[2 * i + 1]);
-                    // Past midnight, to at most the first start the next day, and
-                    // shorter than a day.
-                    let past = SLOTS + end.min(points[0]);
-                    if night && i == k - 1 && past - from < SLOTS {
-                        (from, past)
-                    } else {
-                        (from, to)
-                    }
-                })
-                .collect();
-            spans
+            spans(&points, night, end)
                 .into_iter()
                 .map(|(from, to)| {
                     (days(), breaks_in(from, to))
@@ -607,18 +614,50 @@ proptest! {
     /// them.
     #[test]
     fn the_calendar_follows_its_pattern(cal in calendar()) {
-        let yaml = format!(
-            "format: \"1.0\"\nmodel: {{name: test}}\n{}\ncomponents:\n{}\n  \
-             - {{id: source, type: Source, interarrival: 1d}}\n  - {{id: sink, type: Sink}}\n\
-             flow:\n  - [source, sink]\n",
-            cal.experiment(),
-            cal.component()
-        );
-        let r = run_model(&load(&yaml), 1);
-        let end = minutes(cal.horizon());
-        let got: Vec<Note> = calendar_notes(&r).into_iter().filter(|n| n.0 < end).collect();
-        prop_assert_eq!(Some(got), cal.expected(), "{}", yaml);
+        let (got, expected, yaml) = pattern_notes(&cal);
+        prop_assert_eq!(Some(got), expected, "{}", yaml);
     }
+}
+
+/// A calendar's notes within the horizon, those its expansion gives, and its model.
+fn pattern_notes(cal: &Cal) -> (Vec<Note>, Option<Vec<Note>>, String) {
+    let yaml = format!(
+        "format: \"1.0\"\nmodel: {{name: test}}\n{}\ncomponents:\n{}\n  \
+         - {{id: source, type: Source, interarrival: 1d}}\n  - {{id: sink, type: Sink}}\n\
+         flow:\n  - [source, sink]\n",
+        cal.experiment(),
+        cal.component()
+    );
+    let r = run_model(&load(&yaml), 1);
+    let end = minutes(cal.horizon());
+    let got: Vec<Note> = calendar_notes(&r)
+        .into_iter()
+        .filter(|n| n.0 < end)
+        .collect();
+    (got, cal.expected(), yaml)
+}
+
+/// #158: the points 0 and 288 drew a shift from 00:00 to 00:00, which the loader
+/// refuses. It is drawn from 00:00 to 23:55, and that calendar (the failing case's
+/// days, Wednesday, Saturday and Sunday) follows its pattern.
+#[test]
+fn a_whole_day_is_drawn_ending_at_23_55() {
+    assert_eq!(spans(&[0, SLOTS], false, 0), vec![(0, SLOTS - 1)]);
+    assert_eq!(spans(&[0, SLOTS], true, 0), vec![(0, SLOTS - 1)]);
+    // A shift that ends at midnight, but not from it, keeps its end.
+    assert_eq!(spans(&[1, SLOTS], false, 0), vec![(1, SLOTS)]);
+    let cal = Cal {
+        entries: vec![entry(vec![2, 5, 6], 0, SLOTS - 1, &[])],
+        holidays: vec![],
+        start_day: 0,
+        start_minute: 0,
+        offset: 60,
+        changes: vec![],
+        hours: 7 * 24,
+    };
+    let (got, expected, yaml) = pattern_notes(&cal);
+    assert!(yaml.contains("from: \"00:00\", to: \"23:55\""), "{yaml}");
+    assert_eq!(Some(got), expected, "{yaml}");
 }
 
 /// How a follower's work, repairs or failures go while off.
