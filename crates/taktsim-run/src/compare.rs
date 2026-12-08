@@ -2050,7 +2050,7 @@ fn shift_assumption(method: Method, m: usize) -> Option<String> {
 }
 
 /// `v` to six decimals, a rounding error below them as `0.000000`, not `-0.000000`.
-fn fixed(v: f64) -> String {
+pub(crate) fn fixed(v: f64) -> String {
     let text = format!("{v:.6}");
     if text
         .trim_start_matches('-')
@@ -2064,7 +2064,7 @@ fn fixed(v: f64) -> String {
 }
 
 /// `v` to six decimals without trailing zeros: `0.000742`, `47.95207`, `5`.
-fn short(v: f64) -> String {
+pub(crate) fn short(v: f64) -> String {
     let text = format!("{v:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {

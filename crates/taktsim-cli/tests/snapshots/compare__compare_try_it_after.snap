@@ -15,23 +15,23 @@ compared <experiment id> (10 replications) with 10746 rows over 5 periods
   lead_time(sink) mean: simulated 218.635156, measured 248.427679 s, gap -29.792523 ± 68.484450: agrees, but these data cannot show it is within 20 % (49.685536 s): the gap's 99 % interval is -98.276973 to 38.691927 s; a gap up to 118.169986 s would not show
 rows: 10746 used, 0 unused of 10746
 --- stderr ---
-warning[compare.not_shown_within] checks[0]: throughput(sink) agrees, but these data cannot show it is within its threshold of 5 % (0.000742 items/s): the gap's 99 % interval is -0.001749 to 0.001576 items/s; a gap up to 0.002405 items/s would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[0]: throughput(sink) agrees, but these data cannot show it is within its threshold of 5 % (0.000742 items/s): the gap's 99 % interval is -0.001749 to 0.001576 items/s; a gap up to 0.002405 items/s would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.002405 items/s
   allowed: a gap shown within 5 % (0.000742 items/s)
   example: more periods
-warning[compare.not_shown_within] checks[1]: state_shares(weld) code 1 (busy) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.094392 to 0.085066 share; a gap up to 0.139729 share would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 1 (busy) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.094392 to 0.085066 share; a gap up to 0.139729 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.139729 share
   allowed: a gap shown within 0.05 share
   example: more periods
-warning[compare.not_shown_within] checks[1]: state_shares(weld) code 3 (starved) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.022218 to 0.064877 share; a gap up to 0.093548 share would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 3 (starved) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.022218 to 0.064877 share; a gap up to 0.093548 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.093548 share
   allowed: a gap shown within 0.05 share
   example: more periods
-warning[compare.not_shown_within] checks[1]: state_shares(weld) code 5 (down) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.096852 to 0.063519 share; a gap up to 0.130186 share would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[1]: state_shares(weld) code 5 (down) agrees, but these data cannot show it is within its threshold of 0.05 share: the gap's 99 % interval is -0.096852 to 0.063519 share; a gap up to 0.130186 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 0.130186 share
   allowed: a gap shown within 0.05 share
   example: more periods
-warning[compare.not_shown_within] checks[2]: lead_time(sink) mean agrees, but these data cannot show it is within its threshold of 20 % (49.685536 s): the gap's 99 % interval is -98.276973 to 38.691927 s; a gap up to 118.169986 s would not show; more seeds would not show it within: the rest of the interval comes from the spread over the periods compared; compare more periods
+warning[compare.not_shown_within] checks[2]: lead_time(sink) mean agrees, but these data cannot show it is within its threshold of 20 % (49.685536 s): the gap's 99 % interval is -98.276973 to 38.691927 s; a gap up to 118.169986 s would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
   found: differs_beyond 118.169986 s
   allowed: a gap shown within 20 % (49.685536 s)
   example: more periods

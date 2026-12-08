@@ -706,8 +706,27 @@ fn spread(simulated: Side<'_>, measured: Side<'_>) -> Result<Formed, NotJudged> 
 /// Welch–Satterthwaite's degrees of freedom for the variances `a` and `b` of the two
 /// means, over `n` and `p` values, rounded down, since [`StudentT`] takes whole numbers
 /// (ADR-0036 §7); at least 1. A side with no spread leaves the other side's count − 1.
-pub(crate) fn welch_df(a: f64, b: f64, n: u32, p: u32) -> u32 {
-    let denominator = a * a / f64::from(n - 1) + b * b / f64::from(p - 1);
+/// 0, which no t distribution takes, when there is no interval: fewer than two values
+/// on a side, or both variances zero.
+///
+/// ```
+/// use taktsim_stats::welch_df;
+///
+/// // Equal parts over 10 and 5 values: (1 + 1)² / (1/9 + 1/4) = 11.08…, so 11.
+/// assert_eq!(welch_df(1.0, 1.0, 10, 5), 11);
+/// // No spread on one side leaves the other's count − 1.
+/// assert_eq!(welch_df(0.0, 1.0, 10, 5), 4);
+/// assert_eq!(welch_df(1.0, 1.0, 1, 5), 0);
+/// ```
+#[must_use]
+pub fn welch_df(a: f64, b: f64, n: u32, p: u32) -> u32 {
+    let (Some(n1), Some(p1)) = (
+        n.checked_sub(1).filter(|m| *m > 0),
+        p.checked_sub(1).filter(|m| *m > 0),
+    ) else {
+        return 0;
+    };
+    let denominator = a * a / f64::from(n1) + b * b / f64::from(p1);
     if denominator <= 0.0 {
         // Both variances zero: the standard error is zero, which is no spread.
         return 0;
