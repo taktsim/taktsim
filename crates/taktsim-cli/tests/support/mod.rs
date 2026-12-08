@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use regex::Regex;
 use taktsim_model::{Decode, Decoder, Format, Json, Node, Schemas, decode_str};
 
+pub mod manual;
+
 /// A directory removed when dropped, the binary's current directory.
 pub struct Dir(PathBuf);
 
@@ -169,6 +171,14 @@ pub fn parse(text: &str) -> Json {
     match decode_str::<Raw>(text, Format::Json) {
         Ok(raw) => raw.0,
         Err(errors) => panic!("not JSON: {errors}\n{text}"),
+    }
+}
+
+/// Parses `text` as YAML, into the same JSON values.
+pub fn parse_yaml(text: &str) -> Json {
+    match decode_str::<Raw>(text, Format::Yaml) {
+        Ok(raw) => raw.0,
+        Err(errors) => panic!("not YAML: {errors}\n{text}"),
     }
 }
 

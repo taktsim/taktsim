@@ -54,6 +54,15 @@ pub const TWO_SHIFTS: Naming<'static> = Naming {
     states: &["busy", "idle", "starved", "blocked", "down", "off"],
 };
 
+/// The packing line of `docs/tutorial.md` (`benchmarks/tutorial/line.md`): its good
+/// parts and lead times, the press's and the packing station's states, code 6 off.
+pub const TUTORIAL: Naming<'static> = Naming {
+    sink: ("packed", "Line"),
+    machines: &[("press", "Press"), ("pack", "Pack")],
+    buffers: &[],
+    states: &["busy", "idle", "starved", "blocked", "down", "off"],
+};
+
 /// The code of `state` under `naming`: its place from 1.
 pub fn code(naming: &Naming<'_>, state: &str) -> u32 {
     let place = naming.states.iter().position(|s| *s == state);

@@ -650,6 +650,78 @@ fn the_try_it_week_is_recorded() {
     );
 }
 
+/// The block of `docs/tutorial.md` whose first line is `# <name>`, that line included.
+#[allow(clippy::unwrap_used, clippy::panic)] // Test helper.
+fn tutorial_block(name: &str) -> String {
+    let page = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/tutorial.md"),
+    )
+    .unwrap()
+    .replace("\r\n", "\n");
+    let first = format!("# {name}\n");
+    let start = page
+        .find(&format!("```yaml\n{first}"))
+        .unwrap_or_else(|| panic!("docs/tutorial.md has no block `{first}`"))
+        + "```yaml\n".len();
+    let end = start + page[start..].find("```").unwrap();
+    page[start..end].to_owned()
+}
+
+/// The two CSV files of the agent tutorial (docs/tutorial.md, ADR-0044 §2): one run
+/// each of the page's fitted model, the plant, over 2 to 13 March 2026 (seed 101) and
+/// 16 to 27 March 2026 (seed 102). Set `TAKTSIM_RECORD=1` to write them again after an
+/// intended engine change, or a change of the page's `fitted.yaml`.
+#[test]
+fn the_tutorial_data_is_recorded() {
+    use support::observations::{TUTORIAL, observations_csv};
+    let plant = tutorial_block("fitted.yaml");
+    let registry = taktsim_components::standard().unwrap();
+    let dir = TempDir::new();
+    let store = dir.store();
+    let offset = taktsim_units::instant::UtcOffset::from_minutes(60).unwrap();
+    let mut stale = Vec::new();
+    for (file, start, seed) in [
+        ("fit-weeks.csv", "2026-03-02T06:00:00+01:00", 101_u64),
+        ("check-weeks.csv", "2026-03-16T06:00:00+01:00", 102),
+    ] {
+        let text = plant.replace("2026-03-02T06:00:00+01:00", start);
+        let response = run(
+            &registry,
+            ModelSource::Text(&text, Format::Yaml),
+            &RunRequest {
+                seeds: &[seed],
+                ..RunRequest::new()
+            },
+            &store,
+        )
+        .unwrap();
+        let id: RunId = response.result.runs[0].run_id.clone().unwrap();
+        let csv = observations_csv(
+            &registry,
+            &store,
+            &[id],
+            start.parse().unwrap(),
+            "24h".parse().unwrap(),
+            taktsim_units::instant::SourceOffset::Known(offset),
+            &TUTORIAL,
+        );
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../benchmarks/tutorial")
+            .join(file);
+        if std::env::var_os("TAKTSIM_RECORD").is_some() {
+            std::fs::write(&path, &csv).unwrap();
+        }
+        if std::fs::read_to_string(&path).unwrap_or_default() != csv {
+            stale.push(file);
+        }
+    }
+    assert!(
+        stale.is_empty(),
+        "benchmarks/tutorial/{stale:?} stale; write them again with\n  \
+         TAKTSIM_RECORD=1 cargo nextest run -p taktsim-run --test compare -E 'test(the_tutorial_data)'"
+    );
+}
+
 /// Each case: what it is, the checks of the file, the error and its path.
 const ENTRY_ERRORS: &[(&str, &str, &str, &str)] = &[
     (
