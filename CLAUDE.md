@@ -302,7 +302,7 @@ is an engineering decision for the review, named in the milestone summary.
 
 ```text
 crates/   taktsim-units, -core, -trace, -model, -components, -stats,
-          -calibrate, -adapters, -share, -wasm, -cli (added per tier),
+          -calibrate, -adapters, -share, -wasm, -run, -cli (added per tier),
           -bench (benchmarks for the regression gate, ADR-0016)
 python/   PyO3 bindings, generated .pyi, pytest
 viewer/   TypeScript app (v0.2)
