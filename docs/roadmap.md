@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0043 accepted, the latest on 2026-12-08. Each ADR's
+Status: ADR-0001 to ADR-0045 accepted, the latest on 2026-12-08. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -182,7 +182,8 @@ M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
    fixed by ADR-0042 and its code (PR #128, 2026-12-08): both spreads, a
    constant model value judged on the plant's spread, and two new warnings;
    the interval's width under a correct model by ADR-0043 (PR #146,
-   2026-12-08, issue #142).
+   2026-12-08, issue #142). M19, the agent tutorial, is done (ADR-0044,
+   PR #149, 2026-12-08).
    Each ADR is reviewed before its code. The owner's release steps are done
    (the release published, trusted publishing for the nine crates, the token
    deleted), and the Machine's schema says what a failure does to the unit
@@ -754,6 +755,13 @@ against.
 
 ### M19 — The agent tutorial
 
+Status: done (ADR-0044, PR #149, 2026-12-08). The tutorial is
+[`docs/tutorial.md`](tutorial.md), run from `describe` on every pull
+request by `the_tutorial_uses_only_describe`; the CLI reference is
+[`docs/cli-reference.md`](cli-reference.md), kept fresh by a test; the
+nightly run's task is `benchmarks/tutorial/task.md`, waiting for the
+owner's key and budget. Try it step 19.
+
 - The tutorial: from a description of a line and a CSV of measurements to
   a model that `compare` passes, through `describe`, `schema`, `validate`,
   `render`, `run`, `trace query` and `compare`.
@@ -781,8 +789,9 @@ flag it needs is missing from `describe`.
 Status: both engine targets met on the CI proxy runner (ADR-0040, PR #118,
 2026-12-06); the release rehearsal fails on a miss (PR #117). The acceptance
 checklist is written (PR #144, 2026-12-08):
-[`docs/v0.2-acceptance.md`](v0.2-acceptance.md). B1 waits for M19; B5's
-rule over shifts is fixed by ADR-0043 (PR #146). Publishing remains.
+[`docs/v0.2-acceptance.md`](v0.2-acceptance.md). B1 is met by M19 (PR
+#149); B5's rule over shifts is fixed by ADR-0043 (PR #146). Publishing
+remains.
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
