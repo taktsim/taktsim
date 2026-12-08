@@ -1,7 +1,8 @@
 # ADR-0010: Supported platforms and reference hardware
 
 - Status: accepted (2026-10-25); amended 2026-10-25: tier 2 dropped;
-  amended 2026-12-05: the physical reference machine comes with the viewer
+  amended 2026-12-05: the physical reference machine comes with the viewer;
+  amended by ADR-0048: what "a single static binary" means
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
@@ -62,7 +63,10 @@ targets, which covers both CPU architectures.
   own, so ordinary arithmetic is the same on x86-64 and ARM64.
 - Install without compilers: `pip install taktsim` uses a prebuilt wheel
   on every tier-1 target; the CLI ships as a single static
-  binary per target.
+  binary per target. *Amended by ADR-0048:* a single program per target
+  that needs only the operating system: the C runtime linked in on
+  Windows; on Linux, glibc linked dynamically, 2.28 or newer (built in
+  the manylinux_2_28 container); on macOS, the system's libraries.
 
 ### Reference hardware
 
