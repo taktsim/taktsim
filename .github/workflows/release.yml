@@ -25,9 +25,17 @@ on:
     tags: ["v[0-9]*"]
   workflow_dispatch:
   # A pull request that changes the rehearsal runs it; one that changes the
-  # publishing workflow runs it too, for its guard (ADR-0032).
+  # publishing workflow runs it too, for its guard (ADR-0032). So does one that
+  # can change which crates are published or what their packages hold: a
+  # manifest (a new dependency between taktsim crates, `publish`), a crate's
+  # README or licence copies, or the licence texts the packages are compared with.
   pull_request:
     paths:
+      - Cargo.toml
+      - crates/*/Cargo.toml
+      - crates/*/README.md
+      - crates/*/LICENSE-*
+      - LICENSE-*
       - .github/workflows/release.yml
       - .github/workflows/publish.yml
       - ci/release-guard.sh
@@ -123,7 +131,7 @@ jobs:
       - run: >-
           cargo doc --no-deps --locked
           -p taktsim-units -p taktsim-core -p taktsim-stats -p taktsim-model
-          -p taktsim-trace -p taktsim-components -p taktsim-run
+          -p taktsim-trace -p taktsim-components -p taktsim-adapters -p taktsim-run
         env:
           RUSTDOCFLAGS: -D warnings
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -43,9 +43,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # ADR-0031 §5's eight, in dependency order (verify checks the list against
-  # the manifests); the placeholder `taktsim` follows them.
-  CRATES: taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace taktsim-components taktsim-run taktsim-cli
+  # ADR-0031 §5's eight and, from v0.2, taktsim-adapters (ADR-0036 §2), in
+  # dependency order (verify checks the list against the manifests); the
+  # placeholder `taktsim` follows them.
+  CRATES: taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace taktsim-components taktsim-adapters taktsim-run taktsim-cli
   PLACEHOLDER: packaging/taktsim/Cargo.toml
   # crates.io asks API clients for a User-Agent that says who they are.
   USER_AGENT: taktsim release workflow (${{ github.server_url }}/${{ github.repository }})
