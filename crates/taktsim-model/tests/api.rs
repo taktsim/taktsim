@@ -713,6 +713,19 @@ fn every_error_kind_has_a_message_what_was_found_and_what_is_allowed() {
 #[test]
 fn messages_name_the_fix() {
     let text = |k: LoadErrorKind| k.to_string();
+    // A date-time read as a timestamp: the fix is the value itself, quoted (issue #151).
+    let stamp = LoadErrorKind::Ambiguous {
+        text: "2026-03-16T06:00:00+01:00".into(),
+        reading: Ambiguity::Timestamp,
+    };
+    assert_eq!(
+        stamp.example().as_deref(),
+        Some("\"2026-03-16T06:00:00+01:00\"")
+    );
+    assert!(
+        text(stamp).ends_with("write a JSON string: \"2026-03-16T06:00:00+01:00\""),
+        "the fix is the value quoted"
+    );
     assert_eq!(
         text(LoadErrorKind::Ambiguous {
             text: "no".into(),

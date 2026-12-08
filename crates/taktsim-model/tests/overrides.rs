@@ -175,6 +175,25 @@ fn set_errors_name_the_flag() {
     }
 }
 
+/// An unquoted date-time is refused, and the fix the message offers is that same
+/// value quoted, which then loads (issue #151; before, it offered a bare date).
+#[test]
+fn an_unquoted_date_time_is_offered_quoted() {
+    let stamp = "2026-03-16T06:00:00+01:00";
+    let errors = parse_overrides(&[&format!("experiment.start={stamp}")]).unwrap_err();
+    let kind = errors.first().kind();
+    assert_eq!(kind.name(), "set.syntax");
+    let quoted = format!("\"{stamp}\"");
+    assert!(
+        kind.to_string()
+            .ends_with(&format!("write a JSON string: \"{stamp}\"")),
+        "{kind}"
+    );
+    let model = load(LINE, &[&format!("experiment.start={quoted}")]).unwrap();
+    let start = model.document().experiment().start().unwrap();
+    assert_eq!(start.to_string(), stamp);
+}
+
 #[test]
 fn the_same_path_twice_overlaps() {
     for sets in [
