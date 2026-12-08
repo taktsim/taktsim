@@ -62,7 +62,8 @@ pub(crate) struct Advice {
 enum Form {
     /// Welch: `s_x²/n' + b` with `b = s_y²/p`, Welch–Satterthwaite's degrees of freedom.
     Welch { sx2: f64, b: f64, p: usize },
-    /// A prediction of one measured period: `s_x² (1 + 1/n')`, n' − 1. With `floor`,
+    /// A prediction of one measured value, one period or, as the floor, the plant's mean
+    /// over the shifts compared: `s_x² (1 + 1/n')`, n' − 1. With `floor`,
     /// over two or more calendar shifts, it is the floor that won (ADR-0043): the
     /// judgement reports the wider of it and the both-spreads interval, which can take
     /// over as the seeds grow, so its half-width is a lower bound.
@@ -126,8 +127,12 @@ impl Form {
             Self::Welch { .. } | Self::Bound { .. } | Self::SimulatedOnly { .. } => {
                 "the rest of the interval comes from the spread over the periods compared"
             }
-            Self::Prediction { .. } => {
+            Self::Prediction { floor: false, .. } => {
                 "with one measured period, the rest of the interval is the model's own spread from run to run"
+            }
+            // The floor over shifts (ADR-0043): the plant's mean over them is one value.
+            Self::Prediction { floor: true, .. } => {
+                "over the shifts compared, the rest of the interval is the spread of the model's mean over them from run to run"
             }
         }
     }
@@ -541,6 +546,31 @@ mod tests {
             more_data(&e).text.starts_with("about "),
             "{}",
             more_data(&e).text
+        );
+    }
+
+    /// The floor over ten shifts, when no seed count would do: the reason names the
+    /// shifts, not "one measured period" (found by the tutorial's check weeks).
+    #[test]
+    fn a_floor_over_shifts_that_seeds_cannot_narrow_names_the_shifts() {
+        let sims: Vec<f64> = (0..30).map(f64::from).collect();
+        let mut e = entry(0.02, 0.05, "prediction_from_simulated", &sims, &[1.0; 10]);
+        e.per_shift = Some(
+            (0..10)
+                .map(|number| ShiftValue {
+                    number,
+                    shift: "day".into(),
+                    from: "2026-03-23T06:00:00+01:00".into(),
+                    to: "2026-03-23T14:00:00+01:00".into(),
+                    measured: 1.0,
+                    simulated: Some(14.5),
+                    accuracy: vec![],
+                })
+                .collect(),
+        );
+        assert_eq!(
+            more_data(&e).text,
+            "more seeds would not show it within, even 100 times those run: over the shifts compared, the rest of the interval is the spread of the model's mean over them from run to run; compare more periods"
         );
     }
 
