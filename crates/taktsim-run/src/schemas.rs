@@ -43,8 +43,9 @@ fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
 /// standard catalog, `taktsim_components::standard_schema`): `all` and `model` give
 /// `model` itself; `result`, `validation`, `error`, `trace-page`, `diagram`,
 /// `store-listing` and `removal` the documents of this crate;
-/// a component type its entry of `$defs.Component`, with the `$defs` its references
-/// need. `None` for any other name; [`schema_names`] lists those there are.
+/// a component type its entry of `$defs.Component`, with only the `$defs` its
+/// references reach, directly or through each other (issue #132). `None` for any
+/// other name; [`schema_names`] lists those there are.
 ///
 /// ```
 /// use taktsim_run::schema_named;
@@ -53,6 +54,8 @@ fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
 /// let machine = schema_named(&model, "Machine").ok_or("a type")?;
 /// assert_eq!(machine["title"], "Machine");
 /// assert!(machine["$defs"]["Distribution"].as_object().is_some());
+/// // Only what Machine reaches: not the other components' entries.
+/// assert!(machine["$defs"]["Component"].as_object().is_none());
 /// assert_eq!(schema_named(&model, "all"), Some(model.clone()));
 /// assert_eq!(schema_named(&model, "Conveyor"), None);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -79,8 +82,56 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
                     .clone()
                     .with("$schema", &"https://json-schema.org/draft/2020-12/schema")
                     .with("title", &type_name)
-                    .with("$defs", &model["$defs"])
+                    .with("$defs", &reached_defs(entry, &model["$defs"]))
             }),
+    }
+}
+
+/// The entries of `defs` that `from` reaches through `$ref: "#/$defs/<name>"`,
+/// directly or through each other, in the order of `defs`.
+fn reached_defs(from: &Json, defs: &Json) -> Json {
+    let Some(all) = defs.as_object() else {
+        return Json::object([]);
+    };
+    let mut reached = std::collections::BTreeSet::new();
+    let mut todo = Vec::new();
+    refs(from, &mut todo);
+    while let Some(name) = todo.pop() {
+        if let Some(def) = all.get(&name)
+            && reached.insert(name)
+        {
+            refs(def, &mut todo);
+        }
+    }
+    Json::Object(
+        all.iter()
+            .filter(|(name, _)| reached.contains(*name))
+            .map(|(name, def)| (name.clone(), def.clone()))
+            .collect(),
+    )
+}
+
+/// Pushes onto `out` the name of every local `$defs` reference in `value`.
+fn refs(value: &Json, out: &mut Vec<String>) {
+    match value {
+        Json::Object(entries) => {
+            for (key, inner) in entries {
+                match (key.as_str(), inner) {
+                    ("$ref", Json::String(target)) => {
+                        if let Some(name) = target.strip_prefix("#/$defs/") {
+                            out.push(name.to_owned());
+                        }
+                    }
+                    _ => refs(inner, out),
+                }
+            }
+        }
+        Json::Array(items) => {
+            for item in items {
+                refs(item, out);
+            }
+        }
+        Json::Null | Json::Bool(_) | Json::Integer(_) | Json::Float(_) | Json::String(_) => {}
     }
 }
 
