@@ -4,10 +4,11 @@
 //! does not compile until it has its facts.
 
 use clap::CommandFactory;
+use taktsim_components::{Flow, Registry};
 use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
 use taktsim_run::{
-    comparison_schema, diagnostic_schema, diagram_schema, removal_schema, result_schema,
-    store_listing_schema, trace_page_schema, validation_schema, what_if_schema,
+    MetricKind, comparison_schema, diagnostic_schema, diagram_schema, metric_kinds, removal_schema,
+    result_schema, store_listing_schema, trace_page_schema, validation_schema, what_if_schema,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand};
@@ -979,6 +980,8 @@ pub(crate) struct Describe {
     error_schema: AnyJson,
     schema: AnyJson,
     commands: Vec<CommandInfo>,
+    /// The kinds of metric a run reports, for a checks file (issue #133).
+    metrics: Vec<MetricKind>,
 }
 
 impl Encode for Describe {
@@ -990,6 +993,7 @@ impl Encode for Describe {
             .with("error_schema", &self.error_schema)
             .with("schema", &self.schema)
             .with("commands", &self.commands)
+            .with("metrics", &self.metrics)
     }
 }
 
@@ -1008,6 +1012,7 @@ impl Record for Describe {
         let error_schema = fields.required("error_schema");
         let schema = fields.required("schema");
         let commands = fields.required("commands");
+        let metrics = fields.required("metrics");
         format?;
         Some(Self {
             package_version: package_version?,
@@ -1015,6 +1020,7 @@ impl Record for Describe {
             error_schema: error_schema?,
             schema: schema?,
             commands: commands?,
+            metrics: metrics?,
         })
     }
 }
@@ -1080,7 +1086,7 @@ pub(crate) fn built_parser() -> clap::Command {
 }
 
 /// The description of this CLI.
-pub(crate) fn describe() -> Describe {
+pub(crate) fn describe(registry: &Registry<Flow>) -> Describe {
     let parser = built_parser();
     let known = every_command();
     let commands = leaves(&parser)
@@ -1136,12 +1142,13 @@ pub(crate) fn describe() -> Describe {
         error_schema: AnyJson(diagnostic_schema()),
         schema: AnyJson(describe_schema()),
         commands,
+        metrics: metric_kinds(registry),
     }
 }
 
 /// The document as printed and committed.
-pub(crate) fn describe_text() -> String {
-    let mut text = describe().encode().to_pretty();
+pub(crate) fn describe_text(registry: &Registry<Flow>) -> String {
+    let mut text = describe(registry).encode().to_pretty();
     text.push('\n');
     text
 }
@@ -1163,7 +1170,12 @@ mod tests {
             .collect();
         let parsed: BTreeSet<String> = leaves(&parser).into_iter().map(|(n, _)| n).collect();
         assert_eq!(known, parsed);
-        assert_eq!(describe().commands.len(), parsed.len());
+        assert_eq!(
+            describe(&taktsim_components::standard().unwrap())
+                .commands
+                .len(),
+            parsed.len()
+        );
     }
 
     #[test]
@@ -1183,23 +1195,27 @@ mod tests {
             }
         }
         assert_eq!(value_type("NO SUCH NAME"), None);
-        for info in describe().commands.iter().flat_map(|c| &c.arguments) {
+        for info in describe(&taktsim_components::standard().unwrap())
+            .commands
+            .iter()
+            .flat_map(|c| &c.arguments)
+        {
             assert_ne!(info.value_type, "unknown", "{}", info.name);
         }
     }
 
     #[test]
     fn it_reads_back_as_itself() {
-        let text = describe_text();
+        let text = describe_text(&taktsim_components::standard().unwrap());
         let read: Describe = decode_str(&text, Format::Json).unwrap();
-        assert_eq!(read, describe());
+        assert_eq!(read, describe(&taktsim_components::standard().unwrap()));
     }
 
     /// `run` is long-running from M8 on, and states its budget (ADR-0025 §9); nothing
     /// needs a person.
     #[test]
     fn only_run_is_long_running_and_nothing_needs_a_person() {
-        for command in describe().commands {
+        for command in describe(&taktsim_components::standard().unwrap()).commands {
             assert_eq!(
                 command.long_running,
                 command.name == "run",

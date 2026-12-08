@@ -108,7 +108,10 @@ fn registry(format: Format) -> Result<Registry<Flow>, u8> {
 
 fn run_command(cli: &Cli) -> u8 {
     match &cli.command {
-        Command::Describe => print(&describe::describe_text(), cli.format),
+        Command::Describe => match registry(cli.format) {
+            Ok(registry) => print(&describe::describe_text(&registry), cli.format),
+            Err(code) => code,
+        },
         Command::Schema { name } => schema(name, cli.format),
         Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),

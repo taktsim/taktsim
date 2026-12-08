@@ -50,6 +50,45 @@ fn describe_is_fresh() {
     );
 }
 
+/// Issue #133: `describe` lists the metrics a run reports, as the run names them and
+/// in their units.
+#[test]
+fn describe_lists_the_metrics_a_run_reports() {
+    let description = describe();
+    let kinds = description["metrics"].as_array().unwrap();
+    let kind = |name: &str| kinds.iter().find(|k| k["name"] == name);
+    // Every metric of a run is of a listed kind, in its unit.
+    let dir = Dir::new().with_line();
+    let run = dir.taktsim(&["run", "line.yaml", "--seed", "1", "--format", "json"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let metrics = run.json()["metrics"].as_array().unwrap().to_vec();
+    assert_ne!(metrics.len(), 0);
+    for metric in &metrics {
+        let name = metric["name"].as_str().unwrap();
+        let kpi = name.split('(').next().unwrap();
+        let form = name.find('(').map_or_else(
+            || name.to_owned(),
+            |at| {
+                let inside = &name[at + 1..name.len() - 1];
+                format!("{kpi}({})", if inside.is_empty() { "" } else { "<id>" })
+            },
+        );
+        let listed = kind(kpi).unwrap_or_else(|| panic!("{name} is not listed"));
+        assert_eq!(listed["unit"], metric["unit"], "{name}");
+        assert!(
+            listed["forms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f.as_str() == Some(form.as_str())),
+            "{name}: {form}"
+        );
+    }
+    // The comparable ones: `metric_kinds`'s unit test checks them against what
+    // `checks.not_comparable` allows.
+    assert_eq!(kind("throughput").unwrap()["comparable"], Json::Bool(true));
+}
+
 #[test]
 fn describe_carries_its_format_version_and_schema() {
     let description = describe();

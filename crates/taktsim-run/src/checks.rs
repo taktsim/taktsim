@@ -492,6 +492,30 @@ impl Record for RawThreshold {
 }
 
 /// One entry of `checks`, as written.
+/// The `metric` of a check, as written: text whose schema says what it names.
+struct MetricText(String);
+
+impl Decode for MetricText {
+    const EXPECTED: &'static str = "a metric such as `throughput(sink)`";
+    const EXAMPLE: &'static str = "throughput(sink)";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        String::decode(node, cx).map(Self)
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        String::schema(schemas)
+            .with(
+                "description",
+                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system. `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
+            )
+            .with(
+                "examples",
+                &vec!["throughput(sink)", "state_shares(weld)", "lead_time(sink)", "wip()"],
+            )
+    }
+}
+
 struct RawCheck {
     metric: String,
     metric_at: Option<Location>,
@@ -518,7 +542,7 @@ impl Record for RawCheck {
         let statistic_at = at(fields, "statistic");
         let factor_at = at(fields, "factor");
         let threshold_at = at(fields, "threshold");
-        let metric = fields.required("metric");
+        let metric = fields.required::<MetricText>("metric");
         let data = fields.required("data");
         let states = fields.optional("states");
         let ignore_codes = fields.optional("ignore_codes");
@@ -528,7 +552,7 @@ impl Record for RawCheck {
         let mut threshold = threshold?;
         threshold.at = threshold_at;
         Some(Self {
-            metric: metric?,
+            metric: metric?.0,
             metric_at,
             data: data?,
             states: states?,
@@ -799,7 +823,7 @@ impl Place<'_> {
 }
 
 /// The comparable KPIs, for an error's `allowed`.
-fn comparable_names<D: Domain>(registry: &Registry<D>) -> String {
+pub(crate) fn comparable_names<D: Domain>(registry: &Registry<D>) -> String {
     let names: Vec<String> = registry
         .kpis()
         .filter(|(_, _, kpi)| is_comparable(*kpi))
