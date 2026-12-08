@@ -8,11 +8,12 @@ CSV files beside this page.
 
 A feeder brings blanks from the warehouse to the **press**, one at a time.
 It sets off for the next blank as soon as the press takes the last one, and
-brings it at random, on average 45 seconds later. If the press is still busy,
-the blank waits on the feeder, which does not fetch another until the press
-takes it. The press forms each blank in 38 seconds. The press breaks down now and then: about once every 4 hours of work,
-and a repair takes about 10 minutes, sometimes much more. Between the press and
-the packing station is a rack for **8 parts**. The **packing station** packs one
+brings it at random (exponential), on average 45 seconds later. If the press
+is still busy, the blank waits on the feeder, which does not fetch another
+until the press takes it. The press forms each blank in 38 seconds. The press
+breaks down now and then: about once every 4 hours of work, and a repair takes
+about 10 minutes, sometimes much more. Between the press and the packing
+station is a rack for **8 parts**. The **packing station** packs one
 part at a time; its datasheet says 40 seconds a part, give or take 3 seconds.
 Packed parts leave the line.
 

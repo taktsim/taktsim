@@ -259,7 +259,7 @@ The same model, started two weeks later. `--set` changes a value for one run
 and keeps the file as it is. Unquoted, the date is refused:
 
 ```text
-error[set.syntax] --set[0]: `2026-03-16T06:00:00+01:00` is not an override: the value is not one YAML node: `2026-03-16T06:00:00+01:00` is read as a date by some YAML parsers and as text by others; quote it for text, or write a JSON string: '2026-10-26'
+error[set.syntax] --set[0]: `2026-03-16T06:00:00+01:00` is not an override: the value is not one YAML node: `2026-03-16T06:00:00+01:00` is read as a date by some YAML parsers and as text by others; quote it for text, or write a JSON string: "2026-03-16T06:00:00+01:00"
 ```
 
 Quoted, it runs:
@@ -271,16 +271,20 @@ taktsim compare <experiment id> check-weeks.csv --checks line.checks.yaml
 
 ```text
 passed, but 4 of 13 values could not be shown within their thresholds
-  state_shares(pack) code 1 (busy): simulated 0.781766, measured 0.761995 share, gap 0.019770 ± 0.034878: agrees, but these data cannot show it is within 0.05 share: a gap up to 0.084878 share would not show
+  state_shares(pack) code 1 (busy): simulated 0.781766, measured 0.761995 share, gap 0.019770 ± 0.034878: agrees, but these data cannot show it is within 0.05 share: the gap's 99.285714 % interval is -0.015108 to 0.054648 share; a gap up to 0.084878 share would not show
 ```
 
 It passes on data it was not fitted on: exit 0. Read the "but" too. For four
 values the gap fits the threshold, yet so would a gap up to the one printed,
 so these data cannot show that the model is that close: a pass is a statement
-with its accuracy, not a certificate. More seeds narrow the simulated side;
-more weeks of data narrow the measured side. Each such value also comes as a
+with its accuracy, not a certificate. Each such value also comes as a
 warning, `compare.not_shown_within`, on stderr and in the JSON document's
-`warnings`.
+`warnings`, with what more data would do: for the packing station's busy
+share, at least 18 seeds (`--seed 1..18`) could show it within, if the gap and
+the spreads stay where they are; more weeks of data narrow the measured side.
+(The interval is wider than 95 %: the comparison spreads its 5 % error rate
+over the values it judges, so that the verdict holds for all of them
+together.)
 
 ## 9. A what-if
 
