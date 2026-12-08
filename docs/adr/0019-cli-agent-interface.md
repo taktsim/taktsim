@@ -86,7 +86,9 @@ generated from the same Rust types as the CLI: the argument parser
 result types (`schemars`, already the schema generator from M4; note: ADR-0020
 §11 replaced `schemars` with own code, and ADR-0024 §2 uses that code here). It is
 committed as `schemas/cli/describe.json` and checked for freshness in CI
-like the other schemas. A CLI reference in the docs is generated from it.
+like the other schemas. A CLI reference in the docs is generated from it
+(amended by ADR-0044 §4: `docs/cli-reference.md`, rendered from `describe`'s
+output by the test `the_cli_reference_is_fresh`, which keeps it fresh).
 
 `taktsim schema <type | all>` prints the JSON Schema of a model type or
 component type (the former `schema.get`). `taktsim <command> --help`
