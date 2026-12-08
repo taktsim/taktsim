@@ -1997,7 +1997,8 @@ fn short_ratio(v: f64) -> String {
 /// The error rates measured for `prediction_both_spreads` with `m` shifts (ADR-0042 §2,
 /// amended by ADR-0043): under campaigns, at correlation 0.5 between neighbours and at
 /// 0.8; and with independent extra variation when the model's own shifts offset each
-/// other within a run (lag-1 correlation −0.5).
+/// other within a run (lag-1 correlation −0.5; more when stronger, 13 % at −0.8 with 9
+/// shifts, as the review of PR #146 measured).
 const fn campaign_rates(m: usize) -> (&'static str, &'static str, &'static str) {
     match m {
         0..=2 => ("26 %", "not measured at 0.8", "18 %"),
@@ -2013,13 +2014,18 @@ fn shift_assumption(method: Method, m: usize) -> Option<String> {
     match method {
         Method::PredictionBothSpreads => {
             let (half, strong, offset) = campaign_rates(m);
-            let mut text = format!(
-                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 ({strong}); if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to {offset} even with independent shifts"
-            );
-            if m == 2 {
-                text.push_str("; with two shifts the plant's spread rests on one degree of freedom: measured up to 13 % even with independent shifts");
-            }
-            Some(text)
+            let offsetting = if m == 2 {
+                format!(
+                    "; with two shifts the plant's spread rests on one degree of freedom: measured up to 13 % even with independent shifts, and up to {offset} if the model's shifts offset each other within a run (work carried from one shift to the next; lag-1 correlation −0.5, more when stronger)"
+                )
+            } else {
+                format!(
+                    "; if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to {offset} even with independent shifts (lag-1 correlation −0.5; more when stronger, e.g. 13 % at −0.8 with 9 shifts)"
+                )
+            };
+            Some(format!(
+                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 ({strong}){offsetting}"
+            ))
         }
         Method::MeasuredOnly => Some(if m >= 17 {
             "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): measured up to 8 % if neighbouring shifts are correlated 0.5 and 20 % at 0.8".to_owned()

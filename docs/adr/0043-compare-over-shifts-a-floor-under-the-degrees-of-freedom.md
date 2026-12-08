@@ -61,7 +61,9 @@ exists, and an accuracy statement that says less than the data do (principle 4).
 2. **`error_rate.assumes`** for a value judged `prediction_both_spreads` states the
    amended rates under campaigns (§"The amended table") and adds: "if the model's shifts
    offset each other within a run (work carried from one shift to the next), measured up
-   to X % even with independent shifts", X from the row for m.
+   to X % even with independent shifts (lag-1 correlation −0.5; more when stronger, e.g.
+   13 % at −0.8 with 9 shifts)", X from the row for m; with two shifts, one clause with
+   ADR-0042's 13 % (§"The amended table").
 3. **A width test** joins the coverage suite: under the plant as the model, the
    half-width over ADR-0037 §10's at most 1.5 at the median and 3 at the 95th percentile,
    in every cell, so this class of defect cannot come back unseen.
@@ -152,21 +154,25 @@ Measured after the choice (`simulate.py table`, which chooses nothing; seeds fro
 over n = 10 and 30 and over the model's shifts independent or correlated 0.5 or 0.8, and,
 where ADR-0042's numbers were higher for a cell this rule leaves unchanged, those:
 
-| Shifts in J | Extra variation independent | correlated 0.5 between neighbours | correlated 0.8 | The model's shifts offsetting (ρ = −0.5), extra variation independent |
+| Shifts in J | Extra variation independent | correlated 0.5 between neighbours | correlated 0.8 | The model's shifts offsetting (lag-1 −0.5; more when stronger, e.g. 13 % at −0.8), extra variation independent |
 | --- | --- | --- | --- | --- |
 | 2 | up to 13 % | up to 26 % | not measured | up to 18 % |
 | 3 | up to 7.4 % | up to 21 % | not measured | up to 8.8 % |
 | 4 to 16 | up to 6.2 % | up to 24 % | up to 52 % (measured at 9) | up to 9 % |
 | 17 or more | up to 5.4 % | up to 8.9 % | up to 20 % (measured at 29) | up to 6.7 % |
 
-The correlated columns include the offsetting shifts. With two shifts, Fc is A42
+The correlated columns include the offsetting shifts. The last column holds at lag-1
+correlation −0.5 only: stronger offsetting gives more, 13 % at −0.8 with 9 shifts and
+extra sd 1 (measured by the review of PR #146). With two shifts, Fc is A42
 (cols − 1 = 1), so the last column's 18 % at m = 2 is ADR-0042's own rule in a case it
 never measured. `error_rate.assumes` gives, with m shifts: "measured up to {0.5 column}
 with neighbouring shifts correlated 0.5 ({0.8 column}); if the model's shifts offset each
 other within a run (work carried from one shift to the next), measured up to {last
-column} even with independent shifts", and for m = 2 still ADR-0042's "with two shifts
+column} even with independent shifts (lag-1 correlation −0.5; more when stronger, e.g.
+13 % at −0.8 with 9 shifts)". For m = 2 the two rates are one clause: "with two shifts
 the plant's spread rests on one degree of freedom: measured up to 13 % even with
-independent shifts".
+independent shifts, and up to 18 % if the model's shifts offset each other within a run
+(work carried from one shift to the next; lag-1 correlation −0.5, more when stronger)".
 
 **Power** (ADR-0042's cells, n = 10; `results.txt`, "power"; the two-shift line from
 ADR-0042's runs):
