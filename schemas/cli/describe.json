@@ -2020,6 +2020,14 @@
                       "minimum": 0,
                       "type": "integer"
                     },
+                    "codes": {
+                      "items": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
                     "factor": {
                       "type": "string"
                     },

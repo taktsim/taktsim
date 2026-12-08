@@ -84,3 +84,4 @@
   - [0043 compare over shifts: a floor under the degrees of freedom](adr/0043-compare-over-shifts-a-floor-under-the-degrees-of-freedom.md)
   - [0044 The agent tutorial, its walk-through and the CLI reference](adr/0044-the-agent-tutorial-its-walk-through-and-the-cli-reference.md)
   - [0045 The metrics in describe, and a type schema's $defs](adr/0045-the-metrics-in-describe-and-a-type-schemas-defs.md)
+  - [0046 Several plant codes for the same states](adr/0046-several-codes-for-one-state.md)
