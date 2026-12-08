@@ -5,65 +5,8 @@
 mod support;
 
 use support::Dir;
+use support::manual::{Manual, flag, json_format};
 use taktsim_model::Json;
-
-/// What `describe` printed, and nothing else.
-struct Manual(Json);
-
-impl Manual {
-    #[allow(clippy::unwrap_used, clippy::panic)] // Test helper: an unknown word fails the test.
-    fn command(&self, purpose_word: &str) -> &Json {
-        self.0["commands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| {
-                c["purpose"]
-                    .as_str()
-                    .unwrap()
-                    .to_lowercase()
-                    .contains(purpose_word)
-            })
-            .unwrap_or_else(|| panic!("no command says `{purpose_word}`"))
-    }
-}
-
-/// The word of an argument of `command`, whose help says `help_word`.
-#[allow(clippy::unwrap_used, clippy::panic)] // Test helper: an unknown word fails the test.
-fn flag<'a>(command: &'a Json, help_word: &str) -> &'a str {
-    command["arguments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| {
-            a["help"]
-                .as_str()
-                .unwrap()
-                .to_lowercase()
-                .contains(help_word)
-        })
-        .and_then(|a| a["name"].as_str())
-        .unwrap_or_else(|| panic!("no flag says `{help_word}`"))
-}
-
-/// The JSON format, as an agent reads it from a flag's allowed values.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn json_format(command: &Json) -> [&str; 2] {
-    let format = command["arguments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["allowed"].as_array().is_some_and(|v| !v.is_empty()))
-        .unwrap();
-    let json = format["allowed"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|v| **v == "json")
-        .and_then(Json::as_str)
-        .unwrap();
-    [format["name"].as_str().unwrap(), json]
-}
 
 /// It wants to know what a model looks like: `validate` names the schema's command.
 #[allow(clippy::unwrap_used)] // Test helper.

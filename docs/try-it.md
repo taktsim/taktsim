@@ -867,7 +867,28 @@ refused.
 failing line, with availability agreeing, point you to performance? Would you want the
 conventions behind a comparison (`assumes`) in the text output too?
 
-## 19. Tell us
+## 19. Give an agent the tutorial's task (M19)
+
+[The agent tutorial](tutorial.md) takes a model of a packing line from a description and
+two CSV files of measurements to a comparison that passes, and ends with a what-if. A
+test runs it on every pull request, reading every command from `taktsim describe`. Now
+give the same task to an agent that has not seen the page.
+
+Copy the four files of `benchmarks/tutorial/` into an empty folder: `line.md`, the two
+CSV files, and `task.md`. Start a new agent session there (for example `claude` in that
+folder), with `taktsim` on its path, and give it the text of `task.md` below the line.
+Do not show it the tutorial.
+
+Then read the tutorial yourself and compare. The [CLI reference](cli-reference.md) is
+what `describe` prints, made readable.
+
+**Look for:** Where did the agent get stuck, and on what: a name it had to guess, an
+error it could not act on, an output it misread? Did it fit on the first two weeks and
+check on the other two, or fit on everything? Did it find the packing time from the data,
+or try values until the comparison passed? Was its answer to the rack question a
+difference with its accuracy?
+
+## 20. Tell us
 
 What confused you, what was missing, what you wanted to ask that taktsim could not
 answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
@@ -875,5 +896,5 @@ answer: open an issue with the **"I tried it"** form. Nothing has to be a bug.
 Questions worth an answer:
 
 - Were the numbers readable? Was anything missing that you looked for?
-- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18?
+- Did anything surprise you in steps 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 or 19?
 - What would you ask next about a line of your own?
