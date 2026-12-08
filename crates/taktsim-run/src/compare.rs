@@ -1403,6 +1403,55 @@ impl Reason {
     }
 }
 
+/// Why a compared period has no value; its word is `Undefined.reason` in the
+/// comparison document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PeriodUndefined {
+    /// No row of any mapped entity and signal in the window.
+    NoRows,
+    /// The window is empty: its end is not after its start.
+    EmptyWindow,
+    /// No event to take a transit statistic of.
+    NoEvents,
+    /// The interval counts do not cover the window exactly.
+    Gap,
+    /// A counter has no reading at one of the window's bounds.
+    NoReadingAtBound,
+    /// A counter decreased inside the window.
+    CounterDecreased,
+    /// No single reported row spans the window.
+    NoReportedValue,
+    /// No held value is known at the window's start.
+    UnknownAtStart,
+    /// The whole window is in ignored codes.
+    AllIgnored,
+}
+
+impl PeriodUndefined {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoRows => "no_rows",
+            Self::EmptyWindow => "empty_window",
+            Self::NoEvents => "no_events",
+            Self::Gap => "gap",
+            Self::NoReadingAtBound => "no_reading_at_bound",
+            Self::CounterDecreased => "counter_decreased",
+            Self::NoReportedValue => "no_reported_value",
+            Self::UnknownAtStart => "unknown_at_start",
+            Self::AllIgnored => "all_ignored",
+        }
+    }
+}
+
+/// Nanoseconds between two instants of a window, in seconds.
+fn secs(nanos: i128) -> f64 {
+    // A window of up to 584 years; seconds as f64 are exact enough, and rounding
+    // beyond 2^53 ns is intended, as in `SimDuration::as_secs_f64`.
+    #[allow(clippy::cast_precision_loss)]
+    let nanos = nanos as f64;
+    nanos / 1e9
+}
+
 struct Measure<'a> {
     rows: &'a Rows,
     frame: &'a Frame,
@@ -1489,7 +1538,7 @@ impl<'a> Measure<'a> {
         let mut ignored = Vec::new();
         for &i in &periods {
             let result = if self.no_rows.contains(&i) {
-                Err("no_rows")
+                Err(PeriodUndefined::NoRows)
             } else {
                 self.period(c, check, i)
             };
@@ -1509,7 +1558,7 @@ impl<'a> Measure<'a> {
                     }
                     undefined.push(Undefined {
                         period: i,
-                        reason: reason.to_owned(),
+                        reason: reason.as_str().to_owned(),
                     });
                     ignored.push(0.0);
                 }
@@ -1531,14 +1580,12 @@ impl<'a> Measure<'a> {
         c: usize,
         check: &Check,
         i: u32,
-    ) -> Result<(Vec<f64>, Vec<usize>, f64), &'static str> {
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), PeriodUndefined> {
         let (a, b) = self.window(c, i);
         if b <= a {
-            return Err("empty_window");
+            return Err(PeriodUndefined::EmptyWindow);
         }
-        #[allow(clippy::cast_precision_loss)]
-        // A window of up to 584 years in nanoseconds; seconds as f64 are exact enough.
-        let length = (b - a) as f64 / 1e9;
+        let length = secs(b - a);
         let series = &self.rows.series[c];
         let inside: Vec<usize> = series
             .iter()
@@ -1572,7 +1619,9 @@ impl<'a> Measure<'a> {
                     Some(("max", None)) => times.max().map(taktsim_units::SimDuration::as_secs_f64),
                     Some(_) | None => times.mean_secs(),
                 };
-                value.map(|v| (vec![v], inside, 0.0)).ok_or("no_events")
+                value
+                    .map(|v| (vec![v], inside, 0.0))
+                    .ok_or(PeriodUndefined::NoEvents)
             }
             DataKind::Events => {
                 let inside = events();
@@ -1599,7 +1648,7 @@ impl<'a> Measure<'a> {
                 if exact && covered == b {
                     Ok((vec![sum / length], used, 0.0))
                 } else {
-                    Err("gap")
+                    Err(PeriodUndefined::Gap)
                 }
             }
             DataKind::Counter => {
@@ -1614,13 +1663,13 @@ impl<'a> Measure<'a> {
                     .copied()
                     .find(|&r| self.rows.all[r].t == b);
                 let (Some(first), Some(last)) = (first, last) else {
-                    return Err("no_reading_at_bound");
+                    return Err(PeriodUndefined::NoReadingAtBound);
                 };
                 let decreased = inside
                     .windows(2)
                     .any(|w| self.rows.value(w[1]) < self.rows.value(w[0]));
                 if decreased {
-                    return Err("counter_decreased");
+                    return Err(PeriodUndefined::CounterDecreased);
                 }
                 let count = self.rows.value(last) - self.rows.value(first);
                 Ok((vec![count / length], inside, 0.0))
@@ -1638,14 +1687,14 @@ impl<'a> Measure<'a> {
         check: &Check,
         series: &[usize],
         window: (i128, i128),
-    ) -> Result<(Vec<f64>, Vec<usize>, f64), &'static str> {
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), PeriodUndefined> {
         let mut spanning = series
             .iter()
             .copied()
             .filter(|&r| check.kind.span(self.rows.all[r].t) == Some(window));
         match (spanning.next(), spanning.next()) {
             (Some(r), None) => Ok((vec![self.rows.value(r)], vec![r], 0.0)),
-            (None, _) | (Some(_), Some(_)) => Err("no_reported_value"),
+            (None, _) | (Some(_), Some(_)) => Err(PeriodUndefined::NoReportedValue),
         }
     }
 
@@ -1659,14 +1708,14 @@ impl<'a> Measure<'a> {
         a: i128,
         b: i128,
         length: f64,
-    ) -> Result<(Vec<f64>, Vec<usize>, f64), &'static str> {
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), PeriodUndefined> {
         let Some(setter) = series
             .iter()
             .rev()
             .copied()
             .find(|&r| self.rows.all[r].t <= a)
         else {
-            return Err("unknown_at_start");
+            return Err(PeriodUndefined::UnknownAtStart);
         };
         let mut segments: Vec<(f64, f64)> = Vec::new();
         let (mut value, mut since) = (self.rows.value(setter), a);
@@ -1674,8 +1723,7 @@ impl<'a> Measure<'a> {
         for &r in series {
             let t = self.rows.all[r].t;
             if t > a && t <= b {
-                #[allow(clippy::cast_precision_loss)]
-                segments.push((value, (t - since) as f64 / 1e9));
+                segments.push((value, secs(t - since)));
                 value = self.rows.value(r);
                 since = t;
             }
@@ -1683,8 +1731,7 @@ impl<'a> Measure<'a> {
                 read.push(r);
             }
         }
-        #[allow(clippy::cast_precision_loss)]
-        segments.push((value, (b - since) as f64 / 1e9));
+        segments.push((value, secs(b - since)));
         if check.kpi != Kpi::StateShares {
             let area: f64 = segments.iter().map(|(v, d)| v * d).sum::<f64>() + 0.0;
             return Ok((vec![area / length], read, 0.0));
@@ -1703,7 +1750,7 @@ impl<'a> Measure<'a> {
             + 0.0;
         let counted = length - ignored_secs;
         if counted <= 0.0 {
-            return Err("all_ignored");
+            return Err(PeriodUndefined::AllIgnored);
         }
         let shares = check
             .codes
@@ -2827,7 +2874,32 @@ fn flush_zeros(
 
 #[cfg(test)]
 mod tests {
-    use super::{fixed, short};
+    use super::{PeriodUndefined, fixed, secs, short};
+
+    #[test]
+    fn an_undefined_period_keeps_its_word() {
+        let words = [
+            (PeriodUndefined::NoRows, "no_rows"),
+            (PeriodUndefined::EmptyWindow, "empty_window"),
+            (PeriodUndefined::NoEvents, "no_events"),
+            (PeriodUndefined::Gap, "gap"),
+            (PeriodUndefined::NoReadingAtBound, "no_reading_at_bound"),
+            (PeriodUndefined::CounterDecreased, "counter_decreased"),
+            (PeriodUndefined::NoReportedValue, "no_reported_value"),
+            (PeriodUndefined::UnknownAtStart, "unknown_at_start"),
+            (PeriodUndefined::AllIgnored, "all_ignored"),
+        ];
+        for (reason, word) in words {
+            assert_eq!(reason.as_str(), word);
+        }
+    }
+
+    #[test]
+    fn nanoseconds_read_as_seconds() {
+        assert_eq!(secs(1_500_000_000).to_bits(), 1.5_f64.to_bits());
+        assert_eq!(secs(0).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(secs(28_800_000_000_000).to_bits(), 28_800.0_f64.to_bits());
+    }
 
     #[test]
     fn a_rounding_error_prints_as_zero() {
