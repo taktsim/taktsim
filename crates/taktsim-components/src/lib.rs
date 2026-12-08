@@ -1,3 +1,7 @@
+//! **An internal part of taktsim.** Use the `taktsim` command (crate
+//! [`taktsim-cli`](https://crates.io/crates/taktsim-cli)); this crate's API may
+//! change in any release before 1.0.
+//!
 //! Production components built on the engine's primitives: Source, Machine,
 //! Buffer, Sink and Inspection, the protocol between them, routing and control, and
 //! one way to run a model (ADR-0022, ADR-0023, ADR-0035, roadmap M5, M6, M17). The engine knows nothing about

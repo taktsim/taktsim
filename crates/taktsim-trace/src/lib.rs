@@ -1,3 +1,7 @@
+//! **An internal part of taktsim.** Use the `taktsim` command (crate
+//! [`taktsim-cli`](https://crates.io/crates/taktsim-cli)); this crate's API may
+//! change in any release before 1.0.
+//!
 //! Trace storage, reading and replay (ADR-0004, ADR-0021).
 //!
 //! A trace is the record of every event of a run and every item created or

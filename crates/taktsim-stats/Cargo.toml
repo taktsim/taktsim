@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-stats"
-description = "KPIs, warm-up detection, replication control and confidence intervals for taktsim"
+description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. KPIs, warm-up detection, replication control and confidence intervals"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,3 +1,7 @@
+//! **An internal part of taktsim.** Use the `taktsim` command (crate
+//! [`taktsim-cli`](https://crates.io/crates/taktsim-cli)); this crate's API may
+//! change in any release before 1.0.
+//!
 //! Output analysis for taktsim: the KPI fold, confidence intervals from independent
 //! replications, sequential replication control, time-weighted statistics
 //! and MSER-5 warm-up detection (spec §6 "Output analysis"; ADR-0014, ADR-0025).

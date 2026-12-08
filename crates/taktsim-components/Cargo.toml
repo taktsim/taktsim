@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-components"
-description = "Production components for taktsim: Source, Machine, Buffer, Sink and more"
+description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Production components: Source, Machine, Buffer, Sink and more"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

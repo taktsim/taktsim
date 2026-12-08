@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-units"
-description = "Unit newtypes and parsing for taktsim: 42s, 6h, 20 parts"
+description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Unit newtypes and parsing: 42s, 6h, 20 parts"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
