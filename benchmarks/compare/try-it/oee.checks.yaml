@@ -6,7 +6,6 @@ checks:
   - metric: oee(weld)
     data: {entity: Weld, signal: oee, kind: reported, interval: 8h, stamped: end}
     threshold: {absolute: 2%}
-  - metric: oee(weld)
-    factor: availability
+  - metric: oee(weld)[factor=availability]
     data: {entity: Weld, signal: availability, kind: reported, interval: 8h, stamped: end}
     threshold: {absolute: 2%}

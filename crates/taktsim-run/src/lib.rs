@@ -564,7 +564,13 @@ fn from_fold_error(
         } => {
             let mut line = Diagnostic::error(type_name, message).at_time(last_event);
             line.recent = recent;
-            Failure::one(FailureClass::RunFailed, line)
+            // `internal.stats` is a bug, the rest a run that failed (ADR-0047 §4).
+            let class = if type_name.starts_with("internal.") {
+                FailureClass::Internal
+            } else {
+                FailureClass::RunFailed
+            };
+            Failure::one(class, line)
         }
     }
 }
@@ -795,7 +801,7 @@ fn write_trace<D: Domain>(
         .map_err(|e| io_failure("store.write", &path, &e))?;
     let written = report.trace.ok_or_else(|| {
         Failure::one(
-            FailureClass::RunFailed,
+            FailureClass::Internal,
             Diagnostic::error("internal.no_trace", "a traced run reported no trace"),
         )
     })?;
@@ -865,7 +871,7 @@ fn result_document<D: Domain>(
         .transpose()
         .map_err(|e| {
             Failure::one(
-                FailureClass::RunFailed,
+                FailureClass::Internal,
                 Diagnostic::error("internal.experiment_id", e.to_string()),
             )
         })?;
@@ -1326,7 +1332,7 @@ pub(crate) fn check_filed_under(
     }
     let experiment = ExperimentId::over([id.clone()]).map_err(|e| {
         Failure::one(
-            FailureClass::RunFailed,
+            FailureClass::Internal,
             Diagnostic::error("internal.experiment_id", e.to_string()),
         )
     })?;
@@ -1593,10 +1599,10 @@ pub fn replay_stored<D: Domain>(
     else {
         return Err(Failure::one(
             FailureClass::Invalid,
-            Diagnostic::error("run.unknown_id", format!("no run {id} in the store"))
+            Diagnostic::error("store.unknown_id", format!("no run {id} in the store"))
                 .at("<run-id>")
                 .found(id.to_string())
-                .allowed("the id of a run in the store")
+                .allowed("the id of a run in the store, as `taktsim store list` gives it")
                 .example(<RunId as taktsim_model::Decode>::EXAMPLE),
         ));
     };

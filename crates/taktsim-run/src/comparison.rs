@@ -5,6 +5,7 @@ use taktsim_adapters::csv::Column;
 use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, Value, record_schema,
 };
+use taktsim_stats::{ConfidenceLevel, StatsError};
 use taktsim_units::SimDuration;
 
 use crate::diagnostic::Diagnostic;
@@ -162,8 +163,9 @@ record! {
     pub struct Undefined ("an undefined period", "{period: 3, reason: no_rows}") {
         /// The period's number, from 0.
         req period: u32,
-        /// `no_rows`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`,
-        /// `unknown_at_start` or `all_ignored`; an open word.
+        /// `no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`,
+        /// `counter_decreased`, `no_reported_value`, `unknown_at_start` or `all_ignored`;
+        /// an open word.
         req reason: String,
     }
 }
@@ -444,16 +446,16 @@ record! {
     /// What is claimed about a wrong `differs` (ADR-0036 §7).
     ///
     /// ```
-    /// let rate = taktsim_run::ErrorRate { stated: 0.05, judged: 8, per_value: 0.00625, correction: "bonferroni".into(), assumes: vec![] };
-    /// assert_eq!(rate.stated / f64::from(rate.judged), rate.per_value);
+    /// let rate = taktsim_run::ErrorRate { stated: 0.05, judged: 8, per_value: Some(0.00625), correction: "bonferroni".into(), assumes: vec![] };
+    /// assert_eq!(Some(rate.stated / f64::from(rate.judged)), rate.per_value);
     /// ```
     pub struct ErrorRate ("the error rate", "{stated: 0.05}") {
         /// The level for the whole comparison.
         req stated: f64,
         /// The values judged with an interval, k.
         req judged: u32,
-        /// α/k.
-        req per_value: f64,
+        /// α/k; absent when no value was judged with an interval (ADR-0047 §3).
+        opt per_value: Option<f64>,
         /// `bonferroni`.
         req correction: String,
         /// The assumptions, in words.
@@ -461,20 +463,33 @@ record! {
     }
 }
 
+/// The level of a whole comparison or what-if: α = 5 %, fixed (ADR-0036 §7, ADR-0038 §5).
+pub(crate) const LEVEL: ConfidenceLevel = ConfidenceLevel::DEFAULT;
+
+/// The level of each of `k` values judged with an interval, α/k (Bonferroni), or
+/// `None` when no value was (ADR-0047 §3): the one rule of `error_rate.per_value` in
+/// both documents.
+pub(crate) fn per_value(k: u32) -> Result<Option<f64>, StatsError> {
+    if k == 0 {
+        return Ok(None);
+    }
+    LEVEL.bonferroni(k).map(|level| Some(level.alpha()))
+}
+
 record! {
     /// How many values agree, differ and were not judged.
     ///
     /// ```
-    /// let counts = taktsim_run::Counts { agree: 7, agree_not_shown: 2, differ: 1, not_judged: 0 };
-    /// assert!(counts.agree_not_shown <= counts.agree);
+    /// let counts = taktsim_run::Counts { agrees: 7, agrees_not_shown: 2, differs: 1, not_judged: 0 };
+    /// assert!(counts.agrees_not_shown <= counts.agrees);
     /// ```
-    pub struct Counts ("the counts of verdicts", "{agree: 1, agree_not_shown: 0, differ: 0, not_judged: 0}") {
+    pub struct Counts ("the counts of verdicts", "{agrees: 1, agrees_not_shown: 0, differs: 0, not_judged: 0}") {
         /// Values that agree.
-        req agree: u32,
+        req agrees: u32,
         /// Of those, values not shown within their threshold.
-        req agree_not_shown: u32,
+        req agrees_not_shown: u32,
         /// Values that differ.
-        req differ: u32,
+        req differs: u32,
         /// Values not judged.
         req not_judged: u32,
     }
@@ -695,4 +710,19 @@ pub fn observations_schema() -> Json {
         ),
         ("additionalProperties", Json::from(false)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LEVEL, per_value};
+
+    /// One rule for both documents (ADR-0047 §3): α/k over the values judged with an
+    /// interval, and none when k = 0.
+    #[test]
+    fn the_level_per_value_is_alpha_over_k_or_none() {
+        assert_eq!(LEVEL.alpha(), 0.05);
+        assert_eq!(per_value(0).unwrap(), None);
+        assert_eq!(per_value(1).unwrap(), Some(0.05));
+        assert_eq!(per_value(8).unwrap(), Some(0.05 / 8.0));
+    }
 }

@@ -330,7 +330,10 @@ fn replay_of_a_stored_run_checks_what_it_replays() {
     let unknown = format!("taktsim-core-{}", "0".repeat(64)).parse().unwrap();
     let failure = replay_stored(&registry, &store, &unknown).unwrap_err();
     assert_eq!(failure.class, FailureClass::Invalid);
-    assert_eq!(failure.diagnostics[0].type_name, "run.unknown_id");
+    assert_eq!(failure.diagnostics[0].type_name, "store.unknown_id");
+    // Its example is a valid id, not a command (ADR-0047 §4).
+    let example = failure.diagnostics[0].example.as_deref().unwrap();
+    assert!(example.parse::<RunId>().is_ok(), "{example}");
 
     // A stored model that is not the one the result states.
     let run_dir = store.root().join("runs").join(id.as_str());
@@ -1275,6 +1278,12 @@ fn a_removed_run_runs_again_to_the_same_bytes() {
     let twice = remove_from_store(&store, &[StoredId::Run(id)]).unwrap_err();
     assert_eq!(twice.class, FailureClass::Invalid);
     assert_eq!(types(&twice), ["store.unknown_id"]);
+    // Its example is an id of the kind asked for, not a command (ADR-0047 §4).
+    let example = twice.diagnostics[0].example.as_deref().unwrap();
+    assert!(
+        matches!(example.parse::<StoredId>(), Ok(StoredId::Run(_))),
+        "{example}"
+    );
 }
 
 /// R1: a run an experiment counts is refused, naming the experiment, and stays.

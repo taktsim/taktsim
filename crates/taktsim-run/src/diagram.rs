@@ -214,7 +214,7 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
     let normalized = taktsim_model::parse(model.canonical_json(), Format::Json)
         .map_err(|e| {
             Failure::one(
-                FailureClass::RunFailed,
+                FailureClass::Internal,
                 Diagnostic::error("internal.render", e.first().to_string()),
             )
         })?

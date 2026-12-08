@@ -87,7 +87,7 @@ fn checks(periods: &str, entries: &str) -> String {
 /// A check of `metric` on the signal `signal` of `Cut`, reported over `interval`.
 fn reported(metric: &str, extra: &str, signal: &str, interval: &str, stamped: &str) -> String {
     format!(
-        "  - {{metric: {metric}, {extra}data: {{entity: Cut, signal: {signal}, kind: reported, interval: {interval}, stamped: {stamped}}}, threshold: {{absolute: 2%}}}}\n"
+        "  - {{metric: \"{metric}\", {extra}data: {{entity: Cut, signal: {signal}, kind: reported, interval: {interval}, stamped: {stamped}}}, threshold: {{absolute: 2%}}}}\n"
     )
 }
 
@@ -202,8 +202,8 @@ fn a_span_that_is_no_window_is_unused() {
         "{}{}",
         reported("oee(cut)", "", "oee", "24h", "end"),
         reported(
-            "oee(cut)",
-            "factor: availability, ",
+            "oee(cut)[factor=availability]",
+            "",
             "availability",
             "24h",
             "end"
@@ -368,8 +368,8 @@ fn a_reported_oee_is_compared_per_shift() {
         "{}{}",
         reported("oee(cut)", "", "oee", "2h", "end"),
         reported(
-            "oee(cut)",
-            "factor: availability, ",
+            "oee(cut)[factor=availability]",
+            "",
             "availability",
             "2h",
             "end"
@@ -439,15 +439,7 @@ fn the_assumptions_follow_the_factors() {
         let (document, _) = compared(model, &[], "", &checks("", entries));
         document.unwrap().error_rate.assumes
     };
-    let of = |factor: &str| {
-        reported(
-            "oee(cut)",
-            &format!("factor: {factor}, "),
-            "f",
-            "24h",
-            "end",
-        )
-    };
+    let of = |factor: &str| reported(&format!("oee(cut)[factor={factor}]"), "", "f", "24h", "end");
     // The second word of each line: planned *time*, a *scrap*, the *ideal* time.
     assert_eq!(words(&lines(DAYS, &of("availability"))), ["time"]);
     assert_eq!(words(&lines(DAYS, &of("quality"))), ["time", "scrap"]);
@@ -476,31 +468,31 @@ fn words(lines: &[String]) -> Vec<&str> {
 const ERRORS: &[(&str, &str, &str, &str)] = &[
     (
         "a factor of a throughput",
-        "  - {metric: throughput(sink), factor: oee, data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        "  - {metric: \"throughput(sink)[factor=oee]\", data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n",
         "checks.not_allowed",
-        "checks[0].factor",
+        "checks[0].metric",
     ),
     (
         "a factor of a setup share",
-        "  - {metric: setup_share(cut), factor: quality, data: {entity: Cut, signal: s, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
+        "  - {metric: \"setup_share(cut)[factor=quality]\", data: {entity: Cut, signal: s, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
         "checks.not_allowed",
-        "checks[0].factor",
+        "checks[0].metric",
     ),
     (
         "a factor OEE has not",
-        "  - {metric: oee(cut), factor: speed, data: {entity: Cut, signal: s, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
+        "  - {metric: \"oee(cut)[factor=speed]\", data: {entity: Cut, signal: s, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
         "checks.not_allowed",
-        "checks[0].factor",
+        "checks[0].metric",
     ),
     (
         "a factor twice",
-        "  - {metric: oee(cut), factor: quality, data: {entity: Cut, signal: q, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n  - {metric: oee(cut), factor: quality, data: {entity: Cut, signal: r, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
+        "  - {metric: \"oee(cut)[factor=quality]\", data: {entity: Cut, signal: q, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n  - {metric: \"oee(cut)[factor=quality]\", data: {entity: Cut, signal: r, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
         "checks.duplicate",
         "checks[1].metric",
     ),
     (
         "the default factor written and left out",
-        "  - {metric: oee(cut), data: {entity: Cut, signal: q, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n  - {metric: oee(cut), factor: oee, data: {entity: Cut, signal: r, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
+        "  - {metric: oee(cut), data: {entity: Cut, signal: q, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n  - {metric: \"oee(cut)[factor=oee]\", data: {entity: Cut, signal: r, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n",
         "checks.duplicate",
         "checks[1].metric",
     ),
@@ -579,7 +571,7 @@ fn a_share_the_model_holds_constant_is_judged_on_the_plants_spread() {
                2026-03-02T14:00:00Z,Cut,setup,3,%\n";
     let entries = format!(
         "{}{}",
-        reported("oee(cut)", "factor: quality, ", "quality", "2h", "end"),
+        reported("oee(cut)[factor=quality]", "", "quality", "2h", "end"),
         reported("setup_share(cut)", "", "setup", "2h", "end"),
     );
     let (document, result) = compared(
@@ -649,7 +641,7 @@ fn the_assumptions_come_in_one_order() {
         csv,
         &checks(
             "periods: {calendar: plan, shifts: [a, b, c]}\n",
-            &reported("oee(cut)", "factor: quality, ", "quality", "2h", "end"),
+            &reported("oee(cut)[factor=quality]", "", "quality", "2h", "end"),
         ),
     );
     let assumes = document.unwrap().error_rate.assumes;

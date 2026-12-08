@@ -120,7 +120,7 @@ pub(crate) fn detect(
         Err(StatsError::SeriesTooShort { .. }) => SimDuration::from_nanos(end.as_nanos()),
         Err(error) => {
             return Err(Failure::one(
-                FailureClass::RunFailed,
+                FailureClass::Internal,
                 Diagnostic::error("internal.stats", error.to_string()),
             ));
         }

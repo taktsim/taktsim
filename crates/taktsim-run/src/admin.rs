@@ -896,7 +896,10 @@ fn unknown_line(id: &StoredId, message: String) -> Diagnostic {
         .at("<id>")
         .found(id.to_string())
         .allowed("the id of a run or an experiment in the store, as `taktsim store list` gives it")
-        .example("taktsim store list")
+        .example(match id {
+            StoredId::Run(_) => <RunId as taktsim_model::Decode>::EXAMPLE,
+            StoredId::Experiment(_) => <ExperimentId as taktsim_model::Decode>::EXAMPLE,
+        })
 }
 
 /// The message of an id the store does not hold.

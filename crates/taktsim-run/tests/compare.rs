@@ -452,6 +452,27 @@ fn an_ignored_row_is_unused_with_its_label() {
     assert_eq!(document.against.observations.used, 2);
 }
 
+/// A state share's rows come from `states`, not from a label (ADR-0047 §2): the
+/// refusal says where they come from.
+#[test]
+fn a_state_label_on_state_shares_points_to_states() {
+    let entry = "  - {metric: \"state_shares(cut)[state=busy]\", data: {entity: Cut, signal: state, kind: held}, \
+        states: {\"1\": busy}, threshold: {absolute: 2%}}\n";
+    let failure = failure("2026-03-02T06:00:00Z,Cut,state,1,1\n", &checks("", entry));
+    let line = &failure.diagnostics[0];
+    assert_eq!(line.type_name, "checks.not_allowed");
+    assert_eq!(line.path.as_deref(), Some("checks[0].metric"));
+    assert_eq!(line.found.as_deref(), Some("[state=busy]"));
+    assert!(
+        line.allowed
+            .as_deref()
+            .unwrap_or_default()
+            .contains("`states`"),
+        "{line:?}"
+    );
+    assert_eq!(line.example.as_deref(), Some("state_shares(cut)"));
+}
+
 #[test]
 fn a_code_in_both_lists_is_refused() {
     let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
@@ -486,6 +507,14 @@ fn held_levels_are_time_weighted_and_need_a_value_at_the_start() {
     let undefined = document.checks[0].measured.undefined.clone().unwrap();
     assert_eq!(undefined[0].reason, "unknown_at_start");
     assert_eq!(document.checks[0].verdict, "not_judged");
+    // No value judged with an interval: no level per value (ADR-0047 §3).
+    assert_eq!(document.error_rate.judged, 0);
+    assert_eq!(document.error_rate.per_value, None);
+    assert!(
+        !document.to_text().contains("per_value"),
+        "{}",
+        document.to_text()
+    );
     assert_eq!(
         document.checks[0].reason.as_deref(),
         Some("no_measured_value")
@@ -942,8 +971,32 @@ const ENTRY_ERRORS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "a statistic of a throughput",
-        "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, statistic: p90, threshold: {relative: 5%}}\n",
+        "  - {metric: \"throughput(sink)[statistic=p90]\", data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n",
         "checks.not_allowed",
+        "checks[0].metric",
+    ),
+    (
+        "a label no lead time row has",
+        "  - {metric: \"lead_time(sink)[state=busy]\", data: {entity: Line, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].metric",
+    ),
+    (
+        "two statistics for one lead time",
+        "  - {metric: \"lead_time(sink)[statistic=p90,statistic=p50]\", data: {entity: Line, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n",
+        "checks.not_allowed",
+        "checks[0].metric",
+    ),
+    (
+        "a row in brackets not closed",
+        "  - {metric: \"lead_time(sink)[statistic=p90\", data: {entity: Line, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n",
+        "checks.metric_syntax",
+        "checks[0].metric",
+    ),
+    (
+        "the statistic as its own key, as before ADR-0047",
+        "  - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, statistic: p90, threshold: {relative: 5%}}\n",
+        "checks.unknown_field",
         "checks[0].statistic",
     ),
     (
@@ -978,9 +1031,9 @@ const ENTRY_ERRORS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "a statistic no lead time has",
-        "  - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, statistic: p42, threshold: {relative: 5%}}\n",
+        "  - {metric: \"lead_time(sink)[statistic=p42]\", data: {entity: Line, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n",
         "checks.not_allowed",
-        "checks[0].statistic",
+        "checks[0].metric",
     ),
 ];
 
@@ -1013,7 +1066,7 @@ fn absolute_thresholds_read_in_the_metrics_unit() {
         &checks(
             "",
             "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {absolute: 6 parts/h}}\n  \
-             - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, statistic: p90, threshold: {absolute: 1.5min}}\n",
+             - {metric: \"lead_time(sink)[statistic=p90]\", data: {entity: Line, signal: lead_time, kind: events}, threshold: {absolute: 1.5min}}\n",
         ),
     );
     let thresholds: Vec<(Option<f64>, f64)> = document
@@ -1143,8 +1196,8 @@ fn every_malformed_checks_file_names_its_field() {
         )
     };
     let cases: Vec<(&str, String, &str, &str)> = vec![
-        ("another format", format!("format: taktsim-checks/9\n{ONE}"), "checks.format", "format"),
-        ("no format", ONE.to_owned(), "checks.format", "format"),
+        ("another format", format!("format: taktsim-checks/9\n{ONE}"), "checks.unsupported_format", "format"),
+        ("no format", ONE.to_owned(), "checks.unsupported_format", "format"),
         (
             "periods that overlap",
             format!("format: taktsim-checks/1\nperiods: {{every: 30min, count: 2}}\n{ONE}"),

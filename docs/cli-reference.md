@@ -16,7 +16,7 @@ Every command of `taktsim` 0.1.0, as `taktsim describe` prints it (format `takts
 | 5 | check not passed; the result itself is complete and valid |
 | 6 | a person's confirmation is required |
 | 7 | I/O failure: a file or the run store cannot be read or written, or stdout cannot be written |
-| 101 | internal bug: the single invariant-violation path |
+| 101 | internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault |
 
 With `--format json`, an error is one JSON line on stderr, with its `type`, `path`, `found`, `allowed` and `example` (`taktsim describe`'s `error_schema`). As text, the default, it is a line `error[<type>] <path>: <message>` followed by `found`, `allowed` and `example`, one per line.
 
@@ -66,14 +66,14 @@ Print every command with its inputs, outputs and errors, as one JSON document.
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -91,14 +91,14 @@ Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`,
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `<type>` | string | yes |  |  | What to print the schema of |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -129,7 +129,7 @@ Exit codes:
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -170,11 +170,11 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `run.no_seed`, `run.seed_out_of_range`, `run.duplicate_seed`, `run.no_budget`, `run.budget_too_small`, `run.budget_too_large`, `run.seed_list_with_precision`, `run.no_traces_with_detected_warm_up`, `run.build`, `set.*`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.threads`, `internal.no_trace`, `internal.experiment_id`, `internal.experiment`, `internal.stats`, `internal.sequencer`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.thread_pool`.
 - **3**: budget exhausted: partial result printed, with the stop reason.
 - **4**: interrupted: partial result printed, with the stop reason.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `run.flag_unused`, `run.seed_unused`, `run.no_signal_handler`.
 
@@ -204,9 +204,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `internal.render`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -239,10 +238,10 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `internal.compare`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
 - **5**: check not passed; the result itself is complete and valid.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`.
 
@@ -271,9 +270,9 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `what_if.*`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `internal.what_if`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `what_if.not_judged`, `what_if.windows_differ`, `what_if.floor_not_applied`.
 
@@ -302,9 +301,9 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `internal.trace_query`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -330,7 +329,7 @@ Exit codes:
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -350,14 +349,14 @@ Print the stored result of a run or an experiment, byte for byte.
 | --- | --- | --- | --- | --- | --- |
 | `<id>` | id | yes |  |  | The run or the experiment: a `run_id` or an `experiment_id` of a result |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -384,7 +383,7 @@ Exit codes:
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `store.run_in_experiment`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`.
-- **101**: internal bug: the single invariant-violation path. Errors: `internal.*`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `store.tmp_left`.
 

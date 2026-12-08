@@ -862,8 +862,8 @@ model's agree.
 `oee.csv` is the welder's OEE and availability for five shifts, as the plant reports them:
 one row per figure, stamped at 14:00, the end of the 8-hour shift it covers.
 `oee.checks.yaml` reads each row as `kind: reported` over `interval: 8h`, `stamped: end`,
-so each figure is compared with the shift it covers, within 2 points. The check with
-`factor: availability` compares that factor; the other compares the OEE itself.
+so each figure is compared with the shift it covers, within 2 points. The check of
+`oee(weld)[factor=availability]` compares that factor; the other compares the OEE itself.
 
 ```sh
 taktsim run line.yaml --seed 1..20

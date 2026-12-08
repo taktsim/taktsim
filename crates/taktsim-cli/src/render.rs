@@ -19,6 +19,7 @@ pub(crate) const fn exit_for_failure(class: FailureClass) -> u8 {
         FailureClass::Invalid => 1,
         FailureClass::RunFailed => 2,
         FailureClass::Io => 7,
+        FailureClass::Internal => 101,
     }
 }
 
@@ -275,6 +276,7 @@ mod tests {
         assert_eq!(exit_for_failure(FailureClass::Invalid), 1);
         assert_eq!(exit_for_failure(FailureClass::RunFailed), 2);
         assert_eq!(exit_for_failure(FailureClass::Io), 7);
+        assert_eq!(exit_for_failure(FailureClass::Internal), 101);
         assert_eq!(exit_for_result(Ended::Complete), 0);
         assert_eq!(exit_for_result(Ended::BudgetExhausted), 3);
         assert_eq!(exit_for_result(Ended::EventLimit), 3);

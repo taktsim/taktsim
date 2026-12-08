@@ -365,7 +365,7 @@ fn filter_env<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<TypeEn
 
 fn internal(message: &str) -> Failure {
     Failure::one(
-        FailureClass::RunFailed,
+        FailureClass::Internal,
         Diagnostic::error("internal.trace_query", message.to_owned()),
     )
 }
