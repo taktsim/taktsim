@@ -1,7 +1,9 @@
 # ADR-0039: OEE and setup share
 
 - Status: accepted (2026-12-06, PR #114), by review; §1, §2, §10 and the open point
-  "conventions as keys" amended by ADR-0041 (a planned stop that counts as a loss)
+  "conventions as keys" amended by ADR-0041 (a planned stop that counts as a loss); §10,
+  its tests and its one-way doors amended by ADR-0047 (`factor` in brackets after the
+  metric)
 - Date: 2026-12-06
 - Blocks: M18; used by M19 (the tutorial reads a line's OEE), the reality check after M15c
   (a plant's reported OEE is the first number to check a model against)
@@ -454,7 +456,9 @@ number, as `compare.unmapped_state` is an error and not an unused row (ADR-0036 
 - **Which factor.** A check of `oee(<id>)` takes the optional key `factor`:
   `availability`, `performance`, `quality` or `oee` (the default), so a plant that reports
   its three factors gives four checks. `factor` is refused for any other metric. The same
-  metric with the same factor twice is `checks.duplicate`.
+  metric with the same factor twice is `checks.duplicate`. *Amended by ADR-0047 §2:* the
+  factor is written in brackets after the metric, `oee(weld)[factor=availability]`, as
+  `what-if --metric` writes it; the key `factor` goes.
 
 **Comparable KPIs** (ADR-0036 §3's table) gain:
 
@@ -547,7 +551,7 @@ B9 for M18: each KPI against hand-computed traces.
 | `a_reported_oee_is_compared_per_shift` | integration | measured mean over whole shifts, simulated mean per replication; a `whole: false` shift not compared |
 | `reported_rows_are_placed_by_their_span` | integration, `every` equal to the horizon, `stamped: start` and `stamped: end` | each day's figure compared with its own day; the last period defined; no row `no_rows` or misplaced |
 | `a_span_that_is_no_window_is_unused`, `two_reports_for_one_span_are_refused` | integration | `span_mismatch`; `compare.repeated_report` with both rows |
-| `factor_only_for_oee` | schema contract | `factor` on another metric refused with its path |
+| `factor_only_for_oee` | schema contract | `factor` on another metric refused with its path (*amended by ADR-0047 §2:* `[factor=…]`, at `checks[i].metric`; the cases are in `compare_reported.rs`'s errors) |
 | malformed corpus | schema contract | every row of §9's table, each with path and example |
 | `precision_on_oee` | experiment | `precision: {oee(weld): 2%}` runs on the `oee` row alone and stops when its half-width is within 2 % |
 | `models_keep_their_dynamics` | golden traces | a model without setups keeps its trace bytes; with setups, tag 28 is the only new record |
@@ -592,12 +596,12 @@ None ships before the v0.2 release; the cost below is after it.
 | Performance = Σ PRI ÷ (capacity × `busy`), counted at a cycle's end, not clipped | every OEE | every such result | `performance_counts_part_load`, `mm1_oee_is_rho` |
 | `ideal_cycle_time`, `ideal_cycle_time_by_variant`, `ideal_inspection_time`; absent, the mean; above the mean refused | every model that states them | a format change; relaxing the refusal is free | malformed corpus |
 | Quality: a Machine's cycle judged by the unit's next inspection, every station since the last one charged; unjudged cycles censored, `units_inside` counting units; a cycle at a station that reaches no Inspection good at once | every Machine's OEE | every such result | §4's tests |
-| `oee` rows `availability`, `performance`, `quality`, `oee`, label `factor`; the product of the rounded factors; `oee` 0 when nothing was made | every reader of results, every checks file with `factor` | a result format change | `oee_is_the_product_of_its_factors` |
+| `oee` rows `availability`, `performance`, `quality`, `oee`, label `factor`; the product of the rounded factors; `oee` 0 when nothing was made | every reader of results, every checks file with `factor` (*amended by ADR-0047 §2:* `[factor=…]` in the metric) | a result format change | `oee_is_the_product_of_its_factors` |
 | `setup_share` over planned time; `setups` rows per change made, from the runs, labels `{resource, from, to}` with variant names | every reader | every such result | `setups_count_by_change_of_variant`, `setup_rows_come_from_every_run` |
 | `oee` 0 when nothing was made; a cycle nothing can judge good at once; `ideal_time_not_stated` | every OEE | every such result | `nothing_made_is_oee_zero`, `a_machine_after_the_last_inspection_is_exact`, `a_default_ideal_time_is_marked` |
 | Semver: `Kpi`, `MessageFact`, `Fact` gain variants; `PlaceSpec`, `ComponentType` gain members | every user of the published 0.1.0 crates | a major version, taken once with v0.2's others | no automatic check yet; the release checklist (ADR-0031) |
 | Tag 28 `Changeover`, its fields and name | every trace with setups | a new message format | `tag_28_round_trips`, golden trace |
-| `reported` kind, exact span, a row placed by its span, `compare.repeated_report`, `span_mismatch`, `no_reported_value`; `factor`; the `assumes` lines | every checks file and comparison with them | a checks or comparison format change | §10's tests |
+| `reported` kind, exact span, a row placed by its span, `compare.repeated_report`, `span_mismatch`, `no_reported_value`; `factor` (*amended by ADR-0047 §2:* in brackets after the metric); the `assumes` lines | every checks file and comparison with them | a checks or comparison format change | §10's tests |
 | `oee` and `setup_share` target rows | precision rules, the what-if's default k | which rows a rule runs on | `precision_on_oee` in the experiment tests |
 | Error and reason names: `compare.repeated_report`, `span_mismatch`, `no_reported_value` | agents that match on them | a rename breaks them | malformed corpus |
 

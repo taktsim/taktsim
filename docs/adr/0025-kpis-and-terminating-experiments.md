@@ -6,7 +6,8 @@
   §1 and §2 amended by ADR-0035 (outcomes and their KPIs); §4 amended by ADR-0038;
   §1 and §2 amended by ADR-0037 (the state `off`, KPIs per shift); §1, §2 and §5 amended
   by ADR-0039 (OEE and setup share); §2 amended by ADR-0041 (the rows `planned_stop`
-  and `stopped`)
+  and `stopped`); the one-way doors amended by ADR-0047 (the error type
+  `run.thread_pool`)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -695,7 +696,7 @@ Before v0.1 ships each costs regenerated files; the cost below is after that.
 | `experiments/<id>/result.json` and what is kept | every store, M11 | a store migration | `kept_only_when_determined`, `interrupted_then_resumed_equals_uninterrupted` |
 | `Domain::read_message`, `ComponentType::STATES`, `CREATION`, `places`, `Registry::with_kpi`, `Kpi`, `MessageFact`, `Fact`, `PlaceSpec`, `KpiFold::new(places, start)`, `finish(end)` | every later package | every package | doc tests, `flow_reads_every_message`, `a_package_gets_only_the_kpis_it_registers`, `one_pass_needs_no_end` |
 | `RunRequest`, `Budget`, `Ended`, `RunResponse.progress` (`Progress`, `Spent`) | M12, every client | every client | doc tests, `progress_states_the_count_and_the_budget` |
-| Progress lines `run.threads` and `run.ended`, and the error type `run.threads` (exit 2) | scripts reading stderr | a deprecation | CLI snapshots |
+| Progress lines `run.threads` and `run.ended`, and the error type `run.threads` (exit 2; *amended by ADR-0047 §4:* `run.thread_pool`, so one name is not both) | scripts reading stderr | a deprecation | CLI snapshots |
 | A reference experiment states its flags on a `# run:` line in `benchmarks/experiments/*.yaml` | later reference experiments | each file and the harness | `every_reference_experiment_gives_its_golden_result` |
 | `rayon` and `ctrlc` | bill of materials | removing is easy: both are behind one module | `cargo deny check` |
 
