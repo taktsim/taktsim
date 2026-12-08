@@ -1367,3 +1367,115 @@ proptest! {
         check_awake(&line, &r)?;
     }
 }
+
+/// A line's run through the three line checks.
+fn check_line(line: &Line) {
+    let r = run_model(&load(&line.yaml()), line.seed);
+    for (name, checked) in [
+        ("B7", check_b7(line, &r)),
+        ("work", check_work(line, &r)),
+        ("awake", check_awake(line, &r)),
+    ] {
+        assert!(checked.is_ok(), "{name}: {checked:?}\n{}", line.yaml());
+    }
+}
+
+/// An entry of a pinned case, in minutes as `Entry` holds them.
+fn pinned_entry(days: &[u8], from: i64, len: i64, breaks: &[(i64, i64)]) -> Entry {
+    Entry {
+        days: days.to_vec(),
+        from,
+        len,
+        breaks: breaks.to_vec(),
+        stops: Vec::new(),
+    }
+}
+
+/// A station of a pinned case.
+const fn pinned_station(
+    cycle: u32,
+    capacity: u32,
+    failures: Option<(u32, u32)>,
+    follows: (Rule, Rule, Rule),
+) -> Station {
+    Station {
+        cycle,
+        capacity,
+        failures,
+        follows: Some(follows),
+    }
+}
+
+/// The first case saved in `calendar_properties.proptest-regressions`, pinned since a
+/// change to the generator no longer replays it (#161): the B7 bug, an `Accept` sent
+/// before an off period ends and delivered after it, told apart by its sequence number.
+#[test]
+fn the_saved_b7_case_holds() {
+    use Rule::{Other, Pause};
+    check_line(&Line {
+        cal: Cal {
+            entries: vec![
+                pinned_entry(&[6], 240, 700, &[]),
+                pinned_entry(&[2], 950, 75, &[]),
+                pinned_entry(&[1], 1090, 20, &[(5, 15)]),
+                pinned_entry(&[0, 1, 2, 3, 4, 5, 6], 1140, 195, &[(90, 125), (130, 170)]),
+            ],
+            holidays: vec![7, 16],
+            start_day: 3,
+            start_minute: 300,
+            offset: 330,
+            changes: vec![(18260, 300), (22370, 270)],
+            hours: 172,
+        },
+        interarrival: 9,
+        exponential: false,
+        source_follows: true,
+        a: pinned_station(38, 1, Some((4, 95)), (Other, Pause, Other)),
+        buffer: 3,
+        qc: pinned_station(2, 1, None, (Other, Other, Other)),
+        scrap: 5,
+        b: pinned_station(82, 1, Some((18, 58)), (Other, Pause, Pause)),
+        seed: 16_102_255_912_037_603_443,
+    });
+}
+
+/// The second saved case, with its one planned stop (ADR-0041), pinned as the first.
+#[test]
+fn the_saved_planned_stop_case_holds() {
+    use Rule::{Other, Pause};
+    let mut last = pinned_entry(&[0, 1, 2, 3, 4, 5, 6], 1185, 130, &[(20, 25)]);
+    last.stops = vec![Stop {
+        from: 0,
+        len: 10,
+        after: After::Absent,
+        duration: 12,
+        exponential: false,
+        chance: Some(47),
+        loss: true,
+    }];
+    check_line(&Line {
+        cal: Cal {
+            entries: vec![
+                pinned_entry(&[0, 1, 2, 3, 4, 5, 6], 5, 50, &[(20, 30), (40, 45)]),
+                pinned_entry(&[2, 3], 560, 115, &[(10, 20), (25, 50)]),
+                pinned_entry(&[2, 3, 5], 1050, 115, &[]),
+                last,
+            ],
+            holidays: vec![],
+            start_day: 0,
+            start_minute: 325,
+            offset: -420,
+            changes: vec![],
+            hours: 136,
+        },
+        interarrival: 49,
+        exponential: false,
+        source_follows: false,
+        a: pinned_station(22, 2, Some((15, 84)), (Pause, Other, Other)),
+        buffer: 1,
+        qc: pinned_station(65, 1, Some((7, 112)), (Other, Pause, Pause)),
+        scrap: 29,
+        b: pinned_station(27, 1, None, (Other, Pause, Other)),
+        seed: 6_460_432_272_610_236_808,
+    });
+}
