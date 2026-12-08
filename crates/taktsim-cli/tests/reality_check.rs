@@ -99,7 +99,8 @@ fn compare_reads_each_stretch_of_the_plant() {
 /// with both spreads, with the warning `compare.measured_varies_more`. Nothing is
 /// left not judged, so the comparison passes. The whole stretch with 30 seeds gives a
 /// spread ratio of 3.45, this week 3.62; the test asserts only that it is above 2.5,
-/// well above the warning's floor of 1.5.
+/// well above the warning's floor of 1.5. The good pieces' assumption states the error
+/// rates of ADR-0043's table for five shifts.
 #[test]
 #[allow(clippy::unwrap_used)] // Test.
 fn the_reality_check_is_judged() {
@@ -163,4 +164,12 @@ fn the_reality_check_is_judged() {
         .map(|w| w["path"].as_str().unwrap())
         .collect();
     assert_eq!(warned, ["checks[0]", "checks[1]"], "{}", compared.stdout);
+    let assumes = document["error_rate"]["assumes"].as_array().unwrap();
+    assert!(
+        assumes.iter().filter_map(|a| a.as_str()).any(|a| {
+            a.contains("with 5 shifts, measured up to 24 % with neighbouring shifts correlated 0.5 (52 % at 0.8, measured at 9 shifts)")
+                && a.contains("if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to 9 % even with independent shifts")
+        }),
+        "{assumes:?}"
+    );
 }

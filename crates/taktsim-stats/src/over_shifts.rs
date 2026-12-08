@@ -10,9 +10,10 @@
 //!   with `s²_r` the model's interaction mean square and `s²_e` the spread of the plant
 //!   around the model's shift levels, over single shifts up to 16 shifts and over
 //!   ⌈√m⌉ batches of consecutive shifts from 17; when c > 0, SE² = (1 + 1/n) `s²_x̄` + c,
-//!   Satterthwaite's degrees of freedom, method `prediction_both_spreads`, the
-//!   half-width never below `prediction_from_simulated`'s (whose method and degrees of
-//!   freedom are reported when it wins);
+//!   Satterthwaite's degrees of freedom but never fewer than columns − 1 (ADR-0043),
+//!   method `prediction_both_spreads`, the half-width never below
+//!   `prediction_from_simulated`'s (whose method and degrees of freedom are reported
+//!   when it wins);
 //! - a model that holds the value constant (it draws nothing, or its replications are
 //!   equal within rounding in every shift) is judged on the plant's spread alone over
 //!   the same columns, `measured_only`;
@@ -693,8 +694,11 @@ impl Table {
             ),
         ];
         let denominator: f64 = terms.iter().map(|(v, df)| v * v / df).sum();
+        // Satterthwaite's ν, but never below columns − 1 (ADR-0043): when c is a small
+        // difference of two large mean squares, ν alone falls to 1 or 2 and the interval
+        // grows many times wider than the plant's spread warrants.
         let degrees = if denominator > 0.0 {
-            whole_df(se2 * se2 / denominator)
+            whole_df(se2 * se2 / denominator).max(df(used.count - 1))
         } else {
             df(self.n - 1)
         };

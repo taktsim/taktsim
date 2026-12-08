@@ -80,29 +80,29 @@ fn table(m: u32) -> (Vec<Vec<f64>>, Vec<f64>) {
 #[case::single_shifts(
     case_a(),
     1.225_520_297_669_524_3,
-    3,
-    3.900_152_543_368_563_3,
+    4,
+    3.402_589_831_785_090_4,
     8.854_548_196_158_817
 )]
 #[case::sixteen_shifts_are_single(
     table(16),
     0.400_403_442_376_144_67,
-    11,
-    0.881_282_034_719_502_1,
+    15,
+    0.853_439_735_293_202_4,
     2.871_120_571_019_848_6
 )]
 #[case::seventeen_shifts_are_batched(
     table(17),
     0.095_550_319_277_504_92,
-    1,
-    1.214_081_919_346_833_7,
+    4,
+    0.265_290_216_258_114_6,
     2.798_213_715_926_646
 )]
 #[case::twenty_nine_shifts_are_batched(
     table(29),
     0.074_875_958_771_879_6,
-    4,
-    0.207_888_989_229_176_67,
+    5,
+    0.192_474_779_544_847_12,
     2.860_807_966_680_433
 )]
 fn both_spreads_by_hand(
@@ -203,6 +203,174 @@ fn the_floor_reports_its_own_interval() {
     );
 }
 
+/// The packing line's case 17: the press's down share in each of 9 shifts, per
+/// replication.
+const PACKING_RUNS: [[f64; 9]; 10] = [
+    [
+        0.143_895_697_735_972_22,
+        0.004_814_138_462_395_833,
+        0.016_008_246_287_5,
+        0.030_750_592_064_375,
+        0.041_377_445_238_576_39,
+        0.026_434_665_441_631_946,
+        0.006_087_163_888_055_556,
+        0.000_328_720_399_131_944_47,
+        0.0,
+    ],
+    [
+        0.031_093_229_807_187_5,
+        0.017_554_541_205_798_61,
+        0.0,
+        0.0,
+        0.093_044_965_303_298_62,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ],
+    [
+        0.009_659_069_121_944_445,
+        0.039_911_642_047_743_06,
+        0.007_580_524_450_138_889,
+        0.047_134_539_778_368_054,
+        0.004_713_253_322_048_611_5,
+        0.010_861_674_402_083_334,
+        0.082_230_316_106_805_56,
+        0.082_382_614_744_826_39,
+        0.021_706_052_566_145_835,
+    ],
+    [
+        0.0,
+        0.039_768_304_044_201_39,
+        0.0,
+        0.029_867_705_974_548_61,
+        0.062_635_758_301_666_66,
+        0.016_430_993_524_618_055,
+        0.094_963_834_071_284_73,
+        0.007_951_231_352_430_555,
+        0.006_725_128_554_270_834,
+    ],
+    [
+        0.019_498_013_392_673_61,
+        0.176_788_519_113_472_2,
+        0.006_326_050_695,
+        0.016_161_208_966_180_556,
+        0.008_055_661_467_118_055,
+        0.0,
+        0.034_753_608_630_208_335,
+        0.023_172_987_417_5,
+        0.051_964_015_296_979_166,
+    ],
+    [
+        0.0,
+        0.019_281_496_452_222_224,
+        0.004_978_350_008_715_278,
+        0.027_031_374_145_347_22,
+        0.056_794_904_974_618_05,
+        0.005_516_919_138_506_944,
+        0.079_802_542_366_701_4,
+        0.054_968_343_598_715_275,
+        0.0,
+    ],
+    [
+        0.0,
+        0.044_340_881_662_013_89,
+        0.004_992_797_611_909_722,
+        0.038_280_625_512_951_39,
+        0.032_034_203_142_187_5,
+        0.018_246_861_514_062_5,
+        0.040_298_354_407_430_556,
+        0.058_981_333_433_923_61,
+        0.0,
+    ],
+    [
+        0.0,
+        0.0,
+        0.099_908_718_791_006_95,
+        0.066_356_342_338_402_78,
+        0.044_442_174_126_527_775,
+        0.014_541_428_382_812_5,
+        0.0,
+        0.024_053_319_259_548_612,
+        0.033_810_617_306_388_89,
+    ],
+    [
+        0.061_039_693_466_701_39,
+        0.029_450_858_721_215_28,
+        0.0,
+        0.025_565_796_460_729_17,
+        0.005_319_603_565_520_833,
+        0.004_412_208_185_312_5,
+        0.010_133_977_573_263_888,
+        0.0,
+        0.032_529_884_567_083_334,
+    ],
+    [
+        0.043_321_993_621_180_555,
+        0.0,
+        0.021_312_411_733_402_78,
+        0.063_332_851_010_173_61,
+        0.012_716_704_378_819_445,
+        0.050_375_792_825_069_446,
+        0.012_061_507_667_881_945,
+        0.073_492_019_512_152_78,
+        0.028_571_552_267_361_112,
+    ],
+];
+
+/// The same share in one more run of the packing line, the plant.
+const PACKING_PLANT: [f64; 9] = [
+    0.093_346_466_472_951_39,
+    0.006_775_000_177_812_5,
+    0.021_610_755_771_423_61,
+    0.049_365_047_828_784_724,
+    0.048_772_045_089_444_445,
+    0.087_331_626_776_562_5,
+    0.010_319_908_486_041_666,
+    0.092_621_590_143_784_72,
+    0.007_320_164_356_562_5,
+];
+
+/// ADR-0043's regression: the packing line of `benchmarks/statistics/adr-0043`, case 17,
+/// the press's down share over 9 shifts, 10 replications against one more run of the
+/// same model. c is barely positive (`s²_e` / ((1 + 1/n) `s²_r`) = 1.15), Satterthwaite
+/// gives ν = 1, and ADR-0042's rule alone made the half-width 0.65 against a value near
+/// 0.03, 27 times ADR-0037 §10's. With ν ≥ columns − 1 = 8 it is 1.24 times. Numbers
+/// from ADR-0043's reference (`simulate.py`, `judge(…, "Fc", 0.05 / 6)`).
+#[test]
+fn a_barely_positive_c_keeps_the_interval_narrow() {
+    let runs: Vec<Vec<f64>> = PACKING_RUNS.iter().map(|r| r.to_vec()).collect();
+    let plant = PACKING_PLANT;
+    let j = judge_over_shifts(Shifts::Replications(&runs), &plant, 0.0, alpha(), 6).unwrap();
+    let interval = j.interval().unwrap();
+    assert_eq!(interval.method(), Method::PredictionBothSpreads);
+    assert_eq!(interval.degrees_of_freedom(), 8);
+    assert!(
+        close(interval.standard_error(), 0.008_513_202_910_029_499),
+        "{interval:?}"
+    );
+    assert!(
+        close(interval.half_width(), 0.029_616_404_443_652_52),
+        "{interval:?}"
+    );
+    // The width bound: at most 1.5 times ADR-0037 §10's interval at the same level.
+    let means: Vec<f64> = runs.iter().map(|r| mean(r)).collect();
+    let before = judge(
+        Side::Values(&means),
+        Side::Values(&[mean(&plant)]),
+        0.0,
+        alpha(),
+        6,
+    )
+    .unwrap();
+    let before = before.interval().unwrap().half_width();
+    assert!(close(before, 0.023_926_470_803_700_046));
+    assert!(
+        interval.half_width() <= 1.5 * before,
+        "{interval:?} against {before}"
+    );
+}
+
 /// A model that holds the value constant is judged on the plant's spread alone, over
 /// single shifts: `s_e` / √m on m − 1 degrees of freedom.
 #[test]
@@ -288,12 +456,13 @@ fn equal_means_with_varying_shifts() {
     assert_eq!(interval.method(), Method::PredictionBothSpreads);
     let c: f64 = (18.25 - (1.0 + 1.0 / 3.0) * 0.375) / 3.0;
     assert!(close(interval.standard_error(), c.sqrt()));
-    // ν from Satterthwaite without the first term.
+    // ν from Satterthwaite without the first term, never below columns − 1 = 2
+    // (ADR-0043).
     let (measured, model) = (18.25_f64 / 3.0, 4.0 / 3.0 * 0.375 / 3.0_f64);
     let terms = measured * measured / 2.0 + model * model / 4.0;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let nu = (c * c / terms).floor() as u32;
-    assert_eq!(interval.degrees_of_freedom(), nu.max(1));
+    assert_eq!(interval.degrees_of_freedom(), nu.max(2));
     // The plant as steady as the model: no spread.
     let steady = over(&runs, &[10.2, 10.3, 9.6]);
     assert_eq!(steady.verdict(), Verdict::NotJudged(NotJudged::NoSpread));
