@@ -76,3 +76,4 @@
   - [0040 The engine's performance and model-size targets at v0.2](adr/0040-performance-and-model-size-at-v0.2.md)
   - [0041 Planned stops at varying times](adr/0041-planned-stops-at-varying-times.md)
   - [0042 compare over shifts: both spreads, and the guards](adr/0042-compare-over-shifts-both-spreads-and-the-guards.md)
+  - [0043 compare over shifts: a floor under the degrees of freedom](adr/0043-compare-over-shifts-a-floor-under-the-degrees-of-freedom.md)

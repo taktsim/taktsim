@@ -1,6 +1,6 @@
 # ADR-0043: `compare` over shifts: a floor under the degrees of freedom
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-08, PR #146), by review
 - Date: 2026-12-08
 - Issue: #142
 - Amends: ADR-0042 §2 (the degrees of freedom, the error-rate table, the power table),
