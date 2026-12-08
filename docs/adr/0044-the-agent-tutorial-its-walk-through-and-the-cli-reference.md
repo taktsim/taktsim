@@ -1,7 +1,8 @@
 # ADR-0044: The agent tutorial, its walk-through and the CLI reference
 
-- Status: accepted (2026-12-08, PR #149), by review; §1 step 7, §3 and §4 brought
-  in line with ADR-0045 (the metrics in `describe`), 2026-12-08
+- Status: accepted (2026-12-08, PR #149), by review; Context, §1 step 7, §3, §4,
+  "Issues the tutorial meets" and Consequences brought in line with ADR-0045 (the
+  metrics in `describe`), 2026-12-08, PR #157
 - Date: 2026-12-08
 - Blocks: M19's code (the tutorial, the walk-through, the CLI reference); M20's release
   notes point to the tutorial
