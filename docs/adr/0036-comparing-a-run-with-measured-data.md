@@ -524,7 +524,12 @@ relative one times |ȳ|.
   lies inside: |D| + h ≤ T, so the data show the model within its tolerance; with
   `false` when they cannot tell, and then `differs_beyond` (= T + h) says how large a gap
   could have hidden. Text: "agrees (shown within 3 %)", or "agrees, but these data cannot
-  show it is within 3 %: a gap up to 5.1 % would not show".
+  show it is within 3 %: a gap up to 5.1 % would not show". *Extended for issue #135
+  (wording only, the rule unchanged):* the text also gives the gap's interval, its level
+  and its ends, and says when it lies wholly above or below zero ("the gap's 99 % interval
+  is 1.6 % to 12.7 %, above zero: the model is higher than the plant"); and the warning's
+  fix says whether more seeds could show the value within, and how many, or only more
+  periods (issue #139).
 - **`not_judged`**, with a reason, when no interval exists: `no_spread` (neither side has
   two values with a spread: one run against one period, or a standard error of zero, which
   would read as certainty, ADR-0025 §6), `undefined_in_run`, `no_measured_value` (every

@@ -17,19 +17,19 @@ const STRETCHES: [(&str, &str, &str, &str); 3] = [
     (
         "heavy_clay_fit.yaml",
         "fit-weeks.csv",
-        "with 773 rows over 1 shifts",
+        "with 773 rows over 1 shift",
         "measured 1.205387 items/s",
     ),
     (
         "heavy_clay.yaml",
         "test-weeks.csv",
-        "with 763 rows over 1 shifts",
+        "with 763 rows over 1 shift",
         "measured 1.676768 items/s",
     ),
     (
         "heavy_clay_after.yaml",
         "after-weeks.csv",
-        "with 1266 rows over 1 shifts",
+        "with 1266 rows over 1 shift",
         "measured 1.016918 items/s",
     ),
 ];
@@ -73,6 +73,14 @@ fn compare_reads_each_stretch_of_the_plant() {
         let id = run.json()["experiment_id"].as_str().unwrap().to_owned();
         let compared = dir.taktsim(&["compare", &id, data, "--checks", "checks.yaml"]);
         assert_eq!(compared.code, 5, "{model}: {}", compared.stderr);
+        // Issue #134: the first line names why the comparison failed.
+        assert!(
+            compared.stdout.lines().next().is_some_and(|l| l.ends_with(
+                " values differ, 1 not judged (no_spread); a value not judged fails the comparison"
+            )),
+            "{model}: {}",
+            compared.stdout
+        );
         for expected in [
             rows,
             measured,

@@ -19,6 +19,7 @@ use taktsim_stats::{
 };
 
 use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
+use crate::compare_advice;
 use crate::comparison::{
     Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, DataEntry,
     ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry,
@@ -1903,20 +1904,23 @@ impl Judged {
             if e.verdict == "agrees" && e.shown_within_threshold == Some(false) {
                 let beyond = short(e.differs_beyond.unwrap_or_default());
                 let threshold = threshold_text(&e.threshold, &e.unit);
+                // Issues #135 and #139: the interval's ends, and what more data would do.
+                let advice = compare_advice::more_data(e);
                 out.push(
                     Diagnostic::warning(
                         "compare.not_shown_within",
                         format!(
-                            "{}{} agrees, but these data cannot show it is within its threshold of {threshold}: a gap up to {beyond} {} would not show; run more seeds or compare more periods",
+                            "{}{} agrees, but {}; {}",
                             e.metric,
                             row_text(&e.row),
-                            e.unit
+                            compare_advice::not_shown(e, &format!("its threshold of {threshold}")),
+                            advice.text
                         ),
                     )
                     .at(format!("checks[{i}]"))
                     .found(format!("differs_beyond {beyond} {}", e.unit))
                     .allowed(format!("a gap shown within {threshold}"))
-                    .example("more seeds (--seed 1..30) or more periods"),
+                    .example(advice.example),
                 );
             }
             if let Some(spread) = spread.filter(ShiftSpread::warns) {
@@ -2664,26 +2668,8 @@ fn internal(error: &taktsim_stats::StatsError) -> Failure {
 #[must_use]
 pub fn comparison_text(document: &ComparisonDocument) -> String {
     use std::fmt::Write as _;
-    let c = &document.counts;
-    let total = c.agree + c.differ + c.not_judged;
-    let mut text = if document.passed && c.agree_not_shown > 0 {
-        format!(
-            "passed, but {} of {total} values could not be shown within their thresholds\n",
-            c.agree_not_shown
-        )
-    } else if document.passed {
-        format!("passed: all {total} values agree\n")
-    } else {
-        format!(
-            "failed: {} of {total} values differ, {} not judged\n",
-            c.differ, c.not_judged
-        )
-    };
-    let periods = if document.periods.iter().any(|p| p.shift.is_some()) {
-        "shifts"
-    } else {
-        "periods"
-    };
+    let mut text = compare_advice::headline(document);
+    let periods = compare_advice::periods_word(document);
     let _ = writeln!(
         text,
         "compared {} ({} replications) with {} rows over {} {periods}",
@@ -2700,10 +2686,8 @@ pub fn comparison_text(document: &ComparisonDocument) -> String {
                 threshold_text(&entry.threshold, &entry.unit)
             ),
             ("agrees", _) => format!(
-                "agrees, but these data cannot show it is within {}: a gap up to {} {} would not show",
-                threshold_text(&entry.threshold, &entry.unit),
-                short(entry.differs_beyond.unwrap_or_default()),
-                entry.unit
+                "agrees, but {}",
+                compare_advice::not_shown(entry, &threshold_text(&entry.threshold, &entry.unit))
             ),
             ("not_judged", _) => format!(
                 "not judged: {}",

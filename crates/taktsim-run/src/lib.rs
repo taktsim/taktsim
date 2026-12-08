@@ -38,6 +38,7 @@
 mod admin;
 mod checks;
 mod compare;
+mod compare_advice;
 mod comparison;
 mod diagnostic;
 mod diagram;
