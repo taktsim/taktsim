@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-cli"
-description = "The taktsim command line, the one taktsim crate to install: describe, schema, validate, run, render, compare, what-if, trace and store"
+description = "The taktsim command (install this crate): describe, schema, validate, run, render, compare, what-if, trace, store"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

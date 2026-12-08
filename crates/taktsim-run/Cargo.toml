@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-run"
-description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Run models into a run store and report typed results: the library behind the taktsim CLI"
+description = "Runs models into a run store and reports typed results. Internal part of taktsim; API may change before 1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
