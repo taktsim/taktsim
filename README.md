@@ -116,8 +116,10 @@ shift twenty times, on all your cores, and gives every number an error
 bar: `633 ± 6 items delivered`. Add `--format json` to any command for
 the same result as JSON, the form for programs and AI agents.
 
-**From Rust**, the same two calls. The library crates are internal parts of
-taktsim: their API may change in any release before 1.0. Add the two crates:
+**From Rust**, the same two calls, through `taktsim-run` and
+`taktsim-components`. You can embed taktsim this way, but these crates are
+internal parts of the `taktsim` command, with no stability promise: their API
+may change in any release before 1.0. Add the two crates:
 
 ```toml
 [dependencies]
@@ -305,14 +307,14 @@ conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
 
 ## Under the hood
 
-taktsim is a Rust library and a CLI, a thin layer over the library's
-public API; Python bindings will be one more. The engine knows nothing about machines: machines
-are components built on engine primitives. Every change is checked
+taktsim is a CLI built as a thin layer over a set of Rust library crates;
+Python bindings will be one more. The engine knows nothing about machines:
+machines are components built on engine primitives. Every change is checked
 against seven [design principles](docs/spec.md#2-design-principles).
 
 `taktsim-cli` is the crate to install. The other published crates are its
-internal parts, there because cargo needs them to build it; their API may change
-in any release before 1.0.
+internal parts, public because cargo needs them to build it, not a stable API:
+they may change in any release before 1.0.
 
 | Crate | Purpose |
 | --- | --- |

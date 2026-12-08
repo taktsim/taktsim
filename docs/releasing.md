@@ -9,8 +9,9 @@ Each release publishes the nine crates `taktsim-units`, `-core`, `-stats`,
 `-model`, `-trace`, `-components`, `-adapters`, `-run` and `-cli` at the tag's
 version, and the placeholder crate `taktsim` (`packaging/taktsim/`), which
 reserves the project's name. `taktsim-adapters` is published from 0.2.0 on, since
-`taktsim compare` reads measured data with it (ADR-0036 §2); 0.1.0 had the other
-eight. The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
+`taktsim compare` reads measured data with it (ADR-0036 §2); 0.1.0 published
+eight crates, all but `taktsim-adapters`. From 0.2.0 on, that is nine: the eight
+library crates and `taktsim-cli`. The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
 every later run skips it.
 
 Only `taktsim-cli` is meant to be installed. The eight library crates are its

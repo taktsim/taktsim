@@ -1,6 +1,6 @@
 [package]
 name = "taktsim-adapters"
-description = "An internal part of taktsim, whose API may change in any release before 1.0; install taktsim-cli for the taktsim command. Data adapters, each behind a Cargo feature: CSV of measured observations from a production line"
+description = "Data adapters behind Cargo features: CSV of measured line data. Internal part of taktsim; API may change before 1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
