@@ -352,11 +352,15 @@ with changeovers the order decides how many there are. Now you can write the ord
 down.
 
 Copy `line.yaml` from step 2 three times, as `even.yaml`, `campaign.yaml` and
-`shares.yaml`. In all three, give `weld` a changeover of 30 seconds whenever the
-variant changes, by adding `setup: {per_variant: 30s}` to its line. Then give each
-Source the same shares, 30 % large, in a different way:
+`shares.yaml`. In each, replace two lines of `line.yaml`, the `weld` line and the
+`source` line, with the lines below. The `weld` line is the same in all three: it
+adds `setup: {per_variant: 30s}`, a changeover of 30 seconds whenever the variant
+changes. The `source` line differs: each Source has the same shares, 30 % large,
+given in a different way.
 
 ```yaml
+# all three files: weld with a changeover, in place of its line
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min, setup: {per_variant: 30s}}
 # even.yaml: 3 large in every 10, evenly spaced, written out
   - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [large, small, small, large, small, small, large, small, small, small]}
 # campaign.yaml: 30 large, then 70 small
@@ -375,7 +379,9 @@ taktsim run campaign.yaml --seed 1..20
 taktsim run shares.yaml --seed 1..20
 ```
 
-Look at the output and at the `setup` column of `weld`. For `even.yaml`:
+Look at the output and at the `setup` column of `weld`. If all three give about the
+same numbers, with no `setup` column, `weld` has no `setup`: replace its line too.
+For `even.yaml`:
 
 ```text
 Output       404 ± 10 items delivered · 50.5 ± 1.3 items/h

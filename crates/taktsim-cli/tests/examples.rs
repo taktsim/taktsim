@@ -670,7 +670,7 @@ fn every_model_on_the_try_it_page_runs() {
         .collect();
     let sources: Vec<&String> = blocks
         .iter()
-        .filter(|b| b.starts_with("# even.yaml"))
+        .filter(|b| b.starts_with("# all three files"))
         .collect();
     // A new block must be one of these three kinds, or this test must learn it.
     assert_eq!(
@@ -1138,9 +1138,9 @@ fn step_12_prints_what_the_page_shows(dir: &Dir, model: &str, page: &str) {
     assert_eq!(outcome.lines()[0]["example"], "weld", "{}", outcome.stderr);
 }
 
-/// Step 10: the first line with a changeover on `weld` and each of the three
-/// Sources the page gives; each run prints every line the page shows for it, and
-/// counts in place of an order are refused (ADR-0034).
+/// Step 10: the first line with the page's `weld` line, step 2's with a changeover,
+/// and each of the three Sources the page gives; each run prints every line the page
+/// shows for it, and counts in place of an order are refused (ADR-0034).
 #[allow(clippy::unwrap_used)] // Test helper.
 fn step_10_prints_what_the_page_shows_for_each_order(
     dir: &Dir,
@@ -1149,10 +1149,9 @@ fn step_10_prints_what_the_page_shows_for_each_order(
     page: &str,
 ) {
     let source = line.lines().find(|l| l.contains("id: source")).unwrap();
-    let with_setup = line.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}");
-    assert_ne!(with_setup, line);
-    let step = page.split("## 10. ").nth(1).unwrap();
     let mut lines = sources.lines();
+    let with_setup = with_the_pages_weld(line, &mut lines);
+    let step = page.split("## 10. ").nth(1).unwrap();
     let mut seen = 0;
     while let (Some(comment), Some(replacement)) = (lines.next(), lines.next()) {
         let name = comment
@@ -1192,6 +1191,21 @@ fn step_10_prints_what_the_page_shows_for_each_order(
         seen += 1;
     }
     assert_eq!(seen, 3);
+}
+
+/// `line` with its `weld` line replaced by the one the next two `lines` of step 10's
+/// block give for all three files: step 2's, with `setup: {per_variant: 30s}` added.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn with_the_pages_weld<'a>(line: &str, lines: &mut impl Iterator<Item = &'a str>) -> String {
+    let comment = lines.next().unwrap();
+    assert!(comment.starts_with("# all three files: weld "), "{comment}");
+    let weld = lines.next().unwrap();
+    let old = line.lines().find(|l| l.contains("id: weld")).unwrap();
+    assert_eq!(
+        weld,
+        old.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}")
+    );
+    line.replace(old, weld)
 }
 
 /// Step 8: the M/M/1 queue, twenty runs; the run prints every line the page shows,
