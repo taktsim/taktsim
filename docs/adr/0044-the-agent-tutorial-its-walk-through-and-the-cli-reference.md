@@ -39,7 +39,9 @@ walks `validate`, `run`, `trace query`, `render` and `store` while reading every
 from `describe`. It knows nothing of `compare`, `what-if` or measured data, and no page
 of the docs tells its story. `docs/try-it.md` steps 14 to 16 show `compare` and
 `what-if` to the owner, one feature per step, on data made from a known model
-(`benchmarks/compare/try-it/week.csv`, recorded by `the_try_it_week_is_recorded`).
+(`benchmarks/compare/try-it/week.csv`, recorded by `the_try_it_week_is_recorded`;
+corrected 2026-12-10, PR #171: the page is now tour steps 4 and 5, and the data
+`benchmarks/try-it/measured-week/week.csv`).
 
 The v0.2 reality check (PR #126) is the one run of an agent on real data so far. Its
 points 1 to 11 are issues #132 to #139 and #140 (fixed by ADR-0042). Another session

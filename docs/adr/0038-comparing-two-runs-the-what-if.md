@@ -1148,7 +1148,7 @@ None ships before the v0.2 release; the cost below is after it.
 | 10 | "A renamed component counts as changed" | roadmap M15b | it is two changes (§8), its streams are not shared (§3), and the pairing stays valid with less gain |
 | 11 | B12 asks "at least 93 %" with no upper bound | spec §11 | a conservative interval meets it with margin, and states a claim for every true share (§9) |
 | 12 | "Many designs at once, with the correction that needs, stay with `experiment` in v0.4. One comparison at a time, and the result says so" | roadmap M15b | `error_rate.scope` and the text's last line (§5); the correction within one what-if covers its values, not a series of what-ifs |
-| 13 | M15c's Try it step: "is the gap more than noise?" | `docs/try-it.md` step 10 | §13: one `what-if` line, paired, with the change listed |
+| 13 | M15c's Try it step: "is the gap more than noise?" | `docs/try-it.md` step 10 (corrected 2026-12-10, PR #171: now `docs/try-it-more.md` step 5) | §13: one `what-if` line, paired, with the change listed |
 | 14 | B11 is proven "for the KPIs and run lengths for which A2 holds"; a what-if judges WIP and lead time too | spec §11, ADR-0027 question 1 | the 5 % claim has the same scope as A2's (§5): covered for every value of a terminating experiment and for throughput and utilization of a steady-state one, `nominal` for the rest |
 
 ## Questions for the owner

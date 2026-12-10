@@ -12,12 +12,13 @@ line in a text file, run it, see how sure the answer is, check the model against
 from the plant, ask whether a change helps, add shifts, read the OEE, and hand the
 work to an AI agent. It takes about 30 minutes, and needs only the `taktsim` program.
 
-**How the steps work.** Each step uses its own empty folder. Save the files it shows
-in that folder, or copy them from the step's folder in
+**How the steps work.** Each step says where it runs: in a new, empty folder, or
+(steps 3 and 5) in the folder of step 2. Save the files it shows in that folder, or
+copy them from the step's folder in
 [`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it).
 Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
-put the id that the run before it printed on its last line (`Experiment id: exp-…`),
-all of it. The output on this page is trimmed to the lines that matter; yours has the
+put the id that the run just before it printed on its last line
+(`Experiment id: exp-…`), all of it. The output on this page is trimmed to the lines that matter; yours has the
 same numbers.
 
 When you have done the tour, [Explore more](try-it-more.md) has the rest: warm-up,
@@ -46,7 +47,8 @@ program?
 You'll see what one shift of a small line delivers, and where each machine spends its
 time.
 
-Save this as `line.yaml` (or copy `benchmarks/try-it/first-line/line.yaml`):
+In a new, empty folder, save this as `line.yaml` (or copy
+`benchmarks/try-it/first-line/line.yaml`):
 
 ```yaml
 format: "1.0"
@@ -122,7 +124,7 @@ blocking](concepts/06-starving-blocking.md) explains it.)
 You'll see every number with a ± range, from twenty shifts that differ only in their
 luck.
 
-In the folder of step 2 (`benchmarks/try-it/first-line/`):
+Stay in the folder of step 2 (`benchmarks/try-it/first-line/`), and run:
 
 ```sh
 taktsim run line.yaml --seed 1..20
@@ -155,7 +157,8 @@ and the check passing once the model is fixed.
 Pretend the line of step 2 is real, and you logged it for a week: five shifts from
 Monday 2 March 2026 at 6:00, every finished part with its lead time, and every change
 of the welder's state. The week in the repository was made from a "real" line that
-differs from your model in one value; finding it is the exercise. You need three files.
+differs from your model in one value; finding it is the exercise. In a new, empty
+folder, you need three files.
 
 `line.yaml` (or copy `benchmarks/try-it/measured-week/line.yaml`) is step 2's line
 with one addition, `start`: the date and time the shift begins, so that the model's
@@ -231,9 +234,12 @@ taktsim compare <experiment-id> week.csv --checks line.checks.yaml
 passed, but 5 of 7 values could not be shown within their thresholds
 ```
 
-"Agrees" means the gap is within what chance and your threshold explain; it does not
-prove the model right. One week cannot show most values within their thresholds, and
-`compare` says so on each line, with how much more data would.
+The 7 values are the throughput, the share of time the welder spends in each of its 5
+states (busy, idle, starved, blocked, down), and the mean lead time. "Passed" means
+that no value differs by more than chance and your threshold allow; "could not be
+shown within" means that one week is too little data to prove the gap is smaller than
+the threshold. Nothing contradicts the model, but the data cannot prove it right
+either; `compare` says so on each line, with how much more data would.
 
 Why: [From model to reality](concepts/14-model-to-reality.md).
 
@@ -244,8 +250,8 @@ Why: [From model to reality](concepts/14-model-to-reality.md).
 
 You'll see what a buffer of 40 places instead of 5 changes, with its own error bar.
 
-In the folder of step 2 (`benchmarks/try-it/first-line/`), run the line as it is, then
-with the bigger buffer, and compare the two:
+Go back to the folder of step 2 (`benchmarks/try-it/first-line/`). Run the line as it
+is, then with the bigger buffer, and compare the two:
 
 ```sh
 taktsim run line.yaml --seed 1..20
@@ -280,7 +286,8 @@ Why: [Buffers](concepts/07-buffers.md).
 You'll see a week on two shifts, with breaks, nights and the weekend off, and a
 cleaning stop that comes at a different time each morning.
 
-Save this as `shifts.yaml` (or copy `benchmarks/try-it/shifts/shifts.yaml`):
+In a new, empty folder, save this as `shifts.yaml` (or copy
+`benchmarks/try-it/shifts/shifts.yaml`):
 
 ```yaml
 format: "1.0"
@@ -350,7 +357,8 @@ You'll see each machine's OEE, and check the welder's against the OEE the plant
 reports.
 
 OEE is availability × performance × quality: the share of planned time that made good
-parts at full speed. taktsim reports it for every machine. You need three files.
+parts at full speed. taktsim reports it for every machine. In a new, empty folder, you
+need three files.
 `line.yaml` (or copy `benchmarks/try-it/oee/line.yaml`) is the line of step 4:
 
 ```yaml
@@ -414,8 +422,10 @@ Lowest factor: availability of cut, 60.9 ± 1.0 %
 
 Availability is the time a machine is `busy`, over the planned time. `cut` is `idle`
 35 % of the time, waiting for parts to arrive, so its availability is the lowest
-factor on the line, though it never breaks down. Performance is about 100 %: the model
-does not know how fast the machines should be. Now compare with the plant:
+factor on the line, though it never breaks down. The lowest factor is where a
+machine's OEE loses most, which is not necessarily the bottleneck: `cut` is idle because
+parts arrive more slowly than it cuts them. Performance is about 100 %: the model does
+not know how fast the machines should be. Now compare with the plant:
 
 ```sh
 taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml   # fails: exit code 5
@@ -458,7 +468,7 @@ task to an agent that has not seen the tutorial. Copy the four files of
 [`benchmarks/tutorial/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/tutorial)
 into an empty folder: `line.md`, `fit-weeks.csv`, `check-weeks.csv` and `task.md`.
 Start an agent there with `taktsim` on its path (for example, run `claude` in that
-folder), and give it the text of `task.md` below its line. Then read the tutorial
+folder), and give it everything in `task.md` below the `---` line. Then read the tutorial
 yourself and compare. The [CLI reference](cli-reference.md) lists every command.
 
 **Look for:** Where did the agent get stuck: a name it had to guess, an error it could
