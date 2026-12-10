@@ -366,8 +366,6 @@ fn step_10_prints_what_the_page_shows() {
     let step = step_of(&page, "10");
     let line = line();
     let source = line.lines().find(|l| l.contains("id: source")).unwrap();
-    let with_setup = line.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}");
-    assert_ne!(with_setup, line);
     let sources = step
         .split("```yaml\n")
         .nth(1)
@@ -375,6 +373,22 @@ fn step_10_prints_what_the_page_shows() {
         .split("```")
         .next()
         .unwrap();
+    // The block's first two lines: the `weld` line of all three files, step 2's with
+    // a changeover.
+    let mut lines = sources.lines();
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .starts_with("# all three files: weld ")
+    );
+    let weld = lines.next().unwrap();
+    let old = line.lines().find(|l| l.contains("id: weld")).unwrap();
+    assert_eq!(
+        weld,
+        old.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}")
+    );
+    let with_setup = line.replace(old, weld);
     let dir = Dir::new();
     let mut ids = Vec::new();
     for name in ["even.yaml", "shares.yaml"] {

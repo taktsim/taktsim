@@ -11,8 +11,9 @@ use proptest::prelude::*;
 use support::TempDir;
 use taktsim_model::{Format, Json, Loader, parse_overrides};
 use taktsim_run::{
-    Failure, FailureClass, ModelSource, RunRequest, Store, StoredId, ValueEntry, WhatIfDocument,
-    WhatIfRequest, WhatIfResponse, parse_what_if_args, run, validate_with, what_if,
+    Failure, FailureClass, ModelSource, RunId, RunIdInputs, RunRequest, Store, StoredId,
+    ValueEntry, WhatIfDocument, WhatIfRequest, WhatIfResponse, parse_what_if_args, run,
+    validate_with, what_if,
 };
 use taktsim_units::SimDuration;
 
@@ -983,18 +984,39 @@ fn equal_warm_ups_without_traces_say_the_floor_was_not_applied() {
     assert!(!warning.message.contains("own windows"));
 }
 
-/// The run id of `model` with `request`.
+/// The version the pinned run ids were computed under (b4f897d).
+const PINNED_VERSION: &str = "0.1.0";
+
+/// The run id of `model` with `request`, as it was under [`PINNED_VERSION`]: the id
+/// of the same inputs (formats, model hash, seed) with the engine's and the
+/// package's version set to it. A release changes the version in every run id, and
+/// nothing else in them; the inputs that `--set` could change are all still
+/// compared. First checks that the run reports the id of its own inputs.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn run_id(model: &Path, request: &RunRequest<'_>) -> String {
     let dir = TempDir::new();
     let registry = taktsim_components::standard().unwrap();
     let response = run(&registry, ModelSource::Path(model), request, &dir.store()).unwrap();
-    response.result.runs[0]
-        .run_id
-        .as_ref()
-        .unwrap()
-        .as_str()
-        .to_owned()
+    let provenance = &response.result.provenance;
+    let entry = &response.result.runs[0];
+    let trace = entry.trace.as_ref().unwrap();
+    let inputs = RunIdInputs {
+        engine: &provenance.engine,
+        engine_version: &provenance.engine_version,
+        record_format: &trace.record_format,
+        package: &provenance.package,
+        package_version: &provenance.package_version,
+        message_format: &trace.message_format,
+        model_hash: provenance.model_hash,
+        seed: entry.seed,
+    };
+    assert_eq!(entry.run_id.as_ref(), Some(&RunId::of(&inputs).unwrap()));
+    let pinned = RunIdInputs {
+        engine_version: PINNED_VERSION,
+        package_version: PINNED_VERSION,
+        ..inputs
+    };
+    RunId::of(&pinned).unwrap().as_str().to_owned()
 }
 
 fn reference(name: &str) -> PathBuf {
@@ -1007,8 +1029,10 @@ fn reference(name: &str) -> PathBuf {
 }
 
 /// The run ids of reference models, with and without `--horizon 2h`, computed by
-/// `taktsim run` built from the commit before `--set` was added (b4f897d) and pinned
-/// here: `--set` changes no existing run id (ADR-0038 §7).
+/// `taktsim run` built from the commit before `--set` was added (b4f897d), at version
+/// 0.1.0, and pinned here: `--set` changes no existing run id (ADR-0038 §7). The
+/// test compares them under that version ([`run_id`]), so a release leaves them as
+/// they are, as the golden traces fix their header's version.
 const PINNED_RUN_IDS: [(&str, &str, &str); 7] = [
     (
         "chain",
