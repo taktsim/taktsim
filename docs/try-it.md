@@ -18,8 +18,8 @@ copy them from the step's folder in
 [`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it).
 Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
 put the id that the run just before it printed on its last line
-(`Experiment id: exp-…`), all of it. The output on this page is trimmed to the lines that matter; yours has the
-same numbers.
+(`Experiment id: exp-…`), all of it. The output on this page is trimmed to the lines
+that matter; yours has the same numbers.
 
 When you have done the tour, [Explore more](try-it-more.md) has the rest: warm-up,
 textbook formulas, routing, variants, scrap and rework, and more.
@@ -468,8 +468,8 @@ task to an agent that has not seen the tutorial. Copy the four files of
 [`benchmarks/tutorial/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/tutorial)
 into an empty folder: `line.md`, `fit-weeks.csv`, `check-weeks.csv` and `task.md`.
 Start an agent there with `taktsim` on its path (for example, run `claude` in that
-folder), and give it everything in `task.md` below the `---` line. Then read the tutorial
-yourself and compare. The [CLI reference](cli-reference.md) lists every command.
+folder), and give it everything in `task.md` below the `---` line. Then read the
+tutorial yourself and compare. The [CLI reference](cli-reference.md) lists every command.
 
 **Look for:** Where did the agent get stuck: a name it had to guess, an error it could
 not act on, an output it misread? Did it find the packing time from the data, or try
