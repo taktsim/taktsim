@@ -2,7 +2,7 @@
 
 <!-- Generated from `taktsim describe` by `the_cli_reference_is_fresh` (crates/taktsim-cli/tests/cli_reference.rs); do not edit. -->
 
-Every command of `taktsim` 0.1.0, as `taktsim describe` prints it (format `taktsim-describe/1`). An agent reads the same in JSON; `taktsim schema <name>` prints the schemas named below. The tutorial uses them in order: [the agent tutorial](tutorial.md).
+Every command of `taktsim` 0.2.0, as `taktsim describe` prints it (format `taktsim-describe/1`). An agent reads the same in JSON; `taktsim schema <name>` prints the schemas named below. The tutorial uses them in order: [the agent tutorial](tutorial.md).
 
 ## Exit codes
 

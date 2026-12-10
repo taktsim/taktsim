@@ -67,7 +67,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # The version a rehearsal without a tag stands for (ADR-0031 §7).
-  REHEARSED_TAG: v0.1.0
+  REHEARSED_TAG: v0.2.0
 
 jobs:
   guard:

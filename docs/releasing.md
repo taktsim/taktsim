@@ -84,9 +84,10 @@ With it, a tag `v*` can only come from you.
 ## Each release
 
 1. **The release pull request** sets every crate to the new version (ADR-0031
-   §7) and merges. For 0.1.0 that is done already: `main` is at 0.1.0.
+   §7) and merges. For 0.1.0 that was PR #97; for 0.2.0 it is the pull request
+   `chore(release): 0.2.0`.
 2. **Tag its merge commit on `main`.** In a terminal:
-   `git fetch origin && git tag v0.1.0 origin/main && git push origin v0.1.0`.
+   `git fetch origin && git tag v0.2.0 origin/main && git push origin v0.2.0`.
    A tag needs no token and publishes nothing. It must point at a commit on
    `main` that already has `publish.yml`, since a run uses the workflow as it is
    at the tag.
@@ -96,17 +97,17 @@ With it, a tag `v*` can only come from you.
    program and `SHA256SUMS` appears under **Releases**. Check it:
    [What to check on the draft](#what-to-check-on-the-draft).
 4. **Start the publishing workflow.** **Actions → publish → Run workflow.**
-   Under **Use workflow from**, pick **Tags → v0.1.0**. For **auth**, pick
+   Under **Use workflow from**, pick **Tags → v0.2.0**. For **auth**, pick
    **token** for 0.1.0 and 0.2.0, each of which adds new crates, and **trusted**
    (the default) for every other release. Click **Run workflow**. Or in a terminal:
-   `gh workflow run publish.yml --ref v0.1.0 -f auth=token`.
+   `gh workflow run publish.yml --ref v0.2.0 -f auth=token`.
 5. **Approve it, if it is yours.** The job `verify` runs first, without any
    token: it checks that the tag is on `main` and matches every crate's version,
    that the guard passes, with **trusted** that every crate already exists, and
    builds every package. Then the job `publish` shows **Waiting for review**.
    Before you approve, check on the run's page:
    - you started this run yourself, just now (the page says who triggered it);
-   - it runs on the tag you pushed (`v0.1.0`), and its commit is the one you
+   - it runs on the tag you pushed (`v0.2.0`), and its commit is the one you
      tagged on `main`.
 
    If so, click **Review deployments**, tick **crates-io**, then **Approve and

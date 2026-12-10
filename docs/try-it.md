@@ -413,7 +413,7 @@ taktsim what-if <even-id> <shares-id> --metric "state_shares(weld)[state=setup]"
 ```
 
 ```text
-what-if · base exp-18e41482… (20 runs) · other exp-21b4cbf7… (20 runs) · paired on seeds 1..20
+what-if · base exp-19e191d7… (20 runs) · other exp-52960619… (20 runs) · paired on seeds 1..20
 2 changes; the differences below may come from any of them
   components.source.sequence only in base
   components.source.variants only in other
@@ -549,7 +549,7 @@ One line per experiment and per run that belongs to none, with the space removin
 would free; among them, for the twenty seeds of step 4:
 
 ```text
-exp-d8777806…f841 · first-line · 20 runs · 20 traces kept · seeds_finished · 7676 KiB · engine 0.1.0
+exp-d0926cdf…4b0c · first-line · 20 runs · 20 traces kept · seeds_finished · 7818 KiB · engine 0.2.0
 1 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes
 ```
 
@@ -557,14 +557,14 @@ exp-d8777806…f841 · first-line · 20 runs · 20 traces kept · seeds_finished
 it is seed 1 of the `--seed 1..20` experiment, so it belongs to it. `taktsim store
 show <id>` prints any stored result again from its id alone, without the model file.
 
-Most of those 7.5 MiB are traces. Run twenty more seeds without keeping them:
+Most of those 7.6 MiB are traces. Run twenty more seeds without keeping them:
 
 ```sh
 taktsim run line.yaml --seed 21..40 --no-traces
 taktsim store list
 ```
 
-The new experiment takes about 376 KiB instead, and its numbers are the same, to the
+The new experiment takes about 517 KiB instead, and its numbers are the same, to the
 byte, as with traces. Its runs cannot answer `trace query` now: try it on one (copy
 the id from the last line of `taktsim run line.yaml --seed 21`, `Run id: …`), and
 the error gives the command that puts the trace back, by running the stored model
@@ -616,7 +616,7 @@ taktsim compare <experiment-id> week.csv --checks line.checks.yaml
 
 ```text
 failed: 1 of 7 values differ, 0 not judged
-compared exp-cd55f7aa…5c64 (10 replications) with 10746 rows over 5 periods
+compared exp-33ec0a3c…c2c1 (10 replications) with 10746 rows over 5 periods
   throughput(sink): simulated 0.015059, measured 0.014847 items/s, gap 0.000212 ± 0.001868: agrees, but these data cannot show it is within 5 % (0.000742 items/s): the gap's 99 % interval is -0.001656 to 0.002080 items/s; a gap up to 0.00261 items/s would not show
   state_shares(weld) code 1 (busy): simulated 0.678920, measured 0.817521 share, gap -0.138600 ± 0.099640: agrees, but these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.238241 to -0.038960 share, below zero: the model is lower than the plant; a gap up to 0.14964 share would not show
   ...
@@ -770,7 +770,7 @@ taktsim what-if <first-id> <second-id> --metric "throughput(sink)" --target "del
 ```
 
 ```text
-what-if · base exp-df5154f7… (20 runs) · other exp-899eaadc… (20 runs) · paired on seeds 1..20
+what-if · base exp-d0926cdf… (20 runs) · other exp-968c23e0… (20 runs) · paired on seeds 1..20
 1 change: components.buffer.capacity 5 parts → 40 parts
                    base                 other                other − base (95 %)
 throughput(sink)   54.6 ± 0.9 items/h   56.8 ± 0.7 items/h   +2.2 ± 0.5 items/h    higher
