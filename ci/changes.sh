@@ -18,7 +18,8 @@ base=$1 head=$2
 # (taktsim-model's examples.rs), README.md, docs/introduction.md and the
 # concept pages and ADR-0022 (taktsim-components' docs_examples.rs), and
 # docs/try-it.md and docs/try-it-more.md (taktsim-cli's try_it.rs,
-# compare.rs and what_if.rs), and docs/tutorial.md and
+# compare.rs and what_if.rs; try_it.rs also reads the "I tried it" issue
+# template), and docs/tutorial.md and
 # docs/cli-reference.md (taktsim-cli's tutorial.rs and cli_reference.rs,
 # taktsim-run's compare.rs; ADR-0044). Changing one runs the gates, so
 # a docs-only pull request cannot leave main failing for the next.
@@ -29,6 +30,7 @@ skippable() {
     docs/try-it.md | docs/try-it-more.md) return 1 ;;
     docs/tutorial.md | docs/cli-reference.md) return 1 ;;
     docs/adr/0022-components-source-machine-buffer-sink.md) return 1 ;;
+    .github/ISSUE_TEMPLATE/tried-it.yml) return 1 ;;
     docs/* | website/*) return 0 ;;
     CONTRIBUTING.md | CLAUDE.md | CODE_OF_CONDUCT.md | SECURITY.md) return 0 ;;
     LICENSE-APACHE | LICENSE-MIT | .nvmrc | cliff.toml) return 0 ;;
