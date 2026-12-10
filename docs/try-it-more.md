@@ -4,16 +4,19 @@
 one sentence, the complete files (also in benchmarks/try-it/<folder>/), the commands,
 the trimmed output, one "Look for". crates/taktsim-cli/tests/try_it.rs runs them. -->
 
-More of taktsim, after [the main tour](try-it.md). The steps work the same way: an
-empty folder for each, the files it shows (or copied from its folder in
+More of taktsim, after [the main tour](try-it.md). The steps work the same way. Each
+says where it runs: in a new, empty folder, or in the folder of a step of the tour.
+Save the files it shows there (or copy them from its folder in
 [`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it)),
-and its commands. Take them in any order.
+and run its commands. Where a command shows `<experiment-id>` or `<run-id>`, put the
+id that the run just before it printed on its last line. Take the steps in any order.
 
 ## 1. Run until the answer is precise enough
 
 You'll see taktsim decide how many runs it needs for the precision you ask.
 
-Save this as `line.yaml` (or copy `benchmarks/try-it/precision/line.yaml`): the tour's
+In a new, empty folder, save this as `line.yaml` (or copy
+`benchmarks/try-it/precision/line.yaml`): the tour's
 first line, with a target in `precision`, the throughput to within 2 %.
 
 ```yaml
@@ -37,11 +40,19 @@ Without limits on runs and time, taktsim refuses, and says which it needs:
 
 ```sh
 taktsim run line.yaml   # refused: exit code 1
-taktsim run line.yaml --max-runs 200 --max-seconds 120
 ```
 
 ```text
 error[run.no_budget] --max-runs: `experiment.precision` runs until a target is reached, which needs --max-runs
+```
+
+With the limits:
+
+```sh
+taktsim run line.yaml --max-runs 200 --max-seconds 120
+```
+
+```text
 first-line · 10 runs · seeds 1..10 · 8 h · complete
 
 Output     434 ± 8 items delivered · 54.2 ± 1.0 items/h
@@ -59,7 +70,7 @@ averages.
 
 A shift starts empty, and that is part of what you ask about it. A line that runs day
 and night is different: the hours while it fills are not how it usually runs. Save this
-as `fill.yaml` (or copy `benchmarks/try-it/warm-up/fill.yaml`):
+as `fill.yaml` in a new, empty folder (or copy `benchmarks/try-it/warm-up/fill.yaml`):
 
 ```yaml
 format: "1.0"
@@ -91,18 +102,33 @@ Output     30.04 ± 0.19 items/h
 WIP        121.66 ± 0.03 items in the system on average (buffer 119.99920 ± 0.00015 · queue 0.16 ± 0.02)
 ```
 
-Choose the length yourself; count the empty start in, as for a shift; or ask for the
-usual running with no warm-up at all:
+You can choose the length yourself:
 
 ```sh
 taktsim run fill.yaml --seed 1..20 --set "experiment.warm_up=4h"
-taktsim run fill.yaml --seed 1..20 --set "experiment={type: terminating, horizon: 24h}"
-taktsim validate fill.yaml --set "experiment={type: steady_state, horizon: 24h}"   # refused: exit code 1
 ```
 
 ```text
 Warm-up    4 h, as the model says; left out below
+```
+
+Or count the empty start in, as for a shift, with a terminating experiment:
+
+```sh
+taktsim run fill.yaml --seed 1..20 --set "experiment={type: terminating, horizon: 24h}"
+```
+
+```text
 WIP        111.54 ± 0.16 items in the system on average (buffer 109.88 ± 0.17 · queue 0.160 ± 0.016)
+```
+
+A steady-state experiment with no warm-up at all is refused:
+
+```sh
+taktsim validate fill.yaml --set "experiment={type: steady_state, horizon: 24h}"   # refused: exit code 1
+```
+
+```text
 error[model.warm_up_required] experiment.warm_up: a steady-state experiment needs a warm-up rule, since its statistics leave the warm-up out: a fixed length such as `warm_up: 2h`, or `warm_up: {detect: mser5}`
 ```
 
@@ -115,7 +141,8 @@ two minutes? How much lower is the WIP with the empty start counted in?
 
 You'll see taktsim match a queue whose answer is known, so you can check it yourself.
 
-Save this as `queue.yaml` (or copy `benchmarks/try-it/formula/queue.yaml`):
+In a new, empty folder, save this as `queue.yaml` (or copy
+`benchmarks/try-it/formula/queue.yaml`):
 
 ```yaml
 format: "1.0"
@@ -175,7 +202,8 @@ waiting](concepts/05-utilization.md).
 You'll see two welders share the work, premium parts go to paint, and some parts come
 back for rework.
 
-Save this as `routed.yaml` (or copy `benchmarks/try-it/routing/routed.yaml`):
+In a new, empty folder, save this as `routed.yaml` (or copy
+`benchmarks/try-it/routing/routed.yaml`):
 
 ```yaml
 format: "1.0"
@@ -264,8 +292,9 @@ changeover.
 
 A real line often runs to a plan, such as "3 large in every 10, evenly spaced", and
 with changeovers the order decides how many there are. Here the welder needs 30
-seconds (`setup: {per_variant: 30s}`) whenever the variant changes. Save these three
-files: the same line, with the same 30 % of large parts in three orders.
+seconds (`setup: {per_variant: 30s}`) whenever the variant changes. In a new, empty
+folder, save these three files: the same line, with the same 30 % of large parts in
+three orders.
 
 `even.yaml` (or copy `benchmarks/try-it/variants/even.yaml`): 3 large in every 10,
 spread out, written in order:
@@ -386,8 +415,8 @@ Why: [Batching and setups](concepts/11-batching-setups.md).
 You'll see an inspection that scraps some parts and sends others back, and the good
 output a formula predicts.
 
-Save this as `inspected.yaml` (or copy `benchmarks/try-it/scrap-rework/inspected.yaml`):
-welding, then a 40-second inspection that scraps 2 % of the parts and sends 5 % back
+In a new, empty folder, save this as `inspected.yaml` (or copy
+`benchmarks/try-it/scrap-rework/inspected.yaml`): welding, then a 40-second inspection that scraps 2 % of the parts and sends 5 % back
 to welding.
 
 ```yaml
@@ -417,20 +446,39 @@ Welding could make 640 parts in 8 hours, one every 45 seconds. A reworked part t
 second weld and a scrapped one wastes its first, so the formula predicts
 640 × (1 − 2 % − 5 %) = 595 good parts. A part inspected twice counts twice in
 `Inspected`. A scrapped or reworked part also counts against the OEE of each machine
-that worked on it since the last inspection.
+that worked on it since the last inspection. With `--format json`, the same numbers are
+the metrics `scrapped(qc)`, `inspected(qc)` and `outcome_shares(qc)`.
 
-A repaired part that always passes its second inspection; a way back to the sink, which
-is refused; and the line as a diagram:
+A repaired part that always passes its second inspection:
 
 ```sh
 taktsim run inspected.yaml --set "components.qc.retest={scrap_rate: 0%, rework_rate: 0%}"
-taktsim validate inspected.yaml --set "components.qc.rework_to=sink"   # refused: exit code 1
-taktsim render inspected.yaml
 ```
 
 ```text
 Output     598 items delivered · 74.8 items/h
+```
+
+A way back to the sink is refused, since a sink takes no parts back; the error suggests
+`weld`:
+
+```sh
+taktsim validate inspected.yaml --set "components.qc.rework_to=sink"   # refused: exit code 1
+```
+
+```text
   example: weld
+```
+
+The line as a diagram, with the rates and `rework_to` in the box of `qc` (step 10 says
+how to view it):
+
+```sh
+taktsim render inspected.yaml
+```
+
+```text
+    c2["qc<br/>Inspection<br/>inspection_time: 40s<br/>scrap_rate: 2%<br/>rework_rate: 5%<br/>rework_to: weld"]
 ```
 
 Why: [Scrap and rework](concepts/12-scrap-rework.md).
@@ -442,12 +490,14 @@ Why: [Scrap and rework](concepts/12-scrap-rework.md).
 You'll see the week of shifts of the tour's step 6 change with summer time and with a
 holiday.
 
-In the folder of the tour's step 6 (`benchmarks/try-it/shifts/`). Summer time begins on
-Sunday 29 March, so the seven days now end at 7:00 summer time on Monday 30 March, and
-the table gains the first hour of that shift:
+Go back to the folder of the tour's step 6 (`benchmarks/try-it/shifts/`). The model's
+times are local; `offset_changes` lists the moments the local clock's offset from UTC
+changes, such as the start of summer time. Summer time begins on Sunday 29 March, so
+the seven days now end at 7:00 summer time on Monday 30 March, and the table gains the
+first hour of that shift:
 
 ```sh
-taktsim run shifts.yaml --set 'experiment.offset_changes=["2026-03-29T03:00:00+02:00"]'
+taktsim run shifts.yaml --set "experiment.offset_changes=['2026-03-29T03:00:00+02:00']"
 ```
 
 ```text
@@ -457,7 +507,7 @@ taktsim run shifts.yaml --set 'experiment.offset_changes=["2026-03-29T03:00:00+0
 A holiday on Wednesday 25 March takes its two shifts out of the table:
 
 ```sh
-taktsim run shifts.yaml --set 'components.two-shift.holidays=["2026-03-25"]'
+taktsim run shifts.yaml --set "components.two-shift.holidays=['2026-03-25']"
 ```
 
 ```text
@@ -476,6 +526,10 @@ taktsim validate shifts.yaml --set experiment.type=steady_state --set "experimen
   example: warm_up: 14d
 ```
 
+The commands put double quotes around a whole `--set` and single quotes inside it, so
+they work as written in a Linux or macOS terminal, in PowerShell and in Windows'
+Command Prompt.
+
 **Look for:** Would you rather read a rate per hour of working time than per hour of
 the shift?
 
@@ -486,7 +540,7 @@ that does to availability.
 
 A plant counts a planned stop one of two ways. `loss` counts it against availability,
 as a breakdown is. `planned_downtime` takes it out of planned time, as a break is. In
-the folder of the tour's step 6 (`benchmarks/try-it/shifts/`), next to `shifts.yaml`
+the folder of the tour's step 6 (`benchmarks/try-it/shifts/`), beside `shifts.yaml`
 (which counts the cleaning as a loss), save this as `shifts-downtime.yaml` (or copy
 `benchmarks/try-it/shifts/shifts-downtime.yaml`): the same line, with
 `counts_as: planned_downtime`.
@@ -546,7 +600,7 @@ whole `pattern`.
 You'll see a what-if judge every value at once, and what happens when two runs share
 no seeds.
 
-In the folder of the tour's step 2 (`benchmarks/try-it/first-line/`). Without
+Go back to the folder of the tour's step 2 (`benchmarks/try-it/first-line/`). Without
 `--metric`, a what-if judges every main value of the two runs:
 
 ```sh
@@ -595,8 +649,8 @@ confusing?
 You'll see the parts that waited longest, read from the record of everything that
 happened in a run, and the line drawn as a diagram.
 
-Every run keeps its trace: each part made, each arrival, each breakdown, in order. In
-the folder of the tour's step 2 (`benchmarks/try-it/first-line/`):
+Every run keeps its trace: each part made, each arrival, each breakdown, in order. Go
+back to the folder of the tour's step 2 (`benchmarks/try-it/first-line/`):
 
 ```sh
 taktsim run line.yaml
@@ -617,7 +671,20 @@ next page: --cursor …
 
 Add the `--cursor` it prints for the next three. To follow one part, filter on its
 number (`--filter "item == 37"`); to see when `weld` broke down,
-`--filter "component == 'weld' and state == 'down'"`. Then draw the line:
+`--filter "component == 'weld' and state == 'down'"`. Misspell a word in a filter, and
+the error points at it, as for a model:
+
+```sh
+taktsim trace query <run-id> --filter "knd == 'item_disposed'"   # refused: exit code 1
+```
+
+```text
+error[trace.filter] --filter: unknown name `knd`; known names: …; did you mean `kind`?
+  knd == 'item_disposed'
+  ^^^
+```
+
+Then draw the line:
 
 ```sh
 taktsim render line.yaml
@@ -638,7 +705,7 @@ Can you tell from the diagram alone that it is your line?
 
 You'll see the runs taktsim keeps, how much space they take, and how to remove them.
 
-In a new folder, the `line.yaml` of the tour's step 2 (or copy
+In a new, empty folder, save the `line.yaml` of the tour's step 2 (or copy
 `benchmarks/try-it/store/line.yaml`). Every run goes into `.taktsim/` beside it, which
 is why a second `run` is instant. Run twenty seeds with their traces, twenty without,
 and list what is stored:
@@ -656,12 +723,23 @@ exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB 
 ```
 
 Without traces, twenty runs take more than ten times less space, with the same numbers.
-Such a run cannot answer `trace query`: the error gives the command that brings its
-trace back, by running it again. Then remove the experiment without traces:
+Such a run cannot answer `trace query`; the error gives the command that brings its
+trace back, by running it again:
 
 ```sh
 taktsim run line.yaml --seed 21
 taktsim trace query <run-id>   # refused: exit code 1
+```
+
+```text
+error[trace.not_kept] <run-id>: run taktsim-core-… is in the store without its trace; running its stored model again with `--no-reuse` gives the trace back, once the new run compares equal to the stored one
+```
+
+To free the space, remove the experiment without traces. Run it again first: it answers
+at once from the store, and prints its id.
+
+```sh
+taktsim run line.yaml --seed 21..40 --no-traces
 taktsim store remove <experiment-id>
 ```
 
@@ -679,7 +757,8 @@ same runs again.
 
 You'll see how long your computer takes for a line far longer than any real one.
 
-Copy `benchmarks/try-it/big-line/big.yaml` (98 KB, too long to show here): a source,
+In a new, empty folder, copy `benchmarks/try-it/big-line/big.yaml` (98 KB, too long to
+show here): a source,
 499 machines each with a buffer before it, and a sink, 1,000 components, running for
 50 hours. It plays out over ten million events; `--no-traces` keeps it from writing
 half a gigabyte of trace.
