@@ -1,8 +1,8 @@
 # The task: model the packing line
 
 This is what an agent is given to do the tutorial's work on its own, without the
-tutorial (ADR-0044 §5). The owner's Try it session (`docs/try-it.md`, step 19)
-gives this file to a new agent session. A nightly run with a real model, once
+tutorial (ADR-0044 §5). The owner's Try it session (`docs/try-it.md`, the step
+"Hand the task to an AI agent") gives this file to a new agent session. A nightly run with a real model, once
 the owner sets a key and a budget, will give it the same file and keep the
 transcript. Copy the three files beside this one into an empty directory and
 start the agent there.

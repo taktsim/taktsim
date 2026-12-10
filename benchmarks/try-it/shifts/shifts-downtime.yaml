@@ -1,0 +1,28 @@
+format: "1.0"
+model: {name: two-shifts, seed: 42}
+experiment: {type: terminating, horizon: 7d, start: "2026-03-23T06:00:00+01:00"}
+components:
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - shift: early
+        days: [mon, tue, wed, thu, fri]
+        from: "06:00"
+        to: "14:00"
+        breaks: [{from: "09:00", to: "09:15"}, {from: "11:45", to: "12:15"}]
+        planned_stops:
+          - {stop: clean, window: {from: "12:30", to: "14:00"}, duration: {dist: uniform, min: 20min, max: 40min}, chance: 80%, counts_as: planned_downtime}
+      - shift: late
+        days: [mon, tue, wed, thu, fri]
+        from: "14:00"
+        to: "22:00"
+        breaks: [{from: "18:00", to: "18:30"}]
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 40s}}
+  - {id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, mttr: 12min}
+  - {id: buf1, type: Buffer, capacity: 20 parts}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buf1, weld, sink]
+shifts:
+  - {calendar: two-shift, applies_to: [cut, weld], work: pause, repairs: pause, failures: pause}

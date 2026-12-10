@@ -1,0 +1,10 @@
+format: "1.0"
+model: {name: queue, seed: 1}
+experiment: {type: steady_state, horizon: 10h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: server, type: Machine, cycle_time: {dist: exponential, mean: 8s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue, server, sink]

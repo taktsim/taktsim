@@ -1,4 +1,4 @@
-# The checks of docs/try-it.md step 14: a week of five shifts, measured.
+# What to compare between the model and week.csv, and how close is close enough.
 format: taktsim-checks/1
 periods: {every: 24h, count: 5}
 checks:

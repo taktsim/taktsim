@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: first-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [{variant: large, count: 30 parts}, {variant: small, count: 70 parts}]}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min, setup: {per_variant: 30s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
