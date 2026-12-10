@@ -1,5 +1,5 @@
-# The checks of docs/try-it.md step 18: the welder's OEE and availability as the plant
-# reports them, one figure per shift of five days.
+# The welder's OEE and availability as the plant reports them: one figure per
+# 8-hour shift, stamped at the shift's end, compared within 2 points.
 format: taktsim-checks/1
 periods: {every: 24h, count: 5}
 checks:

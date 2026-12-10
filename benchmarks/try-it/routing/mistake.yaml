@@ -1,0 +1,19 @@
+format: "1.0"
+model: {name: routed-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, variants: {basic: 80%, premium: 20%}}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: weld-1, type: Machine, cycle_time: 70s}
+  - {id: weld-2, type: Machine, cycle_time: 70s}
+  - {id: qc, type: Machine, cycle_time: 20s}
+  - {id: paint, type: Machine, cycle_time: 3min}
+  - {id: pack, type: Machine, cycle_time: 30s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut]
+  - {from: cut, to: [weld-1, weld-2], choose: shortest_queue}
+  - {from: [weld-1, weld-2], to: qc}
+  - {from: qc, to: paint, when: "variant == 'premium'"}
+  - {from: qc, split: {weld-1: 5%, pack: 95%}}
+  - [paint, pack, sink]

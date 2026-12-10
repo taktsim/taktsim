@@ -77,8 +77,8 @@ version); from v0.2.0, each release also has the program ready to download, with
 Rust needed ([Install](install.md)). v0.2, on `main`, adds shift calendars with planned stops, inspection with
 scrap and rework, OEE, `compare` against a plant's measured data, and `what-if`
 between two runs; [the agent tutorial](tutorial.md) takes a model from a description
-of a line to a comparison that passes. [Try it](try-it.md) walks through it all in
-half an hour. The [roadmap](roadmap.md) tracks what comes next, the acceptance
+of a line to a comparison that passes. [Try it](try-it.md) walks through it in half
+an hour, and [Explore more](try-it-more.md) has the rest. The [roadmap](roadmap.md) tracks what comes next, the acceptance
 checklists of [v0.1](v0.1-acceptance.md) and [v0.2](v0.2-acceptance.md) link each
 criterion to its test, and the [README](https://github.com/taktsim/taktsim#readme)
 has the current status and a 30-second start.

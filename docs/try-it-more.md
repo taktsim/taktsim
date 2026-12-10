@@ -1,0 +1,694 @@
+# Explore more
+
+<!-- The steps that are not part of the main tour (try-it.md), in the same shape:
+one sentence, the complete files (also in benchmarks/try-it/<folder>/), the commands,
+the trimmed output, one "Look for". crates/taktsim-cli/tests/try_it.rs runs them. -->
+
+More of taktsim, after [the main tour](try-it.md). The steps work the same way: an
+empty folder for each, the files it shows (or copied from its folder in
+[`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it)),
+and its commands. Take them in any order.
+
+## 1. Run until the answer is precise enough
+
+You'll see taktsim decide how many runs it needs for the precision you ask.
+
+Save this as `line.yaml` (or copy `benchmarks/try-it/precision/line.yaml`): the tour's
+first line, with a target in `precision`, the throughput to within 2 %.
+
+```yaml
+format: "1.0"
+model: {name: first-line, seed: 1}
+experiment:
+  type: terminating
+  horizon: 8h
+  precision: { throughput(sink): 2% }
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+```
+
+Without limits on runs and time, taktsim refuses, and says which it needs:
+
+```sh
+taktsim run line.yaml   # refused: exit code 1
+taktsim run line.yaml --max-runs 200 --max-seconds 120
+```
+
+```text
+error[run.no_budget] --max-runs: `experiment.precision` runs until a target is reached, which needs --max-runs
+first-line · 10 runs · seeds 1..10 · 8 h · complete
+
+Output     434 ± 8 items delivered · 54.2 ± 1.0 items/h
+
+Target: throughput(sink) to ± 2 %, reached with 10 runs.
+```
+
+**Look for:** Add `--set "experiment.precision={throughput(sink): 1%}"` to the second
+command. How many runs does it need for 1 %?
+
+## 2. Leave out the hours a line takes to fill
+
+You'll see taktsim find how long a line takes to fill, and leave that time out of its
+averages.
+
+A shift starts empty, and that is part of what you ask about it. A line that runs day
+and night is different: the hours while it fills are not how it usually runs. Save this
+as `fill.yaml` (or copy `benchmarks/try-it/warm-up/fill.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: fill-line, seed: 1}
+experiment: {type: steady_state, horizon: 24h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: buffer, type: Buffer, capacity: 120 parts}
+  - {id: press, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: pack, type: Machine, cycle_time: {dist: exponential, mean: 1min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buffer, press, queue, pack, sink]
+```
+
+A part arrives every minute and the press needs two, so the buffer of 120 fills by one
+part every two minutes: it is full after about four hours. `steady_state` asks for the
+line as it usually runs, and `warm_up: {detect: mser5}` lets taktsim find where that
+starts, from ten extra runs that it does not count.
+
+```sh
+taktsim run fill.yaml --seed 1..20
+```
+
+```text
+Warm-up    4 h 55 min, found by MSER-5 in the mean WIP of 10 extra runs, not counted; left out below
+Output     30.04 ± 0.19 items/h
+WIP        121.66 ± 0.03 items in the system on average (buffer 119.99920 ± 0.00015 · queue 0.16 ± 0.02)
+```
+
+Choose the length yourself; count the empty start in, as for a shift; or ask for the
+usual running with no warm-up at all:
+
+```sh
+taktsim run fill.yaml --seed 1..20 --set "experiment.warm_up=4h"
+taktsim run fill.yaml --seed 1..20 --set "experiment={type: terminating, horizon: 24h}"
+taktsim validate fill.yaml --set "experiment={type: steady_state, horizon: 24h}"   # refused: exit code 1
+```
+
+```text
+Warm-up    4 h, as the model says; left out below
+WIP        111.54 ± 0.16 items in the system on average (buffer 109.88 ± 0.17 · queue 0.160 ± 0.016)
+error[model.warm_up_required] experiment.warm_up: a steady-state experiment needs a warm-up rule, since its statistics leave the warm-up out: a fixed length such as `warm_up: 2h`, or `warm_up: {detect: mser5}`
+```
+
+Why: [Simulation you can trust](concepts/13-trustworthy-results.md), on warm-up.
+
+**Look for:** Does a warm-up near four hours fit a buffer that fills by one part every
+two minutes? How much lower is the WIP with the empty start counted in?
+
+## 3. Check taktsim against a textbook formula
+
+You'll see taktsim match a queue whose answer is known, so you can check it yourself.
+
+Save this as `queue.yaml` (or copy `benchmarks/try-it/formula/queue.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: queue, seed: 1}
+experiment: {type: steady_state, horizon: 10h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 1000 parts}
+  - {id: server, type: Machine, cycle_time: {dist: exponential, mean: 8s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue, server, sink]
+```
+
+Parts arrive at random, every 10 seconds on average, at one machine that takes 8
+seconds on average: it is busy 8/10 = 80 % of the time. For this queue the textbook
+says there are 0.8/(1 − 0.8) = 4 parts in it on average, and by Little's Law each spends
+4 × 10 s = 40 s in it.
+
+```sh
+taktsim run queue.yaml --seed 1..20
+```
+
+```text
+Output     360 ± 3 items/h
+Lead time  mean 40 s ± 3 s · median 28 s ± 2 s · 90 % within 1 min 31 s ± 7 s
+WIP        4.0 ± 0.3 items in the system on average (queue 3.2 ± 0.3)
+
+Machine          idle          busy
+server   19.8 ± 1.1 %  80.2 ± 1.1 %
+```
+
+At 9 seconds the machine is busy 90 % of the time, and the formula says 9 parts and 90
+s. Near full load the queue takes hours to settle, so run 48 hours:
+
+```sh
+taktsim run queue.yaml --seed 1..20 --set "components.server.cycle_time={dist: exponential, mean: 9s}" --horizon 48h
+```
+
+```text
+Lead time  mean 1 min 29 s ± 5 s · median 1 min 2 s ± 3 s · 90 % within 3 min 26 s ± 13 s
+WIP        8.9 ± 0.6 items in the system on average (queue 8.0 ± 0.6)
+```
+
+How far to trust the ranges: on short runs like these, the ranges of throughput and
+busy time hold the true value about 95 times in 100, as they claim, but the range of
+WIP only about 94 times and that of lead time about 93. Longer runs bring all four back
+to 95. When WIP or lead time matter, run longer.
+
+Why: [Little's Law](concepts/03-littles-law.md) and [Utilization and
+waiting](concepts/05-utilization.md).
+
+**Look for:** Are 4 parts, 40 s, 80 % and 360 parts an hour inside the ± ranges?
+
+## 4. Send parts different ways
+
+You'll see two welders share the work, premium parts go to paint, and some parts come
+back for rework.
+
+Save this as `routed.yaml` (or copy `benchmarks/try-it/routing/routed.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: routed-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, variants: {basic: 80%, premium: 20%}}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: weld-1, type: Machine, cycle_time: 70s}
+  - {id: weld-2, type: Machine, cycle_time: 70s}
+  - {id: qc, type: Machine, cycle_time: 20s}
+  - {id: paint, type: Machine, cycle_time: 3min}
+  - {id: pack, type: Machine, cycle_time: 30s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut]
+  - {from: cut, to: [weld-1, weld-2], choose: shortest_queue}
+  - {from: [weld-1, weld-2], to: qc}
+  - {from: qc, to: paint, when: "variant == 'premium'"}
+  - {from: qc, split: {cut: 5%, pack: 95%}}
+  - [paint, pack, sink]
+```
+
+Each part goes to the welder with the shorter queue. Premium parts leave `qc` for
+`paint`; of the others, 5 % go back to `cut` for rework.
+
+```sh
+taktsim run routed.yaml
+```
+
+```text
+By variant  basic 42.9 items/h · premium 10.8 items/h
+
+Machine  idle  busy  blocked  starved
+weld-1      –  61 %      8 %     30 %
+weld-2      –  47 %     10 %     43 %
+```
+
+Now send the rework back to `weld-1` instead. Save this as `mistake.yaml` (or copy
+`benchmarks/try-it/routing/mistake.yaml`): the same line, with `weld-1` in the last
+`split`.
+
+```yaml
+format: "1.0"
+model: {name: routed-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, variants: {basic: 80%, premium: 20%}}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: weld-1, type: Machine, cycle_time: 70s}
+  - {id: weld-2, type: Machine, cycle_time: 70s}
+  - {id: qc, type: Machine, cycle_time: 20s}
+  - {id: paint, type: Machine, cycle_time: 3min}
+  - {id: pack, type: Machine, cycle_time: 30s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut]
+  - {from: cut, to: [weld-1, weld-2], choose: shortest_queue}
+  - {from: [weld-1, weld-2], to: qc}
+  - {from: qc, to: paint, when: "variant == 'premium'"}
+  - {from: qc, split: {weld-1: 5%, pack: 95%}}
+  - [paint, pack, sink]
+```
+
+```sh
+taktsim validate mistake.yaml   # refused: exit code 1
+```
+
+```text
+error[model.not_allowed] flow[4].split["weld-1"]: new parts entering the loop of `weld-1` and `qc` at `qc` (`weld-2` -> `qc`, flow[2]), rather than at its return target `weld-1` is not allowed; …
+  example: cut
+```
+
+New parts may enter a rework loop only where reworked parts come back, so that the
+loop can never jam; here `weld-2` feeds the loop at `qc`. The message suggests `cut`,
+from your own model.
+
+**Look for:** `weld-1` works more than `weld-2`: a tie in queue length goes to the first
+in the list. Is that what you expected? Would you have known what to change from the
+message alone?
+
+## 5. Variants in a planned order
+
+You'll see three orders of the same mix of parts give very different times in
+changeover.
+
+A real line often runs to a plan, such as "3 large in every 10, evenly spaced", and
+with changeovers the order decides how many there are. Here the welder needs 30
+seconds (`setup: {per_variant: 30s}`) whenever the variant changes. Save these three
+files: the same line, with the same 30 % of large parts in three orders.
+
+`even.yaml` (or copy `benchmarks/try-it/variants/even.yaml`): 3 large in every 10,
+spread out, written in order:
+
+```yaml
+format: "1.0"
+model: {name: first-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [large, small, small, large, small, small, large, small, small, small]}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min, setup: {per_variant: 30s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+```
+
+`shares.yaml` (or copy `benchmarks/try-it/variants/shares.yaml`): each part drawn at
+random, 30 % large:
+
+```yaml
+format: "1.0"
+model: {name: first-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, variants: {large: 30%, small: 70%}}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min, setup: {per_variant: 30s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+```
+
+`campaign.yaml` (or copy `benchmarks/try-it/variants/campaign.yaml`): 30 large, then
+70 small:
+
+```yaml
+format: "1.0"
+model: {name: first-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [{variant: large, count: 30 parts}, {variant: small, count: 70 parts}]}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min, setup: {per_variant: 30s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+```
+
+A `sequence` releases parts in exactly the order written, starting again after the
+last entry. Run each, and look at the `setup` column of `weld`:
+
+```sh
+taktsim run even.yaml --seed 1..20
+```
+
+```text
+Output       404 ± 10 items delivered · 50.5 ± 1.3 items/h
+Machine          idle          busy   blocked      starved     down         setup
+weld                –  63.2 ± 1.6 %         –  3.1 ± 0.7 %  8 ± 2 %  25.3 ± 0.6 %
+```
+
+```sh
+taktsim run shares.yaml --seed 1..20
+```
+
+```text
+Output       420 ± 10 items delivered · 52.5 ± 1.2 items/h
+Machine          idle          busy  blocked      starved     down         setup
+weld                –  65.6 ± 1.5 %        –  7.5 ± 0.8 %  8 ± 2 %  18.4 ± 0.6 %
+```
+
+```sh
+taktsim run campaign.yaml --seed 1..20
+```
+
+```text
+Output       436 ± 7 items delivered · 54.6 ± 0.9 items/h
+Machine          idle          busy      blocked       starved     down          setup
+weld                –  68.2 ± 1.1 %            –  22.4 ± 1.4 %  8 ± 2 %  0.91 ± 0.02 %
+```
+
+Evenly spaced is the worst here: the variant changes after 6 parts in every 10. Drawn
+at random it changes about 4 times in 10, and the campaign only twice in 100. Is the gap
+between `even` and `shares` more than noise? Compare the first two runs:
+
+```sh
+taktsim what-if <first-id> <second-id> --metric "state_shares(weld)[state=setup]"
+```
+
+```text
+2 changes; the differences below may come from any of them
+  components.source.sequence only in base
+  components.source.variants only in other
+                                                base           other          other − base (95 %)
+state_shares(weld)[resource=weld,state=setup]   25.3 ± 0.6 %   18.4 ± 0.6 %   -6.9 ± 0.4 points     lower
+```
+
+Counts in place of an order are refused, since taktsim does not spread them for you:
+
+```sh
+taktsim validate even.yaml --set "components.source.sequence={large: 3, small: 7}"   # refused: exit code 1
+```
+
+```text
+  example: [large, small, small]
+```
+
+Why: [Batching and setups](concepts/11-batching-setups.md).
+
+**Look for:** Does the order of the setup shares match the changes you count by hand?
+
+## 6. Scrap and rework
+
+You'll see an inspection that scraps some parts and sends others back, and the good
+output a formula predicts.
+
+Save this as `inspected.yaml` (or copy `benchmarks/try-it/scrap-rework/inspected.yaml`):
+welding, then a 40-second inspection that scraps 2 % of the parts and sends 5 % back
+to welding.
+
+```yaml
+format: "1.0"
+model: {name: line-c, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+```
+
+```sh
+taktsim run inspected.yaml
+```
+
+```text
+Output     596 items delivered · 74.5 items/h
+Scrapped   qc 12 items
+Inspected  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
+```
+
+Welding could make 640 parts in 8 hours, one every 45 seconds. A reworked part takes a
+second weld and a scrapped one wastes its first, so the formula predicts
+640 × (1 − 2 % − 5 %) = 595 good parts. A part inspected twice counts twice in
+`Inspected`. A scrapped or reworked part also counts against the OEE of each machine
+that worked on it since the last inspection.
+
+A repaired part that always passes its second inspection; a way back to the sink, which
+is refused; and the line as a diagram:
+
+```sh
+taktsim run inspected.yaml --set "components.qc.retest={scrap_rate: 0%, rework_rate: 0%}"
+taktsim validate inspected.yaml --set "components.qc.rework_to=sink"   # refused: exit code 1
+taktsim render inspected.yaml
+```
+
+```text
+Output     598 items delivered · 74.8 items/h
+  example: weld
+```
+
+Why: [Scrap and rework](concepts/12-scrap-rework.md).
+
+**Look for:** Does the formula hold within a few parts?
+
+## 7. Summer time and holidays on a shift calendar
+
+You'll see the week of shifts of the tour's step 6 change with summer time and with a
+holiday.
+
+In the folder of the tour's step 6 (`benchmarks/try-it/shifts/`). Summer time begins on
+Sunday 29 March, so the seven days now end at 7:00 summer time on Monday 30 March, and
+the table gains the first hour of that shift:
+
+```sh
+taktsim run shifts.yaml --set 'experiment.offset_changes=["2026-03-29T03:00:00+02:00"]'
+```
+
+```text
+10  early  2026-03-30 (part)        70 items/h
+```
+
+A holiday on Wednesday 25 March takes its two shifts out of the table:
+
+```sh
+taktsim run shifts.yaml --set 'components.two-shift.holidays=["2026-03-25"]'
+```
+
+```text
+3  late   2026-03-24        61 items/h
+4  early  2026-03-26      55.5 items/h
+```
+
+A warm-up found from the run is refused, since a line that stops every night never
+settles; the error suggests a fixed warm-up of whole weeks:
+
+```sh
+taktsim validate shifts.yaml --set experiment.type=steady_state --set "experiment.warm_up={detect: mser5}"   # refused: exit code 1
+```
+
+```text
+  example: warm_up: 14d
+```
+
+**Look for:** Would you rather read a rate per hour of working time than per hour of
+the shift?
+
+## 8. Two ways to count a planned stop
+
+You'll see the same cleaning stop counted as a loss and as planned downtime, and what
+that does to availability.
+
+A plant counts a planned stop one of two ways. `loss` counts it against availability,
+as a breakdown is. `planned_downtime` takes it out of planned time, as a break is. In
+the folder of the tour's step 6 (`benchmarks/try-it/shifts/`), next to `shifts.yaml`
+(which counts the cleaning as a loss), save this as `shifts-downtime.yaml` (or copy
+`benchmarks/try-it/shifts/shifts-downtime.yaml`): the same line, with
+`counts_as: planned_downtime`.
+
+```yaml
+format: "1.0"
+model: {name: two-shifts, seed: 42}
+experiment: {type: terminating, horizon: 7d, start: "2026-03-23T06:00:00+01:00"}
+components:
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - shift: early
+        days: [mon, tue, wed, thu, fri]
+        from: "06:00"
+        to: "14:00"
+        breaks: [{from: "09:00", to: "09:15"}, {from: "11:45", to: "12:15"}]
+        planned_stops:
+          - {stop: clean, window: {from: "12:30", to: "14:00"}, duration: {dist: uniform, min: 20min, max: 40min}, chance: 80%, counts_as: planned_downtime}
+      - shift: late
+        days: [mon, tue, wed, thu, fri]
+        from: "14:00"
+        to: "22:00"
+        breaks: [{from: "18:00", to: "18:30"}]
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 40s}}
+  - {id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, mttr: 12min}
+  - {id: buf1, type: Buffer, capacity: 20 parts}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buf1, weld, sink]
+shifts:
+  - {calendar: two-shift, applies_to: [cut, weld], work: pause, repairs: pause, failures: pause}
+```
+
+```sh
+taktsim run shifts.yaml --seed 1..20
+taktsim run shifts-downtime.yaml --seed 1..20
+taktsim what-if <first-id> <second-id> --metric "oee(weld)[factor=availability]"
+```
+
+```text
+                                               base           other          other − base (95 %)
+oee(weld)[factor=availability,resource=weld]   76.3 ± 0.5 %   78.0 ± 0.5 %   +1.6 ± 0.2 points     higher
+```
+
+The line runs the same in both, with the same stops at the same times; only the
+counting differs. As a loss, the cleaning costs `weld` 1.6 points of availability. The
+what-if names the calendar's whole `pattern` as its one change, since a list is
+compared whole; for the same reason, `--set` can change a stop only by setting the
+whole `pattern`.
+
+**Look for:** Does `counts_as` match the two ways your plant counts its planned stops?
+
+## 9. More from a what-if
+
+You'll see a what-if judge every value at once, and what happens when two runs share
+no seeds.
+
+In the folder of the tour's step 2 (`benchmarks/try-it/first-line/`). Without
+`--metric`, a what-if judges every main value of the two runs:
+
+```sh
+taktsim run line.yaml --seed 1..20
+taktsim run line.yaml --seed 1..20 --set "components.buffer.capacity=40 parts"
+taktsim what-if <first-id> <second-id>
+```
+
+```text
+wip()                                                 2.19 ± 0.18 items     3.9 ± 1.3 items       +1.7 ± 1.1 items       no significant difference
+wip(): no significant difference: the true difference lies between -0.10 and +3.6 items (99.7222 %, 18 values at once)
+One comparison of two runs, 18 values judged, each verdict at 99.7222 % so that all hold together at 95 %; …
+```
+
+Judged at 95 % each, about one value in twenty would look different by chance alone.
+So each verdict reads a wider range, at 99.7222 %, for all 18 to hold together at 95 %.
+That is why the WIP's ± 1.1 leaves out zero and the verdict is still "no significant
+difference". Now run the bigger buffer on other seeds:
+
+```sh
+taktsim run line.yaml --seed 21..40 --set "components.buffer.capacity=40 parts"
+taktsim what-if <first-id> <third-id> --metric "throughput(sink)"
+```
+
+```text
+could not pair: the runs have no seed in common; the interval is wider than a paired one. Run both with the same --seed list.
+throughput(sink)   54.6 ± 0.9 items/h   56.9 ± 0.7 items/h   +2.3 ± 1.1 items/h    higher
+```
+
+Without shared seeds, the two runs do not meet the same arrivals and breakdowns, and
+the difference's range doubles, from ± 0.5 to ± 1.1. To keep the bigger buffer as a
+file, this prints the changed model under `model`:
+
+```sh
+taktsim validate line.yaml --set "components.buffer.capacity=40 parts" --format json
+```
+
+Why: [Common random numbers](concepts/glossary.md#common-random-numbers) in the
+glossary.
+
+**Look for:** Was "no significant difference" beside a ± that leaves out zero clear, or
+confusing?
+
+## 10. Ask a run what happened inside it
+
+You'll see the parts that waited longest, read from the record of everything that
+happened in a run, and the line drawn as a diagram.
+
+Every run keeps its trace: each part made, each arrival, each breakdown, in order. In
+the folder of the tour's step 2 (`benchmarks/try-it/first-line/`):
+
+```sh
+taktsim run line.yaml
+taktsim trace query <run-id> --filter "kind == 'item_disposed' and age > 10min" --limit 3
+```
+
+`<run-id>` is the id `run` prints on its last line, `Run id: taktsim-core-…`, all of
+it. `age` is how long a part had been in the line; times are seconds since the start
+of the shift.
+
+```text
+#1043 2925.08232538s item_disposed sink, item 37, age 661.920117689s, how delivered
+#1068 2968.905340993s item_disposed sink, item 38, age 694.869035378s, how delivered
+#1089 3011.028035895s item_disposed sink, item 39, age 694.035445673s, how delivered
+3 records matched in records 0 to before 1090 of 10970
+next page: --cursor …
+```
+
+Add the `--cursor` it prints for the next three. To follow one part, filter on its
+number (`--filter "item == 37"`); to see when `weld` broke down,
+`--filter "component == 'weld' and state == 'down'"`. Then draw the line:
+
+```sh
+taktsim render line.yaml
+```
+
+```text
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 50s}"])
+```
+
+It prints the flow as a [Mermaid](https://mermaid.js.org) diagram: paste it into
+<https://mermaid.live> to see boxes and arrows, with each machine's times in its box.
+
+**Look for:** Do the parts that waited longest pass `weld` just after it broke down?
+Can you tell from the diagram alone that it is your line?
+
+## 11. See what is stored, and free the space
+
+You'll see the runs taktsim keeps, how much space they take, and how to remove them.
+
+In a new folder, the `line.yaml` of the tour's step 2 (or copy
+`benchmarks/try-it/store/line.yaml`). Every run goes into `.taktsim/` beside it, which
+is why a second `run` is instant. Run twenty seeds with their traces, twenty without,
+and list what is stored:
+
+```sh
+taktsim run line.yaml --seed 1..20
+taktsim run line.yaml --seed 21..40 --no-traces
+taktsim store list
+```
+
+```text
+exp-… · first-line · 20 runs · 0 traces kept · seeds_finished · … KiB · engine …
+exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB · engine …
+2 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes
+```
+
+Without traces, twenty runs take more than ten times less space, with the same numbers.
+Such a run cannot answer `trace query`: the error gives the command that brings its
+trace back, by running it again. Then remove the experiment without traces:
+
+```sh
+taktsim run line.yaml --seed 21
+taktsim trace query <run-id>   # refused: exit code 1
+taktsim store remove <experiment-id>
+```
+
+```text
+… KiB freed
+```
+
+Removing a single run of an experiment is refused, naming the experiment, so no stored
+experiment ever loses a run. Nothing is lost for good: the same command computes the
+same runs again.
+
+**Look for:** Is the listing enough to decide what to remove?
+
+## 12. A line of 1,000 machines
+
+You'll see how long your computer takes for a line far longer than any real one.
+
+Copy `benchmarks/try-it/big-line/big.yaml` (98 KB, too long to show here): a source,
+499 machines each with a buffer before it, and a sink, 1,000 components, running for
+50 hours. It plays out over ten million events; `--no-traces` keeps it from writing
+half a gigabyte of trace.
+
+```sh
+taktsim run big.yaml --no-traces
+```
+
+**Look for:** How long did it take? In the machine table, is the busiest machine one of
+the slowest on paper (44 s), or one that also breaks down? ([Longer
+lines](concepts/09-longer-lines.md) and [Unreliable
+machines](concepts/08-unreliable-machines.md).)

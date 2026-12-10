@@ -184,8 +184,10 @@ platform: each must finish in under a second
 From Python, call the CLI with `--format json` and read the result;
 Python bindings come when users ask for them.
 
-The [try-it page](docs/try-it.md) goes further: routing, rework, warm-up,
-and a queue checked against its formula.
+The [try-it page](docs/try-it.md) is a half-hour tour: error bars, a check
+against a week of plant data, a what-if, shifts and OEE. [Explore
+more](docs/try-it-more.md) has routing, rework, warm-up, and a queue checked
+against its formula.
 
 ## Why taktsim
 

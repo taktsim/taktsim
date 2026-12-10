@@ -10,6 +10,7 @@
 
 - [Install](install.md)
 - [Try it](try-it.md)
+- [Explore more](try-it-more.md)
 - [v0.1 acceptance checklist](v0.1-acceptance.md)
 - [v0.2 acceptance checklist](v0.2-acceptance.md)
 - [The v0.2 reality check](reality-check-v0.2.md)

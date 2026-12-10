@@ -1,7 +1,9 @@
-# The line of docs/try-it.md step 2, with the start step 14 adds.
 format: "1.0"
 model: {name: first-line, seed: 1}
-experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00+01:00"}
+experiment:
+  type: terminating
+  horizon: 8h
+  precision: { throughput(sink): 2% }
 components:
   - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}}
   - {id: cut, type: Machine, cycle_time: 40s}

@@ -1,0 +1,10 @@
+format: "1.0"
+model: {name: line-c, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]

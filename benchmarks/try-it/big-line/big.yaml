@@ -1,0 +1,1006 @@
+format: "1.0"
+model: {name: line-1000, seed: 1}
+experiment: {type: terminating, horizon: 50h}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 48s}}
+  - {id: buffer-1, type: Buffer, capacity: 5 parts}
+  - {id: machine-1, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-2, type: Buffer, capacity: 5 parts}
+  - {id: machine-2, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-3, type: Buffer, capacity: 5 parts}
+  - {id: machine-3, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-4, type: Buffer, capacity: 5 parts}
+  - {id: machine-4, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-5, type: Buffer, capacity: 5 parts}
+  - {id: machine-5, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-6, type: Buffer, capacity: 5 parts}
+  - {id: machine-6, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-7, type: Buffer, capacity: 5 parts}
+  - {id: machine-7, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-8, type: Buffer, capacity: 5 parts}
+  - {id: machine-8, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-9, type: Buffer, capacity: 5 parts}
+  - {id: machine-9, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-10, type: Buffer, capacity: 5 parts}
+  - {id: machine-10, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-11, type: Buffer, capacity: 5 parts}
+  - {id: machine-11, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-12, type: Buffer, capacity: 5 parts}
+  - {id: machine-12, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-13, type: Buffer, capacity: 5 parts}
+  - {id: machine-13, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-14, type: Buffer, capacity: 5 parts}
+  - {id: machine-14, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-15, type: Buffer, capacity: 5 parts}
+  - {id: machine-15, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-16, type: Buffer, capacity: 5 parts}
+  - {id: machine-16, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-17, type: Buffer, capacity: 5 parts}
+  - {id: machine-17, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-18, type: Buffer, capacity: 5 parts}
+  - {id: machine-18, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-19, type: Buffer, capacity: 5 parts}
+  - {id: machine-19, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-20, type: Buffer, capacity: 5 parts}
+  - {id: machine-20, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-21, type: Buffer, capacity: 5 parts}
+  - {id: machine-21, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-22, type: Buffer, capacity: 5 parts}
+  - {id: machine-22, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-23, type: Buffer, capacity: 5 parts}
+  - {id: machine-23, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-24, type: Buffer, capacity: 5 parts}
+  - {id: machine-24, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-25, type: Buffer, capacity: 5 parts}
+  - {id: machine-25, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-26, type: Buffer, capacity: 5 parts}
+  - {id: machine-26, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-27, type: Buffer, capacity: 5 parts}
+  - {id: machine-27, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-28, type: Buffer, capacity: 5 parts}
+  - {id: machine-28, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-29, type: Buffer, capacity: 5 parts}
+  - {id: machine-29, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-30, type: Buffer, capacity: 5 parts}
+  - {id: machine-30, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-31, type: Buffer, capacity: 5 parts}
+  - {id: machine-31, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-32, type: Buffer, capacity: 5 parts}
+  - {id: machine-32, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-33, type: Buffer, capacity: 5 parts}
+  - {id: machine-33, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-34, type: Buffer, capacity: 5 parts}
+  - {id: machine-34, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-35, type: Buffer, capacity: 5 parts}
+  - {id: machine-35, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-36, type: Buffer, capacity: 5 parts}
+  - {id: machine-36, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-37, type: Buffer, capacity: 5 parts}
+  - {id: machine-37, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-38, type: Buffer, capacity: 5 parts}
+  - {id: machine-38, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-39, type: Buffer, capacity: 5 parts}
+  - {id: machine-39, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-40, type: Buffer, capacity: 5 parts}
+  - {id: machine-40, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-41, type: Buffer, capacity: 5 parts}
+  - {id: machine-41, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-42, type: Buffer, capacity: 5 parts}
+  - {id: machine-42, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-43, type: Buffer, capacity: 5 parts}
+  - {id: machine-43, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-44, type: Buffer, capacity: 5 parts}
+  - {id: machine-44, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-45, type: Buffer, capacity: 5 parts}
+  - {id: machine-45, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-46, type: Buffer, capacity: 5 parts}
+  - {id: machine-46, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-47, type: Buffer, capacity: 5 parts}
+  - {id: machine-47, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-48, type: Buffer, capacity: 5 parts}
+  - {id: machine-48, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-49, type: Buffer, capacity: 5 parts}
+  - {id: machine-49, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-50, type: Buffer, capacity: 5 parts}
+  - {id: machine-50, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-51, type: Buffer, capacity: 5 parts}
+  - {id: machine-51, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-52, type: Buffer, capacity: 5 parts}
+  - {id: machine-52, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-53, type: Buffer, capacity: 5 parts}
+  - {id: machine-53, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-54, type: Buffer, capacity: 5 parts}
+  - {id: machine-54, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-55, type: Buffer, capacity: 5 parts}
+  - {id: machine-55, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-56, type: Buffer, capacity: 5 parts}
+  - {id: machine-56, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-57, type: Buffer, capacity: 5 parts}
+  - {id: machine-57, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-58, type: Buffer, capacity: 5 parts}
+  - {id: machine-58, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-59, type: Buffer, capacity: 5 parts}
+  - {id: machine-59, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-60, type: Buffer, capacity: 5 parts}
+  - {id: machine-60, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-61, type: Buffer, capacity: 5 parts}
+  - {id: machine-61, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-62, type: Buffer, capacity: 5 parts}
+  - {id: machine-62, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-63, type: Buffer, capacity: 5 parts}
+  - {id: machine-63, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-64, type: Buffer, capacity: 5 parts}
+  - {id: machine-64, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-65, type: Buffer, capacity: 5 parts}
+  - {id: machine-65, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-66, type: Buffer, capacity: 5 parts}
+  - {id: machine-66, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-67, type: Buffer, capacity: 5 parts}
+  - {id: machine-67, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-68, type: Buffer, capacity: 5 parts}
+  - {id: machine-68, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-69, type: Buffer, capacity: 5 parts}
+  - {id: machine-69, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-70, type: Buffer, capacity: 5 parts}
+  - {id: machine-70, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-71, type: Buffer, capacity: 5 parts}
+  - {id: machine-71, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-72, type: Buffer, capacity: 5 parts}
+  - {id: machine-72, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-73, type: Buffer, capacity: 5 parts}
+  - {id: machine-73, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-74, type: Buffer, capacity: 5 parts}
+  - {id: machine-74, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-75, type: Buffer, capacity: 5 parts}
+  - {id: machine-75, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-76, type: Buffer, capacity: 5 parts}
+  - {id: machine-76, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-77, type: Buffer, capacity: 5 parts}
+  - {id: machine-77, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-78, type: Buffer, capacity: 5 parts}
+  - {id: machine-78, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-79, type: Buffer, capacity: 5 parts}
+  - {id: machine-79, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-80, type: Buffer, capacity: 5 parts}
+  - {id: machine-80, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-81, type: Buffer, capacity: 5 parts}
+  - {id: machine-81, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-82, type: Buffer, capacity: 5 parts}
+  - {id: machine-82, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-83, type: Buffer, capacity: 5 parts}
+  - {id: machine-83, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-84, type: Buffer, capacity: 5 parts}
+  - {id: machine-84, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-85, type: Buffer, capacity: 5 parts}
+  - {id: machine-85, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-86, type: Buffer, capacity: 5 parts}
+  - {id: machine-86, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-87, type: Buffer, capacity: 5 parts}
+  - {id: machine-87, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-88, type: Buffer, capacity: 5 parts}
+  - {id: machine-88, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-89, type: Buffer, capacity: 5 parts}
+  - {id: machine-89, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-90, type: Buffer, capacity: 5 parts}
+  - {id: machine-90, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-91, type: Buffer, capacity: 5 parts}
+  - {id: machine-91, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-92, type: Buffer, capacity: 5 parts}
+  - {id: machine-92, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-93, type: Buffer, capacity: 5 parts}
+  - {id: machine-93, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-94, type: Buffer, capacity: 5 parts}
+  - {id: machine-94, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-95, type: Buffer, capacity: 5 parts}
+  - {id: machine-95, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-96, type: Buffer, capacity: 5 parts}
+  - {id: machine-96, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-97, type: Buffer, capacity: 5 parts}
+  - {id: machine-97, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-98, type: Buffer, capacity: 5 parts}
+  - {id: machine-98, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-99, type: Buffer, capacity: 5 parts}
+  - {id: machine-99, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-100, type: Buffer, capacity: 5 parts}
+  - {id: machine-100, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-101, type: Buffer, capacity: 5 parts}
+  - {id: machine-101, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-102, type: Buffer, capacity: 5 parts}
+  - {id: machine-102, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-103, type: Buffer, capacity: 5 parts}
+  - {id: machine-103, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-104, type: Buffer, capacity: 5 parts}
+  - {id: machine-104, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-105, type: Buffer, capacity: 5 parts}
+  - {id: machine-105, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-106, type: Buffer, capacity: 5 parts}
+  - {id: machine-106, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-107, type: Buffer, capacity: 5 parts}
+  - {id: machine-107, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-108, type: Buffer, capacity: 5 parts}
+  - {id: machine-108, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-109, type: Buffer, capacity: 5 parts}
+  - {id: machine-109, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-110, type: Buffer, capacity: 5 parts}
+  - {id: machine-110, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-111, type: Buffer, capacity: 5 parts}
+  - {id: machine-111, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-112, type: Buffer, capacity: 5 parts}
+  - {id: machine-112, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-113, type: Buffer, capacity: 5 parts}
+  - {id: machine-113, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-114, type: Buffer, capacity: 5 parts}
+  - {id: machine-114, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-115, type: Buffer, capacity: 5 parts}
+  - {id: machine-115, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-116, type: Buffer, capacity: 5 parts}
+  - {id: machine-116, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-117, type: Buffer, capacity: 5 parts}
+  - {id: machine-117, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-118, type: Buffer, capacity: 5 parts}
+  - {id: machine-118, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-119, type: Buffer, capacity: 5 parts}
+  - {id: machine-119, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-120, type: Buffer, capacity: 5 parts}
+  - {id: machine-120, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-121, type: Buffer, capacity: 5 parts}
+  - {id: machine-121, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-122, type: Buffer, capacity: 5 parts}
+  - {id: machine-122, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-123, type: Buffer, capacity: 5 parts}
+  - {id: machine-123, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-124, type: Buffer, capacity: 5 parts}
+  - {id: machine-124, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-125, type: Buffer, capacity: 5 parts}
+  - {id: machine-125, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-126, type: Buffer, capacity: 5 parts}
+  - {id: machine-126, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-127, type: Buffer, capacity: 5 parts}
+  - {id: machine-127, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-128, type: Buffer, capacity: 5 parts}
+  - {id: machine-128, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-129, type: Buffer, capacity: 5 parts}
+  - {id: machine-129, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-130, type: Buffer, capacity: 5 parts}
+  - {id: machine-130, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-131, type: Buffer, capacity: 5 parts}
+  - {id: machine-131, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-132, type: Buffer, capacity: 5 parts}
+  - {id: machine-132, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-133, type: Buffer, capacity: 5 parts}
+  - {id: machine-133, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-134, type: Buffer, capacity: 5 parts}
+  - {id: machine-134, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-135, type: Buffer, capacity: 5 parts}
+  - {id: machine-135, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-136, type: Buffer, capacity: 5 parts}
+  - {id: machine-136, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-137, type: Buffer, capacity: 5 parts}
+  - {id: machine-137, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-138, type: Buffer, capacity: 5 parts}
+  - {id: machine-138, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-139, type: Buffer, capacity: 5 parts}
+  - {id: machine-139, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-140, type: Buffer, capacity: 5 parts}
+  - {id: machine-140, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-141, type: Buffer, capacity: 5 parts}
+  - {id: machine-141, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-142, type: Buffer, capacity: 5 parts}
+  - {id: machine-142, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-143, type: Buffer, capacity: 5 parts}
+  - {id: machine-143, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-144, type: Buffer, capacity: 5 parts}
+  - {id: machine-144, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-145, type: Buffer, capacity: 5 parts}
+  - {id: machine-145, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-146, type: Buffer, capacity: 5 parts}
+  - {id: machine-146, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-147, type: Buffer, capacity: 5 parts}
+  - {id: machine-147, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-148, type: Buffer, capacity: 5 parts}
+  - {id: machine-148, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-149, type: Buffer, capacity: 5 parts}
+  - {id: machine-149, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-150, type: Buffer, capacity: 5 parts}
+  - {id: machine-150, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-151, type: Buffer, capacity: 5 parts}
+  - {id: machine-151, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-152, type: Buffer, capacity: 5 parts}
+  - {id: machine-152, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-153, type: Buffer, capacity: 5 parts}
+  - {id: machine-153, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-154, type: Buffer, capacity: 5 parts}
+  - {id: machine-154, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-155, type: Buffer, capacity: 5 parts}
+  - {id: machine-155, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-156, type: Buffer, capacity: 5 parts}
+  - {id: machine-156, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-157, type: Buffer, capacity: 5 parts}
+  - {id: machine-157, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-158, type: Buffer, capacity: 5 parts}
+  - {id: machine-158, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-159, type: Buffer, capacity: 5 parts}
+  - {id: machine-159, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-160, type: Buffer, capacity: 5 parts}
+  - {id: machine-160, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-161, type: Buffer, capacity: 5 parts}
+  - {id: machine-161, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-162, type: Buffer, capacity: 5 parts}
+  - {id: machine-162, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-163, type: Buffer, capacity: 5 parts}
+  - {id: machine-163, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-164, type: Buffer, capacity: 5 parts}
+  - {id: machine-164, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-165, type: Buffer, capacity: 5 parts}
+  - {id: machine-165, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-166, type: Buffer, capacity: 5 parts}
+  - {id: machine-166, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-167, type: Buffer, capacity: 5 parts}
+  - {id: machine-167, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-168, type: Buffer, capacity: 5 parts}
+  - {id: machine-168, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-169, type: Buffer, capacity: 5 parts}
+  - {id: machine-169, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-170, type: Buffer, capacity: 5 parts}
+  - {id: machine-170, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-171, type: Buffer, capacity: 5 parts}
+  - {id: machine-171, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-172, type: Buffer, capacity: 5 parts}
+  - {id: machine-172, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-173, type: Buffer, capacity: 5 parts}
+  - {id: machine-173, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-174, type: Buffer, capacity: 5 parts}
+  - {id: machine-174, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-175, type: Buffer, capacity: 5 parts}
+  - {id: machine-175, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-176, type: Buffer, capacity: 5 parts}
+  - {id: machine-176, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-177, type: Buffer, capacity: 5 parts}
+  - {id: machine-177, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-178, type: Buffer, capacity: 5 parts}
+  - {id: machine-178, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-179, type: Buffer, capacity: 5 parts}
+  - {id: machine-179, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-180, type: Buffer, capacity: 5 parts}
+  - {id: machine-180, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-181, type: Buffer, capacity: 5 parts}
+  - {id: machine-181, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-182, type: Buffer, capacity: 5 parts}
+  - {id: machine-182, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-183, type: Buffer, capacity: 5 parts}
+  - {id: machine-183, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-184, type: Buffer, capacity: 5 parts}
+  - {id: machine-184, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-185, type: Buffer, capacity: 5 parts}
+  - {id: machine-185, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-186, type: Buffer, capacity: 5 parts}
+  - {id: machine-186, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-187, type: Buffer, capacity: 5 parts}
+  - {id: machine-187, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-188, type: Buffer, capacity: 5 parts}
+  - {id: machine-188, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-189, type: Buffer, capacity: 5 parts}
+  - {id: machine-189, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-190, type: Buffer, capacity: 5 parts}
+  - {id: machine-190, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-191, type: Buffer, capacity: 5 parts}
+  - {id: machine-191, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-192, type: Buffer, capacity: 5 parts}
+  - {id: machine-192, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-193, type: Buffer, capacity: 5 parts}
+  - {id: machine-193, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-194, type: Buffer, capacity: 5 parts}
+  - {id: machine-194, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-195, type: Buffer, capacity: 5 parts}
+  - {id: machine-195, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-196, type: Buffer, capacity: 5 parts}
+  - {id: machine-196, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-197, type: Buffer, capacity: 5 parts}
+  - {id: machine-197, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-198, type: Buffer, capacity: 5 parts}
+  - {id: machine-198, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-199, type: Buffer, capacity: 5 parts}
+  - {id: machine-199, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-200, type: Buffer, capacity: 5 parts}
+  - {id: machine-200, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-201, type: Buffer, capacity: 5 parts}
+  - {id: machine-201, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-202, type: Buffer, capacity: 5 parts}
+  - {id: machine-202, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-203, type: Buffer, capacity: 5 parts}
+  - {id: machine-203, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-204, type: Buffer, capacity: 5 parts}
+  - {id: machine-204, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-205, type: Buffer, capacity: 5 parts}
+  - {id: machine-205, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-206, type: Buffer, capacity: 5 parts}
+  - {id: machine-206, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-207, type: Buffer, capacity: 5 parts}
+  - {id: machine-207, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-208, type: Buffer, capacity: 5 parts}
+  - {id: machine-208, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-209, type: Buffer, capacity: 5 parts}
+  - {id: machine-209, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-210, type: Buffer, capacity: 5 parts}
+  - {id: machine-210, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-211, type: Buffer, capacity: 5 parts}
+  - {id: machine-211, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-212, type: Buffer, capacity: 5 parts}
+  - {id: machine-212, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-213, type: Buffer, capacity: 5 parts}
+  - {id: machine-213, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-214, type: Buffer, capacity: 5 parts}
+  - {id: machine-214, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-215, type: Buffer, capacity: 5 parts}
+  - {id: machine-215, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-216, type: Buffer, capacity: 5 parts}
+  - {id: machine-216, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-217, type: Buffer, capacity: 5 parts}
+  - {id: machine-217, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-218, type: Buffer, capacity: 5 parts}
+  - {id: machine-218, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-219, type: Buffer, capacity: 5 parts}
+  - {id: machine-219, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-220, type: Buffer, capacity: 5 parts}
+  - {id: machine-220, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-221, type: Buffer, capacity: 5 parts}
+  - {id: machine-221, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-222, type: Buffer, capacity: 5 parts}
+  - {id: machine-222, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-223, type: Buffer, capacity: 5 parts}
+  - {id: machine-223, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-224, type: Buffer, capacity: 5 parts}
+  - {id: machine-224, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-225, type: Buffer, capacity: 5 parts}
+  - {id: machine-225, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-226, type: Buffer, capacity: 5 parts}
+  - {id: machine-226, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-227, type: Buffer, capacity: 5 parts}
+  - {id: machine-227, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-228, type: Buffer, capacity: 5 parts}
+  - {id: machine-228, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-229, type: Buffer, capacity: 5 parts}
+  - {id: machine-229, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-230, type: Buffer, capacity: 5 parts}
+  - {id: machine-230, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-231, type: Buffer, capacity: 5 parts}
+  - {id: machine-231, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-232, type: Buffer, capacity: 5 parts}
+  - {id: machine-232, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-233, type: Buffer, capacity: 5 parts}
+  - {id: machine-233, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-234, type: Buffer, capacity: 5 parts}
+  - {id: machine-234, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-235, type: Buffer, capacity: 5 parts}
+  - {id: machine-235, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-236, type: Buffer, capacity: 5 parts}
+  - {id: machine-236, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-237, type: Buffer, capacity: 5 parts}
+  - {id: machine-237, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-238, type: Buffer, capacity: 5 parts}
+  - {id: machine-238, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-239, type: Buffer, capacity: 5 parts}
+  - {id: machine-239, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-240, type: Buffer, capacity: 5 parts}
+  - {id: machine-240, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-241, type: Buffer, capacity: 5 parts}
+  - {id: machine-241, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-242, type: Buffer, capacity: 5 parts}
+  - {id: machine-242, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-243, type: Buffer, capacity: 5 parts}
+  - {id: machine-243, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-244, type: Buffer, capacity: 5 parts}
+  - {id: machine-244, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-245, type: Buffer, capacity: 5 parts}
+  - {id: machine-245, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-246, type: Buffer, capacity: 5 parts}
+  - {id: machine-246, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-247, type: Buffer, capacity: 5 parts}
+  - {id: machine-247, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-248, type: Buffer, capacity: 5 parts}
+  - {id: machine-248, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-249, type: Buffer, capacity: 5 parts}
+  - {id: machine-249, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-250, type: Buffer, capacity: 5 parts}
+  - {id: machine-250, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-251, type: Buffer, capacity: 5 parts}
+  - {id: machine-251, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-252, type: Buffer, capacity: 5 parts}
+  - {id: machine-252, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-253, type: Buffer, capacity: 5 parts}
+  - {id: machine-253, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-254, type: Buffer, capacity: 5 parts}
+  - {id: machine-254, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-255, type: Buffer, capacity: 5 parts}
+  - {id: machine-255, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-256, type: Buffer, capacity: 5 parts}
+  - {id: machine-256, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-257, type: Buffer, capacity: 5 parts}
+  - {id: machine-257, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-258, type: Buffer, capacity: 5 parts}
+  - {id: machine-258, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-259, type: Buffer, capacity: 5 parts}
+  - {id: machine-259, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-260, type: Buffer, capacity: 5 parts}
+  - {id: machine-260, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-261, type: Buffer, capacity: 5 parts}
+  - {id: machine-261, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-262, type: Buffer, capacity: 5 parts}
+  - {id: machine-262, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-263, type: Buffer, capacity: 5 parts}
+  - {id: machine-263, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-264, type: Buffer, capacity: 5 parts}
+  - {id: machine-264, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-265, type: Buffer, capacity: 5 parts}
+  - {id: machine-265, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-266, type: Buffer, capacity: 5 parts}
+  - {id: machine-266, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-267, type: Buffer, capacity: 5 parts}
+  - {id: machine-267, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-268, type: Buffer, capacity: 5 parts}
+  - {id: machine-268, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-269, type: Buffer, capacity: 5 parts}
+  - {id: machine-269, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-270, type: Buffer, capacity: 5 parts}
+  - {id: machine-270, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-271, type: Buffer, capacity: 5 parts}
+  - {id: machine-271, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-272, type: Buffer, capacity: 5 parts}
+  - {id: machine-272, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-273, type: Buffer, capacity: 5 parts}
+  - {id: machine-273, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-274, type: Buffer, capacity: 5 parts}
+  - {id: machine-274, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-275, type: Buffer, capacity: 5 parts}
+  - {id: machine-275, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-276, type: Buffer, capacity: 5 parts}
+  - {id: machine-276, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-277, type: Buffer, capacity: 5 parts}
+  - {id: machine-277, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-278, type: Buffer, capacity: 5 parts}
+  - {id: machine-278, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-279, type: Buffer, capacity: 5 parts}
+  - {id: machine-279, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-280, type: Buffer, capacity: 5 parts}
+  - {id: machine-280, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-281, type: Buffer, capacity: 5 parts}
+  - {id: machine-281, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-282, type: Buffer, capacity: 5 parts}
+  - {id: machine-282, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-283, type: Buffer, capacity: 5 parts}
+  - {id: machine-283, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-284, type: Buffer, capacity: 5 parts}
+  - {id: machine-284, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-285, type: Buffer, capacity: 5 parts}
+  - {id: machine-285, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-286, type: Buffer, capacity: 5 parts}
+  - {id: machine-286, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-287, type: Buffer, capacity: 5 parts}
+  - {id: machine-287, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-288, type: Buffer, capacity: 5 parts}
+  - {id: machine-288, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-289, type: Buffer, capacity: 5 parts}
+  - {id: machine-289, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-290, type: Buffer, capacity: 5 parts}
+  - {id: machine-290, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-291, type: Buffer, capacity: 5 parts}
+  - {id: machine-291, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-292, type: Buffer, capacity: 5 parts}
+  - {id: machine-292, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-293, type: Buffer, capacity: 5 parts}
+  - {id: machine-293, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-294, type: Buffer, capacity: 5 parts}
+  - {id: machine-294, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-295, type: Buffer, capacity: 5 parts}
+  - {id: machine-295, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-296, type: Buffer, capacity: 5 parts}
+  - {id: machine-296, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-297, type: Buffer, capacity: 5 parts}
+  - {id: machine-297, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-298, type: Buffer, capacity: 5 parts}
+  - {id: machine-298, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-299, type: Buffer, capacity: 5 parts}
+  - {id: machine-299, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-300, type: Buffer, capacity: 5 parts}
+  - {id: machine-300, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-301, type: Buffer, capacity: 5 parts}
+  - {id: machine-301, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-302, type: Buffer, capacity: 5 parts}
+  - {id: machine-302, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-303, type: Buffer, capacity: 5 parts}
+  - {id: machine-303, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-304, type: Buffer, capacity: 5 parts}
+  - {id: machine-304, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-305, type: Buffer, capacity: 5 parts}
+  - {id: machine-305, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-306, type: Buffer, capacity: 5 parts}
+  - {id: machine-306, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-307, type: Buffer, capacity: 5 parts}
+  - {id: machine-307, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-308, type: Buffer, capacity: 5 parts}
+  - {id: machine-308, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-309, type: Buffer, capacity: 5 parts}
+  - {id: machine-309, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-310, type: Buffer, capacity: 5 parts}
+  - {id: machine-310, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-311, type: Buffer, capacity: 5 parts}
+  - {id: machine-311, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-312, type: Buffer, capacity: 5 parts}
+  - {id: machine-312, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-313, type: Buffer, capacity: 5 parts}
+  - {id: machine-313, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-314, type: Buffer, capacity: 5 parts}
+  - {id: machine-314, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-315, type: Buffer, capacity: 5 parts}
+  - {id: machine-315, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-316, type: Buffer, capacity: 5 parts}
+  - {id: machine-316, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-317, type: Buffer, capacity: 5 parts}
+  - {id: machine-317, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-318, type: Buffer, capacity: 5 parts}
+  - {id: machine-318, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-319, type: Buffer, capacity: 5 parts}
+  - {id: machine-319, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-320, type: Buffer, capacity: 5 parts}
+  - {id: machine-320, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-321, type: Buffer, capacity: 5 parts}
+  - {id: machine-321, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-322, type: Buffer, capacity: 5 parts}
+  - {id: machine-322, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-323, type: Buffer, capacity: 5 parts}
+  - {id: machine-323, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-324, type: Buffer, capacity: 5 parts}
+  - {id: machine-324, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-325, type: Buffer, capacity: 5 parts}
+  - {id: machine-325, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-326, type: Buffer, capacity: 5 parts}
+  - {id: machine-326, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-327, type: Buffer, capacity: 5 parts}
+  - {id: machine-327, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-328, type: Buffer, capacity: 5 parts}
+  - {id: machine-328, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-329, type: Buffer, capacity: 5 parts}
+  - {id: machine-329, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-330, type: Buffer, capacity: 5 parts}
+  - {id: machine-330, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-331, type: Buffer, capacity: 5 parts}
+  - {id: machine-331, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-332, type: Buffer, capacity: 5 parts}
+  - {id: machine-332, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-333, type: Buffer, capacity: 5 parts}
+  - {id: machine-333, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-334, type: Buffer, capacity: 5 parts}
+  - {id: machine-334, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-335, type: Buffer, capacity: 5 parts}
+  - {id: machine-335, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-336, type: Buffer, capacity: 5 parts}
+  - {id: machine-336, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-337, type: Buffer, capacity: 5 parts}
+  - {id: machine-337, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-338, type: Buffer, capacity: 5 parts}
+  - {id: machine-338, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-339, type: Buffer, capacity: 5 parts}
+  - {id: machine-339, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-340, type: Buffer, capacity: 5 parts}
+  - {id: machine-340, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-341, type: Buffer, capacity: 5 parts}
+  - {id: machine-341, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-342, type: Buffer, capacity: 5 parts}
+  - {id: machine-342, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-343, type: Buffer, capacity: 5 parts}
+  - {id: machine-343, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-344, type: Buffer, capacity: 5 parts}
+  - {id: machine-344, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-345, type: Buffer, capacity: 5 parts}
+  - {id: machine-345, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-346, type: Buffer, capacity: 5 parts}
+  - {id: machine-346, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-347, type: Buffer, capacity: 5 parts}
+  - {id: machine-347, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-348, type: Buffer, capacity: 5 parts}
+  - {id: machine-348, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-349, type: Buffer, capacity: 5 parts}
+  - {id: machine-349, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-350, type: Buffer, capacity: 5 parts}
+  - {id: machine-350, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-351, type: Buffer, capacity: 5 parts}
+  - {id: machine-351, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-352, type: Buffer, capacity: 5 parts}
+  - {id: machine-352, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-353, type: Buffer, capacity: 5 parts}
+  - {id: machine-353, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-354, type: Buffer, capacity: 5 parts}
+  - {id: machine-354, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-355, type: Buffer, capacity: 5 parts}
+  - {id: machine-355, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-356, type: Buffer, capacity: 5 parts}
+  - {id: machine-356, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-357, type: Buffer, capacity: 5 parts}
+  - {id: machine-357, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-358, type: Buffer, capacity: 5 parts}
+  - {id: machine-358, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-359, type: Buffer, capacity: 5 parts}
+  - {id: machine-359, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-360, type: Buffer, capacity: 5 parts}
+  - {id: machine-360, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-361, type: Buffer, capacity: 5 parts}
+  - {id: machine-361, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-362, type: Buffer, capacity: 5 parts}
+  - {id: machine-362, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-363, type: Buffer, capacity: 5 parts}
+  - {id: machine-363, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-364, type: Buffer, capacity: 5 parts}
+  - {id: machine-364, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-365, type: Buffer, capacity: 5 parts}
+  - {id: machine-365, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-366, type: Buffer, capacity: 5 parts}
+  - {id: machine-366, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-367, type: Buffer, capacity: 5 parts}
+  - {id: machine-367, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-368, type: Buffer, capacity: 5 parts}
+  - {id: machine-368, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-369, type: Buffer, capacity: 5 parts}
+  - {id: machine-369, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-370, type: Buffer, capacity: 5 parts}
+  - {id: machine-370, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-371, type: Buffer, capacity: 5 parts}
+  - {id: machine-371, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-372, type: Buffer, capacity: 5 parts}
+  - {id: machine-372, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-373, type: Buffer, capacity: 5 parts}
+  - {id: machine-373, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-374, type: Buffer, capacity: 5 parts}
+  - {id: machine-374, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-375, type: Buffer, capacity: 5 parts}
+  - {id: machine-375, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-376, type: Buffer, capacity: 5 parts}
+  - {id: machine-376, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-377, type: Buffer, capacity: 5 parts}
+  - {id: machine-377, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-378, type: Buffer, capacity: 5 parts}
+  - {id: machine-378, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-379, type: Buffer, capacity: 5 parts}
+  - {id: machine-379, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-380, type: Buffer, capacity: 5 parts}
+  - {id: machine-380, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-381, type: Buffer, capacity: 5 parts}
+  - {id: machine-381, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-382, type: Buffer, capacity: 5 parts}
+  - {id: machine-382, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-383, type: Buffer, capacity: 5 parts}
+  - {id: machine-383, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-384, type: Buffer, capacity: 5 parts}
+  - {id: machine-384, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-385, type: Buffer, capacity: 5 parts}
+  - {id: machine-385, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-386, type: Buffer, capacity: 5 parts}
+  - {id: machine-386, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-387, type: Buffer, capacity: 5 parts}
+  - {id: machine-387, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-388, type: Buffer, capacity: 5 parts}
+  - {id: machine-388, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-389, type: Buffer, capacity: 5 parts}
+  - {id: machine-389, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-390, type: Buffer, capacity: 5 parts}
+  - {id: machine-390, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-391, type: Buffer, capacity: 5 parts}
+  - {id: machine-391, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-392, type: Buffer, capacity: 5 parts}
+  - {id: machine-392, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-393, type: Buffer, capacity: 5 parts}
+  - {id: machine-393, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-394, type: Buffer, capacity: 5 parts}
+  - {id: machine-394, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-395, type: Buffer, capacity: 5 parts}
+  - {id: machine-395, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-396, type: Buffer, capacity: 5 parts}
+  - {id: machine-396, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-397, type: Buffer, capacity: 5 parts}
+  - {id: machine-397, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-398, type: Buffer, capacity: 5 parts}
+  - {id: machine-398, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-399, type: Buffer, capacity: 5 parts}
+  - {id: machine-399, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-400, type: Buffer, capacity: 5 parts}
+  - {id: machine-400, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-401, type: Buffer, capacity: 5 parts}
+  - {id: machine-401, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-402, type: Buffer, capacity: 5 parts}
+  - {id: machine-402, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-403, type: Buffer, capacity: 5 parts}
+  - {id: machine-403, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-404, type: Buffer, capacity: 5 parts}
+  - {id: machine-404, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-405, type: Buffer, capacity: 5 parts}
+  - {id: machine-405, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-406, type: Buffer, capacity: 5 parts}
+  - {id: machine-406, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-407, type: Buffer, capacity: 5 parts}
+  - {id: machine-407, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-408, type: Buffer, capacity: 5 parts}
+  - {id: machine-408, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-409, type: Buffer, capacity: 5 parts}
+  - {id: machine-409, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-410, type: Buffer, capacity: 5 parts}
+  - {id: machine-410, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-411, type: Buffer, capacity: 5 parts}
+  - {id: machine-411, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-412, type: Buffer, capacity: 5 parts}
+  - {id: machine-412, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-413, type: Buffer, capacity: 5 parts}
+  - {id: machine-413, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-414, type: Buffer, capacity: 5 parts}
+  - {id: machine-414, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-415, type: Buffer, capacity: 5 parts}
+  - {id: machine-415, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-416, type: Buffer, capacity: 5 parts}
+  - {id: machine-416, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-417, type: Buffer, capacity: 5 parts}
+  - {id: machine-417, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-418, type: Buffer, capacity: 5 parts}
+  - {id: machine-418, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-419, type: Buffer, capacity: 5 parts}
+  - {id: machine-419, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-420, type: Buffer, capacity: 5 parts}
+  - {id: machine-420, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-421, type: Buffer, capacity: 5 parts}
+  - {id: machine-421, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-422, type: Buffer, capacity: 5 parts}
+  - {id: machine-422, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-423, type: Buffer, capacity: 5 parts}
+  - {id: machine-423, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-424, type: Buffer, capacity: 5 parts}
+  - {id: machine-424, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-425, type: Buffer, capacity: 5 parts}
+  - {id: machine-425, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-426, type: Buffer, capacity: 5 parts}
+  - {id: machine-426, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-427, type: Buffer, capacity: 5 parts}
+  - {id: machine-427, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-428, type: Buffer, capacity: 5 parts}
+  - {id: machine-428, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-429, type: Buffer, capacity: 5 parts}
+  - {id: machine-429, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-430, type: Buffer, capacity: 5 parts}
+  - {id: machine-430, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-431, type: Buffer, capacity: 5 parts}
+  - {id: machine-431, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-432, type: Buffer, capacity: 5 parts}
+  - {id: machine-432, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-433, type: Buffer, capacity: 5 parts}
+  - {id: machine-433, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-434, type: Buffer, capacity: 5 parts}
+  - {id: machine-434, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-435, type: Buffer, capacity: 5 parts}
+  - {id: machine-435, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-436, type: Buffer, capacity: 5 parts}
+  - {id: machine-436, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-437, type: Buffer, capacity: 5 parts}
+  - {id: machine-437, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-438, type: Buffer, capacity: 5 parts}
+  - {id: machine-438, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-439, type: Buffer, capacity: 5 parts}
+  - {id: machine-439, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-440, type: Buffer, capacity: 5 parts}
+  - {id: machine-440, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-441, type: Buffer, capacity: 5 parts}
+  - {id: machine-441, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-442, type: Buffer, capacity: 5 parts}
+  - {id: machine-442, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-443, type: Buffer, capacity: 5 parts}
+  - {id: machine-443, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-444, type: Buffer, capacity: 5 parts}
+  - {id: machine-444, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-445, type: Buffer, capacity: 5 parts}
+  - {id: machine-445, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-446, type: Buffer, capacity: 5 parts}
+  - {id: machine-446, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-447, type: Buffer, capacity: 5 parts}
+  - {id: machine-447, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-448, type: Buffer, capacity: 5 parts}
+  - {id: machine-448, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-449, type: Buffer, capacity: 5 parts}
+  - {id: machine-449, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-450, type: Buffer, capacity: 5 parts}
+  - {id: machine-450, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-451, type: Buffer, capacity: 5 parts}
+  - {id: machine-451, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-452, type: Buffer, capacity: 5 parts}
+  - {id: machine-452, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-453, type: Buffer, capacity: 5 parts}
+  - {id: machine-453, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-454, type: Buffer, capacity: 5 parts}
+  - {id: machine-454, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-455, type: Buffer, capacity: 5 parts}
+  - {id: machine-455, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-456, type: Buffer, capacity: 5 parts}
+  - {id: machine-456, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-457, type: Buffer, capacity: 5 parts}
+  - {id: machine-457, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-458, type: Buffer, capacity: 5 parts}
+  - {id: machine-458, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-459, type: Buffer, capacity: 5 parts}
+  - {id: machine-459, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-460, type: Buffer, capacity: 5 parts}
+  - {id: machine-460, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-461, type: Buffer, capacity: 5 parts}
+  - {id: machine-461, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-462, type: Buffer, capacity: 5 parts}
+  - {id: machine-462, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-463, type: Buffer, capacity: 5 parts}
+  - {id: machine-463, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-464, type: Buffer, capacity: 5 parts}
+  - {id: machine-464, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-465, type: Buffer, capacity: 5 parts}
+  - {id: machine-465, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-466, type: Buffer, capacity: 5 parts}
+  - {id: machine-466, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-467, type: Buffer, capacity: 5 parts}
+  - {id: machine-467, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-468, type: Buffer, capacity: 5 parts}
+  - {id: machine-468, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-469, type: Buffer, capacity: 5 parts}
+  - {id: machine-469, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-470, type: Buffer, capacity: 5 parts}
+  - {id: machine-470, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-471, type: Buffer, capacity: 5 parts}
+  - {id: machine-471, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-472, type: Buffer, capacity: 5 parts}
+  - {id: machine-472, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-473, type: Buffer, capacity: 5 parts}
+  - {id: machine-473, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-474, type: Buffer, capacity: 5 parts}
+  - {id: machine-474, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-475, type: Buffer, capacity: 5 parts}
+  - {id: machine-475, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-476, type: Buffer, capacity: 5 parts}
+  - {id: machine-476, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-477, type: Buffer, capacity: 5 parts}
+  - {id: machine-477, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-478, type: Buffer, capacity: 5 parts}
+  - {id: machine-478, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-479, type: Buffer, capacity: 5 parts}
+  - {id: machine-479, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-480, type: Buffer, capacity: 5 parts}
+  - {id: machine-480, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-481, type: Buffer, capacity: 5 parts}
+  - {id: machine-481, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-482, type: Buffer, capacity: 5 parts}
+  - {id: machine-482, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-483, type: Buffer, capacity: 5 parts}
+  - {id: machine-483, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-484, type: Buffer, capacity: 5 parts}
+  - {id: machine-484, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-485, type: Buffer, capacity: 5 parts}
+  - {id: machine-485, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: buffer-486, type: Buffer, capacity: 5 parts}
+  - {id: machine-486, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-487, type: Buffer, capacity: 5 parts}
+  - {id: machine-487, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-488, type: Buffer, capacity: 5 parts}
+  - {id: machine-488, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}}
+  - {id: buffer-489, type: Buffer, capacity: 5 parts}
+  - {id: machine-489, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-490, type: Buffer, capacity: 5 parts}
+  - {id: machine-490, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-491, type: Buffer, capacity: 5 parts}
+  - {id: machine-491, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}}
+  - {id: buffer-492, type: Buffer, capacity: 5 parts}
+  - {id: machine-492, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-493, type: Buffer, capacity: 5 parts}
+  - {id: machine-493, type: Machine, cycle_time: {dist: lognormal, mean: 39s, sigma: 0.25}}
+  - {id: buffer-494, type: Buffer, capacity: 5 parts}
+  - {id: machine-494, type: Machine, cycle_time: {dist: lognormal, mean: 44s, sigma: 0.25}}
+  - {id: buffer-495, type: Buffer, capacity: 5 parts}
+  - {id: machine-495, type: Machine, cycle_time: {dist: lognormal, mean: 42s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-496, type: Buffer, capacity: 5 parts}
+  - {id: machine-496, type: Machine, cycle_time: {dist: lognormal, mean: 40s, sigma: 0.25}}
+  - {id: buffer-497, type: Buffer, capacity: 5 parts}
+  - {id: machine-497, type: Machine, cycle_time: {dist: lognormal, mean: 38s, sigma: 0.25}}
+  - {id: buffer-498, type: Buffer, capacity: 5 parts}
+  - {id: machine-498, type: Machine, cycle_time: {dist: lognormal, mean: 43s, sigma: 0.25}, mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: buffer-499, type: Buffer, capacity: 5 parts}
+  - {id: machine-499, type: Machine, cycle_time: {dist: lognormal, mean: 41s, sigma: 0.25}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buffer-1, machine-1, buffer-2, machine-2, buffer-3, machine-3, buffer-4, machine-4, buffer-5, machine-5, buffer-6, machine-6, buffer-7, machine-7, buffer-8, machine-8, buffer-9, machine-9, buffer-10, machine-10, buffer-11, machine-11, buffer-12, machine-12, buffer-13, machine-13, buffer-14, machine-14, buffer-15, machine-15, buffer-16, machine-16, buffer-17, machine-17, buffer-18, machine-18, buffer-19, machine-19, buffer-20, machine-20, buffer-21, machine-21, buffer-22, machine-22, buffer-23, machine-23, buffer-24, machine-24, buffer-25, machine-25, buffer-26, machine-26, buffer-27, machine-27, buffer-28, machine-28, buffer-29, machine-29, buffer-30, machine-30, buffer-31, machine-31, buffer-32, machine-32, buffer-33, machine-33, buffer-34, machine-34, buffer-35, machine-35, buffer-36, machine-36, buffer-37, machine-37, buffer-38, machine-38, buffer-39, machine-39, buffer-40, machine-40, buffer-41, machine-41, buffer-42, machine-42, buffer-43, machine-43, buffer-44, machine-44, buffer-45, machine-45, buffer-46, machine-46, buffer-47, machine-47, buffer-48, machine-48, buffer-49, machine-49, buffer-50, machine-50, buffer-51, machine-51, buffer-52, machine-52, buffer-53, machine-53, buffer-54, machine-54, buffer-55, machine-55, buffer-56, machine-56, buffer-57, machine-57, buffer-58, machine-58, buffer-59, machine-59, buffer-60, machine-60, buffer-61, machine-61, buffer-62, machine-62, buffer-63, machine-63, buffer-64, machine-64, buffer-65, machine-65, buffer-66, machine-66, buffer-67, machine-67, buffer-68, machine-68, buffer-69, machine-69, buffer-70, machine-70, buffer-71, machine-71, buffer-72, machine-72, buffer-73, machine-73, buffer-74, machine-74, buffer-75, machine-75, buffer-76, machine-76, buffer-77, machine-77, buffer-78, machine-78, buffer-79, machine-79, buffer-80, machine-80, buffer-81, machine-81, buffer-82, machine-82, buffer-83, machine-83, buffer-84, machine-84, buffer-85, machine-85, buffer-86, machine-86, buffer-87, machine-87, buffer-88, machine-88, buffer-89, machine-89, buffer-90, machine-90, buffer-91, machine-91, buffer-92, machine-92, buffer-93, machine-93, buffer-94, machine-94, buffer-95, machine-95, buffer-96, machine-96, buffer-97, machine-97, buffer-98, machine-98, buffer-99, machine-99, buffer-100, machine-100, buffer-101, machine-101, buffer-102, machine-102, buffer-103, machine-103, buffer-104, machine-104, buffer-105, machine-105, buffer-106, machine-106, buffer-107, machine-107, buffer-108, machine-108, buffer-109, machine-109, buffer-110, machine-110, buffer-111, machine-111, buffer-112, machine-112, buffer-113, machine-113, buffer-114, machine-114, buffer-115, machine-115, buffer-116, machine-116, buffer-117, machine-117, buffer-118, machine-118, buffer-119, machine-119, buffer-120, machine-120, buffer-121, machine-121, buffer-122, machine-122, buffer-123, machine-123, buffer-124, machine-124, buffer-125, machine-125, buffer-126, machine-126, buffer-127, machine-127, buffer-128, machine-128, buffer-129, machine-129, buffer-130, machine-130, buffer-131, machine-131, buffer-132, machine-132, buffer-133, machine-133, buffer-134, machine-134, buffer-135, machine-135, buffer-136, machine-136, buffer-137, machine-137, buffer-138, machine-138, buffer-139, machine-139, buffer-140, machine-140, buffer-141, machine-141, buffer-142, machine-142, buffer-143, machine-143, buffer-144, machine-144, buffer-145, machine-145, buffer-146, machine-146, buffer-147, machine-147, buffer-148, machine-148, buffer-149, machine-149, buffer-150, machine-150, buffer-151, machine-151, buffer-152, machine-152, buffer-153, machine-153, buffer-154, machine-154, buffer-155, machine-155, buffer-156, machine-156, buffer-157, machine-157, buffer-158, machine-158, buffer-159, machine-159, buffer-160, machine-160, buffer-161, machine-161, buffer-162, machine-162, buffer-163, machine-163, buffer-164, machine-164, buffer-165, machine-165, buffer-166, machine-166, buffer-167, machine-167, buffer-168, machine-168, buffer-169, machine-169, buffer-170, machine-170, buffer-171, machine-171, buffer-172, machine-172, buffer-173, machine-173, buffer-174, machine-174, buffer-175, machine-175, buffer-176, machine-176, buffer-177, machine-177, buffer-178, machine-178, buffer-179, machine-179, buffer-180, machine-180, buffer-181, machine-181, buffer-182, machine-182, buffer-183, machine-183, buffer-184, machine-184, buffer-185, machine-185, buffer-186, machine-186, buffer-187, machine-187, buffer-188, machine-188, buffer-189, machine-189, buffer-190, machine-190, buffer-191, machine-191, buffer-192, machine-192, buffer-193, machine-193, buffer-194, machine-194, buffer-195, machine-195, buffer-196, machine-196, buffer-197, machine-197, buffer-198, machine-198, buffer-199, machine-199, buffer-200, machine-200, buffer-201, machine-201, buffer-202, machine-202, buffer-203, machine-203, buffer-204, machine-204, buffer-205, machine-205, buffer-206, machine-206, buffer-207, machine-207, buffer-208, machine-208, buffer-209, machine-209, buffer-210, machine-210, buffer-211, machine-211, buffer-212, machine-212, buffer-213, machine-213, buffer-214, machine-214, buffer-215, machine-215, buffer-216, machine-216, buffer-217, machine-217, buffer-218, machine-218, buffer-219, machine-219, buffer-220, machine-220, buffer-221, machine-221, buffer-222, machine-222, buffer-223, machine-223, buffer-224, machine-224, buffer-225, machine-225, buffer-226, machine-226, buffer-227, machine-227, buffer-228, machine-228, buffer-229, machine-229, buffer-230, machine-230, buffer-231, machine-231, buffer-232, machine-232, buffer-233, machine-233, buffer-234, machine-234, buffer-235, machine-235, buffer-236, machine-236, buffer-237, machine-237, buffer-238, machine-238, buffer-239, machine-239, buffer-240, machine-240, buffer-241, machine-241, buffer-242, machine-242, buffer-243, machine-243, buffer-244, machine-244, buffer-245, machine-245, buffer-246, machine-246, buffer-247, machine-247, buffer-248, machine-248, buffer-249, machine-249, buffer-250, machine-250, buffer-251, machine-251, buffer-252, machine-252, buffer-253, machine-253, buffer-254, machine-254, buffer-255, machine-255, buffer-256, machine-256, buffer-257, machine-257, buffer-258, machine-258, buffer-259, machine-259, buffer-260, machine-260, buffer-261, machine-261, buffer-262, machine-262, buffer-263, machine-263, buffer-264, machine-264, buffer-265, machine-265, buffer-266, machine-266, buffer-267, machine-267, buffer-268, machine-268, buffer-269, machine-269, buffer-270, machine-270, buffer-271, machine-271, buffer-272, machine-272, buffer-273, machine-273, buffer-274, machine-274, buffer-275, machine-275, buffer-276, machine-276, buffer-277, machine-277, buffer-278, machine-278, buffer-279, machine-279, buffer-280, machine-280, buffer-281, machine-281, buffer-282, machine-282, buffer-283, machine-283, buffer-284, machine-284, buffer-285, machine-285, buffer-286, machine-286, buffer-287, machine-287, buffer-288, machine-288, buffer-289, machine-289, buffer-290, machine-290, buffer-291, machine-291, buffer-292, machine-292, buffer-293, machine-293, buffer-294, machine-294, buffer-295, machine-295, buffer-296, machine-296, buffer-297, machine-297, buffer-298, machine-298, buffer-299, machine-299, buffer-300, machine-300, buffer-301, machine-301, buffer-302, machine-302, buffer-303, machine-303, buffer-304, machine-304, buffer-305, machine-305, buffer-306, machine-306, buffer-307, machine-307, buffer-308, machine-308, buffer-309, machine-309, buffer-310, machine-310, buffer-311, machine-311, buffer-312, machine-312, buffer-313, machine-313, buffer-314, machine-314, buffer-315, machine-315, buffer-316, machine-316, buffer-317, machine-317, buffer-318, machine-318, buffer-319, machine-319, buffer-320, machine-320, buffer-321, machine-321, buffer-322, machine-322, buffer-323, machine-323, buffer-324, machine-324, buffer-325, machine-325, buffer-326, machine-326, buffer-327, machine-327, buffer-328, machine-328, buffer-329, machine-329, buffer-330, machine-330, buffer-331, machine-331, buffer-332, machine-332, buffer-333, machine-333, buffer-334, machine-334, buffer-335, machine-335, buffer-336, machine-336, buffer-337, machine-337, buffer-338, machine-338, buffer-339, machine-339, buffer-340, machine-340, buffer-341, machine-341, buffer-342, machine-342, buffer-343, machine-343, buffer-344, machine-344, buffer-345, machine-345, buffer-346, machine-346, buffer-347, machine-347, buffer-348, machine-348, buffer-349, machine-349, buffer-350, machine-350, buffer-351, machine-351, buffer-352, machine-352, buffer-353, machine-353, buffer-354, machine-354, buffer-355, machine-355, buffer-356, machine-356, buffer-357, machine-357, buffer-358, machine-358, buffer-359, machine-359, buffer-360, machine-360, buffer-361, machine-361, buffer-362, machine-362, buffer-363, machine-363, buffer-364, machine-364, buffer-365, machine-365, buffer-366, machine-366, buffer-367, machine-367, buffer-368, machine-368, buffer-369, machine-369, buffer-370, machine-370, buffer-371, machine-371, buffer-372, machine-372, buffer-373, machine-373, buffer-374, machine-374, buffer-375, machine-375, buffer-376, machine-376, buffer-377, machine-377, buffer-378, machine-378, buffer-379, machine-379, buffer-380, machine-380, buffer-381, machine-381, buffer-382, machine-382, buffer-383, machine-383, buffer-384, machine-384, buffer-385, machine-385, buffer-386, machine-386, buffer-387, machine-387, buffer-388, machine-388, buffer-389, machine-389, buffer-390, machine-390, buffer-391, machine-391, buffer-392, machine-392, buffer-393, machine-393, buffer-394, machine-394, buffer-395, machine-395, buffer-396, machine-396, buffer-397, machine-397, buffer-398, machine-398, buffer-399, machine-399, buffer-400, machine-400, buffer-401, machine-401, buffer-402, machine-402, buffer-403, machine-403, buffer-404, machine-404, buffer-405, machine-405, buffer-406, machine-406, buffer-407, machine-407, buffer-408, machine-408, buffer-409, machine-409, buffer-410, machine-410, buffer-411, machine-411, buffer-412, machine-412, buffer-413, machine-413, buffer-414, machine-414, buffer-415, machine-415, buffer-416, machine-416, buffer-417, machine-417, buffer-418, machine-418, buffer-419, machine-419, buffer-420, machine-420, buffer-421, machine-421, buffer-422, machine-422, buffer-423, machine-423, buffer-424, machine-424, buffer-425, machine-425, buffer-426, machine-426, buffer-427, machine-427, buffer-428, machine-428, buffer-429, machine-429, buffer-430, machine-430, buffer-431, machine-431, buffer-432, machine-432, buffer-433, machine-433, buffer-434, machine-434, buffer-435, machine-435, buffer-436, machine-436, buffer-437, machine-437, buffer-438, machine-438, buffer-439, machine-439, buffer-440, machine-440, buffer-441, machine-441, buffer-442, machine-442, buffer-443, machine-443, buffer-444, machine-444, buffer-445, machine-445, buffer-446, machine-446, buffer-447, machine-447, buffer-448, machine-448, buffer-449, machine-449, buffer-450, machine-450, buffer-451, machine-451, buffer-452, machine-452, buffer-453, machine-453, buffer-454, machine-454, buffer-455, machine-455, buffer-456, machine-456, buffer-457, machine-457, buffer-458, machine-458, buffer-459, machine-459, buffer-460, machine-460, buffer-461, machine-461, buffer-462, machine-462, buffer-463, machine-463, buffer-464, machine-464, buffer-465, machine-465, buffer-466, machine-466, buffer-467, machine-467, buffer-468, machine-468, buffer-469, machine-469, buffer-470, machine-470, buffer-471, machine-471, buffer-472, machine-472, buffer-473, machine-473, buffer-474, machine-474, buffer-475, machine-475, buffer-476, machine-476, buffer-477, machine-477, buffer-478, machine-478, buffer-479, machine-479, buffer-480, machine-480, buffer-481, machine-481, buffer-482, machine-482, buffer-483, machine-483, buffer-484, machine-484, buffer-485, machine-485, buffer-486, machine-486, buffer-487, machine-487, buffer-488, machine-488, buffer-489, machine-489, buffer-490, machine-490, buffer-491, machine-491, buffer-492, machine-492, buffer-493, machine-493, buffer-494, machine-494, buffer-495, machine-495, buffer-496, machine-496, buffer-497, machine-497, buffer-498, machine-498, buffer-499, machine-499, sink]
