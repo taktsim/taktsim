@@ -416,8 +416,8 @@ You'll see an inspection that scraps some parts and sends others back, and the g
 output a formula predicts.
 
 In a new, empty folder, save this as `inspected.yaml` (or copy
-`benchmarks/try-it/scrap-rework/inspected.yaml`): welding, then a 40-second inspection that scraps 2 % of the parts and sends 5 % back
-to welding.
+`benchmarks/try-it/scrap-rework/inspected.yaml`): welding, then a 40-second
+inspection that scraps 2 % of the parts and sends 5 % back to welding.
 
 ```yaml
 format: "1.0"
@@ -526,9 +526,10 @@ taktsim validate shifts.yaml --set experiment.type=steady_state --set "experimen
   example: warm_up: 14d
 ```
 
-The commands put double quotes around a whole `--set` and single quotes inside it, so
-they work as written in a Linux or macOS terminal, in PowerShell and in Windows'
-Command Prompt.
+The commands put double quotes around a whole `--set` and single quotes inside it.
+This quoting works in Linux and macOS terminals, and should work as written in
+PowerShell and in Windows' Command Prompt; if your shell complains, tell us (step 9 of
+[the tour](try-it.md)).
 
 **Look for:** Would you rather read a rate per hour of working time than per hour of
 the shift?
@@ -618,7 +619,8 @@ One comparison of two runs, 18 values judged, each verdict at 99.7222 % so that 
 Judged at 95 % each, about one value in twenty would look different by chance alone.
 So each verdict reads a wider range, at 99.7222 %, for all 18 to hold together at 95 %.
 That is why the WIP's ± 1.1 leaves out zero and the verdict is still "no significant
-difference". Now run the bigger buffer on other seeds:
+difference". Now run the bigger buffer on other seeds, and compare it with the first
+run; `<third-id>` is the id this third run prints:
 
 ```sh
 taktsim run line.yaml --seed 21..40 --set "components.buffer.capacity=40 parts"
