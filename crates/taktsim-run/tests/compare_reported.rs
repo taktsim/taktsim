@@ -770,12 +770,12 @@ fn later(clock: &str) -> String {
 
 fn try_it(name: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../benchmarks/compare/try-it")
+        .join("../../benchmarks/try-it/oee")
         .join(name)
 }
 
 /// The welder's OEE and availability "as the plant reports them", for docs/try-it.md
-/// step 18: five runs of step 14's line, one per day from Monday 2 March 2026, in which
+/// step 7: five runs of that step's line, one per day from Monday 2 March 2026, in which
 /// the plant counts the welder's speed against a rated 40 s (`ideal_cycle_time: 40s`),
 /// each figure rounded to a tenth of a point and stamped at the shift's end, 14:00.
 /// Set `TAKTSIM_RECORD=1` to write it again after an intended engine change.
@@ -835,7 +835,7 @@ fn the_try_it_oee_is_recorded() {
     let committed = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(
         committed == csv,
-        "benchmarks/compare/try-it/oee.csv is stale; write it again with\n  \
+        "benchmarks/try-it/oee/oee.csv is stale; write it again with\n  \
          TAKTSIM_RECORD=1 cargo nextest run -p taktsim-run --test compare_reported -E 'test(the_try_it_oee)'"
     );
 }

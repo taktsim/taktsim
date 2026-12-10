@@ -11,6 +11,7 @@ use regex::Regex;
 use taktsim_model::{Decode, Decoder, Format, Json, Node, Schemas, decode_str};
 
 pub mod manual;
+pub mod pages;
 
 /// A directory removed when dropped, the binary's current directory.
 pub struct Dir(PathBuf);

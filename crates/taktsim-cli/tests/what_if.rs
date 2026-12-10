@@ -1,166 +1,48 @@
-//! `taktsim what-if` and `--set` through the real binary (ADR-0038): docs/try-it.md's
-//! steps 10 and 16 as snapshots, with the lines the page shows, step 15's planned stop
-//! with the lines it shows, and the table of B2,
-//! each malformed invocation with its typed error, argument and exit code (§12).
+//! `taktsim what-if` and `--set` through the real binary (ADR-0038): the Try it pages'
+//! what-ifs followed as a reader does (the main tour's bigger buffer and explore more's
+//! variants as snapshots, its planned stop and its every-value what-if), and the table
+//! of B2, each malformed invocation with its typed error, argument and exit code (§12).
 
 mod support;
 
-use regex::Regex;
-use support::{Dir, Outcome, repo};
+use support::pages::{Page, read, walk};
+use support::{Dir, Outcome, parse_yaml, repo};
 
-/// The try-it page.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn page() -> String {
-    std::fs::read_to_string(repo(&["docs", "try-it.md"]))
-        .unwrap()
-        .replace("\r\n", "\n")
-}
-
-/// The text of step `n` of the page, up to the next step.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn step_of(page: &str, n: &str) -> String {
-    page.split(&format!("\n## {n}. "))
-        .nth(1)
-        .unwrap()
-        .split("\n## ")
-        .next()
-        .unwrap()
-        .to_owned()
-}
-
-/// Step 2's line, the page's first whole model.
-#[allow(clippy::unwrap_used)] // Test helper.
+/// The tour's first line, `benchmarks/try-it/first-line/line.yaml`.
 fn line() -> String {
-    page()
-        .split("```yaml\n")
-        .find(|block| block.starts_with("format:"))
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap()
-        .to_owned()
+    read(&repo(&["benchmarks", "try-it", "first-line", "line.yaml"]))
 }
 
-/// The words of a command line, `"…"` kept as one word.
-fn words(line: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let (mut quoted, mut started) = (false, false);
-    for c in line.chars() {
-        match c {
-            '"' => {
-                quoted = !quoted;
-                started = true;
-            }
-            ' ' if !quoted => {
-                if started {
-                    words.push(std::mem::take(&mut word));
-                    started = false;
-                }
-            }
-            _ => {
-                word.push(c);
-                started = true;
-            }
-        }
-    }
-    if started {
-        words.push(word);
-    }
-    words
+/// Tour step 5, run from the page's own commands: `run`, `run --set` and `what-if`
+/// with a metric and a target print the lines it shows (the walk checks them), and
+/// the what-if is pinned whole.
+#[test]
+fn tour_5_a_bigger_buffer() {
+    let walk = walk(&Page::Tour.step(5));
+    assert_eq!(walk.experiments.len(), 2);
+    assert_ne!(walk.experiments[0], walk.experiments[1]);
+    let outcome = walk.output("taktsim what-if ");
+    assert_eq!(outcome.stderr, "");
+    insta::assert_snapshot!("what_if_step_16", walk.dir.masked(outcome));
 }
 
-/// Runs `line`, a command of the page starting with `taktsim`, in `dir`.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn run_line(dir: &Dir, line: &str) -> Outcome {
-    let words = words(line);
-    assert_eq!(words[0], "taktsim", "{line}");
-    let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
-    let outcome = dir.taktsim(&args);
-    assert_eq!(outcome.code, 0, "{line}: {}", outcome.stderr);
-    outcome
-}
-
-/// The experiment id on the last line of `run`'s text output, as the page says to copy it.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn experiment_in_the_text(outcome: &Outcome) -> String {
-    let last = outcome.stdout.lines().last().unwrap();
-    last.strip_prefix("Experiment id: ").unwrap().to_owned()
-}
-
-/// What-if's text with each id shortened as the page shows it, `exp-` and eight digits.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn shortened(text: &str) -> String {
-    Regex::new(r"exp-([0-9a-f]{8})[0-9a-f]{56}")
-        .unwrap()
-        .replace_all(text, "exp-$1…")
-        .into_owned()
-}
-
-/// Every line of the `text` block after `after` in `step` is a line of `printed`.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn page_shows(step: &str, after: &str, printed: &str) {
-    let shown = step
-        .split(after)
-        .nth(1)
-        .unwrap()
-        .split("```text\n")
-        .nth(1)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap();
-    assert!(shown.lines().count() >= 4, "{shown}");
-    let printed = shortened(printed);
-    for line in shown.lines() {
-        assert!(
-            printed.lines().any(|l| l == line),
-            "the page shows `{line}`, what-if prints:\n{printed}"
-        );
-    }
-}
-
-/// Step 16, run from the page's own commands: `run`, `run --set` and `what-if` with a
-/// metric and a target print the lines it shows; without `--metric` every main value is
-/// judged at the level it states; other seeds are not paired and the interval is the one
-/// it says; and `validate --set` returns a model that runs as the same experiment.
+/// Explore more, step 9, run from the page's own commands: without `--metric` every
+/// main value is judged at the level it states; other seeds are not paired and the
+/// interval is the one it says; a prefix of the seeds pairs on those; and
+/// `validate --set` returns a model that runs as the same experiment.
 #[test]
 #[allow(clippy::unwrap_used)]
-fn step_16_prints_what_the_page_shows() {
-    let page = page();
-    let step = step_of(&page, "16");
-    let commands: Vec<&str> = step
-        .split("```sh\n")
-        .nth(1)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap()
-        .lines()
-        .collect();
-    assert_eq!(commands.len(), 3, "{step}");
-    let dir = Dir::new();
-    dir.write("line.yaml", &line());
-    let first = experiment_in_the_text(&run_line(&dir, commands[0]));
-    let second = experiment_in_the_text(&run_line(&dir, commands[1]));
-    assert_ne!(first, second);
-    let what_if = commands[2]
-        .replace("<first-id>", &first)
-        .replace("<second-id>", &second);
-    let outcome = run_line(&dir, &what_if);
-    assert_eq!(outcome.stderr, "");
-    page_shows(&step, "taktsim what-if <first-id>", &outcome.stdout);
-    insta::assert_snapshot!("what_if_step_16", dir.masked(&outcome));
-
-    // Every main value, at the level the page states.
-    let every = dir.taktsim(&["what-if", &first, &second]);
-    assert_eq!(every.code, 0, "{}", every.stderr);
+fn more_9_more_from_a_what_if() {
+    let step = Page::More.step(9);
+    let walk = walk(&step);
+    let (first, second) = (&walk.experiments[0], &walk.experiments[1]);
+    let every = walk.output("taktsim what-if <first-id> <second-id>");
     let level = "18 values judged, each verdict at 99.7222 % so that all hold together at 95 %";
-    assert!(
-        step.contains("18 here, each verdict read at 99.7222 %"),
-        "{step}"
-    );
     assert!(every.stdout.contains(level), "{}", every.stdout);
+    assert!(
+        step.prose()
+            .contains("at 99.7222 %, for all 18 to hold together at 95 %")
+    );
     // PR #120's review: what each "no significant difference" could hide, why a ± that
     // leaves out 0 can stand beside it, the rows not judged, and the sharper question.
     for said in [
@@ -176,13 +58,7 @@ fn step_16_prints_what_the_page_shows() {
     }
 
     // Other seeds: not paired, and the interval the page gives.
-    let unpaired_run = commands[1].replace("--seed 1..20", "--seed 21..40");
-    assert_ne!(unpaired_run, commands[1]);
-    let third = experiment_in_the_text(&run_line(&dir, &unpaired_run));
-    let unpaired = dir.taktsim(&["what-if", &first, &third, "--metric", "throughput(sink)"]);
-    assert_eq!(unpaired.code, 0, "{}", unpaired.stderr);
-    assert!(step.contains("`not paired: no seed in common`"), "{step}");
-    assert!(step.contains("to ±1.1 items/h"), "{step}");
+    let unpaired = walk.output("taktsim what-if <first-id> <third-id>");
     assert!(
         unpaired
             .stdout
@@ -190,25 +66,21 @@ fn step_16_prints_what_the_page_shows() {
         "{}",
         unpaired.stdout
     );
-    let throughput = unpaired
-        .stdout
-        .lines()
-        .find(|l| l.starts_with("throughput(sink)"))
-        .unwrap();
-    assert!(throughput.contains(" ± 1.1 items/h "), "{throughput}");
-    assert!(
-        unpaired.stdout.contains(
-            "could not pair: the runs have no seed in common; the interval is wider than a paired one. Run both with the same --seed list.\n"
-        ),
-        "{}",
-        unpaired.stdout
-    );
+    assert!(step.prose().contains("from ± 0.5 to ± 1.1"));
 
     // A prefix: the differences over the paired seeds, the means over each side's own.
-    let prefix_run = commands[1].replace("--seed 1..20", "--seed 1..10");
-    let fourth = experiment_in_the_text(&run_line(&dir, &prefix_run));
-    let prefix = dir.taktsim(&["what-if", &first, &fourth, "--metric", "throughput(sink)"]);
-    assert_eq!(prefix.code, 0, "{}", prefix.stderr);
+    let fourth = walk.ok(&[
+        "run",
+        "line.yaml",
+        "--seed",
+        "1..10",
+        "--set",
+        "components.buffer.capacity=40 parts",
+        "--format",
+        "json",
+    ]);
+    let fourth = fourth.json()["experiment_id"].as_str().unwrap().to_owned();
+    let prefix = walk.ok(&["what-if", first, &fourth, "--metric", "throughput(sink)"]);
     assert!(
         prefix
             .stdout
@@ -218,73 +90,26 @@ fn step_16_prints_what_the_page_shows() {
     );
 
     // The new version as a file: the same experiment.
-    let set =
-        r#"taktsim validate line.yaml --set "components.buffer.capacity=40 parts" --format json"#;
-    assert!(step.replace('\n', " ").contains(set), "{step}");
-    let validated = run_line(&dir, set).json();
+    let validated = walk.output("taktsim validate line.yaml --set").json();
     assert_eq!(validated["valid"], true);
-    dir.write("bigger.json", &validated["model"].to_string());
-    let again = dir.taktsim(&["run", "bigger.json", "--seed", "1..20", "--format", "json"]);
-    assert_eq!(again.code, 0, "{}", again.stderr);
+    walk.dir
+        .write("bigger.json", &validated["model"].to_string());
+    let again = walk.ok(&["run", "bigger.json", "--seed", "1..20", "--format", "json"]);
     assert_eq!(again.json()["experiment_id"], second.as_str());
 }
 
-/// The `n`-th block of `step` that opens with `fence` (counted from 1), without its fences.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn block<'a>(step: &'a str, fence: &str, n: usize) -> &'a str {
-    step.split(fence)
-        .nth(n)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap()
-}
-
-/// Step 15's two models: its `shifts.yaml` with the planned stop the page gives after the
-/// early shift's `breaks`, counted as a loss, and the copy that counts it as planned
-/// downtime.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn step_15s_models(step: &str) -> (String, String) {
-    let model = block(step, "```yaml\n", 1);
-    assert!(model.starts_with("format:"), "{model}");
-    let stops = step
-        .split("`planned_stops: ")
-        .nth(1)
-        .unwrap()
-        .split('`')
-        .next()
-        .unwrap();
-    assert!(stops.contains("counts_as: loss"), "{stops}");
-    let breaks = r#"{from: "11:45", to: "12:15"}]"#;
-    let loss = model.replacen(
-        &format!("{breaks}}}"),
-        &format!("{breaks}, planned_stops: {stops}}}"),
-        1,
-    );
-    assert_ne!(loss, model);
-    let downtime = loss.replace("counts_as: loss", "counts_as: planned_downtime");
-    assert_ne!(downtime, loss);
-    (loss, downtime)
-}
-
-/// Step 15's planned stop (ADR-0041 §5), run from the page's own commands: `shifts.yaml`
-/// with the stop the page gives, counted as a loss, against a copy that counts it as
+/// Explore more, step 8 (ADR-0041 §5), run from the page's own commands: `shifts.yaml`,
+/// whose cleaning counts as a loss, against `shifts-downtime.yaml`, which counts it as
 /// planned downtime. The loss puts the machines in `stopped`; the what-if prints the
 /// lines the page shows, with the whole `pattern` as its one change; the throughput is
 /// the same in every pair; and the whole `pattern` set with `--set`, as the page says,
 /// gives the copy's experiment (ADR-0038 §7).
 #[test]
 #[allow(clippy::unwrap_used)]
-fn step_15s_planned_stop_prints_what_the_page_shows() {
-    let page = page();
-    let step = step_of(&page, "15");
-    let (loss, downtime) = step_15s_models(&step);
-    let commands: Vec<&str> = block(&step, "```sh\n", 1).lines().collect();
-    assert_eq!(commands.len(), 3, "{step}");
-    let dir = Dir::new();
-    dir.write("shifts.yaml", &loss);
-    dir.write("shifts-downtime.yaml", &downtime);
-    let first_run = run_line(&dir, commands[0]);
+fn more_8_two_ways_to_count_a_planned_stop() {
+    let step = Page::More.step(8);
+    let walk = walk(&step);
+    let first_run = walk.output("taktsim run shifts.yaml");
     for column in ["planned_stop", "stopped"] {
         assert!(
             first_run.stdout.contains(column),
@@ -292,27 +117,12 @@ fn step_15s_planned_stop_prints_what_the_page_shows() {
             first_run.stdout
         );
     }
-    let first = experiment_in_the_text(&first_run);
-    let second = experiment_in_the_text(&run_line(&dir, commands[1]));
-    assert_ne!(first, second);
-    let what_if = commands[2]
-        .replace("<first-id>", &first)
-        .replace("<second-id>", &second);
-    let outcome = run_line(&dir, &what_if);
+    let (first, second) = (&walk.experiments[0], &walk.experiments[1]);
+    let outcome = walk.output("taktsim what-if ");
     assert_eq!(outcome.stderr, "");
-    // The first two `text` blocks are the run on two shifts, without the stop.
-    let shown = block(&step, "```text\n", 3);
-    assert_eq!(shown.lines().count(), 2, "{shown}");
-    for line in shown.lines() {
-        assert!(
-            outcome.stdout.lines().any(|l| l == line),
-            "the page shows `{line}`, what-if prints:\n{}",
-            outcome.stdout
-        );
-    }
     assert!(
-        step.contains("costs `weld` 1.6 points of availability"),
-        "{step}"
+        step.prose()
+            .contains("costs `weld` 1.6 points of availability")
     );
     assert!(
         outcome
@@ -323,8 +133,7 @@ fn step_15s_planned_stop_prints_what_the_page_shows() {
     );
 
     // The same line both ways: the throughput is the same in every pair.
-    let throughput = dir.taktsim(&["what-if", &first, &second, "--metric", "throughput(sink)"]);
-    assert_eq!(throughput.code, 0, "{}", throughput.stderr);
+    let throughput = walk.ok(&["what-if", first, second, "--metric", "throughput(sink)"]);
     assert!(
         throughput
             .stdout
@@ -334,73 +143,53 @@ fn step_15s_planned_stop_prints_what_the_page_shows() {
     );
 
     // One stop changed with `--set`, by setting the calendar's whole `pattern`.
-    let entries: Vec<&str> = downtime
-        .lines()
-        .filter_map(|l| l.trim_start().strip_prefix("- {shift: "))
-        .collect();
-    assert_eq!(entries.len(), 2, "{downtime}");
-    let pattern = format!(
-        "components.two-shift.pattern=[{{shift: {}]",
-        entries.join(", {shift: ")
-    );
-    let set = dir.taktsim(&[
+    let downtime = read(&repo(&[
+        "benchmarks",
+        "try-it",
+        "shifts",
+        "shifts-downtime.yaml",
+    ]));
+    let pattern = parse_yaml(&downtime)["components"][0]["pattern"].to_string();
+    let set = format!("components.two-shift.pattern={pattern}");
+    let ran = walk.ok(&[
         "run",
         "shifts.yaml",
         "--seed",
         "1..20",
         "--set",
-        &pattern,
+        &set,
         "--format",
         "json",
     ]);
-    assert_eq!(set.code, 0, "{pattern}: {}", set.stderr);
-    assert_eq!(set.json()["experiment_id"], second.as_str());
+    assert_eq!(ran.json()["experiment_id"], second.as_str());
 }
 
-/// Step 10: `even.yaml` against `shares.yaml`, twenty seeds each, paired; what-if prints
-/// the lines the page shows, both changes listed, the setup share lower.
+/// Explore more, step 5: `even.yaml` against `shares.yaml`, twenty seeds each, paired;
+/// each run prints the rows the page shows for it (the walk checks them), and the
+/// what-if lists both changes, the setup share lower, pinned whole. Counts in place of
+/// an order are refused.
 #[test]
-#[allow(clippy::unwrap_used)]
-fn step_10_prints_what_the_page_shows() {
-    let page = page();
-    let step = step_of(&page, "10");
-    let line = line();
-    let source = line.lines().find(|l| l.contains("id: source")).unwrap();
-    let with_setup = line.replace("mttr: 10min}", "mttr: 10min, setup: {per_variant: 30s}}");
-    assert_ne!(with_setup, line);
-    let sources = step
-        .split("```yaml\n")
-        .nth(1)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap();
-    let dir = Dir::new();
-    let mut ids = Vec::new();
-    for name in ["even.yaml", "shares.yaml"] {
-        let replacement = sources
-            .lines()
-            .skip_while(|l| !l.starts_with(&format!("# {name}")))
-            .nth(1)
-            .unwrap();
-        dir.write(name, &with_setup.replace(source, replacement));
-        let ran = run_line(&dir, &format!("taktsim run {name} --seed 1..20"));
-        ids.push(experiment_in_the_text(&ran));
-    }
-    let command = step
-        .split("```sh\n")
-        .nth(2)
-        .unwrap()
-        .lines()
-        .next()
-        .unwrap()
-        .replace("<even-id>", &ids[0])
-        .replace("<shares-id>", &ids[1]);
-    assert!(command.starts_with("taktsim what-if "), "{command}");
-    let outcome = run_line(&dir, &command);
+fn more_5_variants_in_a_planned_order() {
+    let walk = walk(&Page::More.step(5));
+    assert_eq!(walk.experiments.len(), 3);
+    let outcome = walk.output("taktsim what-if ");
     assert_eq!(outcome.stderr, "");
-    page_shows(&step, "taktsim what-if <even-id>", &outcome.stdout);
-    insta::assert_snapshot!("what_if_step_10", dir.masked(&outcome));
+    assert!(
+        outcome
+            .stdout
+            .contains("2 changes; the differences below may come from any of them"),
+        "{}",
+        outcome.stdout
+    );
+    insta::assert_snapshot!("what_if_step_10", walk.dir.masked(outcome));
+    let counts = walk.output("taktsim validate even.yaml");
+    assert!(
+        counts
+            .stderr
+            .contains("error[model.wrong_type] components[0].sequence: "),
+        "{}",
+        counts.stderr
+    );
 }
 
 /// One row of B2: the command, `{base}` and `{other}` standing for two stored
