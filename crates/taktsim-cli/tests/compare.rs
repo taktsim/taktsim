@@ -1,17 +1,19 @@
-//! `taktsim compare` through the real binary (ADR-0036): docs/try-it.md step 14 as a
-//! snapshot, and the table of B2, each malformed checks file, table and id with its
+//! `taktsim compare` through the real binary (ADR-0036): the main tour's measured week
+//! (`docs/try-it.md` step 4) as snapshots and its plant OEE (step 7), followed as a
+//! reader does, and the table of B2, each malformed checks file, table and id with its
 //! typed error, field path and exit code.
 
 mod support;
 
+use support::pages::{Page, read, walk};
 use support::{Dir, repo};
 
-#[allow(clippy::unwrap_used)] // Test helper.
+/// A file of the measured week, `benchmarks/try-it/measured-week/`.
 fn try_it(name: &str) -> String {
-    std::fs::read_to_string(repo(&["benchmarks", "compare", "try-it", name])).unwrap()
+    read(&repo(&["benchmarks", "try-it", "measured-week", name]))
 }
 
-/// A folder with step 14's three files.
+/// A folder with the measured week's three files.
 fn folder() -> Dir {
     let dir = Dir::new();
     for name in ["line.yaml", "line.checks.yaml", "week.csv"] {
@@ -28,85 +30,53 @@ fn experiment(dir: &Dir, seeds: &str) -> String {
     outcome.json()["experiment_id"].as_str().unwrap().to_owned()
 }
 
-/// The text of step `n` of the try-it page, up to the next step.
-#[allow(clippy::unwrap_used)] // Test helper.
-fn step_of(page: &str, n: &str) -> String {
-    let start = format!("\n## {n}. ");
-    page.split(start.as_str())
-        .nth(1)
-        .unwrap()
-        .split("\n## ")
-        .next()
-        .unwrap()
-        .to_owned()
-}
-
-/// Step 18: the plant's reported OEE of the welder differs from the model's while its
-/// availability agrees, and the comparison states the ideal time it assumes; with the
-/// rated time the page asks for, it passes (ADR-0039 §10). Each line the page shows is
-/// one `compare` prints, and the commands are the page's.
+/// Tour step 7: the OEE table shown; the plant's reported OEE of the welder differs
+/// from the model's while its availability agrees, and the comparison states the
+/// ideal time it assumes; with the rated time the page gives, the welder's row is the
+/// one shown and the comparison passes (ADR-0039 §10). The walk runs the page's
+/// commands and finds each line it shows.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
-fn step_18_prints_what_the_page_shows() {
-    let page = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
-    let step = step_of(&page, "18");
-    let commands: Vec<&str> = step
-        .split("```sh\n")
-        .skip(1)
-        .filter_map(|block| block.split("```").next())
-        .flat_map(str::lines)
-        .collect();
-    assert_eq!(
-        commands,
-        [
-            "taktsim run line.yaml --seed 1..20",
-            "taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml"
-        ]
-    );
-    let blocks: Vec<&str> = step
-        .split("```text\n")
-        .skip(1)
-        .map(|block| block.split("```").next().unwrap())
-        .collect();
-    assert_eq!(blocks.len(), 2, "{step}");
-    let dir = Dir::new();
-    for name in ["line.yaml", "oee.csv", "oee.checks.yaml"] {
-        dir.write(name, &try_it(name));
-    }
-    let compare = |dir: &Dir| {
-        let id = experiment(dir, "1..20");
-        let text = dir.taktsim(&["compare", &id, "oee.csv", "--checks", "oee.checks.yaml"]);
-        let json = dir.taktsim(&[
-            "compare",
-            &id,
-            "oee.csv",
-            "--checks",
-            "oee.checks.yaml",
-            "--format",
-            "json",
-        ]);
-        (text, json)
-    };
-    let (before, json) = compare(&dir);
-    assert_eq!(before.code, 5, "{}", before.stderr);
-    for shown in blocks[0].lines() {
-        assert!(
-            before.stdout.lines().any(|l| l == shown),
-            "the page shows `{shown}`, compare says:\n{}",
-            before.stdout
-        );
-    }
+fn tour_7_the_oee_and_the_plants_own_figure() {
+    let step = Page::Tour.step(7);
+    let walk = walk(&step);
+    let rated = walk.output("taktsim compare");
+    let ran = &walk.ran;
+    assert_eq!(ran.len(), 4, "{ran:?}");
+    let run = &ran[0].outcome.stdout;
+    // The page's reading of the machine table: `cut` is `idle` 35 % of the time.
     assert!(
-        before
+        run.lines().any(|l| l.starts_with("cut      34.6 ± 0.9 %")),
+        "{run}"
+    );
+    assert!(run.contains("Machine          idle "), "{run}");
+    assert!(step.prose().contains("`cut` is `idle` 35 % of the time"));
+    // The notes say why performance is about 100 %.
+    assert!(
+        run.contains("Performance: no ideal time is stated"),
+        "{run}"
+    );
+    let first = &ran[1].outcome;
+    assert_eq!(first.code, 5);
+    assert!(
+        first
             .stdout
             .contains("oee(weld) availability: simulated 0.682816, measured 0.683600 share"),
         "{}",
-        before.stdout
+        first.stdout
     );
     let ideal_line =
         "the ideal time of weld is its mean cycle time, so performance is about 1 by construction";
-    let words = step.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(words.contains(ideal_line), "{step}");
+    assert!(step.prose().contains(ideal_line), "{}", step.prose());
+    let json = walk.dir.taktsim(&[
+        "compare",
+        &walk.experiments[0],
+        "oee.csv",
+        "--checks",
+        "oee.checks.yaml",
+        "--format",
+        "json",
+    ]);
     let assumes = json.json()["error_rate"]["assumes"].clone();
     let assumes = assumes.as_array().unwrap();
     assert!(
@@ -115,29 +85,42 @@ fn step_18_prints_what_the_page_shows() {
             .any(|a| a.as_str().unwrap().starts_with(ideal_line)),
         "{assumes:?}"
     );
-
-    let key = "ideal_cycle_time: 40s";
-    assert!(step.contains(&format!("`{key}`")) && step.contains("`mttr: 10min`"));
-    let rated = try_it("line.yaml").replace("mttr: 10min}", &format!("mttr: 10min, {key}}}"));
-    assert_ne!(rated, try_it("line.yaml"));
-    dir.write("line.yaml", &rated);
-    let (after, _) = compare(&dir);
-    assert_eq!(after.code, 0, "{}", after.stderr);
-    assert_eq!(
-        after.stdout.lines().next(),
-        Some(blocks[1].trim_end()),
+    // With the rated time, the comparison's first line is the one shown.
+    assert_eq!(rated.code, 0, "{}", rated.stderr);
+    assert!(
+        rated
+            .stdout
+            .starts_with("passed, but 2 of 2 values could not be shown within their thresholds\n"),
         "{}",
-        after.stdout
+        rated.stdout
     );
+    // An ideal time above the mean is refused: performance would exceed 100 %.
+    let above = walk.dir.taktsim(&[
+        "validate",
+        "line.yaml",
+        "--set",
+        "components.weld.ideal_cycle_time=50s",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(above.code, 1);
+    assert_eq!(above.lines()[0]["type"], "model.not_allowed");
 }
 
-/// Step 14: the week names the welder's starved share; the model fixed, it passes,
-/// with a warning for each value the week cannot show within its threshold.
+/// Tour step 4: the week names the welder's starved share; with the welder's time the
+/// page gives, it passes, with a warning for each value the week cannot show within its
+/// threshold. The walk runs the page's commands and finds each line it shows.
 #[test]
-fn the_try_it_week_finds_the_slow_welder() {
-    let dir = folder();
-    let id = experiment(&dir, "1..10");
-    let before = dir.taktsim(&["compare", &id, "week.csv", "--checks", "line.checks.yaml"]);
+fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
+    let walk = walk(&Page::Tour.step(4));
+    let compares: Vec<_> = walk
+        .ran
+        .iter()
+        .filter(|r| r.line.starts_with("taktsim compare"))
+        .map(|r| &r.outcome)
+        .collect();
+    assert_eq!(compares.len(), 2);
+    let (before, after) = (compares[0], compares[1]);
     assert_eq!(before.code, 5, "{}", before.stderr);
     assert!(
         before
@@ -146,14 +129,7 @@ fn the_try_it_week_finds_the_slow_welder() {
         "{}",
         before.stdout
     );
-    insta::assert_snapshot!("compare_try_it_before", dir.masked(&before));
-
-    dir.write(
-        "line.yaml",
-        &try_it("line.yaml").replace("mean: 45s", "mean: 55s"),
-    );
-    let id = experiment(&dir, "1..10");
-    let after = dir.taktsim(&["compare", &id, "week.csv", "--checks", "line.checks.yaml"]);
+    insta::assert_snapshot!("compare_try_it_before", walk.dir.masked(before));
     assert_eq!(after.code, 0, "{}", after.stderr);
     assert!(after.stdout.starts_with("passed, but "), "{}", after.stdout);
     assert!(
@@ -161,39 +137,16 @@ fn the_try_it_week_finds_the_slow_welder() {
         "{}",
         after.stderr
     );
-    insta::assert_snapshot!("compare_try_it_after", dir.masked(&after));
+    insta::assert_snapshot!("compare_try_it_after", walk.dir.masked(after));
 
-    // The lines the page shows are the lines printed.
-    let page = std::fs::read_to_string(repo(&["docs", "try-it.md"])).unwrap();
-    let step = page
-        .split("## 14. ")
-        .nth(1)
-        .unwrap()
-        .split("\n## ")
-        .next()
-        .unwrap();
-    let printed = format!("{}{}", before.stdout, after.stdout);
-    let shown: Vec<&str> = step
-        .lines()
-        .filter(|l| {
-            [
-                "failed:",
-                "passed,",
-                "  throughput",
-                "  state_shares",
-                "rows:",
-            ]
-            .iter()
-            .any(|start| l.starts_with(start))
-        })
-        .collect();
-    assert_eq!(shown.len(), 6, "{step}");
-    for line in shown {
-        assert!(
-            printed.lines().any(|l| l == line),
-            "the page shows `{line}`:\n{printed}"
-        );
-    }
+    // The welder's time set with `--set` is the file edited the same way.
+    let dir = folder();
+    dir.write(
+        "line.yaml",
+        &try_it("line.yaml").replace("mean: 45s", "mean: 55s"),
+    );
+    let id = experiment(&dir, "1..10");
+    assert_eq!(&id, walk.experiments.last().unwrap());
 
     let json = dir.taktsim(&[
         "compare",

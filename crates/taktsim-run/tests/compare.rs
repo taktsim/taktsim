@@ -762,11 +762,11 @@ proptest! {
 
 fn try_it(name: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../benchmarks/compare/try-it")
+        .join("../../benchmarks/try-it/measured-week")
         .join(name)
 }
 
-/// The "measured" week of docs/try-it.md step 14 is five runs of the step's line with
+/// The "measured" week of docs/try-it.md step 4 is five runs of the step's line with
 /// the welder's mean cycle time 55 s instead of 45 s: the parameter the reader finds
 /// and fixes.
 /// Set `TAKTSIM_RECORD=1` to write it again after an intended engine change.
@@ -812,7 +812,7 @@ fn the_try_it_week_is_recorded() {
     let committed = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(
         committed == csv,
-        "benchmarks/compare/try-it/week.csv is stale; write it again with\n  \
+        "benchmarks/try-it/measured-week/week.csv is stale; write it again with\n  \
          TAKTSIM_RECORD=1 cargo nextest run -p taktsim-run --test compare -E 'test(the_try_it_week)'"
     );
 }

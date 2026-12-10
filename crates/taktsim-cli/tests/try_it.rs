@@ -1,0 +1,572 @@
+//! The Try it pages, `docs/try-it.md` (the main tour) and `docs/try-it-more.md`
+//! (explore more), followed as a reader follows them: every file they show is the file
+//! of `benchmarks/try-it/`, every model there runs (or, named `mistake`, is refused),
+//! every command of a step runs in the step's folder with the exit code the page
+//! states, and every output line the page shows is one the commands printed. Steps 4
+//! and 7 of the tour are followed in `compare.rs`; step 5 of the tour and steps 5, 8
+//! and 9 of explore more in `what_if.rs`.
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use regex::Regex;
+use support::pages::{self, Page, folder_files, folders, read, walk, walk_with};
+use support::{Dir, repo};
+
+/// The steps of both pages, by title: a step added to a page fails this until it is
+/// followed by a test, here or in the files named above.
+const STEPS: [(Page, &str); 21] = [
+    (Page::Tour, "Install"),
+    (Page::Tour, "Model a small line and run it"),
+    (Page::Tour, "Twenty runs and an error bar"),
+    (
+        Page::Tour,
+        "Compare the model with a week measured on the line",
+    ),
+    (Page::Tour, "A bigger buffer: does it help, or is it noise?"),
+    (Page::Tour, "Two shifts, breaks and a planned stop"),
+    (Page::Tour, "The OEE, and the plant's own figure"),
+    (Page::Tour, "Hand the task to an AI agent"),
+    (Page::Tour, "Tell us"),
+    (Page::More, "Run until the answer is precise enough"),
+    (Page::More, "Leave out the hours a line takes to fill"),
+    (Page::More, "Check taktsim against a textbook formula"),
+    (Page::More, "Send parts different ways"),
+    (Page::More, "Variants in a planned order"),
+    (Page::More, "Scrap and rework"),
+    (Page::More, "Summer time and holidays on a shift calendar"),
+    (Page::More, "Two ways to count a planned stop"),
+    (Page::More, "More from a what-if"),
+    (Page::More, "Ask a run what happened inside it"),
+    (Page::More, "See what is stored, and free the space"),
+    (Page::More, "A line of 1,000 machines"),
+];
+
+#[test]
+fn the_pages_have_the_steps_these_tests_follow() {
+    let mut found = Vec::new();
+    for page in Page::ALL {
+        for (i, step) in page.steps().into_iter().enumerate() {
+            assert_eq!(step.number as usize, i + 1, "{}", step.name());
+            found.push((page, step.title));
+        }
+    }
+    let expected: Vec<(Page, String)> = STEPS.iter().map(|(p, t)| (*p, (*t).to_owned())).collect();
+    assert_eq!(found, expected);
+}
+
+/// Every step has the same shape: it opens with one sentence on what you will see (or
+/// have), and asks one "Look for" question, at most one "Why:" line; the tour's last
+/// step, "Tell us", asks where to report instead.
+#[test]
+fn every_step_has_the_same_shape() {
+    for page in Page::ALL {
+        for step in page.steps() {
+            let name = step.name();
+            let last = page == Page::Tour && step.title == "Tell us";
+            let first = step.text.trim_start().lines().next().unwrap();
+            if last {
+                assert!(step.text.contains("\"I tried"), "{name}");
+                assert!(step.text.contains("issues/new/choose"), "{name}");
+                continue;
+            }
+            assert!(
+                first.starts_with("You'll see ") || first.starts_with("You'll have "),
+                "{name} opens with `{first}`"
+            );
+            assert_eq!(step.text.matches("**Look for:**").count(), 1, "{name}");
+            assert!(step.text.matches("\nWhy: ").count() <= 1, "{name}");
+        }
+    }
+    // The tour links explore more, which links back.
+    assert!(Page::Tour.text().contains("(try-it-more.md)"));
+    assert!(Page::More.text().contains("(try-it.md)"));
+    let template = repo(&[".github", "ISSUE_TEMPLATE", "tried-it.yml"]);
+    assert!(read(&template).starts_with("name: I tried it\n"));
+}
+
+/// The pages are for someone meeting taktsim for the first time: their prose names no
+/// decision record, CI, milestone, issue number, test or snapshot, and no version.
+/// (The source's HTML comments, for whoever adds a step, may.)
+#[test]
+fn the_pages_speak_to_a_newcomer() {
+    let process = Regex::new(
+        r"(?i)\bADRs?\b|ADR-\d|\bCI\b|\bM\d+[a-z]?\b|#\d|\bsnapshots?\b|\btests?\b|milestone|\bv\d+\.\d|\bPR\b|pull request",
+    )
+    .unwrap();
+    for page in Page::ALL {
+        let prose = pages::prose(&page.text());
+        let found: Vec<&str> = process.find_iter(&prose).map(|m| m.as_str()).collect();
+        assert!(found.is_empty(), "docs/{}: {found:?}", page.file());
+    }
+}
+
+/// The last `benchmarks/try-it/<folder>/<file>` that `prose` names.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn named_file(prose: &str) -> Option<String> {
+    let path = Regex::new(r"`benchmarks/try-it/([a-z0-9-]+/[a-z0-9.-]+)`").unwrap();
+    path.captures_iter(prose).last().map(|c| c[1].to_owned())
+}
+
+/// Each file block of a page is the file the prose before it names: a model or a
+/// checks file whole and to the byte, a table its first lines (at least two).
+#[test]
+fn every_file_shown_is_the_file_in_benchmarks() {
+    let mut shown = 0;
+    for page in Page::ALL {
+        for step in page.steps() {
+            for block in step.blocks() {
+                if !["yaml", "csv"].contains(&block.fence.as_str()) {
+                    continue;
+                }
+                let name = step.name();
+                let file = named_file(&block.before)
+                    .unwrap_or_else(|| panic!("{name}: a file shown without its path"));
+                let parts: Vec<&str> = std::iter::once("benchmarks")
+                    .chain(std::iter::once("try-it"))
+                    .chain(file.split('/'))
+                    .collect();
+                let text = read(&repo(&parts));
+                let extension = Path::new(&file).extension().and_then(|e| e.to_str());
+                if block.fence == "yaml" {
+                    assert_eq!(extension, Some("yaml"), "{name}: {file}");
+                    assert_eq!(block.body, text, "{name}: benchmarks/try-it/{file}");
+                } else {
+                    assert_eq!(extension, Some("csv"), "{name}: {file}");
+                    assert!(block.body.lines().count() >= 2, "{name}: {file}");
+                    assert!(
+                        text.starts_with(&block.body),
+                        "{name}: benchmarks/try-it/{file}"
+                    );
+                }
+                shown += 1;
+            }
+        }
+    }
+    assert!(shown >= 15, "{shown}");
+}
+
+/// Every file of `benchmarks/try-it/` is named on a page, so a reader can find it, and
+/// every file a page names is there; each step's folder is one of them.
+#[test]
+fn every_file_in_benchmarks_is_on_a_page() {
+    let path = Regex::new(r"`benchmarks/try-it/([a-z0-9-]+/[a-z0-9.-]+)`").unwrap();
+    let mut named = BTreeSet::new();
+    for page in Page::ALL {
+        for m in path.captures_iter(&page.text()) {
+            named.insert(m[1].to_owned());
+        }
+        for step in page.steps() {
+            if let Some(folder) = step.folder() {
+                assert!(folders().contains(&folder), "{}: {folder}", step.name());
+            }
+        }
+    }
+    let mut there = BTreeSet::new();
+    for folder in folders() {
+        for (file, _) in folder_files(&folder) {
+            there.insert(format!("{folder}/{file}"));
+        }
+    }
+    assert_eq!(named, there);
+}
+
+/// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
+/// `mistake` is refused instead, as its step shows. The line of 1,000 machines runs one
+/// hour of its fifty here.
+#[test]
+fn every_model_in_benchmarks_runs() {
+    let dir = Dir::new();
+    let mut models = 0;
+    for folder in folders() {
+        for (file, path) in folder_files(&folder) {
+            let extension = Path::new(&file).extension().and_then(|e| e.to_str());
+            if extension != Some("yaml") || file.contains(".checks.") {
+                continue;
+            }
+            dir.write("model.yaml", &read(&path));
+            let validated = dir.taktsim(&["validate", "model.yaml", "--format", "json"]);
+            if file.starts_with("mistake") {
+                assert_eq!(validated.code, 1, "{folder}/{file}: {}", validated.stdout);
+                continue;
+            }
+            assert_eq!(validated.code, 0, "{folder}/{file}: {}", validated.stderr);
+            let mut args = vec!["run", "model.yaml", "--format", "json"];
+            if file == "big.yaml" {
+                args.extend(["--horizon", "1h", "--no-traces"]);
+            } else if read(&path).contains("precision:") {
+                args.extend(["--max-runs", "200", "--max-seconds", "600"]);
+            }
+            let ran = dir.taktsim(&args);
+            assert_eq!(ran.code, 0, "{folder}/{file}: {}", ran.stderr);
+            assert_eq!(ran.json()["complete"], true, "{folder}/{file}");
+            models += 1;
+        }
+    }
+    assert_eq!(models, 15);
+}
+
+/// A file of `benchmarks/try-it/`.
+fn file(folder: &str, name: &str) -> String {
+    read(&repo(&["benchmarks", "try-it", folder, name]))
+}
+
+/// `text` with `from` replaced by `to`, once, after checking it is there.
+fn changed(text: &str, from: &str, to: &str) -> String {
+    assert!(text.contains(from), "`{from}` in\n{text}");
+    text.replacen(from, to, 1)
+}
+
+/// Where a page says a file is another with one change ("the same line, with …"), it
+/// is, and where it says to copy a file of an earlier step, the copy is that file.
+#[test]
+fn a_file_said_to_be_another_with_one_change_is() {
+    let line = file("first-line", "line.yaml");
+    let one_line = "experiment: {type: terminating, horizon: 8h}";
+    let started = changed(
+        &line,
+        one_line,
+        r#"experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00+01:00"}"#,
+    );
+    assert_eq!(file("measured-week", "line.yaml"), started);
+    assert_eq!(file("oee", "line.yaml"), started);
+    assert_eq!(file("store", "line.yaml"), line);
+    assert_eq!(
+        file("first-line", "mistake.yaml"),
+        changed(
+            &line,
+            "cut, type: Machine, cycle_time",
+            "cut, type: Machine, cycle_tme"
+        )
+    );
+    assert_eq!(
+        file("precision", "line.yaml"),
+        changed(
+            &line,
+            one_line,
+            "experiment:\n  type: terminating\n  horizon: 8h\n  precision: { throughput(sink): 2% }"
+        )
+    );
+    let source = "{id: source, type: Source, interarrival: {dist: exponential, mean: 50s}";
+    let setup = changed(
+        &line,
+        "mttr: 10min}",
+        "mttr: 10min, setup: {per_variant: 30s}}",
+    );
+    for (name, release) in [
+        (
+            "even.yaml",
+            "sequence: [large, small, small, large, small, small, large, small, small, small]",
+        ),
+        ("shares.yaml", "variants: {large: 30%, small: 70%}"),
+        (
+            "campaign.yaml",
+            "sequence: [{variant: large, count: 30 parts}, {variant: small, count: 70 parts}]",
+        ),
+    ] {
+        assert_eq!(
+            file("variants", name),
+            changed(&setup, source, &format!("{source}, {release}")),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        file("routing", "mistake.yaml"),
+        changed(
+            &file("routing", "routed.yaml"),
+            "split: {cut: 5%, pack: 95%}",
+            "split: {weld-1: 5%, pack: 95%}"
+        )
+    );
+    assert_eq!(
+        file("shifts", "shifts-downtime.yaml"),
+        changed(
+            &file("shifts", "shifts.yaml"),
+            "counts_as: loss",
+            "counts_as: planned_downtime"
+        )
+    );
+}
+
+// The main tour.
+
+/// Tour step 1: no output claimed; the command it gives prints the version, and the
+/// crate it builds from a checkout is there.
+#[test]
+fn tour_1_install() {
+    let step = Page::Tour.step(1);
+    assert_eq!(step.commands(), ["taktsim --version"]);
+    assert!(step.blocks().iter().all(|b| b.fence == "sh"));
+    assert!(step.text.contains("(install.md)"));
+    assert!(
+        step.text
+            .contains("`cargo install --path crates/taktsim-cli`")
+    );
+    assert!(repo(&["crates", "taktsim-cli", "Cargo.toml"]).is_file());
+    let version = Dir::new().taktsim(&["--version"]);
+    assert_eq!(version.code, 0);
+    assert!(version.stdout.starts_with("taktsim "), "{}", version.stdout);
+}
+
+/// Tour step 2: the first line validates and runs as shown, and the typo is refused
+/// with the error shown, an unknown key at its place.
+#[test]
+fn tour_2_model_a_small_line_and_run_it() {
+    let walk = walk(&Page::Tour.step(2));
+    assert!(
+        walk.output("taktsim validate line.yaml")
+            .stdout
+            .starts_with("valid ")
+    );
+    let typo = walk
+        .dir
+        .taktsim(&["validate", "mistake.yaml", "--format", "json"]);
+    assert_eq!(typo.code, 1);
+    assert!(
+        typo.lines()
+            .iter()
+            .any(|l| l["type"] == "model.unknown_field"),
+        "{}",
+        typo.stderr
+    );
+}
+
+/// Tour step 3: twenty runs print the error bars shown; the same command again answers
+/// the same, from the store; and the JSON has each seed's own value.
+#[test]
+fn tour_3_twenty_runs_and_an_error_bar() {
+    let walk = walk(&Page::Tour.step(3));
+    let first = &walk.output("taktsim run line.yaml --seed 1..20").stdout;
+    let again = walk.ok(&["run", "line.yaml", "--seed", "1..20"]);
+    assert_eq!(&again.stdout, first);
+    let json = walk.ok(&["run", "line.yaml", "--seed", "1..20", "--format", "json"]);
+    assert!(
+        json.stdout.contains("\"per_replication\""),
+        "{}",
+        json.stdout
+    );
+}
+
+/// Tour step 6: the week on two shifts prints the machine and shift rows shown, with
+/// the cleaning stop in the calendar's table.
+#[test]
+fn tour_6_two_shifts_breaks_and_a_planned_stop() {
+    let walk = walk(&Page::Tour.step(6));
+    let run = &walk.output("taktsim run shifts.yaml").stdout;
+    assert!(run.contains("planned_stop"), "{run}");
+}
+
+/// Tour step 8: the four files it names are the tutorial's, and the task names the page.
+#[test]
+fn tour_8_hand_the_task_to_an_ai_agent() {
+    let step = Page::Tour.step(8);
+    assert_eq!(step.commands(), Vec::<String>::new());
+    for name in ["line.md", "fit-weeks.csv", "check-weeks.csv", "task.md"] {
+        assert!(step.text.contains(&format!("`{name}`")), "{name}");
+        assert!(repo(&["benchmarks", "tutorial", name]).is_file(), "{name}");
+    }
+    let task = read(&repo(&["benchmarks", "tutorial", "task.md"]));
+    assert!(task.contains("`docs/try-it.md`"), "{task}");
+    assert!(task.contains(&format!("\"{}\"", step.title)), "{task}");
+}
+
+/// Tour step 9: asks, and runs nothing.
+#[test]
+fn tour_9_tell_us() {
+    let step = Page::Tour.step(9);
+    assert!(step.blocks().is_empty());
+}
+
+// Explore more.
+
+/// Explore more, step 1: refused without limits, then precise in 10 runs; the 1 % its
+/// question asks for is reached too.
+#[test]
+fn more_1_run_until_the_answer_is_precise_enough() {
+    let step = Page::More.step(1);
+    let walk = walk(&step);
+    let one = r#"--set "experiment.precision={throughput(sink): 1%}""#;
+    assert!(step.text.contains(&format!("`{one}`")));
+    let ran = walk.ok(&[
+        "run",
+        "line.yaml",
+        "--max-runs",
+        "200",
+        "--max-seconds",
+        "600",
+        "--set",
+        "experiment.precision={throughput(sink): 1%}",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(ran.json()["stop_reason"], "precision_reached");
+}
+
+/// Explore more, step 2: the warm-up found, a fixed one, the empty start counted, and
+/// none at all refused, as shown.
+#[test]
+fn more_2_leave_out_the_hours_a_line_takes_to_fill() {
+    let walk = walk(&Page::More.step(2));
+    let missing = walk.dir.taktsim(&[
+        "validate",
+        "fill.yaml",
+        "--set",
+        "experiment={type: steady_state, horizon: 24h}",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(missing.lines()[0]["type"], "model.warm_up_required");
+}
+
+/// Explore more, step 3: the queue at 80 % and at 90 % prints the lines the page
+/// compares with the formula.
+#[test]
+fn more_3_check_taktsim_against_a_textbook_formula() {
+    walk(&Page::More.step(3));
+}
+
+/// Explore more, step 4: the routed line prints the rows shown, and rework into the
+/// loop where new parts also enter it is refused as shown.
+#[test]
+fn more_4_send_parts_different_ways() {
+    let walk = walk(&Page::More.step(4));
+    let refused = walk
+        .dir
+        .taktsim(&["validate", "mistake.yaml", "--format", "json"]);
+    assert_eq!(refused.lines()[0]["type"], "model.not_allowed");
+}
+
+/// Explore more, step 6: the inspection prints the lines shown; a retest runs;
+/// `rework_to: sink` is refused with `weld` as the fix; the diagram names `rework_to`;
+/// and the run's trace holds the inspection's decisions.
+#[test]
+fn more_6_scrap_and_rework() {
+    let walk = walk(&Page::More.step(6));
+    let render = &walk.output("taktsim render inspected.yaml").stdout;
+    assert!(render.contains("rework_to: weld"), "{render}");
+    let sink = walk.dir.taktsim(&[
+        "validate",
+        "inspected.yaml",
+        "--set",
+        "components.qc.rework_to=sink",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(sink.lines()[0]["type"], "model.not_allowed");
+    assert_eq!(sink.lines()[0]["example"], "weld");
+    let id = &walk.runs[0];
+    let filter = "message == 'inspection_decision'";
+    let decisions = walk.ok(&["trace", "query", id, "--filter", filter, "--limit", "3"]);
+    let found = decisions
+        .stdout
+        .lines()
+        .filter(|l| l.contains(" decision qc"))
+        .count();
+    assert_eq!(found, 3, "{}", decisions.stdout);
+}
+
+/// Explore more, step 7: summer time adds the part of Monday's shift shown, the holiday
+/// takes Wednesday out, and a detected warm-up is refused with a fixed one as the fix.
+#[test]
+fn more_7_summer_time_and_holidays_on_a_shift_calendar() {
+    let walk = walk(&Page::More.step(7));
+    let free = &walk.ran[1].outcome.stdout;
+    assert!(walk.ran[1].line.contains("holidays"));
+    assert!(!free.contains("2026-03-25"), "{free}");
+    assert!(free.contains("2026-03-26"), "{free}");
+    let detect = walk.dir.taktsim(&[
+        "validate",
+        "shifts.yaml",
+        "--set",
+        "experiment.type=steady_state",
+        "--set",
+        "experiment.warm_up={detect: mser5}",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(detect.lines()[0]["type"], "model.not_allowed");
+}
+
+/// Explore more, step 10: the run id as the text prints it opens the trace, the query
+/// shown finds the parts that waited longest, and `render` draws the line.
+#[test]
+fn more_10_ask_a_run_what_happened_inside_it() {
+    let step = Page::More.step(10);
+    assert!(step.text.contains("`Run id: taktsim-core-…`"));
+    let walk = walk(&step);
+    let id = &walk.runs[0];
+    assert!(id.starts_with("taktsim-core-") && id.len() == 77, "{id}");
+    let json = walk.ok(&["run", "line.yaml", "--format", "json"]);
+    assert_eq!(json.json()["runs"][0]["run_id"], id.as_str());
+    // The other filters it names read the same trace.
+    for filter in ["item == 37", "component == 'weld' and state == 'down'"] {
+        assert!(
+            step.text.contains(&format!("`--filter \"{filter}\"`")),
+            "{filter}"
+        );
+        walk.ok(&["trace", "query", id, "--filter", filter, "--limit", "3"]);
+    }
+}
+
+/// The size `store list` gives for the experiment of `id`, in KiB.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn stored_kib(listing: &str, id: &str) -> u64 {
+    let line = listing.lines().find(|l| l.starts_with(id)).unwrap();
+    let kib = line.split(" · ").find(|f| f.ends_with(" KiB")).unwrap();
+    kib.trim_end_matches(" KiB").parse().unwrap()
+}
+
+/// Explore more, step 11: the listing shown; without traces, more than ten times less
+/// space; `trace query` on such a run is refused with a command that brings its trace
+/// back, which works; one run of an experiment cannot be removed; the experiment can.
+#[test]
+fn more_11_see_what_is_stored_and_free_the_space() {
+    let walk = walk(&Page::More.step(11));
+    let listing = &walk.output("taktsim store list").stdout;
+    let (traced, bare) = (&walk.experiments[0], &walk.experiments[1]);
+    assert!(
+        stored_kib(listing, bare) * 10 < stored_kib(listing, traced),
+        "{listing}"
+    );
+    // The experiment is removed by now: computed again, the same.
+    let again = walk.ok(&["run", "line.yaml", "--seed", "21..40", "--no-traces"]);
+    assert!(again.stdout.ends_with(&format!("Experiment id: {bare}\n")));
+    // The run without its trace: the error's example gives it back.
+    let id = &walk.runs[0];
+    let gone = walk
+        .dir
+        .taktsim(&["trace", "query", id, "--format", "json"]);
+    assert_eq!(gone.lines()[0]["type"], "trace.not_kept");
+    let fix = pages::shell_words(gone.lines()[0]["example"].as_str().unwrap());
+    assert_eq!(fix[0], "taktsim");
+    let fix: Vec<&str> = fix[1..].iter().map(String::as_str).collect();
+    walk.ok(&fix);
+    walk.ok(&["trace", "query", id, "--limit", "1"]);
+    let one = walk
+        .dir
+        .taktsim(&["store", "remove", id, "--format", "json"]);
+    assert_eq!(one.code, 1, "{}", one.stderr);
+    assert_eq!(one.lines()[0]["type"], "store.run_in_experiment");
+}
+
+/// Explore more, step 12: the line has the 1,000 components the page says, the slowest
+/// machines on paper take 44 s, and it runs; one hour of its fifty here.
+#[test]
+fn more_12_a_line_of_1000_machines() {
+    let step = Page::More.step(12);
+    let model = file("big-line", "big.yaml");
+    assert_eq!(model.matches("\n  - {id: ").count(), 1000);
+    let slowest = Regex::new(r"mean: (\d+)s, sigma")
+        .unwrap()
+        .captures_iter(&model)
+        .map(|c| c[1].parse::<u32>().unwrap())
+        .max();
+    assert_eq!(slowest, Some(44));
+    assert!(step.text.contains("(44 s)"));
+    walk_with(&step, |mut words| {
+        words.extend(["--horizon".to_owned(), "1h".to_owned()]);
+        words
+    });
+}
