@@ -15,8 +15,9 @@ use regex::Regex;
 use support::pages::{self, Page, folder_files, folders, read, walk, walk_with};
 use support::{Dir, repo};
 
-/// The steps of both pages, by title: a step added to a page fails this until it is
-/// followed by a test, here or in the files named above.
+/// The steps of both pages, by title: a step added to a page fails
+/// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
+/// by a test, here or in the files named above.
 const STEPS: [(Page, &str); 21] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
@@ -55,6 +56,22 @@ fn the_pages_have_the_steps_these_tests_follow() {
     }
     let expected: Vec<(Page, String)> = STEPS.iter().map(|(p, t)| (*p, (*t).to_owned())).collect();
     assert_eq!(found, expected);
+    // Each step is followed by a test: one of the three files names it.
+    let tests: String = ["try_it.rs", "compare.rs", "what_if.rs"]
+        .iter()
+        .map(|f| read(&repo(&["crates", "taktsim-cli", "tests", f])))
+        .collect();
+    for page in Page::ALL {
+        for step in page.steps() {
+            let call = format!("{page:?}.step({})", step.number);
+            let call = format!("Page::{call}");
+            // `step(1)` followed by `)` or `;`, so that `step(10)` is not it.
+            let named = [")", ";"]
+                .iter()
+                .any(|end| tests.contains(&format!("{call}{end}")));
+            assert!(named, "{} has no test: `{call}`", step.name());
+        }
+    }
 }
 
 /// Every step has the same shape: it opens with one sentence on what you will see (or
@@ -370,6 +387,13 @@ fn tour_8_hand_the_task_to_an_ai_agent() {
     let task = read(&repo(&["benchmarks", "tutorial", "task.md"]));
     assert!(task.contains("`docs/try-it.md`"), "{task}");
     assert!(task.contains(&format!("\"{}\"", step.title)), "{task}");
+    // What the reader gives the agent: everything below the `---` line.
+    assert!(
+        step.prose()
+            .contains("everything in `task.md` below the `---` line")
+    );
+    assert!(task.contains("everything below the `---` line"), "{task}");
+    assert_eq!(task.matches("\n---\n").count(), 1, "{task}");
 }
 
 /// Tour step 9: asks, and runs nothing.
@@ -500,6 +524,17 @@ fn more_10_ask_a_run_what_happened_inside_it() {
     assert!(id.starts_with("taktsim-core-") && id.len() == 77, "{id}");
     let json = walk.ok(&["run", "line.yaml", "--format", "json"]);
     assert_eq!(json.json()["runs"][0]["run_id"], id.as_str());
+    // A misspelt word in a filter is refused at its place.
+    let typo = walk.dir.taktsim(&[
+        "trace",
+        "query",
+        id,
+        "--filter",
+        "knd == 'item_disposed'",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(typo.lines()[0]["type"], "trace.filter");
     // The other filters it names read the same trace.
     for filter in ["item == 37", "component == 'weld' and state == 'down'"] {
         assert!(
@@ -526,6 +561,9 @@ fn more_11_see_what_is_stored_and_free_the_space() {
     let walk = walk(&Page::More.step(11));
     let listing = &walk.output("taktsim store list").stdout;
     let (traced, bare) = (&walk.experiments[0], &walk.experiments[1]);
+    // Run again before it is removed, the experiment answers with the same id.
+    assert_eq!(walk.experiments.len(), 3);
+    assert_eq!(&walk.experiments[2], bare);
     assert!(
         stored_kib(listing, bare) * 10 < stored_kib(listing, traced),
         "{listing}"
