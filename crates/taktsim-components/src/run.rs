@@ -2540,7 +2540,7 @@ impl BuildError {
             Self::Distribution { .. } => Some("a distribution that can be sampled".to_owned()),
             Self::Condition { .. } => Some(
                 "a boolean condition over the unit's `variant` and `priority`, with no \
-                 functions or component ids (ADR-0023 §2)"
+                 functions or component ids"
                     .to_owned(),
             ),
             Self::Conditions { .. } => Some("variant names a condition can compare".to_owned()),
