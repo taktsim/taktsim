@@ -385,7 +385,7 @@ impl Decode for Distribution {
                 cx.not_allowed(
                     node,
                     text.clone(),
-                    "a duration, or a distribution written as a mapping (ADR-0003)",
+                    "a duration, or a distribution written as a mapping",
                     Self::EXAMPLE,
                 );
                 None

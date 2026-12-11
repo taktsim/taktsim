@@ -1007,7 +1007,7 @@ impl LoadErrorKind {
         let text = match self {
             Self::Io { .. } => "a readable file",
             Self::NotUtf8 { .. } => "UTF-8 text",
-            Self::Yaml { .. } => "YAML 1.2 (the subset of ADR-0002)",
+            Self::Yaml { .. } => "YAML 1.2 without anchors, aliases, tags or merge keys",
             Self::Json { .. } => "JSON (RFC 8259)",
             Self::TooDeep { limit } => return Some(format!("at most {limit} levels")),
             Self::Empty => "one document",
@@ -1028,11 +1028,11 @@ impl LoadErrorKind {
                 return Some(allowed.join(", "));
             }
             Self::Unit(error) => return Some(unit_allowed(error)),
-            Self::Distribution(_) => "the parameter rules of ADR-0003",
-            Self::Expression { .. } => "an expression of the right type (ADR-0009)",
+            Self::Distribution(_) => "each parameter in its range, as the message says",
+            Self::Expression { .. } => "an expression of the right type",
             Self::Condition { .. } => {
                 "a boolean condition over the unit's `variant` and `priority`, with no \
-                 functions or component ids (ADR-0023 §2)"
+                 functions or component ids"
             }
             Self::NotAllowed { allowed, .. } => return Some(allowed.clone()),
             Self::BareShare { .. } => "a percentage with its unit, such as `2%`",
