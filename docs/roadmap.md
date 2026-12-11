@@ -784,6 +784,35 @@ flag it needs is missing from `describe`.
 **Try it:** give an agent the command and a CSV, and watch.
 **Depends on:** M14 to M18.
 
+### M19a — Output for people (owner's decision, 2026-12-11)
+
+Status: in progress. ADR-0049 and `compare`'s view first, then `run`, then
+`what-if`, one pull request each.
+
+The owner, who is not a production modeller, tried the CLI and found its text
+output "not ready for humans yet": every caveat twice, units nobody uses,
+internal names, and a verdict word, "agrees", that reads as its opposite. v0.2
+is not published until the owner can do the Try it themselves (option B), so
+this milestone comes before M20.
+
+- Rules for every command's text view (ADR-0049): the answer first, one
+  vocabulary in plain words, the units people use with the digits that matter,
+  nothing said twice, the technical lines with `--details`, no references to
+  decision records, issues or versions. `--format json` is unchanged.
+- The verdict words for people: "matches", "doesn't match", "can't tell yet",
+  "couldn't check", each mapped exactly to the comparison document's words.
+- The text views move into `taktsim_run::text`, so the CLI and the Python
+  bindings print the same text: `compare`'s with the ADR, then `run`'s and
+  `what-if`'s in their pull requests.
+- Out of scope: what limits a line (a bottleneck analysis), which needs its own
+  method and accuracy statement; `run`'s misleading "Lowest factor" line goes.
+
+**Proves:** the owner's verdict on the Try it, steps 2 to 7.
+**Tests:** the Try it walks and their snapshots; the tutorial's walk-through,
+which reads the JSON.
+**Try it:** [Try it](try-it.md), steps 2 to 7.
+**Depends on:** M19.
+
 ### M20 — v0.2 release
 
 Status: both engine targets met on the CI proxy runner (ADR-0040, PR #118,
@@ -793,7 +822,8 @@ checklist is written (PR #144, 2026-12-08):
 #149); B5's rule over shifts is fixed by ADR-0043 (PR #146). Prebuilt
 downloads of the program for the four tier-1 targets, checked on each
 target and attached to the draft release, unsigned for now (owner,
-2026-12-08; ADR-0048, PR #168). Publishing remains.
+2026-12-08; ADR-0048, PR #168). Publishing remains, after M19a, output for
+people (owner, 2026-12-11).
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
