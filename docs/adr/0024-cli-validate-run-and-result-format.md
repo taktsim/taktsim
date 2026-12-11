@@ -5,7 +5,8 @@
   9, and ADR-0021); §3, §8 and §10 amended by ADR-0033; §3 amended by ADR-0036;
   §3, §9 and §10 amended by ADR-0038; §3 amended by ADR-0037 (the `shifts` block);
   §10 amended by ADR-0045 (the metrics in `describe`, a type schema's `$defs`); §1 and
-  §9 amended by ADR-0047 (`FailureClass::Internal`, every `internal.*` error at 101)
+  §9 amended by ADR-0047 (`FailureClass::Internal`, every `internal.*` error at 101); §8
+  amended by ADR-0049 (the `run.store` progress line as text only with `--details`)
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -528,7 +529,8 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
   stall (§3), a clock that stops moving (§3) and a false claim of drawing nothing (§5).
 - `trace.path` is relative to the store and uses `/` on every target. The stored
   document holds no absolute path, so a `progress` line on stderr states where the
-  store is and whether the run was reused. A `store.json` with an unknown
+  store is and whether the run was reused (*amended by ADR-0049 §5:* with `--format json`;
+  as text, only with `--details`, from the pull request that reworks `run`'s view). A `store.json` with an unknown
   `store_format` is exit 7.
 - **Where a store may be made.** `--store` names the store's directory itself, so the first
   write makes a store only in a new or empty directory, or one holding only the `runs/` and

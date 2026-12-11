@@ -5,7 +5,8 @@
   amended by ADR-0024 (accepted 2026-11-30); answer 6 amended 2026-12-05:
   the nightly run waits for a budget; items 5 and 6 amended by ADR-0033; item 7
   amended by ADR-0036 and ADR-0038; item 1 amended by ADR-0044 (the CLI reference); item 3
-  amended by ADR-0047 (exit 101 for every `internal.*` error)
+  amended by ADR-0047 (exit 101 for every `internal.*` error); item 4 amended by ADR-0049
+  (progress lines as text only with `--details`)
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;
@@ -135,7 +136,8 @@ No prompts, except the share confirmation (item 8). Long-running commands
 (`calibrate`, `optimize`, `experiment`, and `run` with replication
 control) require a budget, wall-clock seconds and maximum simulated runs;
 without one they exit 1 and name the missing flag. They report progress
-as `progress` lines on stderr. On SIGINT or SIGTERM (Ctrl+C or
+as `progress` lines on stderr (*amended by ADR-0049 §5:* with `--format json`; as text,
+only with `--details`, from the pull request that reworks `run`'s view). On SIGINT or SIGTERM (Ctrl+C or
 Ctrl+Break on Windows) they stop at the next replication boundary and
 print the partial result with its stop reason (exit 4). The engine stays
 synchronous; the stop reaches it through the cancellation hook of

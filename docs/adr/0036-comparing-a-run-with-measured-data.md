@@ -8,7 +8,8 @@
   §3 and §8 amended by ADR-0046 (several codes for the same states); §3 amended by
   ADR-0041 (`stopped` in `states`); §7 amended by ADR-0043 (a floor under the degrees
   of freedom); §3, §7, §8 and §11 amended by ADR-0047 (a row in brackets, `counts` keys,
-  `per_value`, error names)
+  `per_value`, error names); §7 and §8 amended by ADR-0049 (the text view for people, its
+  warnings not repeated on stderr)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
@@ -580,7 +581,10 @@ still meets it, an agreement not shown within its threshold is made visible in t
 places: `counts.agree_not_shown` (*amended by ADR-0047 §1:* `agrees_not_shown`) in the document; a `warning` line on stderr per such value
 (`compare.not_shown_within`, with the value, `differs_beyond` and the fix: more seeds or
 more periods); and the text view's first line ("passed, but 2 of 8 values could not be
-shown within their thresholds"). It does not fail the comparison: the owner chose the
+shown within their thresholds"). (*Amended by ADR-0049 §4, §5, §10:* the warning goes to
+stderr with `--format json`; as text, the view prints each such value under "Can't tell
+yet" and its answer counts them, "the data are too few to tell for 2 of 8 values", and
+`--details` gives the fix.) It does not fail the comparison: the owner chose the
 warning over option C (question 1, answered 2026-12-06).
 
 **How the interval's own uncertainty enters.** Through both standard errors and the t
@@ -704,7 +708,8 @@ Every number above is illustrative.
 | `taktsim_version` | The comparing build's package version. |
 
 Units are the result's base units (`items/s`, `share`, `s`, `items`); the text view may show
-per hour, as `run`'s does. `compare` writes nothing: no file in the store, nothing in the
+per hour, as `run`'s does. (*Amended by ADR-0049 §10:* the text view is for people, in the
+units they use, its technical lines with `--details`.) `compare` writes nothing: no file in the store, nothing in the
 working directory. It is a read (spec §5, "idempotent reads"); an agent that wants to keep a
 comparison saves stdout.
 

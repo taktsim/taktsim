@@ -1,6 +1,6 @@
 # ADR-0049: Text output for people
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-11, PR #174), by review
 - Date: 2026-12-11
 - Blocks: the v0.2 release (M20): the owner's decision of 2026-12-11 puts "output for
   people" before it (roadmap, M19a)
