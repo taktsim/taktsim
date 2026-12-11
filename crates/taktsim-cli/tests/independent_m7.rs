@@ -2051,9 +2051,17 @@ const COMMAND_TABLE: &[CommandRow] = &[
         long_running: true,
     },
     // M15a (ADR-0036 §11): compare reads a stored run and two files, and writes nothing.
+    // ADR-0049 §5 adds `--details`, for the text view's technical lines.
     CommandRow {
         name: "compare",
-        flags: &["<id>", "<observations>", "--checks", "--store", "--format"],
+        flags: &[
+            "<id>",
+            "<observations>",
+            "--checks",
+            "--store",
+            "--details",
+            "--format",
+        ],
         codes: &[0, 1, 2, 5, 7, 101],
         writes: false,
         long_running: false,

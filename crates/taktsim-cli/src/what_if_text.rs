@@ -10,7 +10,7 @@ use taktsim_run::{
     WhatIfRun,
 };
 
-use crate::report::{number, number_plain};
+use taktsim_run::text::numbers::{number, number_plain};
 
 /// The what-if as text.
 pub(crate) fn what_if_text(document: &WhatIfDocument) -> String {

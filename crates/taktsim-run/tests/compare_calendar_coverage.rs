@@ -174,7 +174,10 @@ fn one_calendar_case_reads_every_check() {
     let line = benchmark("two_shifts.yaml");
     let simulated: Vec<u64> = (1..=10).map(|j| 7_000_000 + j).collect();
     let document = case(&registry, &line, &simulated, 8_000_000);
-    println!("{}", taktsim_run::comparison_text(&document));
+    println!(
+        "{}",
+        taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full)
+    );
     // Monday to Friday, two shifts a day; the first is left out and Monday 30 March's
     // early shift is cut by the run's end.
     let numbers: Vec<u32> = document.periods.iter().map(|p| p.index).collect();
@@ -233,7 +236,10 @@ fn a_fixed_break_against_a_varying_plant_is_judged() {
     let simulated: Vec<u64> = (1..=10).map(|j| 7_000_000 + j).collect();
     let checks = benchmark("two_shifts.checks.yaml");
     let document = case_with(&registry, &line, &simulated, &varying, 8_000_000, &checks);
-    println!("{}", taktsim_run::comparison_text(&document));
+    println!(
+        "{}",
+        taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full)
+    );
     let off = document
         .checks
         .iter()

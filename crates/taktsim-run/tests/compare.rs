@@ -329,7 +329,7 @@ fn codes_for_the_same_states_are_read_as_one() {
     // mapped.
     assert_eq!(document.against.observations.used, 4);
     assert!(document.unused.iter().all(|g| g.reason == "ignored_code"));
-    let text = taktsim_run::comparison_text(&document);
+    let text = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full);
     assert!(
         text.contains("  state_shares(cut) codes 3, 8 (down): "),
         "{text}"
@@ -397,7 +397,7 @@ fn zero_codes_are_one_line_per_check() {
         entry("weld", "Weld", merged)
     );
     let document = comparison(csv, &checks("", &both));
-    let text = taktsim_run::comparison_text(&document);
+    let text = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full);
     // Each check's folded line follows its last other value; `weld` is never idle
     // either, in the model and in the data.
     let lines: Vec<&str> = text.lines().collect();
@@ -1537,7 +1537,7 @@ fn compare_shifts_by_hand() {
         unused(&document),
         [group("outside_shifts", "Line", "good", 1)]
     );
-    let text = taktsim_run::comparison_text(&document);
+    let text = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full);
     assert!(text.contains("over 2 shifts"), "{text}");
     // The values per shift are in the JSON document, and the text says where (#150);
     // what the verdict assumes is in the text too (#152).
@@ -1552,10 +1552,14 @@ fn compare_shifts_by_hand() {
         text.contains("each value per shift: with --format json, in checks[].per_shift"),
         "{text}"
     );
+    // The document keeps its reference for a reader of the JSON; the text says the
+    // reason alone (ADR-0049 §6, issue #172).
+    assert!(document.error_rate.assumes[0].contains("(ADR-0027)"));
+    assert!(!text.contains("ADR-"), "{text}");
     assert!(
         text.contains(&format!(
             "assumes:\n  - {}\n",
-            document.error_rate.assumes[0]
+            taktsim_run::text::words::without_references(&document.error_rate.assumes[0])
         )),
         "{text}"
     );

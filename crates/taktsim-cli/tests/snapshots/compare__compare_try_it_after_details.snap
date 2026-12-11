@@ -1,0 +1,34 @@
+---
+source: crates/taktsim-cli/tests/compare.rs
+expression: walk.dir.masked(&details)
+---
+exit: 0
+--- stdout ---
+Nothing in the data contradicts the model, but the data are too few to tell for 5 of 7 values.
+
+Can't tell yet: too little data to decide
+  sink   parts per hour              model 53           measured 53
+  weld   working                     model 81 %         measured 82 %
+  weld   waiting for parts           model 11 %         measured 9 %
+  weld   broken down                 model 8 %          measured 10 %
+  sink   time from start to finish   model 3 min 40 s   measured 4 min 10 s
+
+Matches
+  weld   idle                        model 0 %          measured 0 %
+  weld   stuck: next station full    model 0 %          measured 0 %
+
+More data would decide the "can't tell yet" lines.
+
+Details
+compared <experiment id> (10 runs) with 10746 rows over 5 periods
+  throughput(sink): model 0.014760, measured 0.014847 items/s, gap -0.000087 ± 0.001662: can't tell yet: these data cannot show it is within 5 % (0.000742 items/s): the gap's 99 % interval is -0.001749 to 0.001576 items/s; a gap up to 0.002405 items/s would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
+  state_shares(weld) code 1 (busy): model 0.812858, measured 0.817521 share, gap -0.004663 ± 0.089729: can't tell yet: these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.094392 to 0.085066 share; a gap up to 0.139729 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
+  state_shares(weld) code 3 (starved): model 0.107976, measured 0.086646 share, gap 0.021329 ± 0.043548: can't tell yet: these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.022218 to 0.064877 share; a gap up to 0.093548 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
+  state_shares(weld) code 5 (down): model 0.079167, measured 0.095833 share, gap -0.016667 ± 0.080186: can't tell yet: these data cannot show it is within 0.05 share: the gap's 99 % interval is -0.096852 to 0.063519 share; a gap up to 0.130186 share would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
+  state_shares(weld): codes 2 (idle), 4 (blocked) are 0 on both sides
+  lead_time(sink) mean: model 218.635156, measured 248.427679 s, gap -29.792523 ± 68.484450: can't tell yet: these data cannot show it is within 20 % (49.685536 s): the gap's 99 % interval is -98.276973 to 38.691927 s; a gap up to 118.169986 s would not show; more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods
+rows: 10746 used, 0 unused of 10746
+assumes:
+  - each period is like one run of the model, starting as it starts
+  - periods are independent of each other
+--- stderr ---

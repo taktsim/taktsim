@@ -73,19 +73,42 @@ fn compare_reads_each_stretch_of_the_plant() {
         let id = run.json()["experiment_id"].as_str().unwrap().to_owned();
         let compared = dir.taktsim(&["compare", &id, data, "--checks", "checks.yaml"]);
         assert_eq!(compared.code, 5, "{model}: {}", compared.stderr);
-        // Issue #134: the first line names why the comparison failed.
+        // Issue #134: the answer says that a value could not be checked, and the row
+        // says why, in plain words (ADR-0049).
         assert!(
-            compared.stdout.lines().next().is_some_and(|l| l.ends_with(
-                " values differ, 1 not judged (no_spread); a value not judged fails the comparison"
-            )),
+            compared
+                .stdout
+                .lines()
+                .next()
+                .is_some_and(|l| l.contains("1 could not be checked")
+                    || l.starts_with("1 of ")
+                        && l.ends_with(" could not be checked, so the comparison does not pass.")),
             "{model}: {}",
             compared.stdout
         );
+        assert!(
+            compared
+                .stdout
+                .contains("\nCouldn't check\n  extruder   planned time off")
+                && compared
+                    .stdout
+                    .contains("no spread to judge by: run more seeds, or compare more periods"),
+            "{model}: {}",
+            compared.stdout
+        );
+        assert!(
+            compared.stdout.contains(" rows of the data were not used."),
+            "{model}: {}",
+            compared.stdout
+        );
+        // `--details` names each value and row group as the document does.
+        let compared = dir.taktsim(&["compare", &id, data, "--checks", "checks.yaml", "--details"]);
+        assert_eq!(compared.code, 5, "{model}: {}", compared.stderr);
         for expected in [
             rows,
             measured,
-            "state_shares(extruder) code 6 (off): simulated",
-            "not judged: no_spread",
+            "state_shares(extruder) code 6 (off): model",
+            "couldn't check: no_spread",
             "rows ignored_code: Extruder state",
             "rows unmapped: Line scrapped",
             "rows after_end: Line good",

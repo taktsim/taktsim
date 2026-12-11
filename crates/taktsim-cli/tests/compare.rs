@@ -58,16 +58,41 @@ fn tour_7_the_oee_and_the_plants_own_figure() {
     );
     let first = &ran[1].outcome;
     assert_eq!(first.code, 5);
+    // The view says why the welder's OEE is high, in the words the page quotes, and
+    // prints nothing on stderr (ADR-0049 §5).
+    let ideal_note = "No ideal cycle time is stated for weld";
+    assert!(first.stdout.contains(ideal_note), "{}", first.stdout);
+    assert!(step.prose().contains(ideal_note), "{}", step.prose());
+    assert_eq!(first.stderr, "");
+    // `--details` has the technical line, in the document's units.
+    let details = walk.dir.taktsim(&[
+        "compare",
+        &walk.experiments[0],
+        "oee.csv",
+        "--checks",
+        "oee.checks.yaml",
+        "--details",
+    ]);
     assert!(
-        first
+        details
             .stdout
-            .contains("oee(weld) availability: simulated 0.682816, measured 0.683600 share"),
+            .contains("oee(weld) availability: model 0.682816, measured 0.683600 share"),
         "{}",
-        first.stdout
+        details.stdout
     );
+    // The assumptions say the reason, without the decision record the JSON names
+    // (ADR-0049 §6, issue #172).
+    assert!(
+        details.stdout.contains(
+            "  - the ideal time of weld is its mean cycle time, so performance is about 1 by construction\n"
+        ),
+        "{}",
+        details.stdout
+    );
+    assert!(!details.stdout.contains("ADR-"), "{}", details.stdout);
+    // An agent loses nothing: the document states the assumption, with its reference.
     let ideal_line =
         "the ideal time of weld is its mean cycle time, so performance is about 1 by construction";
-    assert!(step.prose().contains(ideal_line), "{}", step.prose());
     let json = walk.dir.taktsim(&[
         "compare",
         &walk.experiments[0],
@@ -88,9 +113,9 @@ fn tour_7_the_oee_and_the_plants_own_figure() {
     // With the rated time, the comparison's first line is the one shown.
     assert_eq!(rated.code, 0, "{}", rated.stderr);
     assert!(
-        rated
-            .stdout
-            .starts_with("passed, but 2 of 2 values could not be shown within their thresholds\n"),
+        rated.stdout.starts_with(
+            "Nothing in the data contradicts the model, but the data are too few to tell for 2 of 2 values.\n"
+        ),
         "{}",
         rated.stdout
     );
@@ -107,10 +132,13 @@ fn tour_7_the_oee_and_the_plants_own_figure() {
     assert_eq!(above.lines()[0]["type"], "model.not_allowed");
 }
 
-/// Tour step 4: the week names the welder's starved share; with the welder's time the
-/// page gives, it passes, with a warning for each value the week cannot show within its
-/// threshold. The walk runs the page's commands and finds each line it shows.
+/// Tour step 4: the week names the welder's share waiting for parts; with the
+/// welder's time the page gives, it passes, and the values the week cannot show within
+/// their thresholds are under "can't tell yet", with no warning repeated on stderr
+/// (ADR-0049); the JSON keeps a warning for each. The walk runs the page's commands and
+/// finds each line it shows.
 #[test]
+#[allow(clippy::unwrap_used)] // A test.
 fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
     let walk = walk(&Page::Tour.step(4));
     let compares: Vec<_> = walk
@@ -122,22 +150,46 @@ fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
     assert_eq!(compares.len(), 2);
     let (before, after) = (compares[0], compares[1]);
     assert_eq!(before.code, 5, "{}", before.stderr);
+    // The answer first, then the one value that does not match: the welder's share
+    // waiting for parts (ADR-0049 §1, §4).
     assert!(
         before
             .stdout
-            .contains("state_shares(weld) code 3 (starved): simulated"),
+            .starts_with("The model does not match the data on 1 of 7 values.\n\nDoesn't match\n  weld   waiting for parts "),
         "{}",
         before.stdout
     );
+    // Nothing is said twice: the warnings are in the view, not again on stderr.
+    assert_eq!(before.stderr, "");
     insta::assert_snapshot!("compare_try_it_before", walk.dir.masked(before));
     assert_eq!(after.code, 0, "{}", after.stderr);
-    assert!(after.stdout.starts_with("passed, but "), "{}", after.stdout);
     assert!(
-        after.stderr.contains("warning[compare.not_shown_within]"),
+        after
+            .stdout
+            .starts_with("Nothing in the data contradicts the model, but "),
         "{}",
-        after.stderr
+        after.stdout
     );
+    assert_eq!(after.stderr, "");
     insta::assert_snapshot!("compare_try_it_after", walk.dir.masked(after));
+    // `--details` adds the technical lines to the same view: the metric's name, the
+    // document's units, the gap's interval and what more data would do.
+    let mut args = walk
+        .ran
+        .iter()
+        .rfind(|r| r.line.starts_with("taktsim compare"))
+        .unwrap()
+        .args
+        .clone();
+    args.push("--details".to_owned());
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let details = walk.dir.taktsim(&args);
+    assert_eq!(details.code, 0, "{}", details.stderr);
+    assert!(details.stdout.starts_with(&after.stdout.replace(
+        "\nEvery interval, what more data would do, and what the comparison assumes: --details\n",
+        "",
+    )), "{}", details.stdout);
+    insta::assert_snapshot!("compare_try_it_after_details", walk.dir.masked(&details));
 
     // The welder's time set with `--set` is the file edited the same way.
     let dir = folder();
@@ -158,6 +210,21 @@ fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
         "json",
     ]);
     assert_eq!(json.code, 0);
+    // `--details` changes only the text: the JSON and its stderr are the same bytes.
+    let detailed = dir.taktsim(&[
+        "compare",
+        &id,
+        "week.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--format",
+        "json",
+        "--details",
+    ]);
+    assert_eq!(
+        (&detailed.stdout, &detailed.stderr, detailed.code),
+        (&json.stdout, &json.stderr, json.code)
+    );
     let document = json.json();
     assert_eq!(document["format"], "taktsim-comparison/1");
     assert_eq!(document["passed"], true);

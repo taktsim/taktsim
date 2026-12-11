@@ -426,7 +426,7 @@ fn a_reported_oee_is_compared_per_shift() {
         !assumes.iter().any(|a| a.starts_with("planned stops")),
         "{assumes:?}"
     );
-    let text = taktsim_run::comparison_text(&document);
+    let text = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full);
     assert!(text.contains("oee(cut) availability"), "{text}");
 }
 

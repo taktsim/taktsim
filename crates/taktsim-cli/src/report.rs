@@ -16,6 +16,8 @@ use taktsim_run::{
 };
 use taktsim_units::{Ratio, SimDuration};
 
+use taktsim_run::text::numbers::{duration, duration_plain, number, number_plain, percent};
+
 use crate::render::ended_text;
 
 /// The label of a state share's state.
@@ -29,12 +31,6 @@ const ANY_TYPE: &str = "Resource";
 /// The lead-time statistics a person asks for first, and how each is said.
 const LEAD_TIME_WORDS: [(&str, &str); 3] =
     [("mean", "mean"), ("p50", "median"), ("p90", "90 % within")];
-/// Nanoseconds in a second, a minute and an hour.
-const SECOND: u64 = 1_000_000_000;
-const MINUTE: u64 = 60 * SECOND;
-const HOUR: u64 = 60 * MINUTE;
-/// The most decimal places a number is shown with, either way.
-const MAX_DECIMALS: i32 = 12;
 
 /// One of the result document's own counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1266,191 +1262,10 @@ fn scalar_text(value: &MetricValue) -> String {
     }
 }
 
-/// The decimal places that show `half_width` to one significant digit, two if that
-/// digit would be a 1: `0.96` → 1 (`1.0`), `14.05` → 0 (`14`), `61.8` → -1 (`60`).
-/// Read from Rust's own decimal rendering, so no platform math is involved.
-pub(crate) fn decimals_for(half_width: f64) -> Option<i32> {
-    let text = format!("{half_width:.1e}");
-    let (mantissa, exponent) = text.split_once('e')?;
-    let mantissa: f64 = mantissa.parse().ok()?;
-    let exponent: i32 = exponent.parse().ok()?;
-    let decimals = if mantissa < 2.0 {
-        1 - exponent
-    } else {
-        -exponent
-    };
-    Some(decimals.clamp(-MAX_DECIMALS, MAX_DECIMALS))
-}
-
-/// `x` with `decimals` places; a negative count rounds to tens, hundreds and so on.
-fn fixed(x: f64, decimals: i32) -> String {
-    let text = if let Ok(places) = usize::try_from(decimals) {
-        format!("{x:.places$}")
-    } else {
-        let mut step = 1.0_f64;
-        for _ in 0..decimals.unsigned_abs() {
-            step *= 10.0;
-        }
-        format!("{:.0}", (x / step).round() * step)
-    };
-    // No `-0` for a small negative number.
-    match text.strip_prefix('-') {
-        Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_owned(),
-        Some(_) | None => text,
-    }
-}
-
-/// A number without an error bar: whole from 100, one decimal from 1, otherwise one
-/// significant digit, two if that digit would be a 1 (`0.9`, `0.012`).
-pub(crate) fn number_plain(x: f64) -> String {
-    let size = x.abs();
-    if size == 0.0 {
-        return "0".to_owned();
-    }
-    if !x.is_finite() {
-        return x.to_string();
-    }
-    let text = if size >= 100.0 {
-        fixed(x, 0)
-    } else if size >= 1.0 {
-        fixed(x, 1)
-    } else {
-        fixed(x, decimals_for(size).map_or(2, |d| d.max(0)))
-    };
-    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
-}
-
-/// A number, with `± half_width` rounded to it if there is one.
-pub(crate) fn number(x: f64, half_width: Option<f64>) -> String {
-    match half_width.and_then(|h| decimals_for(h).map(|d| (h, d))) {
-        Some((h, d)) => format!("{} ± {}", fixed(x, d), fixed(h, d)),
-        None => number_plain(x),
-    }
-}
-
 /// `x` with up to six decimals and no trailing zeros: `95`, `0.1`.
 fn trimmed(x: f64) -> String {
     let text = format!("{x:.6}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
-/// A share in whole percent, `<1 %` and `>99 %` near the ends, or with an error bar.
-fn percent(share: Ratio, half_width: Option<Ratio>) -> String {
-    let p = share.as_percent();
-    match half_width
-        .map(Ratio::as_percent)
-        .and_then(|h| decimals_for(h).map(|d| (h, d)))
-    {
-        Some((h, d)) => format!("{} ± {} %", fixed(p, d), fixed(h, d)),
-        None if p == 0.0 => "0 %".to_owned(),
-        None if p < 1.0 => "<1 %".to_owned(),
-        None if p > 99.0 && p < 100.0 => ">99 %".to_owned(),
-        None => format!("{} %", fixed(p, 0)),
-    }
-}
-
-/// `n` rounded to a multiple of `step`, half up.
-fn round_to(n: u64, step: u64) -> u64 {
-    let rest = n % step;
-    let down = n - rest;
-    if rest >= step - rest {
-        down.saturating_add(step)
-    } else {
-        down
-    }
-}
-
-/// The step, in nanoseconds, of `decimals` places of a second.
-fn step_of(decimals: i32) -> u64 {
-    let exponent = u32::try_from(9 - decimals.clamp(-9, 9)).unwrap_or(0);
-    10_u64.checked_pow(exponent).unwrap_or(1)
-}
-
-/// A time already rounded to `step` nanoseconds: `1 h 5 min`, `2 min 30 s`, `35 s`,
-/// `1.3 s`.
-fn compound(n: u64, step: u64) -> String {
-    if n >= HOUR && step >= MINUTE {
-        let minutes = round_to(n, MINUTE) / MINUTE;
-        let (hours, minutes) = (minutes / 60, minutes % 60);
-        return if minutes == 0 {
-            format!("{hours} h")
-        } else {
-            format!("{hours} h {minutes} min")
-        };
-    }
-    let seconds = |n: u64| {
-        let places = (0..9_u8)
-            .find(|&p| step >= step_of(i32::from(p)))
-            .map_or(9, usize::from);
-        let whole = n / SECOND;
-        if places == 0 {
-            return whole.to_string();
-        }
-        let fraction = format!("{:09}", n % SECOND);
-        format!("{whole}.{}", fraction.get(..places).unwrap_or(&fraction))
-    };
-    // From an hour with a step under a minute, such as `1 h 0 min 30 s ± 2 s`: the
-    // value keeps the seconds its error bar asks for, so the printed interval holds
-    // the value the JSON states.
-    if n >= HOUR {
-        let (hours, rest) = (n / HOUR, n % HOUR);
-        let (minutes, rest) = (rest / MINUTE, rest % MINUTE);
-        return if rest == 0 && minutes == 0 {
-            format!("{hours} h")
-        } else if rest == 0 {
-            format!("{hours} h {minutes} min")
-        } else {
-            format!("{hours} h {minutes} min {} s", seconds(rest))
-        };
-    }
-    if n >= MINUTE {
-        let rest = n % MINUTE;
-        if rest == 0 {
-            format!("{} min", n / MINUTE)
-        } else {
-            format!("{} min {} s", n / MINUTE, seconds(rest))
-        }
-    } else {
-        format!("{} s", seconds(n))
-    }
-}
-
-/// A time without an error bar: to the minute from an hour, to the second from ten
-/// seconds, then a tenth of a second, then two significant digits.
-fn duration_plain(time: SimDuration) -> String {
-    let n = time.as_nanos();
-    let step = if n == 0 {
-        return "0 s".to_owned();
-    } else if n >= HOUR {
-        MINUTE
-    } else if n >= 10 * SECOND {
-        SECOND
-    } else if n >= SECOND {
-        SECOND / 10
-    } else {
-        // Two significant digits: one below the first.
-        10_u64
-            .checked_pow(n.ilog10().saturating_sub(1))
-            .unwrap_or(1)
-    };
-    compound(round_to(n, step), step)
-}
-
-/// A time, with `± half_width` rounded to it if there is one.
-fn duration(time: SimDuration, half_width: Option<SimDuration>) -> String {
-    let rounded = half_width.filter(|h| *h > SimDuration::ZERO).and_then(|h| {
-        let step = step_of(decimals_for(h.as_secs_f64())?);
-        let h = round_to(h.as_nanos(), step);
-        Some((h, step))
-    });
-    match rounded {
-        Some((h, step)) => format!(
-            "{} ± {}",
-            compound(round_to(time.as_nanos(), step), step),
-            compound(h, step)
-        ),
-        None => duration_plain(time),
-    }
 }
 
 #[cfg(test)]
@@ -1462,10 +1277,6 @@ mod tests {
 
     fn secs(x: f64) -> SimDuration {
         SimDuration::from_secs_f64(x).unwrap()
-    }
-
-    fn share(x: f64) -> Ratio {
-        Ratio::from_percent(x).unwrap()
     }
 
     /// Each way a warm-up is said (ADR-0026 §5).
@@ -1516,86 +1327,6 @@ mod tests {
         assert_eq!(
             warm_up_text(&mser5(1, None, 1036.8)),
             "the whole run: 12 observations are too few for MSER-5, which needs 15"
-        );
-    }
-
-    #[test]
-    fn an_error_bar_sets_the_digits() {
-        assert_eq!(decimals_for(0.96), Some(1));
-        assert_eq!(decimals_for(14.05), Some(0));
-        assert_eq!(decimals_for(61.8), Some(-1));
-        assert_eq!(decimals_for(0.0999), Some(2));
-        assert_eq!(decimals_for(1e-300), Some(MAX_DECIMALS));
-        assert_eq!(number(436.7, Some(6.9)), "437 ± 7");
-        assert_eq!(number(54.5875, Some(0.8627)), "54.6 ± 0.9");
-        assert_eq!(number(2.1928, Some(0.1812)), "2.19 ± 0.18");
-        assert_eq!(number(1234.0, Some(61.8)), "1230 ± 60");
-        assert_eq!(fixed(-0.04, 1), "0.0");
-        assert_eq!(fixed(-0.4, -1), "0");
-    }
-
-    #[test]
-    fn a_number_without_an_error_bar_keeps_a_few_digits() {
-        assert_eq!(number_plain(0.0), "0");
-        assert_eq!(number_plain(438.0), "438");
-        assert_eq!(number_plain(54.75), "54.8");
-        assert_eq!(number_plain(2.0), "2");
-        assert_eq!(number_plain(0.903), "0.9");
-        assert_eq!(number_plain(0.0123), "0.012");
-        assert_eq!(number_plain(-3.25), "-3.2");
-        assert_eq!(number_plain(f64::NAN), "NaN");
-        assert_eq!(trimmed(95.000_000_000_000_01), "95");
-        assert_eq!(trimmed(0.1), "0.1");
-    }
-
-    #[test]
-    fn shares_are_percent_with_the_ends_kept_honest() {
-        assert_eq!(percent(share(60.83), None), "61 %");
-        assert_eq!(percent(share(0.0), None), "0 %");
-        assert_eq!(percent(share(0.4), None), "<1 %");
-        assert_eq!(percent(share(99.6), None), ">99 %");
-        assert_eq!(percent(share(100.0), None), "100 %");
-        assert_eq!(percent(share(60.87), Some(share(0.96))), "60.9 ± 1.0 %");
-        assert_eq!(percent(share(4.56), Some(share(1.23))), "4.6 ± 1.2 %");
-    }
-
-    #[test]
-    fn times_are_in_the_largest_sensible_unit() {
-        assert_eq!(duration_plain(secs(150.09)), "2 min 30 s");
-        assert_eq!(duration_plain(secs(94.59)), "1 min 35 s");
-        assert_eq!(duration_plain(secs(120.2)), "2 min");
-        assert_eq!(duration_plain(secs(8.0 * 3600.0)), "8 h");
-        assert_eq!(duration_plain(secs(3900.0)), "1 h 5 min");
-        assert_eq!(duration_plain(secs(3599.7)), "1 h");
-        assert_eq!(duration_plain(secs(46.36)), "46 s");
-        assert_eq!(duration_plain(secs(1.25)), "1.3 s");
-        assert_eq!(duration_plain(secs(0.0123)), "0.012 s");
-        assert_eq!(duration_plain(SimDuration::from_nanos(7)), "0.000000007 s");
-        assert_eq!(duration_plain(SimDuration::ZERO), "0 s");
-        assert_eq!(
-            duration(secs(144.95), Some(secs(14.05))),
-            "2 min 25 s ± 14 s"
-        );
-        assert_eq!(
-            duration(secs(260.85), Some(secs(61.79))),
-            "4 min 20 s ± 1 min"
-        );
-        assert_eq!(duration(secs(12.34), Some(secs(0.5))), "12.3 s ± 0.5 s");
-        assert_eq!(duration(secs(12.34), Some(SimDuration::ZERO)), "12 s");
-        // From an hour, a value keeps the seconds its error bar asks for, so the
-        // printed interval holds it: 3630 s is not shown as `1 h 1 min ± 2 s`.
-        assert_eq!(
-            duration(secs(3630.0), Some(secs(2.0))),
-            "1 h 0 min 30 s ± 2 s"
-        );
-        assert_eq!(
-            duration(secs(4360.0), Some(secs(20.0))),
-            "1 h 12 min 40 s ± 20 s"
-        );
-        assert_eq!(duration(secs(7200.0), Some(secs(5.0))), "2 h ± 5 s");
-        assert_eq!(
-            duration(secs(3900.0), Some(secs(90.0))),
-            "1 h 5 min ± 1 min 30 s"
         );
     }
 

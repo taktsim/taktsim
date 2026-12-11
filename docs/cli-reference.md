@@ -227,6 +227,7 @@ Compare a stored run or experiment with measured data, check by check.
 | `<observations>` | path | yes |  |  | The measured data: an observation CSV (`taktsim schema observations`) |
 | `--checks` | path | yes |  |  | The checks file: which data are which metric, the periods and the thresholds (`taktsim schema checks`) |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--details` | boolean | no |  |  | As text, also the technical lines: each metric's name and unit as in the JSON document, each gap with its interval, what more data would do, the rows not used and what the comparison assumes. `--format json` holds all of it either way |
 | `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
 
 Input schemas:
