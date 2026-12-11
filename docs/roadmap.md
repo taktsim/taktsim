@@ -6,7 +6,7 @@ benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
 (ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64).
 
-Status: ADR-0001 to ADR-0048 accepted, the latest on 2026-12-08. Each ADR's
+Status: ADR-0001 to ADR-0049 accepted, the latest on 2026-12-11. Each ADR's
 status line has its date. A milestone does not start while an ADR it depends
 on is proposed.
 
@@ -786,8 +786,8 @@ flag it needs is missing from `describe`.
 
 ### M19a — Output for people (owner's decision, 2026-12-11)
 
-Status: in progress. ADR-0049 and `compare`'s view first, then `run`, then
-`what-if`, one pull request each.
+Status: in progress. ADR-0049 is accepted, and `compare`'s view is done (PR
+#174, 2026-12-11); `run`'s view next, then `what-if`'s, one pull request each.
 
 The owner, who is not a production modeller, tried the CLI and found its text
 output "not ready for humans yet": every caveat twice, units nobody uses,

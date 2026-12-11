@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-08, PR #128), by review; §2 rewritten, and Decision 1,
   Tests, Consequences and the first one-way door amended, by ADR-0043 (a floor under
-  the degrees of freedom)
+  the degrees of freedom); §6 amended by ADR-0049 (as text, warnings not repeated on
+  stderr)
 - Date: 2026-12-07, revised the same day after the first and second reviews of PR #128
 - Blocks: the code that follows it (M16's `compare` over calendar periods, after PR #123);
   M18 and M19 build on a `compare` that a real plant can pass
@@ -449,7 +450,9 @@ optional key of an open record (ADR-0024 §2): every warning the comparison give
 (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), each
 in the shape of the diagnostic stderr prints (ADR-0024 §9: code, path, message, `found`,
 `allowed`, example), in the order stderr shows them: each value's in turn, then each
-check's `compare.unequal_totals`. stderr keeps them too.
+check's `compare.unequal_totals`. stderr keeps them too (*amended by ADR-0049 §5:* with
+`--format json`; as text, the comparison's view says each warning, and stderr does not
+repeat it).
 
 ## 7. What changes for a user
 

@@ -63,6 +63,7 @@ measurements.
 | [0046](0046-several-codes-for-one-state.md) | Several plant codes for the same states | accepted | reality check |
 | [0047](0047-v0.2s-formats-made-consistent-before-release.md) | v0.2's formats made consistent before release | accepted | v0.2 release |
 | [0048](0048-prebuilt-downloads-of-the-program.md) | Prebuilt downloads of the program | accepted | v0.2 release |
+| [0049](0049-text-output-for-people.md) | Text output for people | accepted | M19a |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
