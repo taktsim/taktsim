@@ -4,19 +4,14 @@ expression: dir.masked(&outcome)
 ---
 exit: 3
 --- stdout ---
-partial: these numbers must not be compared with a complete result (budget_exhausted)
-precise · 10 runs · seeds 1..10 · 1 h · --max-runs ended it before every target was reached
+Partial: --max-runs ended it before every target was reached. Do not compare these numbers with a complete result.
+In 1 h, precise made 62 ± 5 parts, 62 ± 5 parts per hour. That is the average of 10 runs, about 95 % sure to within the ±.
 
-Output     62 ± 5 items delivered · 62 ± 5 items/h
-Lead time  mean 0 s · median 0 s · 90 % within 0 s
-WIP        0 items in the system on average
+Time from start to finish  average 0 s · median 0 s · 90 % of parts within 0 s
+Parts inside               0 on average
 
-± is the 95 % confidence interval over 10 runs; nominal, since the precision target chose how many.
-Values without ± were the same in all 10 runs.
-Target: throughput(sink) to ± 0.1 %, not reached in 10 runs.
-Details: --format json
+The precision asked for, sink parts per hour to ± 0.1 %, was not reached in 10 runs.
+
+Each value with its ±, the seeds and the notes on accuracy: --details
 Experiment id: <experiment id>
 --- stderr ---
-progress[run.store]: ran in the store <tmp>/.taktsim
-progress[run.threads]: 1 replications ran at once
-progress[run.ended]: 10 of 10 replications counted; --max-runs ended it before every target was reached

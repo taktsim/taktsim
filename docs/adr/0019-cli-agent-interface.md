@@ -137,7 +137,7 @@ No prompts, except the share confirmation (item 8). Long-running commands
 control) require a budget, wall-clock seconds and maximum simulated runs;
 without one they exit 1 and name the missing flag. They report progress
 as `progress` lines on stderr (*amended by ADR-0049 §5:* with `--format json`; as text,
-only with `--details`, from the pull request that reworks `run`'s view). On SIGINT or SIGTERM (Ctrl+C or
+only with `--details`). On SIGINT or SIGTERM (Ctrl+C or
 Ctrl+Break on Windows) they stop at the next replication boundary and
 print the partial result with its stop reason (exit 4). The engine stays
 synchronous; the stop reaches it through the cancellation hook of

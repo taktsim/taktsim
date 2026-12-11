@@ -215,6 +215,8 @@ fn validate_snapshots() {
 #[test]
 fn run_snapshots() {
     snapshot("run_text", &["run", "line.yaml"]);
+    // The plain view, then the technical lines, and the progress on stderr (ADR-0049 §5).
+    snapshot("run_details", &["run", "line.yaml", "--details"]);
     snapshot("run_json", &["run", "line.yaml", "--format", "json"]);
     snapshot(
         "run_seed_and_horizon",
@@ -233,6 +235,47 @@ fn run_snapshots() {
     snapshot(
         "run_inspected_json",
         &["run", "inspected.yaml", "--format", "json"],
+    );
+}
+
+/// As text, `run` writes its progress lines only with `--details`, and says the answer
+/// first; with `--format json`, `--details` changes no byte on stdout or stderr
+/// (ADR-0049 §5).
+#[test]
+fn progress_only_with_details_and_the_json_unchanged() {
+    let dir = Dir::new().with_line();
+    let args = ["run", "line.yaml", "--seed", "1..3", "--threads", "1"];
+    let plain = dir.taktsim(&args);
+    assert_eq!(plain.code, 0, "{}", plain.stderr);
+    assert_eq!(plain.stderr, "");
+    assert!(
+        plain.stdout.starts_with("In 8 h, line-a made "),
+        "{}",
+        plain.stdout
+    );
+    assert!(!plain.stdout.contains("Lowest factor"), "{}", plain.stdout);
+    let details = dir.taktsim(&[&args[..], &["--details"]].concat());
+    assert_eq!(details.code, 0, "{}", details.stderr);
+    // The plain view, all but its closing lines, then the details.
+    let view = &plain.stdout[..plain.stdout.rfind("\n\nEach value").unwrap()];
+    assert!(details.stdout.starts_with(view), "{}", details.stdout);
+    assert!(details.stdout.contains("\nDetails\n"), "{}", details.stdout);
+    for kind in ["run.store", "run.ended"] {
+        assert!(
+            details.stderr.contains(&format!("progress[{kind}]")),
+            "{kind}: {}",
+            details.stderr
+        );
+    }
+    let json = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    let json_details = dir.taktsim(&[&args[..], &["--format", "json", "--details"]].concat());
+    assert_eq!(json.code, 0, "{}", json.stderr);
+    assert_eq!(json_details.stdout, json.stdout);
+    assert_eq!(json_details.stderr, json.stderr);
+    assert!(
+        json.stderr.contains("\"type\":\"run.store\""),
+        "{}",
+        json.stderr
     );
 }
 
@@ -273,6 +316,18 @@ fn experiment_snapshots() {
     snapshot(
         "run_list_text",
         &["run", "line.yaml", "--seed", "1..3", "--threads", "1"],
+    );
+    snapshot(
+        "run_list_details",
+        &[
+            "run",
+            "line.yaml",
+            "--seed",
+            "1..3",
+            "--threads",
+            "1",
+            "--details",
+        ],
     );
     snapshot(
         "run_list_json",

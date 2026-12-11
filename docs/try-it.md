@@ -77,15 +77,20 @@ taktsim run line.yaml
 `validate` checks the file and answers `valid`. `run` prints:
 
 ```text
-first-line · 1 run · seed 1 · 8 h · complete
+In 8 h, first-line made 438 parts, 54.8 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
 
-Output     438 items delivered · 54.8 items/h
-Lead time  mean 2 min 30 s · median 1 min 35 s · 90 % within 5 min 14 s
+Time from start to finish  average 2 min 30 s · median 1 min 35 s · 90 % of parts within 5 min 14 s
+Parts inside               2.3 on average (buffer 0.9)
 
-Machine  idle  busy  blocked  starved  down
-cut      35 %  61 %      4 %        –     –
-weld        –  69 %        –     23 %   8 %
+Where the time went
+  source  stuck: next station full 23 %
+  cut     working 61 % · idle 35 % · stuck: next station full 4 %
+  weld    working 69 % · waiting for parts 23 % · broken down 8 %
 ```
+
+The first line is the answer. "Where the time went" shares out each machine's eight
+hours: `cut` is idle when no part has arrived, and stuck when `buffer` is full, so it
+cannot pass its part on; `source` is stuck when `cut` is still busy.
 
 Now a mistake. Save this as `mistake.yaml` (or copy
 `benchmarks/try-it/first-line/mistake.yaml`): the same line, with `cycle_time`
@@ -115,8 +120,8 @@ error[model.unknown_field] components[1].cycle_tme: unknown key `cycle_tme` (did
   example: cycle_time
 ```
 
-**Look for:** `weld` is starved, waiting for a part, 23 % of the time, although parts
-wait upstream. Can you see why? ([Starving and
+**Look for:** `weld` is waiting for parts 23 % of the time, although parts wait
+upstream. Can you see why? ([Starving and
 blocking](concepts/06-starving-blocking.md) explains it.)
 
 ## 3. Twenty runs and an error bar
@@ -131,18 +136,21 @@ taktsim run line.yaml --seed 1..20
 ```
 
 ```text
-first-line · 20 runs · seeds 1..20 · 8 h · complete
+In 8 h, first-line made 437 ± 7 parts, 54.6 ± 0.9 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
 
-Output     437 ± 7 items delivered · 54.6 ± 0.9 items/h
-Lead time  mean 2 min 25 s ± 14 s · median 1 min 35 s ± 3 s · 90 % within 4 min 20 s ± 1 min
-
-± is the 95 % confidence interval over 20 runs.
+Time from start to finish  average 2 min 20 s · median 1 min 35 s · 90 % of parts within 4 min 20 s
+…
+Each value with its ±, the seeds and the notes on accuracy: --details
+Experiment id: exp-…
 ```
 
 Each seed is one more shift with other random arrival times, weld times and
-breakdowns. Run the same command again: the answer comes at once, because taktsim keeps
-every run it made. `--format json` gives every number, each seed's own included, for
-a program or an agent to read.
+breakdowns. "437 ± 7" means: the average shift delivers between 430 and 444 parts, and
+twenty shifts make that 95 % sure. The other values are rounded to the digits the
+twenty shifts can tell. Run the same command again: the answer comes at once, because
+taktsim keeps every run it made. Add `--details` to see every value with its ±;
+`--format json` gives every number, each seed's own included, for a program or an
+agent to read.
 
 Why: one run is one sample, like one day at the plant; [Simulation you can
 trust](concepts/13-trustworthy-results.md) shows how many runs are enough.
@@ -355,21 +363,23 @@ taktsim run shifts.yaml
 ```
 
 ```text
-Machine  idle  busy  starved  down  stopped   off
-cut      11 %  32 %        –  <1 %     <1 %  56 %
-weld        –  34 %      9 %     –     <1 %  56 %
+Where the time went
+  two-shift  working time 43 % · on a break 4 % · in a planned stop <1 % · planned time off 52 %
+  source     stuck: next station full 70 %
+  cut        working 32 % · idle 11 % · broken down <1 % · in a planned stop <1 % · planned time off 56 %
+  weld       working 34 % · waiting for parts 9 % · in a planned stop <1 % · planned time off 56 %
 
 Shifts of two-shift
-#  shift  date        throughput(sink)
-0  early  2026-03-23      54.9 items/h
-1  late   2026-03-23      58.5 items/h
-2  early  2026-03-24      54.5 items/h
-3  late   2026-03-24        61 items/h
+#  shift  date        sink parts per hour
+0  early  2026-03-23                 54.9
+1  late   2026-03-23                 58.5
+2  early  2026-03-24                 54.5
+3  late   2026-03-24                   61
 ```
 
-`off` is the planned time off: breaks, nights and the weekend. `stopped` is the
-cleaning. Below the machines, one row per shift; its throughput is per hour of the
-shift, breaks included.
+"Planned time off" is the breaks, nights and the weekend; "in a planned stop" is the
+cleaning. Below the machines, one row per shift; its parts per hour are per hour of
+the shift, breaks included.
 
 **Look for:** The early shifts deliver less than the late ones on most days. Can you
 tell why from the model? Is a row per shift what you would want from a week?
@@ -437,18 +447,23 @@ taktsim run line.yaml --seed 1..20
 ```
 
 ```text
-OEE   availability     performance  quality           oee
-cut   60.9 ± 1.0 %  99.91 ± 0.04 %    100 %  60.8 ± 1.0 %
-weld  68.3 ± 1.1 %    99.9 ± 0.3 %    100 %  68.2 ± 1.1 %
-Lowest factor: availability of cut, 60.9 ± 1.0 %
+Where the time went
+  source  stuck: next station full 23 %
+  cut     working 61 % · idle 35 % · stuck: next station full 5 %
+  weld    working 68 % · waiting for parts 23 % · broken down 8 %
+
+Machine  availability  performance  quality   OEE
+cut              61 %        >99 %    100 %  61 %
+weld             68 %        >99 %    100 %  68 %
 ```
 
-Availability is the time a machine is `busy`, over the planned time. `cut` is `idle`
-35 % of the time, waiting for parts to arrive, so its availability is the lowest
-factor on the line, though it never breaks down. The lowest factor is where a
-machine's OEE loses most, which is not necessarily the bottleneck: `cut` is idle because
-parts arrive more slowly than it cuts them. Performance is about 100 %: the model does
-not know how fast the machines should be. Now compare with the plant:
+Availability is the time a machine is working, over the planned time. `cut` is idle
+35 % of the time, waiting for parts to arrive, so its availability is only 61 %,
+though it never breaks down. A low factor shows where a machine's OEE loses, which is
+not necessarily where the line loses output: `cut` is idle because parts arrive more
+slowly than it cuts them. Performance is about 100 %: the model does not know how fast
+the machines should be, and the notes below the table say so. Now compare with the
+plant:
 
 ```sh
 taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml   # fails: exit code 5
@@ -478,14 +493,14 @@ taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml
 ```
 
 ```text
-weld  68.3 ± 1.1 %    88.8 ± 0.3 %    100 %  60.7 ± 1.0 %
+weld             68 %         89 %    100 %  61 %
 Nothing in the data contradicts the model, but the data are too few to tell for 2 of 2 values.
   weld   OEE            model 61 %   measured 61 %
 ```
 
 Why: [Availability (OEE)](concepts/glossary.md#availability-oee) in the glossary.
 
-**Look for:** Does counting the time `cut` is `idle` against its availability match how
+**Look for:** Does counting the time `cut` is idle against its availability match how
 your plant counts it?
 
 ## 8. Hand the task to an AI agent

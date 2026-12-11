@@ -4,31 +4,24 @@ expression: dir.masked(&outcome)
 ---
 exit: 0
 --- stdout ---
-target-line · 10 runs · seeds 1..10 · 8 h · complete
+In 8 h, target-line made 434 ± 8 parts, 54.2 ± 1.0 parts per hour. That is the average of 10 runs, about 95 % sure to within the ±.
 
-Output     434 ± 8 items delivered · 54.2 ± 1.0 items/h
-Lead time  mean 2 min 20 s ± 13 s · median 1 min 33.2 s ± 1.5 s · 90 % within 4 min ± 1 min
-WIP        2.11 ± 0.16 items in the system on average (buffer 0.74 ± 0.15)
+Time from start to finish  average 2 min 20 s · median 1 min 33 s · 90 % of parts within 4 min
+Parts inside               2.1 on average (buffer 0.7)
 
-Machine          idle          busy      blocked       starved     down
-cut      35.3 ± 0.9 %  60.5 ± 1.2 %  4.2 ± 1.0 %             –        –
-weld                –  67.9 ± 1.3 %            –  24.2 ± 1.3 %  8 ± 2 %
+Where the time went
+  source  stuck: next station full 22 %
+  cut     working 60 % · idle 35 % · stuck: next station full 4 %
+  weld    working 68 % · waiting for parts 24 % · broken down 8 %
 
-source blocked 22.4 ± 0.9 % of the time
+Machine  availability  performance  quality   OEE
+cut              60 %        >99 %    100 %  60 %
+weld             68 %        >99 %    100 %  68 %
 
-OEE   availability     performance  quality           oee
-cut   60.5 ± 1.2 %  99.92 ± 0.06 %    100 %  60.4 ± 1.2 %
-weld  67.9 ± 1.3 %    99.8 ± 0.5 %    100 %  67.8 ± 1.3 %
-Lowest factor: availability of cut, 60.5 ± 1.2 %
+The precision asked for, sink parts per hour to ± 2 %, was reached with 10 runs.
+Time from start to finish leaves out the parts still inside at the end: 2 per run on average.
+No ideal cycle time is stated for cut and weld, so their performance is measured against their own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
 
-± is the 95 % confidence interval over 10 runs; nominal, since the precision target chose how many.
-Values without ± were the same in all 10 runs.
-Target: throughput(sink) to ± 2 %, reached with 10 runs.
-Lead time leaves out the items still inside at the end: 2 per run on average.
-Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
-Details: --format json
+Each value with its ±, the seeds and the notes on accuracy: --details
 Experiment id: <experiment id>
 --- stderr ---
-progress[run.store]: ran in the store <tmp>/.taktsim
-progress[run.threads]: 1 replications ran at once
-progress[run.ended]: 10 of 200 replications counted; complete

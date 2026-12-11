@@ -160,6 +160,7 @@ Run a model and keep the run in the run store.
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication |
 | `--no-reuse` | boolean | no |  |  | Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back |
 | `--no-traces` | boolean | no |  |  | Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays |
+| `--details` | boolean | no |  |  | As text, also the technical lines: the seeds, each value with its error bar in the JSON document's units and names, every note on accuracy, and the progress lines on stderr. `--format json` holds all of it either way |
 | `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Input schemas:

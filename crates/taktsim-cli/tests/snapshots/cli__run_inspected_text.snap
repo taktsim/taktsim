@@ -4,30 +4,25 @@ expression: dir.masked(&outcome)
 ---
 exit: 0
 --- stdout ---
-line-c · 1 run · seed 42 · 8 h · complete
+In 8 h, line-c made 596 parts, 74.5 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
 
-Output     596 items delivered · 74.5 items/h
-Scrapped   qc 12 items
-Inspected  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
-Lead time  mean 1 min 30 s · median 1 min 25 s · 90 % within 1 min 25 s
-WIP        1.9 items in the system on average
+Scrapped                   qc 12 parts
+Inspected                  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
+Time from start to finish  average 1 min 30 s · median 1 min 25 s · 90 % of parts within 1 min 25 s
+Parts inside               1.9 on average
 
-Machine   busy
-weld     100 %
+Where the time went
+  weld  working 100 %
+  qc    working 89 % · waiting for parts 11 %
 
-Inspection  busy  starved
-qc          89 %     11 %
+Machine  availability  performance  quality   OEE
+weld            100 %        100 %     93 %  93 %
+qc               89 %        100 %     93 %  83 %
 
-OEE   availability  performance  quality   oee
-weld         100 %        100 %     93 %  93 %
-qc            89 %        100 %     93 %  83 %
-Lowest factor: availability of qc, 89 %
+Time from start to finish leaves out the 2 parts still inside at the end.
+Quality of weld leaves out the 1 part not yet inspected at the end.
+No ideal cycle time is stated for weld and qc, so their performance is measured against their own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
 
-One run, so no error bar. For one: --seed 1..20
-Lead time leaves out the 2 items still inside at the end.
-Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
-Quality of weld leaves out the 1 item not yet inspected at the end.
-Details: --format json
+The seed and the notes on accuracy: --details
 Run id: <run id>
 --- stderr ---
-progress[run.store]: ran in the store <tmp>/.taktsim

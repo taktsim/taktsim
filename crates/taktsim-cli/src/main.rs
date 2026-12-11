@@ -10,7 +10,6 @@ mod args;
 mod describe;
 mod parse_error;
 mod render;
-mod report;
 mod signal;
 mod what_if_text;
 
@@ -455,6 +454,29 @@ fn run(args: &RunArgs, format: Format) -> u8 {
     for warning in &response.warnings {
         write_stderr(&render::line(warning, format));
     }
+    // As text, the progress lines are technical lines: only with `--details`
+    // (ADR-0049 §5). With `--format json`, stderr keeps them all.
+    if format == Format::Json || args.details {
+        write_progress(&response, &store, format);
+    }
+    let text = match format {
+        Format::Json => response.text.clone(),
+        Format::Text => taktsim_run::text::run(
+            &response,
+            &registry,
+            taktsim_run::text::Detail::from_flag(args.details),
+        ),
+    };
+    match print(&text, format) {
+        0 => exit_for_result(response.ended),
+        code => code,
+    }
+}
+
+/// The progress lines of a run (ADR-0024 §8, ADR-0025 §5): which store it ran or was
+/// reused in, the runs that kept their trace anyway, how many ran at once, and how it
+/// ended.
+fn write_progress(response: &taktsim_run::RunResponse, store: &Store, format: Format) {
     let mut progress = Diagnostic::progress(
         "run.store",
         format!(
@@ -491,14 +513,6 @@ fn run(args: &RunArgs, format: Format) -> u8 {
             ),
         );
         write_stderr(&render::line(&ended, format));
-    }
-    let text = match format {
-        Format::Json => response.text.clone(),
-        Format::Text => report::result_text(&response, &registry),
-    };
-    match print(&text, format) {
-        0 => exit_for_result(response.ended),
-        code => code,
     }
 }
 

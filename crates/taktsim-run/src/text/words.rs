@@ -3,6 +3,8 @@
 //! time's statistic, a verdict) is mapped here, once; a name this build does not know
 //! is printed as it is, so nothing is hidden.
 
+use crate::experiment::{Ended, Spent};
+
 /// The plain words for a component's state, as a state share names it: `starved` is
 /// "waiting for parts". An unknown state is its own word.
 ///
@@ -183,6 +185,40 @@ pub fn not_checked(reason: &str) -> &str {
         "undefined_in_run" => "the model has no value in some runs",
         "no_measured_value" => "the data have no value in any period",
         other => other,
+    }
+}
+
+/// The plain word for a unit a document names: `items` are "parts". Any other unit is
+/// its own word.
+///
+/// ```
+/// use taktsim_run::text::words::unit;
+///
+/// assert_eq!(unit("items"), "parts");
+/// assert_eq!(unit("beds"), "beds");
+/// ```
+#[must_use]
+pub fn unit(word: &str) -> &str {
+    match word {
+        "items" => "parts",
+        "item" => "part",
+        other => other,
+    }
+}
+
+/// How a run or an experiment ended, in words: `complete`, or what stopped it.
+/// `spent` says which budget ran out, where one did.
+#[must_use]
+pub(crate) const fn ended(ended: Ended, spent: Option<Spent>) -> &'static str {
+    match ended {
+        Ended::Complete => "complete",
+        Ended::BudgetExhausted => match spent {
+            Some(Spent::MaxRuns) => "--max-runs ended it before every target was reached",
+            Some(Spent::MaxSeconds) => "--max-seconds ended it",
+            None => "a budget ended it",
+        },
+        Ended::EventLimit => "a run reached --max-events",
+        Ended::Cancelled => "interrupted; only finished runs count",
     }
 }
 

@@ -669,6 +669,7 @@ pub(crate) fn every_command() -> Vec<Command> {
             max_memory_mib: None,
             no_reuse: false,
             no_traces: false,
+            details: false,
         }),
         Command::Render {
             model: std::path::PathBuf::new(),

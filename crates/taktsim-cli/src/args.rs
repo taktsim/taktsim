@@ -267,6 +267,11 @@ pub(crate) struct RunArgs {
     /// Refused for a warm-up MSER-5 detects. A trace already stored stays.
     #[arg(long)]
     pub(crate) no_traces: bool,
+    /// As text, also the technical lines: the seeds, each value with its error bar in
+    /// the JSON document's units and names, every note on accuracy, and the progress
+    /// lines on stderr. `--format json` holds all of it either way.
+    #[arg(long)]
+    pub(crate) details: bool,
 }
 
 /// How to print.
