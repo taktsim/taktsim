@@ -118,7 +118,7 @@ Check a model without running it; with `--set`, return the new version.
 | --- | --- | --- | --- | --- | --- |
 | `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
 | `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Input schemas:
 
@@ -160,7 +160,7 @@ Run a model and keep the run in the run store.
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication |
 | `--no-reuse` | boolean | no |  |  | Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back |
 | `--no-traces` | boolean | no |  |  | Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Input schemas:
 
@@ -194,7 +194,7 @@ Draw a model's flow as a Mermaid diagram, for a person to check that it is their
 | --- | --- | --- | --- | --- | --- |
 | `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
 | `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Input schemas:
 
@@ -228,7 +228,7 @@ Compare a stored run or experiment with measured data, check by check.
 | `--checks` | path | yes |  |  | The checks file: which data are which metric, the periods and the thresholds (`taktsim schema checks`) |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
 | `--details` | boolean | no |  |  | As text, also the technical lines: each metric's name and unit as in the JSON document, each gap with its interval, what more data would do, the rows not used and what the comparison assumes. `--format json` holds all of it either way |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Input schemas:
 
@@ -265,7 +265,7 @@ Compare two stored runs or experiments, paired by seed: each value's difference 
 | `--metric …` | metric | no |  |  | A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results |
 | `--target …` | target | no |  |  | A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Exit codes:
 
@@ -296,7 +296,7 @@ Print one page of the records of a stored run's trace that a filter matches, and
 | `--limit` | integer | no | `100` |  | The most records on the page |
 | `--cursor` | cursor | no |  |  | The previous page's `next_cursor`, passed back as given, for the next page |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Exit codes:
 
@@ -323,7 +323,7 @@ List the experiments and the runs that belong to no experiment, with what removi
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Exit codes:
 
@@ -377,7 +377,7 @@ Remove runs and experiments, with their runs that no other experiment needs; all
 | --- | --- | --- | --- | --- | --- |
 | `<id> …` | id | yes |  |  | The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `json` is one document on stdout and JSON Lines on stderr |
+| `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Exit codes:
 

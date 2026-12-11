@@ -20,6 +20,7 @@ pub use compare::{comparison, comparison_says};
 /// assert_ne!(Detail::Plain, Detail::Full);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Detail {
     /// The answer, the values in plain words and the notes that change what they mean.
     Plain,

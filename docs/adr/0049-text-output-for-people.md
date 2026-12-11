@@ -112,7 +112,7 @@ What earlier decisions fix:
 
 | | D1 `--details` | D2 verbosity | D3 nothing hidden |
 | --- | --- | --- | --- |
-| Lines for step 4 by default | 16 | 16 | about 40 |
+| Lines for step 4 by default | 18 | 18 | about 40 |
 | Levels to define per command | 2 | 3 or more | 1 |
 | Where an agent finds every number | `--format json` | `--format json` | `--format json` |
 
@@ -137,7 +137,8 @@ These rules hold for the text view of every command (`--format text`, the defaul
 JSON (`--format json`) is not touched: its documents and its JSON Lines on stderr stay
 byte for byte as they are. **The text is for people and may change in any release;
 scripts and agents read `--format json`** (ADR-0019 item 2), so a text change is never a
-breaking change of the CLI.
+breaking change of the CLI. `--format`'s help, and so `describe` and the CLI reference,
+say it.
 
 ### 1. The answer first
 
@@ -174,6 +175,8 @@ hidden.
 | simulated, measured | model, measured |
 
 The component's id stays as the model names it (`weld`, `sink`): the reader chose it.
+Where two checks ask for the same value of other data, its row adds what differs in its
+data (`parts per hour (data: Line 2)`), and so does its line in `--details`.
 
 ### 3. Units people use, and the digits that matter
 
@@ -188,6 +191,9 @@ in `taktsim_run::text::numbers` and nowhere else:
   at the ends, since coarser rounding could print `0 %` for a value that is not.
 - A value with no interval keeps a few digits, as today's `number_plain` and
   `duration_plain` do.
+- On a row that does not match, the two values never print the same: where the rounding
+  would (a threshold finer than it, such as a fraction of a percent), both keep the places
+  that first tell them apart (`9.0 %` and `8.9 %`).
 
 ### 4. Verdict words for people
 
@@ -202,9 +208,10 @@ exactly to the document's words, which stay (ADR-0036 §7, ADR-0047 §1):
 | matches | `verdict: agrees` otherwise | `agrees` − `agrees_not_shown` |
 
 "Can't tell yet" is what ADR-0036 §7 says of such a value: the data cannot show the gap
-within the threshold, nor beyond it. Where the gap itself is larger than the threshold,
-the row says "gap over the threshold", since more data could rather show that it does not
-match (ADR-0036 §7's advice, in plain words). `what-if`'s words (`higher`, `lower`, no
+within the threshold, nor beyond it. Where the gap itself is at the threshold or beyond
+it, the row says "gap over the threshold", since more data could never show it within,
+only that it does not match (ADR-0036 §7's advice, in plain words, at the same boundary as
+the advice `--details` prints). `what-if`'s words (`higher`, `lower`, no
 significant difference) get the same treatment in its pull request.
 
 ### 5. Nothing said twice; technical lines on request
@@ -249,7 +256,11 @@ text (CLAUDE.md, Architecture; #162):
 - `text::comparison(document, Detail)` and `text::comparison_says(warning)`: the
   comparison's view and which warnings it says. `comparison_text` goes (it was not in
   0.1.0).
-- `text::Detail { Plain, Full }`: what `--details` selects.
+- `text::Detail { Plain, Full }`: what `--details` selects; `#[non_exhaustive]`, so a
+  third level would not break a caller.
+
+Nothing else in `text` is public: the helpers the views share (`fixed`, `first_digit`,
+`MAX_DECIMALS` and the like) stay private to the crate.
 
 The order, one pull request each, based on `main` and merged before the next starts:
 
@@ -307,8 +318,14 @@ Every interval, what more data would do, and what the comparison assumes: --deta
 - Notes: an ideal time taken from the model's own mean ("No ideal cycle time is stated
   for weld, so its performance is measured against its own average time: about 100 % by
   construction…", from the value's `ideal_time_not_stated`), each other warning in plain
-  words (`compare.measured_varies_more`, `compare.unequal_totals`), the rows not used,
-  and what more data would do.
+  words, the rows not used, and what more data would do.
+  `compare.measured_varies_more` is worded from what fired: the plant's shifts vary more
+  than the model's (the model may be missing something that varies); they run in longer
+  stretches (the interval may be too narrow and the verdict surer than the data allow);
+  both; or the model holds the value the same in every run. `compare.unequal_totals` says
+  that the stated error rate does not cover those shares, and the fix (map the ignored
+  code under `states`). A warning this build has no words for is its message, without
+  references.
 - `--details`: the lines of today's view under `Details`, with the verdicts in §4's words,
   "model" for "simulated", "runs" for "replications", each value that cannot tell yet
   followed by what more data would do (today's warning's advice), the warnings the notes
@@ -323,7 +340,7 @@ the target.
 
 ## Consequences
 
-- A person reads step 4's first comparison in 16 lines instead of about 40, and the line
+- A person reads step 4's first comparison in 18 lines instead of about 40, and the line
   that does not match is the first one after the answer.
 - An agent loses nothing: `--format json` prints the same bytes on stdout and stderr, and
   `describe` lists the same warning types; the tutorial's walk-through reads the JSON. The
@@ -344,7 +361,7 @@ the target.
 | --- | --- | --- | --- |
 | `--details`: its name, a flag of each command whose view hides lines, nothing changed under `--format json` (§5) | every person and script that types it | a deprecation of a flag (ADR-0019 item 3) | `tour_4_compare_the_model_with_a_week_measured_on_the_line` (the same JSON bytes with and without it), `describe_is_fresh` |
 | As text, stderr has errors, warnings the view does not say, and progress only with `--details`; `--format json` unchanged (§5) | scripts that read the text's stderr; every command's view | a behaviour change of every command's text again | `tour_4_…` (empty stderr), `tour_7_the_oee_and_the_plants_own_figure`; `run`'s in its pull request |
-| The text is for people and may change in any release; scripts read `--format json` (§Decision) | every script that parses text | a promise withdrawn: a text format to keep stable | none: a rule for reviews |
+| The text is for people and may change in any release; scripts read `--format json` (§Decision) | every script that parses text | a promise withdrawn: a text format to keep stable | `describe_is_fresh` (`--format`'s help says it) |
 | The verdict words and their mapping to the document (§4) | every reader of a comparison, the Try it pages | rewording every page and test that shows them | `the_verdict_words_map_to_the_documents` |
 | `taktsim_run::text`: `comparison`, `comparison_says`, `Detail`, `numbers`, `words` (§8) | Rust callers, the Python bindings (M12) | a breaking change of the Rust API after 0.2.0 | the doc tests, `a_value_without_its_error_bar_keeps_the_digits_that_matter` |
 
@@ -356,8 +373,8 @@ in any release (§Decision), and change with the pages that show them.
 Written in place, each marked "amended by ADR-0049", with this ADR's acceptance:
 
 - spec §5 (Agent interface): progress on stderr with `--format json`; as text, with
-  `--details`;
-- ADR-0019 item 4: the same;
+  `--details` (from the `run` pull request, which adds `--details` to `run`);
+- ADR-0019 item 4: the same, from the `run` pull request;
 - ADR-0024 §8: the `run.store` progress line, as text, only with `--details` (from the
   `run` pull request);
 - ADR-0036 §7: the `compare.not_shown_within` warning goes to stderr with
@@ -370,9 +387,11 @@ Written in place, each marked "amended by ADR-0049", with this ADR's acceptance:
 | Test | Crate |
 | --- | --- |
 | `the_verdict_words_map_to_the_documents`, `every_standard_state_has_words`, `references_are_left_out_and_asides_kept` | `taktsim-run` (`text/words.rs`) |
-| `a_value_without_its_error_bar_keeps_the_digits_that_matter`, and the moved `an_error_bar_sets_the_digits`, `a_number_without_an_error_bar_keeps_a_few_digits`, `shares_are_percent_with_the_ends_kept_honest`, `times_are_in_the_largest_sensible_unit` | `taktsim-run` (`text/numbers.rs`) |
+| `the_varies_more_note_names_what_fired` (each cause and both), `the_unequal_totals_note_says_what_it_costs_and_the_fix`, `an_unknown_comparison_warning_is_its_message`, `a_row_that_does_not_match_never_prints_equal_values`, `the_remark_and_the_advice_agree_at_the_threshold`, `two_checks_of_one_metric_are_told_apart_by_their_data`, and `comparison`'s doc test | `taktsim-run` (`text/compare.rs`) |
+| `a_fixed_break_against_a_varying_plant_is_judged` and `ignored_off_time_warns_of_unequal_totals`: the plain notes of the warnings the comparison gives | `taktsim-run/tests/compare_calendar_coverage.rs` |
+| `a_value_without_its_error_bar_keeps_the_digits_that_matter`, `a_value_can_keep_more_places`, and the moved `an_error_bar_sets_the_digits`, `a_number_without_an_error_bar_keeps_a_few_digits`, `shares_are_percent_with_the_ends_kept_honest`, `times_are_in_the_largest_sensible_unit` | `taktsim-run` (`text/numbers.rs`) |
 | `tour_4_compare_the_model_with_a_week_measured_on_the_line`: the answer first, the row that does not match, an empty stderr, the snapshots of both comparisons and of `--details`, the same JSON bytes with `--details` | `taktsim-cli/tests/compare.rs` |
 | `tour_7_the_oee_and_the_plants_own_figure`: the ideal-time note, an empty stderr, the details line, the assumption without its reference while the JSON keeps it | `taktsim-cli/tests/compare.rs` |
-| `compare_reads_each_stretch_of_the_plant`: "couldn't check" with its reason in plain words, the rows not used, the details | `taktsim-cli/tests/reality_check.rs` |
+| `compare_reads_each_stretch_of_the_plant`: "couldn't check" with its reason in plain words, the rows not used, the details; `the_reality_check_is_judged`: the plain notes of a spread that varies more and of a value the model holds constant | `taktsim-cli/tests/reality_check.rs` |
 | `the_tutorial_uses_only_describe`, the Try it walks: every line the pages show is printed | `taktsim-cli` |
 | The calendar comparison: the text without references, the document with them | `taktsim-run/tests/compare.rs` |

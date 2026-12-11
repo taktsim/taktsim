@@ -236,9 +236,12 @@ fn a_fixed_break_against_a_varying_plant_is_judged() {
     let simulated: Vec<u64> = (1..=10).map(|j| 7_000_000 + j).collect();
     let checks = benchmark("two_shifts.checks.yaml");
     let document = case_with(&registry, &line, &simulated, &varying, 8_000_000, &checks);
-    println!(
-        "{}",
-        taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full)
+    let view = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full);
+    println!("{view}");
+    // As text, the warning names what fired: the model holds the value constant.
+    assert!(
+        view.contains("weld, planned time off: the model holds this value the same in every run while the plant's shifts vary, so it is judged on the plant's spread alone;"),
+        "{view}"
     );
     let off = document
         .checks
@@ -301,6 +304,12 @@ fn ignored_off_time_warns_of_unequal_totals() {
     );
     let simulated: Vec<u64> = (1..=10).map(|j| 7_000_000 + j).collect();
     let document = case_with(&registry, &line, &simulated, &line, 8_000_000, &ignoring);
+    // As text: what differs, that the stated error rate does not cover it, and the fix.
+    let view = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Plain);
+    assert!(
+        view.contains("weld: the data leave out the time of the codes under `ignore_codes`, while the model counts it, so its shares are compared over different totals, which the stated error rate does not cover. If an ignored code is the plant's record of `off` (planned time off), map it under `states` instead.\n"),
+        "{view}"
+    );
     let unequal: Vec<_> = document
         .warnings
         .iter()
