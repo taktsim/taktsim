@@ -4,28 +4,24 @@ expression: dir.masked(&outcome)
 ---
 exit: 0
 --- stdout ---
-fill-line · 1 run · seed 1 · 24 h · complete
+From 4 h 5 min to 24 h, fill-line made 29.9 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
 
-Warm-up    4 h 5 min, found by MSER-5 in the WIP of this run; left out below
-Output     29.9 items/h
-Lead time  mean 3 h 51 min · median 4 h 1 min · 90 % within 4 h 12 min
-WIP        122 items in the system on average (buffer 120 · queue 0.12)
+Warm-up                    the first 4 h 5 min left out, found in this run
+Time from start to finish  average 3 h 51 min · median 4 h 1 min · 90 % of parts within 4 h 12 min
+Parts inside               122 on average (buffer 120 · queue 0.12)
 
-Machine   busy  starved
-press    100 %        –
-pack      47 %     53 %
+Where the time went
+  source  stuck: next station full 50 %
+  press   working 100 %
+  pack    working 47 % · waiting for parts 53 %
 
-source blocked 50 % of the time
+Machine  availability  performance  quality    OEE
+press           100 %        >99 %    100 %  >99 %
+pack             47 %        105 %    100 %   50 %
 
-OEE    availability  performance  quality    oee
-press         100 %        >99 %    100 %  >99 %
-pack           47 %        105 %    100 %   50 %
-Lowest factor: availability of pack, 47 %
+Time from start to finish leaves out the 122 parts still inside at the end.
+No ideal cycle time is stated for press and pack, so their performance is measured against their own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
 
-One run, so no error bar. For one: --seed 1..20
-Lead time leaves out the 122 items still inside at the end.
-Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
-Details: --format json
+The seed and the notes on accuracy: --details
 Run id: <run id>
 --- stderr ---
-progress[run.store]: ran in the store <tmp>/.taktsim

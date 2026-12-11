@@ -447,9 +447,10 @@ fn stdout_is_one_document_with_the_stored_bytes() {
     let text = taktsim(&dir, &["run", "m.yaml"]);
     assert_eq!(text.code, 0);
     assert_eq!(sorted_dir(&dir.join(".taktsim").join("runs")).len(), 1);
-    // Rounded for a person (#72); the full values are the JSON's. The run id is printed
-    // in full on the last line, since a reader passes it on to `trace query` (ADR-0033).
-    for word in ["3 items delivered", "2 min 5 s"] {
+    // Rounded for a person (#72, ADR-0049); the full values are the JSON's. The run id
+    // is printed in full on the last line, since a reader passes it on to `trace query`
+    // (ADR-0033).
+    for word in ["made 3 parts", "2 min 5 s"] {
         assert!(text.stdout.contains(word), "{word} in\n{}", text.stdout);
     }
     assert_eq!(
@@ -716,10 +717,11 @@ fn a_limit_is_exit_3_with_a_partial_document() {
 
     let text = taktsim(&dir, &["run", "m.yaml", "--seed", "1", "--max-events", "5"]);
     assert_eq!(text.code, 3);
-    assert!(text.stdout.contains("event_limit"), "{}", text.stdout);
-    // The first word says what a reader may do with the numbers; `event_limit` only says why.
+    assert!(text.stdout.contains("--max-events"), "{}", text.stdout);
+    // The first word says what a reader may do with the numbers; `--max-events` only
+    // says why.
     let first = text.stdout.lines().next().unwrap();
-    assert!(first.starts_with("partial"), "{}", text.stdout);
+    assert!(first.starts_with("Partial"), "{}", text.stdout);
     assert!(!text.stdout.contains("complete ("), "{}", text.stdout);
 }
 
@@ -2045,6 +2047,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "--no-traces",
             // ADR-0038 §7 (M15b).
             "--set",
+            // ADR-0049 §5 (M19a).
+            "--details",
         ],
         codes: &[0, 1, 2, 3, 4, 7, 101],
         writes: true,
@@ -2337,8 +2341,8 @@ fn describe_tells_how_to_use_each_flag() {
             "--horizon" => "10min",
             "--store" => "here",
             "--max-events" => "1000000000",
-            // `--no-traces`: ADR-0033 §7.
-            "--no-reuse" | "--no-traces" => "",
+            // `--no-traces`: ADR-0033 §7; `--details`: ADR-0049 §5.
+            "--no-reuse" | "--no-traces" | "--details" => "",
             // ADR-0025 §4 and §8.
             "--max-runs" => "10",
             "--max-seconds" => "600",
@@ -2346,7 +2350,7 @@ fn describe_tells_how_to_use_each_flag() {
             "--max-memory-mib" => "512",
             // ADR-0038 §7.
             "--set" => "components.cut.cycle_time=30s",
-            other => panic!("{other} is not in ADR-0024 §10 or ADR-0025 §4 and §8"),
+            other => panic!("{other} is not in ADR-0024 §10, ADR-0025 §4 and §8 or ADR-0049 §5"),
         };
         assert_eq!(takes, !good.is_empty(), "{name}");
         let mut args = vec!["run", "line.yaml", name];

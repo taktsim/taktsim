@@ -127,13 +127,13 @@ line's engineer whether it is their line.
 taktsim run line.yaml --seed 1..10
 ```
 
-Ten replications, one per seed. Every number comes with its 95 % interval over
-them:
+Ten runs, one per seed. The first line is the answer, with its 95 % interval over
+them; the other values are rounded to the digits ten runs can tell, and
+`--details` prints each with its interval:
 
 ```text
-packing-line · 10 runs · seeds 1..10 · 272 h · complete
-Output     4500 ± 40 items delivered · 16.56 ± 0.14 items/h
-pack                 –  18.40 ± 0.16 %  9.17 ± 0.16 %              –  72 %
+In 272 h, packing-line made 4500 ± 40 parts, 16.56 ± 0.14 parts per hour. That is the average of 10 runs, 95 % sure to within the ±.
+  pack       working 18 % · waiting for parts 9 % · planned time off 72 %
 ```
 
 The runs are kept in the run store (`.taktsim/` here), and the last line

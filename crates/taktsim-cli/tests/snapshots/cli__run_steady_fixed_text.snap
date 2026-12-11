@@ -4,31 +4,24 @@ expression: dir.masked(&outcome)
 ---
 exit: 0
 --- stdout ---
-fill-line · 3 runs · seeds 1..3 · 24 h · complete
+From 5 h to 24 h, fill-line made 30.0 ± 0.9 parts per hour. That is the average of 3 runs, 95 % sure to within the ±.
 
-Warm-up    5 h, as the model says; left out below
-Output     30.0 ± 0.9 items/h
-Lead time  mean 3 h 57 min ± 6 min 40 s · median 4 h 2 min ± 5 min · 90 % within 4 h 12 min ± 13 min 20 s
-WIP        121.7 ± 0.2 items in the system on average (buffer 119.9995 ± 0.0011 · queue 0.17 ± 0.15)
+Warm-up                    the first 5 h left out, as the model says
+Time from start to finish  average 3 h 57 min · median 4 h 2 min · 90 % of parts within 4 h 12 min
+Parts inside               122 on average (buffer 120 · queue 0.2)
 
-Machine      busy   starved
-press       100 %         –
-pack     51 ± 9 %  49 ± 9 %
+Where the time went
+  source  stuck: next station full 50 %
+  press   working 100 %
+  pack    working 51 % · waiting for parts 49 %
 
-source blocked 50.1 ± 1.5 % of the time
+Machine  availability  performance  quality    OEE
+press           100 %        >99 %    100 %  >99 %
+pack             51 %        >99 %    100 %   50 %
 
-OEE    availability  performance  quality           oee
-press         100 %    100 ± 3 %    100 %     100 ± 3 %
-pack       51 ± 9 %    99 ± 16 %    100 %  50.0 ± 1.5 %
-Lowest factor: availability of pack, 51 ± 9 %
+Time from start to finish leaves out the parts still inside at the end: 121 per run on average.
+No ideal cycle time is stated for press and pack, so their performance is measured against their own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
 
-± is the 95 % confidence interval over 3 runs.
-Values without ± were the same in all 3 runs.
-Lead time leaves out the items still inside at the end: 121 per run on average.
-Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
-Details: --format json
+Each value with its ±, the seeds and the notes on accuracy: --details
 Experiment id: <experiment id>
 --- stderr ---
-progress[run.store]: ran in the store <tmp>/.taktsim
-progress[run.threads]: 1 replications ran at once
-progress[run.ended]: 3 of 3 replications counted; complete

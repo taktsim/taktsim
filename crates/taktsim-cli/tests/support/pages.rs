@@ -322,6 +322,29 @@ impl Walk {
     }
 }
 
+/// The commands whose text names no decision record, issue or version (ADR-0049 §6);
+/// the others follow with their own text views.
+const WITHOUT_REFERENCES: [&str; 3] = ["run", "validate", "compare"];
+
+/// A step's command of [`WITHOUT_REFERENCES`], printed as text, names no decision record,
+/// issue or roadmap version on stdout or stderr: it says the reason itself.
+fn assert_no_reference(name: &str, line: &str, words: &[String], outcome: &Outcome) {
+    let as_text = !words.iter().any(|w| w == "json");
+    let checked = words
+        .first()
+        .is_some_and(|w| WITHOUT_REFERENCES.contains(&w.as_str()));
+    if !(as_text && checked) {
+        return;
+    }
+    let reference = regex::Regex::new(r"ADR-\d|\(issue #\d|\(#\d|\(v\d+\.\d").unwrap();
+    for printed in [&outcome.stdout, &outcome.stderr] {
+        assert!(
+            !reference.is_match(printed),
+            "{name}: `{line}` names a reference:\n{printed}"
+        );
+    }
+}
+
 /// The id a `run` printed on its last line, after `label`.
 fn printed_id(outcome: &Outcome, label: &str) -> Option<String> {
     outcome
@@ -401,6 +424,7 @@ pub fn walk_with(step: &Step, rewrite: impl Fn(Vec<String>) -> Vec<String>) -> W
                     if let Some(id) = printed_id(&outcome, "Run id: ") {
                         walk.runs.push(id);
                     }
+                    assert_no_reference(&name, line, &words, &outcome);
                     walk.ran.push(Ran {
                         line: line.to_owned(),
                         args: words,

@@ -11,7 +11,6 @@ use taktsim_run::{
 };
 
 use crate::args::Format;
-use crate::report::short;
 
 /// The exit code of a failure (ADR-0019 item 3).
 pub(crate) const fn exit_for_failure(class: FailureClass) -> u8 {
@@ -33,7 +32,7 @@ pub(crate) const fn exit_for_result(ended: Ended) -> u8 {
 }
 
 /// How a command ended, for a person; `spent` names the budget that ended it.
-pub(crate) const fn ended_text(ended: Ended, spent: Option<Spent>) -> &'static str {
+const fn ended_text(ended: Ended, spent: Option<Spent>) -> &'static str {
     match ended {
         Ended::Complete => "complete",
         Ended::BudgetExhausted => match spent {
@@ -267,9 +266,28 @@ pub(crate) fn validation_text(report: &ValidationReport) -> String {
     }
 }
 
+/// A hash with its first eight hex digits and `…`; a prefix such as `exp-` is kept.
+/// For a fingerprint the reader compares, never for an id they pass on: those are
+/// printed in full.
+fn short(id: &str) -> String {
+    let start = id.rfind('-').map_or(0, |dash| dash + 1);
+    match id.get(..start + 8) {
+        Some(head) if head.len() < id.len() => format!("{head}…"),
+        Some(_) | None => id.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hashes_are_short() {
+        let run = format!("taktsim-core-{}", "ab".repeat(32));
+        assert_eq!(short(&run), "taktsim-core-abababab…");
+        assert_eq!(short(&"0f".repeat(32)), "0f0f0f0f…");
+        assert_eq!(short("exp-12"), "exp-12");
+    }
 
     #[test]
     fn the_exit_codes_of_adr_0019() {

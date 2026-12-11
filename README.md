@@ -100,22 +100,20 @@ taktsim run line-a.yaml         # one shift, played out event by event
 happened over the shift:
 
 ```text
-line-a · 1 run · seed 42 · 8 h · complete
+In 8 h, line-a made 622 parts, 77.8 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
 
-Output     622 items delivered · 77.8 items/h
-Lead time  mean 13 min 8 s · median 15 min 5 s · 90 % within 17 min 59 s
-WIP        17.3 items in the system on average (buf1 15.3)
+Time from start to finish  average 13 min 8 s · median 15 min 5 s · 90 % of parts within 17 min 59 s
+Parts inside               17.3 on average (buf1 15.3)
 
-Machine   busy  blocked  starved
-cut       92 %      8 %        –
-weld     >99 %        –     <1 %
-
-One run, so no error bar. For one: --seed 1..20
+Where the time went
+  cut   working 92 % · stuck: next station full 8 %
+  weld  working >99 % · waiting for parts <1 %
 ```
 
 One run is one sample. `taktsim run line-a.yaml --seed 1..20` plays the
-shift twenty times, on all your cores, and gives every number an error
-bar: `633 ± 6 items delivered`. Add `--format json` to any command for
+shift twenty times, on all your cores, and says how sure the answer is:
+`633 ± 6 parts`. `--details` adds every number's error bar and the notes
+on accuracy. Add `--format json` to any command for
 the same result as JSON, the form for programs and AI agents.
 
 **From Rust**, the same two calls, through `taktsim-run` and

@@ -328,7 +328,8 @@ fn tour_1_install() {
 }
 
 /// Tour step 2: the first line validates and runs as shown, and the typo is refused
-/// with the error shown, an unknown key at its place.
+/// with the error shown, an unknown key at its place. The run prints its answer first,
+/// nothing on stderr, and its id last (ADR-0049 §5, §7, §10).
 #[test]
 fn tour_2_model_a_small_line_and_run_it() {
     let walk = walk(&Page::Tour.step(2));
@@ -337,6 +338,14 @@ fn tour_2_model_a_small_line_and_run_it() {
             .stdout
             .starts_with("valid ")
     );
+    let run = walk.output("taktsim run line.yaml");
+    assert!(
+        run.stdout.starts_with("In 8 h, first-line made 438 parts"),
+        "{}",
+        run.stdout
+    );
+    assert_eq!(run.stderr, "");
+    assert_eq!(walk.runs.len(), 1, "{}", run.stdout);
     let typo = walk
         .dir
         .taktsim(&["validate", "mistake.yaml", "--format", "json"]);
@@ -367,12 +376,20 @@ fn tour_3_twenty_runs_and_an_error_bar() {
 }
 
 /// Tour step 6: the week on two shifts prints the machine and shift rows shown, with
-/// the cleaning stop in the calendar's table.
+/// the cleaning stop in the calendar's line, and the calendar's own word for it in the
+/// details.
 #[test]
 fn tour_6_two_shifts_breaks_and_a_planned_stop() {
     let walk = walk(&Page::Tour.step(6));
     let run = &walk.output("taktsim run shifts.yaml").stdout;
-    assert!(run.contains("planned_stop"), "{run}");
+    assert!(run.contains("  two-shift  working time "), "{run}");
+    assert!(run.contains(" · in a planned stop "), "{run}");
+    let details = walk.ok(&["run", "shifts.yaml", "--details"]);
+    assert!(
+        details.stdout.contains("planned_stop"),
+        "{}",
+        details.stdout
+    );
 }
 
 /// Tour step 8: the four files it names are the tutorial's, and the task names the page.

@@ -437,6 +437,16 @@
           "type": "boolean"
         },
         {
+          "allowed": [],
+          "help": "As text, also the technical lines: the seeds, each value with its error bar in the JSON document's units and names, every note on accuracy, and the progress lines on stderr. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
           "allowed": [
             "text",
             "json"

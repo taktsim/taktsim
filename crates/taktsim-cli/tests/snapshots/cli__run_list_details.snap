@@ -1,0 +1,48 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+In 8 h, line-a made 638.7 ± 1.4 parts, 79.83 ± 0.18 parts per hour. That is the average of 3 runs, 95 % sure to within the ±.
+
+Time from start to finish  average 5 min 1 s · median 5 min 15 s · 90 % of parts within 5 min 15 s
+Parts inside               6.70 on average (buf1 4.70)
+
+Where the time went
+  cut   working 94 % · stuck: next station full 6 %
+  weld  working >99 % · waiting for parts <1 %
+
+Machine  availability  performance  quality    OEE
+cut              94 %        >99 %    100 %   94 %
+weld            >99 %        >99 %    100 %  >99 %
+
+Time from start to finish leaves out the parts still inside at the end: 7 per run on average.
+No ideal cycle time is stated for cut and weld, so their performance is measured against their own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
+
+Details
+line-a · 3 runs · seeds 1..3 · 8 h · complete
+
+Output     638.7 ± 1.4 items delivered · 79.83 ± 0.18 items/h
+Lead time  mean 5 min 1 s ± 4 s · median 5 min 15 s · 90 % within 5 min 15 s
+WIP        6.70 ± 0.09 items in the system on average (buf1 4.70 ± 0.09)
+
+Machine            busy      blocked        starved
+cut        94.1 ± 0.7 %  5.9 ± 0.7 %              –
+weld     99.85 ± 0.02 %            –  0.15 ± 0.02 %
+
+OEE     availability    performance  quality           oee
+cut     94.1 ± 0.7 %  100.0 ± 0.5 %    100 %  94.0 ± 0.2 %
+weld  99.85 ± 0.02 %   99.9 ± 0.2 %    100 %  99.8 ± 0.2 %
+
+± is the 95 % confidence interval over 3 runs.
+Values without ± were the same in all 3 runs.
+Lead time leaves out the items still inside at the end: 7 per run on average.
+Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
+
+Every digit: --format json
+Experiment id: <experiment id>
+--- stderr ---
+progress[run.store]: ran in the store <tmp>/.taktsim
+progress[run.threads]: 1 replications ran at once
+progress[run.ended]: 3 of 3 replications counted; complete

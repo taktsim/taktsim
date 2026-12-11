@@ -530,7 +530,8 @@ directory, else `.taktsim/` here, `--store` overrides. Layout below it:
 - `trace.path` is relative to the store and uses `/` on every target. The stored
   document holds no absolute path, so a `progress` line on stderr states where the
   store is and whether the run was reused (*amended by ADR-0049 §5:* with `--format json`;
-  as text, only with `--details`, from the pull request that reworks `run`'s view). A `store.json` with an unknown
+  as text, only with `run --details`; so are `run.traces_kept`, `run.threads` and
+  `run.ended`). A `store.json` with an unknown
   `store_format` is exit 7.
 - **Where a store may be made.** `--store` names the store's directory itself, so the first
   write makes a store only in a new or empty directory, or one holding only the `runs/` and

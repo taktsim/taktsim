@@ -1,0 +1,45 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+In 8 h, line-a made 638 parts, 79.8 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
+
+Time from start to finish  average 5 min 1 s · median 5 min 15 s · 90 % of parts within 5 min 15 s
+Parts inside               6.7 on average (buf1 4.7)
+
+Where the time went
+  cut   working 94 % · stuck: next station full 6 %
+  weld  working >99 % · waiting for parts <1 %
+
+Machine  availability  performance  quality    OEE
+cut              94 %        100 %    100 %   94 %
+weld            >99 %        >99 %    100 %  >99 %
+
+Time from start to finish leaves out the 7 parts still inside at the end.
+No ideal cycle time is stated for cut and weld, so their performance is measured against their own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
+
+Details
+line-a · 1 run · seed 42 · 8 h · complete
+
+Output     638 items delivered · 79.8 items/h
+Lead time  mean 5 min 1 s · median 5 min 15 s · 90 % within 5 min 15 s
+WIP        6.7 items in the system on average (buf1 4.7)
+
+Machine   busy  blocked  starved
+cut       94 %      6 %        –
+weld     >99 %        –     <1 %
+
+OEE   availability  performance  quality    oee
+cut           94 %        100 %    100 %   94 %
+weld         >99 %        >99 %    100 %  >99 %
+
+One run, so no error bar. For one: --seed 1..20
+Lead time leaves out the 7 items still inside at the end.
+Performance: no ideal time is stated, so it is measured against the mean time and is about 100 % by construction; state `ideal_cycle_time` to measure speed losses.
+
+Every digit: --format json
+Run id: <run id>
+--- stderr ---
+progress[run.store]: ran in the store <tmp>/.taktsim

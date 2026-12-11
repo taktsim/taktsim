@@ -44,18 +44,19 @@ fn tour_7_the_oee_and_the_plants_own_figure() {
     let ran = &walk.ran;
     assert_eq!(ran.len(), 4, "{ran:?}");
     let run = &ran[0].outcome.stdout;
-    // The page's reading of the machine table: `cut` is `idle` 35 % of the time.
+    // The page's reading of where the time went: `cut` is idle 35 % of the time.
     assert!(
-        run.lines().any(|l| l.starts_with("cut      34.6 ± 0.9 %")),
+        run.contains("\n  cut     working 61 % · idle 35 % · "),
         "{run}"
     );
-    assert!(run.contains("Machine          idle "), "{run}");
-    assert!(step.prose().contains("`cut` is `idle` 35 % of the time"));
-    // The notes say why performance is about 100 %.
+    assert!(step.prose().contains("`cut` is idle 35 % of the time"));
+    // The notes say why performance is about 100 %, and no line names a lowest factor
+    // as if it limited the line (ADR-0049 §9).
     assert!(
-        run.contains("Performance: no ideal time is stated"),
+        run.contains("No ideal cycle time is stated for cut and weld"),
         "{run}"
     );
+    assert!(!run.contains("Lowest factor"), "{run}");
     let first = &ran[1].outcome;
     assert_eq!(first.code, 5);
     // The view says why the welder's OEE is high, in the words the page quotes, and

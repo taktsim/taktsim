@@ -53,12 +53,13 @@ taktsim run line.yaml --max-runs 200 --max-seconds 120
 ```
 
 ```text
-first-line · 10 runs · seeds 1..10 · 8 h · complete
-
-Output     434 ± 8 items delivered · 54.2 ± 1.0 items/h
-
-Target: throughput(sink) to ± 2 %, reached with 10 runs.
+In 8 h, first-line made 434 ± 8 parts, 54.2 ± 1.0 parts per hour. That is the average of 10 runs, about 95 % sure to within the ±.
+…
+The precision asked for, sink parts per hour to ± 2 %, was reached with 10 runs.
 ```
+
+"About" 95 %: the runs stopped when the answer was precise enough, so the 95 % is a
+little less sure than with a number of runs fixed beforehand.
 
 **Look for:** Add `--set "experiment.precision={throughput(sink): 1%}"` to the second
 command. How many runs does it need for 1 %?
@@ -97,9 +98,11 @@ taktsim run fill.yaml --seed 1..20
 ```
 
 ```text
-Warm-up    4 h 55 min, found by MSER-5 in the mean WIP of 10 extra runs, not counted; left out below
-Output     30.04 ± 0.19 items/h
-WIP        121.66 ± 0.03 items in the system on average (buffer 119.99920 ± 0.00015 · queue 0.16 ± 0.02)
+From 4 h 55 min to 24 h, fill-line made 30.04 ± 0.19 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+
+Warm-up                    the first 4 h 55 min left out, found in 10 extra runs
+Time from start to finish  average 3 h 55 min · median 4 h 2 min · 90 % of parts within 4 h 10 min
+Parts inside               122 on average (buffer 120 · queue 0.16)
 ```
 
 You can choose the length yourself:
@@ -109,7 +112,7 @@ taktsim run fill.yaml --seed 1..20 --set "experiment.warm_up=4h"
 ```
 
 ```text
-Warm-up    4 h, as the model says; left out below
+Warm-up                    the first 4 h left out, as the model says
 ```
 
 Or count the empty start in, as for a shift, with a terminating experiment:
@@ -119,7 +122,7 @@ taktsim run fill.yaml --seed 1..20 --set "experiment={type: terminating, horizon
 ```
 
 ```text
-WIP        111.54 ± 0.16 items in the system on average (buffer 109.88 ± 0.17 · queue 0.160 ± 0.016)
+Parts inside               112 on average (buffer 110 · queue 0.16)
 ```
 
 A steady-state experiment with no warm-up at all is refused:
@@ -135,7 +138,7 @@ error[model.warm_up_required] experiment.warm_up: a steady-state experiment need
 Why: [Simulation you can trust](concepts/13-trustworthy-results.md), on warm-up.
 
 **Look for:** Does a warm-up near four hours fit a buffer that fills by one part every
-two minutes? How much lower is the WIP with the empty start counted in?
+two minutes? How many fewer parts are inside with the empty start counted in?
 
 ## 3. Check taktsim against a textbook formula
 
@@ -167,11 +170,26 @@ taktsim run queue.yaml --seed 1..20
 ```
 
 ```text
-Output     360 ± 3 items/h
+From 6 min to 10 h, queue made 360 ± 3 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+
+Warm-up                    the first 6 min left out, found in 10 extra runs
+Time from start to finish  average 40 s · median 28 s · 90 % of parts within 1 min 31 s
+Parts inside               4.0 on average (queue 3.2)
+
+Where the time went
+  server  working 80 % · idle 20 %
+```
+
+The first line has its ± range; the other values are rounded to the digits the twenty
+runs can tell. Add `--details` to see each with its own range:
+
+```sh
+taktsim run queue.yaml --seed 1..20 --details
+```
+
+```text
 Lead time  mean 40 s ± 3 s · median 28 s ± 2 s · 90 % within 1 min 31 s ± 7 s
 WIP        4.0 ± 0.3 items in the system on average (queue 3.2 ± 0.3)
-
-Machine          idle          busy
 server   19.8 ± 1.1 %  80.2 ± 1.1 %
 ```
 
@@ -183,13 +201,13 @@ taktsim run queue.yaml --seed 1..20 --set "components.server.cycle_time={dist: e
 ```
 
 ```text
-Lead time  mean 1 min 29 s ± 5 s · median 1 min 2 s ± 3 s · 90 % within 3 min 26 s ± 13 s
-WIP        8.9 ± 0.6 items in the system on average (queue 8.0 ± 0.6)
+Time from start to finish  average 1 min 29 s · median 1 min 2 s · 90 % of parts within 3 min 30 s
+Parts inside               8.9 on average (queue 8.0)
 ```
 
-How far to trust the ranges: on short runs like these, the ranges of throughput and
-busy time hold the true value about 95 times in 100, as they claim, but the range of
-WIP only about 94 times and that of lead time about 93. Longer runs bring all four back
+How far to trust the ranges: on short runs like these, the ranges of parts per hour and
+working time hold the true value about 95 times in 100, as they claim, but the range of
+parts inside only about 94 times and that of the time from start to finish about 93. Longer runs bring all four back
 to 95. When WIP or lead time matter, run longer.
 
 Why: [Little's Law](concepts/03-littles-law.md) and [Utilization and
@@ -235,11 +253,10 @@ taktsim run routed.yaml
 ```
 
 ```text
-By variant  basic 42.9 items/h · premium 10.8 items/h
-
-Machine  idle  busy  blocked  starved
-weld-1      –  61 %      8 %     30 %
-weld-2      –  47 %     10 %     43 %
+Parts per hour by variant  basic 42.9 · premium 10.8
+…
+  weld-1  working 61 % · waiting for parts 30 % · stuck: next station full 8 %
+  weld-2  working 47 % · waiting for parts 43 % · stuck: next station full 10 %
 ```
 
 Now send the rework back to `weld-1` instead. Save this as `mistake.yaml` (or copy
@@ -348,16 +365,15 @@ flow:
 ```
 
 A `sequence` releases parts in exactly the order written, starting again after the
-last entry. Run each, and look at the `setup` column of `weld`:
+last entry. Run each, and look at how much of its time `weld` spends changing over:
 
 ```sh
 taktsim run even.yaml --seed 1..20
 ```
 
 ```text
-Output       404 ± 10 items delivered · 50.5 ± 1.3 items/h
-Machine          idle          busy   blocked      starved     down         setup
-weld                –  63.2 ± 1.6 %         –  3.1 ± 0.7 %  8 ± 2 %  25.3 ± 0.6 %
+In 8 h, first-line made 404 ± 10 parts, 50.5 ± 1.3 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+  weld    working 63 % · waiting for parts 3 % · broken down 8 % · changing over 25 %
 ```
 
 ```sh
@@ -365,9 +381,8 @@ taktsim run shares.yaml --seed 1..20
 ```
 
 ```text
-Output       420 ± 10 items delivered · 52.5 ± 1.2 items/h
-Machine          idle          busy  blocked      starved     down         setup
-weld                –  65.6 ± 1.5 %        –  7.5 ± 0.8 %  8 ± 2 %  18.4 ± 0.6 %
+In 8 h, first-line made 420 ± 10 parts, 52.5 ± 1.2 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+  weld    working 66 % · waiting for parts 8 % · broken down 8 % · changing over 18 %
 ```
 
 ```sh
@@ -375,9 +390,8 @@ taktsim run campaign.yaml --seed 1..20
 ```
 
 ```text
-Output       436 ± 7 items delivered · 54.6 ± 0.9 items/h
-Machine          idle          busy      blocked       starved     down          setup
-weld                –  68.2 ± 1.1 %            –  22.4 ± 1.4 %  8 ± 2 %  0.91 ± 0.02 %
+In 8 h, first-line made 436 ± 7 parts, 54.6 ± 0.9 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+  weld    working 68 % · waiting for parts 22 % · broken down 8 % · changing over <1 %
 ```
 
 Evenly spaced is the worst here: the variant changes after 6 parts in every 10. Drawn
@@ -408,7 +422,8 @@ taktsim validate even.yaml --set "components.source.sequence={large: 3, small: 7
 
 Why: [Batching and setups](concepts/11-batching-setups.md).
 
-**Look for:** Does the order of the setup shares match the changes you count by hand?
+**Look for:** Does the order of the time spent changing over match the changes you
+count by hand?
 
 ## 6. Scrap and rework
 
@@ -437,9 +452,10 @@ taktsim run inspected.yaml
 ```
 
 ```text
-Output     596 items delivered · 74.5 items/h
-Scrapped   qc 12 items
-Inspected  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
+In 8 h, line-c made 596 parts, 74.5 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
+
+Scrapped                   qc 12 parts
+Inspected                  qc 639 outcomes: passed 93 % · rework 5 % · scrap 2 %
 ```
 
 Welding could make 640 parts in 8 hours, one every 45 seconds. A reworked part takes a
@@ -456,7 +472,7 @@ taktsim run inspected.yaml --set "components.qc.retest={scrap_rate: 0%, rework_r
 ```
 
 ```text
-Output     598 items delivered · 74.8 items/h
+In 8 h, line-c made 598 parts, 74.8 parts per hour. This is one run: to see how much it varies, run more seeds, such as --seed 1..20.
 ```
 
 A way back to the sink is refused, since a sink takes no parts back; the error suggests
@@ -501,7 +517,7 @@ taktsim run shifts.yaml --set "experiment.offset_changes=['2026-03-29T03:00:00+0
 ```
 
 ```text
-10  early  2026-03-30 (part)        70 items/h
+10  early  2026-03-30 (part)                   70
 ```
 
 A holiday on Wednesday 25 March takes its two shifts out of the table:
@@ -511,8 +527,8 @@ taktsim run shifts.yaml --set "components.two-shift.holidays=['2026-03-25']"
 ```
 
 ```text
-3  late   2026-03-24        61 items/h
-4  early  2026-03-26      55.5 items/h
+3  late   2026-03-24                   61
+4  early  2026-03-26                 55.5
 ```
 
 A warm-up found from the run is refused, since a line that stops every night never

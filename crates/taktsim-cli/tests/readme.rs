@@ -214,7 +214,7 @@ fn the_readme_quotes_twenty_seeds() {
     let dir = dir_with_model(&readme);
     let outcome = dir.taktsim(&["run", "line-a.yaml", "--seed", "1..20"]);
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    let delivered = Regex::new(r"[0-9]+ ± [0-9]+ items delivered").unwrap();
+    let delivered = Regex::new(r"[0-9]+ ± [0-9]+ parts").unwrap();
     let quoted = delivered
         .find(&outcome.stdout)
         .map(|m| format!("`{}`", m.as_str()));

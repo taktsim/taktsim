@@ -159,10 +159,19 @@ fn no_draw_list_prints_no_interval() {
     );
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(!stdout.contains('±'), "{stdout}");
-    // One run, said once in the summary line (the text view of #72).
+    // The answer says why there is no error bar (ADR-0049 §10), and the details say
+    // one run, once, in the summary line (the text view of #72).
+    assert!(stdout.starts_with("In 1 h, fixed made "), "{stdout}");
     assert!(
-        stdout.starts_with("fixed · 1 run · no random numbers · "),
+        stdout.contains("The model draws no random numbers, so every seed gives the same answer."),
         "{stdout}"
+    );
+    let details = taktsim(&dir, &["run", "model.yaml", "--seed", "1..5", "--details"]);
+    let details = String::from_utf8(details.stdout).unwrap();
+    assert!(!details.contains('±'), "{details}");
+    assert!(
+        details.contains("\nDetails\nfixed · 1 run · no random numbers · "),
+        "{details}"
     );
 }
 

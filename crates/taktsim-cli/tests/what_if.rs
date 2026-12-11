@@ -110,11 +110,19 @@ fn more_8_two_ways_to_count_a_planned_stop() {
     let step = Page::More.step(8);
     let walk = walk(&step);
     let first_run = walk.output("taktsim run shifts.yaml");
+    // In plain words, the calendar and the machines are both in a planned stop; the
+    // details keep the calendar's `planned_stop` and the machines' `stopped`.
+    assert!(
+        first_run.stdout.contains(" · in a planned stop "),
+        "{}",
+        first_run.stdout
+    );
+    let details = walk.ok(&["run", "shifts.yaml", "--seed", "1..20", "--details"]);
     for column in ["planned_stop", "stopped"] {
         assert!(
-            first_run.stdout.contains(column),
+            details.stdout.contains(column),
             "{column}:\n{}",
-            first_run.stdout
+            details.stdout
         );
     }
     let (first, second) = (&walk.experiments[0], &walk.experiments[1]);

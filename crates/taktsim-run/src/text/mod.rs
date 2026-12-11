@@ -7,9 +7,11 @@
 
 mod compare;
 pub mod numbers;
+mod run;
 pub mod words;
 
 pub use compare::{comparison, comparison_says};
+pub use run::run;
 
 /// How much a text view prints (ADR-0049 §5): the plain view, or the plain view and
 /// the technical lines (`--details`).

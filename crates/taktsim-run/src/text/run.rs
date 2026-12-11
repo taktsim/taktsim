@@ -1,24 +1,30 @@
-//! A result for a person (#72): what ran, what came out, how sure it is, and where
-//! the full numbers are.
+//! The text view of a run's result, for a person (ADR-0049 §10): the answer first, in
+//! one or two sentences (what the line made and how sure that is); then the values in
+//! plain words and rounded to the digits that matter (time from start to finish, parts
+//! inside, where each machine's time went, the OEE, the shifts); the notes that change
+//! what a value means; and the id the next command needs, last. `--details` adds the
+//! technical lines: the seeds, every value with its error bar in the document's units
+//! and names, and every note on accuracy.
 //!
-//! Rounding happens here and nowhere else: the document, the store and
-//! `--format json` keep every digit. The sections come from the metric names, their
-//! labels and units, the registry's KPI words and the states its types declare, so
-//! no component id or type is named here; a metric this view has no place for is
-//! still printed, as it is named.
+//! The sections come from the metric names, their labels and units, the registry's KPI
+//! words and the states its types declare, so no component id or type is named here; a
+//! metric this view has no place for is still printed, as it is named.
 
 use std::fmt::Write as _;
 
 use taktsim_components::{Domain, Kpi, Registry};
-use taktsim_run::{
-    AccuracyKind, Metric, MetricValue, Over, ResultDocument, RunResponse, SamplingInterval, Scalar,
-    WarmUpReport,
-};
 use taktsim_units::{Ratio, SimDuration};
 
-use taktsim_run::text::numbers::{duration, duration_plain, number, number_plain, percent};
-
-use crate::render::ended_text;
+use super::Detail;
+use super::numbers::{
+    duration, duration_plain, duration_rounded, number, number_plain, percent, percent_rounded,
+    rounded,
+};
+use super::words;
+use crate::RunResponse;
+use crate::result::{
+    AccuracyKind, Metric, MetricValue, Over, ResultDocument, SamplingInterval, Scalar, WarmUpReport,
+};
 
 /// The label of a state share's state.
 const STATE: &str = "state";
@@ -28,9 +34,37 @@ const STATISTIC: &str = "statistic";
 const SEEDS_HINT: &str = "--seed 1..20";
 /// What a table of states is headed by when no one type declares its states.
 const ANY_TYPE: &str = "Resource";
-/// The lead-time statistics a person asks for first, and how each is said.
+/// The lead-time statistics a person asks for first, and how the details say each.
 const LEAD_TIME_WORDS: [(&str, &str); 3] =
     [("mean", "mean"), ("p50", "median"), ("p90", "90 % within")];
+/// The order the plain view lists a resource's states in: what it does, what it waits
+/// for, what stops it, and the time it is not planned to work. A state not here comes
+/// after, in the order its type declares.
+const STATE_ORDER: [&str; 11] = [
+    "busy",
+    "working",
+    "idle",
+    "break",
+    "starved",
+    "blocked",
+    "down",
+    "setup",
+    "stopped",
+    "planned_stop",
+    "off",
+];
+
+/// How a value is printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Style {
+    /// Without its error bar, to the digits that matter, in plain units: the plain
+    /// view's tables.
+    Plain,
+    /// With its error bar, in plain units: the answer's.
+    Answer,
+    /// With its error bar, in the document's units: the details.
+    Technical,
+}
 
 /// One of the result document's own counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +90,8 @@ impl Count {
     }
 }
 
-/// What a metric is, by the word before its parenthesis.
+/// What a metric's word is: one of the document's counts, a KPI of the registry, or
+/// neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Word {
     Count(Count),
@@ -130,11 +165,7 @@ struct Row<'a> {
 
 impl<'a> Row<'a> {
     fn of(metric: &'a Metric, kpis: &[(&str, Kpi)]) -> Self {
-        let name = metric.name.as_str();
-        let (word, arg) = match name.strip_suffix(')').and_then(|n| n.split_once('(')) {
-            Some((word, arg)) => (word, Some(arg)),
-            None => (name, None),
-        };
+        let (word, arg) = split_name(&metric.name);
         let kind = Count::of(word).map_or_else(
             || {
                 kpis.iter()
@@ -162,8 +193,60 @@ impl<'a> Row<'a> {
     }
 }
 
-/// A result for a person; `registry` gives the KPI words and the types' states.
-pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry<D>) -> String {
+/// A metric's name split at its parenthesis: `throughput(sink)` is `throughput` and
+/// `sink`; a name without one is the whole word.
+fn split_name(name: &str) -> (&str, Option<&str>) {
+    match name.strip_suffix(')').and_then(|n| n.split_once('(')) {
+        Some((word, arg)) => (word, Some(arg)),
+        None => (name, None),
+    }
+}
+
+/// The text view of a run's or an experiment's result, for a person (ADR-0049 §10):
+/// one or two sentences that answer (what the line made, with its `±` and how sure
+/// that is); then the values in plain words, rounded to the digits that matter; the
+/// notes that change what a value means; with [`Detail::Full`], the technical lines
+/// under `Details`; and last, labelled, the id the next command takes (`Run id:` for
+/// one run, `Experiment id:` for several). `registry` gives the KPI words and the
+/// states its types declare.
+///
+/// ```
+/// use taktsim_model::{Format, decode_str};
+/// use taktsim_run::text::{Detail, run};
+/// use taktsim_run::{Ended, ResultDocument, RunResponse};
+///
+/// # let json = r#"{"format": "taktsim-result/1", "complete": true, "stop_reason": "horizon",
+/// #   "provenance": {"engine": "e", "engine_version": "1", "package": "p", "package_version": "1",
+/// #     "model_hash": "HASH", "system_hash": "HASH", "platform": "x", "seeds": [1]},
+/// #   "runs": [{"complete": true, "stop_reason": "horizon", "end_time": "8h", "events": 0,
+/// #     "records": 0, "seed": 1}],
+/// #   "metrics": [
+/// #     {"name": "delivered(sink)", "unit": "items", "over": {"from": "0s", "to": "8h"},
+/// #      "values": [{"value": 438, "accuracy": [{"kind": "none", "reason": "single_replication", "detail": "d"}]}]},
+/// #     {"name": "throughput(sink)", "unit": "items/s", "over": {"from": "0s", "to": "8h"},
+/// #      "values": [{"value": 0.015208, "accuracy": [{"kind": "none", "reason": "single_replication", "detail": "d"}]}]}],
+/// #   "unreported": []}"#
+/// #     .replace("HASH", &"0".repeat(64));
+/// // The result document, as `taktsim run --format json` prints it.
+/// let result: ResultDocument = decode_str(&json, Format::Json)?;
+/// let response = RunResponse {
+///     model_name: "first-line".to_owned(),
+///     text: String::new(),
+///     result,
+///     reused: false,
+///     warnings: vec![],
+///     ended: Ended::Complete,
+///     progress: None,
+///     traces_kept_anyway: 0,
+/// };
+/// let registry = taktsim_components::standard()?;
+/// let text = run(&response, &registry, Detail::Plain);
+/// assert!(text.starts_with("In 8 h, first-line made 438 parts, 54.7 parts per hour."));
+/// assert!(text.ends_with("the notes on accuracy: --details\n"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn run<D: Domain>(response: &RunResponse, registry: &Registry<D>, detail: Detail) -> String {
     let kpis: Vec<(&str, Kpi)> = registry.kpis().map(|(name, _, kpi)| (name, kpi)).collect();
     let result = &response.result;
     let rows: Vec<Row<'_>> = result.metrics.iter().map(|m| Row::of(m, &kpis)).collect();
@@ -177,16 +260,52 @@ pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry
     let mut text = if result.complete {
         String::new()
     } else {
+        let spent = response.progress.and_then(|p| p.spent);
         format!(
-            "partial: these numbers must not be compared with a complete result ({})\n",
-            result.stop_reason
+            "Partial: {}. Do not compare these numbers with a complete result.\n",
+            words::ended(response.ended, spent)
         )
     };
-    text.push_str(&summary(response));
-    section(
-        &mut text,
-        &aligned(&facts(&rows, &stated, result.warm_up.as_ref())),
-    );
+    text.push_str(&answer(response, &rows));
+    let facts = facts(&rows, &stated, result.warm_up.as_ref(), Style::Plain);
+    section(&mut text, &aligned(&facts));
+    section(&mut text, &time_spent(&groups));
+    section(&mut text, &oee_table(&rows, Style::Plain));
+    for table in shift_tables(result, &rows, Style::Plain) {
+        section(&mut text, &table);
+    }
+    section(&mut text, &unreported(result));
+    section(&mut text, &lines(&plain_notes(result, &rows)));
+    let mut closing = String::new();
+    match detail {
+        Detail::Plain => closing.push_str(if result.runs.len() > 1 {
+            "Each value with its ±, the seeds and the notes on accuracy: --details\n"
+        } else {
+            "The seed and the notes on accuracy: --details\n"
+        }),
+        Detail::Full => {
+            text.push_str("\nDetails\n");
+            text.push_str(&technical(response, &rows, &groups, &stated));
+            closing.push_str("Every digit: --format json\n");
+        }
+    }
+    closing.push_str(&id_line(result));
+    section(&mut text, &closing);
+    text
+}
+
+/// The technical lines (`--details`): what ran, every value with its error bar in the
+/// document's units and names, the tables of states, and every note on accuracy.
+fn technical(
+    response: &RunResponse,
+    rows: &[Row<'_>],
+    groups: &[Group<'_>],
+    stated: &[&str],
+) -> String {
+    let result = &response.result;
+    let mut text = summary(response);
+    let facts = facts(rows, stated, result.warm_up.as_ref(), Style::Technical);
+    section(&mut text, &aligned(&facts));
     // The tables first, then the sentences of the types with two states.
     let (tables, sentences): (Vec<&Group<'_>>, Vec<&Group<'_>>) =
         groups.iter().partition(|g| g.is_table());
@@ -195,152 +314,176 @@ pub(crate) fn result_text<D: Domain>(response: &RunResponse, registry: &Registry
     }
     let sentences: String = sentences.iter().map(|g| g.text()).collect();
     section(&mut text, &sentences);
-    section(&mut text, &oee_table(&rows));
-    for table in shift_tables(result, &rows) {
+    section(&mut text, &oee_table(rows, Style::Technical));
+    for table in shift_tables(result, rows, Style::Technical) {
         section(&mut text, &table);
     }
-    let mut unreported = String::new();
-    for missing in &result.unreported {
-        let _ = writeln!(
-            unreported,
-            "Not reported: {} ({})",
-            missing.observable, missing.reason
-        );
-    }
-    section(&mut text, &unreported);
-    let mut closing = String::new();
-    for note in notes(result, &rows) {
-        let _ = writeln!(closing, "{note}");
-    }
-    closing.push_str(&details(result));
-    section(&mut text, &closing);
+    section(&mut text, &lines(&notes(result, rows)));
     text
 }
 
-/// A column of a shift table: a metric, one of its rows by its labels, and its head.
-type Column<'a> = (
-    &'a str,
-    Option<&'a std::collections::BTreeMap<String, String>>,
-    String,
-);
-
-/// One table per calendar (ADR-0037 §8): a row per shift, with its number, name and
-/// local date, and the values of the observables the model declares, or the
-/// throughput of each Sink if it declares none. A labelled row of a metric is a
-/// column of its own.
-fn shift_tables(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
-    let Some(shifts) = &result.shifts else {
-        return Vec::new();
-    };
-    let declared: Vec<&str> = rows
-        .iter()
-        .filter(|row| !row.metric.observables.is_empty())
-        .map(|row| row.metric.name.as_str())
-        .collect();
-    let names: Vec<&str> = if declared.is_empty() {
-        rows.iter()
-            .filter(|row| row.section == Section::Output)
-            .map(|row| row.metric.name.as_str())
-            .collect()
-    } else {
-        declared
-    };
-    // The columns: a metric and one of its rows, by the labels the run gave it.
-    let columns: Vec<Column<'_>> = names
-        .iter()
-        .filter_map(|name| result.metrics.iter().find(|m| m.name == *name))
-        .flat_map(|metric| {
-            metric.values.iter().map(move |value| {
-                let words: Vec<&str> = value
-                    .labels
-                    .iter()
-                    .flatten()
-                    .filter(|(key, _)| key.as_str() != "resource")
-                    .map(|(_, word)| word.as_str())
-                    .collect();
-                let head = if words.is_empty() {
-                    metric.name.clone()
-                } else {
-                    format!("{} {}", metric.name, words.join(" "))
-                };
-                (metric.name.as_str(), value.labels.as_ref(), head)
-            })
-        })
-        .collect();
-    let mut calendars: Vec<&str> = Vec::new();
-    for shift in shifts {
-        if !calendars.contains(&shift.calendar.as_str()) {
-            calendars.push(&shift.calendar);
-        }
+/// Each line of `notes`, with its line end.
+fn lines(notes: &[String]) -> String {
+    let mut text = String::new();
+    for note in notes {
+        let _ = writeln!(text, "{note}");
     }
-    calendars
-        .iter()
-        .map(|calendar| {
-            let mut table: Vec<Vec<String>> = vec![
-                ["#", "shift", "date"]
-                    .iter()
-                    .map(|word| (*word).to_owned())
-                    .chain(columns.iter().map(|(_, _, head)| head.clone()))
-                    .collect(),
-            ];
-            for shift in shifts.iter().filter(|s| s.calendar == *calendar) {
-                let mut row = vec![
-                    shift.number.to_string(),
-                    shift.shift.clone(),
-                    if shift.whole {
-                        shift.date.clone()
-                    } else {
-                        format!("{} (part)", shift.date)
-                    },
-                ];
-                row.extend(columns.iter().map(|(name, labels, _)| {
-                    shift
-                        .metrics
-                        .iter()
-                        .find(|m| m.name == *name)
-                        .and_then(|m| {
-                            m.values
-                                .iter()
-                                .find(|v| v.labels.as_ref() == *labels)
-                                .map(|v| value_text(m, v))
-                        })
-                        .unwrap_or_else(|| "–".to_owned())
-                }));
-                table.push(row);
+    text
+}
+
+/// The answer: what the line made over the window, with its `±`, and how sure that
+/// is; one line.
+fn answer(response: &RunResponse, rows: &[Row<'_>]) -> String {
+    let result = &response.result;
+    // The rate's window, which leaves out a warm-up; otherwise the document's.
+    let rate = in_section(rows, Section::Output)
+        .into_iter()
+        .find_map(|row| match row.metric.over {
+            Over::Window { from, to } => Some((from, to)),
+            Over::At { .. } => None,
+        });
+    let window = window_phrase(rate.or_else(|| window(result)));
+    let made = made(rows);
+    let mut text = if made.is_empty() {
+        let runs = words::count(result.runs.len(), "run", "runs");
+        format!("{window}: {}, {runs}.", response.model_name)
+    } else {
+        format!(
+            "{window}, {} made {}.",
+            response.model_name,
+            made.join("; ")
+        )
+    };
+    if let Some(sure) = how_sure(result) {
+        text.push(' ');
+        text.push_str(&sure);
+    }
+    text.push('\n');
+    text
+}
+
+/// What each place items leave made, with its `±`: `438 parts, 54.8 parts per hour`,
+/// naming the place where there are several.
+fn made(rows: &[Row<'_>]) -> Vec<String> {
+    let rates = in_section(rows, Section::Output);
+    let counts = in_section(rows, Section::Delivered);
+    let places = places_of(&rates, &counts);
+    let several = places.len() > 1;
+    places
+        .into_iter()
+        .filter_map(|place| {
+            let parts = output_parts(&rates, &counts, place, Style::Answer);
+            if parts.is_empty() {
+                return None;
             }
-            format!("Shifts of {calendar}\n{}", table_text(&table))
+            let parts = parts.join(", ");
+            Some(match (several, place) {
+                (true, Some(place)) => format!("{parts} at {place}"),
+                (true, None) => format!("{parts} in all"),
+                (false, _) => parts,
+            })
         })
         .collect()
 }
 
-/// Rows of cells, the first column to the left and the rest to the right.
-fn table_text(table: &[Vec<String>]) -> String {
-    let columns = table.iter().map(Vec::len).max().unwrap_or(0);
-    let widths: Vec<usize> = (0..columns)
-        .map(|col| {
-            table
-                .iter()
-                .filter_map(|row| row.get(col))
-                .map(|cell| cell.chars().count())
-                .max()
-                .unwrap_or(0)
-        })
-        .collect();
-    let mut text = String::new();
-    for row in table {
-        let mut line = String::new();
-        for (col, (cell, width)) in row.iter().zip(&widths).enumerate() {
-            if col == 0 {
-                let _ = write!(line, "{cell:<width$}");
-            } else if col < 3 {
-                let _ = write!(line, "  {cell:<width$}");
-            } else {
-                let _ = write!(line, "  {cell:>width$}");
-            }
+/// The places of the output rates and counts, in the document's order.
+fn places_of<'a>(rates: &[&Row<'a>], counts: &[&Row<'a>]) -> Vec<Option<&'a str>> {
+    let mut places: Vec<Option<&str>> = Vec::new();
+    for row in rates.iter().chain(counts) {
+        if !places.contains(&row.place()) {
+            places.push(row.place());
         }
-        let _ = writeln!(text, "{}", line.trim_end());
     }
-    text
+    places
+}
+
+/// The count delivered at `place` and its rate, as `style` prints them. A count over
+/// another window than the rate, such as the whole run beside a rate after the
+/// warm-up, would mix the two (ADR-0026 §5): the rate alone.
+fn output_parts(
+    rates: &[&Row<'_>],
+    counts: &[&Row<'_>],
+    place: Option<&str>,
+    style: Style,
+) -> Vec<String> {
+    let rate_row = rates.iter().find(|row| row.place() == place);
+    let count = counts
+        .iter()
+        .find(|row| row.place() == place)
+        .filter(|row| rate_row.is_none_or(|rate| rate.metric.over == row.metric.over))
+        .and_then(|row| whole(row.metric).map(|v| (row, v)))
+        .map(|(row, v)| {
+            let count = value_text(row.metric, v, style);
+            match style {
+                Style::Technical => format!("{count} delivered"),
+                Style::Plain | Style::Answer => count,
+            }
+        });
+    let rate = rate_row.and_then(|row| whole(row.metric).map(|v| value_text(row.metric, v, style)));
+    [count, rate].into_iter().flatten().collect()
+}
+
+/// `In 8 h`, or `From 4 h to 28 h` for a window that starts later.
+fn window_phrase(window: Option<(SimDuration, SimDuration)>) -> String {
+    match window {
+        Some((from, to)) if from == SimDuration::ZERO => format!("In {}", duration_plain(to)),
+        Some((from, to)) => format!("From {} to {}", duration_plain(from), duration_plain(to)),
+        None => "In no time".to_owned(),
+    }
+}
+
+/// How sure the answer is, in one sentence: the runs and the level of the `±`; one
+/// run, and how to get an error bar; a model that draws nothing; or the same value in
+/// every run.
+fn how_sure(result: &ResultDocument) -> Option<String> {
+    let mut sampling: Option<&SamplingInterval> = None;
+    let (mut one, mut exact, mut same) = (false, false, false);
+    for statement in result
+        .metrics
+        .iter()
+        .flat_map(|m| &m.values)
+        .flat_map(|v| &v.accuracy)
+    {
+        match &statement.kind {
+            AccuracyKind::Sampling(interval) => {
+                sampling = sampling.or(Some(interval));
+            }
+            AccuracyKind::None { reason, .. } => match reason.as_str() {
+                "single_replication" => one = true,
+                "no_random_draws" => exact = true,
+                "no_variation_observed" => same = true,
+                _ => {}
+            },
+            AccuracyKind::Censored { .. }
+            | AccuracyKind::PartlyUndefined { .. }
+            | AccuracyKind::IdealTimeNotStated { .. }
+            | AccuracyKind::Unknown { .. } => {}
+        }
+    }
+    if let Some(interval) = sampling {
+        let level = trimmed(interval.level * 100.0);
+        let about = if interval.stopping.is_some() {
+            "about "
+        } else {
+            ""
+        };
+        return Some(format!(
+            "That is the average of {} runs, {about}{level} % sure to within the ±.",
+            interval.replications
+        ));
+    }
+    if exact {
+        return Some(
+            "The model draws no random numbers, so every seed gives the same answer.".to_owned(),
+        );
+    }
+    if one {
+        return Some(format!(
+            "This is one run: to see how much it varies, run more seeds, such as {SEEDS_HINT}."
+        ));
+    }
+    let runs = result.runs.len();
+    (same && runs > 1).then(|| format!("It was the same in all {runs} runs."))
 }
 
 /// Appends `body` after a blank line, if there is a body.
@@ -354,17 +497,14 @@ fn section(text: &mut String, body: &str) {
 /// `model · runs · seeds · window · how it ended`.
 fn summary(response: &RunResponse) -> String {
     let result = &response.result;
-    let runs = match result.runs.len() {
-        1 => "1 run".to_owned(),
-        n => format!("{n} runs"),
-    };
+    let runs = words::count(result.runs.len(), "run", "runs");
     let spent = response.progress.and_then(|p| p.spent);
     format!(
         "{} · {runs} · {} · {} · {}\n",
         response.model_name,
         seeds_text(&result.provenance.seeds),
         window_text(result),
-        ended_text(response.ended, spent)
+        words::ended(response.ended, spent)
     )
 }
 
@@ -385,9 +525,9 @@ fn seeds_text(seeds: &[u64]) -> String {
     }
 }
 
-/// The time the numbers are over: the first metric's window, or where the first run
-/// ended.
-fn window_text(result: &ResultDocument) -> String {
+/// The window the numbers are over: the first metric's, or from zero to where the
+/// first run ended.
+fn window(result: &ResultDocument) -> Option<(SimDuration, SimDuration)> {
     let over = result
         .metrics
         .iter()
@@ -396,34 +536,51 @@ fn window_text(result: &ResultDocument) -> String {
             Over::Window { from, to } => Some((from, to)),
             Over::At { .. } => None,
         });
-    match (over, result.runs.first()) {
-        (Some((from, to)), _) if from == SimDuration::ZERO => duration_plain(to),
-        (Some((from, to)), _) => format!("{} to {}", duration_plain(from), duration_plain(to)),
-        (None, Some(run)) => duration_plain(run.end_time),
-        (None, None) => "no time".to_owned(),
+    over.or_else(|| {
+        result
+            .runs
+            .first()
+            .map(|run| (SimDuration::ZERO, run.end_time))
+    })
+}
+
+/// The time the numbers are over, as the details say it: `8 h`, `30 min to 2 h`.
+fn window_text(result: &ResultDocument) -> String {
+    match window(result) {
+        Some((from, to)) if from == SimDuration::ZERO => duration_plain(to),
+        Some((from, to)) => format!("{} to {}", duration_plain(from), duration_plain(to)),
+        None => "no time".to_owned(),
     }
 }
 
-/// The labelled lines: the warm-up left out, output, lead time, WIP and the rest.
+/// The labelled lines: the warm-up left out, output (in the details: the plain view
+/// opens with it), lead time, WIP and the rest.
 fn facts(
     rows: &[Row<'_>],
     stated: &[&str],
     warm_up: Option<&WarmUpReport>,
+    style: Style,
 ) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     if let Some(warm_up) = warm_up {
-        lines.push(("Warm-up".to_owned(), warm_up_text(warm_up)));
+        let text = match style {
+            Style::Technical => warm_up_text(warm_up),
+            Style::Plain | Style::Answer => warm_up_plain(warm_up),
+        };
+        lines.push(("Warm-up".to_owned(), text));
     }
-    output(rows, &mut lines);
-    lost(rows, Section::Scrapped, "Scrapped", &mut lines);
-    lost(rows, Section::Consumed, "Consumed", &mut lines);
-    inspected(rows, &mut lines);
-    lead_times(rows, &mut lines);
-    occupancy(rows, stated, &mut lines);
-    utilization(rows, stated, &mut lines);
-    setups(rows, &mut lines);
-    variants(rows, &mut lines);
-    others(rows, &mut lines);
+    if style == Style::Technical {
+        output(rows, &mut lines);
+    }
+    lost(rows, Section::Scrapped, "Scrapped", &mut lines, style);
+    lost(rows, Section::Consumed, "Consumed", &mut lines, style);
+    inspected(rows, &mut lines, style);
+    lead_times(rows, &mut lines, style);
+    occupancy(rows, stated, &mut lines, style);
+    utilization(rows, stated, &mut lines, style);
+    setups(rows, &mut lines, style);
+    variants(rows, &mut lines, style);
+    others(rows, &mut lines, style);
     lines
 }
 
@@ -451,6 +608,31 @@ fn warm_up_text(warm_up: &WarmUpReport) -> String {
         ),
         Some(0) => format!("none found by MSER-5 in {runs}"),
         Some(_) => format!("{length}, found by MSER-5 in {runs}; left out below"),
+    }
+}
+
+/// The warm-up in plain words: how long, and whether the model stated it or the runs
+/// showed it.
+fn warm_up_plain(warm_up: &WarmUpReport) -> String {
+    let length = duration_plain(warm_up.length);
+    let Some(mser5) = &warm_up.mser5 else {
+        return if warm_up.length == SimDuration::ZERO {
+            "none".to_owned()
+        } else {
+            format!("the first {length} left out, as the model says")
+        };
+    };
+    match (mser5.deleted_batches, &mser5.pilot_seeds) {
+        (None, _) => "not found: the run is too short to show it".to_owned(),
+        (Some(0), _) => "none found".to_owned(),
+        (Some(_), Some(_)) => format!(
+            "the first {length} left out, found in {} extra runs",
+            mser5.replications
+        ),
+        (Some(_), None) if mser5.replications == 1 => {
+            format!("the first {length} left out, found in this run")
+        }
+        (Some(_), None) => format!("the first {length} left out, found in the runs"),
     }
 }
 
@@ -485,29 +667,14 @@ fn label<'a>(value: &'a MetricValue, key: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-/// `438 items delivered · 54.8 items/h`, for each place items leave.
+/// `438 items delivered · 54.8 items/h`, for each place items leave (the details).
 fn output(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
     let rates = in_section(rows, Section::Output);
     let counts = in_section(rows, Section::Delivered);
-    let mut places: Vec<Option<&str>> = Vec::new();
-    for row in rates.iter().chain(&counts) {
-        if !places.contains(&row.place()) {
-            places.push(row.place());
-        }
-    }
+    let places = places_of(&rates, &counts);
     let several = places.len() > 1;
     for place in places {
-        let rate_row = rates.iter().find(|row| row.place() == place);
-        // A count over another window than the rate, such as the whole run beside a
-        // rate after the warm-up, would mix the two (ADR-0026 §5): the rate alone.
-        let count = counts
-            .iter()
-            .find(|row| row.place() == place)
-            .filter(|row| rate_row.is_none_or(|rate| rate.metric.over == row.metric.over))
-            .and_then(|row| whole(row.metric).map(|v| (row, v)))
-            .map(|(row, v)| format!("{} delivered", value_text(row.metric, v)));
-        let rate = rate_row.and_then(|row| whole(row.metric).map(|v| value_text(row.metric, v)));
-        let parts: Vec<String> = [count, rate].into_iter().flatten().collect();
+        let parts = output_parts(&rates, &counts, place, Style::Technical);
         if !parts.is_empty() {
             lines.push((labelled("Output", place, several), parts.join(" · ")));
         }
@@ -515,14 +682,20 @@ fn output(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
 }
 
 /// Items scrapped or consumed, where any were.
-fn lost(rows: &[Row<'_>], wanted: Section, label: &str, lines: &mut Vec<(String, String)>) {
+fn lost(
+    rows: &[Row<'_>],
+    wanted: Section,
+    label: &str,
+    lines: &mut Vec<(String, String)>,
+    style: Style,
+) {
     let parts: Vec<String> = in_section(rows, wanted)
         .iter()
         .filter_map(|row| {
             let value = whole(row.metric)?;
             let any = value.value.as_f64().is_some_and(|x| x != 0.0);
             any.then(|| {
-                let amount = value_text(row.metric, value);
+                let amount = value_text(row.metric, value, style);
                 row.place()
                     .map_or_else(|| amount.clone(), |place| format!("{place} {amount}"))
             })
@@ -535,13 +708,13 @@ fn lost(rows: &[Row<'_>], wanted: Section, label: &str, lines: &mut Vec<(String,
 
 /// `qc 1 180 outcomes: passed 93 % · rework 5 % · scrap 2 %`, a line per Inspection
 /// (ADR-0035 §8).
-fn inspected(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+fn inspected(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
     let shares = in_section(rows, Section::OutcomeShares);
     for row in in_section(rows, Section::Inspected) {
         let Some(total) = whole(row.metric) else {
             continue;
         };
-        let mut text = value_text(row.metric, total);
+        let mut text = value_text(row.metric, total, style);
         if let Some(place) = row.place() {
             text = format!("{place} {text}");
         }
@@ -550,7 +723,8 @@ fn inspected(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
             .filter(|share| share.place() == row.place())
             .flat_map(|share| share.metric.values.iter())
             .filter_map(|value| {
-                label(value, "outcome").map(|outcome| format!("{outcome} {}", share_text(value)))
+                label(value, "outcome")
+                    .map(|outcome| format!("{outcome} {}", share_text(value, style)))
             })
             .collect();
         if !parts.is_empty() {
@@ -560,78 +734,75 @@ fn inspected(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
     }
 }
 
-/// A row per resource with an OEE: its three factors and their product, `–` where
-/// one is undefined, then which factor is lowest, the one that costs most (ADR-0039
-/// §5).
-fn oee_table(rows: &[Row<'_>]) -> String {
+/// A row per resource with an OEE: its three factors and their product, `–` where one
+/// is undefined (ADR-0039 §5). It does not say which factor is lowest: the lowest
+/// factor is not where the line loses output, and what limits a line is an analysis
+/// of its own (ADR-0049 §9).
+fn oee_table(rows: &[Row<'_>], style: Style) -> String {
     const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
     let oee = in_section(rows, Section::Oee);
     if oee.is_empty() {
         return String::new();
     }
-    let mut table: Vec<Vec<String>> = vec![
-        std::iter::once("OEE".to_owned())
-            .chain(FACTORS.iter().map(|f| (*f).to_owned()))
+    let head: Vec<String> = match style {
+        Style::Technical => std::iter::once("OEE")
+            .chain(FACTORS)
+            .map(str::to_owned)
             .collect(),
-    ];
-    // The one factor that costs most on the line: the lowest of every resource's three.
-    let mut lowest: Option<(f64, String)> = None;
+        Style::Plain | Style::Answer => {
+            ["Machine", "availability", "performance", "quality", "OEE"]
+                .map(str::to_owned)
+                .to_vec()
+        }
+    };
+    let mut table: Vec<Vec<String>> = vec![head];
     for row in &oee {
-        let value_of = |factor: &str| {
+        let mut line = vec![row.place().unwrap_or("").to_owned()];
+        line.extend(FACTORS.iter().map(|factor| {
             row.metric
                 .values
                 .iter()
                 .find(|value| label(value, "factor") == Some(factor))
-        };
-        let mut line = vec![row.place().unwrap_or("").to_owned()];
-        line.extend(FACTORS.iter().map(|factor| {
-            value_of(factor).map_or_else(|| "–".to_owned(), |v| value_text(row.metric, v))
+                .map_or_else(|| "–".to_owned(), |v| value_text(row.metric, v, style))
         }));
         table.push(line);
-        for factor in &FACTORS[..3] {
-            let Some(value) = value_of(factor) else {
-                continue;
-            };
-            let (Some(x), Some(place)) = (value.value.as_f64(), row.place()) else {
-                continue;
-            };
-            if lowest.as_ref().is_none_or(|(least, _)| x < *least) {
-                let text = value_text(row.metric, value);
-                lowest = Some((x, format!("{factor} of {place}, {text}")));
-            }
-        }
     }
-    let widths: Vec<usize> = (0..=FACTORS.len())
+    columns(&table, 1)
+}
+
+/// Rows of cells, aligned: the first `left` columns to the left, the rest to the
+/// right.
+fn columns(table: &[Vec<String>], left: usize) -> String {
+    let count = table.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..count)
         .map(|col| {
             table
                 .iter()
-                .filter_map(|line| line.get(col))
+                .filter_map(|row| row.get(col))
                 .map(|cell| cell.chars().count())
                 .max()
                 .unwrap_or(0)
         })
         .collect();
     let mut text = String::new();
-    for line in &table {
-        let mut out = String::new();
-        for (col, (cell, width)) in line.iter().zip(&widths).enumerate() {
-            if col == 0 {
-                let _ = write!(out, "{cell:<width$}");
+    for row in table {
+        let mut line = String::new();
+        for (col, (cell, width)) in row.iter().zip(&widths).enumerate() {
+            let gap = if col == 0 { "" } else { "  " };
+            if col < left {
+                let _ = write!(line, "{gap}{cell:<width$}");
             } else {
-                let _ = write!(out, "  {cell:>width$}");
+                let _ = write!(line, "{gap}{cell:>width$}");
             }
         }
-        let _ = writeln!(text, "{}", out.trim_end());
-    }
-    if let Some((_, lowest)) = lowest {
-        let _ = writeln!(text, "Lowest factor: {lowest}");
+        let _ = writeln!(text, "{}", line.trim_end());
     }
     text
 }
 
 /// `weld 6 % of planned time, 14 changeovers`: each resource with a setup share above
 /// zero or a setup (ADR-0039 §7).
-fn setups(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+fn setups(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
     let counts = in_section(rows, Section::Setups);
     let parts: Vec<String> = in_section(rows, Section::SetupShare)
         .iter()
@@ -649,22 +820,26 @@ fn setups(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
             let mut text = format!(
                 "{} {} of planned time",
                 row.place().unwrap_or(""),
-                share_text(share)
+                share_text(share, style)
             );
             if let Some((metric, value)) = count {
-                let _ = write!(text, ", {}", value_text(metric, value));
+                let _ = write!(text, ", {}", value_text(metric, value, style));
             }
             Some(text)
         })
         .collect();
     if !parts.is_empty() {
-        lines.push(("Setup share".to_owned(), parts.join(" · ")));
+        let label = match style {
+            Style::Technical => "Setup share",
+            Style::Plain | Style::Answer => "Changing over",
+        };
+        lines.push((label.to_owned(), parts.join(" · ")));
     }
 }
 
-/// `mean 2 min 30 s · median 1 min 35 s · 90 % within 5 min 14 s`, for each place
-/// and each set of other labels.
-fn lead_times(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+/// `mean 2 min 30 s · median 1 min 35 s · 90 % within 5 min 14 s`, for each place and
+/// each set of other labels; in plain words, `average …`, `90 % of parts within …`.
+fn lead_times(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
     let transit = in_section(rows, Section::LeadTime);
     let several = transit.len() > 1;
     for row in transit {
@@ -684,13 +859,20 @@ fn lead_times(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
             }
         }
         for (rest, values) in groups {
+            let said = |statistic: &str, technical: &str| match style {
+                Style::Technical => technical.to_owned(),
+                Style::Plain | Style::Answer => words::statistic(statistic),
+            };
             let mut parts: Vec<String> = LEAD_TIME_WORDS
                 .iter()
-                .filter_map(|(statistic, said)| {
+                .filter_map(|(statistic, technical)| {
                     values
                         .iter()
                         .find(|v| label(v, STATISTIC) == Some(statistic))
-                        .map(|v| format!("{said} {}", value_text(row.metric, v)))
+                        .map(|v| {
+                            let value = value_text(row.metric, v, style);
+                            format!("{} {value}", said(statistic, technical))
+                        })
                 })
                 .collect();
             if parts.is_empty() {
@@ -698,11 +880,16 @@ fn lead_times(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
                     .iter()
                     .map(|v| {
                         let statistic = label(v, STATISTIC).unwrap_or("value");
-                        format!("{statistic} {}", value_text(row.metric, v))
+                        let value = value_text(row.metric, v, style);
+                        format!("{} {value}", said(statistic, statistic))
                     })
                     .collect();
             }
-            let mut name = labelled("Lead time", row.place(), several);
+            let name = match style {
+                Style::Technical => "Lead time",
+                Style::Plain | Style::Answer => "Time from start to finish",
+            };
+            let mut name = labelled(name, row.place(), several);
             if !rest.is_empty() {
                 let _ = write!(name, " ({rest})");
             }
@@ -711,49 +898,72 @@ fn lead_times(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
     }
 }
 
-/// `2.3 items in the system on average (buffer 0.9)`: the places that have no table
-/// of states in the parenthesis, since a table already says what its rows hold.
-fn occupancy(rows: &[Row<'_>], stated: &[&str], lines: &mut Vec<(String, String)>) {
+/// `2.3 items in the system on average (buffer 0.9)`: the places that have no table of
+/// states in the parenthesis, since a table already says what its rows hold. In plain
+/// words, `Parts inside  2.3 on average (buffer 0.9)`.
+fn occupancy(rows: &[Row<'_>], stated: &[&str], lines: &mut Vec<(String, String)>, style: Style) {
     let wip = in_section(rows, Section::Wip);
-    let mut words: Vec<&str> = Vec::new();
+    let mut kinds: Vec<&str> = Vec::new();
     for row in &wip {
-        if !words.contains(&row.word) {
-            words.push(row.word);
+        if !kinds.contains(&row.word) {
+            kinds.push(row.word);
         }
     }
-    let several_words = words.len() > 1;
-    for word in words {
-        let of_word: Vec<&&Row<'_>> = wip.iter().filter(|row| row.word == word).collect();
-        let system = of_word
+    let several_kinds = kinds.len() > 1;
+    let plain = style != Style::Technical;
+    for kind in kinds {
+        let of_kind: Vec<&&Row<'_>> = wip.iter().filter(|row| row.word == kind).collect();
+        let system = of_kind
             .iter()
             .find(|row| row.place().is_none())
-            .and_then(|row| whole(row.metric).map(|v| value_text(row.metric, v)));
-        let places: Vec<(&str, &Metric, &MetricValue)> = of_word
+            .and_then(|row| {
+                whole(row.metric).map(|v| {
+                    if plain {
+                        bare_text(row.metric, v, style)
+                    } else {
+                        value_text(row.metric, v, style)
+                    }
+                })
+            });
+        let places: Vec<(&str, &Metric, &MetricValue)> = of_kind
             .iter()
             .filter_map(|row| {
                 let place = row.place().filter(|place| !stated.contains(place))?;
                 whole(row.metric).map(|v| (place, row.metric, v))
             })
             .collect();
-        let label = if several_words {
-            format!("WIP ({word})")
+        let name = if plain { "Parts inside" } else { "WIP" };
+        let label = if several_kinds {
+            format!("{name} ({kind})")
         } else {
-            "WIP".to_owned()
+            name.to_owned()
+        };
+        let in_system = if plain {
+            "on average"
+        } else {
+            "in the system on average"
         };
         let text = match system {
-            Some(system) if places.is_empty() => format!("{system} in the system on average"),
+            Some(system) if places.is_empty() => format!("{system} {in_system}"),
             Some(system) => {
                 let parts: Vec<String> = places
                     .iter()
-                    .map(|(place, metric, v)| format!("{place} {}", bare_text(metric, v)))
+                    .map(|(place, metric, v)| format!("{place} {}", bare_text(metric, v, style)))
                     .collect();
-                format!("{system} in the system on average ({})", parts.join(" · "))
+                format!("{system} {in_system} ({})", parts.join(" · "))
             }
             None if places.is_empty() => continue,
             None => {
                 let parts: Vec<String> = places
                     .iter()
-                    .map(|(place, metric, v)| format!("{place} {}", value_text(metric, v)))
+                    .map(|(place, metric, v)| {
+                        let value = if plain {
+                            bare_text(metric, v, style)
+                        } else {
+                            value_text(metric, v, style)
+                        };
+                        format!("{place} {value}")
+                    })
                     .collect();
                 format!("{} on average", parts.join(" · "))
             }
@@ -763,21 +973,26 @@ fn occupancy(rows: &[Row<'_>], stated: &[&str], lines: &mut Vec<(String, String)
 }
 
 /// The utilization of each resource without a table of states.
-fn utilization(rows: &[Row<'_>], stated: &[&str], lines: &mut Vec<(String, String)>) {
+fn utilization(rows: &[Row<'_>], stated: &[&str], lines: &mut Vec<(String, String)>, style: Style) {
     let parts: Vec<String> = in_section(rows, Section::Utilization)
         .iter()
         .filter_map(|row| {
             let place = row.place().filter(|place| !stated.contains(place))?;
-            whole(row.metric).map(|v| format!("{place} {}", value_text(row.metric, v)))
+            whole(row.metric).map(|v| format!("{place} {}", value_text(row.metric, v, style)))
         })
         .collect();
     if !parts.is_empty() {
-        lines.push(("Utilization".to_owned(), parts.join(" · ")));
+        let label = match style {
+            Style::Technical => "Utilization",
+            Style::Plain | Style::Answer => "Working",
+        };
+        lines.push((label.to_owned(), parts.join(" · ")));
     }
 }
 
-/// `basic 42.9 items/h · premium 10.8 items/h`: the output by each label it has.
-fn variants(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+/// `basic 42.9 items/h · premium 10.8 items/h`: the output by each label it has; in
+/// plain words, `Parts per hour by variant  basic 43 · premium 11`.
+fn variants(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
     let outputs = in_section(rows, Section::Output);
     let several = outputs.len() > 1;
     for row in outputs {
@@ -789,23 +1004,43 @@ fn variants(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
             let key: Vec<&str> = labels.keys().map(String::as_str).collect();
             let key = key.join("/");
             let name: Vec<&str> = labels.values().map(String::as_str).collect();
-            let part = format!("{} {}", name.join("/"), value_text(row.metric, value));
+            let amount = match style {
+                Style::Technical => value_text(row.metric, value, style),
+                Style::Plain | Style::Answer => bare_text(row.metric, value, style),
+            };
+            let part = format!("{} {amount}", name.join("/"));
             match by.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, parts)) => parts.push(part),
                 None => by.push((key, vec![part])),
             }
         }
         for (key, parts) in by {
-            lines.push((
-                labelled(&format!("By {key}"), row.place(), several),
-                parts.join(" · "),
-            ));
+            let name = match style {
+                Style::Technical => format!("By {key}"),
+                Style::Plain | Style::Answer => {
+                    let what = rate_words(row.metric).unwrap_or_else(|| row.word.to_owned());
+                    let mut what = what;
+                    if let Some(first) = what.get(..1) {
+                        what = format!("{}{}", first.to_uppercase(), &what[1..]);
+                    }
+                    format!("{what} by {key}")
+                }
+            };
+            lines.push((labelled(&name, row.place(), several), parts.join(" · ")));
         }
     }
 }
 
+/// `parts per hour`, for a metric whose unit is per second.
+fn rate_words(metric: &Metric) -> Option<String> {
+    metric
+        .unit
+        .strip_suffix("/s")
+        .map(|per| format!("{} per hour", words::unit(per)))
+}
+
 /// Every metric this view has no place for, as it is named.
-fn others(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
+fn others(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
     for row in in_section(rows, Section::Other) {
         for value in &row.metric.values {
             let mut name = row.metric.name.clone();
@@ -813,7 +1048,7 @@ fn others(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
                 let parts: Vec<String> = labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
                 let _ = write!(name, " [{}]", parts.join(", "));
             }
-            let mut text = value_text(row.metric, value);
+            let mut text = value_text(row.metric, value, style);
             if let Over::At { at } = row.metric.over {
                 let _ = write!(text, " at {}", duration_plain(at));
             }
@@ -894,6 +1129,48 @@ fn nonzero(value: &MetricValue) -> bool {
     value.value.as_f64().is_none_or(|x| x != 0.0) || half_width(value).is_some()
 }
 
+/// Where each resource's time went, in the shared words, a line per resource:
+/// `cut  working 61 % · idle 35 % · stuck: next station full 4 %`. A state no one was
+/// in is left out; of a type with two states, such as a creator that releases parts
+/// or is held, only the second is said.
+fn time_spent(groups: &[Group<'_>]) -> String {
+    let mut lines: Vec<(String, String)> = Vec::new();
+    for group in groups {
+        let states: Vec<&str> = if group.is_table() {
+            let mut known: Vec<&str> = STATE_ORDER
+                .iter()
+                .copied()
+                .filter(|s| group.states.contains(s))
+                .collect();
+            known.extend(group.states.iter().filter(|s| !STATE_ORDER.contains(s)));
+            known
+        } else {
+            group.states.iter().skip(1).copied().collect()
+        };
+        for (resource, values) in &group.members {
+            let parts: Vec<String> = states
+                .iter()
+                .filter_map(|state| {
+                    Group::value(values, state)
+                        .filter(|v| nonzero(v))
+                        .map(|v| format!("{} {}", words::state(state), share_text(v, Style::Plain)))
+                })
+                .collect();
+            if !parts.is_empty() {
+                lines.push(((*resource).to_owned(), parts.join(" · ")));
+            }
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut text = "Where the time went\n".to_owned();
+    for line in aligned(&lines).lines() {
+        let _ = writeln!(text, "  {line}");
+    }
+    text
+}
+
 impl Group<'_> {
     /// The value of `state` for `values`.
     fn value<'v>(values: &'v [MetricValue], state: &str) -> Option<&'v MetricValue> {
@@ -907,14 +1184,15 @@ impl Group<'_> {
 
     /// A table of states in percent with `–` for zero, without the states no one
     /// was in; a type with two states, such as a creator that waits or is blocked,
-    /// gets a sentence for each state after its first instead.
+    /// gets a sentence for each state after its first instead. The details' view.
     fn text(&self) -> String {
         let mut text = String::new();
         if !self.is_table() {
             for (resource, values) in &self.members {
                 for state in self.states.iter().skip(1) {
                     if let Some(v) = Self::value(values, state).filter(|v| nonzero(v)) {
-                        let _ = writeln!(text, "{resource} {state} {} of the time", share_text(v));
+                        let share = share_text(v, Style::Technical);
+                        let _ = writeln!(text, "{resource} {state} {share} of the time");
                     }
                 }
             }
@@ -942,7 +1220,7 @@ impl Group<'_> {
             let cells = shown.iter().map(|state| {
                 Self::value(values, state)
                     .filter(|v| nonzero(v))
-                    .map_or_else(|| "–".to_owned(), share_text)
+                    .map_or_else(|| "–".to_owned(), |v| share_text(v, Style::Technical))
             });
             table.push(
                 std::iter::once((*resource).to_owned())
@@ -975,19 +1253,301 @@ impl Group<'_> {
     }
 }
 
-/// A share in percent, whatever its unit says.
-fn share_text(value: &MetricValue) -> String {
-    match value.value.as_f64().map(|x| Ratio::from_percent(x * 100.0)) {
-        Some(Ok(share)) => percent(
-            share,
-            half_width(value).and_then(|h| Ratio::from_percent(h * 100.0).ok()),
-        ),
-        Some(Err(_)) | None => scalar_text(value),
+/// A column of a shift table: a metric, one of its rows by its labels, and its head.
+type Column<'a> = (
+    &'a Metric,
+    Option<&'a std::collections::BTreeMap<String, String>>,
+    String,
+);
+
+/// One table per calendar (ADR-0037 §8): a row per shift, with its number, name and
+/// local date, and the values of the observables the model declares, or the
+/// throughput of each Sink if it declares none. A labelled row of a metric is a
+/// column of its own.
+fn shift_tables(result: &ResultDocument, rows: &[Row<'_>], style: Style) -> Vec<String> {
+    let Some(shifts) = &result.shifts else {
+        return Vec::new();
+    };
+    let declared: Vec<&Metric> = rows
+        .iter()
+        .filter(|row| !row.metric.observables.is_empty())
+        .map(|row| row.metric)
+        .collect();
+    let metrics: Vec<&Metric> = if declared.is_empty() {
+        rows.iter()
+            .filter(|row| row.section == Section::Output)
+            .map(|row| row.metric)
+            .collect()
+    } else {
+        declared
+    };
+    // The columns: a metric and one of its rows, by the labels the run gave it.
+    let columns_of: Vec<Column<'_>> = metrics
+        .iter()
+        .flat_map(|metric| {
+            metric
+                .values
+                .iter()
+                .map(move |value| (*metric, value.labels.as_ref(), head(metric, value, style)))
+        })
+        .collect();
+    let mut calendars: Vec<&str> = Vec::new();
+    for shift in shifts {
+        if !calendars.contains(&shift.calendar.as_str()) {
+            calendars.push(&shift.calendar);
+        }
+    }
+    calendars
+        .iter()
+        .map(|calendar| {
+            let mut table: Vec<Vec<String>> = vec![
+                ["#", "shift", "date"]
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .chain(columns_of.iter().map(|(_, _, head)| head.clone()))
+                    .collect(),
+            ];
+            for shift in shifts.iter().filter(|s| s.calendar == *calendar) {
+                let mut row = vec![
+                    shift.number.to_string(),
+                    shift.shift.clone(),
+                    if shift.whole {
+                        shift.date.clone()
+                    } else {
+                        format!("{} (part)", shift.date)
+                    },
+                ];
+                row.extend(columns_of.iter().map(|(metric, labels, _)| {
+                    shift
+                        .metrics
+                        .iter()
+                        .find(|m| m.name == metric.name)
+                        .and_then(|m| {
+                            m.values
+                                .iter()
+                                .find(|v| v.labels.as_ref() == *labels)
+                                .map(|v| cell(m, v, style))
+                        })
+                        .unwrap_or_else(|| "–".to_owned())
+                }));
+                table.push(row);
+            }
+            format!("Shifts of {calendar}\n{}", columns(&table, 3))
+        })
+        .collect()
+}
+
+/// The head of a shift table's column: the metric's name and its labels in the
+/// details; in plain words, the place and what the value is, `sink parts per hour`,
+/// `weld working`.
+fn head(metric: &Metric, value: &MetricValue, style: Style) -> String {
+    let words_of: Vec<&str> = value
+        .labels
+        .iter()
+        .flatten()
+        .filter(|(key, _)| key.as_str() != "resource")
+        .map(|(_, word)| word.as_str())
+        .collect();
+    let technical = if words_of.is_empty() {
+        metric.name.clone()
+    } else {
+        format!("{} {}", metric.name, words_of.join(" "))
+    };
+    if style == Style::Technical {
+        return technical;
+    }
+    let (word, place) = split_name(&metric.name);
+    let what = match label(value, STATE) {
+        Some(state) => Some(words::state(state).to_owned()),
+        None => words::metric(word, words_of.first().copied()),
+    };
+    match (what, place.filter(|p| !p.is_empty())) {
+        (Some(what), Some(place)) => format!("{place} {what}"),
+        (Some(what), None) => what,
+        (None, _) => technical,
     }
 }
 
-/// The accuracy statement, once: what `±` means or how to get one, whether each
-/// target was reached, and what else limits a number.
+/// A cell of a shift table: the value as `style` prints it; in plain words a rate
+/// without its unit, which the head says.
+fn cell(metric: &Metric, value: &MetricValue, style: Style) -> String {
+    match style {
+        Style::Technical => value_text(metric, value, style),
+        Style::Plain | Style::Answer => bare_text(metric, value, style),
+    }
+}
+
+/// What the document does not report, and why.
+fn unreported(result: &ResultDocument) -> String {
+    let mut text = String::new();
+    for missing in &result.unreported {
+        let _ = writeln!(
+            text,
+            "Not reported: {} ({})",
+            missing.observable, missing.reason
+        );
+    }
+    text
+}
+
+/// A share in percent, whatever its unit says: whole percent in plain words, with its
+/// error bar otherwise.
+fn share_text(value: &MetricValue, style: Style) -> String {
+    match value
+        .value
+        .as_f64()
+        .map(|x| (x, Ratio::from_percent(x * 100.0)))
+    {
+        Some((x, Ok(_))) if style == Style::Plain => percent_rounded(x),
+        Some((_, Ok(share))) => percent(
+            share,
+            half_width(value).and_then(|h| Ratio::from_percent(h * 100.0).ok()),
+        ),
+        Some((_, Err(_))) | None => scalar_text(value),
+    }
+}
+
+/// The notes of the plain view: what changes what a value means, in plain words. How
+/// sure the values are is said by the answer; the details say the rest.
+fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
+    let runs = result.runs.len();
+    let mut targets = Vec::new();
+    let mut caveats = Vec::new();
+    let mut ideal: Vec<&str> = Vec::new();
+    let transit = in_section(rows, Section::LeadTime).len();
+    for row in rows {
+        let name = match row.section {
+            Section::LeadTime => labelled("Time from start to finish", row.place(), transit > 1),
+            Section::Output
+            | Section::Delivered
+            | Section::Scrapped
+            | Section::Consumed
+            | Section::Wip
+            | Section::Utilization
+            | Section::States
+            | Section::Inspected
+            | Section::OutcomeShares
+            | Section::Oee
+            | Section::SetupShare
+            | Section::Setups
+            | Section::Elsewhere
+            | Section::Other => plain_name(row),
+        };
+        for value in &row.metric.values {
+            for statement in &value.accuracy {
+                let note = match &statement.kind {
+                    AccuracyKind::Sampling(_) => None,
+                    AccuracyKind::None { reason, .. } => match reason.as_str() {
+                        "single_replication" | "no_random_draws" | "no_variation_observed" => None,
+                        other => Some(format!("{name}: no error bound ({other}).")),
+                    },
+                    AccuracyKind::Censored { units_inside, .. } if row.section == Section::Oee => {
+                        Some(unjudged_note(
+                            row.place().unwrap_or(""),
+                            *units_inside,
+                            runs,
+                            "parts",
+                        ))
+                    }
+                    AccuracyKind::Censored { units_inside, .. } => {
+                        Some(censored_note(&name, *units_inside, runs, "parts"))
+                    }
+                    AccuracyKind::PartlyUndefined { undefined, of, .. } => Some(format!(
+                        "{name}: no value in {undefined} of {of} runs; the value is over the others."
+                    )),
+                    AccuracyKind::IdealTimeNotStated { .. } => {
+                        let place = row.place().unwrap_or("");
+                        if !ideal.contains(&place) {
+                            ideal.push(place);
+                        }
+                        None
+                    }
+                    AccuracyKind::Unknown { kind } => Some(format!(
+                        "{name}: an accuracy statement this build cannot read (`{kind}`)."
+                    )),
+                };
+                if let Some(note) = note {
+                    push_new(&mut caveats, note);
+                }
+                if let Some(relative) = statement.target.and_then(|t| t.relative) {
+                    let target = trimmed(relative * 100.0);
+                    let outcome = match statement.reached {
+                        Some(true) => {
+                            format!("was reached with {}", words::count(runs, "run", "runs"))
+                        }
+                        Some(false) => {
+                            format!("was not reached in {}", words::count(runs, "run", "runs"))
+                        }
+                        None => "has nothing to judge it on".to_owned(),
+                    };
+                    let what = labelled_value(&name, value);
+                    push_new(
+                        &mut targets,
+                        format!("The precision asked for, {what} to ± {target} %, {outcome}."),
+                    );
+                }
+            }
+        }
+    }
+    if let Some(note) = ideal_note(&ideal) {
+        caveats.push(note);
+    }
+    if at_search_limit(result) {
+        caveats.push(
+            "The warm-up may be longer than the runs could show: try a longer horizon.".to_owned(),
+        );
+    }
+    targets.into_iter().chain(caveats).collect()
+}
+
+/// One note for the resources whose performance is measured against their own average
+/// time, as the comparison's view says it of one.
+fn ideal_note(places: &[&str]) -> Option<String> {
+    let (whose, places) = match places {
+        [] => return None,
+        [one] => ("its", (*one).to_owned()),
+        [first @ .., last] => ("their", format!("{} and {last}", first.join(", "))),
+    };
+    Some(format!(
+        "No ideal cycle time is stated for {places}, so {whose} performance is measured \
+         against {whose} own average time: about 100 % by construction, with no speed losses \
+         counted. State `ideal_cycle_time` to count them."
+    ))
+}
+
+/// A metric's name in plain words where the vocabulary has them, `sink parts per
+/// hour`; otherwise as it is named.
+fn plain_name(row: &Row<'_>) -> String {
+    match (words::metric(row.word, None), row.place()) {
+        (Some(what), Some(place)) => format!("{place} {what}"),
+        (Some(what), None) => what,
+        (None, _) => row.metric.name.clone(),
+    }
+}
+
+/// `name`, and the values of `value`'s labels after it, if it has any.
+fn labelled_value(name: &str, value: &MetricValue) -> String {
+    match value.labels.as_ref().filter(|l| !l.is_empty()) {
+        Some(labels) => {
+            let parts: Vec<&str> = labels.values().map(String::as_str).collect();
+            format!("{name} {}", parts.join("/"))
+        }
+        None => name.to_owned(),
+    }
+}
+
+/// Whether MSER-5 stopped at the end of the part of the run it searches.
+fn at_search_limit(result: &ResultDocument) -> bool {
+    result
+        .warm_up
+        .as_ref()
+        .and_then(|w| w.mser5.as_ref())
+        .and_then(|m| m.at_search_limit)
+        == Some(true)
+}
+
+/// The accuracy statement of the details, once: what `±` means or how to get one,
+/// whether each target was reached, and what else limits a number.
 fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
     let runs = result.runs.len();
     let mut first = Vec::new();
@@ -1036,11 +1596,12 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                     },
                     AccuracyKind::Censored { units_inside, .. } if row.section == Section::Oee => (
                         &mut caveats,
-                        unjudged_note(row.place().unwrap_or(""), *units_inside, runs),
+                        unjudged_note(row.place().unwrap_or(""), *units_inside, runs, "items"),
                     ),
-                    AccuracyKind::Censored { units_inside, .. } => {
-                        (&mut caveats, censored_note(&name, *units_inside, runs))
-                    }
+                    AccuracyKind::Censored { units_inside, .. } => (
+                        &mut caveats,
+                        censored_note(&name, *units_inside, runs, "items"),
+                    ),
                     AccuracyKind::PartlyUndefined { undefined, of, .. } => (
                         &mut caveats,
                         format!(
@@ -1071,13 +1632,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             }
         }
     }
-    if result
-        .warm_up
-        .as_ref()
-        .and_then(|w| w.mser5.as_ref())
-        .and_then(|m| m.at_search_limit)
-        == Some(true)
-    {
+    if at_search_limit(result) {
         caveats.push(
             "MSER-5 stopped at half the run, so the warm-up may be longer than it could see: \
              try a longer horizon."
@@ -1120,16 +1675,9 @@ fn target_note(
     reached: Option<bool>,
     runs: usize,
 ) -> String {
-    let mut name = metric.name.clone();
-    if let Some(labels) = value.labels.as_ref().filter(|l| !l.is_empty()) {
-        let parts: Vec<&str> = labels.values().map(String::as_str).collect();
-        let _ = write!(name, " {}", parts.join("/"));
-    }
+    let name = labelled_value(&metric.name, value);
     let target = trimmed(relative * 100.0);
-    let runs = match runs {
-        1 => "1 run".to_owned(),
-        n => format!("{n} runs"),
-    };
+    let runs = words::count(runs, "run", "runs");
     let outcome = match reached {
         Some(true) => format!("reached with {runs}"),
         Some(false) => format!("not reached in {runs}"),
@@ -1139,60 +1687,58 @@ fn target_note(
 }
 
 /// What a station's quality leaves out: its cycles on units that no inspection has
-/// judged yet (ADR-0039 §4).
-fn unjudged_note(place: &str, units: f64, runs: usize) -> String {
-    let count = number_plain(units);
+/// judged yet (ADR-0039 §4). `units` names them: `items` in the details, `parts` in
+/// plain words.
+fn unjudged_note(place: &str, count: f64, runs: usize, units: &str) -> String {
+    let count = number_plain(count);
     if runs == 1 {
-        let items = if count == "1" { "item" } else { "items" };
-        format!("Quality of {place} leaves out the {count} {items} not yet inspected at the end.")
+        let units = if count == "1" {
+            units.strip_suffix('s').unwrap_or(units)
+        } else {
+            units
+        };
+        format!("Quality of {place} leaves out the {count} {units} not yet inspected at the end.")
     } else {
         format!(
-            "Quality of {place} leaves out the items not yet inspected at the end: {count} per \
+            "Quality of {place} leaves out the {units} not yet inspected at the end: {count} per \
              run on average."
         )
     }
 }
 
-/// What a lead time leaves out.
-fn censored_note(name: &str, units_inside: f64, runs: usize) -> String {
+/// What a lead time leaves out. `units` names them: `items` in the details, `parts`
+/// in plain words.
+fn censored_note(name: &str, units_inside: f64, runs: usize, units: &str) -> String {
     let count = number_plain(units_inside);
     if runs == 1 {
-        let items = if count == "1" { "item" } else { "items" };
-        format!("{name} leaves out the {count} {items} still inside at the end.")
+        let units = if count == "1" {
+            units.strip_suffix('s').unwrap_or(units)
+        } else {
+            units
+        };
+        format!("{name} leaves out the {count} {units} still inside at the end.")
     } else {
-        format!("{name} leaves out the items still inside at the end: {count} per run on average.")
+        format!(
+            "{name} leaves out the {units} still inside at the end: {count} per run on average."
+        )
     }
 }
 
-/// Where the full numbers are, and the result's id in full on a line of its own, so
-/// a reader can copy it into `trace query` or `store show`: a run's when there is
+/// The result's id in full on a line of its own, so a reader can copy it into the next
+/// command (`compare`, `what-if`, `trace query`, `store show`): a run's when there is
 /// one, else the experiment's.
-fn details(result: &ResultDocument) -> String {
+fn id_line(result: &ResultDocument) -> String {
     let run = match result.runs.as_slice() {
-        [one] => one.run_id.as_ref().map(|id| format!("Run id: {id}")),
+        [one] => one.run_id.as_ref().map(|id| format!("Run id: {id}\n")),
         _ => None,
     };
-    let id = run.or_else(|| {
+    run.or_else(|| {
         result
             .experiment_id
             .as_ref()
-            .map(|id| format!("Experiment id: {id}"))
-    });
-    match id {
-        Some(id) => format!("Details: --format json\n{id}\n"),
-        None => "Details: --format json\n".to_owned(),
-    }
-}
-
-/// A hash with its first eight hex digits and `…`; a prefix such as `exp-` is kept.
-/// For a fingerprint the reader compares, never for an id they pass on: those are
-/// printed in full.
-pub(crate) fn short(id: &str) -> String {
-    let start = id.rfind('-').map_or(0, |dash| dash + 1);
-    match id.get(..start + 8) {
-        Some(head) if head.len() < id.len() => format!("{head}…"),
-        Some(_) | None => id.to_owned(),
-    }
+            .map(|id| format!("Experiment id: {id}\n"))
+    })
+    .unwrap_or_default()
 }
 
 /// The half-width of a value's interval, if it has one above zero.
@@ -1216,28 +1762,43 @@ fn half_width(value: &MetricValue) -> Option<f64> {
 }
 
 /// A value with its unit, rounded for a person: a share in percent, a time in the
-/// largest sensible unit, a rate per hour, and an error bar where there is one.
-fn value_text(metric: &Metric, value: &MetricValue) -> String {
+/// largest sensible unit, a rate per hour. With its error bar in the answer and the
+/// details; in the plain view, without it and to the digits that matter (ADR-0049 §3),
+/// in plain units (`parts per hour`).
+fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
     let unit = metric.unit.as_str();
     let Some(x) = value.value.as_f64() else {
         return scalar_text(value);
     };
     let hw = half_width(value);
     if unit == "share" {
-        return share_text(value);
+        return share_text(value, style);
     }
     if unit == "s"
         && let Ok(time) = SimDuration::from_secs_f64(x)
     {
         let hw = hw.and_then(|h| SimDuration::from_secs_f64(h).ok());
-        return duration(time, hw);
+        return match style {
+            Style::Plain => duration_rounded(time, hw),
+            Style::Answer | Style::Technical => duration(time, hw),
+        };
     }
     if let Some(per) = unit.strip_suffix("/s") {
-        return format!("{} {per}/h", number(x * 3600.0, hw.map(|h| h * 3600.0)));
+        let (x, hw) = (x * 3600.0, hw.map(|h| h * 3600.0));
+        return match style {
+            Style::Technical => format!("{} {per}/h", number(x, hw)),
+            Style::Answer => format!("{} {} per hour", number(x, hw), words::unit(per)),
+            Style::Plain => format!("{} {} per hour", rounded(x, hw), words::unit(per)),
+        };
     }
-    let amount = match value.value {
-        Scalar::Integer(n) => n.to_string(),
-        Scalar::Number(_) | Scalar::Flag(_) => number(x, hw),
+    let amount = match (value.value, style) {
+        (Scalar::Integer(n), _) => n.to_string(),
+        (Scalar::Number(_) | Scalar::Flag(_), Style::Plain) => rounded(x, hw),
+        (Scalar::Number(_) | Scalar::Flag(_), Style::Answer | Style::Technical) => number(x, hw),
+    };
+    let unit = match style {
+        Style::Technical => unit,
+        Style::Plain | Style::Answer => words::unit(unit),
     };
     match unit {
         "" | "1" => amount,
@@ -1245,10 +1806,17 @@ fn value_text(metric: &Metric, value: &MetricValue) -> String {
     }
 }
 
-/// A value without its unit where the unit is a plain word, such as `items`.
-fn bare_text(metric: &Metric, value: &MetricValue) -> String {
-    let text = value_text(metric, value);
-    text.strip_suffix(&format!(" {}", metric.unit))
+/// A value without its unit where the unit is a plain word, such as `items`, or a rate
+/// whose head says it.
+fn bare_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
+    let text = value_text(metric, value, style);
+    let unit = metric.unit.as_str();
+    let suffix = match (style, unit.strip_suffix("/s")) {
+        (Style::Technical, _) => format!(" {unit}"),
+        (Style::Plain | Style::Answer, Some(per)) => format!(" {} per hour", words::unit(per)),
+        (Style::Plain | Style::Answer, None) => format!(" {}", words::unit(unit)),
+    };
+    text.strip_suffix(&suffix)
         .map_or(text.clone(), str::to_owned)
 }
 
@@ -1271,19 +1839,18 @@ fn trimmed(x: f64) -> String {
 #[cfg(test)]
 mod tests {
     use taktsim_model::{Format, decode_str};
-    use taktsim_run::{Ended, Progress, Spent};
 
     use super::*;
+    use crate::experiment::{Ended, Progress, Spent};
+    use crate::result::Mser5Report;
 
     fn secs(x: f64) -> SimDuration {
         SimDuration::from_secs_f64(x).unwrap()
     }
 
-    /// Each way a warm-up is said (ADR-0026 §5).
+    /// Each way a warm-up is said (ADR-0026 §5), in the details and in plain words.
     #[test]
     fn the_warm_up_line_says_how_it_was_chosen() {
-        use taktsim_run::Mser5Report;
-
         let fixed = |length: f64| WarmUpReport {
             rule: "fixed".to_owned(),
             length: secs(length),
@@ -1294,6 +1861,11 @@ mod tests {
             "2 h, as the model says; left out below"
         );
         assert_eq!(warm_up_text(&fixed(0.0)), "none, as the model says");
+        assert_eq!(
+            warm_up_plain(&fixed(7200.0)),
+            "the first 2 h left out, as the model says"
+        );
+        assert_eq!(warm_up_plain(&fixed(0.0)), "none");
         let mser5 = |replications: u32, deleted: Option<u64>, length: f64| WarmUpReport {
             rule: "mser5".to_owned(),
             length: secs(length),
@@ -1313,9 +1885,18 @@ mod tests {
             "4 h 5 min, found by MSER-5 in the WIP of this run; left out below"
         );
         assert_eq!(
+            warm_up_plain(&mser5(1, Some(34), 14_688.0)),
+            "the first 4 h 5 min left out, found in this run"
+        );
+        assert_eq!(
+            warm_up_plain(&mser5(3, Some(34), 14_688.0)),
+            "the first 4 h 5 min left out, found in the runs"
+        );
+        assert_eq!(
             warm_up_text(&mser5(10, Some(0), 0.0)),
             "none found by MSER-5 in the mean WIP of the first 10 runs"
         );
+        assert_eq!(warm_up_plain(&mser5(10, Some(0), 0.0)), "none found");
         let mut pilot = mser5(10, Some(40), 17_280.0);
         if let Some(report) = pilot.mser5.as_mut() {
             report.pilot_seeds = Some((1..=10).map(|j| (1 << 52) + j).collect());
@@ -1325,13 +1906,21 @@ mod tests {
             "4 h 48 min, found by MSER-5 in the mean WIP of 10 extra runs, not counted; left out below"
         );
         assert_eq!(
+            warm_up_plain(&pilot),
+            "the first 4 h 48 min left out, found in 10 extra runs"
+        );
+        assert_eq!(
             warm_up_text(&mser5(1, None, 1036.8)),
             "the whole run: 12 observations are too few for MSER-5, which needs 15"
+        );
+        assert_eq!(
+            warm_up_plain(&mser5(1, None, 1036.8)),
+            "not found: the run is too short to show it"
         );
     }
 
     #[test]
-    fn seeds_ids_and_hashes_are_short() {
+    fn seeds_are_said_as_a_person_types_them() {
         assert_eq!(seeds_text(&[]), "no random numbers");
         assert_eq!(seeds_text(&[7]), "seed 7");
         assert_eq!(seeds_text(&[1, 2, 3]), "seeds 1..3");
@@ -1341,10 +1930,6 @@ mod tests {
             seeds_text(&[u64::MAX - 1, u64::MAX]),
             format!("seeds {}..{}", u64::MAX - 1, u64::MAX)
         );
-        let run = format!("taktsim-core-{}", "ab".repeat(32));
-        assert_eq!(short(&run), "taktsim-core-abababab…");
-        assert_eq!(short(&"0f".repeat(32)), "0f0f0f0f…");
-        assert_eq!(short("exp-12"), "exp-12");
     }
 
     /// A document of another domain: no machine, no lead time, a KPI this view does
@@ -1370,10 +1955,9 @@ mod tests {
       ],
       "unreported": [{"observable": "census(hall)", "reason": "no such place"}]}"#;
 
-    #[test]
-    fn a_result_of_another_domain_still_reads() {
+    fn other_domain() -> RunResponse {
         let result: ResultDocument = decode_str(OTHER_DOMAIN, Format::Json).unwrap();
-        let response = RunResponse {
+        RunResponse {
             model_name: "ward".to_owned(),
             text: result.to_text(),
             result,
@@ -1387,27 +1971,52 @@ mod tests {
                 spent: Some(Spent::MaxRuns),
             }),
             traces_kept_anyway: 0,
-        };
+        }
+    }
+
+    #[test]
+    fn a_result_of_another_domain_still_reads() {
         let registry = taktsim_components::standard().unwrap();
-        let text = result_text(&response, &registry);
+        let response = other_domain();
         assert_eq!(
-            text,
-            "partial: these numbers must not be compared with a complete result (budget_exhausted)\n\
-             ward · 2 runs · seeds 3..4 · 30 min to 2 h · --max-runs ended it before every target was reached\n\
+            run(&response, &registry, Detail::Plain),
+            "Partial: --max-runs ended it before every target was reached. Do not compare these numbers with a complete result.\n\
+             From 30 min to 2 h: ward, 2 runs. It was the same in all 2 runs.\n\
              \n\
              census(ward)             12.2 beds\n\
              full(ward)               yes at 2 h\n\
-             rate(ward) [shift=late]  3.6 beds/h\n\
+             rate(ward) [shift=late]  3.6 beds per hour\n\
              state_shares(bed)        50 %\n\
              \n\
              Not reported: census(hall) (no such place)\n\
              \n\
-             Values without ± were the same in all 2 runs.\n\
-             Target: rate(ward) late to ± 5 %, not reached in 2 runs.\n\
-             census(ward): undefined in 1 of 2 runs; the value is over the others.\n\
+             The precision asked for, rate(ward) late to ± 5 %, was not reached in 2 runs.\n\
+             census(ward): no value in 1 of 2 runs; the value is over the others.\n\
              full(ward): no error bound (flag).\n\
              rate(ward): an accuracy statement this build cannot read (`later`).\n\
-             Details: --format json\n"
+             \n\
+             Each value with its ±, the seeds and the notes on accuracy: --details\n"
+        );
+        let full = run(&response, &registry, Detail::Full);
+        assert!(
+            full.ends_with(
+                "\nDetails\n\
+                 ward · 2 runs · seeds 3..4 · 30 min to 2 h · --max-runs ended it before every target was reached\n\
+                 \n\
+                 census(ward)             12.2 beds\n\
+                 full(ward)               yes at 2 h\n\
+                 rate(ward) [shift=late]  3.6 beds/h\n\
+                 state_shares(bed)        50 %\n\
+                 \n\
+                 Values without ± were the same in all 2 runs.\n\
+                 Target: rate(ward) late to ± 5 %, not reached in 2 runs.\n\
+                 census(ward): undefined in 1 of 2 runs; the value is over the others.\n\
+                 full(ward): no error bound (flag).\n\
+                 rate(ward): an accuracy statement this build cannot read (`later`).\n\
+                 \n\
+                 Every digit: --format json\n"
+            ),
+            "{full}"
         );
     }
 }
