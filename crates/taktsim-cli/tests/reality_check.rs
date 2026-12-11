@@ -195,6 +195,25 @@ fn the_reality_check_is_judged() {
         .map(|w| w["path"].as_str().unwrap())
         .collect();
     assert_eq!(warned, ["checks[0]", "checks[1]"], "{}", compared.stdout);
+    // As text, each warning in plain words, from what fired: the good pieces vary more
+    // than the model's; the model holds the planned time off the same in every run.
+    let text = dir.taktsim(&["compare", &id, "test-weeks.csv", "--checks", "checks.yaml"]);
+    assert_eq!(text.code, 0, "{}", text.stderr);
+    assert!(text.stderr.is_empty(), "{}", text.stderr);
+    assert!(
+        text.stdout.contains(
+            "packed, parts per hour: the plant's shifts vary more than the model's, so the model may be missing something that varies"
+        ),
+        "{}",
+        text.stdout
+    );
+    assert!(
+        text.stdout.contains(
+            "planned time off: the model holds this value the same in every run while the plant's shifts vary"
+        ),
+        "{}",
+        text.stdout
+    );
     let assumes = document["error_rate"]["assumes"].as_array().unwrap();
     assert!(
         assumes.iter().filter_map(|a| a.as_str()).any(|a| {

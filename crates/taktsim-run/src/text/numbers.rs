@@ -15,7 +15,7 @@ const SECOND: u64 = 1_000_000_000;
 const MINUTE: u64 = 60 * SECOND;
 const HOUR: u64 = 60 * MINUTE;
 /// The most decimal places a number is shown with, either way.
-pub const MAX_DECIMALS: i32 = 12;
+pub(crate) const MAX_DECIMALS: i32 = 12;
 /// The most significant digits a value without its error bar keeps.
 const PLAIN_DIGITS: i32 = 3;
 
@@ -46,16 +46,8 @@ pub fn decimals_for(half_width: f64) -> Option<i32> {
 /// The decimal place of the first significant digit of `x`: `1.3` → 0, `13` → -1,
 /// `0.04` → 2, after rounding to that digit (`0.96` → 0). `None` for zero and for a
 /// number that is not finite.
-///
-/// ```
-/// use taktsim_run::text::numbers::first_digit;
-///
-/// assert_eq!(first_digit(13.0), Some(-1));
-/// assert_eq!(first_digit(0.96), Some(0));
-/// assert_eq!(first_digit(0.0), None);
-/// ```
 #[must_use]
-pub fn first_digit(x: f64) -> Option<i32> {
+pub(crate) fn first_digit(x: f64) -> Option<i32> {
     if x == 0.0 || !x.is_finite() {
         return None;
     }
@@ -66,15 +58,8 @@ pub fn first_digit(x: f64) -> Option<i32> {
 }
 
 /// `x` with `decimals` places; a negative count rounds to tens, hundreds and so on.
-///
-/// ```
-/// use taktsim_run::text::numbers::fixed;
-///
-/// assert_eq!(fixed(1234.0, -1), "1230");
-/// assert_eq!(fixed(-0.04, 1), "0.0");
-/// ```
 #[must_use]
-pub fn fixed(x: f64, decimals: i32) -> String {
+pub(crate) fn fixed(x: f64, decimals: i32) -> String {
     let text = if let Ok(places) = usize::try_from(decimals) {
         format!("{x:.places$}")
     } else {
@@ -215,6 +200,12 @@ fn whole_percent(p: f64) -> String {
 #[must_use]
 pub fn percent_rounded(share: f64) -> String {
     whole_percent(share * 100.0)
+}
+
+/// A share in percent with `places` decimal places, whatever its size: for a value
+/// that must not print as another does.
+pub(crate) fn percent_places(share: f64, places: i32) -> String {
+    format!("{} %", fixed(share * 100.0, places))
 }
 
 /// `n` rounded to a multiple of `step`, half up.
@@ -367,6 +358,14 @@ pub fn duration_rounded(time: SimDuration, half_width: Option<SimDuration>) -> S
     }
 }
 
+/// A time to `places` decimal places of a second (a negative count rounds to tens of
+/// seconds and so on), in the largest sensible unit: for a value that must not print
+/// as another does.
+pub(crate) fn duration_places(time: SimDuration, places: i32) -> String {
+    let step = step_of(places);
+    compound(round_to(time.as_nanos(), step), step)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,6 +389,7 @@ mod tests {
         assert_eq!(number(54.5875, Some(0.8627)), "54.6 ± 0.9");
         assert_eq!(number(2.1928, Some(0.1812)), "2.19 ± 0.18");
         assert_eq!(number(1234.0, Some(61.8)), "1230 ± 60");
+        assert_eq!(fixed(1234.0, -1), "1230");
         assert_eq!(fixed(-0.04, 1), "0.0");
         assert_eq!(fixed(-0.4, -1), "0");
     }
@@ -461,6 +461,9 @@ mod tests {
     /// and at most three significant digits (ADR-0049 §3).
     #[test]
     fn a_value_without_its_error_bar_keeps_the_digits_that_matter() {
+        assert_eq!(first_digit(13.0), Some(-1));
+        assert_eq!(first_digit(0.96), Some(0));
+        assert_eq!(first_digit(0.0), None);
         assert_eq!(first_digit(1.3), Some(0));
         assert_eq!(first_digit(0.04), Some(2));
         assert_eq!(first_digit(-250.0), Some(-2));
@@ -496,5 +499,15 @@ mod tests {
             duration_rounded(secs(12.345), Some(SimDuration::ZERO)),
             "12 s"
         );
+    }
+
+    /// A value that must not print as another does keeps the places asked for.
+    #[test]
+    fn a_value_can_keep_more_places() {
+        assert_eq!(percent_places(0.0904, 1), "9.0 %");
+        assert_eq!(percent_places(0.0886, 1), "8.9 %");
+        assert_eq!(duration_places(secs(220.44), 1), "3 min 40.4 s");
+        assert_eq!(duration_places(secs(3630.0), 0), "1 h 0 min 30 s");
+        assert_eq!(duration_places(secs(42.0), -1), "40 s");
     }
 }

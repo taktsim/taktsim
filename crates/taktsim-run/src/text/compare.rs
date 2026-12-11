@@ -9,9 +9,14 @@ use std::fmt::Write as _;
 use taktsim_units::SimDuration;
 
 use super::Detail;
-use super::numbers::{duration_rounded, percent_rounded, rounded};
+use super::numbers::{
+    MAX_DECIMALS, duration_places, duration_rounded, first_digit, fixed as to_places,
+    percent_places, percent_rounded, rounded,
+};
 use super::words::{self, Verdict, count, without_references};
-use crate::compare::{fixed, row_text, threshold_text};
+use crate::compare::{
+    FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS, fixed, row_text, threshold_text,
+};
 use crate::compare_advice;
 use crate::comparison::{CheckEntry, ComparisonDocument, SideEntry};
 use crate::diagnostic::Diagnostic;
@@ -34,10 +39,36 @@ const NONE: &str = "–";
 /// so a client prints none of them again (ADR-0049 §5).
 ///
 /// ```
+/// use taktsim_model::{Format, decode_str};
 /// use taktsim_run::ComparisonDocument;
 /// use taktsim_run::text::{Detail, comparison};
 ///
-/// fn show(document: &ComparisonDocument) -> String { comparison(document, Detail::Plain) }
+/// # let json = r#"{"format": "taktsim-comparison/1", "passed": false,
+/// #   "compared": {"id": "exp-1", "complete": true, "stop_reason": "horizon", "replications": 10,
+/// #     "start": "2026-03-02T06:00:00Z", "horizon": "8h",
+/// #     "provenance": {"engine": "taktsim-core", "engine_version": "0.1.0",
+/// #       "package": "taktsim-components", "package_version": "0.1.0",
+/// #       "model_hash": "HASH", "system_hash": "HASH", "platform": "x86_64-linux", "seeds": [1]}},
+/// #   "against": {"observations": {"rows": 40, "used": 40, "unused": 0, "sha256": "HASH",
+/// #     "source_offsets": []}},
+/// #   "checks_file": {"sha256": "HASH"}, "periods": [],
+/// #   "error_rate": {"stated": 0.05, "judged": 1, "correction": "none", "assumes": []},
+/// #   "checks": [{"metric": "throughput(sink)",
+/// #     "data": {"entity": "Line", "signal": "good", "kind": "counter"}, "row": {},
+/// #     "unit": "items/s", "simulated": {"value": 0.015, "values": [0.015], "accuracy": []},
+/// #     "measured": {"value": 0.0133, "values": [0.0133], "accuracy": []},
+/// #     "threshold": {"relative": 0.05, "value": 0.00075}, "verdict": "differs",
+/// #     "shown_within_threshold": false}],
+/// #   "counts": {"agrees": 0, "agrees_not_shown": 0, "differs": 1, "not_judged": 0},
+/// #   "not_compared": [], "unused": [], "taktsim_version": "0.1.0"}"#
+/// #     .replace("HASH", &"0".repeat(64));
+/// // The comparison document, as `taktsim compare --format json` prints it.
+/// let document: ComparisonDocument = decode_str(&json, Format::Json)?;
+/// let text = comparison(&document, Detail::Plain);
+/// assert!(text.starts_with("The model does not match the data on 1 of 1 value.\n"));
+/// assert!(text.contains("\nDoesn't match\n  sink   parts per hour   model 54   measured 47.9\n"));
+/// assert!(text.ends_with("what the comparison assumes: --details\n"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[must_use]
 pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
@@ -45,7 +76,7 @@ pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
     let lines: Vec<(Verdict, [String; 5])> = document
         .checks
         .iter()
-        .map(|e| (verdict(e), cells(e)))
+        .map(|e| (verdict(e), cells(e, &document.checks)))
         .collect();
     let widths = widths(lines.iter().map(|(_, cells)| cells));
     for wanted in Verdict::ALL {
@@ -188,34 +219,120 @@ fn what(entry: &CheckEntry) -> String {
     })
 }
 
+/// What a value is, as [`what`] says it, and, when another check asks for the same
+/// value of other data, what in its data differs: `parts per hour (data: Line 2)`.
+fn named(entry: &CheckEntry, checks: &[CheckEntry]) -> String {
+    let what = what(entry);
+    match data_apart(entry, checks) {
+        Some(data) => format!("{what} (data: {data})"),
+        None => what,
+    }
+}
+
+/// The parts of `entry`'s data (entity, signal, kind) in which another check of the
+/// same metric and row differs; `None` when no other check asks for that value.
+fn data_apart(entry: &CheckEntry, checks: &[CheckEntry]) -> Option<String> {
+    let d = &entry.data;
+    let others: Vec<_> = checks
+        .iter()
+        .filter(|o| o.metric == entry.metric && o.row == entry.row && o.data != *d)
+        .map(|o| &o.data)
+        .collect();
+    if others.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = [
+        (
+            others.iter().any(|o| o.entity != d.entity),
+            d.entity.as_str(),
+        ),
+        (
+            others.iter().any(|o| o.signal != d.signal),
+            d.signal.as_str(),
+        ),
+        (others.iter().any(|o| o.kind != d.kind), d.kind.as_str()),
+    ]
+    .into_iter()
+    .filter_map(|(differs, part)| differs.then_some(part))
+    .collect();
+    Some(parts.join(" "))
+}
+
+/// Whether the gap itself is at or beyond the threshold, where more data could never
+/// show the value within it, only that it does not match: the same boundary as the
+/// advice of `--details` ([`compare_advice::more_data`]).
+fn gap_at_threshold(entry: &CheckEntry) -> bool {
+    entry
+        .gap
+        .as_ref()
+        .is_some_and(|g| entry.threshold.value - g.value.abs() <= 0.0)
+}
+
 /// The cells of a value's row: where, what, the model's value, the measured value,
 /// and a remark: why it was not checked, or, for a value that cannot tell yet, that
-/// its gap is over the threshold.
-fn cells(entry: &CheckEntry) -> [String; 5] {
+/// its gap is at or over the threshold. On a row that does not match, the two values
+/// keep the digits that tell them apart.
+fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
     let (_, place) = kind_and_place(&entry.metric);
-    let why = match verdict(entry) {
+    let verdict = verdict(entry);
+    let why = match verdict {
         Verdict::CouldNotCheck => {
             words::not_checked(entry.reason.as_deref().unwrap_or("no interval")).to_owned()
         }
-        // The gap itself is beyond the threshold: more data could rather show that it
-        // does not match.
-        Verdict::CannotTellYet
-            if entry
-                .gap
-                .as_ref()
-                .is_some_and(|g| g.value.abs() > entry.threshold.value) =>
-        {
-            "gap over the threshold".to_owned()
-        }
+        Verdict::CannotTellYet if gap_at_threshold(entry) => "gap over the threshold".to_owned(),
         Verdict::CannotTellYet | Verdict::DoesNotMatch | Verdict::Matches => String::new(),
+    };
+    let (model, measured) = match verdict {
+        Verdict::DoesNotMatch => apart(entry),
+        Verdict::CouldNotCheck | Verdict::CannotTellYet | Verdict::Matches => (
+            value(&entry.unit, &entry.simulated, None),
+            value(&entry.unit, &entry.measured, None),
+        ),
     };
     [
         place.to_owned(),
-        what(entry),
-        format!("model {}", value(&entry.unit, &entry.simulated)),
-        format!("measured {}", value(&entry.unit, &entry.measured)),
+        named(entry, checks),
+        format!("model {model}"),
+        format!("measured {measured}"),
         why,
     ]
+}
+
+/// The model's and the measured value of a value that does not match: as rounded for a
+/// person, or, where that prints them the same (a threshold under the rounding, such
+/// as a fraction of a percent), with the places that first tell them apart.
+fn apart(entry: &CheckEntry) -> (String, String) {
+    let unit = entry.unit.as_str();
+    let print = |places| {
+        (
+            value(unit, &entry.simulated, places),
+            value(unit, &entry.measured, places),
+        )
+    };
+    let plain = print(None);
+    if plain.0 != plain.1 {
+        return plain;
+    }
+    let (Some(a), Some(b)) = (entry.simulated.value, entry.measured.value) else {
+        return plain;
+    };
+    let Some(first) = first_digit((a - b) * scale(unit)) else {
+        return plain;
+    };
+    (first..=MAX_DECIMALS)
+        .map(|places| print(Some(places)))
+        .find(|(model, measured)| model != measured)
+        .unwrap_or(plain)
+}
+
+/// What a value in `unit` is multiplied by to print it: a share as percent, a rate
+/// per hour.
+fn scale(unit: &str) -> f64 {
+    match unit {
+        "share" => 100.0,
+        unit if unit.ends_with("/s") => 3600.0,
+        _ => 1.0,
+    }
 }
 
 /// The half-width of a side's interval, if it has one above zero.
@@ -237,20 +354,26 @@ fn half_width(side: &SideEntry) -> Option<f64> {
 
 /// A side's value in the units people use, rounded to the digits its interval allows
 /// (ADR-0049 §3): a share in percent, a time in minutes and seconds, a rate per hour.
-fn value(unit: &str, side: &SideEntry) -> String {
+/// With `places`, to that many decimal places of the unit printed instead.
+fn value(unit: &str, side: &SideEntry, places: Option<i32>) -> String {
     let Some(x) = side.value else {
         return NONE.to_owned();
     };
     let hw = half_width(side);
+    let number =
+        |x: f64, hw: Option<f64>| places.map_or_else(|| rounded(x, hw), |p| to_places(x, p));
     match unit {
-        "share" => percent_rounded(x),
+        "share" => places.map_or_else(|| percent_rounded(x), |p| percent_places(x, p)),
         "s" => match SimDuration::from_secs_f64(x) {
-            Ok(time) => duration_rounded(time, hw.and_then(|h| SimDuration::from_secs_f64(h).ok())),
-            Err(_) => format!("{} s", rounded(x, hw)),
+            Ok(time) => places.map_or_else(
+                || duration_rounded(time, hw.and_then(|h| SimDuration::from_secs_f64(h).ok())),
+                |p| duration_places(time, p),
+            ),
+            Err(_) => format!("{} s", number(x, hw)),
         },
-        "items" | "" | "1" => rounded(x, hw),
-        unit if unit.ends_with("/s") => rounded(x * 3600.0, hw.map(|h| h * 3600.0)),
-        unit => format!("{} {unit}", rounded(x, hw)),
+        "items" | "" | "1" => number(x, hw),
+        unit if unit.ends_with("/s") => number(x * 3600.0, hw.map(|h| h * 3600.0)),
+        unit => format!("{} {unit}", number(x, hw)),
     }
 }
 
@@ -304,7 +427,7 @@ fn notes(document: &ComparisonDocument) -> Vec<String> {
         ));
     }
     for warning in &document.warnings {
-        if let Some(note) = warning_note(document, warning) {
+        if let Some(note) = warning_note(&document.checks, warning) {
             push_new(&mut notes, note);
         }
     }
@@ -332,45 +455,84 @@ fn push_new(list: &mut Vec<String>, note: String) {
 }
 
 /// A warning in plain words; none for `compare.not_shown_within`, whose values the
-/// view prints under "can't tell yet". A warning this build does not know is its
-/// message, without references.
-fn warning_note(document: &ComparisonDocument, warning: &Diagnostic) -> Option<String> {
-    let value = |e: &CheckEntry| format!("{}{}: ", e.metric, row_text(&e.row));
-    match warning.type_name.as_str() {
-        NOT_SHOWN_WITHIN => None,
-        VARIES_MORE => Some(
-            match document
-                .checks
-                .iter()
-                .find(|e| warning.message.starts_with(&value(e)))
-            {
-                Some(e) => {
-                    let (_, place) = kind_and_place(&e.metric);
-                    format!(
-                        "{place}, {}: the measured shifts vary more than the model's, so the model may be missing something that varies, such as a product mix or a stop.",
-                        what(e)
-                    )
-                }
-                None => without_references(&warning.message),
-            },
-        ),
-        UNEQUAL_TOTALS => Some(
-            match document
-                .checks
-                .iter()
-                .find(|e| warning.message.starts_with(&format!("{}: ", e.metric)))
-            {
-                Some(e) => {
-                    let (_, place) = kind_and_place(&e.metric);
-                    format!(
-                        "{place}: the data leave out the time of the codes the checks ignore, while the model counts it, so its shares are compared over different totals."
-                    )
-                }
-                None => without_references(&warning.message),
-            },
-        ),
-        _ => Some(without_references(&warning.message)),
+/// view prints under "can't tell yet". A warning this build does not know, or whose
+/// value it cannot tell, is its message, without references.
+fn warning_note(checks: &[CheckEntry], warning: &Diagnostic) -> Option<String> {
+    let note = match warning.type_name.as_str() {
+        NOT_SHOWN_WITHIN => return None,
+        VARIES_MORE => one_check(checks, |e| {
+            warning
+                .message
+                .starts_with(&format!("{}{}: ", e.metric, row_text(&e.row)))
+        })
+        .zip(warning.found.as_deref().and_then(varies_cause))
+        .map(|(e, cause)| {
+            let (_, place) = kind_and_place(&e.metric);
+            format!("{place}, {}: {cause}.", named(e, checks))
+        }),
+        UNEQUAL_TOTALS => one_check(checks, |e| {
+            warning.message.starts_with(&format!("{}: ", e.metric))
+        })
+        .map(|e| unequal_totals(e, warning)),
+        _ => None,
+    };
+    Some(note.unwrap_or_else(|| without_references(&warning.message)))
+}
+
+/// The first value `matches` picks, if every value it picks is of the same data: a
+/// warning names its value by metric and row, which two checks of other data share.
+fn one_check(checks: &[CheckEntry], matches: impl Fn(&CheckEntry) -> bool) -> Option<&CheckEntry> {
+    let mut picked = checks.iter().filter(|e| matches(e));
+    let first = picked.next()?;
+    picked.all(|e| e.data == first.data).then_some(first)
+}
+
+/// What a `compare.measured_varies_more` says, in plain words, from what fired (its
+/// `found`): the model holds the value constant; its shifts do not vary; the plant's
+/// shifts vary more; they run in longer stretches; or the last two together.
+fn varies_cause(found: &str) -> Option<String> {
+    const MISSING: &str =
+        "the model may be missing something that varies, such as a product mix or a stop";
+    if found.starts_with(FOUND_CONSTANT) {
+        return Some(format!(
+            "the model holds this value the same in every run while the plant's shifts vary, so it is judged on the plant's spread alone; {MISSING}"
+        ));
     }
+    if found.ends_with(FOUND_FLAT) {
+        return Some(format!(
+            "the model's shifts do not vary within a run while the plant's do; {MISSING}"
+        ));
+    }
+    let mut causes = Vec::new();
+    if found.contains(FOUND_RATIO) {
+        causes.push(format!(
+            "the plant's shifts vary more than the model's, so {MISSING}"
+        ));
+    }
+    if found.contains(FOUND_RUNS) {
+        causes.push(
+            "the plant's shifts run in longer stretches than the model's, as in campaigns, so the interval may be too narrow and the verdict surer than the data allow"
+                .to_owned(),
+        );
+    }
+    (!causes.is_empty()).then(|| causes.join("; also, "))
+}
+
+/// A `compare.unequal_totals` in plain words: what differs, that the stated error rate
+/// does not cover it, and the fix.
+fn unequal_totals(entry: &CheckEntry, warning: &Diagnostic) -> String {
+    let (_, place) = kind_and_place(&entry.metric);
+    // `found` names the model's states first: "`off` (12 %) named by no code".
+    let fix = match warning.found.as_deref().and_then(|f| f.split('`').nth(1)) {
+        Some(state) => format!(
+            "If an ignored code is the plant's record of `{state}` ({}), map it under `states` instead.",
+            words::state(state)
+        ),
+        None => "If an ignored code is the plant's record of a model state, map it under `states` instead.".to_owned(),
+    };
+    format!(
+        "{place}: the data leave out the time of the codes under `ignore_codes`, while the model counts it, so its shares are compared over different totals, which the stated error rate does not cover. {fix}"
+    )
 }
 
 /// The technical lines (`--details`): what was compared, each value with its metric's
@@ -406,7 +568,7 @@ fn details(document: &ComparisonDocument) -> String {
             flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
             continue;
         }
-        text.push_str(&detail_line(entry));
+        text.push_str(&detail_line(entry, &document.checks));
         flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
     }
     let o = &document.against.observations;
@@ -460,7 +622,7 @@ fn details(document: &ComparisonDocument) -> String {
 
 /// One value's technical line: its metric's name and row, both values in the
 /// document's unit, the gap with its interval, and the verdict with its reason.
-fn detail_line(entry: &CheckEntry) -> String {
+fn detail_line(entry: &CheckEntry, checks: &[CheckEntry]) -> String {
     let number = |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), fixed);
     let threshold = threshold_text(&entry.threshold, &entry.unit);
     let said = match verdict(entry) {
@@ -482,8 +644,9 @@ fn detail_line(entry: &CheckEntry) -> String {
             |h| format!(", gap {} ± {}", fixed(g.value), fixed(h)),
         )
     });
+    let data = data_apart(entry, checks).map_or_else(String::new, |d| format!(" (data: {d})"));
     format!(
-        "  {}{}: model {}, measured {} {}{gap}: {said}\n",
+        "  {}{}{data}: model {}, measured {} {}{gap}: {said}\n",
         entry.metric,
         row_text(&entry.row),
         number(entry.simulated.value),
@@ -540,7 +703,78 @@ fn flush_zeros(
 
 #[cfg(test)]
 mod tests {
-    use super::{kind_and_place, row};
+    use super::{apart, cells, detail_line, kind_and_place, row, warning_note};
+    use crate::compare::{FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS};
+    use crate::compare_advice;
+    use crate::comparison::{CheckEntry, DataEntry, Gap, RowEntry, SideEntry, ThresholdEntry};
+    use crate::diagnostic::Diagnostic;
+
+    fn side(value: f64) -> SideEntry {
+        SideEntry {
+            value: Some(value),
+            values: vec![Some(value)],
+            accuracy: vec![],
+            undefined: None,
+            ignored: None,
+        }
+    }
+
+    /// A value of `metric` in `unit`, judged `verdict` against a threshold of
+    /// `threshold`, its gap's interval ± 0.01 in the unit.
+    fn entry(
+        metric: &str,
+        unit: &str,
+        (model, measured): (f64, f64),
+        threshold: f64,
+        (verdict, shown): (&str, Option<bool>),
+    ) -> CheckEntry {
+        CheckEntry {
+            metric: metric.into(),
+            data: DataEntry {
+                entity: "Line".into(),
+                signal: "good".into(),
+                kind: "counter".into(),
+            },
+            row: RowEntry {
+                statistic: None,
+                factor: None,
+                code: None,
+                codes: None,
+                states: None,
+            },
+            unit: unit.into(),
+            simulated: side(model),
+            measured: side(measured),
+            gap: Some(Gap {
+                value: model - measured,
+                half_width: Some(0.01),
+                level: Some(0.99),
+                degrees_of_freedom: Some(9),
+                method: Some("welch".into()),
+                spread_ratio: None,
+            }),
+            threshold: ThresholdEntry {
+                relative: None,
+                absolute: Some(threshold),
+                value: threshold,
+            },
+            verdict: verdict.into(),
+            shown_within_threshold: shown,
+            differs_beyond: None,
+            reason: None,
+            per_shift: None,
+        }
+    }
+
+    fn rate() -> CheckEntry {
+        entry(
+            "throughput(sink)",
+            "items/s",
+            (0.0148, 0.0149),
+            0.001,
+            ("agrees", Some(true)),
+        )
+    }
 
     #[test]
     fn a_metric_names_its_place() {
@@ -562,5 +796,196 @@ mod tests {
             row(&cells, &[4, 17, 10, 13]),
             "  weld   working             model 68 %   measured 82 %\n"
         );
+    }
+
+    /// `compare.measured_varies_more` fires for one of four causes, or for two at once;
+    /// its plain note names the ones that fired (review of #174).
+    #[test]
+    fn the_varies_more_note_names_what_fired() {
+        let checks = [rate()];
+        let note = |found: String| {
+            let warning = Diagnostic::warning(
+                "compare.measured_varies_more",
+                "throughput(sink): the measured shifts … (ADR-0042 §3)",
+            )
+            .found(found);
+            warning_note(&checks, &warning).unwrap()
+        };
+        let missing =
+            "the model may be missing something that varies, such as a product mix or a stop";
+        let longer = "the plant's shifts run in longer stretches than the model's, as in campaigns, so the interval may be too narrow and the verdict surer than the data allow";
+        assert_eq!(
+            note(format!("{FOUND_RATIO} 3.20")),
+            format!(
+                "sink, parts per hour: the plant's shifts vary more than the model's, so {missing}."
+            )
+        );
+        assert_eq!(
+            note(format!("{FOUND_RUNS} 0.62 against 0.05")),
+            format!("sink, parts per hour: {longer}.")
+        );
+        assert_eq!(
+            note(format!(
+                "{FOUND_RATIO} 3.20; {FOUND_RUNS} 0.62 against 0.05"
+            )),
+            format!(
+                "sink, parts per hour: the plant's shifts vary more than the model's, so {missing}; also, {longer}."
+            )
+        );
+        assert_eq!(
+            note(format!(
+                "{FOUND_CONSTANT} against a measured spread of 0.001 items/s per shift"
+            )),
+            format!(
+                "sink, parts per hour: the model holds this value the same in every run while the plant's shifts vary, so it is judged on the plant's spread alone; {missing}."
+            )
+        );
+        assert_eq!(
+            note(format!(
+                "a measured spread of 0.001 items/s per shift, {FOUND_FLAT}"
+            )),
+            format!(
+                "sink, parts per hour: the model's shifts do not vary within a run while the plant's do; {missing}."
+            )
+        );
+        // A cause this build does not know: the message, without its reference.
+        assert_eq!(
+            note("something new".to_owned()),
+            "throughput(sink): the measured shifts …"
+        );
+    }
+
+    /// `compare.unequal_totals` says that the stated error rate does not cover the
+    /// shares, and the fix.
+    #[test]
+    fn the_unequal_totals_note_says_what_it_costs_and_the_fix() {
+        let mut shares = entry(
+            "state_shares(weld)",
+            "share",
+            (0.68, 0.82),
+            0.05,
+            ("agrees", Some(false)),
+        );
+        shares.row.code = Some(1);
+        shares.row.states = Some(vec!["busy".into()]);
+        let warning = Diagnostic::warning(
+            "compare.unequal_totals",
+            "state_shares(weld): the measured shares of weld leave out …",
+        )
+        .found("`off` (12 %) named by no code");
+        assert_eq!(
+            warning_note(&[shares], &warning).unwrap(),
+            "weld: the data leave out the time of the codes under `ignore_codes`, while the model counts it, so its shares are compared over different totals, which the stated error rate does not cover. If an ignored code is the plant's record of `off` (planned time off), map it under `states` instead."
+        );
+    }
+
+    /// A `compare.*` warning this build has no words for is said as its message,
+    /// without references; `compare.not_shown_within` is said by the rows.
+    #[test]
+    fn an_unknown_comparison_warning_is_its_message() {
+        let checks = [rate()];
+        let unknown = Diagnostic::warning(
+            "compare.something_new",
+            "throughput(sink): something new (ADR-0099 §1)",
+        );
+        assert_eq!(
+            warning_note(&checks, &unknown).as_deref(),
+            Some("throughput(sink): something new")
+        );
+        let shown = Diagnostic::warning("compare.not_shown_within", "throughput(sink) agrees");
+        assert_eq!(warning_note(&checks, &shown), None);
+    }
+
+    /// A value that does not match never prints the same on both sides: a threshold
+    /// under the rounding gets the digits that tell the values apart (review of #174).
+    #[test]
+    fn a_row_that_does_not_match_never_prints_equal_values() {
+        let differs = ("differs", Some(false));
+        let share = entry(
+            "state_shares(weld)",
+            "share",
+            (0.0904, 0.0886),
+            0.001,
+            differs,
+        );
+        assert_eq!(apart(&share), ("9.0 %".to_owned(), "8.9 %".to_owned()));
+        let rate = entry(
+            "throughput(sink)",
+            "items/s",
+            (0.014_76, 0.014_761),
+            1e-7,
+            differs,
+        );
+        assert_eq!(apart(&rate), ("53.136".to_owned(), "53.140".to_owned()));
+        let time = entry("lead_time(sink)", "s", (220.41, 220.44), 0.001, differs);
+        assert_eq!(
+            apart(&time),
+            ("3 min 40.41 s".to_owned(), "3 min 40.44 s".to_owned())
+        );
+        // Values that print apart keep the plain rounding.
+        let wide = entry("state_shares(weld)", "share", (0.24, 0.09), 0.05, differs);
+        assert_eq!(apart(&wide), ("24 %".to_owned(), "9 %".to_owned()));
+        let cells = cells(&share, std::slice::from_ref(&share));
+        assert_eq!(
+            (cells[2].as_str(), cells[3].as_str()),
+            ("model 9.0 %", "measured 8.9 %")
+        );
+    }
+
+    /// The remark "gap over the threshold" and the advice of `--details` share one
+    /// boundary: a gap equal to the threshold is at it, so more data could not show the
+    /// value within it.
+    #[test]
+    fn the_remark_and_the_advice_agree_at_the_threshold() {
+        let not_shown = ("agrees", Some(false));
+        let at = entry("state_shares(weld)", "share", (0.75, 0.5), 0.25, not_shown);
+        assert_eq!(
+            at.gap.as_ref().map(|g| g.value.abs()),
+            Some(at.threshold.value)
+        );
+        assert_eq!(
+            cells(&at, std::slice::from_ref(&at))[4],
+            "gap over the threshold"
+        );
+        assert!(
+            compare_advice::more_data(&at)
+                .text
+                .starts_with("more data would not show it within"),
+        );
+        let under = entry("state_shares(weld)", "share", (0.75, 0.51), 0.25, not_shown);
+        assert_eq!(cells(&under, std::slice::from_ref(&under))[4], "");
+        assert!(
+            !compare_advice::more_data(&under)
+                .text
+                .starts_with("more data would not show it within"),
+        );
+    }
+
+    /// Two checks of one metric against other data are told apart by what differs in
+    /// their data, in the rows and in the technical lines; a metric checked once is not.
+    #[test]
+    fn two_checks_of_one_metric_are_told_apart_by_their_data() {
+        let mut other = rate();
+        other.data.entity = "Line 2".into();
+        let wip = entry("wip()", "items", (2.1, 2.3), 0.5, ("agrees", Some(true)));
+        let checks = [rate(), other, wip];
+        let what: Vec<String> = checks
+            .iter()
+            .map(|e| cells(e, &checks)[1].clone())
+            .collect();
+        assert_eq!(
+            what,
+            [
+                "parts per hour (data: Line)",
+                "parts per hour (data: Line 2)",
+                "parts inside"
+            ]
+        );
+        assert!(
+            detail_line(&checks[1], &checks).starts_with("  throughput(sink) (data: Line 2): "),
+            "{}",
+            detail_line(&checks[1], &checks)
+        );
+        assert!(detail_line(&checks[2], &checks).starts_with("  wip(): "));
     }
 }

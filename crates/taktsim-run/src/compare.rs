@@ -1972,6 +1972,16 @@ impl Judged {
     }
 }
 
+/// How the `found` of a `compare.measured_varies_more` starts when the model holds the
+/// value constant; the text view words its note from what fired (ADR-0049 §5).
+pub(crate) const FOUND_CONSTANT: &str = "a constant model";
+/// How it ends when the model's shifts do not vary within a run.
+pub(crate) const FOUND_FLAT: &str = "the model's 0";
+/// What it holds when the measured shifts vary more than the model's.
+pub(crate) const FOUND_RATIO: &str = "spread_ratio";
+/// What it holds when the measured shifts run in longer stretches than the model's.
+pub(crate) const FOUND_RUNS: &str = "lag-1 autocorrelation";
+
 /// `compare.measured_varies_more` (ADR-0042 §3, §4): the measured shifts vary clearly
 /// more than the model's, or in longer runs, or the model holds the value constant.
 fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic {
@@ -1985,7 +1995,7 @@ fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic
             format!(
                 "{value}: the model holds this value constant ({held} {unit} in every replication) while the measured shifts vary (spread {measured} {unit} per shift); it is judged on the plant's spread alone: model what varies, or accept the value as judged on the plant's spread"
             ),
-            format!("a constant model against a measured spread of {measured} {unit} per shift"),
+            format!("{FOUND_CONSTANT} against a measured spread of {measured} {unit} per shift"),
         )
     } else if let Some(ratio) = spread.ratio() {
         let mut parts = Vec::new();
@@ -1996,7 +2006,7 @@ fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic
                 short_ratio(ratio),
                 short(spread.simulated_spread()),
             ));
-            found.push(format!("spread_ratio {}", short_ratio(ratio)));
+            found.push(format!("{FOUND_RATIO} {}", short_ratio(ratio)));
         }
         if let (true, Some((plant, model))) = (spread.longer_runs(), spread.lag1()) {
             parts.push(format!(
@@ -2005,7 +2015,7 @@ fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic
                 short_ratio(model),
             ));
             found.push(format!(
-                "lag-1 autocorrelation {} against {}",
+                "{FOUND_RUNS} {} against {}",
                 short_ratio(plant),
                 short_ratio(model)
             ));
@@ -2019,7 +2029,7 @@ fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic
             format!(
                 "{value}: the model's shifts do not vary within a run while the measured shifts do (spread {measured} {unit} per shift); the interval allows for it, but the model is missing a source of variation: see `per_shift`, then model what varies (a product mix, a varying stop)"
             ),
-            format!("a measured spread of {measured} {unit} per shift, the model's 0"),
+            format!("a measured spread of {measured} {unit} per shift, {FOUND_FLAT}"),
         )
     };
     Diagnostic::warning("compare.measured_varies_more", message)

@@ -146,7 +146,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -442,7 +442,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1260,7 +1260,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1400,7 +1400,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -2446,7 +2446,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -3588,7 +3588,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -3793,7 +3793,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -4824,7 +4824,7 @@
             "json"
           ],
           "default": "text",
-          "help": "How to print the result: `json` is one document on stdout and JSON Lines on stderr",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read",
           "name": "--format",
           "positional": false,
           "repeatable": false,

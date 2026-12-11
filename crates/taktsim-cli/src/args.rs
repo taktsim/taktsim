@@ -20,8 +20,8 @@ pub(crate) struct Cli {
     /// What to do.
     #[command(subcommand)]
     pub(crate) command: Command,
-    /// How to print the result: `json` is one document on stdout and JSON Lines on
-    /// stderr.
+    /// How to print the result: `text` is for people and may change in any release;
+    /// `json` is one document on stdout and JSON Lines on stderr, what scripts read.
     #[arg(
         long,
         global = true,
@@ -272,7 +272,7 @@ pub(crate) struct RunArgs {
 /// How to print.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Format {
-    /// For people.
+    /// For people. The text may change in any release; scripts read `--format json`.
     Text,
     /// One JSON document on stdout, JSON Lines on stderr.
     Json,
