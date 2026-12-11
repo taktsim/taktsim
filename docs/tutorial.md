@@ -190,23 +190,31 @@ out on both sides. Then compare the stored experiment with the first two weeks:
 taktsim compare <experiment id> fit-weeks.csv --checks line.checks.yaml
 ```
 
-It exits with 5, a model that does not agree:
+It exits with 5, a model that does not match:
 
 ```text
-failed: 2 of 13 values differ, 0 not judged
-  throughput(packed): simulated 0.015636, measured 0.015712 items/s, gap -0.000076 ± 0.000694: agrees (shown within 5 % (0.000786 items/s))
-  state_shares(pack) code 1 (busy): simulated 0.625684, measured 0.786742 share, gap -0.161058 ± 0.038896: differs
-  state_shares(pack) code 3 (starved): simulated 0.311816, measured 0.150758 share, gap 0.161058 ± 0.038896: differs
-  4525 rows unmapped: Line lead_time (rows 12 to 36309)
+The model does not match the data on 2 of 13 values.
+
+Doesn't match
+  pack     working                    model 63 %   measured 79 %
+  pack     waiting for parts          model 31 %   measured 15 %
+
+Matches
+  packed   parts per hour             model 56.3   measured 56.6
+4525 of 36316 rows of the data were not used.
 ```
 
+The text is for a person: plain words, rounded. The JSON document
+(`--format json`) has every value as the checks name it, in the result's units:
+`state_shares(pack)` with code 1, `busy`, and `differs`.
 The line packs as many parts as the model, but its packing station is busy
 79 % of the shift where the model's is busy 63 %. The feeder and the press set
 the pace, so a slower station packs the same parts and waits less for them. How slow?
 Busy time over parts packed, both per second of the shift, read from the
-measured side: 0.786742 / 0.015712 = 50.1 s a part, not the datasheet's 40 s.
-That is a number from the data, not a value tried until the comparison passed.
-(The lead times are not checked here, so their rows are listed as unused.)
+measured side of the JSON document: 0.786742 / 0.015712 = 50.1 s a part, not the
+datasheet's 40 s. That is a number from the data, not a value tried until the
+comparison passed. (The lead times are not checked here, so their 4,525 rows are
+not used; the document's `unused` lists them.)
 
 The fitted model is a new version, not an edit of the old one.
 `taktsim validate line.yaml --set components.pack.cycle_time.mean=50s --format json`
@@ -239,8 +247,8 @@ taktsim compare <experiment id> fit-weeks.csv --checks line.checks.yaml
 ```
 
 ```text
-passed, but 1 of 13 values could not be shown within their thresholds
-  state_shares(pack) code 1 (busy): simulated 0.781766, measured 0.786742 share, gap -0.004977 ± 0.035028: agrees (shown within 0.05 share)
+Nothing in the data contradicts the model, but the data are too few to tell for 1 of 13 values.
+  pack     working                    model 78 %   measured 79 %
 ```
 
 It passes on the weeks it was fitted on. That alone proves little: the next
@@ -263,18 +271,25 @@ taktsim compare <experiment id> check-weeks.csv --checks line.checks.yaml
 ```
 
 ```text
-passed, but 4 of 13 values could not be shown within their thresholds
-  state_shares(pack) code 1 (busy): simulated 0.781766, measured 0.761995 share, gap 0.019770 ± 0.034878: agrees, but these data cannot show it is within 0.05 share: the gap's 99.285714 % interval is -0.015108 to 0.054648 share; a gap up to 0.084878 share would not show
+Nothing in the data contradicts the model, but the data are too few to tell for 4 of 13 values.
+
+Can't tell yet: too little data to decide
+  packed   parts per hour             model 56.3   measured 54.9
+  press    broken down                model 4 %    measured 6 %
+  pack     working                    model 78 %   measured 76 %
+  pack     waiting for parts          model 16 %   measured 18 %
 ```
 
 It passes on data it was not fitted on: exit 0. Read the "but" too. For four
-values the gap fits the threshold, yet so would a gap up to the one printed,
-so these data cannot show that the model is that close: a pass is a statement
-with its accuracy, not a certificate. Each such value also comes as a
-warning, `compare.not_shown_within`, on stderr and in the JSON document's
-`warnings`, with what more data would do: for the packing station's busy
-share, at least 18 seeds (`--seed 1..18`) could show it within, if the gap and
-the spreads stay where they are; more weeks of data narrow the measured side.
+values the gap fits the threshold, yet so would a larger one, so these data
+cannot show that the model is that close: a pass is a statement with its
+accuracy, not a certificate. In the JSON document each such value has
+`verdict: agrees` with `shown_within_threshold: false`, and comes as a warning,
+`compare.not_shown_within`, on stderr and in the document's `warnings`, with
+what more data would do (as text, `--details` says the same): for the packing
+station's busy share, at least 18 seeds (`--seed 1..18`) could show it within,
+if the gap and the spreads stay where they are; more weeks of data narrow the
+measured side.
 (The interval is wider than 95 %: the comparison spreads its 5 % error rate
 over the values it judges, so that the verdict holds for all of them
 together.)

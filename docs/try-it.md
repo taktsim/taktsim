@@ -151,8 +151,8 @@ trust](concepts/13-trustworthy-results.md) shows how many runs are enough.
 
 ## 4. Compare the model with a week measured on the line
 
-You'll see the model checked against a week of plant data, the value that disagrees,
-and the check passing once the model is fixed.
+You'll see the model checked against a week of plant data, the value that doesn't
+match, and the check passing once the model is fixed.
 
 Pretend the line of step 2 is real, and you logged it for a week: five shifts from
 Monday 2 March 2026 at 6:00, every finished part with its lead time, and every change
@@ -217,8 +217,22 @@ taktsim compare <experiment-id> week.csv --checks line.checks.yaml   # fails: ex
 ```
 
 ```text
-failed: 1 of 7 values differ, 0 not judged
-  state_shares(weld) code 3 (starved): simulated 0.241913, measured 0.086646 share, gap 0.155267 ± 0.044754: differs
+The model does not match the data on 1 of 7 values.
+
+Doesn't match
+  weld   waiting for parts           model 24 %         measured 9 %
+
+Can't tell yet: too little data to decide
+  sink   parts per hour              model 54           measured 53
+  weld   working                     model 68 %         measured 82 %         gap over the threshold
+  weld   broken down                 model 8 %          measured 10 %
+  sink   time from start to finish   model 2 min 20 s   measured 4 min 10 s   gap over the threshold
+
+Matches
+  weld   idle                        model 0 %          measured 0 %
+  weld   stuck: next station full    model 0 %          measured 0 %
+
+More data would decide the "can't tell yet" lines.
 ```
 
 In the model the welder waits for parts 24 % of the time; on the line, 9 %. The real
@@ -231,19 +245,28 @@ taktsim compare <experiment-id> week.csv --checks line.checks.yaml
 ```
 
 ```text
-passed, but 5 of 7 values could not be shown within their thresholds
+Nothing in the data contradicts the model, but the data are too few to tell for 5 of 7 values.
+
+Can't tell yet: too little data to decide
+  sink   parts per hour              model 53           measured 53
+  weld   working                     model 81 %         measured 82 %
+  weld   waiting for parts           model 11 %         measured 9 %
+  weld   broken down                 model 8 %          measured 10 %
+  sink   time from start to finish   model 3 min 40 s   measured 4 min 10 s
 ```
 
-The 7 values are the throughput, the share of time the welder spends in each of its 5
-states (busy, idle, starved, blocked, down), and the mean lead time. "Passed" means
-that no value differs by more than chance and your threshold allow; "could not be
-shown within" means that one week is too little data to prove the gap is smaller than
-the threshold. Nothing contradicts the model, but the data cannot prove it right
-either; `compare` says so on each line, with how much more data would.
+The 7 values are the parts per hour, the share of time the welder spends in each of
+its 5 states, and the average time from start to finish. "Doesn't match" means the gap
+between model and line is larger than your threshold, by more than chance explains.
+"Can't tell yet" means one week is too little data to decide either way; "gap over the
+threshold" marks a value whose gap is already larger than the threshold, which more
+data could show not to match. Nothing contradicts the model now, but the data cannot
+prove it right either. Add `--details` to see, for each value, how much more data
+would decide it.
 
 Why: [From model to reality](concepts/14-model-to-reality.md).
 
-**Look for:** Did the failing line point you to the right value to change? Was
+**Look for:** Did the "Doesn't match" line point you to the right value to change? Was
 `line.checks.yaml` clear to read?
 
 ## 5. A bigger buffer: does it help, or is it noise?
@@ -432,15 +455,22 @@ taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml   # fails: exit
 ```
 
 ```text
-failed: 1 of 2 values differ, 0 not judged
-  oee(weld) oee: simulated 0.682344, measured 0.606400 share, gap 0.075944 ± 0.046772: differs
+The model does not match the data on 1 of 2 values.
+
+Doesn't match
+  weld   OEE            model 68 %   measured 61 %
+
+Can't tell yet: too little data to decide
+  weld   availability   model 68 %   measured 68 %
+
+No ideal cycle time is stated for weld, so its performance is measured against its own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
 ```
 
-The welder's availability agrees; its OEE does not, 68 % in the model against 61 % at
-the plant. The plant counts the welder's speed against its rated 40 seconds. The model,
-told no rated time, counts it against its own average, and `compare` says so under
-`assumes:`: "the ideal time of weld is its mean cycle time, so performance is about 1
-by construction". Give it the rated time:
+The welder's OEE does not match: 68 % in the model against 61 % at the plant, while
+its availability is the same on both sides. The plant counts the welder's speed
+against its rated 40 seconds. The model, told no rated time, counts it against its own
+average, and `compare` says so in its note: "No ideal cycle time is stated for weld".
+Give it the rated time:
 
 ```sh
 taktsim run line.yaml --seed 1..20 --set "components.weld.ideal_cycle_time=40s"
@@ -449,7 +479,8 @@ taktsim compare <experiment-id> oee.csv --checks oee.checks.yaml
 
 ```text
 weld  68.3 ± 1.1 %    88.8 ± 0.3 %    100 %  60.7 ± 1.0 %
-passed, but 2 of 2 values could not be shown within their thresholds
+Nothing in the data contradicts the model, but the data are too few to tell for 2 of 2 values.
+  weld   OEE            model 61 %   measured 61 %
 ```
 
 Why: [Availability (OEE)](concepts/glossary.md#availability-oee) in the glossary.

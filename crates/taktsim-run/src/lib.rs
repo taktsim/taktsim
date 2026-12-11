@@ -58,6 +58,7 @@ mod result;
 mod schemas;
 mod seeds;
 mod store;
+pub mod text;
 mod warm_up;
 mod what_if;
 mod what_if_document;
@@ -85,7 +86,7 @@ pub use admin::{
     remove_from_store, show_stored, store_listing_schema,
 };
 pub use checks::{CHECKS_FORMAT, checks_schema};
-pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare, comparison_text};
+pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
 pub use comparison::{
     Against, COMPARISON_FORMAT, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts,
     DataEntry, ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue,

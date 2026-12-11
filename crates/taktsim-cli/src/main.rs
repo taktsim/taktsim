@@ -224,12 +224,18 @@ fn compare(args: &CompareArgs, format: Format) -> u8 {
         Ok(response) => response,
         Err(failure) => return fail(&failure, format),
     };
+    // As text, the view says every warning itself (ADR-0049 §5).
     for warning in &response.warnings {
-        write_stderr(&render::line(warning, format));
+        if format == Format::Json || !taktsim_run::text::comparison_says(warning) {
+            write_stderr(&render::line(warning, format));
+        }
     }
     let text = match format {
         Format::Json => response.text.clone(),
-        Format::Text => taktsim_run::comparison_text(&response.result),
+        Format::Text => taktsim_run::text::comparison(
+            &response.result,
+            taktsim_run::text::Detail::from_flag(args.details),
+        ),
     };
     match print(&text, format) {
         0 if response.passed => 0,

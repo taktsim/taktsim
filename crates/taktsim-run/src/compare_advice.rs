@@ -1,5 +1,5 @@
-//! The words of a comparison where a reader needs more than the verdict: why it
-//! failed (issue #134), what its periods are called (issue #138), and, beside a value
+//! The words of a comparison where a reader needs more than the verdict: what its
+//! periods are called (issue #138), and, beside a value
 //! that agrees but is not shown within its threshold, the gap's interval with its ends
 //! (issue #135) and whether more seeds could show the value within, and how many
 //! (issue #139). Words only: the verdicts stay ADR-0036's.
@@ -283,34 +283,6 @@ fn variance(values: &[f64]) -> Option<f64> {
     Some(squares / (n - 1.0))
 }
 
-/// The first line of a comparison's text: passed or failed, and, when a value is not
-/// judged, why (issue #134), since a value not judged fails the comparison.
-pub(crate) fn headline(document: &ComparisonDocument) -> String {
-    let c = &document.counts;
-    let total = c.agrees + c.differs + c.not_judged;
-    if document.passed && c.agrees_not_shown > 0 {
-        format!(
-            "passed, but {} of {total} values could not be shown within their thresholds\n",
-            c.agrees_not_shown
-        )
-    } else if document.passed {
-        format!("passed: all {total} values agree\n")
-    } else if c.not_judged > 0 {
-        // Issue #134: name why, since a value not judged fails the comparison.
-        format!(
-            "failed: {} of {total} values differ, {} not judged ({}); a value not judged fails the comparison\n",
-            c.differs,
-            c.not_judged,
-            not_judged_reasons(document)
-        )
-    } else {
-        format!(
-            "failed: {} of {total} values differ, {} not judged\n",
-            c.differs, c.not_judged
-        )
-    }
-}
-
 /// What the compared periods are called, by kind and count: `shift`, `shifts`,
 /// `period` or `periods`.
 pub(crate) fn periods_word(document: &ComparisonDocument) -> &'static str {
@@ -324,21 +296,6 @@ pub(crate) fn periods_word(document: &ComparisonDocument) -> &'static str {
         (false, 1) => "period",
         (false, _) => "periods",
     }
-}
-
-/// The reasons of the values not judged, each once, in the order of the checks:
-/// `no_spread`, or `no_spread, no_measured_value`.
-fn not_judged_reasons(document: &ComparisonDocument) -> String {
-    let mut reasons: Vec<&str> = Vec::new();
-    for entry in &document.checks {
-        if entry.verdict == "not_judged" {
-            let reason = entry.reason.as_deref().unwrap_or("no interval");
-            if !reasons.contains(&reason) {
-                reasons.push(reason);
-            }
-        }
-    }
-    reasons.join(", ")
 }
 
 /// A count as a number. Counts here are replications and periods, far below 2⁵³.

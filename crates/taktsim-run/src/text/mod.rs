@@ -1,0 +1,43 @@
+//! The text views, for people (ADR-0049). Every client that prints a result for a
+//! person prints it from here, so no client holds logic of its own (spec §3): the
+//! answer first, plain words from one vocabulary ([`words`]), the units people use
+//! with the digits that matter ([`numbers`]), nothing said twice, and the technical
+//! lines only with [`Detail::Full`]. The JSON documents are not touched: they keep
+//! every digit and every internal name.
+
+mod compare;
+pub mod numbers;
+pub mod words;
+
+pub use compare::{comparison, comparison_says};
+
+/// How much a text view prints (ADR-0049 §5): the plain view, or the plain view and
+/// the technical lines (`--details`).
+///
+/// ```
+/// use taktsim_run::text::Detail;
+///
+/// assert_ne!(Detail::Plain, Detail::Full);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    /// The answer, the values in plain words and the notes that change what they mean.
+    Plain,
+    /// The same, and the technical lines: internal names, every interval, the advice,
+    /// the assumptions and progress.
+    Full,
+}
+
+impl Detail {
+    /// `Full` when `details` is set, as `--details` sets it.
+    ///
+    /// ```
+    /// use taktsim_run::text::Detail;
+    ///
+    /// assert_eq!(Detail::from_flag(true), Detail::Full);
+    /// ```
+    #[must_use]
+    pub const fn from_flag(details: bool) -> Self {
+        if details { Self::Full } else { Self::Plain }
+    }
+}

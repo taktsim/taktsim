@@ -681,6 +681,7 @@ pub(crate) fn every_command() -> Vec<Command> {
             observations: std::path::PathBuf::new(),
             checks: std::path::PathBuf::new(),
             store: None,
+            details: false,
         }));
     }
     if let Ok(base) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {

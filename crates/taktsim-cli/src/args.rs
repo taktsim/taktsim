@@ -183,6 +183,11 @@ pub(crate) struct CompareArgs {
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,
+    /// As text, also the technical lines: each metric's name and unit as in the JSON
+    /// document, each gap with its interval, what more data would do, the rows not used
+    /// and what the comparison assumes. `--format json` holds all of it either way.
+    #[arg(long)]
+    pub(crate) details: bool,
 }
 
 /// The arguments of `what-if`.

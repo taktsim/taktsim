@@ -175,7 +175,10 @@ fn one_case_reads_every_check() {
     let simulated: Vec<u64> = (1..=10).map(|j| 4_000_000 + j).collect();
     let measured: Vec<u64> = (1..=5).map(|j| 5_000_000 + j).collect();
     let document = case(&registry, &line, &simulated, &measured);
-    println!("{}", taktsim_run::comparison_text(&document));
+    println!(
+        "{}",
+        taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full)
+    );
     assert_eq!(document.counts.not_judged, 0);
     for check in &document.checks {
         assert!(
