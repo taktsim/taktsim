@@ -787,7 +787,9 @@ flag it needs is missing from `describe`.
 ### M19a — Output for people (owner's decision, 2026-12-11)
 
 Status: in progress. ADR-0049 is accepted, and `compare`'s view is done (PR
-#174, 2026-12-11); `run`'s view next, then `what-if`'s, one pull request each.
+#174, 2026-12-11); `run`'s view is done, with `run --details`, its progress
+lines as text only with it, and "Lowest factor" gone (PR #175, 2026-12-12);
+`what-if`'s view next.
 
 The owner, who is not a production modeller, tried the CLI and found its text
 output "not ready for humans yet": every caveat twice, units nobody uses,
