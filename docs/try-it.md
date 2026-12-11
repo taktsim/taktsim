@@ -145,8 +145,9 @@ Experiment id: exp-…
 ```
 
 Each seed is one more shift with other random arrival times, weld times and
-breakdowns. "437 ± 7" means: the average shift delivers between 430 and 444 parts, and
-twenty shifts make that 95 % sure. The other values are rounded to the digits the
+breakdowns. "437 ± 7" means: over many shifts, the average per shift is between 430
+and 444 parts, and twenty shifts make that 95 % sure; single shifts vary more than
+that. The other values are rounded to the digits the
 twenty shifts can tell. Run the same command again: the answer comes at once, because
 taktsim keeps every run it made. Add `--details` to see every value with its ±;
 `--format json` gives every number, each seed's own included, for a program or an

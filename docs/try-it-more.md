@@ -58,8 +58,8 @@ In 8 h, first-line made 434 ± 8 parts, 54.2 ± 1.0 parts per hour. That is the 
 The precision asked for, sink parts per hour to ± 2 %, was reached with 10 runs.
 ```
 
-"About" 95 %: the runs stopped when the answer was precise enough, so the 95 % is a
-little less sure than with a number of runs fixed beforehand.
+"About" 95 %: the runs stopped when the answer was precise enough, so the 95 % may be
+a little less sure than with a number of runs fixed beforehand.
 
 **Look for:** Add `--set "experiment.precision={throughput(sink): 1%}"` to the second
 command. How many runs does it need for 1 %?
