@@ -67,7 +67,7 @@ saves it) and a short file saying what to compare and how close is close enough.
 each value it answers "matches", "doesn't match", or "can't tell yet" when there is
 too little data to decide.
 
-**Try it, step 4:** against a week measured on the line, one value doesn't match: the
+**Try it, step 4:** against a week of measurements, one value doesn't match: the
 welder waits for parts 24 % of the time in the model, 9 % on the line. The real welder
 is slower. With 55 seconds instead of 45, nothing contradicts the model, but five of
 seven values still say "can't tell yet": one week cannot prove the model right.
@@ -80,10 +80,10 @@ make more, or is the difference only luck?"
 taktsim runs the line with and without the change, on the same luck (the same
 arrivals and breakdowns), and says whether the difference is more than chance.
 
-**Try it, step 5:** a buffer of 40 parts instead of 5: "Higher with the change: 54.6 →
-56.8 parts per hour, by 2.2 ± 0.5." A shift reached 450 parts in 2 of 20 runs before,
-and in 13 of 20 after. Whether 2.2 parts an hour is worth 35 more places is your
-call.
+**Try it, step 5:** a buffer of 40 parts instead of 5: "Higher with the change: sink
+parts per hour, 54.6 → 56.8, by 2.2 ± 0.5." A shift reached 450 parts in 2 of 20
+runs before, and in 13 of 20 after. Whether 2.2 parts an hour is worth 35 more places
+is your call.
 
 ## 6. Shifts, breaks and planned stops
 
@@ -118,12 +118,13 @@ An agent uses the same commands and reads the same answers as you.
 measurements, and see where it gets stuck on the way to a model that matches.
 
 [Explore more](try-it-more.md) has the rest, such as parts sent different ways,
-scrap and rework, and a line of 1,000 machines.
+scrap and rework, and a line of 499 machines.
 
 ## What it does not do yet
 
-- **It is not a drawing tool.** You write the line as text; there is no window to draw
-  it in or watch it run.
+- **It is not a drawing tool.** You write the line as text. `taktsim render` draws
+  the line's flow as a diagram, but there is no window to draw the line in or watch it
+  run.
 - **It does not find the right values for you.** When the model doesn't match, you
   (or an agent) change a value and compare again, as in step 4.
 - **It does not search for the best settings,** such as the best buffer size: you try
