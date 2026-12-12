@@ -69,9 +69,34 @@ fn more_9_more_from_a_what_if() {
     let walk = walk(&step);
     let (first, second) = (&walk.experiments[0], &walk.experiments[1]);
     let every = walk.output("taktsim what-if <first-id> <second-id>");
-    let held = "With 18 values judged at once, each verdict is stricter, so that all 18 hold together 95 % sure";
+    let held = "With several values judged at once, each verdict, and each range, is stricter, so that all hold together 95 % sure, for this one comparison of two runs";
     assert!(every.stdout.contains(held), "{}", every.stdout);
-    assert!(step.prose().contains("for all 18 to hold together at 95 %"));
+    assert!(
+        step.prose()
+            .contains("for all of them to hold together at 95 %")
+    );
+    // The opening count is what the view lists: the values that read the same in the
+    // same words, said once, are counted once.
+    let opening = every.stdout.lines().next().unwrap();
+    let listed = every
+        .stdout
+        .lines()
+        .filter(|l| {
+            l.starts_with("Higher ") || l.starts_with("Lower ") || l.starts_with("No significant ")
+        })
+        .count();
+    let same = every
+        .stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("The same in every pair of runs: "))
+        .map_or(0, |names| names.split(", ").count());
+    assert_eq!(
+        opening,
+        format!(
+            "Of {} values: 8 higher with the change, 5 lower, 3 with no significant difference and {same} the same in every pair of runs.",
+            listed + same
+        )
+    );
     assert!(step.prose().contains("each verdict's own level, 99.7222 %"));
     // PR #120's review, in the details: what each "no significant difference" could
     // hide, why a ± that leaves out 0 can stand beside it, the rows not judged, and the
@@ -663,6 +688,14 @@ fn different_warm_ups_are_said_in_the_text() {
         ),
         "{}",
         outcome.stdout
+    );
+    let plain = throughput(&dir, &early, &late, &[]);
+    assert!(
+        plain.stdout.contains(
+            "\nThe two count from different warm-ups (1 min and 5 min), so each difference is over one window, from 5 min, where both count: a change of warm-up alone changes no difference. Each side's own value is over its own warm-up.\n"
+        ),
+        "{}",
+        plain.stdout
     );
     let json = dir.taktsim(&["what-if", &early, &late, "--format", "json"]);
     assert_eq!(json.json()["pairing"]["window"]["from"], "5min");
