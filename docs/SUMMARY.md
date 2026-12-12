@@ -8,6 +8,7 @@
 
 # Try it
 
+- [What taktsim can do](what-it-can-do.md)
 - [Install](install.md)
 - [Try it](try-it.md)
 - [Explore more](try-it-more.md)
