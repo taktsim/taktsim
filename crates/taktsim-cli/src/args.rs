@@ -213,6 +213,11 @@ pub(crate) struct WhatIfArgs {
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,
+    /// As text, also the technical lines: the ids and how the runs pair, each value
+    /// with its error bar as the JSON document names it, the interval each verdict
+    /// reads and what the verdicts assume. `--format json` holds all of it either way.
+    #[arg(long)]
+    pub(crate) details: bool,
 }
 
 /// The arguments of `run`.

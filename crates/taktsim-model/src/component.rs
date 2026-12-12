@@ -235,7 +235,7 @@ impl Decode for ComponentRef {
                 "description",
                 Json::from(
                     "A component id: letters, digits and `_`, starting with a letter or `_`, \
-                     optionally joined by single `-` (ADR-0015).",
+                     optionally joined by single `-`.",
                 ),
             ),
             (

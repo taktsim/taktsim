@@ -11,7 +11,6 @@ mod describe;
 mod parse_error;
 mod render;
 mod signal;
-mod what_if_text;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -140,7 +139,7 @@ fn store_list(args: &StoreListArgs, format: Format) -> u8 {
         Ok(listing) => print(
             &match format {
                 Format::Json => listing.to_text(),
-                Format::Text => render::store_listing_text(&listing),
+                Format::Text => taktsim_run::text::store_listing(&listing),
             },
             format,
         ),
@@ -170,7 +169,7 @@ fn store_remove(args: &StoreRemoveArgs, format: Format) -> u8 {
             print(
                 &match format {
                     Format::Json => response.removal.to_text(),
-                    Format::Text => render::removal_text(&response.removal),
+                    Format::Text => taktsim_run::text::removal(&response.removal),
                 },
                 format,
             )
@@ -268,12 +267,18 @@ fn what_if(args: &WhatIfArgs, format: Format) -> u8 {
         Ok(response) => response,
         Err(failure) => return fail(&failure, format),
     };
+    // As text, the view says each warning it names itself (ADR-0049 §5).
     for warning in &response.warnings {
-        write_stderr(&render::line(warning, format));
+        if format == Format::Json || !taktsim_run::text::what_if_says(warning) {
+            write_stderr(&render::line(warning, format));
+        }
     }
     let text = match format {
         Format::Json => response.text.clone(),
-        Format::Text => what_if_text::what_if_text(&response.result),
+        Format::Text => taktsim_run::text::what_if(
+            &response,
+            taktsim_run::text::Detail::from_flag(args.details),
+        ),
     };
     print(&text, format)
 }
@@ -299,7 +304,7 @@ fn trace_query(args: &TraceQueryArgs, format: Format) -> u8 {
         Ok(page) => print(
             &match format {
                 Format::Json => page.to_text(),
-                Format::Text => render::trace_page_text(&page),
+                Format::Text => taktsim_run::text::trace_page(&page),
             },
             format,
         ),
@@ -371,7 +376,7 @@ fn validate(model: &Path, set: &[String], format: Format) -> u8 {
     };
     let text = match format {
         Format::Json => report.to_text(),
-        Format::Text => render::validation_text(&report),
+        Format::Text => taktsim_run::text::validation(&report),
     };
     let printed = print(&text, format);
     for line in &report.errors {
@@ -451,8 +456,11 @@ fn run(args: &RunArgs, format: Format) -> u8 {
             Ok(response) => response,
             Err(failure) => return fail(&failure, format),
         };
+    // As text, a warning the view says is not printed again (ADR-0049 §5).
     for warning in &response.warnings {
-        write_stderr(&render::line(warning, format));
+        if format == Format::Json || !taktsim_run::text::run_says(warning) {
+            write_stderr(&render::line(warning, format));
+        }
     }
     // As text, the progress lines are technical lines: only with `--details`
     // (ADR-0049 §5). With `--format json`, stderr keeps them all.

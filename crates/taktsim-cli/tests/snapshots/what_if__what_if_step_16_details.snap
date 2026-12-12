@@ -1,0 +1,27 @@
+---
+source: crates/taktsim-cli/tests/what_if.rs
+expression: walk.dir.masked(&details)
+---
+exit: 0
+--- stdout ---
+Higher with the change: sink parts per hour, 54.6 → 56.8, by 2.2 ± 0.5.
+
+The change: buffer capacity, 5 parts → 40 parts.
+
+delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 41 % and 85 %).
+
+Details
+what-if · base <experiment id> (20 runs) · other <experiment id> (20 runs) · paired on seeds 1..20
+1 change: components.buffer.capacity 5 parts → 40 parts
+                   base                 other                other − base (95 %)
+throughput(sink)   54.6 ± 0.9 items/h   56.8 ± 0.7 items/h   +2.2 ± 0.5 items/h    higher
+target delivered(sink) >= 450 parts:
+  base   2 of 20 runs reach it (10 %; 95 % from 1.2 to 31.7 %)
+  other  13 of 20 runs reach it (65 %; 95 % from 40.8 to 84.6 %)
+The two shares are not compared: each is stated with its own interval.
+One comparison of two runs, 1 value judged.
+assumes:
+  - replications are independent across seeds
+  - each side's values are what its document counted
+  - each value's difference is near normal
+--- stderr ---

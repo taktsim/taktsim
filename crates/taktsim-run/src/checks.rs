@@ -501,7 +501,7 @@ impl Decode for MetricText {
         String::schema(schemas)
             .with(
                 "description",
-                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it (ADR-0047 §2): `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out). `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked (issue #133).",
+                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out). `taktsim describe` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
             )
             .with(
                 "examples",
@@ -600,7 +600,7 @@ impl Record for ChecksFile {
     const EXAMPLE: &'static str = "{format: taktsim-checks/1, checks: [{metric: throughput(sink), data: {entity: \"Line 1\", signal: good, kind: events}, threshold: {relative: 3%}}]}";
     const SCHEMA_NAME: Option<&'static str> = Some("Checks");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A checks file (ADR-0036 §3): which signal of which entity is which observable of which component, the periods to compare, and each value's threshold. Read by `taktsim compare --checks`.",
+        "A checks file: which signal of which entity is which observable of which component, the periods to compare, and each value's threshold. Read by `taktsim compare --checks`.",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {

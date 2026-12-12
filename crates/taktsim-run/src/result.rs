@@ -233,9 +233,8 @@ impl Encode for ResultDocument {
 impl Record for ResultDocument {
     const EXPECTED: &'static str = "a result document";
     const EXAMPLE: &'static str = "{format: taktsim-result/1, complete: true}";
-    const DESCRIPTION: Option<&'static str> = Some(
-        "The result of a run (ADR-0024 §3). Readers use `complete` to decide and ignore unknown keys.",
-    );
+    const DESCRIPTION: Option<&'static str> =
+        Some("The result of a run. Readers use `complete` to decide and ignore unknown keys.");
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
@@ -337,7 +336,7 @@ impl Record for ShiftEntry {
         "{calendar: two-shift, shift: early, number: 0, date: 2026-03-23, whole: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("ShiftEntry");
     const DESCRIPTION: Option<&'static str> = Some(
-        "One shift of a calendar (ADR-0037 §8), with every metric of the run folded over its \
+        "One shift of a calendar, with every metric of the run folded over its \
          window. The shifts of one run are not independent of each other, so the spread \
          between them is not an accuracy statement; a shift's interval comes only from the \
          same shift across replications.",
@@ -407,8 +406,8 @@ impl Record for WarmUpReport {
     const EXAMPLE: &'static str = "{rule: fixed, length: 2h}";
     const SCHEMA_NAME: Option<&'static str> = Some("WarmUp");
     const DESCRIPTION: Option<&'static str> = Some(
-        "The warm-up a steady-state result leaves out of its KPIs (ADR-0026 §5): `length` is \
-         where their window starts.",
+        "The warm-up a steady-state result leaves out of its KPIs: `length` is where their \
+         window starts.",
     );
     const OPEN: bool = true;
 
@@ -2136,7 +2135,7 @@ impl Record for ValidationReport {
     const EXPECTED: &'static str = "a validation report";
     const EXAMPLE: &'static str = "{format: taktsim-validation/1, valid: true, errors: []}";
     const DESCRIPTION: Option<&'static str> =
-        Some("What `taktsim validate` found (ADR-0024 §9). Readers ignore unknown keys.");
+        Some("What `taktsim validate` found. Readers ignore unknown keys.");
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {

@@ -284,8 +284,8 @@ impl Record for ShiftRule {
     const EXAMPLE: &'static str = "{calendar: two-shift, applies_to: [cut], work: pause}";
     const SCHEMA_NAME: Option<&'static str> = Some("ShiftRule");
     const DESCRIPTION: Option<&'static str> = Some(
-        "The components that follow a calendar, and what they do when working time ends \
-         (ADR-0037 §1): `work` where a component does work, `repairs` and `failures` where \
+        "The components that follow a calendar, and what they do when working time ends: \
+         `work` where a component does work, `repairs` and `failures` where \
          one can fail.",
     );
 
@@ -357,7 +357,7 @@ impl Decode for Shifts {
                 "description",
                 Json::from(
                     "Which components follow which shift calendar, and what they do when \
-                     working time ends (ADR-0037 §1).",
+                     working time ends.",
                 ),
             ),
         ])
@@ -449,8 +449,8 @@ impl Decode for OffsetChange {
             (
                 "description",
                 Json::from(
-                    "The instant from which local time has the offset written with it \
-                     (ADR-0037 §3): an RFC 3339 date-time with `Z` or `±hh:mm`.",
+                    "The instant from which local time has the offset written with it: \
+                     an RFC 3339 date-time with `Z` or `±hh:mm`.",
                 ),
             ),
         ])

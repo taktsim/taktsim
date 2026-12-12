@@ -18,6 +18,6 @@ cut             100 %        100 %    100 %  100 %
 Time from start to finish leaves out the 1 part still inside at the end.
 No ideal cycle time is stated for cut, so its performance is measured against its own average time: about 100 % by construction, with no speed losses counted. State `ideal_cycle_time` to count them.
 
-The seed and the notes on accuracy: --details
+Each value as the JSON document names it, and the notes on accuracy: --details
 Run id: <run id>
 --- stderr ---

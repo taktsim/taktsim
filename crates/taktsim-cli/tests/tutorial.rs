@@ -452,11 +452,15 @@ fn checks_and_asks(agent: &mut Agent, manual: &Manual) {
     ]);
     let answered = agent.taktsim(&args);
     assert_eq!(answered.code, 0, "{}", answered.stderr);
+    // The answer first, in plain words, and no reference (ADR-0049 §6).
     assert!(
-        answered.stdout.contains("experiment (v0.4)"),
+        answered
+            .stdout
+            .starts_with("No significant difference: packed parts per hour, "),
         "{}",
         answered.stdout
     );
+    assert!(!answered.stdout.contains("(v0."), "{}", answered.stdout);
 }
 
 /// The whole tutorial, from `describe` alone (ADR-0044 §3).

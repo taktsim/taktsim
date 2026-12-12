@@ -266,6 +266,7 @@ Compare two stored runs or experiments, paired by seed: each value's difference 
 | `--metric …` | metric | no |  |  | A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results |
 | `--target …` | target | no |  |  | A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--details` | boolean | no |  |  | As text, also the technical lines: the ids and how the runs pair, each value with its error bar as the JSON document names it, the interval each verdict reads and what the verdicts assume. `--format json` holds all of it either way |
 | `--format` | enum | no | `text` | `text`, `json` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read |
 
 Exit codes:

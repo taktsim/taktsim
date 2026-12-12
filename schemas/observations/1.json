@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "One data row of an observation CSV (ADR-0017): UTF-8, RFC 4180, `,` between fields, `\\n` or `\\r\\n` between rows, an optional byte-order mark. The first line that is not blank is a header naming exactly the columns timestamp, entity, signal, value and unit, in any order. An empty value is a missing value.",
+  "description": "One data row of an observation CSV: UTF-8, RFC 4180, `,` between fields, `\\n` or `\\r\\n` between rows, an optional byte-order mark. The first line that is not blank is a header naming exactly the columns timestamp, entity, signal, value and unit, in any order. An empty value is a missing value.",
   "properties": {
     "entity": {
       "description": "1 to 256 bytes of UTF-8 text without control characters and without leading or trailing whitespace",

@@ -716,7 +716,7 @@ impl Record for WhatIfDocument {
     const EXAMPLE: &'static str = "{format: taktsim-what-if/1}";
     const SCHEMA_NAME: Option<&'static str> = Some("WhatIf");
     const DESCRIPTION: Option<&'static str> = Some(
-        "Two stored runs or experiments compared, paired by seed (ADR-0038 §10): each value's difference other − base with its 95 % interval and a verdict corrected for the values judged at once, and the share of replications that reach each target. Nothing passes or fails. Readers ignore unknown keys.",
+        "Two stored runs or experiments compared, paired by seed: each value's difference other − base with its 95 % interval and a verdict corrected for the values judged at once, and the share of replications that reach each target. Nothing passes or fails. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 

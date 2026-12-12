@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-06, PR #112), by review; §6 amended by ADR-0039 (the default
   rows); §3, §10, §12 and §14 amended by PR #120 (one window per pair, found by its review);
   §5, §12 and the document's table amended by ADR-0047 (`per_value`, `internal.what_if` at
-  101)
+  101); §5 and §12 amended by ADR-0049 (the text view for people: the lines this ADR
+  quotes are what `--details` prints; as text, the warnings only with `--format json`)
 - Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)
@@ -437,7 +438,8 @@ interval says how wide. And the 5 % holds for one what-if: **one comparison at a
 and the result says so** (roadmap). An agent that runs twenty what-ifs and keeps the best
 has twenty chances; comparing many designs at once, with the correction that needs, is
 `experiment`'s in v0.4. The document says it in `error_rate.scope` (`one_comparison`) and
-the text in its last line.
+the text in its last line (*amended by ADR-0049 §6:* the text names no version; it says
+one comparison of two runs, and `--details` its count of values judged).
 
 **An example**, illustrative: buffer of 5 against 40 on the Try it line, 20 paired seeds,
 throughput differences with s_d = 1.79 items/h, so a standard error of 0.40 items/h.
@@ -466,7 +468,9 @@ metric's `Kpi`: the total row of `throughput`, `wip()` and each `wip(<id>)`, `he
 `outcome_shares`, ADR-0035; *amended by ADR-0039 §6:* and the `oee` row of each `oee(<id>)`
 and each `setup_share(<id>)`). Rows that do not vary drop out of k (§4). The text's last
 line names the cost: "15 values judged at once; ask about one with --metric for a sharper
-verdict." Target rows of only one result (a component only in one model) are listed in
+verdict." (*Amended by ADR-0049 §1:* the plain view says it in its notes, "With 15 values
+judged at once, each verdict is stricter, so that all 15 hold together 95 % sure: ask about
+one with --metric for a sharper verdict."; `--details` keeps the line quoted here.) Target rows of only one result (a component only in one model) are listed in
 `not_compared` with the reason `only_in_base` or `only_in_other`.
 
 **`--metric <METRIC>`**, repeatable, names the values to judge, and only those:
@@ -826,7 +830,9 @@ both with the same --seed list of at least 2 seeds"), so an agent that reads onl
 code still meets it in the stream it reads for problems. The same goes for a pair whose
 one window could not be applied (§3, amended by PR #120): one `what_if.windows_differ`
 or `what_if.floor_not_applied` warning, at an argument whose runs keep no trace, with the
-fix (`--set experiment.warm_up=` the window's start, on both runs).
+fix (`--set experiment.warm_up=` the window's start, on both runs). (*Amended by ADR-0049
+§5:* these warnings go to stderr with `--format json`; as text, the view says each in
+plain words with its fix, and `--details` gives the warning's own message.)
 
 **A slip, found in PR #120's review.** The table above gave every `internal.*` error
 exit 101. The code also states `internal.what_if` at exit 2: an error that `taktsim-stats`
