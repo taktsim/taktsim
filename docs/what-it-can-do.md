@@ -1,0 +1,135 @@
+# What taktsim can do
+
+taktsim answers questions about a production line before anyone changes the real one.
+You describe the line in a text file, the model; taktsim plays out shifts of it, part
+by part, and tells you what came out and how sure each number is.
+
+Below, each thing it can do today comes with the question it answers and an example
+from the step of [Try it](try-it.md) that shows it.
+
+## The line in every example
+
+The tour uses one small line: two machines with a buffer, a place where parts wait,
+between them.
+
+```text
+  source ----> cut ----> buffer ----> weld ----> sink
+    |           |          |            |          |
+    |           |          |            |          '- counts the finished parts
+    |           |          |            '- about 45 s a part; breaks down about
+    |           |          |               every 2 hours, for 10 minutes
+    |           |          '- up to 5 parts wait here
+    |           '- 40 s a part
+    '- a part arrives about every 50 s
+```
+
+`source` is where parts come in, `sink` the end of the line. A shift is eight hours.
+
+## 1. Describe a line, and have mistakes caught before it runs
+
+**The question:** "Have I described my line correctly?"
+
+The line above takes eleven lines of text, a file you can keep and share. taktsim
+reads it before running anything, and refuses a misspelt word, a missing value or a
+number without its unit, saying where the mistake is and what to write instead.
+
+**Try it, step 2:** with `cycle_tme` typed instead of `cycle_time`, taktsim answers
+"unknown key `cycle_tme` (did you mean `cycle_time`?)", on line 6 of the file.
+
+## 2. Simulate a shift: how many parts, and where the time went
+
+**The question:** "How many parts will this line make in a shift, and what is each
+machine doing all day?"
+
+**Try it, step 2:** one shift made 438 parts, 54.8 an hour. The welder worked 69 % of
+the time, waited for parts 23 % and was broken down 8 %. The cutter stood idle 35 % of
+the time, because parts arrive more slowly than it cuts them.
+
+## 3. Say how sure a number is
+
+**The question:** "How much can I trust 438?"
+
+One shift is one sample, like one day at the plant: when parts arrive and when the
+welder breaks down are a matter of luck. taktsim plays many shifts, each with
+different luck, and gives the average with a range. The same command gives the same
+numbers again, on any computer.
+
+**Try it, step 3:** over twenty shifts, 437 ± 7 parts: the average shift makes
+between 430 and 444 parts, 95 % sure.
+
+## 4. Check the model against what the plant measured
+
+**The question:** "Does my model behave like the real line?"
+
+You give taktsim a file of what was measured on the line (a table, as a spreadsheet
+saves it) and a short file saying what to compare and how close is close enough. For
+each value it answers "matches", "doesn't match", or "can't tell yet" when there is
+too little data to decide.
+
+**Try it, step 4:** against a week measured on the line, one value doesn't match: the
+welder waits for parts 24 % of the time in the model, 9 % on the line. The real welder
+is slower. With 55 seconds instead of 45, nothing contradicts the model, but five of
+seven values still say "can't tell yet": one week cannot prove the model right.
+
+## 5. Try a change, and see whether it really helps
+
+**The question:** "If we make the buffer bigger, or a machine faster, will the line
+make more, or is the difference only luck?"
+
+taktsim runs the line with and without the change, on the same luck (the same
+arrivals and breakdowns), and says whether the difference is more than chance.
+
+**Try it, step 5:** a buffer of 40 parts instead of 5: "Higher with the change: 54.6 →
+56.8 parts per hour, by 2.2 ± 0.5." A shift reached 450 parts in 2 of 20 runs before,
+and in 13 of 20 after. Whether 2.2 parts an hour is worth 35 more places is your
+call.
+
+## 6. Shifts, breaks and planned stops
+
+**The question:** "What does a week on two shifts deliver, with breaks, nights and
+weekends off, and a cleaning stop at a different time each morning?"
+
+A shift calendar in the model says when the line works; taktsim gives each shift's
+output.
+
+**Try it, step 6:** on the first Monday, the early shift made 54.9 parts an hour and
+the late shift 58.5.
+
+## 7. OEE, and the plant's own figure
+
+**The question:** "Does the model agree with the OEE our plant reports?"
+
+OEE, overall equipment effectiveness, is the share of planned time in which a machine
+made good parts at full speed. taktsim gives it for every machine, and checks it
+against the plant's own figure.
+
+**Try it, step 7:** the welder's OEE is 68 % in the model and 61 % at the plant, which
+counts its speed against a rated 40 seconds a part. Told that rated time, the model
+says 61 % too.
+
+## 8. Hand the work to an AI agent
+
+**The question:** "Can an AI agent do this for me?"
+
+An agent uses the same commands and reads the same answers as you.
+
+**Try it, step 8:** give an agent an engineer's description of a packing line and its
+measurements, and see where it gets stuck on the way to a model that matches.
+
+[Explore more](try-it-more.md) has the rest, such as parts sent different ways,
+scrap and rework, and a line of 1,000 machines.
+
+## What it does not do yet
+
+- **It is not a drawing tool.** You write the line as text; there is no window to draw
+  it in or watch it run.
+- **It does not find the right values for you.** When the model doesn't match, you
+  (or an agent) change a value and compare again, as in step 4.
+- **It does not search for the best settings,** such as the best buffer size: you try
+  one change at a time.
+- **It does not name the machine that holds the line back.** You read that from where
+  each machine's time went.
+- **It does not connect to machines.** It reads measurements from files, and never
+  sends anything to a machine.
+- **Some lines are out of reach:** parts joined together (assembly), customer orders
+  with due dates, transport between stations, maintenance plans, energy and cost.

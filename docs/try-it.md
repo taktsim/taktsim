@@ -7,6 +7,8 @@ will see, the complete files (also in benchmarks/try-it/<folder>/), the commands
 output trimmed to what matters, and one "Look for". The files, commands and output on
 both pages are run by crates/taktsim-cli/tests/try_it.rs. -->
 
+New to this? Read [what taktsim can do](what-it-can-do.md) first.
+
 A short tour of taktsim, the way you would meet it on a line of your own: describe a
 line in a text file, run it, see how sure the answer is, check the model against data
 from the plant, ask whether a change helps, add shifts, read the OEE, and hand the
