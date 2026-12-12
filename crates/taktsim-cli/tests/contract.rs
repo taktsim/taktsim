@@ -80,6 +80,33 @@ fn describe_is_fresh() {
     );
 }
 
+/// `describe` and every committed schema say what a field is in their own words: no
+/// decision record, issue or roadmap version, which a reader of the schema does not
+/// have (ADR-0049 §6). `without_references` would leave out each it finds.
+#[test]
+fn descriptions_name_no_reference() {
+    let mut printed = vec![(
+        "describe".to_owned(),
+        Dir::new().taktsim(&["describe"]).stdout,
+    )];
+    for path in [
+        ["model", "1.0.json"],
+        ["checks", "1.json"],
+        ["observations", "1.json"],
+    ] {
+        let file = repo(&["schemas", path[0], path[1]]);
+        printed.push((path.join("/"), std::fs::read_to_string(file).unwrap()));
+    }
+    for (name, text) in printed {
+        assert_eq!(
+            taktsim_run::text::words::without_references(&text),
+            text,
+            "{name} names a reference"
+        );
+        assert!(!text.contains("ADR-"), "{name}");
+    }
+}
+
 /// Issue #133: `describe` lists the metrics a run reports, as the run names them and
 /// in their units.
 #[test]

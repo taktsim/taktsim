@@ -322,18 +322,10 @@ impl Walk {
     }
 }
 
-/// The commands whose text names no decision record, issue or version (ADR-0049 §6);
-/// the others follow with their own text views.
-const WITHOUT_REFERENCES: [&str; 3] = ["run", "validate", "compare"];
-
-/// A step's command of [`WITHOUT_REFERENCES`], printed as text, names no decision record,
-/// issue or roadmap version on stdout or stderr: it says the reason itself.
+/// Every command of a step printed as text names no decision record, issue or roadmap
+/// version on stdout or stderr: it says the reason itself (ADR-0049 §6).
 fn assert_no_reference(name: &str, line: &str, words: &[String], outcome: &Outcome) {
-    let as_text = !words.iter().any(|w| w == "json");
-    let checked = words
-        .first()
-        .is_some_and(|w| WITHOUT_REFERENCES.contains(&w.as_str()));
-    if !(as_text && checked) {
+    if words.iter().any(|w| w == "json") {
         return;
     }
     let reference = regex::Regex::new(r"ADR-\d|\(issue #\d|\(#\d|\(v\d+\.\d").unwrap();

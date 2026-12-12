@@ -289,7 +289,7 @@ impl Record for TracePage {
     const EXPECTED: &'static str = "a page of a trace";
     const EXAMPLE: &'static str = "{format: taktsim-trace-page/1}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "One page of `taktsim trace query` (ADR-0033 §3): the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
+        "One page of `taktsim trace query`: the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 

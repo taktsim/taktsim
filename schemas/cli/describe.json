@@ -281,7 +281,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What `taktsim validate` found (ADR-0024 §9). Readers ignore unknown keys.",
+        "description": "What `taktsim validate` found. Readers ignore unknown keys.",
         "properties": {
           "errors": {
             "items": {
@@ -1050,7 +1050,7 @@
             "type": "string"
           },
           "ShiftEntry": {
-            "description": "One shift of a calendar (ADR-0037 §8), with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
+            "description": "One shift of a calendar, with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
             "properties": {
               "calendar": {
                 "type": "string"
@@ -1156,7 +1156,7 @@
             "type": "object"
           },
           "WarmUp": {
-            "description": "The warm-up a steady-state result leaves out of its KPIs (ADR-0026 §5): `length` is where their window starts.",
+            "description": "The warm-up a steady-state result leaves out of its KPIs: `length` is where their window starts.",
             "properties": {
               "length": {
                 "$ref": "#/$defs/Duration"
@@ -1176,7 +1176,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The result of a run (ADR-0024 §3). Readers use `complete` to decide and ignore unknown keys.",
+        "description": "The result of a run. Readers use `complete` to decide and ignore unknown keys.",
         "properties": {
           "complete": {
             "type": "boolean"
@@ -1325,7 +1325,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The flow of a model as a diagram (ADR-0033 §5): `text` is Mermaid, a `flowchart LR`. Readers ignore unknown keys.",
+        "description": "The flow of a model as a diagram: `text` is Mermaid, a `flowchart LR`. Readers ignore unknown keys.",
         "properties": {
           "format": {
             "const": "taktsim-diagram/1"
@@ -1821,7 +1821,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The comparison of a stored run or experiment with measured data (ADR-0036 §8). `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
+        "description": "The comparison of a stored run or experiment with measured data. `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
         "properties": {
           "against": {
             "properties": {
@@ -2451,6 +2451,16 @@
           "type": "path"
         },
         {
+          "allowed": [],
+          "help": "As text, also the technical lines: the ids and how the runs pair, each value with its error bar as the JSON document names it, the interval each verdict reads and what the verdicts assume. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
           "allowed": [
             "text",
             "json"
@@ -2813,7 +2823,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Two stored runs or experiments compared, paired by seed (ADR-0038 §10): each value's difference other − base with its 95 % interval and a verdict corrected for the values judged at once, and the share of replications that reach each target. Nothing passes or fails. Readers ignore unknown keys.",
+        "description": "Two stored runs or experiments compared, paired by seed: each value's difference other − base with its 95 % interval and a verdict corrected for the values judged at once, and the share of replications that reach each target. Nothing passes or fails. Readers ignore unknown keys.",
         "properties": {
           "base": {
             "properties": {
@@ -3736,7 +3746,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "One page of `taktsim trace query` (ADR-0033 §3): the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
+        "description": "One page of `taktsim trace query`: the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
         "properties": {
           "filter": {
             "type": "string"
@@ -4006,7 +4016,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What `taktsim store list` prints (ADR-0033 §6): every experiment document, and every run that belongs to no experiment, ordered by model name, model hash, seed (runs) and id. `bytes` is what removing an entry frees. Readers ignore unknown keys.",
+        "description": "What `taktsim store list` prints: every experiment document, and every run that belongs to no experiment, ordered by model name, model hash, seed (runs) and id. `bytes` is what removing an entry frees. Readers ignore unknown keys.",
         "properties": {
           "experiments": {
             "items": {
@@ -4618,7 +4628,7 @@
             "type": "string"
           },
           "ShiftEntry": {
-            "description": "One shift of a calendar (ADR-0037 §8), with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
+            "description": "One shift of a calendar, with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
             "properties": {
               "calendar": {
                 "type": "string"
@@ -4724,7 +4734,7 @@
             "type": "object"
           },
           "WarmUp": {
-            "description": "The warm-up a steady-state result leaves out of its KPIs (ADR-0026 §5): `length` is where their window starts.",
+            "description": "The warm-up a steady-state result leaves out of its KPIs: `length` is where their window starts.",
             "properties": {
               "length": {
                 "$ref": "#/$defs/Duration"
@@ -4744,7 +4754,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The result of a run (ADR-0024 §3). Readers use `complete` to decide and ignore unknown keys.",
+        "description": "The result of a run. Readers use `complete` to decide and ignore unknown keys.",
         "properties": {
           "complete": {
             "type": "boolean"
@@ -4930,7 +4940,7 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What `taktsim store remove` prints (ADR-0033 §6): the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
+        "description": "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
         "properties": {
           "bytes": {
             "maximum": 9007199254740991,
@@ -5499,7 +5509,7 @@
         "type": "object"
       },
       "MetricKind": {
-        "description": "A kind of metric a run may report (ADR-0045). `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
+        "description": "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
         "properties": {
           "comparable": {
             "type": "boolean"
@@ -5534,7 +5544,7 @@
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "Every command of the CLI, its inputs, outputs and errors (ADR-0019). Generated from its types; do not edit.",
+    "description": "Every command of the CLI, its inputs, outputs and errors. Generated from its types; do not edit.",
     "properties": {
       "commands": {
         "items": {

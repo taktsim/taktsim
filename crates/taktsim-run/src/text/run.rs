@@ -21,10 +21,10 @@ use super::numbers::{
     rounded,
 };
 use super::words;
-use crate::RunResponse;
 use crate::result::{
     AccuracyKind, Metric, MetricValue, Over, ResultDocument, SamplingInterval, Scalar, WarmUpReport,
 };
+use crate::{Diagnostic, RunResponse};
 
 /// The label of a state share's state.
 const STATE: &str = "state";
@@ -32,6 +32,10 @@ const STATE: &str = "state";
 const STATISTIC: &str = "statistic";
 /// What to run for an error bar.
 const SEEDS_HINT: &str = "--seed 1..20";
+/// The warning of a seed not used, which the answer says.
+const SEED_UNUSED: &str = "run.seed_unused";
+/// What the answer says of a model that draws no random numbers.
+const EXACT: &str = "The model draws no random numbers, so every seed gives the same answer.";
 /// What a table of states is headed by when no one type declares its states.
 const ANY_TYPE: &str = "Resource";
 /// The lead-time statistics a person asks for first, and how the details say each.
@@ -280,6 +284,8 @@ pub fn run<D: Domain>(response: &RunResponse, registry: &Registry<D>, detail: De
     match detail {
         Detail::Plain => closing.push_str(if result.runs.len() > 1 {
             "Each value with its ±, the seeds and the notes on accuracy: --details\n"
+        } else if draws_nothing(response) {
+            "Each value as the JSON document names it, and the notes on accuracy: --details\n"
         } else {
             "The seed and the notes on accuracy: --details\n"
         }),
@@ -318,7 +324,16 @@ fn technical(
     for table in shift_tables(result, rows, Style::Technical) {
         section(&mut text, &table);
     }
-    section(&mut text, &lines(&notes(result, rows)));
+    let mut notes = notes(result, rows);
+    // The warnings the answer says, in their own words.
+    for warning in response.warnings.iter().filter(|w| run_says(w)) {
+        let message = words::without_references(&warning.message);
+        let mut chars = message.chars();
+        if let Some(first) = chars.next() {
+            notes.push(format!("{}{}.", first.to_uppercase(), chars.as_str()));
+        }
+    }
+    section(&mut text, &lines(&notes));
     text
 }
 
@@ -332,7 +347,8 @@ fn lines(notes: &[String]) -> String {
 }
 
 /// The answer: what the line made over the window, with its `±`, and how sure that
-/// is; one line.
+/// is; one line. A result with nothing made, such as one of another domain, says how
+/// many runs its values are over instead.
 fn answer(response: &RunResponse, rows: &[Row<'_>]) -> String {
     let result = &response.result;
     // The rate's window, which leaves out a warm-up; otherwise the document's.
@@ -344,9 +360,17 @@ fn answer(response: &RunResponse, rows: &[Row<'_>]) -> String {
         });
     let window = window_phrase(rate.or_else(|| window(result)));
     let made = made(rows);
+    let exact = draws_nothing(response);
+    let runs = result.runs.len();
     let mut text = if made.is_empty() {
-        let runs = words::count(result.runs.len(), "run", "runs");
-        format!("{window}: {}, {runs}.", response.model_name)
+        match runs {
+            1 => format!("{window}, {} ran once.", response.model_name),
+            n => format!(
+                "{window}, {} ran {n} times; the values below are over {}.",
+                response.model_name,
+                all_runs(n)
+            ),
+        }
     } else {
         format!(
             "{window}, {} made {}.",
@@ -354,12 +378,65 @@ fn answer(response: &RunResponse, rows: &[Row<'_>]) -> String {
             made.join("; ")
         )
     };
-    if let Some(sure) = how_sure(result) {
+    let sure = if made.is_empty() {
+        how_sure_of_all(result, exact)
+    } else {
+        how_sure(result, &answer_values(rows), exact)
+    };
+    if let Some(sure) = sure {
         text.push(' ');
         text.push_str(&sure);
     }
     text.push('\n');
     text
+}
+
+/// `both runs`, or `all 7 runs`.
+fn all_runs(n: usize) -> String {
+    if n == 2 {
+        "both runs".to_owned()
+    } else {
+        format!("all {n} runs")
+    }
+}
+
+/// Whether the model draws no random numbers: a value says so, or a seed asked for
+/// was not used.
+fn draws_nothing(response: &RunResponse) -> bool {
+    let said = response
+        .result
+        .metrics
+        .iter()
+        .flat_map(|m| &m.values)
+        .flat_map(|v| &v.accuracy)
+        .any(
+            |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if reason == "no_random_draws"),
+        );
+    said || response.warnings.iter().any(run_says)
+}
+
+/// Whether the run view says `warning` itself: a seed that is not used because the
+/// model draws no random numbers, which its answer says, so a client prints it again
+/// only with `--format json` (ADR-0049 §5).
+///
+/// ```
+/// use taktsim_run::Diagnostic;
+/// use taktsim_run::text::run_says;
+///
+/// assert!(run_says(&Diagnostic::warning("run.seed_unused", "…")));
+/// assert!(!run_says(&Diagnostic::warning("run.flag_unused", "…")));
+/// ```
+#[must_use]
+pub fn run_says(warning: &Diagnostic) -> bool {
+    warning.type_name == SEED_UNUSED
+}
+
+/// The values the answer prints: what each place items leave made, and its rate.
+fn answer_values<'a>(rows: &[Row<'a>]) -> Vec<&'a MetricValue> {
+    rows.iter()
+        .filter(|row| matches!(row.section, Section::Output | Section::Delivered))
+        .filter_map(|row| whole(row.metric))
+        .collect()
 }
 
 /// What each place items leave made, with its `±`: `438 parts, 54.8 parts per hour`,
@@ -432,34 +509,24 @@ fn window_phrase(window: Option<(SimDuration, SimDuration)>) -> String {
     }
 }
 
-/// How sure the answer is, in one sentence: the runs and the level of the `±`; one
-/// run, and how to get an error bar; a model that draws nothing; or the same value in
-/// every run.
-fn how_sure(result: &ResultDocument) -> Option<String> {
-    let mut sampling: Option<&SamplingInterval> = None;
-    let (mut one, mut exact, mut same) = (false, false, false);
-    for statement in result
-        .metrics
-        .iter()
-        .flat_map(|m| &m.values)
-        .flat_map(|v| &v.accuracy)
-    {
-        match &statement.kind {
-            AccuracyKind::Sampling(interval) => {
-                sampling = sampling.or(Some(interval));
-            }
-            AccuracyKind::None { reason, .. } => match reason.as_str() {
-                "single_replication" => one = true,
-                "no_random_draws" => exact = true,
-                "no_variation_observed" => same = true,
-                _ => {}
-            },
-            AccuracyKind::Censored { .. }
-            | AccuracyKind::PartlyUndefined { .. }
-            | AccuracyKind::IdealTimeNotStated { .. }
-            | AccuracyKind::Unknown { .. } => {}
+/// How sure the answer is, in one sentence, from the answer's own values: the runs
+/// and the level of its `±`; a model that draws nothing; one run, and how to get an
+/// error bar; or the same value in every run.
+fn how_sure(result: &ResultDocument, values: &[&MetricValue], exact: bool) -> Option<String> {
+    let statements = || values.iter().flat_map(|v| &v.accuracy);
+    let sampling = statements().find_map(|statement| match &statement.kind {
+        AccuracyKind::Sampling(interval)
+            if interval.half_width > 0.0 && interval.half_width.is_finite() =>
+        {
+            Some(interval)
         }
-    }
+        AccuracyKind::Sampling(_)
+        | AccuracyKind::None { .. }
+        | AccuracyKind::Censored { .. }
+        | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
+        | AccuracyKind::Unknown { .. } => None,
+    });
     if let Some(interval) = sampling {
         let level = trimmed(interval.level * 100.0);
         let about = if interval.stopping.is_some() {
@@ -473,17 +540,32 @@ fn how_sure(result: &ResultDocument) -> Option<String> {
         ));
     }
     if exact {
-        return Some(
-            "The model draws no random numbers, so every seed gives the same answer.".to_owned(),
-        );
+        return Some(EXACT.to_owned());
     }
-    if one {
+    let runs = result.runs.len();
+    if runs == 1 {
         return Some(format!(
             "This is one run: to see how much it varies, run more seeds, such as {SEEDS_HINT}."
         ));
     }
-    let runs = result.runs.len();
-    (same && runs > 1).then(|| format!("It was the same in all {runs} runs."))
+    let same = statements().any(
+        |s| matches!(&s.kind, AccuracyKind::None { reason, .. } if reason == "no_variation_observed"),
+    );
+    same.then(|| format!("It was the same in {}.", all_runs(runs)))
+}
+
+/// How sure the values are, for a result whose answer has no value of its own: a model
+/// that draws nothing, or one run and how to see how much it varies.
+fn how_sure_of_all(result: &ResultDocument, exact: bool) -> Option<String> {
+    if exact {
+        Some(EXACT.to_owned())
+    } else if result.runs.len() == 1 {
+        Some(format!(
+            "To see how much it varies, run more seeds, such as {SEEDS_HINT}."
+        ))
+    } else {
+        None
+    }
 }
 
 /// Appends `body` after a blank line, if there is a body.
@@ -1377,15 +1459,15 @@ fn cell(metric: &Metric, value: &MetricValue, style: Style) -> String {
     }
 }
 
-/// What the document does not report, and why.
+/// What the document does not report, and why, in plain words.
 fn unreported(result: &ResultDocument) -> String {
     let mut text = String::new();
     for missing in &result.unreported {
-        let _ = writeln!(
-            text,
-            "Not reported: {} ({})",
-            missing.observable, missing.reason
-        );
+        let why = match missing.reason.as_str() {
+            "undefined" => "it has no value in these runs".to_owned(),
+            other => other.replace('_', " "),
+        };
+        let _ = writeln!(text, "Not reported: {}: {why}.", missing.observable);
     }
     text
 }
@@ -1437,9 +1519,13 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             for statement in &value.accuracy {
                 let note = match &statement.kind {
                     AccuracyKind::Sampling(_) => None,
-                    AccuracyKind::None { reason, .. } => match reason.as_str() {
+                    AccuracyKind::None { reason, detail } => match reason.as_str() {
                         "single_replication" | "no_random_draws" | "no_variation_observed" => None,
-                        other => Some(format!("{name}: no error bound ({other}).")),
+                        // The document's words, not its code.
+                        _ => Some(format!(
+                            "{name}: no error bar: {}.",
+                            words::without_references(detail).trim_end_matches('.')
+                        )),
                     },
                     AccuracyKind::Censored { units_inside, .. } if row.section == Section::Oee => {
                         Some(unjudged_note(
@@ -1590,7 +1676,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                         ),
                         "no_variation_observed" => (
                             &mut same,
-                            format!("Values without ± were the same in all {runs} runs."),
+                            format!("Values without ± were the same in {}.", all_runs(runs)),
                         ),
                         other => (&mut caveats, format!("{name}: no error bound ({other}).")),
                     },
@@ -1843,6 +1929,7 @@ mod tests {
     use super::*;
     use crate::experiment::{Ended, Progress, Spent};
     use crate::result::Mser5Report;
+    use crate::result::ResultDocument;
 
     fn secs(x: f64) -> SimDuration {
         SimDuration::from_secs_f64(x).unwrap()
@@ -1946,7 +2033,7 @@ mod tests {
         {"name": "census(ward)", "unit": "beds", "over": {"from": "30min", "to": "2h"},
          "values": [{"value": 12.25, "accuracy": [{"kind": "partly_undefined", "undefined": 1, "of": 2, "detail": "d"}]}]},
         {"name": "full(ward)", "unit": "1", "over": {"at": "2h"},
-         "values": [{"value": true, "accuracy": [{"kind": "none", "reason": "flag", "detail": "d"}]}]},
+         "values": [{"value": true, "accuracy": [{"kind": "none", "reason": "flag", "detail": "a yes or no has no interval (ADR-0024 §4)"}]}]},
         {"name": "rate(ward)", "unit": "beds/s", "over": {"from": "30min", "to": "2h"},
          "values": [{"value": 0.001, "labels": {"shift": "late"},
                      "accuracy": [{"kind": "later", "target": {"relative": 0.05}, "reached": false}]}]},
@@ -1981,18 +2068,18 @@ mod tests {
         assert_eq!(
             run(&response, &registry, Detail::Plain),
             "Partial: --max-runs ended it before every target was reached. Do not compare these numbers with a complete result.\n\
-             From 30 min to 2 h: ward, 2 runs. It was the same in all 2 runs.\n\
+             From 30 min to 2 h, ward ran 2 times; the values below are over both runs.\n\
              \n\
              census(ward)             12.2 beds\n\
              full(ward)               yes at 2 h\n\
              rate(ward) [shift=late]  3.6 beds per hour\n\
              state_shares(bed)        50 %\n\
              \n\
-             Not reported: census(hall) (no such place)\n\
+             Not reported: census(hall): no such place.\n\
              \n\
              The precision asked for, rate(ward) late to ± 5 %, was not reached in 2 runs.\n\
              census(ward): no value in 1 of 2 runs; the value is over the others.\n\
-             full(ward): no error bound (flag).\n\
+             full(ward): no error bar: a yes or no has no interval.\n\
              rate(ward): an accuracy statement this build cannot read (`later`).\n\
              \n\
              Each value with its ±, the seeds and the notes on accuracy: --details\n"
@@ -2008,7 +2095,7 @@ mod tests {
                  rate(ward) [shift=late]  3.6 beds/h\n\
                  state_shares(bed)        50 %\n\
                  \n\
-                 Values without ± were the same in all 2 runs.\n\
+                 Values without ± were the same in both runs.\n\
                  Target: rate(ward) late to ± 5 %, not reached in 2 runs.\n\
                  census(ward): undefined in 1 of 2 runs; the value is over the others.\n\
                  full(ward): no error bound (flag).\n\
@@ -2018,5 +2105,101 @@ mod tests {
             ),
             "{full}"
         );
+    }
+
+    /// A result of the first line over `runs` runs, its output `delivered` and
+    /// `throughput` with the accuracy `output`, and its WIP with the accuracy `wip`.
+    fn line_result(runs: usize, seeds: &str, output: &str, wip: &str) -> ResultDocument {
+        let run = r#"{"complete": true, "stop_reason": "horizon", "end_time": "8h", "events": 0, "records": 0}"#;
+        let json = format!(
+            r#"{{"format": "taktsim-result/1", "complete": true, "stop_reason": "horizon",
+              "provenance": {{"engine": "e", "engine_version": "1", "package": "p", "package_version": "1",
+                "model_hash": "{hash}", "system_hash": "{hash}", "platform": "x", "seeds": {seeds}}},
+              "runs": [{runs}],
+              "metrics": [
+                {{"name": "delivered(sink)", "unit": "items", "over": {{"from": "0s", "to": "8h"}},
+                 "values": [{{"value": 438, "accuracy": [{output}]}}]}},
+                {{"name": "throughput(sink)", "unit": "items/s", "over": {{"from": "0s", "to": "8h"}},
+                 "values": [{{"value": 0.015208, "accuracy": [{output}]}}]}},
+                {{"name": "wip()", "unit": "items", "over": {{"from": "0s", "to": "8h"}},
+                 "values": [{{"value": 2.3, "accuracy": [{wip}]}}]}}],
+              "unreported": []}}"#,
+            hash = "0".repeat(64),
+            runs = vec![run; runs].join(", "),
+        );
+        decode_str(&json, Format::Json).unwrap()
+    }
+
+    fn response_of(result: ResultDocument, warnings: Vec<Diagnostic>) -> RunResponse {
+        RunResponse {
+            model_name: "first-line".to_owned(),
+            text: result.to_text(),
+            result,
+            reused: false,
+            warnings,
+            ended: Ended::Complete,
+            progress: None,
+            traces_kept_anyway: 0,
+        }
+    }
+
+    /// The answer says how sure its own values are: output that was the same in every
+    /// run is not "to within the ±" because another value has an interval.
+    #[test]
+    fn the_answer_says_how_sure_its_own_values_are() {
+        let registry = taktsim_components::standard().unwrap();
+        let same = r#"{"kind": "none", "reason": "no_variation_observed", "detail": "d"}"#;
+        let sampling = r#"{"kind": "sampling", "interval": {"mean": 2.3, "half_width": 0.2, "std_dev": 0.3, "replications": 3, "level": 0.95}}"#;
+        let result = line_result(3, "[1, 2, 3]", same, sampling);
+        let text = run(&response_of(result, vec![]), &registry, Detail::Plain);
+        assert!(
+            text.starts_with(
+                "In 8 h, first-line made 438 parts, 54.7 parts per hour. It was the same in all 3 runs.\n"
+            ),
+            "{text}"
+        );
+        let result = line_result(3, "[1, 2, 3]", sampling, same);
+        let text = run(&response_of(result, vec![]), &registry, Detail::Plain);
+        assert!(
+            text.contains("That is the average of 3 runs, 95 % sure to within the ±.\n"),
+            "{text}"
+        );
+    }
+
+    /// A model that draws no random numbers says so once, in the answer: the seed it
+    /// was given and did not use is not said again, and `--details` gives the warning's
+    /// own words. The closing line names what the details add, with no seed to show.
+    #[test]
+    fn a_model_that_draws_nothing_says_it_once() {
+        let registry = taktsim_components::standard().unwrap();
+        let exact = r#"{"kind": "none", "reason": "no_random_draws", "detail": "d"}"#;
+        let unused = Diagnostic::warning(
+            "run.seed_unused",
+            "this model draws nothing, so the seed 7 from --seed is not used",
+        );
+        assert!(run_says(&unused));
+        let response = response_of(line_result(1, "[]", exact, exact), vec![unused]);
+        let plain = run(&response, &registry, Detail::Plain);
+        assert_eq!(
+            plain.matches("draws no random numbers").count(),
+            1,
+            "{plain}"
+        );
+        assert!(!plain.contains("seed 7"), "{plain}");
+        assert!(
+            plain.ends_with(
+                "\nEach value as the JSON document names it, and the notes on accuracy: --details\n"
+            ),
+            "{plain}"
+        );
+        assert!(!plain.contains("The seed and"), "{plain}");
+        let full = run(&response, &registry, Detail::Full);
+        assert!(
+            full.contains("This model draws nothing, so the seed 7 from --seed is not used.\n"),
+            "{full}"
+        );
+        // The same model with no warning still says it, from its values.
+        let quiet = response_of(line_result(1, "[]", exact, exact), vec![]);
+        assert!(run(&quiet, &registry, Detail::Plain).contains(EXACT));
     }
 }

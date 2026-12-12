@@ -306,8 +306,8 @@ taktsim what-if <base experiment id> <other experiment id> --metric "throughput(
 ```
 
 ```text
-1 change: components.buffer.capacity 8 parts → 16 parts
-throughput(packed): no significant difference: the true difference lies between -0.003 and +0.008 items/h (95 %)
+No significant difference: packed parts per hour, 16.549 → 16.552; the difference lies between -0.003 and +0.008.
+The change: buffer capacity, 8 parts → 16 parts.
 ```
 
 The answer is a difference with its accuracy: at most 0.008 parts an hour more,
@@ -315,11 +315,11 @@ and possibly none. The rack is not what limits this line: the feeder and the
 press set its pace, and the packing station keeps up with them. Without
 `--metric`, `what-if` judges every value at once, at a stricter level so that
 all hold together. Comparing many designs at once, a rack of 4, 8, 16 and 32,
-waits for `experiment` in v0.4.
+is not in taktsim yet.
 
 Each experiment of ten runs keeps its traces in the run store, about 40 MB here.
 `taktsim store list` shows what each would free, and `taktsim store remove`
-frees it. Issue #137: `run` does not yet warn when a trace grows large.
+frees it. `run` does not yet warn when a trace grows large.
 
 ## 10. What this did not check
 
@@ -327,7 +327,7 @@ frees it. Issue #137: `run` does not yet warn when a trace grows large.
   model, so a model that matches exists by construction. A real plant adds
   what no model has: shifts that differ from day to day, codes that mean two
   things, a value the model holds constant. The
-  [v0.2 reality check](reality-check-v0.2.md) takes the same steps on a real
+  [reality check](reality-check-v0.2.md) takes the same steps on a real
   brick line, and shows what they look like then.
 - **Only what was checked.** The lead times were not compared; nor were the
   shares in any single shift (each value's `per_shift` lists them, shown and

@@ -60,7 +60,7 @@ impl Record for MetricKind {
     const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("MetricKind");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A kind of metric a run may report (ADR-0045). `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
+        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
     );
     const OPEN: bool = true;
 

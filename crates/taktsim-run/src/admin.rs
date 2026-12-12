@@ -344,7 +344,7 @@ impl Record for StoreListing {
     const EXPECTED: &'static str = "a store listing";
     const EXAMPLE: &'static str = "{format: taktsim-store-listing/1}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "What `taktsim store list` prints (ADR-0033 §6): every experiment document, and every run that belongs to no experiment, ordered by model name, model hash, seed (runs) and id. `bytes` is what removing an entry frees. Readers ignore unknown keys.",
+        "What `taktsim store list` prints: every experiment document, and every run that belongs to no experiment, ordered by model name, model hash, seed (runs) and id. `bytes` is what removing an entry frees. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -509,7 +509,7 @@ impl Record for Removal {
     const EXPECTED: &'static str = "a removal";
     const EXAMPLE: &'static str = "{format: taktsim-removal/1}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "What `taktsim store remove` prints (ADR-0033 §6): the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
+        "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 

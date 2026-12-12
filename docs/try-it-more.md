@@ -403,11 +403,9 @@ taktsim what-if <first-id> <second-id> --metric "state_shares(weld)[state=setup]
 ```
 
 ```text
-2 changes; the differences below may come from any of them
-  components.source.sequence only in base
-  components.source.variants only in other
-                                                base           other          other − base (95 %)
-state_shares(weld)[resource=weld,state=setup]   25.3 ± 0.6 %   18.4 ± 0.6 %   -6.9 ± 0.4 points     lower
+Lower with the changes: weld changing over, 25 % → 18 %, by 6.9 ± 0.4 points.
+
+2 changes, and a difference may come from any of them: source sequence, only in the base; source variants, only in the other.
 ```
 
 Counts in place of an order are refused, since taktsim does not spread them for you:
@@ -600,8 +598,9 @@ taktsim what-if <first-id> <second-id> --metric "oee(weld)[factor=availability]"
 ```
 
 ```text
-                                               base           other          other − base (95 %)
-oee(weld)[factor=availability,resource=weld]   76.3 ± 0.5 %   78.0 ± 0.5 %   +1.6 ± 0.2 points     higher
+Higher with the change: weld availability, 76 % → 78 %, by 1.6 ± 0.2 points.
+
+The change: two-shift pattern, changed (--details shows how).
 ```
 
 The line runs the same in both, with the same stops at the same times; only the
@@ -627,16 +626,18 @@ taktsim what-if <first-id> <second-id>
 ```
 
 ```text
-wip()                                                 2.19 ± 0.18 items     3.9 ± 1.3 items       +1.7 ± 1.1 items       no significant difference
-wip(): no significant difference: the true difference lies between -0.10 and +3.6 items (99.7222 %, 18 values at once)
-One comparison of two runs, 18 values judged, each verdict at 99.7222 % so that all hold together at 95 %; …
+Of 27 values: 10 higher with the change, 5 lower, 3 with no significant difference and 9 the same in every pair of runs.
+No significant difference: line parts inside, 2.2 → 3.9; the difference lies between -0.1 and +3.6.
+The same in every pair of runs: cut changing over, weld changing over, cut waiting for parts, cut broken down, weld idle, weld stuck: next station full, weld broken down.
+With 18 values judged at once, each verdict is stricter, so that all 18 hold together 95 % sure: ask about one with --metric for a sharper verdict.
 ```
 
 Judged at 95 % each, about one value in twenty would look different by chance alone.
-So each verdict reads a wider range, at 99.7222 %, for all 18 to hold together at 95 %.
-That is why the WIP's ± 1.1 leaves out zero and the verdict is still "no significant
-difference". Now run the bigger buffer on other seeds, and compare it with the first
-run; `<third-id>` is the id this third run prints:
+So each verdict reads a wider range, for all 18 to hold together at 95 %: the parts
+inside the line may have gone up by 3.6, or not at all. The values that are the same in
+every pair of runs are not judged: the change does not move them. `--details` gives
+each verdict's own level, 99.7222 %. Now run the bigger buffer on other seeds, and
+compare it with the first run; `<third-id>` is the id this third run prints:
 
 ```sh
 taktsim run line.yaml --seed 21..40 --set "components.buffer.capacity=40 parts"
@@ -644,8 +645,8 @@ taktsim what-if <first-id> <third-id> --metric "throughput(sink)"
 ```
 
 ```text
-could not pair: the runs have no seed in common; the interval is wider than a paired one. Run both with the same --seed list.
-throughput(sink)   54.6 ± 0.9 items/h   56.9 ± 0.7 items/h   +2.3 ± 1.1 items/h    higher
+Higher with the change: sink parts per hour, 54.6 → 56.9, by 2.3 ± 1.1.
+The two have no seed in common, so their runs could not be paired, and each difference is less sure than a paired one: run both with the same --seed list.
 ```
 
 Without shared seeds, the two runs do not meet the same arrivals and breakdowns, and
@@ -659,8 +660,8 @@ taktsim validate line.yaml --set "components.buffer.capacity=40 parts" --format 
 Why: [Common random numbers](concepts/glossary.md#common-random-numbers) in the
 glossary.
 
-**Look for:** Was "no significant difference" beside a ± that leaves out zero clear, or
-confusing?
+**Look for:** Was "the difference lies between -0.1 and +3.6" clearer than one number
+with a ±, or more confusing?
 
 ## 10. Ask a run what happened inside it
 

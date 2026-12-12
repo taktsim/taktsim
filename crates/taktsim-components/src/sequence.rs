@@ -253,7 +253,7 @@ impl Decode for VariantSequence {
                      part per name, `count` parts per run, from the first entry in every \
                      replication, starting again after the last. Nothing is drawn: the order is \
                      written out, not spread from counts. Not with `batch`; at most 65535 \
-                     entries and 4294967295 parts in one pass (ADR-0034).",
+                     entries and 4294967295 parts in one pass.",
                 ),
             ),
         ])

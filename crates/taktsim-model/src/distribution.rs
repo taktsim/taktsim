@@ -371,7 +371,7 @@ impl Decode for Distribution {
             (
                 "description",
                 Json::from(
-                    "A duration (a constant), or a distribution named by `dist` with named parameters (ADR-0003).",
+                    "A duration (a constant), or a distribution named by `dist` with named parameters.",
                 ),
             ),
             ("oneOf", Json::Array(one_of)),
@@ -467,10 +467,7 @@ impl Decode for Phases {
 /// What each distribution is, for the schema.
 const DESCRIPTIONS: [(&str, &str); 8] = [
     ("exponential", "Exponential with the given mean."),
-    (
-        "normal",
-        "Normal, truncated at zero by rejection (ADR-0013).",
-    ),
+    ("normal", "Normal, truncated at zero by rejection."),
     (
         "lognormal",
         "Lognormal: `mean` is the distribution's mean, `sigma` the standard deviation of its logarithm.",

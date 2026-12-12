@@ -619,7 +619,7 @@ impl Record for ComparisonDocument {
     const EXAMPLE: &'static str = "{format: taktsim-comparison/1, passed: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("Comparison");
     const DESCRIPTION: Option<&'static str> = Some(
-        "The comparison of a stored run or experiment with measured data (ADR-0036 §8). `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
+        "The comparison of a stored run or experiment with measured data. `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -699,7 +699,7 @@ pub fn observations_schema() -> Json {
         (
             "description",
             Json::from(
-                "One data row of an observation CSV (ADR-0017): UTF-8, RFC 4180, `,` between fields, `\\n` or `\\r\\n` between rows, an optional byte-order mark. The first line that is not blank is a header naming exactly the columns timestamp, entity, signal, value and unit, in any order. An empty value is a missing value.",
+                "One data row of an observation CSV: UTF-8, RFC 4180, `,` between fields, `\\n` or `\\r\\n` between rows, an optional byte-order mark. The first line that is not blank is a header naming exactly the columns timestamp, entity, signal, value and unit, in any order. An empty value is a missing value.",
             ),
         ),
         ("type", Json::from("object")),

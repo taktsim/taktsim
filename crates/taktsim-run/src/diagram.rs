@@ -80,7 +80,7 @@ impl Record for Diagram {
     const EXPECTED: &'static str = "a diagram of a model";
     const EXAMPLE: &'static str = "{format: taktsim-diagram/1, language: mermaid}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The flow of a model as a diagram (ADR-0033 §5): `text` is Mermaid, a `flowchart LR`. Readers ignore unknown keys.",
+        "The flow of a model as a diagram: `text` is Mermaid, a `flowchart LR`. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 

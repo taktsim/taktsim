@@ -8,10 +8,14 @@
 mod compare;
 pub mod numbers;
 mod run;
+mod views;
+mod what_if;
 pub mod words;
 
 pub use compare::{comparison, comparison_says};
-pub use run::run;
+pub use run::{run, run_says};
+pub use views::{removal, store_listing, trace_page, validation};
+pub use what_if::{what_if, what_if_says};
 
 /// How much a text view prints (ADR-0049 §5): the plain view, or the plain view and
 /// the technical lines (`--details`).

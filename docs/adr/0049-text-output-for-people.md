@@ -363,7 +363,7 @@ the target.
 | As text, stderr has errors, warnings the view does not say, and progress only with `--details`; `--format json` unchanged (§5) | scripts that read the text's stderr; every command's view | a behaviour change of every command's text again | `tour_4_…` (empty stderr), `tour_7_the_oee_and_the_plants_own_figure`; `run`'s in its pull request |
 | The text is for people and may change in any release; scripts read `--format json` (§Decision) | every script that parses text | a promise withdrawn: a text format to keep stable | `describe_is_fresh` (`--format`'s help says it) |
 | The verdict words and their mapping to the document (§4) | every reader of a comparison, the Try it pages | rewording every page and test that shows them | `the_verdict_words_map_to_the_documents` |
-| `taktsim_run::text`: `comparison`, `comparison_says`, `Detail`, `numbers`, `words` (§8) | Rust callers, the Python bindings (M12) | a breaking change of the Rust API after 0.2.0 | the doc tests, `a_value_without_its_error_bar_keeps_the_digits_that_matter` |
+| `taktsim_run::text`: `comparison`, `comparison_says`, `Detail`, `numbers`, `words` (§8); from the `run` and `what-if` pull requests also `run`, `run_says`, `what_if`, `what_if_says`, `validation`, `trace_page`, `store_listing`, `removal` | Rust callers, the Python bindings (M12) | a breaking change of the Rust API after 0.2.0 | the doc tests, `a_value_without_its_error_bar_keeps_the_digits_that_matter`, `each_verdict_reads_in_plain_words` |
 
 Not one-way: the vocabulary of §2 and the layout of a view. They are text, cheap to change
 in any release (§Decision), and change with the pages that show them.
@@ -380,6 +380,10 @@ Written in place, each marked "amended by ADR-0049", with this ADR's acceptance:
 - ADR-0036 §7: the `compare.not_shown_within` warning goes to stderr with
   `--format json`; as text, the view's "can't tell yet" says it; §8: the text view is
   this ADR's §10;
+- ADR-0038 §12: the `what_if.not_judged`, `what_if.windows_differ` and
+  `what_if.floor_not_applied` warnings go to stderr with `--format json`; as text, the
+  view says each with its fix; §5: the text's last line names no version, and the cost of
+  judging several values at once is a plain note (from the `what-if` pull request);
 - ADR-0042 §6: "stderr keeps them too" with `--format json`.
 
 ## Tests
@@ -395,3 +399,7 @@ Written in place, each marked "amended by ADR-0049", with this ADR's acceptance:
 | `compare_reads_each_stretch_of_the_plant`: "couldn't check" with its reason in plain words, the rows not used, the details; `the_reality_check_is_judged`: the plain notes of a spread that varies more and of a value the model holds constant | `taktsim-cli/tests/reality_check.rs` |
 | `the_tutorial_uses_only_describe`, the Try it walks: every line the pages show is printed | `taktsim-cli` |
 | The calendar comparison: the text without references, the document with them | `taktsim-run/tests/compare.rs` |
+| `each_verdict_reads_in_plain_words`, `a_value_that_moved_never_prints_its_sides_the_same`, `a_target_says_the_share_of_runs_and_its_range`, `a_pairing_that_could_not_be_made_is_said_with_its_fix`, `the_view_says_the_warnings_it_names`, and `what_if`'s doc test | `taktsim-run` (`text/what_if.rs`) |
+| `the_answer_says_how_sure_its_own_values_are`, `a_model_that_draws_nothing_says_it_once`, `a_result_of_another_domain_still_reads` | `taktsim-run` (`text/run.rs`) |
+| `tour_5_a_bigger_buffer`: the answer first, an empty stderr, the snapshots plain and with `--details`, the same JSON bytes with `--details`; `different_warm_ups_are_said_in_the_text` and `a_value_not_judged_warns_and_exits_0`: the warnings said in the view, on stderr only with `--format json` | `taktsim-cli/tests/what_if.rs` |
+| Every command of the Try it pages, printed as text, names no reference; `descriptions_name_no_reference` over `describe` and the committed schemas | `taktsim-cli/tests/support/pages.rs`, `taktsim-cli/tests/contract.rs` |

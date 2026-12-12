@@ -2075,7 +2075,13 @@ const COMMAND_TABLE: &[CommandRow] = &[
     CommandRow {
         name: "what-if",
         flags: &[
-            "<base>", "<other>", "--metric", "--target", "--store", "--format",
+            "<base>",
+            "<other>",
+            "--metric",
+            "--target",
+            "--store",
+            "--format",
+            "--details",
         ],
         codes: &[0, 1, 2, 7, 101],
         writes: false,

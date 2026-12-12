@@ -618,7 +618,7 @@ impl Decode for WarmUp {
                 "description",
                 Json::from(
                     "The warm-up a steady-state experiment leaves out of its statistics: a \
-                     fixed length shorter than the horizon, or `{detect: mser5}` (ADR-0026).",
+                     fixed length shorter than the horizon, or `{detect: mser5}`.",
                 ),
             ),
             (
@@ -1109,7 +1109,7 @@ impl Record for Control {
     const EXAMPLE: &'static str = "{dispatch: {weld-1: earliest_due_date}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Control");
     const DESCRIPTION: Option<&'static str> =
-        Some("Control logic: the dispatching rule of each station (ADR-0023).");
+        Some("Control logic: the dispatching rule of each station.");
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let dispatch = fields.optional::<DispatchRules>("dispatch");
@@ -1394,9 +1394,9 @@ impl Record for RawExperiment {
     const SCHEMA_NAME: Option<&'static str> = Some("Experiment");
     const DESCRIPTION: Option<&'static str> = Some(
         "How the model is run: a terminating or a steady-state experiment over `horizon`, \
-         a steady-state one with its warm-up rule (ADR-0026), with optional relative \
-         precision targets per observable (ADR-0014), and optionally the calendar instant \
-         its simulation time zero stands for (`start`, ADR-0036).",
+         a steady-state one with its warm-up rule, with optional relative precision \
+         targets per observable, and optionally the calendar instant its simulation time \
+         zero stands for (`start`).",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
@@ -1659,7 +1659,7 @@ impl Decode for Start {
             (
                 "description",
                 Json::from(
-                    "The calendar instant simulation time zero stands for (ADR-0036 §1): an \
+                    "The calendar instant simulation time zero stands for: an \
                      RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and \
                      2262, such as \"2026-03-02T06:00:00+01:00\". Not `-00:00`, no leap \
                      second. Quote it in YAML.",
@@ -1840,8 +1840,8 @@ impl Decode for ObservableText {
             (
                 "description",
                 Json::from(format!(
-                    "An observable: a call of {} on component ids, e.g. `{first}(<id>)` \
-                     (ADR-0009, ADR-0015). The loader checks its arguments and type.",
+                    "An observable: a call of {} on component ids, e.g. `{first}(<id>)`. \
+                     The loader checks its arguments and type.",
                     functions.join(", "),
                 )),
             ),
@@ -1966,10 +1966,7 @@ fn read_format(fields: &mut Fields<'_, '_>) -> bool {
         fn schema(_: &mut Schemas) -> Json {
             Json::object([
                 ("const", Json::from(FORMAT_VERSION)),
-                (
-                    "description",
-                    Json::from("The format version (ADR-0008); quote it."),
-                ),
+                ("description", Json::from("The format version; quote it.")),
             ])
         }
         fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
@@ -2133,7 +2130,7 @@ impl Decode for WhenText {
             (
                 "description",
                 Json::from(
-                    "A boolean expression over the part's attributes (ADR-0009, ADR-0023). A part \
+                    "A boolean expression over the part's attributes. A part \
                      takes the first edge whose condition holds, in the order written, and the \
                      last edge leaving a component has none. The loader checks its type.",
                 ),

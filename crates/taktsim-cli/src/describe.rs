@@ -692,6 +692,7 @@ pub(crate) fn every_command() -> Vec<Command> {
             metric: Vec::new(),
             target: Vec::new(),
             store: None,
+            details: false,
         }));
     }
     // The example id parses; if it did not, `every_command_has_its_facts` would say so.
@@ -1025,7 +1026,7 @@ impl Record for Describe {
     const EXPECTED: &'static str = "the description of the CLI";
     const EXAMPLE: &'static str = "{format: taktsim-describe/1}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "Every command of the CLI, its inputs, outputs and errors (ADR-0019). Generated from its types; do not edit.",
+        "Every command of the CLI, its inputs, outputs and errors. Generated from its types; do not edit.",
     );
     const OPEN: bool = true;
 

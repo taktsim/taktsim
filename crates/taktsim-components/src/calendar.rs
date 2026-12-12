@@ -353,7 +353,7 @@ impl Decode for CountsAs {
                 Json::from(
                     "How the stop counts in OEE: `planned_downtime` (the default), outside \
                      planned time like a break, its followers `off`; or `loss`, inside \
-                     planned time, its followers `stopped` (ADR-0041 §5).",
+                     planned time, its followers `stopped`.",
                 ),
             ),
         ])
@@ -547,7 +547,7 @@ impl Record for PlannedStopSpec {
         "{stop: clean, window: {from: \"12:00\", to: \"15:20\"}, duration: 20min}";
     const SCHEMA_NAME: Option<&'static str> = Some("PlannedStop");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A planned stop at a varying time (ADR-0041): in each occurrence of its shift it \
+        "A planned stop at a varying time: in each occurrence of its shift it \
          happens with `chance`, begins `after` the start of its `window` (uniform over the \
          window when absent; a constant, `uniform` or `triangular`), lasts `duration`, cut \
          at the shift's end, and counts in OEE as `counts_as` says.",
@@ -686,7 +686,7 @@ impl Decode for PlannedStops {
                 "description",
                 Json::from(
                     "Planned stops at varying times in this shift, each at most once per \
-                     occurrence, in the order written (ADR-0041).",
+                     occurrence, in the order written.",
                 ),
             ),
         ])
@@ -892,7 +892,7 @@ impl Record for PatternEntry {
     const SCHEMA_NAME: Option<&'static str> = Some("ShiftPatternEntry");
     const DESCRIPTION: Option<&'static str> = Some(
         "One shift of the week: the days it starts on, its local start and end (an end at \
-         or before the start is the next day) and its breaks (ADR-0037 §2).",
+         or before the start is the next day) and its breaks.",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {

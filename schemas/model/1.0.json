@@ -447,7 +447,7 @@
               "type": "array"
             },
             "sequence": {
-              "description": "The order the Source releases its variants in, instead of `variants`: one part per name, `count` parts per run, from the first entry in every replication, starting again after the last. Nothing is drawn: the order is written out, not spread from counts. Not with `batch`; at most 65535 entries and 4294967295 parts in one pass (ADR-0034).",
+              "description": "The order the Source releases its variants in, instead of `variants`: one part per name, `count` parts per run, from the first entry in every replication, starting again after the last. Nothing is drawn: the order is written out, not spread from counts. Not with `batch`; at most 65535 entries and 4294967295 parts in one pass.",
               "items": {
                 "oneOf": [
                   {
@@ -505,7 +505,7 @@
       ]
     },
     "ComponentId": {
-      "description": "A component id: letters, digits and `_`, starting with a letter or `_`, optionally joined by single `-` (ADR-0015).",
+      "description": "A component id: letters, digits and `_`, starting with a letter or `_`, optionally joined by single `-`.",
       "examples": [
         "cut",
         "weld-1"
@@ -515,7 +515,7 @@
     },
     "Control": {
       "additionalProperties": false,
-      "description": "Control logic: the dispatching rule of each station (ADR-0023).",
+      "description": "Control logic: the dispatching rule of each station.",
       "properties": {
         "dispatch": {
           "additionalProperties": {
@@ -549,7 +549,7 @@
       ]
     },
     "Distribution": {
-      "description": "A duration (a constant), or a distribution named by `dist` with named parameters (ADR-0003).",
+      "description": "A duration (a constant), or a distribution named by `dist` with named parameters.",
       "oneOf": [
         {
           "$ref": "#/$defs/Duration",
@@ -574,7 +574,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Normal, truncated at zero by rejection (ADR-0013).",
+          "description": "Normal, truncated at zero by rejection.",
           "properties": {
             "dist": {
               "const": "normal"
@@ -809,7 +809,7 @@
           }
         }
       ],
-      "description": "How the model is run: a terminating or a steady-state experiment over `horizon`, a steady-state one with its warm-up rule (ADR-0026), with optional relative precision targets per observable (ADR-0014), and optionally the calendar instant its simulation time zero stands for (`start`, ADR-0036).",
+      "description": "How the model is run: a terminating or a steady-state experiment over `horizon`, a steady-state one with its warm-up rule, with optional relative precision targets per observable, and optionally the calendar instant its simulation time zero stands for (`start`).",
       "properties": {
         "horizon": {
           "$ref": "#/$defs/Duration"
@@ -839,7 +839,7 @@
           ]
         },
         "warm_up": {
-          "description": "The warm-up a steady-state experiment leaves out of its statistics: a fixed length shorter than the horizon, or `{detect: mser5}` (ADR-0026).",
+          "description": "The warm-up a steady-state experiment leaves out of its statistics: a fixed length shorter than the horizon, or `{detect: mser5}`.",
           "oneOf": [
             {
               "$ref": "#/$defs/Duration"
@@ -890,7 +890,7 @@
                   "$ref": "#/$defs/EdgeEnd"
                 },
                 "when": {
-                  "description": "A boolean expression over the part's attributes (ADR-0009, ADR-0023). A part takes the first edge whose condition holds, in the order written, and the last edge leaving a component has none. The loader checks its type.",
+                  "description": "A boolean expression over the part's attributes. A part takes the first edge whose condition holds, in the order written, and the last edge leaving a component has none. The loader checks its type.",
                   "examples": [
                     "variant == 'premium'"
                   ],
@@ -921,7 +921,7 @@
                   "type": "object"
                 },
                 "when": {
-                  "description": "A boolean expression over the part's attributes (ADR-0009, ADR-0023). A part takes the first edge whose condition holds, in the order written, and the last edge leaving a component has none. The loader checks its type.",
+                  "description": "A boolean expression over the part's attributes. A part takes the first edge whose condition holds, in the order written, and the last edge leaving a component has none. The loader checks its type.",
                   "examples": [
                     "variant == 'premium'"
                   ],
@@ -1029,7 +1029,7 @@
       "type": "object"
     },
     "Observable": {
-      "description": "An observable: a call of held, inspected, lead_time, oee, outcome_shares, setup_share, setups, state_shares, throughput, utilization, wip on component ids, e.g. `held(<id>)` (ADR-0009, ADR-0015). The loader checks its arguments and type.",
+      "description": "An observable: a call of held, inspected, lead_time, oee, outcome_shares, setup_share, setups, state_shares, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type.",
       "pattern": "^[ \\t]*(held|inspected|lead_time|oee|outcome_shares|setup_share|setups|state_shares|throughput|utilization|wip)[ \\t]*\\(",
       "type": "string"
     },
@@ -1039,13 +1039,13 @@
       "type": "string"
     },
     "OffsetChange": {
-      "description": "The instant from which local time has the offset written with it (ADR-0037 §3): an RFC 3339 date-time with `Z` or `±hh:mm`.",
+      "description": "The instant from which local time has the offset written with it: an RFC 3339 date-time with `Z` or `±hh:mm`.",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
       "type": "string"
     },
     "PlannedStop": {
       "additionalProperties": false,
-      "description": "A planned stop at a varying time (ADR-0041): in each occurrence of its shift it happens with `chance`, begins `after` the start of its `window` (uniform over the window when absent; a constant, `uniform` or `triangular`), lasts `duration`, cut at the shift's end, and counts in OEE as `counts_as` says.",
+      "description": "A planned stop at a varying time: in each occurrence of its shift it happens with `chance`, begins `after` the start of its `window` (uniform over the window when absent; a constant, `uniform` or `triangular`), lasts `duration`, cut at the shift's end, and counts in OEE as `counts_as` says.",
       "properties": {
         "after": {
           "description": "When in its window the stop begins, from the window's start: a constant, or a `uniform` or `triangular` distribution, at most the window's length. Absent, uniform over the whole window.",
@@ -1104,7 +1104,7 @@
           "description": "The share of the shift's occurrences in which the stop happens, above 0% and at most 100%, written with its unit. Absent, 100%."
         },
         "counts_as": {
-          "description": "How the stop counts in OEE: `planned_downtime` (the default), outside planned time like a break, its followers `off`; or `loss`, inside planned time, its followers `stopped` (ADR-0041 §5).",
+          "description": "How the stop counts in OEE: `planned_downtime` (the default), outside planned time like a break, its followers `off`; or `loss`, inside planned time, its followers `stopped`.",
           "enum": [
             "planned_downtime",
             "loss"
@@ -1157,7 +1157,7 @@
     },
     "ShiftPatternEntry": {
       "additionalProperties": false,
-      "description": "One shift of the week: the days it starts on, its local start and end (an end at or before the start is the next day) and its breaks (ADR-0037 §2).",
+      "description": "One shift of the week: the days it starts on, its local start and end (an end at or before the start is the next day) and its breaks.",
       "properties": {
         "breaks": {
           "items": {
@@ -1205,7 +1205,7 @@
           "type": "string"
         },
         "planned_stops": {
-          "description": "Planned stops at varying times in this shift, each at most once per occurrence, in the order written (ADR-0041).",
+          "description": "Planned stops at varying times in this shift, each at most once per occurrence, in the order written.",
           "items": {
             "$ref": "#/$defs/PlannedStop"
           },
@@ -1242,7 +1242,7 @@
           }
         }
       ],
-      "description": "The components that follow a calendar, and what they do when working time ends (ADR-0037 §1): `work` where a component does work, `repairs` and `failures` where one can fail.",
+      "description": "The components that follow a calendar, and what they do when working time ends: `work` where a component does work, `repairs` and `failures` where one can fail.",
       "properties": {
         "applies_to": {
           "items": {
@@ -1282,14 +1282,14 @@
       "type": "object"
     },
     "Shifts": {
-      "description": "Which components follow which shift calendar, and what they do when working time ends (ADR-0037 §1).",
+      "description": "Which components follow which shift calendar, and what they do when working time ends.",
       "items": {
         "$ref": "#/$defs/ShiftRule"
       },
       "type": "array"
     },
     "Start": {
-      "description": "The calendar instant simulation time zero stands for (ADR-0036 §1): an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and 2262, such as \"2026-03-02T06:00:00+01:00\". Not `-00:00`, no leap second. Quote it in YAML.",
+      "description": "The calendar instant simulation time zero stands for: an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and 2262, such as \"2026-03-02T06:00:00+01:00\". Not `-00:00`, no leap second. Quote it in YAML.",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
       "type": "string"
     }
@@ -1325,7 +1325,7 @@
     },
     "format": {
       "const": "1.0",
-      "description": "The format version (ADR-0008); quote it."
+      "description": "The format version; quote it."
     },
     "include": {
       "items": {

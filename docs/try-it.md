@@ -294,24 +294,24 @@ taktsim what-if <first-id> <second-id> --metric "throughput(sink)" --target "del
 `<first-id>` and `<second-id>` are the experiment ids the two runs print last.
 
 ```text
-1 change: components.buffer.capacity 5 parts → 40 parts
-                   base                 other                other − base (95 %)
-throughput(sink)   54.6 ± 0.9 items/h   56.8 ± 0.7 items/h   +2.2 ± 0.5 items/h    higher
-target delivered(sink) >= 450 parts:
-  base   2 of 20 replications reach it (10 %; 95 % from 1.2 to 31.7 %)
-  other  13 of 20 replications reach it (65 %; 95 % from 40.8 to 84.6 %)
+Higher with the change: sink parts per hour, 54.6 → 56.8, by 2.2 ± 0.5.
+
+The change: buffer capacity, 5 parts → 40 parts.
+
+delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 41 % and 85 %).
 ```
 
-`higher` means the difference's range leaves out zero: it is not noise. Both runs used
-seeds 1 to 20, so each pair of shifts had the same arrivals and breakdowns, and the
-difference is measured more sharply (± 0.5) than either run alone. The target line says
-how often a shift delivers 450 parts, with what twenty shifts can tell: between 41 and
-85 % of shifts, not exactly 65 %.
+"Higher" means the difference is more than chance explains: it is not noise. The base
+is the first run, the other the second. Both used seeds 1 to 20, so each pair of shifts
+had the same arrivals and breakdowns, and the difference is measured more sharply
+(± 0.5) than either run alone (± 0.9 and ± 0.7; `--details` shows them). The last line
+says how often a shift delivers 450 parts, with what twenty shifts can tell: between
+41 % and 85 % of shifts, not exactly 65 %.
 
 Why: [Buffers](concepts/07-buffers.md).
 
-**Look for:** Is 2.2 parts an hour worth 35 more places? Did the range "from 40.8 to
-84.6 %" change how you read "65 %"?
+**Look for:** Is 2.2 parts an hour worth 35 more places? Did the range "between 41 %
+and 85 %" change how you read "65 %"?
 
 ## 6. Two shifts, breaks and a planned stop
 
