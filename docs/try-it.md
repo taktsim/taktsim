@@ -298,19 +298,25 @@ Higher with the change: sink parts per hour, 54.6 → 56.8, by 2.2 ± 0.5.
 
 The change: buffer capacity, 5 parts → 40 parts.
 
-delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 41 % and 85 %).
+delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 40 % and 85 %).
+
+The ± is 95 % sure, for this one comparison of two runs.
+
+Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 ```
 
 "Higher" means the difference is more than chance explains: it is not noise. The base
 is the first run, the other the second. Both used seeds 1 to 20, so each pair of shifts
 had the same arrivals and breakdowns, and the difference is measured more sharply
-(± 0.5) than either run alone (± 0.9 and ± 0.7; `--details` shows them). The last line
-says how often a shift delivers 450 parts, with what twenty shifts can tell: between
-41 % and 85 % of shifts, not exactly 65 %.
+(± 0.5) than either run alone (± 0.9 and ± 0.7; `--details` shows them). The line on
+`delivered(sink)` says how often a shift delivers 450 parts, with what twenty shifts
+can tell: between 40 % and 85 % of shifts, not exactly 65 %. "One comparison" is a
+warning: ask twenty what-ifs and keep the best, and one of them may look better by
+chance alone.
 
 Why: [Buffers](concepts/07-buffers.md).
 
-**Look for:** Is 2.2 parts an hour worth 35 more places? Did the range "between 41 %
+**Look for:** Is 2.2 parts an hour worth 35 more places? Did the range "between 40 %
 and 85 %" change how you read "65 %"?
 
 ## 6. Two shifts, breaks and a planned stop

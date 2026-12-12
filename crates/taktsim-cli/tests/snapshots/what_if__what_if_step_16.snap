@@ -8,7 +8,9 @@ Higher with the change: sink parts per hour, 54.6 → 56.8, by 2.2 ± 0.5.
 
 The change: buffer capacity, 5 parts → 40 parts.
 
-delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 41 % and 85 %).
+delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 40 % and 85 %).
+
+The ± is 95 % sure, for this one comparison of two runs.
 
 Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 --- stderr ---

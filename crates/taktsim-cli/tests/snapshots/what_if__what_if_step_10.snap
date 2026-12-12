@@ -4,9 +4,11 @@ expression: walk.dir.masked(outcome)
 ---
 exit: 0
 --- stdout ---
-Lower with the changes: weld changing over, 25 % → 18 %, by 6.9 ± 0.4 points.
+Lower with the changes: weld changing over, 25 % → 18 %, by 6.9 ± 0.4 percentage points.
 
 2 changes, and a difference may come from any of them: source sequence, only in the base; source variants, only in the other.
+
+The ± is 95 % sure, for this one comparison of two runs.
 
 Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 --- stderr ---

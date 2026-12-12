@@ -306,11 +306,16 @@ taktsim what-if <base experiment id> <other experiment id> --metric "throughput(
 ```
 
 ```text
-No significant difference: packed parts per hour, 16.549 → 16.552; the difference lies between -0.003 and +0.008.
+No significant difference: packed parts per hour, 16.55 → 16.55; the difference lies between -0.004 and +0.009.
+
 The change: buffer capacity, 8 parts → 16 parts.
+
+The range is 95 % sure, for this one comparison of two runs.
+
+Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 ```
 
-The answer is a difference with its accuracy: at most 0.008 parts an hour more,
+The answer is a difference with its accuracy: at most 0.009 parts an hour more,
 and possibly none. The rack is not what limits this line: the feeder and the
 press set its pace, and the packing station keeps up with them. Without
 `--metric`, `what-if` judges every value at once, at a stricter level so that

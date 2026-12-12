@@ -122,7 +122,7 @@ pub fn number(x: f64, half_width: Option<f64>) -> String {
 
 /// The places a value without its error bar keeps: those of the error bar's first
 /// digit, and no more than three significant digits of the value.
-fn plain_places(x: f64, half_width: f64) -> Option<i32> {
+pub(crate) fn plain_places(x: f64, half_width: f64) -> Option<i32> {
     let by_error = first_digit(half_width)?;
     let by_size = first_digit(x).map_or(by_error, |d| d + PLAIN_DIGITS - 1);
     Some(by_error.min(by_size))

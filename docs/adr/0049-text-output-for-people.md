@@ -6,7 +6,8 @@
   people" before it (roadmap, M19a)
 - Amends: spec §5 (progress on stderr); ADR-0019 item 4 (progress lines); ADR-0024 §8
   (the `run.store` progress line); ADR-0036 §7 (the warning on stderr) and §8 (the text
-  view); ADR-0042 §6 ("stderr keeps them too")
+  view); ADR-0038 §5 (the text's statement of one comparison) and §12 (the warnings on
+  stderr); ADR-0042 §6 ("stderr keeps them too")
 - Spec: §2 principles 1 (one interface: the text and the JSON from one typed value) and 4
   (an accuracy statement with every result); §3 (thin clients); §5; ADR-0019 item 2,
   ADR-0024 §6 and §10, ADR-0036 §7 and §8, ADR-0038, ADR-0042 §6, ADR-0047 §1
@@ -194,6 +195,22 @@ in `taktsim_run::text::numbers` and nowhere else:
 - On a row that does not match, the two values never print the same: where the rounding
   would (a threshold finer than it, such as a fraction of a percent), both keep the places
   that first tell them apart (`9.0 %` and `8.9 %`).
+- *Amended by the `what-if` pull request (PR #176):* **two values printed side by side
+  agree with the difference printed beside them.** In a what-if, each side keeps the
+  rounding above when the gap between the two printed values lies within the printed
+  difference's `±` (a value higher or lower) or within the printed range (no significant
+  difference); otherwise both keep the fewest places at which it does. So whole percent
+  gives way to one decimal where `76 % → 78 %` would stand beside `by 1.6 ± 0.2
+  percentage points` (`76.3 % → 78.0 %`), and `16.5 → 16.6` beside a difference between
+  -0.004 and +0.009 becomes `16.55 → 16.55`. This is the bullet before applied to a
+  what-if: the two sides of a value higher or lower never print the same, since a gap of
+  zero does not agree with a difference that is not zero.
+- *Amended by the same pull request:* **the ends of a range are rounded outward**, the
+  lower down and the upper up, to the places the range's half-width allows, so that a
+  printed range is never narrower than the document's: 40.8 % to 84.6 % prints as
+  `between 40 % and 85 %`, a lower end of -11.8 s as `-20 s` at a step of ten seconds.
+- *Amended by the same pull request:* a difference of two shares is in **percentage
+  points**, written out in full, so it is not read as a percent of the value.
 
 ### 4. Verdict words for people
 
@@ -260,7 +277,11 @@ text (CLAUDE.md, Architecture; #162):
   third level would not break a caller.
 
 Nothing else in `text` is public: the helpers the views share (`fixed`, `first_digit`,
-`MAX_DECIMALS` and the like) stay private to the crate.
+`MAX_DECIMALS` and the like) stay private to the crate. (*Amended by the `run` and
+`what-if` pull requests:* `text` also makes public each command's view and which warnings
+it says, `run` and `run_says`, `what_if` and `what_if_says`, and the small views moved
+from the CLI, `validation`, `trace_page`, `store_listing` and `removal`; the helpers stay
+private.)
 
 The order, one pull request each, based on `main` and merged before the next starts:
 
@@ -382,8 +403,10 @@ Written in place, each marked "amended by ADR-0049", with this ADR's acceptance:
   this ADR's §10;
 - ADR-0038 §12: the `what_if.not_judged`, `what_if.windows_differ` and
   `what_if.floor_not_applied` warnings go to stderr with `--format json`; as text, the
-  view says each with its fix; §5: the text's last line names no version, and the cost of
-  judging several values at once is a plain note (from the `what-if` pull request);
+  view says each with its fix; §5: the text names no version, and its note on how sure
+  each `±` and range is says that it is one comparison of two runs and, with several
+  values judged at once, that each verdict is stricter (from the `what-if` pull
+  request);
 - ADR-0042 §6: "stderr keeps them too" with `--format json`.
 
 ## Tests
@@ -399,7 +422,7 @@ Written in place, each marked "amended by ADR-0049", with this ADR's acceptance:
 | `compare_reads_each_stretch_of_the_plant`: "couldn't check" with its reason in plain words, the rows not used, the details; `the_reality_check_is_judged`: the plain notes of a spread that varies more and of a value the model holds constant | `taktsim-cli/tests/reality_check.rs` |
 | `the_tutorial_uses_only_describe`, the Try it walks: every line the pages show is printed | `taktsim-cli` |
 | The calendar comparison: the text without references, the document with them | `taktsim-run/tests/compare.rs` |
-| `each_verdict_reads_in_plain_words`, `a_value_that_moved_never_prints_its_sides_the_same`, `a_target_says_the_share_of_runs_and_its_range`, `a_pairing_that_could_not_be_made_is_said_with_its_fix`, `the_view_says_the_warnings_it_names`, and `what_if`'s doc test | `taktsim-run` (`text/what_if.rs`) |
+| `each_verdict_reads_in_plain_words`, `a_value_that_moved_never_prints_its_sides_the_same`, `the_sides_agree_with_the_difference`, `a_target_says_the_share_of_runs_and_its_range`, `a_pairing_that_could_not_be_made_is_said_with_its_fix`, `a_model_that_draws_nothing_says_its_values_the_same_in_both_runs`, `a_fix_is_given_once`, `a_window_counted_again_is_said`, `the_view_says_the_warnings_it_names`, and `what_if`'s doc test | `taktsim-run` (`text/what_if.rs`) |
 | `the_answer_says_how_sure_its_own_values_are`, `a_model_that_draws_nothing_says_it_once`, `a_result_of_another_domain_still_reads` | `taktsim-run` (`text/run.rs`) |
-| `tour_5_a_bigger_buffer`: the answer first, an empty stderr, the snapshots plain and with `--details`, the same JSON bytes with `--details`; `different_warm_ups_are_said_in_the_text` and `a_value_not_judged_warns_and_exits_0`: the warnings said in the view, on stderr only with `--format json` | `taktsim-cli/tests/what_if.rs` |
+| `tour_5_a_bigger_buffer`: the answer first, an empty stderr, the snapshots plain and with `--details`, the same JSON bytes with `--details`; `different_warm_ups_are_said_in_the_text` and `a_value_not_judged_warns_and_exits_0`: the warnings said in the view, on stderr only with `--format json`; `more_9_more_from_a_what_if`: the opening count is what the view lists | `taktsim-cli/tests/what_if.rs` |
 | Every command of the Try it pages, printed as text, names no reference; `descriptions_name_no_reference` over `describe` and the committed schemas | `taktsim-cli/tests/support/pages.rs`, `taktsim-cli/tests/contract.rs` |

@@ -13,7 +13,8 @@ use taktsim_units::SimDuration;
 use super::Detail;
 use super::numbers::{
     MAX_DECIMALS, decimals_for, duration, duration_places, duration_plain, duration_rounded,
-    first_digit, fixed, number, number_plain, percent_places, percent_rounded, rounded,
+    first_digit, fixed, number, number_plain, percent_places, percent_rounded, plain_places,
+    rounded,
 };
 use super::words::{self, count, without_references};
 use crate::diagnostic::Diagnostic;
@@ -34,6 +35,11 @@ const FLOOR_NOT_APPLIED: &str = "what_if.floor_not_applied";
 const SAID_LABELS: [&str; 4] = ["resource", "state", "statistic", "factor"];
 /// A changed value longer than this is said to have changed; `--details` shows it.
 const LONG_VALUE: usize = 40;
+/// The fix of a value with too few pairs of runs to judge it.
+const SEEDS_FIX: &str = "run both with the same --seed list of at least 2 seeds";
+/// How far a printed gap may stray from the printed difference's range by the
+/// rounding of binary numbers alone.
+const TOLERANCE: f64 = 1e-9;
 
 /// What the plain view says of one value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,12 +119,13 @@ impl Said {
 pub fn what_if(response: &WhatIfResponse, detail: Detail) -> String {
     let document = &response.result;
     let with = with_phrase(document);
-    let mut text = answer(document, &with);
+    let groups = groups(document, &with);
+    let mut text = answer(document, &with, &groups);
     if document.other.is_some() {
         section(&mut text, &changes_plain(document));
     }
     if document.values.len() > 1 {
-        section(&mut text, &value_lines(document, &with));
+        section(&mut text, &value_lines(document, &groups));
     }
     if document.other.is_some() {
         section(&mut text, &lines(&target_sentences(document)));
@@ -188,41 +195,89 @@ fn with_phrase(document: &WhatIfDocument) -> String {
 }
 
 /// The answer: the one value's sentence, or how many values are higher, lower and the
-/// same; without `<OTHER>`, the targets.
-fn answer(document: &WhatIfDocument, with: &str) -> String {
+/// same, counted as [`groups`] lists them; without `<OTHER>`, the targets.
+fn answer(document: &WhatIfDocument, with: &str, groups: &[(Said, Vec<String>)]) -> String {
     if document.other.is_none() {
         return lines(&target_sentences(document));
     }
     let sentence = match document.values.as_slice() {
         [] => "No value of the two was compared.".to_owned(),
         [one] => match said(one) {
-            Said::Same => same_sentence(&[one]),
+            Said::Same => same_sentence(document, one),
             Said::Higher | Said::Lower | Said::NoDifference | Said::NotJudged => {
-                sentence(one, with)
+                sentence(one, with, true)
             }
         },
-        values => {
-            let parts: Vec<String> = Said::ALL
-                .iter()
-                .filter_map(|kind| {
-                    let n = values.iter().filter(|v| said(v) == *kind).count();
-                    (n > 0).then(|| match kind {
-                        Said::Higher => format!("{n} higher {with}"),
-                        Said::Lower => format!("{n} lower"),
-                        Said::NoDifference => format!("{n} with no significant difference"),
-                        Said::NotJudged => format!("{n} not judged"),
-                        Said::Same => format!("{n} the same in every pair of runs"),
-                    })
-                })
-                .collect();
-            format!(
-                "Of {}: {}.",
-                count(values.len(), "value", "values"),
-                listed(&parts, "and")
-            )
+        [_, _, ..] => {
+            let same = same_words(document);
+            let total: usize = groups.iter().map(|(_, items)| items.len()).sum();
+            match groups {
+                [(Said::Same, _)] => format!("All {total} values are {same}."),
+                [(Said::NotJudged, _)] => format!("None of the {total} values could be judged."),
+                _ => {
+                    let parts: Vec<String> = groups
+                        .iter()
+                        .map(|(kind, items)| {
+                            let n = items.len();
+                            match kind {
+                                Said::Higher => format!("{n} higher {with}"),
+                                Said::Lower => format!("{n} lower"),
+                                Said::NoDifference => {
+                                    format!("{n} with no significant difference")
+                                }
+                                Said::NotJudged => format!("{n} not judged"),
+                                Said::Same => format!("{n} {same}"),
+                            }
+                        })
+                        .collect();
+                    format!(
+                        "Of {}: {}.",
+                        count(total, "value", "values"),
+                        listed(&parts, "and")
+                    )
+                }
+            }
         }
     };
     format!("{sentence}\n")
+}
+
+/// The values the plain view says, by what it says of each, in [`Said::ALL`]'s order:
+/// one sentence each, or, for those the same in every pair, their names. Two values
+/// that read the same in the same words, such as a setup share and the share of the
+/// state `setup`, or a utilization and the share of the state `working`, are said once
+/// and counted once.
+fn groups(document: &WhatIfDocument, with: &str) -> Vec<(Said, Vec<String>)> {
+    Said::ALL
+        .iter()
+        .filter_map(|&kind| {
+            let mut items = Vec::new();
+            for value in document.values.iter().filter(|v| said(v) == kind) {
+                let item = match kind {
+                    Said::Same => subject(value),
+                    Said::Higher | Said::Lower | Said::NoDifference | Said::NotJudged => {
+                        sentence(value, with, false)
+                    }
+                };
+                push_new(&mut items, item);
+            }
+            (!items.is_empty()).then_some((kind, items))
+        })
+        .collect()
+}
+
+/// How the plain view says that a value did not move: in every pair of runs, or, for
+/// models that draw no random numbers, in both runs.
+fn same_words(document: &WhatIfDocument) -> &'static str {
+    let exact = document
+        .pairing
+        .as_ref()
+        .is_some_and(|p| p.reason.as_deref() == Some("no_random_draws"));
+    if exact {
+        "the same in both runs"
+    } else {
+        "the same in every pair of runs"
+    }
 }
 
 /// `a`, `a and b`, `a, b and c`, with `word` before the last.
@@ -255,9 +310,12 @@ fn no_interval(value: &ValueEntry) -> Option<&str> {
         .find_map(|a| a.reason.as_deref())
 }
 
-/// Whether every pair's difference is 0, so the value did not move with the change.
+/// Whether every pair's difference is 0, so the value did not move with the change; for
+/// models that draw no random numbers, whether the one difference is 0.
 fn same_in_every_pair(value: &ValueEntry) -> bool {
-    value.verdict_interval.is_none() && no_interval(value) == Some("no_variation_observed")
+    value.verdict_interval.is_none()
+        && (no_interval(value) == Some("no_variation_observed")
+            || (exact(value) && value.difference.value == Some(0.0)))
 }
 
 /// Whether the difference is exact: the models draw no random numbers.
@@ -267,8 +325,8 @@ fn exact(value: &ValueEntry) -> bool {
 
 /// One sentence of the plain view for `value`: its verdict, what it is, both values,
 /// and the size of the difference with its `±`, or the range a difference too small to
-/// tell lies in, or why it was not judged.
-fn sentence(value: &ValueEntry, with: &str) -> String {
+/// tell lies in, or why it was not judged, with the fix when `fix` asks for it.
+fn sentence(value: &ValueEntry, with: &str, fix: bool) -> String {
     let subject = subject(value);
     let sides = sides_text(value);
     let by = value.difference.value.map(|d| {
@@ -289,39 +347,39 @@ fn sentence(value: &ValueEntry, with: &str) -> String {
         ),
         Said::NoDifference => match &value.verdict_interval {
             Some(interval) => {
-                let bound = |x: f64| bound(&value.unit, x, interval.half_width);
+                let bound = |x: f64, up| bound(&value.unit, x, interval.half_width, up);
                 format!(
                     "No significant difference: {subject}, {sides}; the difference lies between {} and {}.",
-                    bound(interval.lower),
-                    bound(interval.upper)
+                    bound(interval.lower, false),
+                    bound(interval.upper, true)
                 )
             }
             None => format!("No difference: {subject}, {sides}."),
         },
         Said::NotJudged => {
-            let why = not_judged_words(no_interval(value).unwrap_or("no interval"));
-            format!("Not judged: {subject}, {sides}: {why}.")
+            let (why, remedy) = not_judged_words(no_interval(value).unwrap_or("no interval"));
+            match remedy {
+                Some(remedy) if fix => format!("Not judged: {subject}, {sides}: {why}; {remedy}."),
+                Some(_) | None => format!("Not judged: {subject}, {sides}: {why}."),
+            }
         }
-        Said::Same => same_sentence(&[value]),
+        Said::Same => same_sentence_of(&[subject], "the same in every pair of runs"),
     }
 }
 
-/// The values the same in every pair, in one sentence, each named once: two metrics
-/// can say the same in the same words, such as a setup share and the share of the
-/// state `setup`.
-fn same_sentence(values: &[&ValueEntry]) -> String {
-    let mut names: Vec<String> = Vec::new();
-    for value in values {
-        push_new(&mut names, subject(value));
-    }
-    match values {
-        [one] => format!(
-            "The same in every pair of runs: {}, {}.",
-            names.join(""),
-            side_value(&one.unit, one.base.value, None, None)
-        ),
-        _ => format!("The same in every pair of runs: {}.", names.join(", ")),
-    }
+/// The sentence of one value that did not move, with its value.
+fn same_sentence(document: &WhatIfDocument, value: &ValueEntry) -> String {
+    format!(
+        "{}: {}, {}.",
+        capitalized(same_words(document)),
+        subject(value),
+        side_value(&value.unit, value.base.value, None, None)
+    )
+}
+
+/// The sentence of the values that did not move, `same` saying how.
+fn same_sentence_of(names: &[String], same: &str) -> String {
+    format!("{}: {}.", capitalized(same), names.join(", "))
 }
 
 /// Appends `line` unless `list` has it: two metrics that say the same in the same
@@ -332,43 +390,39 @@ fn push_new(list: &mut Vec<String>, line: String) {
     }
 }
 
-/// Why a value was not judged, and the fix, in plain words.
-fn not_judged_words(reason: &str) -> String {
+/// Why a value was not judged, in plain words, and the fix if there is one.
+fn not_judged_words(reason: &str) -> (String, Option<&'static str>) {
     match reason {
-        "too_few_pairs" => {
-            "fewer than two pairs of runs have it; run both with the same --seed list of at least 2 seeds"
-                .to_owned()
-        }
-        "single_replication" => {
-            "one side is a single run, so how much it varies is unknown; run both with the same --seed list of at least 2 seeds"
-                .to_owned()
-        }
-        "no_spread" => {
-            "every pair differs by the same amount, so there is no spread to judge by; run both with more seeds"
-                .to_owned()
-        }
-        "undefined_in_run" => {
-            "one side has no value for it in any run; run longer, or ask about another value"
-                .to_owned()
-        }
-        other => other.replace('_', " "),
+        "too_few_pairs" => (
+            "fewer than two pairs of runs have it".to_owned(),
+            Some(SEEDS_FIX),
+        ),
+        "single_replication" => (
+            "one side is a single run, so how much it varies is unknown".to_owned(),
+            Some(SEEDS_FIX),
+        ),
+        "no_spread" => (
+            "every pair differs by the same amount, so there is no spread to judge by".to_owned(),
+            Some("run both with more seeds"),
+        ),
+        "undefined_in_run" => (
+            "one side has no value for it in any run".to_owned(),
+            Some("run longer, or ask about another value"),
+        ),
+        other => (other.replace('_', " "), None),
     }
 }
 
-/// The sentences of the values, when there are several: one per value higher, lower,
-/// not significantly different or not judged, in that order, and one for those the same
-/// in every pair.
-fn value_lines(document: &WhatIfDocument, with: &str) -> String {
+/// The sentences of the values, when there are several, as [`groups`] lists them: one
+/// per value higher, lower, not significantly different or not judged, in that order,
+/// and one for those that did not move.
+fn value_lines(document: &WhatIfDocument, groups: &[(Said, Vec<String>)]) -> String {
     let mut sentences = Vec::new();
-    for kind in Said::ALL {
-        let values: Vec<&ValueEntry> = document.values.iter().filter(|v| said(v) == kind).collect();
+    for (kind, items) in groups {
         match kind {
-            Said::Same if !values.is_empty() => sentences.push(same_sentence(&values)),
-            Said::Same => {}
+            Said::Same => sentences.push(same_sentence_of(items, same_words(document))),
             Said::Higher | Said::Lower | Said::NoDifference | Said::NotJudged => {
-                for value in values {
-                    push_new(&mut sentences, sentence(value, with));
-                }
+                sentences.extend(items.iter().cloned());
             }
         }
     }
@@ -400,10 +454,13 @@ fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
     let all = labels;
     let labels = &labels.0;
     let label = |key: &str| labels.get(key).map(String::as_str);
-    let what = if kind == "state_shares" {
-        label("state").map(|s| words::state(s).to_owned())
-    } else {
-        words::metric(kind, label("statistic").or_else(|| label("factor")))
+    let what = match kind {
+        "state_shares" => label("state").map(|s| words::state(s).to_owned()),
+        // A utilization is the share of the state `busy`: the same words, so the two
+        // read as one when their numbers are the same.
+        "utilization" => Some(words::state("busy").to_owned()),
+        "held" => Some("parts held".to_owned()),
+        kind => words::metric(kind, label("statistic").or_else(|| label("factor"))),
     };
     let Some(what) = what else {
         let named = format!("{metric}{}", labels_text(all));
@@ -491,56 +548,130 @@ fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Optio
     }
 }
 
-/// Both values, `base → other`. For a value that is higher or lower, the two never
-/// print the same: where the rounding would, both keep the places that first tell them
-/// apart. For one with no significant difference that the rounding would print apart,
-/// both keep the places of the range the sentence gives, so that `16.5 → 16.6` never
-/// stands beside a difference of at most 0.008.
+/// Both values, `base → other`, rounded so that they agree with the difference the
+/// sentence gives (ADR-0049 §3, as amended): each side as the plain view rounds it
+/// when the gap between the two printed values lies within the printed difference's
+/// `±`, or the range given for no significant difference; otherwise both to the
+/// fewest places at which it does. So `76 % → 78 %` never stands beside `by 1.6 ± 0.2`,
+/// nor `16.5 → 16.6` beside a difference of at most 0.008; and the two sides of a value
+/// that is higher or lower never print the same.
 fn sides_text(value: &ValueEntry) -> String {
     let unit = value.unit.as_str();
+    let (base_hw, other_hw) = (
+        side_half_width(&value.base.accuracy),
+        side_half_width(&value.other.accuracy),
+    );
     let print = |places| {
         (
-            side_value(
-                unit,
-                value.base.value,
-                side_half_width(&value.base.accuracy),
-                places,
-            ),
-            side_value(
-                unit,
-                value.other.value,
-                side_half_width(&value.other.accuracy),
-                places,
-            ),
+            side_value(unit, value.base.value, base_hw, places),
+            side_value(unit, value.other.value, other_hw, places),
         )
     };
     let plain = print(None);
     let moved = matches!(said(value), Said::Higher | Said::Lower);
-    let (base, other) = match (value.base.value, value.other.value) {
-        (Some(a), Some(b)) if moved && plain.0 == plain.1 => first_digit((b - a) * scale(unit))
+    let (Some(a), Some(b)) = (value.base.value, value.other.value) else {
+        return format!("{} → {}", plain.0, plain.1);
+    };
+    let s = scale(unit);
+    let agreeing = printed_band(value).and_then(|(low, high)| {
+        let agrees =
+            |gap: f64| gap >= low - TOLERANCE && gap <= high + TOLERANCE && !(moved && gap == 0.0);
+        let (pa, pb) = (
+            side_places(unit, a, base_hw)?,
+            side_places(unit, b, other_hw)?,
+        );
+        if agrees(at(b * s, pb) - at(a * s, pa)) {
+            return Some(plain.clone());
+        }
+        (pa.min(pb)..=MAX_DECIMALS)
+            .find(|&p| agrees(at(b * s, p) - at(a * s, p)))
+            .map(|p| print(Some(p)))
+    });
+    let (base, other) = match agreeing {
+        Some(sides) => sides,
+        // No range to agree with: a value that moved still never prints its two sides
+        // the same.
+        None if moved && plain.0 == plain.1 => first_digit((b - a) * s)
             .and_then(|first| {
                 (first..=MAX_DECIMALS)
                     .map(|places| print(Some(places)))
                     .find(|(base, other)| base != other)
             })
             .unwrap_or(plain),
-        (Some(_), Some(_)) if said(value) == Said::NoDifference && plain.0 != plain.1 => value
-            .verdict_interval
-            .as_ref()
-            .and_then(|interval| decimals_for(interval.half_width * scale(unit)))
-            .map_or(plain, |places| print(Some(places))),
-        _ => plain,
+        None => plain,
     };
     format!("{base} → {other}")
 }
 
+/// The places a side keeps as the plain view rounds it, in the units printed: whole
+/// percent for a share, its error bar's first digit otherwise; `None` for a side
+/// without an error bar.
+fn side_places(unit: &str, x: f64, half_width: Option<f64>) -> Option<i32> {
+    if unit == "share" {
+        return Some(0);
+    }
+    let s = scale(unit);
+    plain_places(x * s, half_width? * s)
+}
+
+/// `x` as `places` decimal places print it.
+fn at(x: f64, places: i32) -> f64 {
+    fixed(x, places).parse().unwrap_or(x)
+}
+
+/// The range, in the units printed, that the gap between the two printed sides must lie
+/// in: the printed difference with its `±` for a value higher or lower, the printed
+/// range for one with no significant difference; `None` otherwise.
+fn printed_band(value: &ValueEntry) -> Option<(f64, f64)> {
+    let s = scale(&value.unit);
+    match said(value) {
+        Said::Higher | Said::Lower => {
+            let half_width = difference_half_width(value)? * s;
+            let d = value.difference.value? * s;
+            let places = decimals_for(half_width)?;
+            let (d, h) = (at(d, places), at(half_width, places));
+            Some((d - h, d + h))
+        }
+        Said::NoDifference => {
+            let interval = value.verdict_interval.as_ref()?;
+            let places = decimals_for(interval.half_width * s)?;
+            Some((
+                outward(interval.lower * s, places, false),
+                outward(interval.upper * s, places, true),
+            ))
+        }
+        Said::NotJudged | Said::Same => None,
+    }
+}
+
+/// `x` rounded outward to `places` decimal places: up for an upper end, down for a
+/// lower one, so that a printed range is never narrower than the document's.
+fn outward(x: f64, places: i32, up: bool) -> f64 {
+    let mut scale = 1.0_f64;
+    for _ in 0..places.unsigned_abs() {
+        scale *= 10.0;
+    }
+    let (into, back) = if places >= 0 {
+        (scale, 1.0 / scale)
+    } else {
+        (1.0 / scale, scale)
+    };
+    let y = x * into;
+    let r = if up {
+        (y - TOLERANCE).ceil()
+    } else {
+        (y + TOLERANCE).floor()
+    };
+    r * back
+}
+
 /// The size of a difference `d`, with its `±`, in the units people use: `2.2 ± 0.5`,
-/// `6.9 ± 0.4 points` for a share, `1 min 40 s ± 1 min 10 s` for a time.
+/// `6.9 ± 0.4 percentage points` for a share, `1 min 40 s ± 1 min 10 s` for a time.
 fn size(unit: &str, d: f64, half_width: Option<f64>) -> String {
     let size = d.abs();
     match unit {
         "share" => format!(
-            "{} points",
+            "{} percentage points",
             number(size * 100.0, half_width.map(|h| h * 100.0))
         ),
         "s" => match seconds(size) {
@@ -553,27 +684,28 @@ fn size(unit: &str, d: f64, half_width: Option<f64>) -> String {
     }
 }
 
-/// A bound of a difference's range, signed, to the places its half-width allows:
-/// `-0.1`, `+3.6`, `+3 min 40 s`, `-0.4 points`.
-fn bound(unit: &str, x: f64, half_width: f64) -> String {
-    let scaled = x.abs() * scale(unit);
-    let places = decimals_for(half_width * scale(unit));
-    let magnitude = match (unit, places, seconds(x.abs())) {
+/// An end of a difference's range, signed, to the places its half-width allows and
+/// rounded outward (`up` for the upper end), so the range printed is never narrower
+/// than the document's: `-0.1`, `+3.6`, `+3 min 40 s`, `-0.4 percentage points`.
+fn bound(unit: &str, x: f64, half_width: f64, up: bool) -> String {
+    let s = scale(unit);
+    let places = decimals_for(half_width * s);
+    let v = places.map_or(x * s, |p| outward(x * s, p, up));
+    let size = v.abs();
+    let magnitude = match (unit, places, seconds(size)) {
         ("s", Some(p), Some(time)) => duration_places(time, p),
         ("s", None, Some(time)) => duration_plain(time),
-        (_, Some(p), _) => fixed(scaled, p),
-        (_, None, _) => number_plain(scaled),
+        (_, Some(p), _) => fixed(size, p),
+        (_, None, _) => number_plain(size),
     };
-    let zero = places.map_or(scaled == 0.0, |p| {
-        fixed(scaled, p).parse::<f64>().is_ok_and(|v| v == 0.0)
-    });
-    let sign = match (zero, x < 0.0) {
+    let zero = places.map_or(size == 0.0, |p| at(size, p) == 0.0);
+    let sign = match (zero, v < 0.0) {
         (true, _) => "",
         (false, true) => "-",
         (false, false) => "+",
     };
     let suffix = match unit {
-        "share" => " points".to_owned(),
+        "share" => " percentage points".to_owned(),
         "s" | "items" | "" | "1" => String::new(),
         unit if unit.ends_with("/s") => String::new(),
         unit => format!(" {}", words::unit(unit)),
@@ -592,12 +724,29 @@ fn change_plain(change: &ChangeEntry) -> String {
     if let Some(side) = change.only_in.as_deref() {
         return format!("{name}, only in the {side}");
     }
-    let value = |v: Option<&Json>| v.map_or_else(|| "none".to_owned(), json_text);
-    let (base, other) = (value(change.base.as_ref()), value(change.other.as_ref()));
-    if base.chars().count() > LONG_VALUE || other.chars().count() > LONG_VALUE {
-        format!("{name}, changed (--details shows how)")
-    } else {
-        format!("{name}, {base} → {other}")
+    let value = |v: Option<&Json>| v.map_or_else(|| Some("none".to_owned()), value_words);
+    match (value(change.base.as_ref()), value(change.other.as_ref())) {
+        (Some(base), Some(other))
+            if base.chars().count() <= LONG_VALUE && other.chars().count() <= LONG_VALUE =>
+        {
+            format!("{name}, {base} → {other}")
+        }
+        (Some(_) | None, Some(_) | None) => format!("{name}, changed (--details shows how)"),
+    }
+}
+
+/// A changed value in words: text and numbers as the model writes them, a warm-up
+/// found in each run as such; `None` for a list or another object, which `--details`
+/// shows.
+fn value_words(value: &Json) -> Option<String> {
+    match value {
+        Json::String(text) => Some(text.clone()),
+        Json::Bool(_) | Json::Integer(_) | Json::Float(_) | Json::Null => Some(json_text(value)),
+        Json::Object(fields) => match (fields.len(), fields.get("detect")) {
+            (1, Some(Json::String(method))) => Some(format!("found in each run by {method}")),
+            _ => None,
+        },
+        Json::Array(_) => None,
     }
 }
 
@@ -662,10 +811,10 @@ fn share_plain(side: &TargetSide, label: Option<&str>) -> String {
             (Some(i), _) => {
                 let _ = write!(
                     range,
-                    "; {} % sure between {} and {}",
+                    "; {} % sure between {} % and {} %",
                     trim(100.0 * i.level),
-                    percent_rounded(i.lower),
-                    percent_rounded(i.upper)
+                    fixed(outward(100.0 * i.lower, 0, false), 0),
+                    fixed(outward(100.0 * i.upper, 0, true), 0)
                 );
             }
             (None, Some("no_random_draws")) => range.push_str(", exactly"),
@@ -693,21 +842,38 @@ fn share_plain(side: &TargetSide, label: Option<&str>) -> String {
     text
 }
 
-/// The notes a person needs to read the verdicts: how strict each is when several
-/// are judged, a pairing that could not be made, a window that could not be applied,
-/// the seeds left out, the components that share no random numbers, and the values in
-/// one run only.
+/// The notes a person needs to read the verdicts: how sure each `±` and range is, for
+/// one comparison of two runs, and how strict each verdict is when several are judged;
+/// a pairing that could not be made and a window counted again or not applied; the
+/// fixes of the values not judged; the seeds left out; the values whose level is
+/// nominal; the components that share no random numbers; and the values in one run
+/// only.
 fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
     let mut notes = Vec::new();
     let rate = &document.error_rate;
-    if rate.judged > 1 {
-        notes.push(format!(
-            "With {} values judged at once, each verdict is stricter, so that all {} hold together 95 % sure: ask about one with --metric for a sharper verdict.",
-            rate.judged, rate.judged
-        ));
-    }
+    notes.extend(level_note(document));
+    let inline_fix = match document.values.as_slice() {
+        [one] if said(one) == Said::NotJudged => {
+            not_judged_words(no_interval(one).unwrap_or("no interval")).1
+        }
+        _ => None,
+    };
+    let mut given = inline_fix.into_iter().collect::<Vec<_>>();
     if let Some(pairing) = &document.pairing {
-        notes.extend(pairing_plain(pairing));
+        notes.extend(pairing_plain(pairing, rate.judged, &mut given));
+    }
+    if document.values.len() > 1 {
+        for value in &document.values {
+            if said(value) != Said::NotJudged {
+                continue;
+            }
+            if let (_, Some(fix)) = not_judged_words(no_interval(value).unwrap_or("no interval"))
+                && !given.contains(&fix)
+            {
+                given.push(fix);
+                notes.push(format!("To judge the values not judged: {fix}."));
+            }
+        }
     }
     if let (Some(pairing), Some(other)) = (&document.pairing, &document.other)
         && pairing.paired
@@ -726,11 +892,17 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
         .and_then(|p| p.window.as_ref())
         .is_some_and(|w| w.not_applied.is_some());
     if rate.nominal > 0 && !windowed {
-        notes.push(format!(
-            "{} of {} judged at a nominal level, so it may be less sure than it says: --details says what each assumes.",
-            rate.nominal,
-            count(usize::try_from(rate.judged).unwrap_or(usize::MAX), "value", "values")
-        ));
+        let level = level_words(document);
+        notes.push(if rate.judged == 1 {
+            format!(
+                "For this value, {level} sure is what the method aims for on long runs, not what it is shown to give, so it may be less sure than it says: --details says what it assumes."
+            )
+        } else {
+            format!(
+                "For {} of the values judged, {level} sure is what the method aims for on long runs, not what it is shown to give, so they may be less sure than they say: --details says what each assumes.",
+                rate.nominal
+            )
+        });
     }
     if let Some(changes) = &document.changes {
         let shared = not_shared_text(&document.streams.not_shared, changes);
@@ -738,17 +910,65 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
             notes.push(shared);
         }
     }
-    for entry in &document.not_compared {
-        let side = entry
-            .reason
-            .strip_prefix("only_in_")
-            .unwrap_or(&entry.reason);
-        notes.push(format!(
-            "{} is only in the {side}, so it is not compared.",
-            capitalized(&named(&entry.metric, &entry.labels, ""))
-        ));
+    for side in ["base", "other"] {
+        let mut names = Vec::new();
+        for entry in &document.not_compared {
+            if entry.reason.strip_prefix("only_in_") == Some(side) {
+                push_new(&mut names, named(&entry.metric, &entry.labels, ""));
+            }
+        }
+        if !names.is_empty() {
+            notes.push(format!(
+                "Only in the {side}, so not compared: {}.",
+                names.join(", ")
+            ));
+        }
     }
     notes
+}
+
+/// The level the document states, in words: `95 %`.
+fn level_words(document: &WhatIfDocument) -> String {
+    format!("{} %", trim(100.0 * (1.0 - document.error_rate.stated)))
+}
+
+/// How sure each `±` and each range of the plain view is, and that the what-if is one
+/// comparison of two runs (ADR-0038 §5): the `±` of a difference is its own interval;
+/// with several values judged at once, each verdict, and the range it gives, is
+/// stricter, so that all hold together. Nothing for models that draw no random
+/// numbers, whose differences are exact, nor when no value was judged.
+fn level_note(document: &WhatIfDocument) -> Option<String> {
+    let exact = document
+        .pairing
+        .as_ref()
+        .is_some_and(|p| p.reason.as_deref() == Some("no_random_draws"));
+    if document.other.is_none() || exact || document.error_rate.judged == 0 {
+        return None;
+    }
+    let level = level_words(document);
+    let has_pm = document.values.iter().any(|v| {
+        matches!(said(v), Said::Higher | Said::Lower) && difference_half_width(v).is_some()
+    });
+    let has_range = document
+        .values
+        .iter()
+        .any(|v| said(v) == Said::NoDifference && v.verdict_interval.is_some());
+    if document.error_rate.judged > 1 {
+        let own = if has_pm {
+            format!("Each ± is {level} sure on its own. ")
+        } else {
+            String::new()
+        };
+        let range = if has_range { ", and each range," } else { "" };
+        return Some(format!(
+            "{own}With several values judged at once, each verdict{range} is stricter, so that all hold together {level} sure, for this one comparison of two runs: ask about one with --metric for a sharper verdict."
+        ));
+    }
+    Some(match (has_pm, has_range) {
+        (true, _) => format!("The ± is {level} sure, for this one comparison of two runs."),
+        (false, true) => format!("The range is {level} sure, for this one comparison of two runs."),
+        (false, false) => "This is one comparison of two runs.".to_owned(),
+    })
 }
 
 fn capitalized(text: &str) -> String {
@@ -759,42 +979,75 @@ fn capitalized(text: &str) -> String {
 }
 
 /// What the pairing means for a person: runs that could not be paired, models that
-/// draw no random numbers, and a window that could not be applied, with the fix.
-fn pairing_plain(pairing: &Pairing) -> Vec<String> {
+/// draw no random numbers, and a window counted again or one that could not be applied,
+/// with the fix. A fix in `given` is not said again, and a fix said here joins it.
+fn pairing_plain(pairing: &Pairing, judged: u32, given: &mut Vec<&'static str>) -> Vec<String> {
     let mut notes = Vec::new();
+    let mut with_fix = |text: &str, fix: &'static str, notes: &mut Vec<String>| {
+        if given.contains(&fix) {
+            notes.push(format!("{text}."));
+        } else {
+            given.push(fix);
+            notes.push(format!("{text}: {fix}."));
+        }
+    };
     if !pairing.paired {
+        let less = judged > 0;
         match pairing.reason.as_deref() {
-            Some("no_common_seeds") => notes.push(
-                "The two have no seed in common, so their runs could not be paired, and each difference is less sure than a paired one: run both with the same --seed list."
-                    .to_owned(),
+            Some("no_common_seeds") => with_fix(
+                if less {
+                    "The two have no seed in common, so their runs could not be paired, and each difference is less sure than a paired one"
+                } else {
+                    "The two have no seed in common, so their runs could not be paired"
+                },
+                "run both with the same --seed list",
+                &mut notes,
             ),
-            Some("one_common_seed") => notes.push(
-                "The two have only one seed in common, too few to pair, so each difference is less sure than a paired one: run both with the same --seed list of at least 2 seeds."
-                    .to_owned(),
+            Some("one_common_seed") => with_fix(
+                if less {
+                    "The two have only one seed in common, too few to pair, so each difference is less sure than a paired one"
+                } else {
+                    "The two have only one seed in common, too few to pair"
+                },
+                SEEDS_FIX,
+                &mut notes,
             ),
-            Some("no_random_draws") => notes.push(
-                "The models draw no random numbers, so each difference is exact.".to_owned(),
-            ),
+            Some("no_random_draws") => notes
+                .push("The models draw no random numbers, so each difference is exact.".to_owned()),
             Some(_) | None => {}
         }
     }
-    if let Some(window) = &pairing.window
-        && window.not_applied.is_some()
-    {
-        let fix = format!(
-            "Give both a warm-up of at least {}: --set experiment.warm_up={}",
-            window.from, window.from
-        );
-        if window.base_warm_up == window.other_warm_up {
-            notes.push(format!(
-                "Both count from their warm-up, {}, which ends before a tenth of the run ({}), and a run kept no trace to count again from there, so each difference may still hold how the line filled up: its verdict is less sure than it says. {fix}",
-                window.base_warm_up, window.floor
-            ));
-        } else {
-            notes.push(format!(
-                "The two count from different warm-ups ({} and {}), and a run kept no trace to count both from {}, so each difference also holds what each side had inside at its own start: its verdict is less sure than it says. {fix}",
-                window.base_warm_up, window.other_warm_up, window.from
-            ));
+    if let Some(window) = &pairing.window {
+        if window.not_applied.is_some() {
+            let fix = format!(
+                "Give both a warm-up of at least {}: --set experiment.warm_up={}",
+                window.from, window.from
+            );
+            if window.base_warm_up == window.other_warm_up {
+                notes.push(format!(
+                    "Both count from their warm-up, {}, which ends before a tenth of the run ({}), and a run kept no trace to count again from there, so each difference may still hold how the line filled up: its verdict is less sure than it says. {fix}",
+                    window.base_warm_up, window.floor
+                ));
+            } else {
+                notes.push(format!(
+                    "The two count from different warm-ups ({} and {}), and a run kept no trace to count both from {}, so each difference also holds what each side had inside at its own start: its verdict is less sure than it says. {fix}",
+                    window.base_warm_up, window.other_warm_up, window.from
+                ));
+            }
+        } else if !window.refolded.is_empty() {
+            let from = duration_plain(window.from);
+            if window.base_warm_up == window.other_warm_up {
+                notes.push(format!(
+                    "Both were counted again from {from}, a tenth of the run, later than their warm-up ({}), so each difference leaves out how the line filled up; each side's own value is over its own warm-up.",
+                    duration_plain(window.base_warm_up)
+                ));
+            } else {
+                notes.push(format!(
+                    "The two count from different warm-ups ({} and {}), so each difference is over one window, from {from}, where both count: a change of warm-up alone changes no difference. Each side's own value is over its own warm-up.",
+                    duration_plain(window.base_warm_up),
+                    duration_plain(window.other_warm_up)
+                ));
+            }
         }
     }
     notes
@@ -1419,9 +1672,11 @@ mod tests {
     }
 
     /// Each verdict in plain words, with both values and the size of the difference;
-    /// a value too small to tell with the range it lies in; one not judged with why and
-    /// the fix; two metrics that say the same in the same words, once; and the
-    /// strictness of judging several at once.
+    /// a value too small to tell with the range it lies in, rounded outward; one not
+    /// judged with why, and its fix once below; two metrics that say the same in the
+    /// same words, said and counted once; how sure each `±` is, for one comparison of two
+    /// runs, and the strictness of judging several at once; and a value only in the
+    /// base, with its component as the model names it.
     #[test]
     fn each_verdict_reads_in_plain_words() {
         let values = [
@@ -1486,25 +1741,27 @@ mod tests {
         );
         assert_eq!(
             text,
-            "Of 6 values: 1 higher with the change, 1 lower, 1 with no significant difference, 1 not judged and 2 the same in every pair of runs.\n\
+            "Of 5 values: 1 higher with the change, 1 lower, 1 with no significant difference, 1 not judged and 1 the same in every pair of runs.\n\
              \n\
              The change: buffer capacity, 5 parts → 40 parts.\n\
              \n\
              Higher with the change: sink parts per hour, 54.6 → 56.8, by 2.2 ± 0.5.\n\
-             Lower with the change: weld changing over, 25 % → 18 %, by 6.9 ± 0.3 points.\n\
-             No significant difference: sink time from start to finish, 2 min 30 s → 4 min 10 s; the difference lies between -10 s and +3 min 40 s.\n\
-             Not judged: line parts inside, 2 → 4: fewer than two pairs of runs have it; run both with the same --seed list of at least 2 seeds.\n\
+             Lower with the change: weld changing over, 25 % → 18 %, by 6.9 ± 0.3 percentage points.\n\
+             No significant difference: sink time from start to finish, 1 min 40 s → 5 min; the difference lies between -10 s and +3 min 40 s.\n\
+             Not judged: line parts inside, 2 → 4: fewer than two pairs of runs have it.\n\
              The same in every pair of runs: cut changing over.\n\
              \n\
-             With 6 values judged at once, each verdict is stricter, so that all 6 hold together 95 % sure: ask about one with --metric for a sharper verdict.\n\
-             Weld in a planned stop is only in the base, so it is not compared.\n\
+             Each ± is 95 % sure on its own. With several values judged at once, each verdict, and each range, is stricter, so that all hold together 95 % sure, for this one comparison of two runs: ask about one with --metric for a sharper verdict.\n\
+             To judge the values not judged: run both with the same --seed list of at least 2 seeds.\n\
+             Only in the base, so not compared: weld in a planned stop.\n\
              \n\
              Each value with its ±, the ids, the pairing and what the verdicts assume: --details\n"
         );
     }
 
     /// A value that is higher never prints its two sides the same: where the rounding
-    /// would, both keep the places that first tell them apart.
+    /// would, both keep the places at which they agree with the difference. A
+    /// utilization reads as the share of the state `busy`.
     #[test]
     fn a_value_that_moved_never_prints_its_sides_the_same() {
         let values = [value(
@@ -1522,7 +1779,7 @@ mod tests {
         );
         assert!(
             text.starts_with(
-                "Higher in the other runs: utilization(cut), 56.1 % → 56.5 %, by 0.37 ± 0.10 points.\n"
+                "Higher in the other runs: cut working, 56.1 % → 56.5 %, by 0.37 ± 0.10 percentage points.\n"
             ),
             "{text}"
         );
@@ -1530,6 +1787,178 @@ mod tests {
             text.contains("\nNo change: both are runs of one model.\n"),
             "{text}"
         );
+        assert!(
+            text.contains("\nThe ± is 95 % sure, for this one comparison of two runs.\n"),
+            "{text}"
+        );
+    }
+
+    /// The two printed sides agree with the printed difference (ADR-0049 §3, as
+    /// amended): shares that whole percent would print 2 points apart beside a
+    /// difference of 1.6 ± 0.2 keep one decimal, and two rates that one decimal would
+    /// print 0.1 apart beside a range of a few thousandths keep two, and print the same.
+    #[test]
+    fn the_sides_agree_with_the_difference() {
+        let values = [
+            value(
+                "oee(weld)",
+                r#"{"resource": "weld", "factor": "availability"}"#,
+                "share",
+                (0.7636, 0.78),
+                0.004,
+                "higher",
+                None,
+            ),
+            value(
+                "throughput(sink)",
+                "{}",
+                "items/s",
+                (16.549 / 3600.0, 16.552 / 3600.0),
+                0.0055 / 3600.0,
+                "no_significant_difference",
+                None,
+            ),
+        ];
+        let text = what_if(
+            &response(document(&values, ONE_CHANGE, "[]", PAIRED), vec![]),
+            Detail::Plain,
+        );
+        for said in [
+            "\nHigher with the change: weld availability, 76.4 % → 78.0 %, by 1.6 ± 0.2 percentage points.\n",
+            "\nNo significant difference: sink parts per hour, 16.55 → 16.55; the difference lies between -0.003 and +0.009.\n",
+        ] {
+            assert!(text.contains(said), "{said}\n{text}");
+        }
+    }
+
+    /// Models that draw no random numbers: the values that did not move are the same in
+    /// both runs, counted as listed, and a difference is exact, with no level to state.
+    #[test]
+    fn a_model_that_draws_nothing_says_its_values_the_same_in_both_runs() {
+        let exact = Some("no_random_draws");
+        let values = [
+            value(
+                "throughput(sink)",
+                "{}",
+                "items/s",
+                (1.0 / 60.0, 1.0 / 120.0),
+                0.0,
+                "lower",
+                exact,
+            ),
+            value(
+                "wip()",
+                "{}",
+                "items",
+                (1.0, 1.0),
+                0.0,
+                "no_significant_difference",
+                exact,
+            ),
+            value(
+                "utilization(cut)",
+                "{}",
+                "share",
+                (1.0, 1.0),
+                0.0,
+                "no_significant_difference",
+                exact,
+            ),
+            value(
+                "state_shares(cut)",
+                r#"{"resource": "cut", "state": "busy"}"#,
+                "share",
+                (1.0, 1.0),
+                0.0,
+                "no_significant_difference",
+                exact,
+            ),
+        ];
+        let pairing = r#"{"paired": false, "seeds": [], "left_out": {"base": [], "other": []}, "reason": "no_random_draws"}"#;
+        let text = what_if(
+            &response(document(&values, ONE_CHANGE, "[]", pairing), vec![]),
+            Detail::Plain,
+        );
+        for said in [
+            "Of 3 values: 1 lower and 2 the same in both runs.\n",
+            "\nLower with the change: sink parts per hour, 60 → 30, by 30, exactly.\n",
+            "\nThe same in both runs: line parts inside, cut working.\n",
+            "\nThe models draw no random numbers, so each difference is exact.\n",
+        ] {
+            assert!(text.contains(said), "{said}\n{text}");
+        }
+        assert!(!text.contains("sure"), "{text}");
+    }
+
+    /// Two runs on one seed: nothing can be judged, the answer says so, and the fix is
+    /// given once.
+    #[test]
+    fn a_fix_is_given_once() {
+        let values = [
+            value(
+                "throughput(sink)",
+                "{}",
+                "items/s",
+                (0.0152, 0.0157),
+                0.0,
+                "not_judged",
+                Some("too_few_pairs"),
+            ),
+            value(
+                "wip()",
+                "{}",
+                "items",
+                (2.2, 3.6),
+                0.0,
+                "not_judged",
+                Some("too_few_pairs"),
+            ),
+        ];
+        let pairing = r#"{"paired": false, "seeds": [], "left_out": {"base": [], "other": []}, "reason": "one_common_seed"}"#;
+        let mut result = document(&values, ONE_CHANGE, "[]", pairing);
+        result.error_rate.judged = 0;
+        result.error_rate.covered = 0;
+        let text = what_if(&response(result, vec![]), Detail::Plain);
+        assert!(
+            text.starts_with("None of the 2 values could be judged.\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\nThe two have only one seed in common, too few to pair: run both with the same --seed list of at least 2 seeds.\n"),
+            "{text}"
+        );
+        assert_eq!(text.matches(SEEDS_FIX).count(), 1, "{text}");
+        assert!(!text.contains("one comparison"), "{text}");
+    }
+
+    /// Two steady-state runs with different warm-ups, counted again over one window: the
+    /// view says so, and a warm-up found in each run reads in words.
+    #[test]
+    fn a_window_counted_again_is_said() {
+        let values = [value(
+            "throughput(sink)",
+            "{}",
+            "items/s",
+            (0.098, 0.098),
+            0.0,
+            "no_significant_difference",
+            Some("no_variation_observed"),
+        )];
+        let changes =
+            r#"[{"path": "experiment.warm_up", "base": {"detect": "mser5"}, "other": "20min"}]"#;
+        let window = r#"{"paired": true, "seeds": [1, 2], "left_out": {"base": [], "other": []},
+          "window": {"from": "20min", "base_warm_up": "15s", "other_warm_up": "20min", "floor": "5min",
+            "refolded": ["base"]}}"#;
+        let text = what_if(
+            &response(document(&values, changes, "[]", window), vec![]),
+            Detail::Plain,
+        );
+        for said in [
+            "\nThe change: experiment warm up, found in each run by mser5 → 20min.\n",
+            "\nThe two count from different warm-ups (15 s and 20 min), so each difference is over one window, from 20 min, where both count: a change of warm-up alone changes no difference. Each side's own value is over its own warm-up.\n",
+        ] {
+            assert!(text.contains(said), "{said}\n{text}");
+        }
     }
 
     /// Each target: the share of runs on each side that reach it, with what the runs
@@ -1576,7 +2005,7 @@ mod tests {
             text.contains(
                 "\nThe change: two-shift pattern, changed (--details shows how).\n\
                  \n\
-                 delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 41 % and 85 %).\n"
+                 delivered(sink) >= 450 parts: in 2 of 20 base runs (10 %; 95 % sure between 1 % and 32 %), and in 13 of 20 other runs (65 %; 95 % sure between 40 % and 85 %).\n"
             ),
             "{text}"
         );

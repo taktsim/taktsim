@@ -438,8 +438,13 @@ interval says how wide. And the 5 % holds for one what-if: **one comparison at a
 and the result says so** (roadmap). An agent that runs twenty what-ifs and keeps the best
 has twenty chances; comparing many designs at once, with the correction that needs, is
 `experiment`'s in v0.4. The document says it in `error_rate.scope` (`one_comparison`) and
-the text in its last line (*amended by ADR-0049 §6:* the text names no version; it says
-one comparison of two runs, and `--details` its count of values judged).
+the text in its last line (*amended by ADR-0049 §1 and §6:* the text names no version.
+The plain view says it in a note on how sure its numbers are: "The ± is 95 % sure, for
+this one comparison of two runs.", or, with several values judged, that each verdict is
+stricter "so that all hold together 95 % sure, for this one comparison of two runs";
+`--details` keeps "One comparison of two runs, k values judged". Nothing is said when the
+models draw no random numbers, whose differences are exact, or when no value was
+judged.)
 
 **An example**, illustrative: buffer of 5 against 40 on the Try it line, 20 paired seeds,
 throughput differences with s_d = 1.79 items/h, so a standard error of 0.40 items/h.
@@ -468,9 +473,13 @@ metric's `Kpi`: the total row of `throughput`, `wip()` and each `wip(<id>)`, `he
 `outcome_shares`, ADR-0035; *amended by ADR-0039 §6:* and the `oee` row of each `oee(<id>)`
 and each `setup_share(<id>)`). Rows that do not vary drop out of k (§4). The text's last
 line names the cost: "15 values judged at once; ask about one with --metric for a sharper
-verdict." (*Amended by ADR-0049 §1:* the plain view says it in its notes, "With 15 values
-judged at once, each verdict is stricter, so that all 15 hold together 95 % sure: ask about
-one with --metric for a sharper verdict."; `--details` keeps the line quoted here.) Target rows of only one result (a component only in one model) are listed in
+verdict." (*Amended by ADR-0049 §1:* the plain view says it in its notes, "Each ± is
+95 % sure on its own. With several values judged at once, each verdict, and each range,
+is stricter, so that all hold together 95 % sure, for this one comparison of two runs: ask
+about one with --metric for a sharper verdict."; the count k is in `--details`, which
+keeps the line quoted here, since the plain view says two values that read the same in
+the same words once and its own counts are of what it lists.) Target rows of only one
+result (a component only in one model) are listed in
 `not_compared` with the reason `only_in_base` or `only_in_other`.
 
 **`--metric <METRIC>`**, repeatable, names the values to judge, and only those:
@@ -1153,7 +1162,7 @@ None ships before the v0.2 release; the cost below is after it.
 | 9 | ADR-0013, ADR-0014 and ADR-0025 put the comparison of designs in v0.4 | those ADRs; roadmap M15b | two designs in M15b, many in v0.4; amendments 4, 5, 7 |
 | 10 | "A renamed component counts as changed" | roadmap M15b | it is two changes (§8), its streams are not shared (§3), and the pairing stays valid with less gain |
 | 11 | B12 asks "at least 93 %" with no upper bound | spec §11 | a conservative interval meets it with margin, and states a claim for every true share (§9) |
-| 12 | "Many designs at once, with the correction that needs, stay with `experiment` in v0.4. One comparison at a time, and the result says so" | roadmap M15b | `error_rate.scope` and the text's last line (§5); the correction within one what-if covers its values, not a series of what-ifs |
+| 12 | "Many designs at once, with the correction that needs, stay with `experiment` in v0.4. One comparison at a time, and the result says so" | roadmap M15b | `error_rate.scope`, and the text: the plain view's note on how sure its numbers are, "… for this one comparison of two runs", and the last line of `--details` (§5, as amended by ADR-0049); the correction within one what-if covers its values, not a series of what-ifs |
 | 13 | M15c's Try it step: "is the gap more than noise?" | `docs/try-it.md` step 10 (corrected 2026-12-10, PR #171: now `docs/try-it-more.md` step 5) | §13: one `what-if` line, paired, with the change listed |
 | 14 | B11 is proven "for the KPIs and run lengths for which A2 holds"; a what-if judges WIP and lead time too | spec §11, ADR-0027 question 1 | the 5 % claim has the same scope as A2's (§5): covered for every value of a terminating experiment and for throughput and utilization of a steady-state one, `nominal` for the rest |
 

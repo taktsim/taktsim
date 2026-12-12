@@ -403,9 +403,13 @@ taktsim what-if <first-id> <second-id> --metric "state_shares(weld)[state=setup]
 ```
 
 ```text
-Lower with the changes: weld changing over, 25 % → 18 %, by 6.9 ± 0.4 points.
+Lower with the changes: weld changing over, 25 % → 18 %, by 6.9 ± 0.4 percentage points.
 
 2 changes, and a difference may come from any of them: source sequence, only in the base; source variants, only in the other.
+
+The ± is 95 % sure, for this one comparison of two runs.
+
+Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 ```
 
 Counts in place of an order are refused, since taktsim does not spread them for you:
@@ -598,9 +602,13 @@ taktsim what-if <first-id> <second-id> --metric "oee(weld)[factor=availability]"
 ```
 
 ```text
-Higher with the change: weld availability, 76 % → 78 %, by 1.6 ± 0.2 points.
+Higher with the change: weld availability, 76.3 % → 78.0 %, by 1.6 ± 0.2 percentage points.
 
 The change: two-shift pattern, changed (--details shows how).
+
+The ± is 95 % sure, for this one comparison of two runs.
+
+Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 ```
 
 The line runs the same in both, with the same stops at the same times; only the
@@ -626,18 +634,23 @@ taktsim what-if <first-id> <second-id>
 ```
 
 ```text
-Of 27 values: 10 higher with the change, 5 lower, 3 with no significant difference and 9 the same in every pair of runs.
-No significant difference: line parts inside, 2.2 → 3.9; the difference lies between -0.1 and +3.6.
+Of 23 values: 8 higher with the change, 5 lower, 3 with no significant difference and 7 the same in every pair of runs.
+…
+No significant difference: line parts inside, 2.2 → 4; the difference lies between -0.2 and +3.6.
+…
 The same in every pair of runs: cut changing over, weld changing over, cut waiting for parts, cut broken down, weld idle, weld stuck: next station full, weld broken down.
-With 18 values judged at once, each verdict is stricter, so that all 18 hold together 95 % sure: ask about one with --metric for a sharper verdict.
+
+Each ± is 95 % sure on its own. With several values judged at once, each verdict, and each range, is stricter, so that all hold together 95 % sure, for this one comparison of two runs: ask about one with --metric for a sharper verdict.
+…
 ```
 
 Judged at 95 % each, about one value in twenty would look different by chance alone.
-So each verdict reads a wider range, for all 18 to hold together at 95 %: the parts
-inside the line may have gone up by 3.6, or not at all. The values that are the same in
-every pair of runs are not judged: the change does not move them. `--details` gives
-each verdict's own level, 99.7222 %. Now run the bigger buffer on other seeds, and
-compare it with the first run; `<third-id>` is the id this third run prints:
+So each verdict reads a wider range, for all of them to hold together at 95 %: the
+parts inside the line may have gone up by up to 3.6, or down by up to 0.2. The values
+that are the same in every pair of runs are not judged: the change does not move them.
+`--details` gives each verdict's own level, 99.7222 %, and how many values it judged
+at once. Now run the bigger buffer on other seeds, and compare it with the first run;
+`<third-id>` is the id this third run prints:
 
 ```sh
 taktsim run line.yaml --seed 21..40 --set "components.buffer.capacity=40 parts"
@@ -646,7 +659,13 @@ taktsim what-if <first-id> <third-id> --metric "throughput(sink)"
 
 ```text
 Higher with the change: sink parts per hour, 54.6 → 56.9, by 2.3 ± 1.1.
+
+The change: buffer capacity, 5 parts → 40 parts.
+
+The ± is 95 % sure, for this one comparison of two runs.
 The two have no seed in common, so their runs could not be paired, and each difference is less sure than a paired one: run both with the same --seed list.
+
+Each value with its ±, the ids, the pairing and what the verdicts assume: --details
 ```
 
 Without shared seeds, the two runs do not meet the same arrivals and breakdowns, and
@@ -660,7 +679,7 @@ taktsim validate line.yaml --set "components.buffer.capacity=40 parts" --format 
 Why: [Common random numbers](concepts/glossary.md#common-random-numbers) in the
 glossary.
 
-**Look for:** Was "the difference lies between -0.1 and +3.6" clearer than one number
+**Look for:** Was "the difference lies between -0.2 and +3.6" clearer than one number
 with a ±, or more confusing?
 
 ## 10. Ask a run what happened inside it
