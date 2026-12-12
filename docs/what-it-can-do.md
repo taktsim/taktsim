@@ -54,8 +54,9 @@ welder breaks down are a matter of luck. taktsim plays many shifts, each with
 different luck, and gives the average with a range. The same command gives the same
 numbers again, on any computer.
 
-**Try it, step 3:** over twenty shifts, 437 ± 7 parts: the average shift makes
-between 430 and 444 parts, 95 % sure.
+**Try it, step 3:** over twenty shifts, 437 ± 7 parts: over many shifts, the average
+per shift lies between 430 and 444 parts, 95 % sure. Single shifts vary more than
+that.
 
 ## 4. Check the model against what the plant measured
 
