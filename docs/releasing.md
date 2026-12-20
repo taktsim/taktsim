@@ -84,8 +84,7 @@ With it, a tag `v*` can only come from you.
 ## Each release
 
 1. **The release pull request** sets every crate to the new version (ADR-0031
-   §7) and merges. For 0.1.0 that was PR #97; for 0.2.0 it is the pull request
-   `chore(release): 0.2.0`.
+   §7) and merges. For 0.1.0 that was PR #97; for 0.2.0, PR #170.
 2. **Tag its merge commit on `main`.** In a terminal:
    `git fetch origin && git tag v0.2.0 origin/main && git push origin v0.2.0`.
    A tag needs no token and publishes nothing. It must point at a commit on
