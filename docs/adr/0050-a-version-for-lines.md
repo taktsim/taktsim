@@ -38,8 +38,9 @@ believable model of it needs against what taktsim has, what the spec plans and w
 in no plan. [`docs/coverage-2026-12.md`](../coverage-2026-12.md) is the record. In
 short:
 
-- Every kind of line can have a useful first model today, but each needs a trick the
-  modeller must know, and each leaves some of an engineer's questions closed.
+- Every kind of line can have a useful first model today, except a true job shop,
+  whose routes are refused. Each needs a trick the modeller must know, and each leaves
+  some of an engineer's questions closed.
 - Five of the seven had a model refused for the same reason: a repair place beside the
   line, which only reworked units visit. ADR-0035 §4 names it as left out.
 - Much of what makes a line its kind was in no plan at all: a paced line, several kinds
@@ -126,14 +127,19 @@ materials and parts lists Assembly does not need.
 **Written down as known gaps, in no plan.** The roadmap lists each with the kinds of
 line that asked for it ("Known gaps, in no plan"): a route per part type and a counted
 second pass through the same stations; a longest allowed waiting time after which a
-unit is lost; lots judged by a sample; crews and jobs inside a station, work that does
-not fit the takt, and work that travels with the unit; a work time that falls with the
-unit number; several attributes
+unit is lost; lots judged by a sample; crews and jobs inside a station, and work that
+travels with the unit; a work time that falls with the unit number; several attributes
 per unit; parts in the unit's own sequence; a resequencing store; a limit on material
 over an area; a tank or buffer for one product at a time; scrap caused by a stop; a
 first-piece check after a setup; changeover families; a stated pack size so that
 results convert; sequence quality and overtime as results. The list promises nothing.
 It keeps the pass from being done twice.
+
+One finding of the pass was in no list when the owner decided: work that does not fit
+the takt at a station of a paced line (the worker follows the unit, a helper comes, or
+the line stops). The car-assembly report gives it the weight "blocks". The roadmap
+writes it into the entry on crews and jobs inside a station; whether it belongs in a
+version is the owner's to say.
 
 **Two details to settle inside planned items, when they are built:** that units queue
 on a Conveyor whose exit is blocked; and for BatchProcess, that a batch holds one

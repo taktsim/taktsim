@@ -25,8 +25,9 @@ merged the seven reports into the tables here.
 
 ## The seven lines
 
-Every kind of line can have a useful first model today. Each needs a trick
-the modeller must know, and each leaves questions closed.
+Every kind of line can have a useful first model today, except a true job
+shop. Each needs a trick the modeller must know, and each leaves questions
+closed.
 
 | Line | A first model today? | The trick it needs | Questions that stay closed |
 | --- | --- | --- | --- |
