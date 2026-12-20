@@ -2,11 +2,12 @@
 # owner's (CLAUDE.md, Roles): only the owner starts this workflow, by hand, on
 # a tag, and its publish job waits for the owner's approval in the GitHub
 # environment `crates-io`, which accepts only tags `v*`. The steps, and the
-# one-time setup, are in docs/releasing.md:
+# one-time setup, are in docs/releasing.md: the owner starts it in the browser
+# (Actions -> publish -> Run workflow), or from a terminal where `gh` is signed
+# in as the owner, never from an agent's session, so the run names the owner:
 #
-#   gh workflow run publish.yml --ref v0.1.0 -f auth=token   # the first release, and the
-#   gh workflow run publish.yml --ref v0.2.0 -f auth=token   # first of each new crate (0.2.0: taktsim-adapters)
-#   gh workflow run publish.yml --ref v0.2.1                 # trusted publishing
+#   gh workflow run publish.yml --ref vX.Y.Z -f auth=token   # a release that adds a crate new on crates.io
+#   gh workflow run publish.yml --ref vX.Y.Z                 # every other release: trusted publishing
 #
 # verify, with no token, before the owner is asked: the run is on a tag whose
 # commit is on main, the tag's version is every crate's, with auth=trusted
@@ -62,7 +63,7 @@ jobs:
         shell: bash
         run: |
           if [ "$GITHUB_REF_TYPE" != tag ] || [[ $GITHUB_REF_NAME != v* ]]; then
-            echo "::error::start this workflow on a tag v*, e.g. gh workflow run publish.yml --ref v0.1.0 (it was started on $GITHUB_REF)"
+            echo "::error::start this workflow on a tag v*, e.g. gh workflow run publish.yml --ref vX.Y.Z, the release tag (it was started on $GITHUB_REF)"
             exit 1
           fi
       # The whole history and every branch, to find the tagged commit on main.
