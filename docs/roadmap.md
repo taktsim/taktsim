@@ -962,8 +962,8 @@ accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
 
 ### Known gaps, in no plan (2026-12-20)
 
-What a believable model of one of the seven kinds of line needs, and
-neither the spec nor a version plans (ADR-0050;
+What a believable model of a line needs, by the seven reports of the
+coverage pass, and neither the spec nor a version plans (ADR-0050;
 [`docs/coverage-2026-12.md`](coverage-2026-12.md)). They are written down
 so that nobody has to find them twice; none is promised. Where a planned
 item comes near a gap, the entry says how far it reaches. In brackets, the

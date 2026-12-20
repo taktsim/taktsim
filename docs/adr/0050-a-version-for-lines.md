@@ -231,7 +231,7 @@ so that a reader of one file alone gets the right version.
 - **Code:** two doc comments in `taktsim-adapters`. No generated file changes.
 - **Left alone:** a dependency's version; the generic examples of a reference in
   `crates/taktsim-run/src/text/words.rs`; commit messages and pull requests, which are
-  history; `CONTRIBUTING.md`, a locked rule file (question 4); and what PR #170 touches.
+  history; `CONTRIBUTING.md`, a locked rule file (question 3); and what PR #170 touches.
 
 ## Amendments
 
@@ -316,9 +316,7 @@ approval of it answers them as written here.
    before the fitting tools exist can be checked only with `compare`, reference cases
    and public data.
 2. **The content of Lines** (Decision 3), and what Calibrate, Optimize and Plant gain.
-3. **How the coverage page names the seventh kind of line.** The pull request puts
-   the question.
-4. **`CONTRIBUTING.md`** says the rule that pull requests are by invitation "is
+3. **`CONTRIBUTING.md`** says the rule that pull requests are by invitation "is
    reviewed again at v0.3". It is a locked rule file and is not changed here. Left as
    it is, the review comes at Lines, the next version; if the review was meant to
    come with Calibrate, the line becomes v0.4.
