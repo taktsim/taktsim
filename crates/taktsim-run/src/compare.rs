@@ -492,13 +492,13 @@ fn beyond_readings(
         readings: instants.len() as u64,
         first: instant_text(edges.first, offset),
         last: instant_text(edges.last, offset),
-        compared: secs(compared.total()),
+        time_compared: secs(compared.total()),
         before_first: secs(edges.before_first),
         after_last: secs(edges.after_last),
         longest_between: secs(edges.longest_between),
-        periods: u32::try_from(periods.len()).unwrap_or(u32::MAX),
+        periods_compared: u32::try_from(periods.len()).unwrap_or(u32::MAX),
         periods_without_readings: no_rows.iter().copied().collect(),
-        checks: reading,
+        checks_affected: reading,
         wanted: CoverageWanted {
             from: instant_text(from, offset),
             to: instant_text(to, offset),
@@ -542,7 +542,11 @@ fn reading_windows(
 /// The `compare.beyond_readings` warning of `coverage`: its facts in a sentence, and as
 /// fields.
 fn beyond_readings_warning(coverage: Coverage) -> Diagnostic {
-    let metrics: Vec<&str> = coverage.checks.iter().map(|c| c.metric.as_str()).collect();
+    let metrics: Vec<&str> = coverage
+        .checks_affected
+        .iter()
+        .map(|c| c.metric.as_str())
+        .collect();
     let mut beyond_edges = Vec::new();
     if coverage.before_first > 0.0 {
         beyond_edges.push(format!(
@@ -562,7 +566,7 @@ fn beyond_readings_warning(coverage: Coverage) -> Diagnostic {
             "the readings run from {} to {}; of the {} s compared, {} lie beyond them, longer than the longest time between two readings, {} s; there, events are read as none and held values as last read, so the values of {} rest on time without readings",
             coverage.first,
             coverage.last,
-            short(coverage.compared),
+            short(coverage.time_compared),
             beyond_edges.join(" and "),
             short(coverage.longest_between),
             metrics.join(" and "),

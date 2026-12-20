@@ -21,18 +21,19 @@ pub const COMPARISON_FORMAT: &str = "taktsim-comparison/1";
 format_word!(ComparisonFormat, COMPARISON_FORMAT);
 
 /// A record whose keys are its fields' names: each `req` field is required, each
-/// `opt` field an `Option`, left out when `None`.
+/// `opt` field an `Option`, left out when `None`. A field followed by `=> "…"` has that
+/// text as its doc comment and as its description in the schema.
 macro_rules! record {
     (
         $(#[$meta:meta])*
         pub struct $name:ident ($expected:literal, $example:literal) {
-            $( $(#[$fmeta:meta])* $kind:ident $field:ident : $ty:ty ),* $(,)?
+            $( $(#[$fmeta:meta])* $kind:ident $field:ident : $ty:ty $(=> $description:literal)? ),* $(,)?
         }
     ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq)]
         pub struct $name {
-            $( $(#[$fmeta])* pub $field: $ty ),*
+            $( $(#[$fmeta])* $(#[doc = $description])? pub $field: $ty ),*
         }
 
         impl Encode for $name {
@@ -50,6 +51,7 @@ macro_rules! record {
 
             fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
                 $( let $field = record!(@read $kind fields, stringify!($field)); )*
+                $( $( fields.describe_key(stringify!($field), $description); )? )*
                 Some(Self { $( $field: $field? ),* })
             }
         }
@@ -542,9 +544,10 @@ record! {
 record! {
     /// How far the readings of the data reach across the time compared: the facts of a
     /// `compare.beyond_readings` warning (ADR-0051). Times are RFC 3339 in the offset of
-    /// the run's start; durations are seconds of compared time, the time in the windows
-    /// of the values that read their data as events or held values, in the periods
-    /// where those values are defined.
+    /// the run's start. Durations are seconds of compared time, as numbers, like every
+    /// time in a comparison (`ignored`, a lead time's value): the compared time is the
+    /// windows of the values that read their data as events or held values, in the
+    /// periods where those values are defined.
     ///
     /// ```
     /// use taktsim_run::{Coverage, CoverageWanted};
@@ -553,13 +556,13 @@ record! {
     ///     readings: 3,
     ///     first: "2026-03-02T06:00:00+01:00".into(),
     ///     last: "2026-03-02T06:02:23+01:00".into(),
-    ///     compared: 28_800.0,
+    ///     time_compared: 28_800.0,
     ///     before_first: 0.0,
     ///     after_last: 28_657.0,
     ///     longest_between: 87.0,
-    ///     periods: 5,
+    ///     periods_compared: 5,
     ///     periods_without_readings: vec![1, 2, 3, 4],
-    ///     checks: vec![],
+    ///     checks_affected: vec![],
     ///     wanted: CoverageWanted {
     ///         from: "2026-03-02T06:00:00+01:00".into(),
     ///         to: "2026-03-06T14:00:00+01:00".into(),
@@ -569,35 +572,17 @@ record! {
     /// assert!(coverage.after_last > coverage.longest_between);
     /// ```
     pub struct Coverage ("how far the readings reach", "{readings: 3, first: \"2026-03-02T06:00:00+01:00\", last: \"2026-03-02T06:02:23+01:00\"}") {
-        /// How many rows of the checks' data were read: rows with a plausible value of
-        /// an entity and signal some check names.
-        req readings: u64,
-        /// The instant of the first of them.
-        req first: String,
-        /// The instant of the last of them.
-        req last: String,
-        /// The seconds compared: in the windows of the values that read events or
-        /// held values, in the periods where they are defined; time counted once.
-        req compared: f64,
-        /// The seconds of it before the first reading.
-        req before_first: f64,
-        /// The seconds of it after the last reading.
-        req after_last: f64,
-        /// The most seconds of it between two readings that follow each other; 0 with
-        /// fewer than two readings.
-        req longest_between: f64,
-        /// How many periods (or shifts) are compared.
-        req periods: u32,
-        /// The compared periods (or shifts), by number, without a reading of any
-        /// checked entity and signal: left out of every value, as `no_rows`.
-        req periods_without_readings: Vec<u32>,
-        /// The checks whose values read time beyond the readings, in the checks file's
-        /// order.
-        req checks: Vec<CoverageCheck>,
-        /// What to do next: readings of the checks' data over this time, the first
-        /// compared period's start to the last one's end, leave no compared time
-        /// beyond them.
-        req wanted: CoverageWanted,
+        req readings: u64 => "How many rows were read: rows with a plausible value of an entity and signal that some check names, wherever they lie in time.",
+        req first: String => "The instant of the first reading, RFC 3339 in the offset of the run's start.",
+        req last: String => "The instant of the last reading, RFC 3339 in the offset of the run's start.",
+        req time_compared: f64 => "Seconds of compared time: the windows of the checks whose data are events or held values, in the periods where their values are defined, each moment counted once.",
+        req before_first: f64 => "Seconds of compared time before the first reading.",
+        req after_last: f64 => "Seconds of compared time after the last reading.",
+        req longest_between: f64 => "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
+        req periods_compared: u32 => "How many periods (or shifts) are compared: the length of the comparison's periods.",
+        req periods_without_readings: Vec<u32> => "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
+        req checks_affected: Vec<CoverageCheck> => "The checks whose values read compared time before the first or after the last reading, in the order of the checks file.",
+        req wanted: CoverageWanted => "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
     }
 }
 
@@ -615,12 +600,9 @@ record! {
     /// assert_eq!(check.data.kind, "events");
     /// ```
     pub struct CoverageCheck ("a check that reads beyond the readings", "{index: 0, metric: throughput(sink)}") {
-        /// Its place in the checks file's `checks`, from 0.
-        req index: u64,
-        /// Its metric.
-        req metric: String,
-        /// Its data.
-        req data: DataEntry,
+        req index: u64 => "Its place in the checks file's checks, from 0.",
+        req metric: String => "Its metric, as the checks file names it.",
+        req data: DataEntry => "The data it reads: entity, signal and kind.",
     }
 }
 
@@ -636,10 +618,8 @@ record! {
     /// assert!(wanted.from < wanted.to);
     /// ```
     pub struct CoverageWanted ("the time readings are wanted over", "{from: \"2026-03-02T06:00:00+01:00\", to: \"2026-03-06T14:00:00+01:00\"}") {
-        /// The first compared period's start.
-        req from: String,
-        /// The last compared period's end.
-        req to: String,
+        req from: String => "The first compared period's start, RFC 3339 in the offset of the run's start.",
+        req to: String => "The last compared period's end, RFC 3339 in the offset of the run's start.",
     }
 }
 

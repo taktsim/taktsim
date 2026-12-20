@@ -153,14 +153,14 @@ fn a_weekend_stop_inside_one_period_is_said_only_at_the_files_end() {
     assert_eq!(coverage.first, "2026-03-02T06:15:00Z");
     assert_eq!(coverage.last, "2026-03-06T21:45:00Z");
     assert_eq!(coverage.readings, 5 * 32);
-    assert_eq!(coverage.compared, 168.0 * 3600.0);
+    assert_eq!(coverage.time_compared, 168.0 * 3600.0);
     assert_eq!(coverage.before_first, 15.0 * 60.0);
     assert_eq!(coverage.after_last, 56.25 * 3600.0);
     assert_eq!(coverage.longest_between, 8.5 * 3600.0);
-    assert_eq!(coverage.periods, 1);
+    assert_eq!(coverage.periods_compared, 1);
     assert_eq!(coverage.periods_without_readings, [] as [u32; 0]);
     let checks: Vec<(u64, &str, &str)> = coverage
-        .checks
+        .checks_affected
         .iter()
         .map(|c| (c.index, c.metric.as_str(), c.data.kind.as_str()))
         .collect();
@@ -276,12 +276,78 @@ fn only_events_and_held_values_read_beyond_the_readings() {
     let document = compared(&model, csv, &checks("", held));
     let coverage = beyond(&document).unwrap();
     assert_eq!(coverage.after_last, 8.0 * 3600.0 - 60.0);
-    assert_eq!(coverage.checks[0].data.kind, "held");
+    assert_eq!(coverage.checks_affected[0].data.kind, "held");
     assert!(
         text::comparison(&document, Detail::Plain)
             .contains(", with weld's state kept as last read.\n"),
         "{}",
         text::comparison(&document, Detail::Plain)
+    );
+}
+
+/// Only rows of the checked entities and signals, with a plausible value, are readings
+/// (ADR-0051 §1): an unchecked signal logged every five minutes to the end, and an
+/// implausible count at 13:55, do not make three minutes of checked data reach across
+/// the shift.
+#[test]
+fn rows_of_other_signals_are_not_readings() {
+    let model = line("8h", "", "");
+    let held = "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, \
+        states: {\"1\": busy, \"2\": idle, \"3\": starved, \"4\": blocked}, threshold: {absolute: 5%}}\n";
+    let mut csv = String::from(
+        "2026-03-02T06:00:00Z,Weld,state,3,1\n2026-03-02T06:01:00Z,Weld,state,1,1\n\
+         2026-03-02T06:02:00Z,Line,good,1,parts\n2026-03-02T13:55:00Z,Line,good,-1,parts\n",
+    );
+    for k in 0..=96 {
+        let minute = 6 * 60 + 5 * k;
+        let _ = writeln!(
+            csv,
+            "2026-03-02T{:02}:{:02}:00Z,Weld,temperature,20,1",
+            minute / 60,
+            minute % 60
+        );
+    }
+    let document = compared(&model, &csv, &checks("", &format!("{THROUGHPUT}{held}")));
+    let coverage = beyond(&document).unwrap();
+    assert_eq!(coverage.readings, 3);
+    assert_eq!(coverage.last, "2026-03-02T06:02:00Z");
+    assert_eq!(coverage.after_last, 8.0 * 3600.0 - 120.0);
+}
+
+/// Only checks of `events` and `held` data read time without a row (ADR-0051 §1). An
+/// interval count of the whole shift and the plant's reported OEE, each one row stamped
+/// at the shift's end, are defined and cover the shift by their own rule: nothing lies
+/// beyond the readings, though their only instant is 14:00.
+#[test]
+fn kinds_that_need_their_readings_do_not_count_as_read_beyond() {
+    let model = line("8h", "", "");
+    let entries = "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 8h, stamped: end}, threshold: {relative: 5%}}\n  \
+        - {metric: oee(weld), data: {entity: Weld, signal: oee, kind: reported, interval: 8h, stamped: end}, threshold: {absolute: 2%}}\n";
+    let csv = "2026-03-02T14:00:00Z,Line,good,470,parts\n2026-03-02T14:00:00Z,Weld,oee,64.6,%\n";
+    let document = compared(&model, csv, &checks("", entries));
+    for check in &document.checks {
+        assert!(check.measured.value.is_some(), "{check:?}");
+    }
+    assert_eq!(beyond(&document), None, "{:?}", document.warnings);
+    // Beside them, a lead time read from one event at 14:00 reads the whole shift as
+    // events, so the 8 h before its only reading are said, as one reading.
+    let lead_time = "  - {metric: lead_time(sink), data: {entity: Line, signal: lead_time, kind: events}, threshold: {relative: 20%}}\n";
+    let document = compared(
+        &model,
+        &format!("{csv}2026-03-02T14:00:00Z,Line,lead_time,90,s\n"),
+        &checks("", &format!("{entries}{lead_time}")),
+    );
+    let coverage = beyond(&document).unwrap();
+    let affected: Vec<&str> = coverage
+        .checks_affected
+        .iter()
+        .map(|c| c.metric.as_str())
+        .collect();
+    assert_eq!(affected, ["lead_time(sink)"]);
+    let text = text::comparison(&document, Detail::Plain);
+    assert!(
+        text.contains("their only reading is at 2026-03-02 14:00; the comparison runs from 2026-03-02 06:00 to 14:00. Of the 8 h compared, 8 h come before it, with no parts timed at sink.\n"),
+        "{text}"
     );
 }
 
@@ -362,7 +428,7 @@ proptest! {
                 prop_assert!(said);
                 // Whole minutes are exact in seconds.
                 prop_assert_eq!(
-                    (c.before_first, c.after_last, c.longest_between, c.compared),
+                    (c.before_first, c.after_last, c.longest_between, c.time_compared),
                     (
                         f64::from(before * 60),
                         f64::from(after * 60),
@@ -374,4 +440,24 @@ proptest! {
             None => prop_assert!(!said),
         }
     }
+}
+
+/// Readings only outside the time compared, before the start or after the end: no period
+/// has a value, so no time is compared and the warning has nothing to say; the text says
+/// instead that the data have no value in any period and that no row was used.
+#[test]
+fn readings_only_outside_the_compared_time_leave_nothing_compared() {
+    let model = line("8h", "", "");
+    let csv = "2026-03-02T05:00:00Z,Line,good,1,parts\n2026-03-02T15:00:00Z,Line,good,1,parts\n";
+    let document = compared(&model, csv, &checks("", THROUGHPUT));
+    assert_eq!(beyond(&document), None);
+    let text = text::comparison(&document, Detail::Plain);
+    assert!(
+        text.contains("the data have no value in any period"),
+        "{text}"
+    );
+    assert!(
+        text.contains("2 of 2 rows of the data were not used."),
+        "{text}"
+    );
 }

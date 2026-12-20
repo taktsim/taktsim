@@ -308,6 +308,10 @@ impl Record for Diagnostic {
         let store = fields.optional("store");
         let reused = fields.optional("reused");
         let coverage = fields.optional("coverage");
+        fields.describe_key(
+            "coverage",
+            "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
+        );
         Some(Self {
             kind: kind?,
             type_name: type_name?,
