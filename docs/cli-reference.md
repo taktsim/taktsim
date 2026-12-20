@@ -245,7 +245,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`.
+Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.beyond_readings`.
 
 ```sh
 taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json

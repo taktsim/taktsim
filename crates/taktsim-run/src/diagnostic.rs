@@ -8,6 +8,8 @@ use taktsim_model::{
 };
 use taktsim_units::{SimDuration, SimTime};
 
+use crate::comparison::Coverage;
+
 /// What a [`Diagnostic`] line is.
 ///
 /// ```
@@ -132,6 +134,9 @@ pub struct Diagnostic {
     pub store: Option<String>,
     /// Whether the run was reused, for a progress line.
     pub reused: Option<bool>,
+    /// How far the readings reach across the time compared, for a
+    /// `compare.beyond_readings` warning (ADR-0051).
+    pub coverage: Option<Coverage>,
 }
 
 impl Diagnostic {
@@ -152,6 +157,7 @@ impl Diagnostic {
             recent: Vec::new(),
             store: None,
             reused: None,
+            coverage: None,
         }
     }
 
@@ -273,6 +279,7 @@ impl Encode for Diagnostic {
             .with_optional("recent", recent)
             .with_optional("store", self.store.as_ref())
             .with_optional("reused", self.reused.as_ref())
+            .with_optional("coverage", self.coverage.as_ref())
     }
 }
 
@@ -300,6 +307,7 @@ impl Record for Diagnostic {
         let recent = fields.optional("recent");
         let store = fields.optional("store");
         let reused = fields.optional("reused");
+        let coverage = fields.optional("coverage");
         Some(Self {
             kind: kind?,
             type_name: type_name?,
@@ -316,6 +324,7 @@ impl Record for Diagnostic {
             recent: recent?.unwrap_or_default(),
             store: store?,
             reused: reused?,
+            coverage: coverage?,
         })
     }
 }

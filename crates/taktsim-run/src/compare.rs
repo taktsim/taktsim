@@ -21,10 +21,12 @@ use taktsim_stats::{
 use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
 use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{
-    Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, DataEntry,
-    ErrorRate, Gap, LEVEL, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue,
-    SideEntry, ThresholdEntry, Undefined, UnusedGroup, per_value,
+    Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, Coverage,
+    CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, LEVEL, NotCompared,
+    ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry, Undefined,
+    UnusedGroup, per_value,
 };
+use crate::coverage::{self, Edges};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
@@ -105,8 +107,10 @@ pub struct CompareResponse {
     /// Its warnings, as in the document's `warnings` (ADR-0042 §6): a
     /// `compare.not_shown_within` per agreement the data cannot show to be within its
     /// threshold, a `compare.measured_varies_more` per value whose measured shifts vary
-    /// clearly more than the model's or in longer runs, and a `compare.unequal_totals`
-    /// per check whose ignored codes leave out time a state named by no code holds.
+    /// clearly more than the model's or in longer runs, a `compare.unequal_totals` per
+    /// check whose ignored codes leave out time a state named by no code holds, and one
+    /// `compare.beyond_readings` when the readings fall short of the time compared
+    /// (ADR-0051).
     pub warnings: Vec<Diagnostic>,
 }
 
@@ -199,6 +203,15 @@ pub fn compare<D: Domain>(
     let seeds = SeedsRun::of_model(document, !stored.result.provenance.seeds.is_empty());
     let mut warnings = judged.warnings(seeds);
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
+    warnings.extend(beyond_readings(
+        &rows,
+        &checks,
+        &frame,
+        &windows,
+        &measured,
+        &measure.no_rows,
+        start.offset(),
+    ));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
     let result = ComparisonDocument {
@@ -418,6 +431,159 @@ fn unequal_totals(
         );
     }
     out
+}
+
+/// `compare.beyond_readings` (ADR-0051): one warning when the readings of the data fall
+/// short of the compared time, that is, when the compared time before the first reading
+/// or after the last is longer than any between two readings that follow each other.
+/// The compared time is that of the values whose data are events or held values, the
+/// two kinds whose rule reads time without a row (ADR-0036 §5), in the periods where
+/// each is defined; the readings are every plausible row of an entity and signal some
+/// check names.
+fn beyond_readings(
+    rows: &Rows,
+    checks: &Checks,
+    frame: &Frame,
+    windows: &[(i128, i128)],
+    measured: &[Measured],
+    no_rows: &BTreeSet<u32>,
+    offset: taktsim_adapters::observation::UtcOffset,
+) -> Option<Diagnostic> {
+    let periods = frame.compared();
+    let spans = reading_windows(checks, frame, windows, measured, &periods);
+    let compared = coverage::Compared::of(spans.iter().flat_map(|(_, s)| s.iter().copied()));
+    let mut read = vec![false; rows.all.len()];
+    for &r in rows.series.iter().flatten() {
+        read[r] = true;
+    }
+    let mut instants: Vec<i128> = rows
+        .all
+        .iter()
+        .zip(&read)
+        .filter(|(_, read)| **read)
+        .map(|(row, _)| row.t)
+        .collect();
+    instants.sort_unstable();
+    let edges = Edges::of(&instants, &compared)?;
+    if !edges.fall_short() {
+        return None;
+    }
+    let beyond = |&(a, b): &(i128, i128)| a < edges.first || b > edges.last;
+    let reading: Vec<CoverageCheck> = spans
+        .iter()
+        .filter(|(_, s)| s.iter().any(beyond))
+        .map(|&(c, _)| {
+            let check = &checks.list[c];
+            CoverageCheck {
+                index: check.index as u64,
+                metric: check.metric.clone(),
+                data: DataEntry {
+                    entity: check.entity.as_str().to_owned(),
+                    signal: check.signal.as_str().to_owned(),
+                    kind: check.kind.word().to_owned(),
+                },
+            }
+        })
+        .collect();
+    let whole = (0, frame.horizon);
+    let from = periods.first().map(|&i| frame.window(whole, i).0)?;
+    let to = periods.last().map(|&i| frame.window(whole, i).1)?;
+    let coverage = Coverage {
+        readings: instants.len() as u64,
+        first: instant_text(edges.first, offset),
+        last: instant_text(edges.last, offset),
+        compared: secs(compared.total()),
+        before_first: secs(edges.before_first),
+        after_last: secs(edges.after_last),
+        longest_between: secs(edges.longest_between),
+        periods: u32::try_from(periods.len()).unwrap_or(u32::MAX),
+        periods_without_readings: no_rows.iter().copied().collect(),
+        checks: reading,
+        wanted: CoverageWanted {
+            from: instant_text(from, offset),
+            to: instant_text(to, offset),
+        },
+    };
+    Some(beyond_readings_warning(coverage))
+}
+
+/// The windows of each check whose data are events or held values, in the compared
+/// periods where its value is defined: the time its value reads.
+fn reading_windows(
+    checks: &Checks,
+    frame: &Frame,
+    windows: &[(i128, i128)],
+    measured: &[Measured],
+    periods: &[u32],
+) -> Vec<(usize, Vec<(i128, i128)>)> {
+    checks
+        .list
+        .iter()
+        .enumerate()
+        .filter(|(_, check)| matches!(check.kind, DataKind::Events | DataKind::Held))
+        .map(|(c, _)| {
+            let defined = periods
+                .iter()
+                .enumerate()
+                .filter(|&(p, _)| {
+                    measured[c]
+                        .values
+                        .first()
+                        .is_some_and(|column| column.get(p).copied().flatten().is_some())
+                })
+                .map(|(_, &i)| frame.window(windows[c], i))
+                .filter(|(a, b)| b > a)
+                .collect();
+            (c, defined)
+        })
+        .collect()
+}
+
+/// The `compare.beyond_readings` warning of `coverage`: its facts in a sentence, and as
+/// fields.
+fn beyond_readings_warning(coverage: Coverage) -> Diagnostic {
+    let metrics: Vec<&str> = coverage.checks.iter().map(|c| c.metric.as_str()).collect();
+    let mut beyond_edges = Vec::new();
+    if coverage.before_first > 0.0 {
+        beyond_edges.push(format!(
+            "{} s before the first reading",
+            short(coverage.before_first)
+        ));
+    }
+    if coverage.after_last > 0.0 {
+        beyond_edges.push(format!(
+            "{} s after the last reading",
+            short(coverage.after_last)
+        ));
+    }
+    let mut warning = Diagnostic::warning(
+        "compare.beyond_readings",
+        format!(
+            "the readings run from {} to {}; of the {} s compared, {} lie beyond them, longer than the longest time between two readings, {} s; there, events are read as none and held values as last read, so the values of {} rest on time without readings",
+            coverage.first,
+            coverage.last,
+            short(coverage.compared),
+            beyond_edges.join(" and "),
+            short(coverage.longest_between),
+            metrics.join(" and "),
+        ),
+    )
+    .at("observations")
+    .found(format!(
+        "readings from {} to {}; {} s compared before the first, {} s after the last, at most {} s between two",
+        coverage.first,
+        coverage.last,
+        short(coverage.before_first),
+        short(coverage.after_last),
+        short(coverage.longest_between),
+    ))
+    .allowed("compared time before the first and after the last reading no longer than the longest time between two readings")
+    .example(format!(
+        "readings from {} to {}",
+        coverage.wanted.from, coverage.wanted.to
+    ));
+    warning.coverage = Some(coverage);
+    warning
 }
 
 /// A stored result and the model of its first run.

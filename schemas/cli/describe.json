@@ -227,6 +227,115 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "coverage": {
+                "properties": {
+                  "after_last": {
+                    "type": "number"
+                  },
+                  "before_first": {
+                    "type": "number"
+                  },
+                  "checks": {
+                    "items": {
+                      "properties": {
+                        "data": {
+                          "properties": {
+                            "entity": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "signal": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "signal",
+                            "kind"
+                          ],
+                          "type": "object"
+                        },
+                        "index": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "metric": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "metric",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "compared": {
+                    "type": "number"
+                  },
+                  "first": {
+                    "type": "string"
+                  },
+                  "last": {
+                    "type": "string"
+                  },
+                  "longest_between": {
+                    "type": "number"
+                  },
+                  "periods": {
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "periods_without_readings": {
+                    "items": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "readings": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "wanted": {
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "readings",
+                  "first",
+                  "last",
+                  "compared",
+                  "before_first",
+                  "after_last",
+                  "longest_between",
+                  "periods",
+                  "periods_without_readings",
+                  "checks",
+                  "wanted"
+                ],
+                "type": "object"
+              },
               "example": {
                 "type": "string"
               },
@@ -1691,6 +1800,115 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "coverage": {
+                "properties": {
+                  "after_last": {
+                    "type": "number"
+                  },
+                  "before_first": {
+                    "type": "number"
+                  },
+                  "checks": {
+                    "items": {
+                      "properties": {
+                        "data": {
+                          "properties": {
+                            "entity": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "signal": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "entity",
+                            "signal",
+                            "kind"
+                          ],
+                          "type": "object"
+                        },
+                        "index": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "metric": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "metric",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "compared": {
+                    "type": "number"
+                  },
+                  "first": {
+                    "type": "string"
+                  },
+                  "last": {
+                    "type": "string"
+                  },
+                  "longest_between": {
+                    "type": "number"
+                  },
+                  "periods": {
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "periods_without_readings": {
+                    "items": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "readings": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "wanted": {
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "readings",
+                  "first",
+                  "last",
+                  "compared",
+                  "before_first",
+                  "after_last",
+                  "longest_between",
+                  "periods",
+                  "periods_without_readings",
+                  "checks",
+                  "wanted"
+                ],
+                "type": "object"
+              },
               "example": {
                 "type": "string"
               },
@@ -2415,7 +2633,8 @@
       "warning_types": [
         "compare.not_shown_within",
         "compare.measured_varies_more",
-        "compare.unequal_totals"
+        "compare.unequal_totals",
+        "compare.beyond_readings"
       ],
       "writes": "nothing"
     },
@@ -5089,6 +5308,115 @@
         "maximum": 9007199254740991,
         "minimum": 0,
         "type": "integer"
+      },
+      "coverage": {
+        "properties": {
+          "after_last": {
+            "type": "number"
+          },
+          "before_first": {
+            "type": "number"
+          },
+          "checks": {
+            "items": {
+              "properties": {
+                "data": {
+                  "properties": {
+                    "entity": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "signal": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "entity",
+                    "signal",
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "index": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "metric": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "metric",
+                "data"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "compared": {
+            "type": "number"
+          },
+          "first": {
+            "type": "string"
+          },
+          "last": {
+            "type": "string"
+          },
+          "longest_between": {
+            "type": "number"
+          },
+          "periods": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "periods_without_readings": {
+            "items": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "readings": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wanted": {
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "readings",
+          "first",
+          "last",
+          "compared",
+          "before_first",
+          "after_last",
+          "longest_between",
+          "periods",
+          "periods_without_readings",
+          "checks",
+          "wanted"
+        ],
+        "type": "object"
       },
       "example": {
         "type": "string"

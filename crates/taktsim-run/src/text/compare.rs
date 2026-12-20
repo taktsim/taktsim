@@ -10,8 +10,8 @@ use taktsim_units::SimDuration;
 
 use super::Detail;
 use super::numbers::{
-    MAX_DECIMALS, duration_places, duration_rounded, first_digit, fixed as to_places,
-    percent_places, percent_rounded, rounded,
+    MAX_DECIMALS, duration_places, duration_plain, duration_rounded, first_digit,
+    fixed as to_places, percent_places, percent_rounded, rounded,
 };
 use super::words::{self, Verdict, count, without_references};
 use crate::compare::{
@@ -28,11 +28,14 @@ const NOT_SHOWN_WITHIN: &str = "compare.not_shown_within";
 const VARIES_MORE: &str = "compare.measured_varies_more";
 /// A warning of a check whose shares compare over unequal totals.
 const UNEQUAL_TOTALS: &str = "compare.unequal_totals";
+/// The warning of readings that fall short of the compared time, said near the top.
+const BEYOND_READINGS: &str = "compare.beyond_readings";
 /// What a value with no number shows.
 const NONE: &str = "–";
 
 /// The text view of a comparison, for a person (ADR-0049): the answer in one
-/// sentence; the values grouped under "Doesn't match", "Couldn't check", "Can't tell
+/// sentence; when the readings fall short of the time compared, what they cover and
+/// what was read beyond them (ADR-0051); the values grouped under "Doesn't match", "Couldn't check", "Can't tell
 /// yet" and "Matches", each with the model's and the measured value in the units
 /// people use; the notes that change what a value means; and, with
 /// [`Detail::Full`], the technical lines. Every warning of the document is said here,
@@ -73,6 +76,9 @@ const NONE: &str = "–";
 #[must_use]
 pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
     let mut text = answer(document);
+    if let Some(statement) = beyond_readings(document) {
+        let _ = write!(text, "\n{statement}\n");
+    }
     let lines: Vec<(Verdict, [String; 5])> = document
         .checks
         .iter()
@@ -164,6 +170,119 @@ fn answer(document: &ComparisonDocument) -> String {
         format!("The model matches the data on all {total} values.")
     };
     format!("{sentence}\n")
+}
+
+/// The statement of a `compare.beyond_readings`, said once after the answer: where the
+/// readings run, the time compared, the periods without readings, and how much of the
+/// rest lies beyond the readings, read there as no parts and each state as last read.
+fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
+    let c = document
+        .warnings
+        .iter()
+        .find(|w| w.type_name == BEYOND_READINGS)?
+        .coverage
+        .as_ref()?;
+    let periods = if document.periods.iter().any(|p| p.shift.is_some()) {
+        ("shift", "shifts")
+    } else {
+        ("period", "periods")
+    };
+    let mut text = format!(
+        "The data cover only part of the time compared: their readings run from {}, the comparison from {}.",
+        span(&c.first, &c.last),
+        span(&c.wanted.from, &c.wanted.to),
+    );
+    let without = c.periods_without_readings.len();
+    if without > 0 {
+        let total = usize::try_from(c.periods).unwrap_or(usize::MAX);
+        let (has, is) = if without == 1 {
+            ("has", "is")
+        } else {
+            ("have", "are")
+        };
+        let _ = write!(
+            text,
+            " {without} of the {} {has} no readings and {is} left out.",
+            count(total, periods.0, periods.1)
+        );
+    }
+    let duration = |secs: f64| {
+        SimDuration::from_secs_f64(secs).map_or_else(|_| format!("{secs} s"), duration_plain)
+    };
+    let edges = match (c.before_first > 0.0, c.after_last > 0.0) {
+        (true, true) => format!(
+            "{} come before the first reading and {} after the last",
+            duration(c.before_first),
+            duration(c.after_last)
+        ),
+        (true, false) => format!("{} come before the first reading", duration(c.before_first)),
+        (false, _) => format!("{} come after the last reading", duration(c.after_last)),
+    };
+    let read: Vec<String> = c
+        .checks
+        .iter()
+        .map(|check| read_as(&check.metric))
+        .collect();
+    let _ = write!(
+        text,
+        " Of the {} {}, {}{}.",
+        duration(c.compared),
+        if without > 0 { "left" } else { "compared" },
+        edges,
+        if read.is_empty() {
+            String::new()
+        } else {
+            format!(", with {}", and_list(&read))
+        },
+    );
+    Some(text)
+}
+
+/// What a value reads where there is no reading, in plain words.
+fn read_as(metric: &str) -> String {
+    let (kind, place) = kind_and_place(metric);
+    match kind {
+        "throughput" => format!("no parts counted at {place}"),
+        "lead_time" => format!("no parts timed at {place}"),
+        "state_shares" => format!("{place}'s state kept as last read"),
+        "wip" => format!("the parts inside {place} kept as last read"),
+        _ => format!("{metric} read as no change"),
+    }
+}
+
+/// `a`, `a and b`, `a, b and c`.
+fn and_list(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    }
+}
+
+/// Two instants, RFC 3339, as `2026-03-02 06:00 to 06:02`: to the minute, the date of
+/// the second left out when it is the first's, and seconds kept when both are in one
+/// minute, so the two never print the same unless they are.
+fn span(from: &str, to: &str) -> String {
+    let parts = |t: &str| -> Option<(String, String, String)> {
+        Some((
+            t.get(..10)?.to_owned(),
+            t.get(11..16)?.to_owned(),
+            t.get(11..19)?.to_owned(),
+        ))
+    };
+    let (Some(a), Some(b)) = (parts(from), parts(to)) else {
+        return format!("{from} to {to}");
+    };
+    let (a_time, b_time) = if a.1 == b.1 && a.0 == b.0 {
+        (a.2, b.2)
+    } else {
+        (a.1, b.1)
+    };
+    if a.0 == b.0 {
+        format!("{} {a_time} to {b_time}", a.0)
+    } else {
+        format!("{} {a_time} to {} {b_time}", a.0, b.0)
+    }
 }
 
 fn capitalized(text: &str) -> String {
@@ -460,6 +579,7 @@ fn push_new(list: &mut Vec<String>, note: String) {
 fn warning_note(checks: &[CheckEntry], warning: &Diagnostic) -> Option<String> {
     let note = match warning.type_name.as_str() {
         NOT_SHOWN_WITHIN => return None,
+        BEYOND_READINGS if warning.coverage.is_some() => return None,
         VARIES_MORE => one_check(checks, |e| {
             warning
                 .message
@@ -705,11 +825,16 @@ fn flush_zeros(
 
 #[cfg(test)]
 mod tests {
-    use super::{apart, cells, detail_line, kind_and_place, row, warning_note};
+    use super::{
+        and_list, apart, beyond_readings, cells, comparison, detail_line, kind_and_place, read_as,
+        row, span, warning_note,
+    };
     use crate::compare::{FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS};
     use crate::compare_advice::{self, SeedsRun};
     use crate::comparison::{CheckEntry, DataEntry, Gap, RowEntry, SideEntry, ThresholdEntry};
+    use crate::comparison::{ComparisonDocument, Coverage, CoverageCheck, CoverageWanted};
     use crate::diagnostic::Diagnostic;
+    use crate::text::Detail;
 
     fn side(value: f64) -> SideEntry {
         SideEntry {
@@ -990,5 +1115,173 @@ mod tests {
             detail_line(&checks[1], &checks, SeedsRun::List)
         );
         assert!(detail_line(&checks[2], &checks, SeedsRun::List).starts_with("  wip(): "));
+    }
+
+    /// The document of `rate()` alone, with `warnings` and `periods` periods of 8 h,
+    /// a shift each if `shifts`.
+    fn document(warnings: Vec<Diagnostic>, periods: u32, shifts: bool) -> ComparisonDocument {
+        use taktsim_model::{Format, decode_str};
+        let periods: Vec<String> = (0..periods)
+            .map(|i| {
+                let shift = if shifts { r#", "shift": "day""# } else { "" };
+                format!(
+                    r#"{{"index": {i}, "from": "2026-03-0{d}T06:00:00+01:00", "to": "2026-03-0{d}T14:00:00+01:00", "rows": 1{shift}}}"#,
+                    d = i + 2
+                )
+            })
+            .collect();
+        let json = format!(
+            r#"{{"format": "taktsim-comparison/1", "passed": true,
+              "compared": {{"id": "exp-1", "complete": true, "stop_reason": "horizon", "replications": 10,
+                "start": "2026-03-02T06:00:00+01:00", "horizon": "8h",
+                "provenance": {{"engine": "taktsim-core", "engine_version": "0.1.0",
+                  "package": "taktsim-components", "package_version": "0.1.0",
+                  "model_hash": "H", "system_hash": "H", "platform": "x86_64-linux", "seeds": [1]}}}},
+              "against": {{"observations": {{"rows": 3, "used": 3, "unused": 0, "sha256": "H",
+                "source_offsets": []}}}},
+              "checks_file": {{"sha256": "H"}}, "periods": [{}],
+              "error_rate": {{"stated": 0.05, "judged": 1, "correction": "none", "assumes": []}},
+              "checks": [],
+              "counts": {{"agrees": 1, "agrees_not_shown": 0, "differs": 0, "not_judged": 0}},
+              "not_compared": [], "unused": [], "taktsim_version": "0.1.0"}}"#,
+            periods.join(", ")
+        )
+        .replace("\"H\"", &format!("\"{}\"", "0".repeat(64)));
+        let mut document: ComparisonDocument = decode_str(&json, Format::Json).unwrap();
+        document.checks = vec![rate()];
+        document.warnings = warnings;
+        document
+    }
+
+    fn coverage(before: f64, after: f64, without: Vec<u32>, metrics: &[&str]) -> Coverage {
+        Coverage {
+            readings: 3,
+            first: "2026-03-02T06:00:00+01:00".into(),
+            last: "2026-03-02T06:02:23.656955302+01:00".into(),
+            compared: 28_800.0,
+            before_first: before,
+            after_last: after,
+            longest_between: 87.662_385_568,
+            periods: 5,
+            periods_without_readings: without,
+            checks: metrics
+                .iter()
+                .enumerate()
+                .map(|(i, m)| CoverageCheck {
+                    index: i as u64,
+                    metric: (*m).into(),
+                    data: DataEntry {
+                        entity: "Line".into(),
+                        signal: "good".into(),
+                        kind: "events".into(),
+                    },
+                })
+                .collect(),
+            wanted: CoverageWanted {
+                from: "2026-03-02T06:00:00+01:00".into(),
+                to: "2026-03-06T14:00:00+01:00".into(),
+            },
+        }
+    }
+
+    fn warning(coverage: Coverage) -> Diagnostic {
+        let mut w = Diagnostic::warning("compare.beyond_readings", "the readings run from …");
+        w.coverage = Some(coverage);
+        w
+    }
+
+    /// The four lines of the week (ADR-0051 §4): said once, after the answer and before
+    /// the table, in plain words and rounded times; not again among the notes.
+    #[test]
+    fn readings_that_fall_short_are_said_once_after_the_answer() {
+        let c = coverage(
+            0.0,
+            28_656.343_044_698,
+            vec![1, 2, 3, 4],
+            &["throughput(sink)", "state_shares(weld)"],
+        );
+        let statement = "The data cover only part of the time compared: their readings run from 2026-03-02 06:00 to 06:02, the comparison from 2026-03-02 06:00 to 2026-03-06 14:00. 4 of the 5 periods have no readings and are left out. Of the 8 h left, 7 h 58 min come after the last reading, with no parts counted at sink and weld's state kept as last read.";
+        let document = document(vec![warning(c)], 5, false);
+        assert_eq!(beyond_readings(&document).as_deref(), Some(statement));
+        let text = comparison(&document, Detail::Plain);
+        assert!(
+            text.starts_with(&format!(
+                "The model matches the data on the one value checked.\n\n{statement}\n\nMatches\n"
+            )),
+            "{text}"
+        );
+        assert_eq!(text.matches("cover only part").count(), 1, "{text}");
+        assert_eq!(warning_note(&document.checks, &document.warnings[0]), None);
+        // `--details` keeps the warning's own message among its technical lines.
+        let full = comparison(&document, Detail::Full);
+        assert!(
+            full.contains("warnings:\n  - the readings run from …\n"),
+            "{full}"
+        );
+        // Without the warning, nothing is said.
+        assert_eq!(beyond_readings(&self::document(vec![], 5, false)), None);
+    }
+
+    /// Time before the first reading, both edges, every period with readings, and shifts.
+    #[test]
+    fn the_statement_says_each_edge_and_the_shifts() {
+        let both = document(
+            vec![warning(coverage(
+                7_200.0,
+                600.0,
+                vec![],
+                &["lead_time(sink)"],
+            ))],
+            5,
+            true,
+        );
+        let text = beyond_readings(&both).unwrap();
+        assert!(
+            text.ends_with(" Of the 8 h compared, 2 h come before the first reading and 10 min after the last, with no parts timed at sink."),
+            "{text}"
+        );
+        let before = document(
+            vec![warning(coverage(
+                7_200.0,
+                0.0,
+                vec![3],
+                &["wip()", "oee(weld)"],
+            ))],
+            5,
+            true,
+        );
+        let text = beyond_readings(&before).unwrap();
+        assert!(
+            text.contains(" 1 of the 5 shifts has no readings and is left out. Of the 8 h left, 2 h come before the first reading, with the parts inside line kept as last read and oee(weld) read as no change."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn two_instants_print_to_the_minute_and_apart() {
+        assert_eq!(
+            span("2026-03-02T06:00:00+01:00", "2026-03-02T06:02:23.6+01:00"),
+            "2026-03-02 06:00 to 06:02"
+        );
+        assert_eq!(
+            span("2026-03-02T06:00:00+01:00", "2026-03-06T14:00:00+01:00"),
+            "2026-03-02 06:00 to 2026-03-06 14:00"
+        );
+        // In one minute, the seconds tell them apart.
+        assert_eq!(
+            span("2026-03-02T06:00:10Z", "2026-03-02T06:00:50Z"),
+            "2026-03-02 06:00:10 to 06:00:50"
+        );
+        assert_eq!(span("06:00", "07:00"), "06:00 to 07:00");
+        assert_eq!(and_list(&[]), "");
+        assert_eq!(
+            and_list(&["a".to_owned(), "b".to_owned(), "c".to_owned()]),
+            "a, b and c"
+        );
+        assert_eq!(read_as("throughput(sink)"), "no parts counted at sink");
+        assert_eq!(
+            read_as("state_shares(weld)"),
+            "weld's state kept as last read"
+        );
     }
 }
