@@ -94,8 +94,12 @@ other `g`:
 | A state-only file whose last change is 20 min before the end | said | said | silent if it changes less often anywhere else |
 | A quiet signal beside a busy one (R1) | said | said | silent |
 | A quiet signal alone, its edges no longer than its own gaps | said | said | silent |
+| Readings sparse everywhere: two rows, Monday 06:00 and Friday 13:59 | silent | silent | silent (a blind spot, §7) |
+| One state row at 06:00 each day, five periods | said | said | silent: the edge equals the longest gap (a blind spot, §7) |
+| A breakdown of 4 h 30 min without a row, and the file cut 3 h short on Friday | said | said | silent: the breakdown is the longest gap (a blind spot, §7) |
 
-**R1 with W3.**
+**R1 with W3.** W1 and W2 share W3's blind spot on sparse readings, so none of the three
+answers "are there enough readings"; W3 answers its own question without a tuned number.
 
 ## Decision
 
@@ -137,28 +141,34 @@ warning:
   2026-03-06T14:00:00+01:00`);
 - **`coverage`**, a new optional field of the diagnostic line, with every fact as a
   field, so an agent reads no prose (#181 item 4). Times are RFC 3339 in the start's
-  offset, durations seconds:
+  offset. Durations are seconds, as numbers: every time in a comparison is (`ignored`, a
+  lead time's `value` in `s`), and an agent adds and compares them without reading a
+  unit, where the line's own `time` (a failed run's clock) is a duration string. No key
+  takes a name the comparison document already uses for something else (`compared`,
+  `periods`, `checks`), and each has its meaning and unit as its description in the
+  schema, so `describe` and `taktsim schema error` explain it without this record:
 
 | Field | Meaning |
 | --- | --- |
 | `readings` | how many readings (§1) |
 | `first`, `last` | the first and the last reading's instant |
-| `compared` | the compared time (§1) |
+| `time_compared` | the compared time (§1), in seconds |
 | `before_first`, `after_last` | the compared time before the first and after the last reading |
 | `longest_between` | the longest compared time between two readings that follow each other |
-| `periods` | how many periods (or shifts) are compared |
+| `periods_compared` | how many periods (or shifts) are compared: the length of the document's `periods` |
 | `periods_without_readings` | the compared periods (or shifts), by number, with no reading of any checked signal: left out (`no_rows`) |
-| `checks` | the checks whose compared time reaches beyond the readings: `index` in the checks file, `metric`, `data` (`entity`, `signal`, `kind`) |
+| `checks_affected` | the checks whose compared time reaches beyond the readings: `index` in the checks file, `metric`, `data` (`entity`, `signal`, `kind`) |
 | `wanted` | what to do next: `from` the first compared period's start `to` the last one's end, the time readings of those checks' data would have to span |
 
 The four lines of the week give:
 
 ```json
 {"after_last": 28656.343044698, "before_first": 0.0,
- "checks": [{"data": {"entity": "Line 1", "kind": "events", "signal": "good"}, "index": 0, "metric": "throughput(sink)"},
-            {"data": {"entity": "Weld", "kind": "held", "signal": "state"}, "index": 1, "metric": "state_shares(weld)"}],
- "compared": 28800.0, "first": "2026-03-02T06:00:00+01:00", "last": "2026-03-02T06:02:23.656955302+01:00",
- "longest_between": 87.662385568, "periods": 5, "periods_without_readings": [1, 2, 3, 4], "readings": 3,
+ "checks_affected": [{"data": {"entity": "Line 1", "kind": "events", "signal": "good"}, "index": 0, "metric": "throughput(sink)"},
+                     {"data": {"entity": "Weld", "kind": "held", "signal": "state"}, "index": 1, "metric": "state_shares(weld)"}],
+ "first": "2026-03-02T06:00:00+01:00", "last": "2026-03-02T06:02:23.656955302+01:00",
+ "longest_between": 87.662385568, "periods_compared": 5, "periods_without_readings": [1, 2, 3, 4], "readings": 3,
+ "time_compared": 28800.0,
  "wanted": {"from": "2026-03-02T06:00:00+01:00", "to": "2026-03-06T14:00:00+01:00"}}
 ```
 
@@ -183,7 +193,9 @@ Doesn't match
 ```
 
 The sentence on periods without readings is there only when there are some; the edges
-say "before the first reading", "after the last" or both; what was read there is said
+say "before the first reading", "after the last" or both; a single reading is said as
+one ("their only reading is at 2026-03-02 14:00; the comparison runs from …", the edges
+"before it" and "after it"); what was read there is said
 per check, in the view's words (no parts counted, no parts timed, a state or the parts
 inside kept as last read). The notes do not say it again; `--details` keeps the
 warning's message among its technical lines, as for the other warnings.
@@ -243,6 +255,25 @@ warning's message among its technical lines, as for the other warnings.
   statement is then true (that stretch is longer than anything the file shows) and says
   what was read there; it is not a verdict.
 
+**The blind spot: readings that are sparse everywhere.** The rule answers one question:
+*do the readings stop short of, or start after, the time compared?* It does not answer
+*are there too few readings?*, and a missing `compare.beyond_readings` does not mean the
+data cover the time compared. Three files, pinned as they are by tests named
+`blind_spot_…`, show it:
+
+- two rows, `Weld` state 3 at Monday 06:00 and the last good part on Friday at 13:59:
+  nothing is said, and the text answers "does not match" on 3 of 7 values with full
+  confidence, the welder waiting for parts 100 % of the time;
+- one state row at 06:00 on each of the five days: after the last reading comes 8 h,
+  equal to the longest gap, so nothing is said;
+- the whole week with a breakdown of 4 h 30 min on Wednesday (state 5 at 08:00, the next
+  row at 12:30) and the file cut at Friday 11:00, 3 h short: the cut is shorter than the
+  breakdown, so nothing is said.
+
+Whether a value has enough readings behind it belongs with the question this record
+leaves open, what a period with almost nothing behind it should read as (see "Not
+decided here"). A later warning can answer it without changing this rule.
+
 ## Consequences
 
 - The four lines of the week now say, before any verdict, that they cover three minutes
@@ -256,16 +287,18 @@ warning's message among its technical lines, as for the other warnings.
   `Coverage`, `CoverageCheck` and `CoverageWanted`. A caller that builds a `Diagnostic`
   with a struct literal must add the field: a breaking change of the Rust API, allowed
   in a minor version before 1.0 (ADR-0031 §7), so the release that carries it is a
-  minor one. `DataEntry` gains `Eq`.
+  minor one. `DataEntry` gains `Eq`. `taktsim_model::Fields` gains `describe_key`, which
+  gives a key its description in a generated schema (an addition); the comparison's
+  records use it through `record!`'s `=> "…"`.
 
 ## One-way doors
 
 | Decision | Who it touches | Reversing costs | Test |
 | --- | --- | --- | --- |
 | The warning type `compare.beyond_readings` (§3) | agents and scripts that read warnings | renaming a warning type: a breaking change of the CLI's interface (ADR-0019 item 3) | `four_lines_of_the_week_say_how_little_they_cover`, `describe_is_fresh` |
-| The field `coverage` of a diagnostic line, its keys and their meaning: seconds of compared time, instants in the start's offset (§3) | agents; every reader of `taktsim schema error` and of the comparison's `warnings` | renaming or removing a field of a published format | the same, and `a_weekend_stop_inside_one_period_is_said_only_at_the_files_end` |
+| The field `coverage` of a diagnostic line and its keys `readings`, `first`, `last`, `time_compared`, `before_first`, `after_last`, `longest_between`, `periods_compared`, `periods_without_readings`, `checks_affected` (`index`, `metric`, `data`), `wanted` (`from`, `to`), with their meaning: seconds of compared time as numbers, instants in the start's offset (§3) | agents; every reader of `taktsim schema error` and of the comparison's `warnings` | renaming or removing a field of a published format | the same, and `a_weekend_stop_inside_one_period_is_said_only_at_the_files_end` |
 | The rule: an edge longer than the longest silence, in compared time, over every checked signal's readings (§1, §2) | every comparison that has it or not | a rule change makes the warning appear or vanish on files that gave it the other way | `falls_short_exactly_when_an_edge_is_the_longest_silence`, `said_exactly_when_an_edge_is_longer_than_every_silence`, `the_statement_is_absent_exactly_when_the_readings_reach_across` |
-| The Rust names `Coverage`, `CoverageCheck`, `CoverageWanted`, `Diagnostic::coverage` (Consequences) | Rust callers, the Python bindings later | a breaking change of the Rust API | the doc tests |
+| The Rust names `Coverage`, `CoverageCheck`, `CoverageWanted`, `Diagnostic::coverage`, `Fields::describe_key` (Consequences) | Rust callers, the Python bindings later | a breaking change of the Rust API | the doc tests |
 
 Not one-way: the sentence of the text view (§4), which is text (ADR-0049, §Decision).
 
@@ -290,8 +323,10 @@ Written in place, each marked "amended by ADR-0051", with this ADR's acceptance:
 | Test | Crate |
 | --- | --- |
 | `overlapping_spans_count_once`, `time_outside_the_compared_spans_is_not_counted`, `one_reading_falls_short_of_any_time_around_it`, `an_edge_as_long_as_the_longest_silence_does_not_fall_short`, and the property `falls_short_exactly_when_an_edge_is_the_longest_silence` (against a count instant by instant) | `taktsim-run` (`coverage.rs`) |
-| `readings_that_fall_short_are_said_once_after_the_answer`, `the_statement_says_each_edge_and_the_shifts`, `two_instants_print_to_the_minute_and_apart` | `taktsim-run` (`text/compare.rs`) |
-| `a_weekend_stop_compared_day_by_day_is_left_out_not_read`, `a_weekend_stop_inside_one_period_is_said_only_at_the_files_end`, `nights_off_on_a_calendar_are_no_silence`, `a_quiet_signal_is_not_called_short`, `only_events_and_held_values_read_beyond_the_readings`, the table `the_statement_is_absent_exactly_when_the_readings_reach_across`, and the property `said_exactly_when_an_edge_is_longer_than_every_silence` (against a count minute by minute) | `taktsim-run/tests/compare_beyond_readings.rs` |
+| `readings_that_fall_short_are_said_once_after_the_answer`, `the_statement_says_each_edge_and_the_shifts`, `a_single_reading_is_said_as_one`, `two_instants_print_to_the_minute_and_apart` | `taktsim-run` (`text/compare.rs`) |
+| `a_weekend_stop_compared_day_by_day_is_left_out_not_read`, `a_weekend_stop_inside_one_period_is_said_only_at_the_files_end`, `nights_off_on_a_calendar_are_no_silence`, `a_quiet_signal_is_not_called_short`, `only_events_and_held_values_read_beyond_the_readings`, `rows_of_other_signals_are_not_readings` (an unchecked signal and an implausible row are no readings), `kinds_that_need_their_readings_do_not_count_as_read_beyond` (an interval count and a reported value read no time; a lead time beside them does), `readings_only_outside_the_compared_time_leave_nothing_compared`, the table `the_statement_is_absent_exactly_when_the_readings_reach_across`, and the property `said_exactly_when_an_edge_is_longer_than_every_silence` (against a count minute by minute) | `taktsim-run/tests/compare_beyond_readings.rs` |
 | `four_lines_of_the_week_say_how_little_they_cover`: the text, the JSON's fields, stderr, the verdicts unchanged, and nothing for the whole week | `taktsim-cli/tests/compare.rs` |
+| The blind spot of §7, pinned as it is, not as intended: `blind_spot_two_readings_far_apart_say_nothing`, `blind_spot_one_reading_a_day_says_nothing`, `blind_spot_a_long_breakdown_hides_a_cut` | `taktsim-cli/tests/compare.rs` |
+| `describe_key`'s doc test; `describe_is_fresh` (each key of `coverage` with its description) | `taktsim-model`, `taktsim-cli` |
 | `tour_4_compare_the_model_with_a_week_measured_on_the_line` and every other snapshot and page walk, unchanged | `taktsim-cli` |
 | `describe_is_fresh`, `the_cli_reference_is_fresh` | `taktsim-cli` |
