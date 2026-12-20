@@ -18,7 +18,9 @@ work to an AI agent. It takes about 30 minutes, and needs only the `taktsim` pro
 (steps 3 and 5) in the folder of step 2. Save the files it shows in that folder, or
 copy them from the step's folder in
 [`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it).
-Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
+A file too long to show, such as the week of data in step 4, comes with a link to
+download it instead; where the page shows its first lines, they end with `…` and are
+not the file. Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
 put the id that the run just before it printed on its last line
 (`Experiment id: exp-…`), all of it. The output on this page is trimmed to the lines
 that matter; yours has the same numbers.
@@ -210,14 +212,20 @@ checks:
     threshold: {relative: 20%}
 ```
 
-`week.csv` is the data, one reading per row, 10,746 rows. Copy it from
-`benchmarks/try-it/measured-week/week.csv`; it starts:
+`week.csv` is the data, one reading per row: 10,746 rows, too long to show here.
+Download it into the folder: right-click [this link to
+`week.csv`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/measured-week/week.csv),
+choose "Save link as" ("Download Linked File" in Safari), and keep the name
+`week.csv`. Or copy `benchmarks/try-it/measured-week/week.csv` from a copy of the
+repository. Do not save the lines below as the file: they are only its first rows, to
+show what a reading looks like, and `…` stands for the 10,743 rows after them.
 
 ```csv
 timestamp,entity,signal,value,unit
 2026-03-02T06:00:00+01:00,Weld,state,3,1
 2026-03-02T06:01:27.662385568+01:00,Weld,state,1,1
 2026-03-02T06:02:23.656955302+01:00,Line 1,good,1,parts
+…
 ```
 
 Run ten shifts of the model and compare them with the week:

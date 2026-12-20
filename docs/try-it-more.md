@@ -7,8 +7,9 @@ the trimmed output, one "Look for". crates/taktsim-cli/tests/try_it.rs runs them
 More of taktsim, after [the main tour](try-it.md). The steps work the same way. Each
 says where it runs: in a new, empty folder, or in the folder of a step of the tour.
 Save the files it shows there (or copy them from its folder in
-[`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it)),
-and run its commands. Where a command shows `<experiment-id>` or `<run-id>`, put the
+[`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it));
+a file too long to show comes with a link to download it instead. Then run its
+commands. Where a command shows `<experiment-id>` or `<run-id>`, put the
 id that the run just before it printed on its last line. Take the steps in any order.
 
 ## 1. Run until the answer is precise enough
@@ -795,10 +796,13 @@ same runs again.
 
 You'll see how long your computer takes for a line far longer than any real one.
 
-In a new, empty folder, copy `benchmarks/try-it/big-line/big.yaml` (98 KB, too long to
-show here): a source,
-499 machines each with a buffer before it, and a sink, 1,000 components, running for
-50 hours. It plays out over ten million events; `--no-traces` keeps it from writing
+`big.yaml` (98 KB) is too long to show here. Download it into a new, empty folder:
+right-click [this link to
+`big.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/big-line/big.yaml),
+choose "Save link as" ("Download Linked File" in Safari), and keep the name
+`big.yaml`; or copy `benchmarks/try-it/big-line/big.yaml` from a copy of the
+repository. It is a source, 499 machines each with a buffer before it, and a sink:
+1,000 components, running for 50 hours. It plays out over ten million events; `--no-traces` keeps it from writing
 half a gigabyte of trace.
 
 ```sh
