@@ -606,7 +606,8 @@ to match to measured data without it.
 - A Source releases its variants in a stated order that repeats, in place
   of drawing them from shares.
 - Not order lists (order id, quantity, release and due dates, on-time
-  delivery): they stay under "Moved out of v0.2".
+  delivery): they stay under "Moved out of v0.2". (Placed in v0.3 Lines
+  since: owner, 2026-12-20; ADR-0050.)
 
 A milestone of its own, numbered after M15 so that the later milestones
 keep their numbers. It comes before the reality check and is built from
@@ -889,7 +890,9 @@ the spec's table says when for each.
   schema-contract suite with the same results as the Rust API.
 
 Where a v0.1 section above, an ADR or a comment in the code says "v0.2"
-for one of these four, read "when it is placed".
+for one of these four, read "when it is placed". For Assembly, Split and
+order lists, which left the first of them on 2026-12-20, read "v0.3"
+(ADR-0050).
 
 ### Not placed in a tier (owner, 2026-12-06)
 
@@ -920,9 +923,9 @@ accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
      makes one unit into many. Together they group pieces into a load and
      back.
   3. **Stations that act together.** A paced line: one takt, its units
-     advance together, and a stop at one station stops the group. And a
-     changeover that a group of stations makes together. Both are new to
-     the spec.
+     advance together, and a breakdown or a planned stop at one station
+     stops the group. And a changeover that a group of stations makes
+     together. Both are new to the spec.
   4. **Order lists with due dates,** and lateness and on-time delivery as
      results.
 
@@ -962,10 +965,11 @@ accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
 What a believable model of one of the seven kinds of line needs, and
 neither the spec nor a version plans (ADR-0050;
 [`docs/coverage-2026-12.md`](coverage-2026-12.md)). They are written down
-so that nobody has to find them twice; none is promised. In brackets, the
-kinds of line that asked; "low-rate assembly" (a few large units a month)
-and "lot production" (high volume, released lot by lot) are the two forms
-of the seventh.
+so that nobody has to find them twice; none is promised. Where a planned
+item comes near a gap, the entry says how far it reaches. In brackets, the
+kinds of line that asked. One of the seven reports covered two kinds of
+line: "low-rate assembly" (a few large units a month) and "lot production"
+(high volume, released lot by lot).
 
 - **A route per part type, and a counted second pass** through the same
   stations (machining, where a true job shop cannot be modelled without
@@ -976,6 +980,10 @@ of the seventh.
   decides for all (lot production).
 - **Crews and jobs inside a station, work that does not fit the takt, and
   work that travels with the unit** (low-rate assembly, car assembly).
+  That one task may need several operators is with the Operator in v0.5.
+  What stays here: the work of a station stated in labour hours, a
+  duration that follows the size of the crew, and jobs inside a station
+  with their own order.
 - **A work time that falls with the unit number** (low-rate assembly).
 - **Several attributes per unit,** in place of one variant name per
   combination (car assembly).
@@ -992,3 +1000,18 @@ of the seventh.
 - **A stated pack size,** so that results convert when one unit stands for
   many (bottling).
 - **Sequence quality and overtime as results** (car assembly).
+- **A changeover or a clean after a stated number of units, or between
+  two lots of one product** (lot production; batch process, for a clean
+  after every batch). A changeover today needs a change of variant.
+  v0.6's tool change after a stated number of cycles is the nearest
+  planned thing; the spec words it for tools and consumables.
+- **Transport on a fixed round with a timetable,** such as a tugger train
+  that serves many stations (car assembly). v0.6's transport resources
+  answer transport orders by a dispatching rule; a round is not named.
+- **Lots that stay together from machine to machine while scrap counts
+  pieces** (machining). v0.3 groups pieces into a load that is worked as
+  one unit; a lot whose pieces are worked and scrapped one by one is not
+  in it.
+- **The number and the length of stops as results,** and as a check in
+  `compare` (bottling). The spec names them only where `calibrate` scores
+  a fit; today they are read from the trace.

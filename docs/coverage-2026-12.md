@@ -37,7 +37,7 @@ closed.
 | Car assembly: a paced final line | Yes, the main line only, with its stops as input | Every cycle time is set to the takt, not to the work time. | Where stops come from, and what mix and sequence do to them. Parts supply at the line. How well the body store restores the order. |
 | Batch process plant | Yes, the vessel half, counted in batches | One part is one batch of a fixed size. Each tank is a Machine in a pool. | Product lost to a time limit. Packed units and the packing line. Tank sizes in litres. |
 | Heavy clay plant: bricks, roof tiles | Yes, counted in loads | One part is one rack or kiln car. Dryer and kiln are Machines with many places. | How many racks and kiln cars. Fewer stops from one cause. Fuel and cost of late losses. |
-| Low-rate assembly of large units, and high-volume production released lot by lot: two forms, one report | Yes, roughly, with the lot side as a model of its own | A shortage is a breakdown. Early, slower units are variants. One part is one lot. | People and trades. Which late part costs most. When the units now in build deliver. Limits that span stations. |
+| Low-rate assembly of large units, and high-volume production released lot by lot: two kinds of line, one report | Yes, roughly, with the lot side as a model of its own | A shortage is a breakdown. Early, slower units are variants. One part is one lot. | People and trades. Which late part costs most. When the units now in build deliver. Limits that span stations. |
 
 ## What the lines need
 
@@ -50,15 +50,15 @@ stood before the owner's decision; "Now" is where the decision put it.
 | Inspection time and rates per variant | electronics, clay | nice | in no plan | v0.3 |
 | Assembly: joining parts from a parts list | bottling, car assembly, batch process, clay, low-rate assembly, lot production | blocks (car assembly) | planned, no version | v0.3 |
 | Split: one unit into many | electronics, bottling, batch process, clay, lot production | blocks (the packing half of a batch plant) | planned, no version | v0.3 |
-| A paced line: one takt, a stop stops all | car assembly, low-rate assembly | distorts; it is what a car line is | in no plan | v0.3 |
+| A paced line: one takt, a breakdown or a planned stop stops all | car assembly, low-rate assembly | distorts; it is what a car line is | in no plan | v0.3 |
 | A changeover the whole line makes together | electronics, bottling | distorts | in no plan | v0.3 |
 | Order lists, lateness, on-time delivery | all seven | distorts (machining, electronics, low-rate assembly) | planned, no version | v0.3 |
 | Several kinds of stop on one station | electronics, bottling, clay | distorts | in no plan | v0.4 |
 | A start from a stated fill | all but electronics | distorts (machining, car assembly, clay, low-rate assembly) | on the roadmap, not placed | v0.4 |
 | Dated calendar exceptions for part of a day | clay | distorts | in no plan | v0.4 |
 | Operators | all seven | distorts; closes every staffing question | planned, v0.4 | v0.5, renumbered |
-| What an operator is needed for, and several on one task | electronics, machining, bottling, batch process; car assembly, low-rate assembly | distorts | the spec is silent | v0.5, in the Operator's ADR |
-| Shared things in limited number: pallets, fixtures, racks and kiln cars, jigs, a cleaning unit | machining, clay, batch process, low-rate assembly | blocks (a pallet cell) | in no plan | v0.5 |
+| What an operator is needed for, and several on one task | electronics, machining, bottling, batch process; car assembly, low-rate assembly | distorts | the spec names no tasks (bottling read it as planned, with the Operator and maintenance) | v0.5, in the Operator's ADR |
+| Shared things in limited number: pallets, fixtures, racks and kiln cars, jigs, a cleaning unit | machining, clay, batch process, low-rate assembly | blocks (a pallet cell) | in no plan (clay read its carriers as planned without a version, built from Assembly, Split and a material) | v0.5 |
 | A process time that follows a buffer's fill or the calendar | bottling, clay | distorts (bottling) | in no plan | v0.6 |
 | A consumable refilled after a number of units | electronics, bottling | distorts (electronics) | planned for tools only | v0.6 |
 | Failures counted in running time; transport; energy and cost | all seven, between them | distorts; bottling's largest gap is the first | planned, v0.5 | v0.6, renumbered |
@@ -73,6 +73,10 @@ stood before the owner's decision; "Now" is where the decision put it.
 | A tank or buffer for one product at a time | batch process | distorts | in no plan | known gap |
 | A resequencing store; several attributes per unit; parts in the unit's own sequence; sequence quality and overtime as results | car assembly | distorts (the store) | in no plan | known gap |
 | Scrap caused by a stop; a first-piece check; changeover families; a stated pack size | bottling, machining, electronics | nice | in no plan | known gap |
+| A changeover or a clean after a number of units, or between two lots of one product | lot production, batch process | distorts (lot production) | in no plan; the tool change after a number of cycles is near it | known gap |
+| Transport on a fixed round with a timetable (a tugger train) | car assembly | distorts | in no plan; transport resources are planned without it | known gap |
+| Lots that stay together between machines while scrap counts pieces | machining | nice | in no plan | known gap |
+| The number and the length of stops as results, and as a check in `compare` | bottling | nice | named for calibration's scoring only | known gap |
 
 The known gaps are listed one by one in the [roadmap](roadmap.md) ("Known
 gaps, in no plan").
@@ -96,7 +100,10 @@ gaps, in no plan").
   filling line. The decision places these. A true job shop and work that
   does not fit the takt stay out.
 - **Speed is not the problem.** A filling line at 40,000 bottles an hour is
-  about 16 million events a shift, bottle by bottle, which is practical.
+  about 16 million events a shift, bottle by bottle. At the confirmed
+  target of a million events a second on one core (spec §9; ADR-0040,
+  measured on the CI runner for the reference line) that is well under a
+  minute a shift. A filling line itself was not measured.
 
 ## What the heavy clay data can and cannot check
 
@@ -134,6 +141,6 @@ station, extrusion and cutting.
   papers and are not in the repository.
 - **The run numbers are indications.** They come from a developer's machine,
   which is not evidence of performance (ADR-0010).
-- **The seventh report is about two forms of production in one industry.**
-  They are described by their material flow only: lots, waits, tests,
-  people and shortages.
+- **One report covered two kinds of line:** low-rate assembly of large
+  units, and high-volume production released lot by lot. The "Lines"
+  column names each; "all seven" means all seven reports.
