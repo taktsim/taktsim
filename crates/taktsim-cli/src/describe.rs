@@ -567,6 +567,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "compare.not_shown_within",
             "compare.measured_varies_more",
             "compare.unequal_totals",
+            "compare.beyond_readings",
         ],
         Command::Run(_) => &[
             "run.flag_unused",

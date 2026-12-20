@@ -6,7 +6,7 @@
 mod support;
 
 use support::pages::{Page, read, walk};
-use support::{Dir, repo};
+use support::{Dir, parse, repo};
 
 /// A file of the measured week, `benchmarks/try-it/measured-week/`.
 fn try_it(name: &str) -> String {
@@ -235,6 +235,101 @@ fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
         assert_eq!(line["kind"], "warning");
         assert_eq!(line["type"], "compare.not_shown_within");
     }
+}
+
+/// The four sample lines of the measured week, saved as `week.csv` (the header and
+/// three readings within the first three minutes of Monday): the view says once, after
+/// the answer, that the data cover only part of the time compared, with the facts; the
+/// JSON gives them as fields of a `compare.beyond_readings` warning, also on stderr; the
+/// verdicts are those the file gave before (ADR-0051). The whole week says nothing of
+/// the kind.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn four_lines_of_the_week_say_how_little_they_cover() {
+    let dir = folder();
+    let week = try_it("week.csv");
+    let four: Vec<&str> = week.lines().take(4).collect();
+    dir.write("week.csv", &format!("{}\n", four.join("\n")));
+    let id = experiment(&dir, "1..10");
+    let args = ["compare", &id, "week.csv", "--checks", "line.checks.yaml"];
+
+    let text = dir.taktsim(&args);
+    assert_eq!(text.code, 5, "{}", text.stderr);
+    assert_eq!(text.stderr, "");
+    let statement = "The data cover only part of the time compared: their readings run from 2026-03-02 06:00 to 06:02, the comparison from 2026-03-02 06:00 to 2026-03-06 14:00. 4 of the 5 periods have no readings and are left out. Of the 8 h left, 7 h 58 min come after the last reading, with no parts counted at sink and weld's state kept as last read.";
+    assert!(
+        text.stdout.starts_with(&format!(
+            "The model does not match the data on 3 of 7 values, and 1 could not be checked.\n\n{statement}\n\nDoesn't match\n"
+        )),
+        "{}",
+        text.stdout
+    );
+    assert_eq!(text.stdout.matches("cover only part").count(), 1);
+    assert!(!text.stdout.contains("ADR-"), "{}", text.stdout);
+
+    let json = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    assert_eq!(json.code, 5);
+    let document = json.json();
+    // The verdicts are the file's, as before: the statement changes no verdict.
+    assert_eq!(
+        document["counts"],
+        parse(r#"{"agrees": 3, "agrees_not_shown": 1, "differs": 3, "not_judged": 1}"#)
+    );
+    let warnings = document["warnings"].as_array().unwrap();
+    let beyond: Vec<_> = warnings
+        .iter()
+        .filter(|w| w["type"] == "compare.beyond_readings")
+        .collect();
+    assert_eq!(beyond.len(), 1, "{warnings:?}");
+    let coverage = &beyond[0]["coverage"];
+    assert_eq!(
+        coverage,
+        &parse(
+            r#"{
+            "readings": 3,
+            "first": "2026-03-02T06:00:00+01:00",
+            "last": "2026-03-02T06:02:23.656955302+01:00",
+            "compared": 28800.0,
+            "before_first": 0.0,
+            "after_last": 28656.343044698,
+            "longest_between": 87.662385568,
+            "periods": 5,
+            "periods_without_readings": [1, 2, 3, 4],
+            "checks": [
+                {"index": 0, "metric": "throughput(sink)",
+                 "data": {"entity": "Line 1", "signal": "good", "kind": "events"}},
+                {"index": 1, "metric": "state_shares(weld)",
+                 "data": {"entity": "Weld", "signal": "state", "kind": "held"}}
+            ],
+            "wanted": {"from": "2026-03-02T06:00:00+01:00", "to": "2026-03-06T14:00:00+01:00"}
+        }"#
+        )
+    );
+    assert_eq!(beyond[0]["path"], "observations");
+    assert_eq!(
+        beyond[0]["example"],
+        "readings from 2026-03-02T06:00:00+01:00 to 2026-03-06T14:00:00+01:00"
+    );
+    // stderr carries the same warning, as a line of its own.
+    let lines = json.lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l["type"] == "compare.beyond_readings" && l["coverage"] == *coverage),
+        "{lines:?}"
+    );
+
+    // The whole week reaches across the time compared: nothing is said.
+    dir.write("week.csv", &week);
+    let whole = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    assert_eq!(whole.code, 5);
+    assert!(
+        !whole.stdout.contains("beyond_readings") && !whole.stderr.contains("beyond_readings"),
+        "{}",
+        whole.stdout
+    );
+    let whole_text = dir.taktsim(&args);
+    assert!(!whole_text.stdout.contains("cover only part"));
 }
 
 /// One row of B2: the files changed, the arguments after `compare`, and what is

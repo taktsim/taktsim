@@ -44,6 +44,7 @@ mod checks;
 mod compare;
 mod compare_advice;
 mod comparison;
+mod coverage;
 mod diagnostic;
 mod diagram;
 mod ending;
@@ -89,8 +90,9 @@ pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
 pub use comparison::{
     Against, COMPARISON_FORMAT, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts,
-    DataEntry, ErrorRate, Gap, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue,
-    SideEntry, ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
+    Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, NotCompared,
+    ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry, Undefined,
+    UnusedGroup, comparison_schema, observations_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render, render_with};
