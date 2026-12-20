@@ -289,13 +289,13 @@ fn four_lines_of_the_week_say_how_little_they_cover() {
             "readings": 3,
             "first": "2026-03-02T06:00:00+01:00",
             "last": "2026-03-02T06:02:23.656955302+01:00",
-            "compared": 28800.0,
+            "time_compared": 28800.0,
             "before_first": 0.0,
             "after_last": 28656.343044698,
             "longest_between": 87.662385568,
-            "periods": 5,
+            "periods_compared": 5,
             "periods_without_readings": [1, 2, 3, 4],
-            "checks": [
+            "checks_affected": [
                 {"index": 0, "metric": "throughput(sink)",
                  "data": {"entity": "Line 1", "signal": "good", "kind": "events"}},
                 {"index": 1, "metric": "state_shares(weld)",
@@ -330,6 +330,98 @@ fn four_lines_of_the_week_say_how_little_they_cover() {
     );
     let whole_text = dir.taktsim(&args);
     assert!(!whole_text.stdout.contains("cover only part"));
+}
+
+/// The measured week's comparison of `csv` under its checks, as JSON, against ten runs
+/// of its model: the document, and whether it gives `compare.beyond_readings`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn week_as(csv: &str) -> (taktsim_model::Json, bool) {
+    let dir = folder();
+    dir.write("week.csv", csv);
+    let id = experiment(&dir, "1..10");
+    let json = dir.taktsim(&[
+        "compare",
+        &id,
+        "week.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--format",
+        "json",
+    ]);
+    assert!(json.code == 0 || json.code == 5, "{}", json.stderr);
+    let said = json.stdout.contains("compare.beyond_readings");
+    (json.json(), said)
+}
+
+/// The rows of `csv` whose instant, to the minute, is not in `[from, to)`.
+fn without(csv: &str, from: &str, to: &str) -> String {
+    let mut kept = String::new();
+    for line in csv.lines().filter(|line| {
+        let minute = line.get(..16).unwrap_or("");
+        line.starts_with("timestamp") || !(from..to).contains(&minute)
+    }) {
+        kept.push_str(line);
+        kept.push('\n');
+    }
+    kept
+}
+
+/// A blind spot of the rule, pinned as it is, not as intended: readings sparse
+/// everywhere (ADR-0051 §7). Two rows, the first state at Monday 06:00 and the last good
+/// part on Friday at 13:59, reach across the time compared, so nothing is said, and the
+/// comparison answers with full confidence. Whether a value has enough readings behind
+/// it is the open question of what a period with almost nothing behind it reads as; when
+/// it is decided, this test changes with it.
+#[test]
+fn blind_spot_two_readings_far_apart_say_nothing() {
+    let (document, said) = week_as(
+        "timestamp,entity,signal,value,unit\n\
+         2026-03-02T06:00:00+01:00,Weld,state,3,1\n\
+         2026-03-06T13:59:18.545616113+01:00,Line 1,good,1,parts\n",
+    );
+    assert!(!said);
+    assert_eq!(
+        document["counts"],
+        parse(r#"{"agrees": 3, "agrees_not_shown": 1, "differs": 3, "not_judged": 1}"#)
+    );
+    assert_eq!(document["passed"], false);
+}
+
+/// A blind spot, pinned as it is (ADR-0051 §7): one state row at 06:00 on each of the
+/// five days. After the last reading come 8 h, equal to the longest gap between two
+/// readings, so nothing is said.
+#[test]
+fn blind_spot_one_reading_a_day_says_nothing() {
+    let csv: String = std::iter::once("timestamp,entity,signal,value,unit\n".to_owned())
+        .chain((2..=6).map(|day| format!("2026-03-0{day}T06:00:00+01:00,Weld,state,1,1\n")))
+        .collect();
+    let (_, said) = week_as(&csv);
+    assert!(!said);
+}
+
+/// A blind spot, pinned as it is (ADR-0051 §7): a breakdown of 4 h 30 min without a row
+/// on Wednesday is the longest gap between readings, so the file cut at Friday 11:00,
+/// 3 h short, says nothing. Cut the same way without the breakdown, it is said.
+#[test]
+fn blind_spot_a_long_breakdown_hides_a_cut() {
+    let week = try_it("week.csv");
+    let (_, said) = week_as(&without(&week, "2026-03-06T11:00", "9999"));
+    assert!(said, "a cut of 3 h, against gaps of minutes, is said");
+    let breakdown = without(&week, "2026-03-04T08:00", "2026-03-04T12:30").replacen(
+        "\n2026-03-04T12:30",
+        "\n2026-03-04T08:00:00+01:00,Weld,state,5,1\n2026-03-04T12:30",
+        1,
+    );
+    // The state goes to 5 at 08:00 and the next row of any kind is at 12:30.
+    assert_eq!(
+        breakdown
+            .matches("\n2026-03-04T08:00:00+01:00,Weld,state,5,1\n2026-03-04T12:30")
+            .count(),
+        1
+    );
+    let both = without(&breakdown, "2026-03-06T11:00", "9999");
+    let (_, said) = week_as(&both);
+    assert!(!said);
 }
 
 /// One row of B2: the files changed, the arguments after `compare`, and what is

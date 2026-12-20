@@ -187,14 +187,23 @@ fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
     } else {
         ("period", "periods")
     };
-    let mut text = format!(
-        "The data cover only part of the time compared: their readings run from {}, the comparison from {}.",
-        span(&c.first, &c.last),
-        span(&c.wanted.from, &c.wanted.to),
-    );
+    let single = c.first == c.last;
+    let mut text = if single {
+        format!(
+            "The data cover only part of the time compared: their only reading is at {}; the comparison runs from {}.",
+            instant(&c.first),
+            span(&c.wanted.from, &c.wanted.to),
+        )
+    } else {
+        format!(
+            "The data cover only part of the time compared: their readings run from {}, the comparison from {}.",
+            span(&c.first, &c.last),
+            span(&c.wanted.from, &c.wanted.to),
+        )
+    };
     let without = c.periods_without_readings.len();
     if without > 0 {
-        let total = usize::try_from(c.periods).unwrap_or(usize::MAX);
+        let total = usize::try_from(c.periods_compared).unwrap_or(usize::MAX);
         let (has, is) = if without == 1 {
             ("has", "is")
         } else {
@@ -209,24 +218,29 @@ fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
     let duration = |secs: f64| {
         SimDuration::from_secs_f64(secs).map_or_else(|_| format!("{secs} s"), duration_plain)
     };
+    let (first, last, last_alone) = if single {
+        ("it", "it", "it")
+    } else {
+        ("the first reading", "the last", "the last reading")
+    };
     let edges = match (c.before_first > 0.0, c.after_last > 0.0) {
         (true, true) => format!(
-            "{} come before the first reading and {} after the last",
+            "{} come before {first} and {} after {last}",
             duration(c.before_first),
             duration(c.after_last)
         ),
-        (true, false) => format!("{} come before the first reading", duration(c.before_first)),
-        (false, _) => format!("{} come after the last reading", duration(c.after_last)),
+        (true, false) => format!("{} come before {first}", duration(c.before_first)),
+        (false, _) => format!("{} come after {last_alone}", duration(c.after_last)),
     };
     let read: Vec<String> = c
-        .checks
+        .checks_affected
         .iter()
         .map(|check| read_as(&check.metric))
         .collect();
     let _ = write!(
         text,
         " Of the {} {}, {}{}.",
-        duration(c.compared),
+        duration(c.time_compared),
         if without > 0 { "left" } else { "compared" },
         edges,
         if read.is_empty() {
@@ -256,6 +270,14 @@ fn and_list(items: &[String]) -> String {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
         Some((last, _)) => last.clone(),
         None => String::new(),
+    }
+}
+
+/// An instant, RFC 3339, as `2026-03-02 06:00`: to the minute.
+fn instant(t: &str) -> String {
+    match (t.get(..10), t.get(11..16)) {
+        (Some(date), Some(time)) => format!("{date} {time}"),
+        _ => t.to_owned(),
     }
 }
 
@@ -1158,13 +1180,13 @@ mod tests {
             readings: 3,
             first: "2026-03-02T06:00:00+01:00".into(),
             last: "2026-03-02T06:02:23.656955302+01:00".into(),
-            compared: 28_800.0,
+            time_compared: 28_800.0,
             before_first: before,
             after_last: after,
             longest_between: 87.662_385_568,
-            periods: 5,
+            periods_compared: 5,
             periods_without_readings: without,
-            checks: metrics
+            checks_affected: metrics
                 .iter()
                 .enumerate()
                 .map(|(i, m)| CoverageCheck {
@@ -1254,6 +1276,18 @@ mod tests {
         assert!(
             text.contains(" 1 of the 5 shifts has no readings and is left out. Of the 8 h left, 2 h come before the first reading, with the parts inside line kept as last read and oee(weld) read as no change."),
             "{text}"
+        );
+    }
+
+    /// One reading is said as one, not as a span from it to itself.
+    #[test]
+    fn a_single_reading_is_said_as_one() {
+        let mut c = coverage(21_600.0, 7_200.0, vec![], &["throughput(sink)"]);
+        c.last.clone_from(&c.first);
+        let text = beyond_readings(&document(vec![warning(c)], 1, false)).unwrap();
+        assert_eq!(
+            text,
+            "The data cover only part of the time compared: their only reading is at 2026-03-02 06:00; the comparison runs from 2026-03-02 06:00 to 2026-03-06 14:00. Of the 8 h compared, 6 h come before it and 2 h after it, with no parts counted at sink."
         );
     }
 

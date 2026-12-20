@@ -719,6 +719,36 @@ impl<'n> Fields<'n, '_> {
         true
     }
 
+    /// Gives the property `key`, already read, a description in the schema: what it
+    /// means and in which unit. Does nothing while reading.
+    ///
+    /// ```
+    /// use taktsim_model::{Decode, Fields, Record, Schemas};
+    ///
+    /// struct Wait(f64);
+    ///
+    /// impl Record for Wait {
+    ///     const EXPECTED: &'static str = "a wait such as `{seconds: 4}`";
+    ///     const EXAMPLE: &'static str = "{seconds: 4}";
+    ///
+    ///     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+    ///         let seconds = fields.required("seconds");
+    ///         fields.describe_key("seconds", "How long, in seconds.");
+    ///         Some(Self(seconds?))
+    ///     }
+    /// }
+    ///
+    /// let schema = Wait::schema(&mut Schemas::default());
+    /// assert_eq!(schema["properties"]["seconds"]["description"], "How long, in seconds.");
+    /// ```
+    pub fn describe_key(&mut self, key: &str, description: &str) {
+        if let Mode::Describe { properties, .. } = &mut self.mode
+            && let Some(schema) = properties.remove(key)
+        {
+            properties.insert(key.to_owned(), schema.with("description", &description));
+        }
+    }
+
     /// The decoder, to read values with custom rules.
     ///
     /// ```
