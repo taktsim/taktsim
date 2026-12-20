@@ -93,3 +93,4 @@
   - [0048 Prebuilt downloads of the program](adr/0048-prebuilt-downloads-of-the-program.md)
   - [0049 Text output for people](adr/0049-text-output-for-people.md)
   - [0050 A version for lines, and the versions after it renumbered](adr/0050-a-version-for-lines.md)
+  - [0051 compare says when the readings fall short of the time compared](adr/0051-compare-says-when-the-readings-fall-short.md)

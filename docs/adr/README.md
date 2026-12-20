@@ -65,6 +65,7 @@ measurements.
 | [0048](0048-prebuilt-downloads-of-the-program.md) | Prebuilt downloads of the program | accepted | v0.2 release |
 | [0049](0049-text-output-for-people.md) | Text output for people | accepted | M19a |
 | [0050](0050-a-version-for-lines.md) | A version for lines, and the versions after it renumbered | accepted | v0.3 Lines |
+| [0051](0051-compare-says-when-the-readings-fall-short.md) | `compare` says when the readings fall short of the time compared | proposed | Try it feedback |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
