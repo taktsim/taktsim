@@ -163,11 +163,13 @@ jobs:
         with:
           tool: git-cliff@2.14.2
       # CHANGELOG.md, the draft release's notes, holds only the version being
-      # released: on a pushed tag, the commits since the previous tag (--current
-      # fails, rather than write other notes, if the commit has no tag or there
-      # is no earlier tag); without one, the commits since the latest tag, under
-      # the version REHEARSED_TAG names. CHANGELOG-all.md, every version from the
-      # first, stays in this job's artifact only.
+      # released: on a pushed tag, the commits since the previous tag, or every
+      # commit if there is none (--current fails if the commit has no tag, or
+      # carries two); without one, the commits since the latest tag, under the
+      # version REHEARSED_TAG names. A known limit: a pre-release tag counts as a
+      # previous tag, so v1.0.0 after v1.0.0-rc.1 gets only the commits since the
+      # rc. CHANGELOG-all.md, every version from the first, stays in this job's
+      # artifact only.
       - shell: bash
         run: |
           tag=$REHEARSED_TAG
