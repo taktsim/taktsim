@@ -411,7 +411,7 @@ the agent the rest of its commands, four things a real line has that v0.1
 cannot say (shifts, scrap and rework, OEE, a planned order of variants),
 and `compare`, which says how far a model is from a CSV of measurements,
 and how far one run is from another. What an agent does by hand here, changing the model and comparing
-again, is what `calibrate` automates in v0.3. Everything else the spec
+again, is what `calibrate` automates in v0.4. Everything else the spec
 once put in v0.2 is under "Later tiers".
 
 The milestones continue v0.1's numbers; M11 and M12 stay free. One at a
@@ -543,7 +543,7 @@ which number is off, change the model, compare again.
 doors: the mapping, the start date in the model, the comparison's result
 document, and the rule behind "agrees" and "differs".
 
-**M15b, a run against another run: the what-if.** Moved here from v0.4
+**M15b, a run against another run: the what-if.** Moved here from v0.5
 (owner, 2026-12-05). A model is built to answer a question, and the first
 one after "does it match?" is "what if we change this?".
 
@@ -557,7 +557,7 @@ one after "does it match?" is "what if we change this?".
   difference is sharper than two separate error bars. With other seeds the
   result says that it could not pair them.
 - One comparison at a time, and the result says so. Many designs at once,
-  with the correction that needs, stay with `experiment` in v0.4.
+  with the correction that needs, stay with `experiment` in v0.5.
 - One change without a second model file (owner, 2026-12-06): `run
   --horizon` already gives "a new version of the model, with its own
   hash". The ADR decides how a what-if states its one change.
@@ -588,7 +588,7 @@ states its one change: a second model file, or an override that yields a
 new version with its own hash (an override amends spec §5's contract that
 only `calibrate` and `optimize` make new model versions). The target's
 form and the interval of its share. Where ADR-0013, ADR-0014 or ADR-0025
-say v0.4 for comparing two designs, read M15b; the ADR writes the
+say v0.5 for comparing two designs, read M15b; the ADR writes the
 amendments.
 
 ### M15c — A planned order of variants
@@ -672,7 +672,7 @@ interval no longer explodes, and a width test guards it.
 
 Planned stops at varying times (owner, 2026-12-07, after the reality
 check): a minimal form comes into v0.2, as part of the shift calendar; full
-maintenance stays in v0.5. ADR-0041 accepted (PR #127); its code in PR #131
+maintenance stays in v0.6. ADR-0041 accepted (PR #127); its code in PR #131
 (2026-12-07).
 
 - `ShiftCalendar`: shift pattern, breaks and holidays; `shifts:` applies a
@@ -769,7 +769,7 @@ owner's key and budget. Try it step 19.
   so the check is not made on the numbers the model was built from.
 - It ends with a what-if: one change to the model, and whether it made a
   difference or only noise (M15b). It says that comparing many designs at
-  once waits for `experiment` in v0.4.
+  once waits for `experiment` in v0.5.
 - A scripted walk-through on every pull request, which uses only the
   commands, flags and schemas it reads from `describe` (ADR-0019, answer
   6).
@@ -858,17 +858,22 @@ Spec §11 lists these with their acceptance criteria. None is needed to
 check a model against measured data. The owner places each in a tier;
 the spec's table says when for each.
 
-- **Line vocabulary.** Assembly, Split, BatchProcess, Conveyor and Store;
-  materials, BOMs and lineage, and with them scrap and rework rates per
-  material; order lists (order id, quantity, release and due dates) and
-  on-time delivery, which a Source's repeating order of variants (M15c)
-  does not replace; release control (push, Kanban, CONWIP). The parts can come one at a time. With them: material
-  units (`kg`, `l`, `m`) and speeds (ADR-0012).
+- **Line vocabulary.** BatchProcess, Conveyor and Store with replenishment;
+  material units (`kg`, `l`, `m`) and speeds (ADR-0012); lineage, and with
+  it scrap and rework rates per material; release control (push, Kanban,
+  CONWIP); and what of materials and parts lists Assembly does not need.
+  The parts can come one at a time. Assembly, Split, order lists and
+  on-time delivery left this group for v0.3 Lines (owner, 2026-12-20;
+  ADR-0050). Two details to settle when a part is built: that units queue
+  on a Conveyor whose exit is blocked, where the spec says only that they
+  keep their order and take length ÷ speed; and for BatchProcess, that a
+  batch holds one product, that its time may depend on its size, and that
+  a changeover applies to it as to a Machine.
 - **Data sources beyond CSV.** Parquet, OPC UA and MQTT adapters. Need the
   async boundary ADR (spec §15) for the two network adapters, and the
   owner's go-ahead for a dependency that is large.
 - **Viewer.** WASM engine; first viewer (line and station levels, state
-  glow, live reload). No later than v0.4, whose playback builds on it.
+  glow, live reload). No later than v0.5, whose playback builds on it.
   Needs ADRs: viewer rendering stack, async boundary for its local
   server; and the physical reference laptop (ADR-0010).
 - **Python bindings for `validate` and `run`** (the former M12, moved out of
@@ -883,22 +888,102 @@ for one of these four, read "when it is placed".
 
 ### Not placed in a tier (owner, 2026-12-06)
 
-- **A start from a stated fill.** A model starts empty (ADR-0027). A run
-  over several shifts carries its state from one shift to the next (M16);
-  starting a run from a stated fill, a snapshot of the line, comes later.
+Nothing at present. A start from a stated fill, the one entry here, is
+placed in v0.4 Calibrate (owner, 2026-12-20; ADR-0050).
 
 ### The tiers after v0.2
 
-- **v0.3 Calibrate.** Observation format, metrics, `calibrate`,
+On 2026-12-20 seven agents each took one kind of production line and
+checked what a believable model of it needs against what taktsim has, what
+the spec plans and what is in no plan
+([`docs/coverage-2026-12.md`](coverage-2026-12.md)). The owner then added
+one version, v0.3 Lines, directly after v0.2, and placed the findings
+(ADR-0050). Calibrate, Optimize and Plant keep their scope and move up one
+number: they were v0.3, v0.4 and v0.5. This file, the spec and the
+accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
+
+- **v0.3 Lines.** Which kinds of line a model can describe; the versions
+  after it are about what one does with a model (fit it, optimise it,
+  scale it to a plant). Its milestones are cut when it starts. In this
+  order:
+  1. **Rework beside the line.** A rework loop may pass through a station
+     that only reworked units visit, such as a repair bench. ADR-0035 §4
+     left it out: it needs its own argument that no such loop can come to
+     a standstill. With it, inspection time and rates per variant.
+  2. **Assembly and Split.** Assembly joins parts from a parts list, with
+     as much of products, materials and parts lists as it needs. Split
+     makes one unit into many. Together they group pieces into a load and
+     back.
+  3. **Stations that act together.** A paced line: one takt, its units
+     advance together, and a stop at one station stops the group. And a
+     changeover that a group of stations makes together. Both are new to
+     the spec.
+  4. **Order lists with due dates,** and lateness and on-time delivery as
+     results.
+
+  `calibrate` comes after it, so each of these is checked with `compare`,
+  hand-computed reference cases and public data.
+- **v0.4 Calibrate.** Observation format, metrics, `calibrate`,
   certificates, data-quality report, sharing client, parameter-library
   priors. Needs ADRs: optimizers, benchmark data, parameter library.
-- **v0.4 Optimize.** `optimize`, `experiment` over many designs at once,
+  Added (owner, 2026-12-20), because a fit against dated plant data needs
+  them: several kinds of stop on one station (a list of failures, each
+  with its own times, told apart in results); a start from a stated fill
+  (a model starts empty today, ADR-0027; a run over several shifts carries
+  its state from one shift to the next, M16); dated calendar exceptions
+  for part of a day (the reality check's G2).
+- **v0.5 Optimize.** `optimize`, `experiment` over many designs at once,
   `explain`, Operator, viewer playback and scrubbing, comparison views,
   parameter write-back. The comparison of two runs with common random
-  numbers moved to M15b (owner, 2026-12-05).
-- **v0.5 Plant.** Transport resources, maintenance, energy and cost,
+  numbers moved to M15b (owner, 2026-12-05). Added (owner, 2026-12-20),
+  next to Operator: its ADR settles what an operator is needed for (a
+  changeover, a refill, clearing a stop, a repair, a manual station) and
+  whether one task may need several operators; and shared things in
+  limited number (pallets, fixtures, kiln cars and racks, jigs, a shared
+  cleaning unit), a counted resource that a station must hold while it
+  works, possibly across several steps, and that returns.
+- **v0.6 Plant.** Transport resources, maintenance, energy and cost,
   hierarchical models and scenarios, result charts, semantic zoom,
-  GOVERNANCE.
+  GOVERNANCE. Added (owner, 2026-12-20): a process time that follows a
+  buffer's fill or the calendar (plant control); and the planned tool
+  change after a stated number of cycles also covers consumables refilled
+  at the machine.
 - **v1.0 Stable.** Format 1.0 frozen, migrations, AutomationML import,
   complete docs, mutation gate on core, two external component
   contributions.
+
+### Known gaps, in no plan (2026-12-20)
+
+What a believable model of one of the seven kinds of line needs, and
+neither the spec nor a version plans (ADR-0050;
+[`docs/coverage-2026-12.md`](coverage-2026-12.md)). They are written down
+so that nobody has to find them twice; none is promised. In brackets, the
+kinds of line that asked; "low-rate assembly" (a few large units a month)
+and "lot production" (high volume, released lot by lot) are the two forms
+of the seventh.
+
+- **A route per part type, and a counted second pass** through the same
+  stations (machining, where a true job shop cannot be modelled without
+  it; electronics, for a board with parts on both sides).
+- **A longest allowed waiting time,** after which a unit is lost or redone
+  (batch process, electronics, low-rate assembly, lot production).
+- **Lots judged by a sample:** units keep their lot, and a test of some
+  decides for all (lot production).
+- **Crews and jobs inside a station, work that does not fit the takt, and
+  work that travels with the unit** (low-rate assembly, car assembly).
+- **A work time that falls with the unit number** (low-rate assembly).
+- **Several attributes per unit,** in place of one variant name per
+  combination (car assembly).
+- **Parts in the unit's own sequence** (car assembly).
+- **A resequencing store,** with lanes and a release rule (car assembly).
+- **A limit on material over an area,** across several stations and
+  buffers (lot production).
+- **A tank or buffer for one product at a time,** cleaned before another
+  (batch process).
+- **Scrap caused by a stop** (bottling; electronics, in its oven).
+- **A first-piece check after a setup** (machining).
+- **Changeover families,** in place of every pair in the setup matrix
+  (electronics, machining).
+- **A stated pack size,** so that results convert when one unit stands for
+  many (bottling).
+- **Sequence quality and overtime as results** (car assembly).
