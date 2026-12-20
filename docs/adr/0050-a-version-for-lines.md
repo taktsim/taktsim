@@ -1,6 +1,8 @@
 # ADR-0050: A version for lines, and the versions after it renumbered
 
-- Status: proposed (needs the owner's explicit acceptance)
+- Status: accepted (2026-12-20, PR #179). Decisions 1 to 3 by the owner, explicitly:
+  decided on 2026-12-20 and accepted by approving the pull request, whose description
+  puts the questions; Decisions 4 and 5 by review
 - Date: 2026-12-20
 - Decided by the owner (2026-12-20), after the coverage pass of the same day
   ([`docs/coverage-2026-12.md`](../coverage-2026-12.md)): one new version, v0.3 Lines,
@@ -269,7 +271,8 @@ None is technical: no format, hash, interface or error name changes.
 
 ## Questions for the owner
 
-Approving the pull request that proposes this ADR accepts it.
+The pull request that proposes this ADR (PR #179) puts these questions; the owner's
+approval of it answers them as written here.
 
 1. **Lines before Calibrate?** As decided on 2026-12-20: yes. The alternative is Lines
    after Calibrate. For Lines first: every kind of line studied needs a trick or is
