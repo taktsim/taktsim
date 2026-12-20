@@ -162,7 +162,9 @@ fn every_file_shown_is_the_file_in_benchmarks() {
                         Some(first) => {
                             assert!(first.lines().count() >= 2, "{name}: {file}");
                             assert!(
-                                text.starts_with(first) && first.len() < text.len(),
+                                first.ends_with('\n')
+                                    && text.starts_with(first)
+                                    && first.len() < text.len(),
                                 "{name}: benchmarks/try-it/{file}"
                             );
                             assert!(

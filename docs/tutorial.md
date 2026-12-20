@@ -43,7 +43,8 @@ does), `arguments` (each flag with its `type`, `help` and `allowed` values),
 `example`. Its `metrics` lists every value a run reports (step 7 uses it).
 Each command's `result_schema` is the shape of what it returns, so you need not
 read a large result to learn it; `taktsim schema result` prints the one of
-`run` alone, and `describe`'s entry for `schema` names the others.
+`run` alone, and the `purpose` of `schema`'s entry in `describe` lists every name
+`taktsim schema` accepts.
 Every command also takes `--format json`, which prints one JSON
 document on stdout and one JSON line per progress report, warning or error on
 stderr: read those, not the text, when a program reads the output. Read stdout
@@ -142,9 +143,10 @@ In 272 h, packing-line made 4500 ± 40 parts, 16.56 ± 0.14 parts per hour. That
 ```
 
 The runs are kept in the run store (`.taktsim/` here), and the last line
-prints the experiment's id. With `--format json` it is the result's
-`experiment_id`, its second key, since the keys come in alphabetical order. To
-see one breakdown happen, take a run's id from the result (`--format json`,
+prints the experiment's id. With `--format json` it is `experiment_id`, at the
+top level of the result; it is there only when every run has its `run_id`,
+which a run stopped early, by `--max-events` for one, does not. To see one
+breakdown happen, take a run's id from the result (`--format json`,
 `runs[0].run_id`) and read its trace:
 
 ```sh

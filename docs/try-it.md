@@ -19,8 +19,8 @@ work to an AI agent. It takes about 30 minutes, and needs only the `taktsim` pro
 copy them from the step's folder in
 [`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it).
 A file too long to show, such as the week of data in step 4, comes with a link to
-download it instead; where the page shows its first lines, they end with `…` and are
-not the file. Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
+download it instead; where the page shows its first lines, they end with `…` and
+are not the file. Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
 put the id that the run just before it printed on its last line
 (`Experiment id: exp-…`), all of it. The output on this page is trimmed to the lines
 that matter; yours has the same numbers.
@@ -215,8 +215,9 @@ checks:
 `week.csv` is the data, one reading per row: 10,746 rows, too long to show here.
 Download it into the folder: right-click [this link to
 `week.csv`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/measured-week/week.csv),
-choose "Save link as" ("Download Linked File" in Safari), and keep the name
-`week.csv`. Or copy `benchmarks/try-it/measured-week/week.csv` from a copy of the
+choose the item that asks where to save ("Save Link As…", or "Download Linked File
+As…" in Safari), pick the folder, and keep the name `week.csv`. If it went to your
+Downloads folder instead, move it into the folder. Or copy `benchmarks/try-it/measured-week/week.csv` from a copy of the
 repository. Do not save the lines below as the file: they are only its first rows, to
 show what a reading looks like, and `…` stands for the 10,743 rows after them.
 
