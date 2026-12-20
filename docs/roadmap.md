@@ -183,8 +183,10 @@ questions; the owner's approval of it, with the answers written in,
 accepts the plan. As proposed, in this order:
 
 1. **0.2.1, fixes only**: the plain bug fixes that the pass over the agent
-   interface found in 0.2.0 (issue #181). Until it is tagged, the program
-   on `main` takes only fixes, since a release is tagged on `main`.
+   interface found in 0.2.0 (issue #181). Until its release pull request
+   has merged, the program on `main` takes only fixes: publishing takes
+   only a tag on a commit of `main`, and the tag goes on that pull
+   request's commit.
 2. **The nightly checks the rules promise**: one pull request on the gates,
    which the owner approves ("Before v0.3" below).
 3. **M21**, the first milestone of v0.3: an agent reads less and guesses
@@ -930,17 +932,21 @@ it called wrong, and what 0.2.1 does with each:
 
 Also in 0.2.1: the dependency updates since 0.2.0 (serde off a yanked
 version, the patch group). Not in it: PR #186, an addition that also breaks
-a Rust struct literal (ADR-0051), so it waits for 0.3.0. Since the release
-workflow takes only a tag on `main`, the program on `main` takes only fixes
-until 0.2.1 is tagged; documents and gates are not held back. Size: small. If the owner decides against a 0.2.1, the fixes land
-on `main` as they are made and ship in 0.3.0.
+a Rust struct literal (ADR-0051), so it waits for 0.3.0. Publishing
+(`publish.yml`, its job `verify`, which `ci/release-guard.sh` requires)
+takes only a tag whose commit is on `main`, and the tag goes on the commit
+of 0.2.1's release pull request. So the program on `main` takes only fixes
+until that pull request has merged, not until the tag is pushed; documents
+and gates are not held back. Size: small. If the owner decides against a
+0.2.1, the fixes land on `main` as they are made and ship in 0.3.0.
 
 **The nightly checks the rules promise.** CLAUDE.md and spec §10 say the
 nightly runs fuzzing, the full calibration benchmark and `cargo audit`. On
 `main` the nightly (`.github/workflows/nightly.yml`) runs A2 and B11 on long
 runs and the mutation run on core; there is no fuzz target, no `cargo
-audit`, and `cargo deny` runs only on pull requests that change Rust
-(`ci/changes.sh`). A rule the repository does not keep is either kept or
+audit`, and `cargo deny` runs only in `ci.yml`, on pull requests and on
+pushes to `main` that change Rust (`ci/changes.sh`): nothing runs it on a
+schedule. A rule the repository does not keep is either kept or
 corrected. Proposed, in one pull request on the gates, which the owner
 approves (workflows and CLAUDE.md are locked files):
 
@@ -1001,26 +1007,31 @@ Status: planned (proposed 2026-12-20). In v0.3 if the owner agrees.
 and it reads its next step (how many more runs, which dates of data, which
 row of its checks) from fields, not out of sentences.
 
-The rest of issue #181 after 0.2.1: 33 findings in six themes, each of
+The rest of issue #181 after 0.2.1: its 39 findings less the six that
+0.2.1 fixes leave 33, in six themes, with the half of 14 that is by
+decision; each of
 which can be met by an addition or a better message; four could instead be
 met by a breaking change, which a minor version allows (ADR-0031 §7). Three
 pull requests:
 
 - **M21a, output an agent can read** (themes 1 and 6; findings 1 to 5, 33,
-  34): `describe` for one command; a short form of a result, or a choice of
+  34, and 38 and 39, the details of a trace and of a run): `describe` for
+  one command; a short form of a result, or a choice of
   its fields (`run`: ids and seeds, `complete`, each value with its
   interval, unit and period; `compare`: verdicts and the next step;
   `what-if`: each difference with its interval); exit codes in `--help`;
-  under `--format json`, stderr holds only what the document does not.
+  under `--format json`, stderr holds only what the document does not;
+  in `trace query`, its limit stated and its help sentence whole; in a run's
+  details, no threshold of 0 where there are no data.
 - **M21b, advice as fields, and what a verdict rests on** (themes 2 and 3;
-  findings 6 to 21; PR #186, ADR-0051): the seeds needed, the gap's ends, a
+  findings 6 to 21, of 14 the half by decision; PR #186, ADR-0051): the seeds needed, the gap's ends, a
   warning's row and the dates of data wanted as fields; and what a value
   reads as when almost nothing stands behind it, such as two readings in a
   week that read "doesn't match" today. If that changes what a verdict word
   means, it reopens the owner's answer to ADR-0036's question 1, so it is
   the owner's (PR #187, question 3).
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
-  findings 22 to 32): a warning for what a model cannot mean, such as a
+  findings 22 to 32 but 25 and 30, which 0.2.1 fixes): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504
   parts instead of about 3,070); `render` showing calendars, times per
   variant and rework; every printed id usable, every store output naming
