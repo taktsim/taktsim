@@ -11,7 +11,8 @@
   `per_value`, error names); §7 and §8 amended by ADR-0049 (the text view for people, its
   warnings not repeated on stderr);
   version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
-  Plant v0.6; each was one lower when this was written)
+  Plant v0.6; each was one lower when this was written); §5 and §8 amended by ADR-0051
+  (the time compared beyond the readings is stated)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
@@ -456,6 +457,13 @@ file's declaration is taken at its word: no event means none happened, and a hel
 holds to the window's end. The result lists every undefined period with its reason, and
 the rows of an undefined period as unused (§9).
 
+*Amended by ADR-0051:* taken at its word, but not silently. When the compared time before
+the first reading or after the last, over the readings of every checked signal, is longer
+than the longest compared time between two readings that follow each other, the
+comparison says so: one `compare.beyond_readings` warning with the facts as fields
+(ADR-0051 §1 to §3), and one sentence after the text view's answer. No value or verdict
+changes.
+
 *Amended by ADR-0037 §10:* with `periods: {calendar, …}` each compared shift of the run is
 a window, with the kinds' rules above, and the shifts are not independent periods: the
 measured value is the mean over the compared shifts with a defined value (p = 1), and each
@@ -705,7 +713,7 @@ Every number above is illustrative.
 | `checks[]` | One entry per value asked for, judged or not, in the order of the checks file, and within a check by code (state shares) in numeric order. `row` says which row (`{statistic: p90}`, `{code: 2, states: [idle, starved]}`; *amended by ADR-0046:* `{code: 6, codes: [6, 8], states: [off]}` for several codes read as one). `simulated` and `measured` each carry `value`, `accuracy` (as ADR-0024 §4, a measured value over two or more periods with `kind: sampling` over its periods, over one period `none` with `single_period`) and `values`, one per replication or per period (`null` where undefined), so the gap can be recomputed from the document. `measured.undefined` lists each undefined period with its reason. `gap`: `value`, `half_width`, `level` of the interval (1 − α/k), `degrees_of_freedom`, `method`. `threshold`: as declared, and `value` in the metric's unit. `verdict`, `shown_within_threshold`, `differs_beyond`, and `reason` for `not_judged`. |
 | `counts` | How many values agree, how many of those are not shown within their threshold (`agree_not_shown`, also a `warning` line each, §7), how many differ and how many were not judged. *Amended by ADR-0047 §1:* the keys are the verdict words, `agrees`, `agrees_not_shown`, `differs`, `not_judged` (the example above is written so). |
 | `not_compared` | Model rows the checks file did not ask about where it could have: a state of a mapped component named by no code. Information, not a failure. |
-| `warnings` | *Amended by ADR-0042 §6:* every warning the comparison gives (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), with code, path, message, `found`, `allowed` and example, in stderr's order; stderr keeps them too. |
+| `warnings` | *Amended by ADR-0042 §6:* every warning the comparison gives (`compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`), with code, path, message, `found`, `allowed` and example, in stderr's order; stderr keeps them too. *Amended by ADR-0051:* also `compare.beyond_readings`, last, whose `coverage` gives its facts as fields. |
 | `unused` | §9. |
 | `taktsim_version` | The comparing build's package version. |
 

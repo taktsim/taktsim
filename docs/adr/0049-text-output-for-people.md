@@ -4,6 +4,8 @@
   text of the time is kept as printed (noted by ADR-0050: Optimize, that v0.4, is v0.5
   since 2026-12-20)
 - Date: 2026-12-11
+- Amended: §10 by ADR-0051 (`compare`'s view says, after the answer, when the readings
+  fall short of the time compared)
 - Blocks: the v0.2 release (M20): the owner's decision of 2026-12-11 puts "output for
   people" before it (roadmap, M19a)
 - Amends: spec §5 (progress on stderr); ADR-0019 item 4 (progress lines); ADR-0024 §8
@@ -354,6 +356,11 @@ Every interval, what more data would do, and what the comparison assumes: --deta
   followed by what more data would do (today's warning's advice), the warnings the notes
   reword, and the assumptions without references.
 - As text, `compare` writes none of its warnings on stderr: the view says each.
+- *Amended by ADR-0051:* a `compare.beyond_readings` is said once, right after the
+  answer and before the table, since it changes what every value below means: where the
+  readings run, the time compared, the periods without readings, and how much of the rest
+  lies beyond the readings and was read as no parts or as the state last read. The notes
+  do not repeat it.
 
 `run`'s plain view (the next pull request) follows the same shape: one sentence on what
 the line delivered and how sure it is; output, time from start to finish and the
