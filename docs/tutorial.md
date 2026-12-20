@@ -41,9 +41,14 @@ does), `arguments` (each flag with its `type`, `help` and `allowed` values),
 `input_schemas` (which `taktsim schema` describes its input file),
 `exit_codes` (with the error types each can carry), `warning_types` and
 `example`. Its `metrics` lists every value a run reports (step 7 uses it).
+Each command's `result_schema` is the shape of what it returns, so you need not
+read a large result to learn it; `taktsim schema result` prints the one of
+`run` alone, and `describe`'s entry for `schema` names the others.
 Every command also takes `--format json`, which prints one JSON
-document on stdout and one JSON line per error or warning on stderr: read
-those, not the text, when a program reads the output.
+document on stdout and one JSON line per progress report, warning or error on
+stderr: read those, not the text, when a program reads the output. Read stdout
+and stderr apart: a shell that merges the two (`2>&1`) gets text that no JSON
+parser accepts.
 
 The [CLI reference](cli-reference.md) is the same document, made readable.
 
@@ -137,8 +142,10 @@ In 272 h, packing-line made 4500 ± 40 parts, 16.56 ± 0.14 parts per hour. That
 ```
 
 The runs are kept in the run store (`.taktsim/` here), and the last line
-prints the experiment's id. To see one breakdown happen, take a run's id from
-the result (`--format json`, `runs[0].run_id`) and read its trace:
+prints the experiment's id. With `--format json` it is the result's
+`experiment_id`, its second key, since the keys come in alphabetical order. To
+see one breakdown happen, take a run's id from the result (`--format json`,
+`runs[0].run_id`) and read its trace:
 
 ```sh
 taktsim trace query <run id> --filter "component == 'press' and state == 'down'" --limit 2
