@@ -160,34 +160,35 @@ the ADR index or CLAUDE.md, and the lead session integrates. A Try it step
 that needs another track's milestone (M15c's comparison needs M15b) is
 done when that milestone lands.
 
-### Next steps (2026-12-06)
+### Next steps (2026-12-20)
 
 v0.1.0 is released (2026-12-06): the eight crates and the placeholder
-`taktsim` are on crates.io, published from GitHub (ADR-0032). M0 to M10 and
-M13 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
-(owner, 2026-12-05). In this order:
+`taktsim` are on crates.io, published from GitHub (ADR-0032), with trusted
+publishing for the nine crates and the token deleted. M0 to M10 and M13
+are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
+(owner, 2026-12-05).
 
-1. **v0.2 in three tracks** ("Parallel tracks in v0.2"): M14, M15c and
-   M17 are done (PRs #105 and #108, #104, #106). The ADRs of M15a, M15b, M16
-   and M18 are accepted (0036, 0038, 0037, 0039). M15a's and M15b's code
-   is done (PRs #116 and #120), and M16's (PRs #121 and #123: shift
-   calendars, the state `off`, KPIs per shift, and `compare` with shift
-   calendars), and M18's (PRs #125 and #141: OEE and setup share in every
-   result, and `compare` of a plant's reported OEE and setup share). M20's
-   performance measurement runs beside them (ADR-0040). Planned stops at
-   varying times come into v0.2 (owner, 2026-12-07, after the reality
-   check): ADR-0041 is accepted (PR #127), and its code is done (PR #131,
-   2026-12-07). The v0.2 reality check is done (PR #126, 2026-12-07):
-   `docs/reality-check-v0.2.md`. Its faults in `compare` over shifts are
-   fixed by ADR-0042 and its code (PR #128, 2026-12-08): both spreads, a
-   constant model value judged on the plant's spread, and two new warnings;
-   the interval's width under a correct model by ADR-0043 (PR #146,
-   2026-12-08, issue #142). M19, the agent tutorial, is done (ADR-0044,
-   PR #149, 2026-12-08).
-   Each ADR is reviewed before its code. The owner's release steps are done
-   (the release published, trusted publishing for the nine crates, the token
-   deleted), and the Machine's schema says what a failure does to the unit
-   in work (PR #102).
+v0.2's milestones M14 to M19a are done, each with its status line below,
+and so is M20's work: the performance targets (ADR-0040), the acceptance
+checklist, v0.2's formats made consistent before release (ADR-0047, PR
+#166), `taktsim-adapters` made publishable, and the prebuilt downloads
+(ADR-0048, PR #168). Before the release, Try it was rewritten for someone
+new to taktsim, with an Explore more page (PR #171); the text output of
+`compare`, `run` and `what-if` was rewritten for people (M19a: ADR-0049,
+PRs #174 to #176); and a page says what taktsim can do (PR #177). The
+owner did the Try it and said to continue with the release (2026-12-20).
+The release pull request, PR #170, sets every crate to 0.2.0. In this
+order:
+
+1. **The owner releases v0.2.0** ([`docs/releasing.md`](releasing.md)):
+   tags PR #170's merge commit `v0.2.0`, checks the draft release, publishes
+   with `auth=token` (`taktsim-adapters` is new on crates.io), publishes
+   the draft, revokes the token, and gives `taktsim-adapters` its trusted
+   publisher.
+2. **A systematic pass over the agent interface**, the JSON output, after
+   the release (issue #181). Whether its fixes make a small release of
+   their own before the next version's work starts is the owner's to
+   decide.
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -790,8 +791,8 @@ Status: done. ADR-0049 is accepted, and `compare`'s view is done (PR #174,
 2026-12-11); `run`'s view is done, with `run --details`, its progress lines as
 text only with it, and "Lowest factor" gone (PR #175, 2026-12-12); `what-if`'s
 view is done, with `what-if --details`, and no references left in what the CLI
-prints or describes (PR #176, 2026-12-12). ADR-0049's plan is finished; the
-owner's Try it decides whether M20 starts.
+prints or describes (PR #176, 2026-12-12). ADR-0049's plan is finished. The
+owner did the Try it and said to continue with the release (2026-12-20).
 
 The owner, who is not a production modeller, tried the CLI and found its text
 output "not ready for humans yet": every caveat twice, units nobody uses,
@@ -826,8 +827,12 @@ checklist is written (PR #144, 2026-12-08):
 #149); B5's rule over shifts is fixed by ADR-0043 (PR #146). Prebuilt
 downloads of the program for the four tier-1 targets, checked on each
 target and attached to the draft release, unsigned for now (owner,
-2026-12-08; ADR-0048, PR #168). Publishing remains, after M19a, output for
-people (owner, 2026-12-11).
+2026-12-08; ADR-0048, PR #168). M19a, output for people, came before
+publishing (owner, 2026-12-11) and is done; the owner did the Try it and
+said to continue (2026-12-20). The release pull request is merged (PR
+#170: every crate at 0.2.0); what remains is the owner's: the tag `v0.2.0`
+on its merge commit, the draft release checked, and the crates published
+(`docs/releasing.md`).
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
