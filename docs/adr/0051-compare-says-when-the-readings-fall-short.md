@@ -94,12 +94,13 @@ other `g`:
 | A state-only file whose last change is 20 min before the end | said | said | silent if it changes less often anywhere else |
 | A quiet signal beside a busy one (R1) | said | said | silent |
 | A quiet signal alone, its edges no longer than its own gaps | said | said | silent |
-| Readings sparse everywhere: two rows, Monday 06:00 and Friday 13:59 | silent | silent | silent (a blind spot, §7) |
+| Readings sparse everywhere: two rows, Monday 06:00 and Friday 13:59 | said (41 s after the last), as on the whole week | silent | silent (a blind spot, §7) |
 | One state row at 06:00 each day, five periods | said | said | silent: the edge equals the longest gap (a blind spot, §7) |
 | A breakdown of 4 h 30 min without a row, and the file cut 3 h short on Friday | said | said | silent: the breakdown is the longest gap (a blind spot, §7) |
 
-**R1 with W3.** W1 and W2 share W3's blind spot on sparse readings, so none of the three
-answers "are there enough readings"; W3 answers its own question without a tuned number.
+**R1 with W3.** W1 speaks on the two rows only for their last 41 s, as it does on the whole week,
+and W2 shares W3's blind spot on sparse readings, so none of the three answers "are
+there enough readings"; W3 answers its own question without a tuned number.
 
 ## Decision
 
