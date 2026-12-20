@@ -720,7 +720,9 @@ impl<'n> Fields<'n, '_> {
     }
 
     /// Gives the property `key`, already read, a description in the schema: what it
-    /// means and in which unit. Does nothing while reading.
+    /// means and in which unit. Does nothing while reading. Call it after the key is
+    /// read: for a key not read yet it does nothing, silently, and the schema has no
+    /// description for it (`a_key_described_before_it_is_read_gets_no_description`).
     ///
     /// ```
     /// use taktsim_model::{Decode, Fields, Record, Schemas};
@@ -1488,5 +1490,28 @@ mod tests {
         for t in [String::schema, bool::schema, f64::schema, u64::schema] {
             assert!(t(&mut Schemas::default())["type"].as_str().is_some());
         }
+    }
+
+    /// `describe_key` before the key is read does nothing: the misuse leaves the schema
+    /// without a description, and this test shows it.
+    #[test]
+    fn a_key_described_before_it_is_read_gets_no_description() {
+        struct Early;
+        impl Record for Early {
+            const EXPECTED: &'static str = "a mapping with seconds";
+            const EXAMPLE: &'static str = "{seconds: 4}";
+            fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+                fields.describe_key("seconds", "How long, in seconds.");
+                let _: Option<f64> = fields.required("seconds");
+                Some(Self)
+            }
+        }
+        let schema = Early::schema(&mut Schemas::default());
+        assert!(schema["properties"]["seconds"]["type"].as_str().is_some());
+        assert!(
+            schema["properties"]["seconds"]["description"]
+                .as_str()
+                .is_none()
+        );
     }
 }
