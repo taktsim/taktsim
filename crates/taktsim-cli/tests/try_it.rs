@@ -127,8 +127,13 @@ fn named_file(prose: &str) -> Option<String> {
     path.captures_iter(prose).last().map(|c| c[1].to_owned())
 }
 
+/// Where a page links a file of `benchmarks/try-it/` to download.
+const DOWNLOAD: &str = "https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/";
+
 /// Each file block of a page is the file the prose before it names: a model or a
-/// checks file whole and to the byte, a table its first lines (at least two).
+/// checks file whole and to the byte; a table whole, or its first lines (at least two)
+/// and a last line `…`, after a link to download the file, so that nobody saves the
+/// lines shown as the file.
 #[test]
 fn every_file_shown_is_the_file_in_benchmarks() {
     let mut shown = 0;
@@ -152,11 +157,20 @@ fn every_file_shown_is_the_file_in_benchmarks() {
                     assert_eq!(block.body, text, "{name}: benchmarks/try-it/{file}");
                 } else {
                     assert_eq!(extension, Some("csv"), "{name}: {file}");
-                    assert!(block.body.lines().count() >= 2, "{name}: {file}");
-                    assert!(
-                        text.starts_with(&block.body),
-                        "{name}: benchmarks/try-it/{file}"
-                    );
+                    match block.body.strip_suffix("…\n") {
+                        None => assert_eq!(block.body, text, "{name}: benchmarks/try-it/{file}"),
+                        Some(first) => {
+                            assert!(first.lines().count() >= 2, "{name}: {file}");
+                            assert!(
+                                text.starts_with(first) && first.len() < text.len(),
+                                "{name}: benchmarks/try-it/{file}"
+                            );
+                            assert!(
+                                block.before.contains(&format!("]({DOWNLOAD}{file})")),
+                                "{name}: the first lines of {file} without a link to download it"
+                            );
+                        }
+                    }
                 }
                 shown += 1;
             }
@@ -188,6 +202,16 @@ fn every_file_in_benchmarks_is_on_a_page() {
         }
     }
     assert_eq!(named, there);
+    // Every link to download a file is to a file that is there.
+    let link = Regex::new(&format!(r"\]\({}([^)]+)\)", regex::escape(DOWNLOAD))).unwrap();
+    let mut linked = 0;
+    for page in Page::ALL {
+        for m in link.captures_iter(&page.text()) {
+            assert!(there.contains(&m[1]), "docs/{}: {}", page.file(), &m[1]);
+            linked += 1;
+        }
+    }
+    assert_eq!(linked, 2);
 }
 
 /// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
