@@ -799,10 +799,12 @@ You'll see how long your computer takes for a line far longer than any real one.
 `big.yaml` (98 KB) is too long to show here. Download it into a new, empty folder:
 right-click [this link to
 `big.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/big-line/big.yaml),
-choose "Save link as" ("Download Linked File" in Safari), and keep the name
-`big.yaml`; or copy `benchmarks/try-it/big-line/big.yaml` from a copy of the
-repository. It is a source, 499 machines each with a buffer before it, and a sink:
-1,000 components, running for 50 hours. It plays out over ten million events; `--no-traces` keeps it from writing
+choose the item that asks where to save ("Save Link As…", or "Download Linked File
+As…" in Safari), pick the folder, and keep the name `big.yaml`. If it went to your
+Downloads folder instead, move it into the folder. Or copy
+`benchmarks/try-it/big-line/big.yaml` from a copy of the repository. It is a source,
+499 machines each with a buffer before it, and a sink: 1,000 components, running for
+50 hours. It plays out over ten million events; `--no-traces` keeps it from writing
 half a gigabyte of trace.
 
 ```sh
