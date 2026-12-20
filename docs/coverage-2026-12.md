@@ -100,10 +100,11 @@ gaps, in no plan").
   filling line. The decision places these. A true job shop and work that
   does not fit the takt stay out.
 - **Speed is not the problem.** A filling line at 40,000 bottles an hour is
-  about 16 million events a shift, bottle by bottle. At the confirmed
-  target of a million events a second on one core (spec §9; ADR-0040,
-  measured on the CI runner for the reference line) that is well under a
-  minute a shift. A filling line itself was not measured.
+  about 16 million events a shift, bottle by bottle. Invariant checks are
+  on by default, and with them the confirmed target is 200,000 events a
+  second on one core (spec §9; ADR-0040, measured on the CI runner for the
+  reference line): about 80 seconds a shift. A filling line itself was not
+  measured.
 
 ## What the heavy clay data can and cannot check
 
