@@ -226,10 +226,11 @@ warning's message among its technical lines, as for the other warnings.
 - **The full `week.csv`**, every Try it and tutorial page, every reality-check
   comparison and every docs example: nothing is said, so their output is unchanged
   byte for byte (their tests and snapshots pass unchanged).
-- **Existing test fixtures** that trip it are hand-written files of one to five rows,
-  such as one reading at 09:30 in a shift from 09:00 to 11:00, or a state read at 14:40
-  and held to 22:00 after silences of at most 4 h 30 min; for each, the statement is
-  true and is what a reader should be told. None of their assertions changes.
+- **Existing tests** that trip it use hand-written files of one to five rows, such as
+  one reading at 09:30 in a shift from 09:00 to 11:00, or a state read at 14:40 and held
+  to 22:00 after silences of at most 4 h 30 min, or the random small files of the
+  property test that every row is used or listed. For each, the statement is true and
+  is what a reader should be told. None of their assertions changes.
 
 ### 7. Limits, stated
 
