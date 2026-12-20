@@ -6,7 +6,9 @@
   the nightly run waits for a budget; items 5 and 6 amended by ADR-0033; item 7
   amended by ADR-0036 and ADR-0038; item 1 amended by ADR-0044 (the CLI reference); item 3
   amended by ADR-0047 (exit 101 for every `internal.*` error); item 4 amended by ADR-0049
-  (progress lines as text only with `--details`)
+  (progress lines as text only with `--details`);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-26
 - Blocks: M7 (first commands under the contract), v0.2 Agent tier
 - Spec: §1, §3, §5 (rewritten), §7, §9, §10, §11, §12, §13, §14, §15;
@@ -212,7 +214,7 @@ the code. No local check can stop a process that has all the user's
 rights. A confirmation an agent cannot produce has to come from outside
 the machine: the library service keeps a sent payload pending until the
 contributor approves it in the service, signed in as themselves. That
-belongs to the parameter-library ADR (v0.3); question 5 asks whether to
+belongs to the parameter-library ADR (v0.4); question 5 asks whether to
 require it.
 
 ### 9. Contracts from spec §5, unchanged
@@ -258,7 +260,7 @@ be that it has no error bound and why; a confidence interval is one such stateme
 4. **Run-store location:** the nearest `.taktsim/` upward from the
    current directory, else the current directory, with `--store` to
    override (recommended); or a per-user cache directory?
-5. **Sharing confirmation:** the terminal code of item 8 in v0.3
+5. **Sharing confirmation:** the terminal code of item 8 in v0.4
    (recommended), and should the parameter-library ADR also require
    approval at the service, which is the only confirmation an agent with
    the user's rights cannot give? Recommended: yes.
@@ -280,7 +282,7 @@ The owner accepted ADR-0019 with every recommendation:
 4. The run store is the nearest `.taktsim/` upward from the current
    directory, else `.taktsim/` in the current directory; `--store`
    overrides it.
-5. Sharing uses the terminal one-time code of item 8 from v0.3, and the
+5. Sharing uses the terminal one-time code of item 8 from v0.4, and the
    parameter-library ADR requires approval at the service as well.
 6. The agent tutorial runs nightly against a fixed model version with a
    budget and a recorded transcript; every pull request is gated on a

@@ -1,6 +1,8 @@
 # ADR-0021: Trace format, message encoding and replay
 
-- Status: accepted (2026-11-05, by the owner, by merging the M3 pull request #21)
+- Status: accepted (2026-11-05, by the owner, by merging the M3 pull request #21);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-26
 - Blocks: M3; used by M5 and M7 (golden traces of reference models), M11
   (CSV export), v0.2 (`trace query`, Arrow reader)
@@ -113,7 +115,7 @@ none to events, whose own message length it replaces).
   it as an invalid record, so replay refuses a trace it cannot verify. A
   reader that only frames, such as `trace query` or an export (v0.2),
   can skip it. Adding a record kind (control decisions in M6, state
-  snapshots in v0.4) therefore changes the record format, not the file
+  snapshots in v0.5) therefore changes the record format, not the file
   format version.
 - **Chunk first time.** A reader looking for a time skips whole chunks
   by their header instead of decoding them; the reader checks it against
@@ -178,7 +180,7 @@ the record and showing both sides as text. A component's internal state
 component's invariants, which the replayed engine runs after every event
 with checks on. Comparing it directly would need a state digest from
 every component, a new `Component` method in core; the state snapshots
-of spec §14 (v0.4) are the natural place for that (question 1).
+of spec §14 (v0.5) are the natural place for that (question 1).
 
 ### Golden traces and the cross-platform job
 
@@ -352,7 +354,7 @@ this stated reason; every record line in the snapshots is unchanged.
    invariants; it does not compare component-internal state. A direct
    comparison needs a state digest method on `Component` (a core change).
    Is this reading right for v0.1, with state digests left to the
-   snapshots of v0.4?
+   snapshots of v0.5?
 2. **Measurement location.** ADR-0004 says the 10 M event numbers go into
    ADR-0007; they are recorded here and appended to ADR-0007's
    measurements. Fine?
@@ -369,7 +371,7 @@ The owner took the recommendations:
 
 1. Yes: replay compares every record, the clock, the item counts and the
    components' invariants after every event. Digests of component-internal
-   state come with the snapshots of v0.4.
+   state come with the snapshots of v0.5.
 2. Yes: ADR-0004 asks for the numbers in ADR-0007, so they are recorded
    there and here.
 3. Yes: CSV export stays in M11, as ADR-0004 says ("CSV in v0.1 (M11)").

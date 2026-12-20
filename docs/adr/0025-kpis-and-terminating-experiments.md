@@ -7,7 +7,9 @@
   §1 and §2 amended by ADR-0037 (the state `off`, KPIs per shift); §1, §2 and §5 amended
   by ADR-0039 (OEE and setup share); §2 amended by ADR-0041 (the rows `planned_stop`
   and `stopped`); the one-way doors amended by ADR-0047 (the error type
-  `run.thread_pool`)
+  `run.thread_pool`);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-11-08
 - Blocks: M8; used by M9 (warm-up, see "What this leaves ready for M9"), M10 (re-runs A2),
   M11 (`compare` reads experiments), M12 (Python calls the same API)
@@ -234,7 +236,7 @@ rendering may also show per hour. Inside the code they are typed (`Rate`, `SimDu
 
 **Types (ADR-0015 answer 5).** `throughput` a `Rate`; `lead_time` a time, the mean row;
 `wip` and `held` a number, as M5 registered `wip`, because a time-weighted mean is not a whole count;
-`utilization` a number; `state_shares` is not a scalar, so the v0.4 ADR that evaluates expressions
+`utilization` a number; `state_shares` is not a scalar, so the v0.5 ADR that evaluates expressions
 over observables refuses it there. M8 evaluates no expression, and neither a model nor a hash changes.
 
 **Undefined values.** Only two things have no value. A run with no delivered unit has no lead time, and
@@ -308,7 +310,7 @@ order, so without sorting two orders of one set would give one id and two docume
 | Experiments from nearby `s` overlap | yes | no | no |
 
 **S1.** The overlap matters only when comparing designs, which is for `compare` (M11) and
-v0.4 to refuse or use. (*Amended by ADR-0038 §3:* M15b's `what-if` uses it: two runs
+v0.5 to refuse or use. (*Amended by ADR-0038 §3:* M15b's `what-if` uses it: two runs
 are paired over the seeds both ran.) An upper end above 2^53 − 1 is exit 1, as for one seed.
 
 `n₀` is `DEFAULT_MIN_REPLICATIONS` (10), with no flag. `--max-runs` below it is exit 1,
@@ -710,7 +712,7 @@ Before v0.1 ships each costs regenerated files; the cost below is after that.
 | 4 | "An id must name one document" against an id over run ids alone | ADR-0024 §6, §8 | §10, X1; a note in ADR-0024 | no |
 | 5 | "`runs`: at least one" with nothing finished | ADR-0024 §3 | §5: the lowest seed's partial document | no |
 | 6 | The fold in components, stats consuming it, against the crate direction | ADR-0022 §9, `ci/check-crates.sh` | §1: the bridge in `taktsim-run` | no |
-| 7 | `wip(buf1) <= 30 parts` compares a number with a count | spec §6, ADR-0015 answer 5 | §2: number; the v0.4 ADR settles expressions | no |
+| 7 | `wip(buf1) <= 30 parts` compares a number with a count | spec §6, ADR-0015 answer 5 | §2: number; the v0.5 ADR settles expressions | no |
 | 8 | `taktsim-stats` has no line in `ci/check-crates.sh`, though its direction is in ADR-0014 | `ci/check-crates.sh` | add it | no |
 | 9 | Changing a precision target changes the model hash, so every run id: tightening 2 % to 1 % reruns everything, and nothing is reused | ADR-0024 §6, ADR-0002 | leave for M8, and ask (question 8) | no |
 | 10 | A seed list, unlike a precision run, has no flag budget, against "budgets are mandatory on long-running commands" | spec §5, ADR-0019 item 4 | §4: its length is the budget up to 1,000 seeds, and both flags beyond; ask (question 11) | no |

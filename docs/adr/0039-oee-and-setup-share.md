@@ -3,7 +3,9 @@
 - Status: accepted (2026-12-06, PR #114), by review; §1, §2, §10 and the open point
   "conventions as keys" amended by ADR-0041 (a planned stop that counts as a loss); §10,
   its tests and its one-way doors amended by ADR-0047 (`factor` in brackets after the
-  metric)
+  metric);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-12-06
 - Blocks: M18; used by M19 (the tutorial reads a line's OEE), the reality check after M15c
   (a plant's reported OEE is the first number to check a model against)
@@ -413,7 +415,7 @@ the constant is `model.wrong_type`, as the table says.
 
 The keys sit in `components`, so in the system hash as every component key is (ADR-0020
 §8): absent, each is left out, and no existing canonical text, hash or run id moves.
-Changing one changes the system hash, so a calibration (v0.3) would be run again; that is
+Changing one changes the system hash, so a calibration (v0.4) would be run again; that is
 the price of one rule for every component key. The model format stays `"1.0"`.
 
 ### 10. `compare`: OEE and setup share against the plant's figures

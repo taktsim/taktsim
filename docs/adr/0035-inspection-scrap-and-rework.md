@@ -1,6 +1,7 @@
 # ADR-0035: Inspection: scrap and rework
 
-- Status: accepted (2026-12-06, PR #106), by review; §8 amended by ADR-0039 (OEE's quality)
+- Status: accepted (2026-12-06, PR #106), by review; §8 amended by ADR-0039 (OEE's quality);
+  §4 amended by ADR-0050 (rework beside the line is placed in v0.3)
 - Date: 2026-12-06; revised 2026-12-06 after the first review (CHANGES NEEDED, PR #106)
 - Blocks: M17; used by M18 (OEE quality), M19 (the tutorial)
 - Amends: spec §4 (the Inspection row, conditions on unit attributes), ADR-0022 §5, §7,
@@ -335,7 +336,9 @@ lowers the parts in a loop.
 **Not in M17:** an off-line repair bench that sends parts back to the inspection
 (`qc → repair → qc`). New parts enter that loop at `qc`, not at its return target, so
 ADR-0023 §8 rejects it; the error says so. Allowing it is a change of the loop rule, with
-its own deadlock argument, and breaks no model when it comes.
+its own deadlock argument, and breaks no model when it comes. (*Amended by ADR-0050:* the
+owner placed it in v0.3 Lines on 2026-12-20, with inspection time and rates per variant;
+its ADR gives the argument.)
 
 ### 5. Streams and draws
 

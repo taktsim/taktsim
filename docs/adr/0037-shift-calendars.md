@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-06, PR #113), by review; its open points for M18 answered by
   ADR-0039; §10 amended by ADR-0042 (both spreads over shifts, the guards); §1, §2, §4,
   §5, §6, §7, §8 and §10 amended by ADR-0041 (planned stops at varying times); §10
-  amended by ADR-0043 (a floor under the degrees of freedom)
+  amended by ADR-0043 (a floor under the degrees of freedom); its open points amended by
+  ADR-0050 (a start from a stated fill is placed in v0.4)
 - Date: 2026-12-06
 - Blocks: M16; used by M18 (OEE's planned time, setup share's available time), M19 (the
   tutorial's line works in shifts), the reality check after M15c (a brick line that works
@@ -1033,7 +1034,9 @@ None ships before the v0.2 release; the cost below is after it.
 - **Rates per hour of working time**, beside the rates over the window, if M18 or the
   tutorial needs them.
 - **A start from a stated fill** (roadmap, "Not placed in a tier"): the `shifts` block and
-  `except` are the v0.2 answer to the empty start.
+  `except` are the v0.2 answer to the empty start. (*Amended by ADR-0050:* the owner placed
+  it in v0.4 Calibrate on 2026-12-20, and with it dated calendar exceptions for part of a
+  day, the reality check's G2.)
 - **Operators with shifts** (spec §4's Operator row) come with Operator: they would follow a
   calendar through `FOLLOWS_CALENDAR`, with no change here.
 - **`work` values W3 (restart) and W4 (start nothing that cannot finish)**, extra working
