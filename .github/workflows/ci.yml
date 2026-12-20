@@ -66,7 +66,20 @@ jobs:
       - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
           tool: cargo-deny@0.20.2
-      - run: cargo deny --locked check
+      # Its own empty CARGO_HOME, so that the yank check reads a fresh copy
+      # of the crates.io index. cargo-deny checks yanks only against the
+      # index cache that cargo keeps; rust-cache restores ~/.cargo with a
+      # cache from an earlier run, and with a complete Cargo.lock cargo never
+      # refreshes those entries, so a crate yanked since then passed
+      # (serde 1.0.229, yanked 2026-12-08, passed until 2026-12-20). The
+      # folder is emptied first, so nothing restored can be read.
+      - name: cargo deny (fresh index)
+        run: |
+          rm -rf "$CARGO_HOME"
+          mkdir "$CARGO_HOME"
+          cargo deny --locked check
+        env:
+          CARGO_HOME: ${{ runner.temp }}/cargo-home-deny
       - run: ci/check-crates.sh
 
   test:
