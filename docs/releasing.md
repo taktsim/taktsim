@@ -3,7 +3,7 @@
 How a version of taktsim reaches crates.io and the releases page (ADR-0031 §4,
 ADR-0032, ADR-0048). No token
 and no publishing touch your machine: apart from pushing the tag with `git`,
-every step is in a browser (or with `gh`, if you prefer). The crates are published by the workflow `publish.yml`
+every step is in a browser (or with `gh` signed in as you, if you prefer). The crates are published by the workflow `publish.yml`
 on GitHub, and only after you approve it.
 
 Each release publishes the nine crates `taktsim-units`, `-core`, `-stats`,
@@ -95,23 +95,35 @@ With it, a tag `v*` can only come from you.
    changelog, the benchmark report and, from 0.2.0, the four downloads of the
    program and `SHA256SUMS` appears under **Releases**. Check it:
    [What to check on the draft](#what-to-check-on-the-draft).
-4. **Start the publishing workflow.** **Actions → publish → Run workflow.**
-   Under **Use workflow from**, pick **Tags → v0.2.0**. For **auth**, pick
-   **token** for 0.1.0 and 0.2.0, each of which adds new crates, and **trusted**
-   (the default) for every other release. Click **Run workflow**. Or in a terminal:
-   `gh workflow run publish.yml --ref v0.2.0 -f auth=token`.
+4. **Start the publishing workflow, yourself, in your browser.** **Actions →
+   publish → Run workflow.** Under **Use workflow from**, pick **Tags →
+   v0.2.0**. For **auth**, pick **token** for 0.1.0 and 0.2.0, each of which
+   adds new crates, and **trusted** (the default) for every other release.
+   Click **Run workflow**.
+
+   The run's page then names you as the one who triggered it, which step 5
+   checks. A terminal works too, if `gh` there is signed in as you
+   (`gh auth status` shows your account):
+   `gh workflow run publish.yml --ref v0.2.0 -f auth=token`. Do not type it in
+   an agent's session: there `gh` is signed in as the project's bot, and the
+   page names `taktsim-bot` instead of you. If that happens, cancel the run
+   (**Cancel workflow** on its page) and start it again in your browser. Before
+   you approve, that costs nothing.
 5. **Approve it, if it is yours.** The job `verify` runs first, without any
    token: it checks that the tag is on `main` and matches every crate's version,
    that the guard passes, with **trusted** that every crate already exists, and
    builds every package. Then the job `publish` shows **Waiting for review**.
    Before you approve, check on the run's page:
-   - you started this run yourself, just now (the page says who triggered it);
+   - you started this run yourself, just now: the page names you as the one
+     who triggered it, not `taktsim-bot` or anyone else;
    - it runs on the tag you pushed (`v0.2.0`), and its commit is the one you
      tagged on `main`.
 
    If so, click **Review deployments**, tick **crates-io**, then **Approve and
    deploy**. If anything differs, or you did not start it, click **Reject**
-   instead and find out who did.
+   instead and find out who did. If the page names `taktsim-bot` only because
+   you typed the command in an agent's session, click **Reject** too and start
+   the run again in your browser (step 4).
 6. **Watch it publish.** It publishes one crate at a time. crates.io lets an
    account create only a few new crates at once, then about one every ten
    minutes, so 0.1.0, with nine new crates, can take 40 minutes or more (0.2.0
@@ -130,7 +142,7 @@ Only you and others with write access see a draft. Before you publish it (step
 7), on **Releases →** the draft:
 
 1. **The title and the notes:** `taktsim v0.2.0`, with the changelog of this
-   version as the notes.
+   version as the notes: one heading `## 0.2.0`, and no earlier version below it.
 2. **The files** (under **Assets**): exactly these six, with the tag's version
    in each archive's name (ADR-0048):
    - `benchmark-report.md`
@@ -221,8 +233,9 @@ again. If you start 0.2.0 with **trusted** by mistake, nothing is published:
    repository secret.
 
 **The run:** steps 4 to 7 of [Each release](#each-release), on the tag
-`v0.2.0`, with **auth: token**:
-`gh workflow run publish.yml --ref v0.2.0 -f auth=token`. Before you are asked,
+`v0.2.0`, with **auth: token**, started in your browser (or with
+`gh workflow run publish.yml --ref v0.2.0 -f auth=token` in a terminal where
+`gh` is signed in as you, not in an agent's session). Before you are asked,
 `verify` checks the tag, the versions and every package (the existence check is
 for **trusted** only); the job `publish` then skips the placeholder `taktsim`,
 already on crates.io at 0.0.0, and publishes the nine crates in order, with
@@ -241,3 +254,26 @@ needs it.
 3. If the other eight crates do not have their trusted publisher yet ([Once,
    after 0.1.0](#once-after-010-trusted-publishing-then-no-token)), add it now
    too; otherwise the next release, with **trusted**, fails on them.
+
+**How 0.2.0 went, on 2026-12-20:**
+
+1. The release pull request #170 merged at 17:09 UTC; the tag `v0.2.0` points
+   at its last commit, `b093d17`, on `main`.
+2. The tag's `release` run
+   ([50654870206](https://github.com/taktsim/taktsim/actions/runs/50654870206))
+   was green at 17:16 and drafted the release with the six files.
+3. The draft's notes held 0.2.0's changelog and, below it, all of 0.1.0's again.
+   The owner cut them to 0.2.0's by hand before publishing. Since then the notes
+   hold only the version released.
+4. The `publish` run
+   ([50659209806](https://github.com/taktsim/taktsim/actions/runs/50659209806)),
+   with **auth: token**, was started with `gh` from inside an agent's session,
+   so its page named `taktsim-bot` as the one who triggered it. The owner
+   reports approving it knowing that. Since then step 4 says to start it in the
+   browser.
+5. The run was green at 17:52: the nine crates are on crates.io at 0.2.0,
+   `taktsim-adapters` for the first time; the placeholder `taktsim` stayed at
+   0.0.0.
+6. The release was published at 17:57.
+7. The owner reports that the token is revoked, on crates.io and on GitHub, and
+   that `taktsim-adapters` has its trusted publisher.
