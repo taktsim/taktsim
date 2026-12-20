@@ -15,7 +15,8 @@
   numbers in v0.2's sections); the version numbers in ADR-0002, ADR-0003, ADR-0004,
   ADR-0006, ADR-0009, ADR-0013, ADR-0014, ADR-0015, ADR-0017, ADR-0019, ADR-0020,
   ADR-0021, ADR-0022, ADR-0025, ADR-0036, ADR-0038, ADR-0039, ADR-0041 and ADR-0044;
-  a placement in ADR-0034, ADR-0035 §4 and ADR-0037; the ADR index; the README;
+  a placement in ADR-0034, ADR-0035 §4 and ADR-0037; a note in ADR-0049's status line;
+  the ADR index; the README;
   `docs/reality-check-v0.2.md`; concept pages 13 and 14; two doc comments in
   `taktsim-adapters`
 - Spec: §2 (no principle is touched), §11 (release tiers); CLAUDE.md, "Roles" (scope
@@ -95,8 +96,8 @@ edits in other files. What the pass found goes into v0.3 or later.
    products, materials and parts lists as it needs. Split makes one unit into many.
    Together they group pieces into a load and back.
 3. **Stations that act together.** A paced line: one takt, its units advance together,
-   and a stop at one station stops the group. And a changeover that a group of stations
-   makes together. Both are new to the spec.
+   and a breakdown or a planned stop at one station stops the group. And a changeover
+   that a group of stations makes together. Both are new to the spec.
 4. **Order lists with due dates**, and lateness and on-time delivery as results.
 
 **v0.4 Calibrate** gains, because a fit against dated plant data needs them:
@@ -134,8 +135,21 @@ travels with the unit; a work time that falls with the unit number; several attr
 per unit; parts in the unit's own sequence; a resequencing store; a limit on material
 over an area; a tank or buffer for one product at a time; scrap caused by a stop; a
 first-piece check after a setup; changeover families; a stated pack size so that
-results convert; sequence quality and overtime as results. The list promises nothing.
-It keeps the pass from being done twice.
+results convert; sequence quality and overtime as results; a changeover or a clean
+after a stated number of units, or between two lots of one product; transport on a
+fixed round with a timetable; lots that stay together from machine to machine while
+scrap counts pieces; the number and the length of stops as results and as a check in
+`compare`. That is nineteen. The list promises nothing. It keeps the pass from being
+done twice.
+
+The last four were not in the merged list the owner decided on. The review of this
+ADR's pull request found them in the reports and in no table, and the working reports
+are not kept, so they are written down here. Each lies near a planned item that does
+not reach it, and the roadmap's entry says how far that item goes: v0.6's tool change
+after a stated number of cycles, v0.6's transport resources, v0.3's grouping of
+pieces into a load, and the scoring of a fit in v0.4. In the entry on crews, what
+stays a gap beside v0.5's "one task may need several operators" is the work of a
+station stated in labour hours and a duration that follows the size of the crew.
 
 One finding of the pass was in no list when the owner decided: work that does not fit
 the takt at a station of a paced line (the worker follows the unit, a helper comes, or
@@ -161,28 +175,44 @@ reference case.
   and conservation on a model with a repair station that only reworked units visit,
   and no rework loop of a generated model that comes to a standstill; an Inspection
   that applies to each unit exactly the times and rates of its variant; on a paced
-  line, every unit of the group advances at the same instant and the line stands
-  exactly while one of its stations is stopped; stations that change over together are
-  in changeover over the same interval; exactly the units of an order list are
-  released, and lateness and on-time delivery match hand-computed cases.
+  line, every unit of the group advances at the same instant, and the line does not
+  advance while one of its stations is `down` (a breakdown) or `stopped` (a planned
+  stop that counts as a loss, ADR-0041), nor while its exit is blocked or its stations
+  are off on a calendar; a group that changes over together makes one changeover per
+  change of variant, and none of its stations works a unit of the new variant before
+  it has ended; exactly the units of an order list are released, and lateness and
+  on-time delivery match hand-computed cases.
 - **v0.4 Calibrate.** Each kind of stop follows its own times from its own random
   stream, and the kinds add up to the station's time down; a run started from a stated
   fill holds exactly the stated units at time zero, and conservation counts them; a
   resource is unavailable exactly when its calendar with its dated exceptions says so.
 - **v0.5 Optimize.** A task that needs operators starts exactly when it holds as many
-  as it needs, with a reference case of two machines that share one operator; units of
-  a shared resource held plus units free equal the declared number at every event,
-  with a reference case of fewer pallets than places.
+  as it needs, with a reference case of two machines that share one operator; a station
+  that needs a shared resource works only while it holds one (it may hold one without
+  working: while its unit waits, or while it is down); units held, units free and units
+  on their way back add up to the declared number at every event, with a reference
+  case of fewer pallets than places.
 - **v0.6 Plant.** A tool change or a refill begins exactly after the declared number
   of cycles; a process time that follows a buffer's fill changes exactly when the fill
-  crosses a declared level.
+  crosses a declared level, and one that follows the calendar changes exactly at the
+  declared times.
 - **"Line vocabulary"** keeps the CONWIP cap, lineage on a three-level parts list, and
   the hand-computed reference cases.
 
 The criteria say what must hold, not how a component is built. Keys, states, streams
-and trace records are decided by the ADR of each item when it is built. Three choices
-a criterion leaves open on purpose: what starts a joint changeover, how a stated fill
-is written, and whether a shared resource and an operator are one mechanism.
+and trace records are decided by the ADR of each item when it is built.
+
+Choices the criteria and the spec's text leave open on purpose, each for the ADR of
+its item:
+
+- what starts a joint changeover, and whether its stations take the same time or each
+  its own. Decided here is only that the group makes one changeover, with one end,
+  before which no station works the new variant;
+- where a stated fill is written (in the model or in the experiment), and so which
+  hash covers it (ADR-0020 §8);
+- whether a shared resource and an operator are one mechanism, and whether the way
+  back of a shared resource takes time;
+- which states of a station besides `down` and `stopped` hold a paced line.
 
 ### 5. How the renumbering is written
 
@@ -195,7 +225,7 @@ so that a reader of one file alone gets the right version.
   "version numbers after v0.2 amended by ADR-0050". Words that are quoted stay as they
   were said or printed: the owner's words of 2026-12-07 in ADR-0041 (with a note beside
   them), the sample output in ADR-0038 §13, and the "(v0.4)" that ADR-0049 quotes from
-  the text of the time.
+  the text of the time; the status lines of ADR-0038 and ADR-0049 say so.
 - **Pages:** the README, concept pages 13 and 14, and `docs/reality-check-v0.2.md`,
   which also says where the owner has since placed its findings G2 and G7.
 - **Code:** two doc comments in `taktsim-adapters`. No generated file changes.
@@ -227,10 +257,15 @@ ADR-0050":
 4. **Spec §15**, optimizers: v0.4.
 5. **Roadmap.** "Moved out of v0.2", "Not placed in a tier" and "The tiers after
    v0.2" rewritten; "Known gaps, in no plan" added; in v0.2's sections, the six
-   version numbers that point at a later version, and nothing else.
+   version numbers that point at a later version and, at M15c, a note that order
+   lists are placed since; nothing else there. The sentence that says how to read an
+   old "v0.2" gains: for Assembly, Split and order lists, read "v0.3". That sentence
+   covers ADR-0020, ADR-0023 §7, ADR-0025 §1, M6 and the comments in the code, which
+   keep their words.
 6. **ADR-0002, 0003, 0004, 0006, 0009, 0013, 0014, 0015, 0017, 0019, 0020, 0021,
    0022, 0025, 0036, 0038, 0039, 0041, 0044:** the version numbers, as in Decision 5.
-   The ADR index's note on open decisions likewise.
+   The ADR index's note on open decisions likewise. **ADR-0049:** a note in its status
+   line on the "(v0.4)" it quotes; its text is unchanged.
 7. **ADR-0034**, Context: order lists and on-time delivery are placed in v0.3.
    **ADR-0035 §4:** the repair bench beside the line is placed in v0.3. **ADR-0037**,
    open points: a start from a stated fill is placed in v0.4, with dated calendar
