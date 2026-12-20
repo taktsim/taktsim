@@ -20,7 +20,7 @@ internal parts, published because `cargo install taktsim-cli` needs them; their
 READMEs, descriptions and crate docs say that their API may change in any
 release before 1.0 (owner, 2026-12-08).
 
-**0.2.0 needs the token once more**, because `taktsim-adapters` is new on
+**0.2.0 needed the token once more**, because `taktsim-adapters` was new on
 crates.io: see [Once, for 0.2.0](#once-for-020-the-new-crate-taktsim-adapters).
 
 ## Once, before 0.1.0
@@ -39,6 +39,11 @@ On GitHub, in the repository `taktsim/taktsim`:
 4. Under **Deployment branches and tags**, choose **Selected branches and tags**,
    then **Add deployment branch or tag rule**: **Ref type: Tag**, **Name
    pattern: `v*`**. Click **Add rule**.
+5. Check that the rule is on: open **Settings → Environments → crates-io**
+   again. Under **Deployment protection rules**, **Required reviewers** is
+   ticked with your name below it, and **Allow administrators to bypass** is
+   unticked. Look again before each release; without this rule the publish
+   job starts without asking you.
 
 ### 2. The crates.io token, for 0.1.0 (and once more for 0.2.0, below)
 
@@ -112,7 +117,13 @@ With it, a tag `v*` can only come from you.
 5. **Approve it, if it is yours.** The job `verify` runs first, without any
    token: it checks that the tag is on `main` and matches every crate's version,
    that the guard passes, with **trusted** that every crate already exists, and
-   builds every package. Then the job `publish` shows **Waiting for review**.
+   builds every package. Then the job `publish` waits: the run's page shows
+   **Waiting for review** and a **Review deployments** button. If instead the
+   job `publish` starts by itself, the environment has no required reviewers:
+   click **Cancel workflow** at once and fix the rule (step 5 of [The GitHub
+   environment](#1-the-github-environment-crates-io)). The crates it published
+   before you cancelled stay on crates.io; crates.io cannot take a version
+   back, only yank it.
    Before you approve, check on the run's page:
    - you started this run yourself, just now: the page names you as the one
      who triggered it, not `taktsim-bot` or anyone else;
@@ -143,6 +154,8 @@ Only you and others with write access see a draft. Before you publish it (step
 
 1. **The title and the notes:** `taktsim v0.2.0`, with the changelog of this
    version as the notes: one heading `## 0.2.0`, and no earlier version below it.
+   (A final release after a pre-release tag, such as `v1.0.0` after
+   `v1.0.0-rc.1`, lists only the commits since the pre-release.)
 2. **The files** (under **Assets**): exactly these six, with the tag's version
    in each archive's name (ADR-0048):
    - `benchmark-report.md`
@@ -268,12 +281,18 @@ needs it.
 4. The `publish` run
    ([50659209806](https://github.com/taktsim/taktsim/actions/runs/50659209806)),
    with **auth: token**, was started with `gh` from inside an agent's session,
-   so its page named `taktsim-bot` as the one who triggered it. The owner
-   reports approving it knowing that. Since then step 4 says to start it in the
-   browser.
-5. The run was green at 17:52: the nine crates are on crates.io at 0.2.0,
+   so its page named `taktsim-bot` as the one who triggered it. Since then
+   step 4 says to start it in the browser.
+5. GitHub recorded no approval for that run. The job `publish` started four
+   seconds after `verify` ended, and the `crates-io` deployment went from
+   waiting to queued within a second. 0.1.0's run
+   ([47645512792](https://github.com/taktsim/taktsim/actions/runs/47645512792))
+   shows the same: no approval recorded, and `publish` started four seconds
+   after `verify`. So check the environment's rule before the next release
+   (step 5 of [The GitHub environment](#1-the-github-environment-crates-io)).
+6. The run was green at 17:52: the nine crates are on crates.io at 0.2.0,
    `taktsim-adapters` for the first time; the placeholder `taktsim` stayed at
    0.0.0.
-6. The release was published at 17:57.
-7. The owner reports that the token is revoked, on crates.io and on GitHub, and
+7. The release was published at 17:57.
+8. The owner reports that the token is revoked, on crates.io and on GitHub, and
    that `taktsim-adapters` has its trusted publisher.
