@@ -9,7 +9,9 @@
   ADR-0041 (`stopped` in `states`); §7 amended by ADR-0043 (a floor under the degrees
   of freedom); §3, §7, §8 and §11 amended by ADR-0047 (a row in brackets, `counts` keys,
   `per_value`, error names); §7 and §8 amended by ADR-0049 (the text view for people, its
-  warnings not repeated on stderr)
+  warnings not repeated on stderr);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
@@ -113,7 +115,7 @@ states the instant its clock's zero stands for.
   time.
 - **Hashes:** in the model hash, like every key of the model; not in the system hash
   (ADR-0020 §8: `experiment` is outside `SYSTEM_SECTIONS`), so a calibration certificate
-  (v0.3) stays valid when only the start moves.
+  (v0.4) stays valid when only the start moves.
 - **Absent:** left out of the normalized form, as every absent optional key is (ADR-0020
   §7). So every model without it keeps its canonical text, both hashes, its run ids, its
   traces and its golden results, byte for byte.
@@ -237,7 +239,7 @@ Where the mapping and the thresholds live:
 | One model, several data sources (an MES export, a public dataset) | one model file each | one checks file each | long command lines |
 | Under version control, next to the model (principle 1; spec §7 layer 4 keeps acceptance thresholds next to the model) | yes | yes | no |
 | Checked at load with paths, published schema (principle 2) | yes | yes | flags have no paths inside |
-| v0.3's `calibrate` reuses the thresholds | yes | yes | no |
+| v0.4's `calibrate` reuses the thresholds | yes | yes | no |
 
 **M2,** the **checks file**: a YAML or JSON document read in `taktsim-run` with
 `taktsim-model`'s public decoder (the same YAML subset, decoder and positions as a model,
@@ -1004,7 +1006,7 @@ None ships before the v0.2 release; the cost below is after it.
 | --- | --- | --- | --- |
 | `experiment.start`: the key, its place, RFC 3339 with an offset, the canonical text with the offset kept, in the model hash and not the system hash, absent changes nothing | every model with a start; M16's calendars | a model format change | `start_is_canonical`, `a_model_without_start_keeps_its_bytes`, `start_is_not_in_the_system_hash`, model schema freshness |
 | Simulation time τ is the instant `start + τ` | M16, every comparison | every comparison and calendar | `start_changes_no_stream`, the kinds' hand tests |
-| The checks file, `taktsim-checks/1`: its keys, one metric of one component per check, `states` from codes to state names, thresholds `relative` of the measured value or `absolute` | every checks file; v0.3's `calibrate` | a new format; every checks file | B2 table, schema freshness |
+| The checks file, `taktsim-checks/1`: its keys, one metric of one component per check, `states` from codes to state names, thresholds `relative` of the measured value or `absolute` | every checks file; v0.4's `calibrate` | a new format; every checks file | B2 table, schema freshness |
 | The four kinds and their rules (§5), closed windows, a period without rows undefined | every measured value | every comparison changes | the kinds' hand tests |
 | The rule of §7: Welch and prediction intervals, α = 5 % with Bonferroni, `differs` only beyond threshold plus half-width, `not_judged` fails and is counted apart, the 5 % worded as "wrongly said to differ" for any model within its thresholds, `agree_not_shown` and its warning, the words `agrees`, `differs`, `not_judged` (question 1) | what taktsim claims about a model and its data | a public claim withdrawn; every comparison's verdict | B5 tests, `the_rule_on_page_14` |
 | `taktsim-comparison/1`: its fields, `passed` as the reader's only test, `against` as the place for what was compared with | M15b, M19, every reader | a new format | CLI snapshots, schema freshness |

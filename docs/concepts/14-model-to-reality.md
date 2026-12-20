@@ -129,7 +129,7 @@ the buffers are. And check on data the model was not fitted to.
 ## Calibration in taktsim
 
 Fitting each input by hand works for a two-station line. For a real plant,
-taktsim's calibration (spec §6, the v0.3 tier) will close the loop
+taktsim's calibration (spec §6, the v0.4 tier) will close the loop
 automatically. It replays the observed period with many seeds and scores
 the gap for each metric. It then adjusts the parameters you declared free,
 within their bounds, and stops when every metric is within its threshold or

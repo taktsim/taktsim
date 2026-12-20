@@ -1,6 +1,8 @@
 # ADR-0041: Planned stops at varying times
 
-- Status: accepted (2026-12-07, PR #127), by review
+- Status: accepted (2026-12-07, PR #127), by review;
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-12-07
 - Blocks: the code of planned stops (before M18's code); used by M18 (planned time for OEE
   and setup share), M19 (a tutorial on real data), the reality check's model
@@ -37,10 +39,11 @@ And one more need came with it:
   plant's OEE must be able to say which of its planned stops is which.
 
 The report asked whether planned stops at varying times are engineering in v0.2 or
-maintenance (v0.5). **The owner decided (2026-12-07), on these words:** "A planned stop
+maintenance (v0.6). **The owner decided (2026-12-07), on these words:** "A planned stop
 per shift with a random start and/or duration, as part of the shift calendar (M16/M18).
 Small, needed for OEE on real data. Full maintenance (by machine counters, crews, spare
-parts) stays in v0.5."
+parts) stays in v0.5." (*Amended by ADR-0050:* the owner's words are kept; Plant, their
+v0.5, is v0.6 since 2026-12-20.)
 
 What exists and is built on:
 
@@ -768,7 +771,7 @@ None ships before the v0.2 release; the cost below is after it.
 | 3 | "Planned" means decided in advance, yet the time is random here | owner's wording, ISO 22400 | planned as in planned downtime: the plant intends the stop and does not count it as a failure; the model knows its pattern, not its day. OEE treats it as ISO's planned downtime unless the model says it counts as a loss (§5) |
 | 4 | The brick plant counts cleaning as an OEE loss, its unscheduled hour not | the plant's data, ADR-0039 §1 | each stop says how it counts (`counts_as`, §5); planned downtime by default, as ADR-0039 §1 reads a break |
 | 5 | ADR-0039 §1: availability can be read from the resource's own `state_shares` | ADR-0039 §1 | kept: a loss stop is its own state, `stopped`, not a rule in the fold (§5) |
-| 6 | Maintenance is v0.5 | roadmap, owner (2026-12-07) | a planned stop has no machine counter, crew or spare part; it is a pattern in the calendar, the owner's "small" version. A planned stop on a Machine by operating hours stays in v0.5 |
+| 6 | Maintenance is v0.6 | roadmap, owner (2026-12-07) | a planned stop has no machine counter, crew or spare part; it is a pattern in the calendar, the owner's "small" version. A planned stop on a Machine by operating hours stays in v0.6 |
 | 7 | ADR-0037 §1: a follower's `STATES` end with `off`, and `states_of` drops only that last name | ADR-0037 §1, §4; `run.rs` | `off` stays last and the check stays; `stopped` goes before it, and `states_of` drops by name (§5); amendment 6 |
 
 ## Open points
@@ -776,7 +779,7 @@ None ships before the v0.2 release; the cost below is after it.
 - **Stops per group of followers** (L2), as a key on a `shifts:` entry. Additive.
 - **Breaks as a loss** (ADR-0039's open point) could reuse `stopped`, with a key on a
   break. Additive.
-- **A planned stop on a Machine by operating hours or counts**: maintenance, v0.5 (owner,
+- **A planned stop on a Machine by operating hours or counts**: maintenance, v0.6 (owner,
   2026-12-07).
 - **Unbounded start distributions**, with a rule for draws outside the window. Additive.
 - **A count drawn per shift** (C3) and **a stop per day rather than per shift**. Each

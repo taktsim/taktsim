@@ -136,8 +136,9 @@ two designs run by run, seed by seed, and compute its mean and half-width as
 above. If the interval does not contain 0, the difference is clear. Page
 3's overlap rule is a quick, cautious check when only the two intervals are
 at hand. The difference's own interval is sharper: it can show a clear
-difference even where the two intervals overlap. From v0.4 on, taktsim
-does this when two designs are compared (spec §6, common random numbers).
+difference even where the two intervals overlap. taktsim's `what-if` does
+this when two runs are compared (spec §6, common random numbers); many
+designs at once come with v0.5.
 
 ## Warm-up
 

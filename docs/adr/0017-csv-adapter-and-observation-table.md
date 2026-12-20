@@ -1,7 +1,9 @@
 # ADR-0017: CSV adapter and the observation table
 
 - Status: accepted (2026-10-26, by the owner, by merging the Track D pull request #8);
-  answer 3 and the home of the time types amended by ADR-0036; answer 3 amended by ADR-0037
+  answer 3 and the home of the time types amended by ADR-0036; answer 3 amended by ADR-0037;
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-25
 - Blocks: M11
 - Spec: §8 (internal observation format, rules), §2 principles 2, 3 and 6,
@@ -188,7 +190,7 @@ here at the same path.)
   offset, entity and signal, and the row's index in the table: for an
   implausible value the row stays in the table; a missing value's row is
   not in it, and the flag is its record. Deferred to the data-quality
-  report (v0.3), because they need the meaning of a signal: decreasing
+  report (v0.4), because they need the meaning of a signal: decreasing
   cumulative counters (resets, wrap-around), gaps against an expected
   sampling interval, duplicates (same timestamp, entity and signal), stuck
   values, implausible timestamps (e.g. 1970 from an unset clock).

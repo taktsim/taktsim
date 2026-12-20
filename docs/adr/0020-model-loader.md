@@ -5,7 +5,9 @@
   section 8's SHA-256 source amended by ADR-0021 (owner, 2026-11-05:
   `sha2` stays, `taktsim_core::digest` is withdrawn); section 10 amended by
   ADR-0036 (`experiment.start`); section 5 amended by ADR-0038 (overrides);
-  sections 8 and 10 amended by ADR-0037 (`shifts`, `experiment.offset_changes`)
+  sections 8 and 10 amended by ADR-0037 (`shifts`, `experiment.offset_changes`);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-26
 - Blocks: M4; used by M5 (component entries), M6 (edges), M7 (`validate`,
   errors), M8 (observables), M12 (Python errors)
@@ -248,7 +250,7 @@ fingerprints, because two questions need different answers:
 | Answers | "is this exactly the run I can redo?" | "is this the same system?" |
 | Covers | the whole normalized model | only `format`, `components`, `flow` (`SYSTEM_SECTIONS`) |
 | Computed as | SHA-256 of the canonical JSON of the normalized model (ADR-0002, unchanged) | SHA-256 of the canonical JSON of the object holding only those three keys, with their normalized values |
-| Used by | run ids, run provenance, trace headers, exact replay (spec §4, §5, §8, §9; ADR-0004) | from v0.3, calibration certificates (spec §6), so a calibration stays valid when only what is asked of the system changes |
+| Used by | run ids, run provenance, trace headers, exact replay (spec §4, §5, §8, §9; ADR-0004) | from v0.4, calibration certificates (spec §6), so a calibration stays valid when only what is asked of the system changes |
 
 The rule behind the split: the system hash covers what the system is;
 `model` (name, seed, time unit), `experiment` (type, horizon, precision)

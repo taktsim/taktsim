@@ -1,6 +1,7 @@
 # ADR-0034: A planned order of variants
 
-- Status: accepted (2026-12-06, PR #104), by review
+- Status: accepted (2026-12-06, PR #104), by review; Context amended by ADR-0050 (order
+  lists are placed in v0.3)
 - Date: 2026-12-06
 - Blocks: M15c; used by M15b's Try it step and M18 (a line whose setups can be
   counted by hand)
@@ -27,7 +28,9 @@ The roadmap asks this ADR for the key and its form, how it goes with `batch`,
 B13 asks that "a Source with a stated order of variants releases them in exactly
 that order, repeating". Order lists (order id, quantity, release and due dates,
 on-time delivery) stay under "Moved out of v0.2": this ADR says which variant a
-Source makes next, never when, how many, or for whom.
+Source makes next, never when, how many, or for whom. (*Amended by ADR-0050:* the owner
+placed order lists and on-time delivery in v0.3 Lines on 2026-12-20; what this ADR
+decides is unchanged.)
 
 Every decision here is an engineering one (CLAUDE.md, "Roles"): a model key, its
 errors, its normalized form and its run-time meaning. It adds no dependency, needs

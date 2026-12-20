@@ -8,6 +8,11 @@ other weeks. The roadmap asks for this check after M15a to M15c ("Reality check
 after M15a to M15c"). The model and the data are in
 [`benchmarks/reality-check/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/reality-check).
 
+*Amended by ADR-0050 (2026-12-20):* the version numbers after v0.2 on this page are
+the new ones (Calibrate is v0.4, Plant v0.6; each was one lower when the page was
+written), and G2 and G7 say where the owner has since placed them. What other kinds
+of line need is on [the coverage page](coverage-2026-12.md).
+
 ## In short
 
 - **The data.** A real brick plant in Cyprus. The data cover one station of the
@@ -219,13 +224,13 @@ Each gap is marked:
 
 | # | Gap | Effect here | Mark |
 | --- | --- | --- | --- |
-| G1 | **Planned stops at varying times.** Cleaning and quality control happen at a different time every day (from 07:15 to 15:23); a Machine has one kind of failure, and a break is fixed. | Cleaning is a fixed break. Its share cannot vary, so `compare` cannot judge it and fails. | engineering, placed in v0.2 by the owner on 2026-12-07: a minimal planned stop per shift with a random start and duration, part of the shift calendar (ADR-0041, code in PR #131). A stop on a Machine by operating hours stays maintenance, v0.5. It feeds M18's availability. |
-| G2 | **Time off decided on the day.** "No production scheduled" (23 stops, about an hour each) and overtime (31 March 2026, stops logged after 15:30) are known only afterwards; a calendar holds whole-day holidays only. | Most of the model's 7 % excess of good pieces in the fitted weeks. The six overtime rows are unused (`outside_shifts`). | engineering: dated exceptions to a calendar for part of a day, closed or extra, as an M16 follow-up. M18 needs them too: the plant's OEE leaves this time out of planned time. |
+| G1 | **Planned stops at varying times.** Cleaning and quality control happen at a different time every day (from 07:15 to 15:23); a Machine has one kind of failure, and a break is fixed. | Cleaning is a fixed break. Its share cannot vary, so `compare` cannot judge it and fails. | engineering, placed in v0.2 by the owner on 2026-12-07: a minimal planned stop per shift with a random start and duration, part of the shift calendar (ADR-0041, code in PR #131). A stop on a Machine by operating hours stays maintenance, v0.6. It feeds M18's availability. |
+| G2 | **Time off decided on the day.** "No production scheduled" (23 stops, about an hour each) and overtime (31 March 2026, stops logged after 15:30) are known only afterwards; a calendar holds whole-day holidays only. | Most of the model's 7 % excess of good pieces in the fitted weeks. The six overtime rows are unused (`outside_shifts`). | engineering: dated exceptions to a calendar for part of a day, closed or extra, as an M16 follow-up. M18 needs them too: the plant's OEE leaves this time out of planned time. Placed in v0.4 Calibrate by the owner on 2026-12-20 (ADR-0050). |
 | G3 | **Products of different speed.** taktsim can do this: `cycle_time_by_variant` with a `sequence`. The data give no pieces or run time per product; only 9 of 62 days ran one product. | One cycle time. The model's daily spread is about a quarter of the plant's. | data |
 | G4 | **Scrap.** The model scraps at the fitted rate, and the scrapped pieces are in the observations. `compare` cannot check `scrapped(quality)`: its error `checks.not_comparable` lists lead time, state shares, throughput and WIP. | Scrap tripled after the improvement cycle, and nothing caught it. | engineering: scrap and inspection outcomes as metrics for `compare`. M18's quality factor needs them. |
 | G5 | **OEE.** The plant reports OEE and its three factors every day. | Not compared. | engineering: M18, as planned. This is the first check to add once M18 lands. |
 | G6 | **The rest of the line.** The dryer, kiln, hacking station and racks appear only as causes of this station's stops (the hacking station caused 181 of 635). | One station is modelled. Its stops stand for the whole line's. | data first (no per-station events). A model of the line would then need a batch process for the kiln and conveyors and stores: Line vocabulary, scope. |
-| G7 | **Order lists.** The plant's production plan (which product, how many, when) is not in the data. | Two variants alternate after the mean number of pieces between changeovers. | data; order lists are also in "Moved out of v0.2" (scope), but these data could not use them. |
+| G7 | **Order lists.** The plant's production plan (which product, how many, when) is not in the data. | Two variants alternate after the mean number of pieces between changeovers. | data; order lists are also in "Moved out of v0.2" (scope; placed in v0.3 Lines by the owner on 2026-12-20, ADR-0050), but these data could not use them. |
 | G8 | **Assembly.** This line has none. | — | — |
 | G9 | **The what-if** ("how much more would the plant make with half the unplanned stops?") needs `--set` and the run-against-run comparison of M15b (PR #120). | Not run: #120 merged on 2026-12-07, after these runs, and this branch is built on #123. | engineering, already in v0.2: a follow-up once this branch is on `main`. |
 
@@ -327,7 +332,7 @@ passes, and a what-if.
   stop log into observations. The tutorial should show that step, or the CSV
   adapter could map columns (engineering).
 - **Fitting is by hand.** Parameters come from the logs through a script, as
-  the roadmap expects until `calibrate` in v0.3. The tutorial should say so.
+  the roadmap expects until `calibrate` in v0.4. The tutorial should say so.
 - **It should state the limit of the accuracy statement.** If the tutorial
   uses data like these, it should say that the ± holds only when the model
   varies as much as the plant (issue 6).
@@ -339,10 +344,10 @@ Their weakness is the plant's unexplained day-to-day spread (G3).
 ## The owner's decision
 
 This report asked whether a planned stop at a varying time, such as cleaning, is
-engineering in v0.2 or maintenance in v0.5. **The owner answered on 2026-12-07:
+engineering in v0.2 or maintenance in v0.6. **The owner answered on 2026-12-07:
 minimal in v0.2.** A planned stop per shift with a random start and/or duration
 comes in as part of the shift calendar (M16/M18). Full maintenance, by machine
-counters, crews and spare parts, stays in v0.5. ADR-0041 (accepted) adds it,
+counters, crews and spare parts, stays in v0.6. ADR-0041 (accepted) adds it,
 with its code in PR #131. The reference model
 `benchmarks/models/brick_line_calendar.yaml` writes this plant's calendar with
 its four planned stops. The runs in this report came before it, so their models

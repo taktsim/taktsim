@@ -1,6 +1,8 @@
 # ADR-0015: Expression language details
 
-- Status: accepted (2026-10-26, by the owner, explicitly, including the change to ADR-0009)
+- Status: accepted (2026-10-26, by the owner, explicitly, including the change to ADR-0009);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-25, revised 2026-10-26 after the review of PR #10
 - Blocks: M6 (edge conditions); used by M4 (observable references) and
   M8 (KPIs)
@@ -268,7 +270,7 @@ fuzzing infrastructure (CLAUDE.md, "Fuzz").
 3. ADR-0009 and spec §6 write the decision variable
    `buf1.capacity in [5, 50]`, which means the interval 5 to 50. In a
    condition, `x in [5, 50]` means "5 or 50". One syntax with two
-   meanings; it needs a decision before v0.4 (for example `in 5..50`).
+   meanings; it needs a decision before v0.5 (for example `in 5..50`).
 4. ADR-0009 rejects `==` on every quantity except time. A count from a
    unit attribute is an exact integer; is `==` on counts meant to be
    rejected too? (The code rejects it, as written.)
@@ -288,7 +290,7 @@ The owner took the recommendations:
 2. Yes: the examples read `30 parts` (spec §6 is updated with this ADR's
    acceptance).
 3. The interval syntax for decision variables (for example `in 5..50`)
-   is decided before v0.4.
+   is decided before v0.5.
 4. `==` on counts is allowed: a count is an exact integer. **Done:** the
    type checker accepts `==`, `!=` and `in` on counts (see "3. Types").
 5. The types of the built-in observables are decided in M8.

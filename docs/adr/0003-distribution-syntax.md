@@ -1,7 +1,9 @@
 # ADR-0003: Distribution syntax
 
 - Status: accepted (2026-10-25); MCP mentions amended by ADR-0019
-  (2026-10-26)
+  (2026-10-26);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-25
 - Blocks: M4 (model format)
 - Spec: §15 "Distribution syntax", §4 Rules
@@ -62,7 +64,7 @@ quantity's dimension, e.g. time):
 | `weibull` | `scale: T`, `shape: number` | |
 
 `empirical` (from observed samples) waits for the observation format in
-v0.3. Load-time checks: positivity, `min ≤ mode ≤ max`, finite values.
+v0.4. Load-time checks: positivity, `min ≤ mode ≤ max`, finite values.
 
 ## Consequences
 

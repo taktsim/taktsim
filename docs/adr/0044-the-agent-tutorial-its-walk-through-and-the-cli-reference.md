@@ -2,7 +2,9 @@
 
 - Status: accepted (2026-12-08, PR #149), by review; Context, §1 step 7, §3, §4,
   "Issues the tutorial meets" and Consequences brought in line with ADR-0045 (the
-  metrics in `describe`), 2026-12-08, PR #157
+  metrics in `describe`), 2026-12-08, PR #157;
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-12-08
 - Blocks: M19's code (the tutorial, the walk-through, the CLI reference); M20's release
   notes point to the tutorial
@@ -84,7 +86,7 @@ Its steps:
    stated.
 9. **A what-if:** one change (a bigger buffer), two runs paired by seed, the difference
    with its 95 % interval and its verdict. Comparing many designs at once waits for
-   `experiment` in v0.4.
+   `experiment` in v0.5.
 10. **What it did not check:** what the model leaves out and the data cannot show, and
     a pointer to the brick line of the reality check as the same path on real data.
 

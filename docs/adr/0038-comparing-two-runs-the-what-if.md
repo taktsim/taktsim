@@ -4,7 +4,10 @@
   rows); §3, §10, §12 and §14 amended by PR #120 (one window per pair, found by its review);
   §5, §12 and the document's table amended by ADR-0047 (`per_value`, `internal.what_if` at
   101); §5 and §12 amended by ADR-0049 (the text view for people: the lines this ADR
-  quotes are what `--details` prints; as text, the warnings only with `--format json`)
+  quotes are what `--details` prints; as text, the warnings only with `--format json`);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written; the sample output of §13 keeps
+  the "(v0.4)" the text printed then, which ADR-0049 §6 removed)
 - Date: 2026-12-06, revised the same day after the review of PR #112
 - Blocks: M15b; used by M15c's Try it step (its "more than noise?"), M19 (the tutorial
   ends with a what-if)
@@ -12,7 +15,7 @@
   the contract on new model versions), §6 (design comparisons); ADR-0020 §5 (an error's
   file can be an override; overrides in the load pipeline); ADR-0024 §9 (`model` in
   `taktsim-validation/1`); ADR-0013 (common random numbers in v0.2, not
-  v0.4); ADR-0014 (Bonferroni over two designs in v0.2); ADR-0019 item 7 (a `what-if` row);
+  v0.5); ADR-0014 (Bonferroni over two designs in v0.2); ADR-0019 item 7 (a `what-if` row);
   ADR-0024 §3 (`--set` beside `--horizon`) and §10 (`repeatable` in `describe`); ADR-0025
   §4 (what the overlap of seed lists is for); ADR-0036 §8 (`against` gets no `run`)
 - Spec: §2 principles 1 to 5, §5, §6 (output analysis: paired differences, common random
@@ -103,7 +106,7 @@ accuracy are the answer. `describe` gives each command one result schema, one se
 codes and one example, and an agent reads a command's arguments without conditions
 between them; C1 would need all three to change and would make exit 5 ambiguous. The
 name is the roadmap's word and the tutorial's ("it ends with a what-if"), and sits beside
-v0.4's `experiment`, which spec §5 describes as "design of experiments for what-if
+v0.5's `experiment`, which spec §5 describes as "design of experiments for what-if
 questions" over many designs.
 
 ```text
@@ -437,7 +440,7 @@ are the same: with few seeds a real difference hides inside a wide interval. The
 interval says how wide. And the 5 % holds for one what-if: **one comparison at a time,
 and the result says so** (roadmap). An agent that runs twenty what-ifs and keeps the best
 has twenty chances; comparing many designs at once, with the correction that needs, is
-`experiment`'s in v0.4. The document says it in `error_rate.scope` (`one_comparison`) and
+`experiment`'s in v0.5. The document says it in `error_rate.scope` (`one_comparison`) and
 the text in its last line (*amended by ADR-0049 §1 and §6:* the text names no version.
 The plain view says it in a note on how sure its numbers are: "The ± is 95 % sure, for
 this one comparison of two runs.", or, with several values judged, that each verdict is
@@ -513,7 +516,7 @@ own hash. The ADR decides how a what-if states its one change."
 | A change without a second file (the owner's ask) | no | yes | yes | no |
 | The new version has its own hash, as with `--horizon` | yes | yes | yes | yes |
 | The change is in a file under version control (principle 1) | yes | in the script or tutorial that runs it; `validate` returns the new version as a file (below) | yes | yes |
-| Scope | none | a flag | v0.5's "named scenarios" (spec §11), the owner's to move | a second file and a merge format |
+| Scope | none | a flag | v0.6's "named scenarios" (spec §11), the owner's to move | a second file and a merge format |
 | Checked as a model is (principle 2) | yes | yes: applied before decoding, so every rule applies | yes | yes |
 
 **W2, with W1 still working.** A second file stays the way for a change that is not a
@@ -1098,7 +1101,7 @@ meanwhile and the `statistics` job still runs A1, A2 and A3.
 - No new dependency, external or between taktsim crates.
 - `benchmarks/models/poisson_hour.yaml` joins the reference models (golden trace).
 - M15c's Try it step gets its answer (§13); M19's tutorial ends with §13's second block.
-- Comparing many designs at once stays with `experiment` in v0.4; the difference of two
+- Comparing many designs at once stays with `experiment` in v0.5; the difference of two
   shares can join `what-if` later, as can a verdict on a target ("reached in at least
   90 % of shifts").
 
@@ -1115,9 +1118,9 @@ Written where they belong, marked "Amended by ADR-0038", in this pull request:
    uses the Bonferroni-corrected one, and the share of replications that reach a value
    states a Clopper–Pearson interval (§5, §9).
 4. **ADR-0013**, "Streams per component and purpose": the comparisons common random
-   numbers sharpen are M15b's (v0.2), not v0.4's.
+   numbers sharpen are M15b's (v0.2), not v0.5's.
 5. **ADR-0014**, Consequences: Bonferroni over two designs comes with M15b; many designs
-   at once stay with v0.4's `experiment`.
+   at once stay with v0.5's `experiment`.
 6. **ADR-0024** §3 ("The horizon and `observe`"): `--set` follows the rule of `--horizon`,
    applied before hashing; §10: arguments state `repeatable` in `describe`.
 7. **ADR-0025** §4 (S1): the overlap of seed lists is what M15b pairs on.
@@ -1141,7 +1144,7 @@ None ships before the v0.2 release; the cost below is after it.
 | Pairing (§3): over the common seeds, at least two, the rest left out and listed; otherwise unpaired over seeds one side ran | every what-if's interval | every interval changes | pairing tests, `the_paired_interval_is_narrower` |
 | The selector `name[label=value,…]` and the target, a selector, `>=` or `<=`, and a quantity | every `--metric` and `--target` written | semver major | B2 table, the selector tests |
 | Clopper–Pearson at 95 % for a share, undefined replications left out and counted | every share stated | every share changes | B12, `clopper_pearson_*` |
-| `--set <PATH>=<VALUE>`: the path form with components by id, a YAML flow value, applied before decoding, the settable sections, on `validate`, `render` and `run`; equal to the same edit in a file; spec §5's contract amended | every script that uses it; v0.5's scenarios, which should reuse the path form | semver major for the flag; the contract back | `an_override_equals_the_same_edit_in_the_file`, B2 table |
+| `--set <PATH>=<VALUE>`: the path form with components by id, a YAML flow value, applied before decoding, the settable sections, on `validate`, `render` and `run`; equal to the same edit in a file; spec §5's contract amended | every script that uses it; v0.6's scenarios, which should reuse the path form | semver major for the flag; the contract back | `an_override_equals_the_same_edit_in_the_file`, B2 table |
 | `taktsim-what-if/1`: its fields; `changes` in §7's path form | M19, every reader | a new format | CLI snapshots, schema freshness |
 | `repeatable` in `describe`; `model` in `taktsim-validation/1` | every reader of either | removing a key: semver major | `describe_is_fresh`, `validate_returns_the_new_version` |
 | `taktsim_run::what_if`, `WhatIfRequest`; `taktsim_stats::{paired_difference, welch_difference, verdict, clopper_pearson}`; `Loader::with_overrides`, `taktsim_model::changes` | every client | every client | doc tests |
@@ -1158,11 +1161,11 @@ None ships before the v0.2 release; the cost below is after it.
 | 5 | "Only `calibrate` and `optimize` produce new model versions"; `run --horizon` already makes one | spec §5 | the contract names `run --horizon` and `--set`, and that nothing overwrites an input (§7); amendment 2 |
 | 6 | Principle 1, "a model is a text file under version control", and a version made by `--set` | spec §2 | the base model stays the file; the new version is a text file in the run store and `validate --set` returns it to save (§7); a flag like `--horizon` and `--seed`, accepted since M7 |
 | 7 | ADR-0024 §4's `target` and `reached` (a precision target) and the owner's "target" (a value to reach) | ADR-0024 §4, roadmap | the first is a field of an accuracy entry in a result; the second is `targets[]` of the what-if document; the docs name them apart ("a precision target", "a target to reach") |
-| 8 | ADR-0025 §2: expressions over observables wait for a v0.4 ADR | ADR-0025 §2, §7 of its disagreements | a target is not an expression: a selector, an operator and a quantity, compared with stored values (§9); nothing is evaluated |
-| 9 | ADR-0013, ADR-0014 and ADR-0025 put the comparison of designs in v0.4 | those ADRs; roadmap M15b | two designs in M15b, many in v0.4; amendments 4, 5, 7 |
+| 8 | ADR-0025 §2: expressions over observables wait for a v0.5 ADR | ADR-0025 §2, §7 of its disagreements | a target is not an expression: a selector, an operator and a quantity, compared with stored values (§9); nothing is evaluated |
+| 9 | ADR-0013, ADR-0014 and ADR-0025 put the comparison of designs in v0.5 | those ADRs; roadmap M15b | two designs in M15b, many in v0.5; amendments 4, 5, 7 |
 | 10 | "A renamed component counts as changed" | roadmap M15b | it is two changes (§8), its streams are not shared (§3), and the pairing stays valid with less gain |
 | 11 | B12 asks "at least 93 %" with no upper bound | spec §11 | a conservative interval meets it with margin, and states a claim for every true share (§9) |
-| 12 | "Many designs at once, with the correction that needs, stay with `experiment` in v0.4. One comparison at a time, and the result says so" | roadmap M15b | `error_rate.scope`, and the text: the plain view's note on how sure its numbers are, "… for this one comparison of two runs", and the last line of `--details` (§5, as amended by ADR-0049); the correction within one what-if covers its values, not a series of what-ifs |
+| 12 | "Many designs at once, with the correction that needs, stay with `experiment` in v0.5. One comparison at a time, and the result says so" | roadmap M15b | `error_rate.scope`, and the text: the plain view's note on how sure its numbers are, "… for this one comparison of two runs", and the last line of `--details` (§5, as amended by ADR-0049); the correction within one what-if covers its values, not a series of what-ifs |
 | 13 | M15c's Try it step: "is the gap more than noise?" | `docs/try-it.md` step 10 (corrected 2026-12-10, PR #171: now `docs/try-it-more.md` step 5) | §13: one `what-if` line, paired, with the change listed |
 | 14 | B11 is proven "for the KPIs and run lengths for which A2 holds"; a what-if judges WIP and lead time too | spec §11, ADR-0027 question 1 | the 5 % claim has the same scope as A2's (§5): covered for every value of a terminating experiment and for throughput and utilization of a steady-state one, `nominal` for the rest |
 

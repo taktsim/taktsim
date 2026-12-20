@@ -69,9 +69,10 @@ measurements.
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
 or the viewer, which left v0.2 on 2026-12-05; roadmap, "Later tiers"),
-viewer rendering stack (with the viewer), optimizers (v0.3), benchmark
-data (v0.3), parameter library
-(v0.3).
+viewer rendering stack (with the viewer), optimizers (v0.4), benchmark
+data (v0.4), parameter library
+(v0.4). (The three numbers amended by ADR-0050: Calibrate, v0.3 until
+2026-12-20, is v0.4.)
 
 ## Template
 

@@ -525,7 +525,7 @@ pub struct Import {
     /// The observations.
     pub table: ObservationTable,
     /// Missing and implausible values, in row order. These rows are not
-    /// errors: the data-quality report (v0.3) weighs them.
+    /// errors: the data-quality report (v0.4) weighs them.
     pub flags: Vec<QualityFlag>,
     /// The 1-based row (line) of the input each row of [`Import::table`] came
     /// from, by its index in the table: a comparison names the rows it did not

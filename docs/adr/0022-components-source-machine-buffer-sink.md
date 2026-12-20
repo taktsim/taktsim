@@ -5,7 +5,9 @@
   ADR-0020 §8 and §11, and ADR-0021); question 20 (b) resolved by ADR-0028;
   §5, §7, §8, §9 and §10 amended by ADR-0035 (Inspection); §5, §6, §8, §9 and
   §10 amended by ADR-0037 (shift calendars); §9 amended by ADR-0039 (tag 28);
-  §5 and §9 amended by ADR-0041 (planned stops: the state `stopped`, tags 29 to 32)
+  §5 and §9 amended by ADR-0041 (planned stops: the state `stopped`, tags 29 to 32);
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
+  Plant v0.6; each was one lower when this was written)
 - Date: 2026-11-08
 - Blocks: M5; used by M6 (routing), M7 (`taktsim run`), M8 (KPIs from
   traces), M10 (analytical suite), M12 (Python), and every later component
@@ -404,7 +406,7 @@ Assembly or Inspection counts without editing it. It is defined on any graph: in
 M7's rework model `source → weld → qc → weld`, weld stays idle, because a path
 from the Source reaches it with no station on the way. A station fed both
 directly by a Source and by a machine is idle. A line embedded in a plant
-(v0.5) decides then whether its input port counts as a Source, which spec §11's
+(v0.6) decides then whether its input port counts as a Source, which spec §11's
 "same KPIs as when run alone" suggests.
 
 | | I1. Static: does a Source reach it through non-stations only? | I2. Idle only before the first part | I3. Dynamic: does anything upstream hold work? |
@@ -563,7 +565,7 @@ Refusing such parameters at load was the alternative (question 21 a): a threshol
 on the chance of a non-zero draw would need one rule per distribution, and a
 threshold the owner would have to choose.
 
-**Room for v0.5.** An operating-time clock is a new optional key (say
+**Room for v0.6.** An operating-time clock is a new optional key (say
 `failure_clock: operating`), absent meaning calendar for ever, so no model or
 hash changes. M5 has no such key. The failure timer is held in one small type
 that can then pause it on the same cancellation mechanism.
@@ -789,7 +791,7 @@ is generic: the engine never looks inside and knows no state or factory word
 - `RECORD_FORMAT` becomes `taktsim-core/2`. No file format version changes.
 - Replay compares notes with every other record, so a machine's state history
   is checked byte for byte, which narrows ADR-0021's question 1. Internal state
-  outside the notes is still left to invariants and the v0.4 snapshots.
+  outside the notes is still left to invariants and the v0.5 snapshots.
 - The toy cases' stream hashes do not change, since no toy emits a note; their
   file hashes and snapshot header lines do, and the commit says why.
 
