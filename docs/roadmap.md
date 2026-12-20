@@ -168,32 +168,37 @@ publishing for the nine crates and the token deleted. M0 to M10 and M13
 are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 (owner, 2026-12-05).
 
-v0.2's milestones M14 to M19a are done, each with its status line below,
-and so is M20's work: the performance targets (ADR-0040), the acceptance
-checklist, v0.2's formats made consistent before release (ADR-0047, PR
-#166), `taktsim-adapters` made publishable, and the prebuilt downloads
-(ADR-0048, PR #168). Before the release, Try it was rewritten for someone
-new to taktsim, with an Explore more page (PR #171); the text output of
-`compare`, `run` and `what-if` was rewritten for people (M19a: ADR-0049,
-PRs #174 to #176); and a page says what taktsim can do (PR #177). The
-owner did the Try it and said to continue with the release (2026-12-20).
-The release pull request, PR #170, sets every crate to 0.2.0. In this
-order:
+v0.2.0 is released (2026-12-20; M20): the tag `v0.2.0` on `b093d17`, the
+nine crates at 0.2.0 on crates.io, and the GitHub release with the program
+for the four tier-1 targets. Every milestone of v0.2, M14 to M20, is done,
+each with its status line below. Before the next release, the `crates-io`
+environment's rule is checked: GitHub recorded no approval for the
+publishing runs of 0.1.0 and 0.2.0 ([`docs/releasing.md`](releasing.md),
+"How 0.2.0 went", item 5).
 
-1. **The owner releases v0.2.0** ([`docs/releasing.md`](releasing.md)):
-   tags PR #170's merge commit `v0.2.0`, checks the draft release, publishes
-   with `auth=token` (`taktsim-adapters` is new on crates.io), publishes
-   the draft, revokes the token, and gives `taktsim-adapters` its trusted
-   publisher.
-2. **A systematic pass over the agent interface**, the JSON output, after
-   the release (issue #181). Whether its fixes make a small release of
-   their own before the next version's work starts is the owner's to
-   decide.
+**Next is v0.3 Lines** (ADR-0050): which kinds of line a model can
+describe. Its milestones are cut below ("v0.3 Lines"), proposed on
+2026-12-20 in the pull request that adds them, which puts the owner's
+questions; the owner's approval of it, with the answers written in,
+accepts the plan. As proposed, in this order:
+
+1. **0.2.1, fixes only**: the plain bug fixes that the pass over the agent
+   interface found in 0.2.0 (issue #181). Until it is tagged, the program
+   on `main` takes only fixes, since a release is tagged on `main`.
+2. **The nightly checks the rules promise**: one pull request on the gates,
+   which the owner approves ("Before v0.3" below).
+3. **M21**, the first milestone of v0.3: an agent reads less and guesses
+   less (the rest of issue #181, and PR #186). Then M22 to M26.
+
+Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
+v0.3" below).
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
 check in the `main` ruleset; reserving the names on PyPI;
-trademark search; legal entity.
+trademark search; legal entity; the review of "pull requests by
+invitation", which `CONTRIBUTING.md` says comes at v0.3 (ADR-0050,
+question 3).
 
 ### M3 — Trace format and replay
 
@@ -737,7 +742,7 @@ Status: done (PRs #125 and #141; ADR-0039 accepted, PR #114, 2026-12-06). Part 1
 what-if's default rows (ADR-0038 §6) and Try it step 17. Part 2 (PR #141): `compare`'s
 kind `reported` and key `factor` (ADR-0039 §10), per period or over shifts, and the
 `assumes` lines an OEE figure must share, with ADR-0041 §9's line on planned stops,
-and Try it step 18.
+and Try it step 18. Since the Try it was rewritten (PR #171), both are its step 7.
 
 - OEE per machine as availability × performance × quality (ISO 22400),
   with planned time from the shift calendar and quality from inspection.
@@ -762,7 +767,8 @@ Status: done (ADR-0044, PR #149, 2026-12-08). The tutorial is
 request by `the_tutorial_uses_only_describe`; the CLI reference is
 [`docs/cli-reference.md`](cli-reference.md), kept fresh by a test; the
 nightly run's task is `benchmarks/tutorial/task.md`, waiting for the
-owner's key and budget. Try it step 19.
+owner's key and budget. Try it step 19, step 8 since the Try it was rewritten
+(PR #171).
 
 - The tutorial: from a description of a line and a CSV of measurements to
   a model that `compare` passes, through `describe`, `schema`, `validate`,
@@ -821,7 +827,8 @@ which reads the JSON.
 
 ### M20 — v0.2 release
 
-Status: both engine targets met on the CI proxy runner (ADR-0040, PR #118,
+Status: done; released as 0.2.0 on 2026-12-20 (below). Both engine targets
+met on the CI proxy runner (ADR-0040, PR #118,
 2026-12-06); the release rehearsal fails on a miss (PR #117). The acceptance
 checklist is written (PR #144, 2026-12-08):
 [`docs/v0.2-acceptance.md`](v0.2-acceptance.md). B1 is met by M19 (PR
@@ -831,9 +838,14 @@ target and attached to the draft release, unsigned for now (owner,
 2026-12-08; ADR-0048, PR #168). M19a, output for people, came before
 publishing (owner, 2026-12-11) and is done; the owner did the Try it and
 said to continue (2026-12-20). The release pull request is merged (PR
-#170: every crate at 0.2.0); what remains is the owner's: the tag `v0.2.0`
-on its merge commit, the draft release checked, and the crates published
-(`docs/releasing.md`).
+#170: every crate at 0.2.0).
+
+Released as 0.2.0 on 2026-12-20 ([`docs/releasing.md`](releasing.md), "How
+0.2.0 went"): the tag `v0.2.0` on PR #170's last commit, `b093d17`; the nine
+crates at 0.2.0 on crates.io, `taktsim-adapters` for the first time (the
+placeholder `taktsim` stays at 0.0.0); and the GitHub release with the four
+downloads, `SHA256SUMS` and the benchmark report. The token is revoked, and
+`taktsim-adapters` has its trusted publisher, as every other crate does.
 
 - The engine's two targets that ADR-0007 makes required at v0.2, events
   per second and 1,000 components with 10 million events within 2 GB
@@ -850,6 +862,521 @@ on its merge commit, the draft release checked, and the crates published
 - Publishing, as for v0.1, is the owner's call.
 
 **Proves:** B10; tier acceptance.
+
+---
+
+## v0.3 Lines
+
+Scope (owner, 2026-12-20; ADR-0050): **which kinds of line a model can
+describe.** Seven kinds of line were checked against taktsim
+([`docs/coverage-2026-12.md`](coverage-2026-12.md)): each has a first model
+today, except a true job shop, but each needs a trick the modeller must
+know. v0.3 retires the tricks that most lines share: a repair bench beside
+the line, parts joined by a parts list and split again, orders with due
+dates, and stations that act together. Its acceptance criteria are spec
+§11's row "v0.3 Lines"; `calibrate` comes after it (v0.4), so each item is
+checked with `compare`, hand-computed reference cases and public data.
+
+Status: planned. The cut below was proposed on 2026-12-20, in the pull
+request that adds it; the owner's approval of that pull request, with the
+answers to its questions written in, accepts it. Each milestone's ADR is
+written when the milestone starts (ADR-0051 is PR #186's, so they begin at
+0052). The milestones continue v0.2's numbers, one at a time, each ending
+with a step on the Try it page. A milestone of v0.3 starts only after 0.2.1
+is tagged or the owner has decided against it.
+
+| Milestone | What a user can do after it | Size | Lines it helps |
+| --- | --- | --- | --- |
+| M21 | an agent asks for the part of a result it needs, and reads its next step from fields | large, three PRs | every line, through the agent |
+| M22 | a repair bench beside the line; inspection that depends on the variant | medium | electronics, machining, car assembly, batch process, low-rate assembly; heavy clay |
+| M23 | parts joined by a parts list; one unit split into many; pieces grouped into loads and back | large, two PRs | all seven but machining |
+| M24 | this week's orders, with which are late and the share on time | medium | all seven |
+| M25 | a paced line; a changeover the line makes together | large, two PRs | car assembly, low-rate assembly; electronics, bottling |
+| M26 | the v0.3 release | small | |
+
+**The order.** ADR-0050 agreed on: rework beside the line, Assembly and
+Split, stations that act together, order lists. The plan keeps the first
+two and **proposes to swap the last two**, which is the owner's to decide:
+order lists help all seven kinds of line and need M23's products, while
+stations that act together help four and are the least settled design of
+the version (new to the spec, with every state a station has to reconcile),
+so last they cannot hold up the rest. Before them comes **M21**, the agent
+interface, if the owner places it in v0.3: M23 to M25 add results per
+material, per order and per group, which should come in the narrowed form
+from the start. Kept in ADR-0050's order, M24 and M25 change places and
+nothing else in the plan moves.
+
+### Before v0.3 (proposed)
+
+**0.2.1, fixes only.** A patch only fixes (ADR-0031 §7), and additions to a
+format keep its version (ADR-0047), so everything the pass over the agent
+interface (issue #181) found that needs an addition waits for M21. The six
+it called wrong, and what 0.2.1 does with each:
+
+- 25, an experiment id that `run` prints for a single seed is refused by
+  `store show`, `compare` and `what-if`: the commands take it, as ADR-0024
+  §8 says every printed id must be taken. A plain fix.
+- 30, "12 replications ran at once" for 10: the message counts what ran.
+  A plain fix.
+- 35, errors for a wrong data kind that contradict each other, and 36, error
+  examples that are not valid and errors that follow from another: the
+  messages. Plain fixes.
+- 37, `describe` gives `schema <type>` an empty `allowed` list: the list,
+  regenerated into `schemas/cli/describe.json`. A plain fix.
+- 14, seed advice for a model with `experiment.precision`, which `run` then
+  refuses: the advice becomes one `run` accepts, a fix. That the count moves
+  when followed is how the statistics were decided (ADR-0036); it goes to
+  M21b.
+
+Also in 0.2.1: the dependency updates since 0.2.0 (serde off a yanked
+version, the patch group). Not in it: PR #186, an addition that also breaks
+a Rust struct literal (ADR-0051), so it waits for 0.3.0. Since the release
+workflow takes only a tag on `main`, the program on `main` takes only fixes
+until 0.2.1 is tagged; documents and gates are not held back. Size: small. If the owner decides against a 0.2.1, the fixes land
+on `main` as they are made and ship in 0.3.0.
+
+**The nightly checks the rules promise.** CLAUDE.md and spec §10 say the
+nightly runs fuzzing, the full calibration benchmark and `cargo audit`. On
+`main` the nightly (`.github/workflows/nightly.yml`) runs A2 and B11 on long
+runs and the mutation run on core; there is no fuzz target, no `cargo
+audit`, and `cargo deny` runs only on pull requests that change Rust
+(`ci/changes.sh`). A rule the repository does not keep is either kept or
+corrected. Proposed, in one pull request on the gates, which the owner
+approves (workflows and CLAUDE.md are locked files):
+
+- **Fuzzing: kept.** Two `cargo-fuzz` targets, on the pinned nightly
+  toolchain: any bytes as a model file are rejected with a path or load,
+  never crash the loader; a loaded model runs under an event limit and
+  either ends or aborts with an invariant report (spec §7). Advisory, like
+  the long-run jobs: a failure opens an issue. `libfuzzer-sys` comes in with
+  a `fuzz/` crate that is never published. Before M22, so the loader target
+  meets every new model section as it is added.
+- **`cargo audit`: corrected to `cargo deny` on a schedule.** `cargo deny`,
+  already a required gate, reads the same RustSec advisory database, and
+  also checks yanked crates and licences; run nightly, it also catches an
+  advisory published while no Rust changed. CLAUDE.md and spec §10 then say
+  so. The alternative is a second tool on the same database.
+- **The full calibration benchmark: with `calibrate`, in v0.4.** The rules
+  gain "from v0.4", as CI's steps for crates that do not exist yet are added
+  with the crate.
+
+**CI time.** A run lasts as long as its slowest job. On one recent pull
+request (PR #186) the statistics job took 16 min and the Windows tests 12
+min, the next 9; one run is not a measurement. Proposed: each job's
+duration over the last fifty runs of `ci.yml`, from GitHub's records, in an
+issue. A change that keeps every check (splitting the statistics job,
+caching) is then an engineering decision; one that takes a required check
+off pull requests loosens a gate and is the owner's. Not a milestone.
+
+### v0.3 acceptance criteria → where they are proven
+
+From spec §11's row "v0.3 Lines" (ADR-0050, Decision 4).
+
+| # | Criterion (spec §11) | Proven in |
+| --- | --- | --- |
+| C1 | On a reference model with a repair station that only reworked units visit, units inspected = units passed + units scrapped + units sent to rework, and conservation holds | M22 |
+| C2 | Over generated models that load, no rework loop comes to a standstill | M22 |
+| C3 | An Inspection with times and rates per variant applies to each unit exactly those of its variant | M22 |
+| C4 | An Assembly starts exactly when every input of its parts list is present in the required quantity, consumes exactly those quantities and emits one product unit per cycle | M23a |
+| C5 | A Split's outputs per consumed input match the declared or sampled yield | M23b |
+| C6 | Per-material conservation holds on a reference model with a three-level parts list, scrap and rework, and on one that groups pieces into loads and back | M23a (parts list), M23b (loads) |
+| C7 | Exactly the units of an order list are released, none before its order's release date, and every unit belongs to an order | M24 |
+| C8 | Completion time, lateness and status per order, the share of orders completed by their due date, and mean and maximum lateness match hand-computed reference cases | M24 |
+| C9 | On a paced line every unit of the group advances at the same instant, a unit leaves its station exactly when the line advances, and the line does not advance while one of its stations is `down` or `stopped`, nor while its exit is blocked or its stations are off on a calendar | M25a |
+| C10 | A group of stations that changes over together makes one changeover per change of variant, and none of its stations works a unit of the new variant before that changeover has ended | M25b |
+| C11 | Every KPI matches hand-computed reference cases, among them a paced line with one station down a stated share of the time and a line that changes over together | M22 to M25, each for its KPIs |
+| C12 | Every new key rejects its malformed examples with a path-level error | M21 to M25, each for its keys and options |
+
+The spec has no criterion for the agent interface. If the owner places M21
+in v0.3, its ADR writes them, and spec §11's row gains them as C13 and on.
+
+---
+
+### M21 — An agent reads less and guesses less
+
+Status: planned (proposed 2026-12-20). In v0.3 if the owner agrees.
+
+**After it:** an agent can ask for the part of a result it needs, and
+`describe` about one command, instead of reading documents of up to 1.4 MB;
+and it reads its next step (how many more runs, which dates of data, which
+row of its checks) from fields, not out of sentences.
+
+The rest of issue #181 after 0.2.1: 33 findings in six themes, each of
+which can be met by an addition or a better message; four could instead be
+met by a breaking change, which a minor version allows (ADR-0031 §7). Three
+pull requests:
+
+- **M21a, output an agent can read** (themes 1 and 6; findings 1 to 5, 33,
+  34): `describe` for one command; a short form of a result, or a choice of
+  its fields (`run`: ids and seeds, `complete`, each value with its
+  interval, unit and period; `compare`: verdicts and the next step;
+  `what-if`: each difference with its interval); exit codes in `--help`;
+  under `--format json`, stderr holds only what the document does not.
+- **M21b, advice as fields, and what a verdict rests on** (themes 2 and 3;
+  findings 6 to 21; PR #186, ADR-0051): the seeds needed, the gap's ends, a
+  warning's row and the dates of data wanted as fields; and what a value
+  reads as when almost nothing stands behind it, such as two readings in a
+  week that read "doesn't match" today. If that changes what a verdict word
+  means, it reopens the owner's answer to ADR-0036's question 1, so it is
+  the owner's (a question of the pull request that proposes this plan).
+- **M21c, what `validate` accepts, and the store** (themes 4 and 5;
+  findings 22 to 32): a warning for what a model cannot mean, such as a
+  shift calendar that no `shifts` entry names (one agent's week made 13,504
+  parts instead of about 3,070); `render` showing calendars, times per
+  variant and rework; every printed id usable, every store output naming
+  its store, removal by selection.
+
+**Lines:** none directly. Every model is cheaper for an agent to build and
+check, and the results that M23 to M25 add come in the narrowed form.
+**Proves:** C12 for its options; the rest by criteria its ADR writes.
+Candidates, for that ADR: advice the program gives is accepted when
+followed; every id a command prints is accepted by `store show`;
+`describe <command>` is exactly that command's part of `describe`; a
+narrowed result holds exactly the chosen fields of the full one.
+**Tests:** unit; proptest: over generated comparisons, following the
+advised seed list or option is never refused, and a narrowed document
+equals the full one restricted to its fields; CLI snapshots; schema
+contract: every documented example accepted, every malformed one rejected
+with its path and exit code; `describe` fresh; the tutorial's walk-through
+(`the_tutorial_uses_only_describe`) uses the short forms. Then the six
+tasks of #181's pass again with the new program, as a report, not a gate.
+**Touches:** `crates/taktsim-cli/src/describe.rs`, `args.rs`, `main.rs`;
+`crates/taktsim-run/src/compare.rs`, `what_if.rs`, `result.rs`, `admin.rs`,
+`text/`; the load-time checks in `crates/taktsim-components/src/shifts.rs`
+and `flow.rs`. No engine or model format change.
+**Depends on:** 0.2.1 tagged, or decided against; PR #186.
+**Needs an ADR** (one per pull request), with one-way doors: the new
+options and their names; the short form, and whether it is a document with
+a format name of its own; new fields and warning names in
+`taktsim-result/1` and `taktsim-comparison/1` (additions keep their
+versions, ADR-0047); the stderr rule; and, if a verdict changes meaning or
+a new one is added, `taktsim-comparison/2`.
+**Size:** large: 33 findings over every command, though each is small and
+none touches the engine or the model format.
+**Try it:** `taktsim describe compare`, a page and not 162 KB; then Try it
+step 3's twenty runs with the short form: the experiment id and each value
+with its interval, on one screen.
+
+### M22 — Rework beside the line, and inspection per variant
+
+Status: planned (proposed 2026-12-20).
+
+**After it:** a test with a repair bench beside it (`test → repair →
+test`, where only units sent to rework go to the bench) is a model taktsim
+accepts; and an Inspection can take longer, or scrap more, for one variant
+than for another.
+
+- **The loop rule** (ADR-0023 §8, read by ADR-0035 §4) accepts a loop whose
+  way back passes a station that only returns visit. Today it is refused:
+  the return target is the repair bench, while new units enter the loop at
+  the test (rule 4; `check_loops`, `crates/taktsim-components/src/flow.rs`).
+  ADR-0023 §8 keeps loops from locking up because a return never waits: it
+  has a lane at its target (`FlowMessage::Return`). With a bench beside the
+  line, test and bench hold units for each other from two sides, so the ADR
+  gives its own argument that no such loop comes to a standstill, says
+  whether the test needs a lane for repaired units too, and bounds the
+  places of the loop, as ADR-0023 §8's count C does.
+- **Inspection time, scrap and rework rates per variant,** as a Machine has
+  `cycle_time_by_variant` (`crates/taktsim-components/src/machine.rs`,
+  `inspection.rs`).
+
+**Lines:** the five that had a model refused for a repair bench:
+electronics, machining, car assembly, batch process, low-rate assembly. It
+retires the trick of a one-second station in front of the test. Per
+variant: electronics and heavy clay.
+**Proves:** C1, C2, C3; C11 and C12 for its KPIs and keys.
+**Tests:** unit tests per new transition; proptest on generated loops with
+a bench: no standstill within a bound of events, the inspection identity
+and conservation at every event, scrap and rework shares per variant
+converge to their declared rates. Analytical reference: Jackson's theorem
+for an open network with feedback, test and bench as exponential single
+servers with large buffers, a unit sent to the bench with a stated
+probability and back to the test: each station is an M/M/1 at its own
+visit rate, so throughput and WIP have closed forms (rstest over load
+levels, as M10). A priority for returns changes no count there, since every
+unit at a station has the same exponential time. Golden trace of a
+reference model with a bench, on every tier-1 target; every existing
+reference model keeps its golden trace byte for byte. Schema contract: the
+loops that stay refused keep a path and a fix; the per-variant keys reject
+their malformed examples with a path.
+**Depends on:** ADR-0023, ADR-0035. Nothing earlier in v0.3, so it can start
+beside M21 if the owner prefers two tracks.
+**Needs an ADR,** amending ADR-0023 §8 and ADR-0035 §4, reviewed thoroughly
+because it decides which models load: the rule and its argument; the keys
+per variant; the names of errors for loops still refused; any new trace
+message. A model that 0.3.0 loads must load later too, so the rule can be
+widened afterwards but not narrowed.
+**Size:** medium: the work is one load-time rule and its argument; the run
+already has the return lane and the Inspection, and rates per variant
+follow the Machine's pattern.
+**Try it:** a test with a repair bench beside it: `taktsim validate
+repair.yaml` accepts what 0.2.0 refused, and `taktsim run repair.yaml
+--seed 1..20` says how busy the bench is and how many units went through
+it.
+
+### M23 — Assembly and Split: parts lists, and pieces grouped into loads
+
+Status: planned (proposed 2026-12-20).
+
+**After it:** a station joins parts by a parts list (a frame and six bolts
+make one frame assembly), and one makes one unit into many (a panel into
+boards, a kiln car into bricks). A model counts boards, not panels; bricks,
+not kiln cars.
+
+Two pull requests: **M23a**, materials, products and Assembly; **M23b**,
+Split, and pieces grouped into loads and back.
+
+- **Materials and products** (spec §4, "Materials and bills of
+  materials"): new top-level sections `materials` (counted in `parts` only;
+  `kg`, `l` and `m` are not placed) and `products`, each product with its
+  parts list. Deeper lists by chaining assemblies. The loader's document
+  has fixed sections today (`crates/taktsim-model/src/document.rs`).
+- **What a unit carries.** Today a variant, a priority, a due date and a
+  quality state (`ItemAttrs`, `crates/taktsim-components/src/message.rs`);
+  now also its material or product. How variants and products relate (a
+  parts list "per product variant", spec §4) is the ADR's.
+- **`Assembly`**: waits until every input of its parts list is there in its
+  quantity, consumes them and emits one product unit per cycle, with a
+  cycle time, failures, shifts and changeovers as a Machine has. Its inputs
+  come along flow edges from several components; how it answers an offer of
+  a material it already has enough of is a question for the protocol
+  (`crates/taktsim-components/src/port.rs`).
+- **`Split`**: one unit in, a declared or sampled number out, of declared
+  materials.
+- **Conservation per material.** The engine already counts consumed items
+  (`Disposal::Consumed`) and creates new ones (`Context::create_item`,
+  `crates/taktsim-core/src/engine.rs`), but it counts items, not materials.
+  Principle 7 points to the per-material count being an invariant of the
+  components package over the items it moved; spec §4 says "the engine
+  checks conservation … per material type". The ADR decides; an engine
+  change would be a question for the owner.
+- **KPIs:** throughput per product and per material, units consumed per
+  material, WIP per material (`crates/taktsim-stats/src/kpi.rs`,
+  `crates/taktsim-run/src/metrics.rs`); a product's throughput as a metric
+  for `compare`; `render` showing an Assembly's inputs.
+
+**Lines:** Assembly for bottling, car assembly, batch process, heavy clay,
+low-rate assembly and lot production; Split for electronics, bottling,
+batch process, heavy clay and lot production. It retires "units are panels,
+not boards" (electronics) and "one part is one rack or kiln car" (heavy
+clay). "One part is one batch" (batch process) and "one part is one lot"
+(lot production) are retired only in part: BatchProcess is not placed, and
+a lot whose pieces are worked and scrapped one by one stays a known gap.
+**Proves:** C4, C5, C6; C11 and C12 for its KPIs and keys.
+**Tests:** unit tests per state; proptest on generated parts lists: an
+Assembly never starts short of an input, consumes exactly its quantities
+and emits one unit per cycle; per-material conservation at every event;
+Split's outputs per input equal a declared yield, and a sampled yield's
+mean converges to its declared mean. Analytical reference: none in closed
+form, since an assembly station fed by random arrivals without input
+control has input queues that grow without bound; so hand-computed cases
+with fixed times instead (throughput = the lowest supply rate divided by
+its quantity, capped by the cycle time), a three-level parts list with
+scrap and rework, and pieces grouped into loads of a stated size and back.
+Golden traces of each reference model; every existing model keeps its
+golden trace byte for byte (as with the quality state, written under a
+trace tag of its own, `ARRIVE_QUALITY`, so that a model without it reads as
+before). Schema contract: every malformed `materials`, `products`,
+Assembly and Split rejected with its path; spec §4's example loads without
+its `sealant` line, whose unit `l` is not placed.
+**Depends on:** ADR-0022, ADR-0023, ADR-0035 (scrap of an assembled unit),
+ADR-0039 (OEE of an Assembly); M21a, for the form of the new results.
+**Needs an ADR** (one, or one per pull request), reviewed thoroughly, with
+one-way doors: the sections `materials` and `products`; the component types
+`Assembly` and `Split` and their keys; a unit's material in the trace (new
+message tags after 32, `crates/taktsim-components/src/message.rs`); result
+fields per product and per material; error names; where conservation per
+material is checked; what a variant is once products exist; the form of a
+sampled yield.
+**Size:** large: the first new top-level sections since `shifts`, two
+component types, a change to what every unit carries, a protocol for
+several inputs, and new KPIs.
+**Try it:** a line where a frame and six bolts make a frame assembly:
+`taktsim run frames.yaml --seed 1..20` gives assemblies per hour and the
+bolts used; then a line that cuts panels into boards, counted in boards.
+
+### M24 — Order lists, lateness and on-time delivery
+
+Status: planned (proposed 2026-12-20). Fourth in ADR-0050's order, third
+here (see "The order" above).
+
+**After it:** a model takes this week's orders (order id, product,
+quantity, release date, due date) and says which orders finish late, by how
+much, and the share on time, each with its accuracy.
+
+- **An `orders` section** (spec §4, "Orders and demand"): each order's id,
+  product, quantity, release and due dates, and priority, checked against
+  the model's products. Dates are calendar dates, read against the date the
+  run starts at (ADR-0036).
+- **Where an order list is written:** in the model, or in a file the model
+  names, covered by its hash as an `include:` is (ADR-0020). The spec says
+  CSV first; the loader reads no CSV today and does not depend on
+  `taktsim-adapters`. The ADR decides the form and the dependency.
+- **Release:** exactly an order list's units, none before their release
+  date, each carrying its order (a key of Source, or a component of its
+  own). A unit's due date and earliest-due-date dispatching exist already
+  (`ItemAttrs::due`; `crates/taktsim-components/src/dispatch.rs`); a
+  Source's `due_in` (M6) stays for a model without an order list.
+- **Results:** per order its completion time, lateness and status (on time,
+  late, or open at the horizon); the share of orders on time, and mean and
+  maximum lateness, each with its interval over replications (ADR-0025);
+  lead time per order (spec §4's KPI table). A result per order can be long,
+  so it comes in M21's narrowed form. Whether on-time delivery is a metric
+  for `compare` and `what-if` is the ADR's.
+
+**Lines:** all seven; it distorts most for machining, electronics and
+low-rate assembly, and answers their "which orders are late" and "whether
+this week's orders are on time". It retires a Source's `due_in` as a stand-in
+for real due dates.
+**Proves:** C7, C8; C11 and C12 for its KPIs and keys.
+**Tests:** unit; proptest on generated order lists: exactly the list's
+units are released, none early, every unit has its order, and every order
+ends on time, late or open. Analytical reference: in an M/M/1 queue served
+first come, first served, the time in the system is exponential with rate
+μ − λ, so the share of one-unit orders done within a due allowance d is
+1 − e^(−(μ−λ)d); an order list with Poisson release dates checks the share
+and its interval (rstest over load levels). Hand-computed lateness with
+fixed times; a golden trace of a reference model with an order list;
+schema contract, with a malformed order list rejected at its path (row and
+column, if from a file).
+**Depends on:** M23 (an order's product), M21 (the narrowed results);
+ADR-0020, ADR-0036.
+**Needs an ADR,** with one-way doors: the `orders` section and the form of
+its file; how a Source takes orders; a unit's order in the trace (new
+tags); result fields per order and the on-time KPIs with their accuracy;
+error names; what an order still open at the horizon counts as.
+**Size:** medium: one model section, a way to release, and results per
+order; the statistics over replications exist.
+**Try it:** the Try it line with a week of orders: `taktsim run line.yaml
+--seed 1..20` names the late orders and gives the share on time with its
+interval; then `what-if`: does a second welder put more orders on time, or
+is it noise?
+
+### M25 — Stations that act together: a paced line, and a changeover made together
+
+Status: planned (proposed 2026-12-20). Third in ADR-0050's order, fourth
+here (see "The order" above).
+
+**After it:** a car line where every station works to one takt, and a
+breakdown at one station stops them all, is modelled with real work times;
+and a line changes over as one, from one variant to the next.
+
+Two pull requests: **M25a**, the paced line; **M25b**, the changeover made
+together. Both are new to the spec (ADR-0050).
+
+- **A paced line:** a group of stations with one takt. Its units advance
+  together when every station has finished; it does not advance while a
+  station is `down` or `stopped`, its exit is blocked, or its stations are
+  off on a calendar (C9). Which other states hold it, and what a cycle under
+  way does at a stop, are the ADR's (ADR-0050 left them open). A station
+  whose work takes longer than the takt makes the line wait; work that does
+  not fit the takt in other ways (a helper, the worker following the unit)
+  stays a known gap.
+- **How a group is written,** a section or a component that names its
+  stations, so that the engine stays as it is: the group is a component of
+  the components package that tells its stations when to advance. Today a
+  Machine offers a finished unit on its own (`port.rs`); in a group it waits
+  for the advance. All of it travels as messages the engine already
+  delivers at one instant in their order of priority (ADR-0022 §8). No
+  engine change is expected; if one is needed, that is a question for the
+  owner (principle 7).
+- **A changeover made together** (M25b): once per change of variant, and
+  no station works the new variant before it has ended (C10). What starts
+  it, and whether its stations take one time or each their own, are the
+  ADR's (ADR-0050). Today each Machine changes over when the first unit of a
+  new variant reaches it (`machine.rs`, the setup matrix).
+- **KPIs:** the time the line stood, by the station that held it; the
+  group's state shares; setup share and changeovers for the group.
+
+**Lines:** the paced line for car assembly and low-rate assembly; it retires
+"every cycle time is set to the takt, not to the work time" (car assembly).
+The changeover together for electronics and bottling; it retires "the
+line's changeover time goes on one machine" (electronics) and "the
+changeover on the filler alone" (bottling).
+**Proves:** C9, C10; C11 (a paced line with one station down a stated share
+of the time; a line that changes over together) and C12.
+**Tests:** unit tests per state of the group; proptest on generated paced
+lines: every unit of the group moves at the same instant, and never while a
+station is down, stopped or off, or the exit is blocked; conservation.
+Analytical reference: with failures counted in calendar time, as today,
+stations fail independently, so the share of time every station is up is
+the product of MTBF ÷ (MTBF + MTTR) over the stations; the reference case's
+throughput follows from it and the takt, once the ADR states how a takt cut
+by a stop is counted. For the changeover: behind a planned order of
+variants (M15c), the group's changeovers equal the hand count. Golden
+traces; every existing model keeps its golden trace byte for byte; schema
+contract.
+**Depends on:** ADR-0022 (states), ADR-0037 and ADR-0041 (calendars and
+planned stops), ADR-0034 (a planned order, for the reference case),
+ADR-0039 (setup share). Nothing from M22 to M24.
+**Needs an ADR** (one per pull request), reviewed thoroughly, with one-way
+doors: how a group is written and its keys (`takt`, its stations); the
+states that hold the line; new trace messages (the advance, the group's
+changeover); result fields (time stood, by station); error names (a station
+in two groups, a group that is not a chain).
+**Size:** large: a new kind of coordination across components, with every
+state a station has today (down, stopped, off, setup, blocked) to
+reconcile; the least settled design in v0.3.
+**Try it:** a paced line of eight stations with a takt of 60 s and real
+work times: `taktsim run paced.yaml --seed 1..20` gives cars per hour
+against the same line with every cycle time set to the takt, and the
+station that stopped the line most.
+
+### M26 — v0.3 release
+
+Status: planned (proposed 2026-12-20).
+
+- Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C12, and
+  M21's if placed, linked to its test or report.
+- The engine's performance targets (ADR-0040) still met on the CI proxy
+  runner, measured also on a model with groups and assemblies; an accepted
+  regression named (`ci/bench-accepted.txt`).
+- A reality check with public data where one fits (ADR-0050,
+  "Consequences"). The heavy clay data measure one station and cannot check
+  most of v0.3 (the coverage page); the event log of a model factory built
+  from construction-kit parts (University of Trier; "Reality check after
+  M15a to M15c") follows a flow of several stations. If no data fits, the
+  report says why.
+- The Try it page for v0.3, written for someone new to taktsim; the owner
+  tries it. Publishing is the owner's call (`docs/releasing.md`).
+
+**Proves:** tier acceptance. **Size:** small.
+
+### What v0.3 will not do
+
+Each stays where ADR-0050 put it:
+
+- several kinds of stop on one station, a start from a stated fill, dated
+  calendar exceptions for part of a day, and `calibrate` (v0.4);
+- operators and what needs one; shared things in limited number (pallets,
+  fixtures, kiln cars and racks, jigs); `experiment` over many designs at
+  once; the viewer (v0.5);
+- failures counted in running time, a process time that follows a buffer's
+  fill or the calendar, transport, maintenance, tool changes, energy and
+  cost (v0.6);
+- BatchProcess, Conveyor, Store with replenishment, the units `kg`, `l` and
+  `m`, lineage, and release control such as Kanban or CONWIP (not placed);
+- every entry of "Known gaps, in no plan", among them a route per part type
+  (a true job shop) and work that does not fit the takt;
+- Python bindings, and data sources beyond CSV.
+
+### Places in the spec that the ADRs of v0.3 will amend
+
+Listed here; each is written by the ADR named, not by this plan:
+
+- §11, row "v0.3 Lines": M21's criteria and scope, if the owner places it
+  there (M21's ADR).
+- §4, "Across the whole model the engine checks conservation … per material
+  type": who checks it (M23's ADR).
+- §4, "Orders and demand": "imported from CSV or Parquet first", while
+  Parquet is not placed; and the example `orders: from:
+  orders/week-43.csv` beside release control, which is not placed (M24's
+  ADR).
+- §4, "Stations that act together": its keys and invariants (M25's ADRs).
+- §5, the CLI: `describe` for one command and the narrowed output (M21's
+  ADR).
+- §7's fuzz row and §10's nightly jobs, and the same lines in CLAUDE.md:
+  as the owner decides for the nightly checks ("Before v0.3").
 
 ---
 
@@ -912,8 +1439,9 @@ accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
 
 - **v0.3 Lines.** Which kinds of line a model can describe; the versions
   after it are about what one does with a model (fit it, optimise it,
-  scale it to a plant). Its milestones are cut when it starts. In this
-  order:
+  scale it to a plant). Its milestones are cut when it starts: see "v0.3
+  Lines" above, proposed on 2026-12-20, which puts M21 first and proposes
+  to swap items 3 and 4. ADR-0050's order:
   1. **Rework beside the line.** A rework loop may pass through a station
      that only reworked units visit, such as a repair bench. ADR-0035 §4
      left it out: it needs its own argument that no such loop can come to
