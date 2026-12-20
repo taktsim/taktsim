@@ -1,6 +1,8 @@
 # ADR-0049: Text output for people
 
-- Status: accepted (2026-12-11, PR #174), by review
+- Status: accepted (2026-12-11, PR #174), by review; the "(v0.4)" it quotes from the
+  text of the time is kept as printed (noted by ADR-0050: Optimize, that v0.4, is v0.5
+  since 2026-12-20)
 - Date: 2026-12-11
 - Blocks: the v0.2 release (M20): the owner's decision of 2026-12-11 puts "output for
   people" before it (roadmap, M19a)
