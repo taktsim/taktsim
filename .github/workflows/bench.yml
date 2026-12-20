@@ -126,7 +126,14 @@ jobs:
       # gungraun-runner must equal the library version in Cargo.lock
       # (gungraun guide). Versions in install-action's manifest come as
       # checksummed release binaries; a newer one is built from crates.io
-      # with `cargo install --locked` (ADR-0016).
+      # with `cargo install --locked` (ADR-0016). `cargo install` will not
+      # overwrite a gungraun-runner it did not install itself, so any
+      # runner already in $CARGO_HOME/bin (rust-cache restores it, or the
+      # base's below) is removed before each install; ci/bench-run.sh then
+      # checks that the runner's version is the one Cargo.lock asks for.
+      - name: base, remove an earlier gungraun-runner
+        if: steps.base.outputs.runner != ''
+        run: rm -f "${CARGO_HOME:-$HOME/.cargo}/bin/gungraun-runner"
       - if: steps.base.outputs.runner != ''
         uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
@@ -145,6 +152,13 @@ jobs:
             exit 1
           fi
           echo "runner=$runner" >>"$GITHUB_OUTPUT"
+      # The base's runner must go first: without this, a head with a newer
+      # gungraun than install-action has a binary for stopped with "binary
+      # `gungraun-runner` already exists in destination" and was never
+      # measured (Dependabot PR #178).
+      - name: head, remove the base's gungraun-runner
+        if: steps.head.outputs.runner != steps.base.outputs.runner
+        run: rm -f "${CARGO_HOME:-$HOME/.cargo}/bin/gungraun-runner"
       - if: steps.head.outputs.runner != steps.base.outputs.runner
         uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
