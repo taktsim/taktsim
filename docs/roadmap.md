@@ -178,7 +178,7 @@ publishing runs of 0.1.0 and 0.2.0 ([`docs/releasing.md`](releasing.md),
 
 **Next is v0.3 Lines** (ADR-0050): which kinds of line a model can
 describe. Its milestones are cut below ("v0.3 Lines"), proposed on
-2026-12-20 in the pull request that adds them, which puts the owner's
+2026-12-20 in PR #187, which puts the owner's
 questions; the owner's approval of it, with the answers written in,
 accepts the plan. As proposed, in this order:
 
@@ -878,7 +878,7 @@ dates, and stations that act together. Its acceptance criteria are spec
 checked with `compare`, hand-computed reference cases and public data.
 
 Status: planned. The cut below was proposed on 2026-12-20, in the pull
-request that adds it; the owner's approval of that pull request, with the
+request that adds it (PR #187); the owner's approval of that pull request, with the
 answers to its questions written in, accepts it. Each milestone's ADR is
 written when the milestone starts (ADR-0051 is PR #186's, so they begin at
 0052). The milestones continue v0.2's numbers, one at a time, each ending
@@ -1018,7 +1018,7 @@ pull requests:
   reads as when almost nothing stands behind it, such as two readings in a
   week that read "doesn't match" today. If that changes what a verdict word
   means, it reopens the owner's answer to ADR-0036's question 1, so it is
-  the owner's (a question of the pull request that proposes this plan).
+  the owner's (PR #187, question 3).
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
   findings 22 to 32): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504
@@ -1440,7 +1440,7 @@ accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
 - **v0.3 Lines.** Which kinds of line a model can describe; the versions
   after it are about what one does with a model (fit it, optimise it,
   scale it to a plant). Its milestones are cut when it starts: see "v0.3
-  Lines" above, proposed on 2026-12-20, which puts M21 first and proposes
+  Lines" above, proposed on 2026-12-20 (PR #187), which puts M21 first and proposes
   to swap items 3 and 4. ADR-0050's order:
   1. **Rework beside the line.** A rework loop may pass through a station
      that only reworked units visit, such as a repair bench. ADR-0035 §4
