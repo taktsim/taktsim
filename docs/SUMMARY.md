@@ -15,6 +15,7 @@
 - [v0.1 acceptance checklist](v0.1-acceptance.md)
 - [v0.2 acceptance checklist](v0.2-acceptance.md)
 - [The v0.2 reality check](reality-check-v0.2.md)
+- [Which kinds of line: the coverage pass](coverage-2026-12.md)
 - [Releasing](releasing.md)
 
 # Concepts
@@ -91,3 +92,4 @@
   - [0047 v0.2's formats made consistent before release](adr/0047-v0.2s-formats-made-consistent-before-release.md)
   - [0048 Prebuilt downloads of the program](adr/0048-prebuilt-downloads-of-the-program.md)
   - [0049 Text output for people](adr/0049-text-output-for-people.md)
+  - [0050 A version for lines, and the versions after it renumbered](adr/0050-a-version-for-lines.md)
