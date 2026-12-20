@@ -154,19 +154,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      # The whole history: the changelog reads every commit.
+      # The whole history and the tags: git-cliff finds the previous release by
+      # its tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
           tool: git-cliff@2.14.2
+      # CHANGELOG.md, the draft release's notes, holds only the version being
+      # released: on a pushed tag, the commits since the previous tag (--current
+      # fails, rather than write other notes, if the commit has no tag or there
+      # is no earlier tag); without one, the commits since the latest tag, under
+      # the version REHEARSED_TAG names. CHANGELOG-all.md, every version from the
+      # first, stays in this job's artifact only.
       - shell: bash
         run: |
           tag=$REHEARSED_TAG
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; fi
           mkdir -p rehearsal
-          git cliff --config cliff.toml --tag "$tag" --output rehearsal/CHANGELOG.md
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            git cliff --config cliff.toml --current --output rehearsal/CHANGELOG.md
+          else
+            git cliff --config cliff.toml --unreleased --tag "$tag" --output rehearsal/CHANGELOG.md
+          fi
+          git cliff --config cliff.toml --tag "$tag" --output rehearsal/CHANGELOG-all.md
           {
             echo "### Changelog for $tag: $(grep -c '^- ' rehearsal/CHANGELOG.md) entries"
             echo
