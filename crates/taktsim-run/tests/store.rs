@@ -1435,6 +1435,25 @@ fn a_one_seed_runs_experiment_id_names_its_run() {
     assert_eq!(types(&gone), ["store.unknown_id"]);
 }
 
+/// A model that draws nothing is one run whatever it states (ADR-0025 §4), so no
+/// experiment document can be filed under its one-run id even with a precision target:
+/// `store show` takes that id as the run (issue #181, finding 25; review of #188).
+#[test]
+fn a_one_run_id_of_a_model_that_draws_nothing_names_its_run_despite_a_target() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let yaml = exact_model("").replacen(
+        "horizon: 1h}",
+        "horizon: 1h, precision: {\"throughput(sink)\": 2%}}",
+        1,
+    );
+    assert!(yaml.contains("precision"));
+    let one = run_text(&yaml, &RunRequest::new(), &store).unwrap();
+    assert_eq!(one.result.runs.len(), 1);
+    let experiment = experiment_of(&one);
+    assert_eq!(show_stored(&store, &experiment).unwrap(), one.text);
+}
+
 /// A run two experiments share, named with only one of them, is refused: the other
 /// experiment still counts it.
 #[test]
