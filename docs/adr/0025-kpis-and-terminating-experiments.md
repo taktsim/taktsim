@@ -519,7 +519,9 @@ alive`. The parallel count is the smallest of the cores, `--threads`, and `--max
 2048, spec's target) ÷ estimate, and at least 1. A global-allocator measurement needs `unsafe`,
 and reading free memory needs a platform-specific call or a crate. A wrong estimate costs only
 speed or memory, never a byte of the result, since the thread count cannot change it. The count
-used goes on a `progress` line.
+used goes on a `progress` line. *Amended 2026-12-21 (0.2.1, issue #181 finding 30):* the
+`run.threads` line gives the most replications that ran together, which is fewer than the count
+when fewer seeds were left to run.
 
 ## 9. Signals, the clock and exit 4
 
