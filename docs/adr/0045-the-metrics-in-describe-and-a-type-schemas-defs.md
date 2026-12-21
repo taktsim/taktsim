@@ -5,7 +5,7 @@
 - Amends: ADR-0024 §10 (what `describe` carries; what `schema <type>` prints)
 - Spec: §2 principles 1 (anything a person can do, an agent can do through the same
   interface) and 2 (typed end to end); ADR-0019 §1 (self-description); ADR-0024 §10 and
-  J2 (open documents); ADR-0036 §3 (the metric of a check)
+  §2 (open documents); ADR-0036 §3 (the metric of a check)
 - Issues: #132 and #133, from the v0.2 reality check (`docs/reality-check-v0.2.md` §5,
   points 1 and 2)
 
@@ -49,7 +49,7 @@ and the errors alone. Two things cost it:
      allows.
 2. **`metrics` is required** in the describe document's schema, so a `taktsim-describe/1`
    document from an older build fails the new schema, as it did when `repeatable` was
-   added (ADR-0038 §12). Readers are unaffected: the document stays open (ADR-0024 J2),
+   added (ADR-0038 §12). Readers are unaffected: the document stays open (ADR-0024 §2),
    and the format stays `taktsim-describe/1`.
 3. **`schema checks` describes `metric`**: what it names, four examples (`throughput(sink)`,
    `state_shares(weld)`, `lead_time(sink)`, `wip()`), and a pointer to `describe`'s
