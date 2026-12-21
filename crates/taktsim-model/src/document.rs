@@ -339,7 +339,8 @@ pub(crate) fn one_of<T: Copy>(
     what: &'static str,
     options: &[(&'static str, T)],
 ) -> Option<T> {
-    let text = String::decode(node, cx)?;
+    let example = options.first().map_or(String::EXAMPLE, |(name, _)| name);
+    let text = crate::decode::text(node, cx, example)?;
     if let Some((_, value)) = options.iter().find(|(name, _)| *name == text) {
         return Some(*value);
     }
@@ -1814,7 +1815,7 @@ impl Decode for ObservableText {
     const SCHEMA_NAME: Option<&'static str> = Some("Observable");
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let text = String::decode(node, cx)?;
+        let text = crate::decode::text(node, cx, Self::EXAMPLE)?;
         Some(Self(RawExpr {
             text,
             place: Place::new(cx.file().map(str::to_owned), node.start()),
@@ -1970,7 +1971,7 @@ fn read_format(fields: &mut Fields<'_, '_>) -> bool {
             ])
         }
         fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-            let version = String::decode(node, cx)?;
+            let version = crate::decode::text(node, cx, Self::EXAMPLE)?;
             if version != FORMAT_VERSION {
                 cx.error(
                     node.start(),
@@ -2115,7 +2116,7 @@ impl Decode for WhenText {
     const EXAMPLE: &'static str = "variant == 'premium'";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let written = String::decode(node, cx)?;
+        let written = crate::decode::text(node, cx, Self::EXAMPLE)?;
         Some(Self(When {
             written,
             expr: None,

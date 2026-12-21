@@ -30,7 +30,7 @@ impl Decode for SequenceName {
     const EXAMPLE: &'static str = "large";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let name = String::decode(node, cx)?;
+        let name = crate::params::text(node, cx, Self::EXAMPLE)?;
         if !is_variant_name(&name) {
             cx.not_allowed(node, name, VARIANT_NAME_RULE, Self::EXAMPLE);
             return None;

@@ -1129,10 +1129,11 @@ impl LoadErrorKind {
             Self::Tag { .. } => "cycle_time: 42s",
             Self::NonStringKey { .. } => "\"1\": value",
             Self::Ambiguous { reading, text } => match reading {
-                Ambiguity::Boolean => "true",
                 Ambiguity::Number => "12",
-                // The value itself, quoted: text in YAML, and a JSON string (issue #151).
-                Ambiguity::Timestamp => return Some(format!("\"{text}\"")),
+                // The value itself, quoted: text in YAML, and a JSON string (issue #151). A
+                // word that another YAML reads as a boolean is text far more often than a
+                // boolean (`no`, `on`): it gets the same (issue #181, finding 36).
+                Ambiguity::Boolean | Ambiguity::Timestamp => return Some(format!("\"{text}\"")),
             },
             Self::IntegerRange { .. } => "42",
             Self::NotFinite { .. } => "1e300",

@@ -65,7 +65,7 @@ impl Decode for Discipline {
     const EXAMPLE: &'static str = "fifo";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let text = String::decode(node, cx)?;
+        let text = crate::params::text(node, cx, Self::EXAMPLE)?;
         let words = [Self::Fifo, Self::Lifo, Self::Priority];
         if let Some(discipline) = words.into_iter().find(|d| d.as_str() == text) {
             return Some(discipline);

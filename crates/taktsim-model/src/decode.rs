@@ -893,6 +893,24 @@ fn typed<'k>(name: &str, extra: impl IntoIterator<Item = (&'k str, Json)>) -> Js
     schema
 }
 
+/// Reads text, as [`String::decode`] does, but a value that is not text gets
+/// `example`, one valid value of its field, rather than text of any kind (issue #181,
+/// finding 36).
+pub(crate) fn text(node: &Node, cx: &mut Decoder, example: &'static str) -> Option<String> {
+    if let Value::Str(s) = node.value() {
+        return Some(s.clone());
+    }
+    cx.error(
+        node.start(),
+        LoadErrorKind::WrongType {
+            expected: String::EXPECTED,
+            example,
+            found: node.found(),
+        },
+    );
+    None
+}
+
 impl Decode for String {
     const EXPECTED: &'static str = "text";
     const EXAMPLE: &'static str = "line-a";

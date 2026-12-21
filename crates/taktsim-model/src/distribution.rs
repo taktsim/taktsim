@@ -314,7 +314,7 @@ impl Decode for Name {
     const EXAMPLE: &'static str = "exponential";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let text = String::decode(node, cx)?;
+        let text = crate::decode::text(node, cx, Self::EXAMPLE)?;
         if let Some(name) = DISTRIBUTIONS.iter().find(|&&n| n == text) {
             return Some(Self(name));
         }

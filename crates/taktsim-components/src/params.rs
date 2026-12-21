@@ -171,12 +171,30 @@ duration_parameter!(
 #[derive(Debug, Clone)]
 pub(crate) struct VariantRef(pub(crate) ComponentRef);
 
+/// Reads text, as `String::decode` does, but a value that is not text gets
+/// `example`, one valid value of its field, rather than text of any kind (issue #181,
+/// finding 36).
+pub(crate) fn text(node: &Node, cx: &mut Decoder, example: &'static str) -> Option<String> {
+    if let Value::Str(s) = node.value() {
+        return Some(s.clone());
+    }
+    cx.error(
+        node.start(),
+        LoadErrorKind::WrongType {
+            expected: String::EXPECTED,
+            example,
+            found: node.found(),
+        },
+    );
+    None
+}
+
 impl Decode for VariantRef {
     const EXPECTED: &'static str = "a variant name such as `premium`";
     const EXAMPLE: &'static str = "premium";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let name = String::decode(node, cx)?;
+        let name = text(node, cx, Self::EXAMPLE)?;
         if !is_variant_name(&name) {
             cx.not_allowed(node, name, VARIANT_NAME_RULE, Self::EXAMPLE);
             return None;

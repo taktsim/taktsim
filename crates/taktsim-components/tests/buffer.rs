@@ -294,3 +294,24 @@ fn a_buffer_two_on_demand_sources_fill_is_reported_once() {
     assert_eq!(errors.len(), 1, "{errors}");
     assert_eq!(errors.first().path().to_string(), "components[2].capacity");
 }
+
+/// A discipline that is not text gets a discipline as its example, not text of any kind
+/// (issue #181, finding 36).
+#[test]
+fn a_discipline_of_the_wrong_type_gets_a_discipline_as_example() {
+    let errors = try_load(&document(
+        "1h",
+        "  - {id: source, type: Source, interarrival: 1min}\n  \
+         - {id: buf, type: Buffer, capacity: 5 parts, discipline: 3}\n  \
+         - {id: cut, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}",
+        "  - [source, buf, cut, sink]",
+    ))
+    .unwrap_err();
+    let kind = errors.first().kind();
+    assert_eq!(
+        errors.first().path().to_string(),
+        "components[1].discipline"
+    );
+    assert_eq!(kind.example().as_deref(), Some("fifo"), "{kind}");
+    assert_eq!(kind.allowed().as_deref(), Some("text"), "{kind}");
+}
