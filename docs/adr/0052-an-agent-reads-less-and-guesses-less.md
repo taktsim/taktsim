@@ -12,9 +12,9 @@
 
 Agents using 0.2.0 met three problems. `describe` prints 162 KB and a run of 200 seeds
 412 KB, where their shells cut at 30,000 characters. A comparison says `agrees` in JSON
-where its text says "can't tell yet", and refuses a *correct* model whenever the file
-stops early in the only shift compared: in 40 of 40 trials with six of eight hours and
-1,000 readings. And 85 of 345 error examples of the model loader are refused when
+where its text says "can't tell yet", and refuses a *correct* model when the file stops
+well before the end of the only shift compared: in 40 of 40 trials with six of eight
+hours and 1,000 readings. And 85 of 345 error examples of the model loader are refused when
 followed.
 
 ## Decision
@@ -25,7 +25,8 @@ followed.
   values, nothing extra, and nothing listed per seed or shift, so its size does not grow
   with the seeds (about 9 KB for the Try it run). It has its own `format` name, such as
   `taktsim-result-summary/1`. `run`, `compare` and `what-if` have one; the other
-  commands print their usual JSON.
+  commands print their usual JSON. `store show` keeps printing the stored document; `run`
+  again gives a stored result's summary without computing it anew.
 - It holds: whether the result is complete or passed, and why not; the ids of what was
   run or compared (for an experiment its id, not each run's); every value with unit,
   period and interval, or its verdict, both sides, gap, threshold and next step; the
@@ -68,7 +69,8 @@ that is tested first.
 
 **What it costs.** A line that really stopped early reads "can't tell yet", not "doesn't
 match", until the file has a reading at the end of the shift. On a slow line, chance
-sets aside a complete shift now and then (3 of 200 measured). A cut hidden by a
+sets aside a complete shift now and then (3 of 200 measured, and up to 9 with rule 2 when
+only finished units are checked). A cut hidden by a
 long silence still misleads (12 of 200, for a slow line cut two hours early). Five daily
 totals sent as `events` are too few; as `interval_counts` they are judged.
 
@@ -77,14 +79,16 @@ totals sent as `events` are too few; as `interval_counts` they are judged.
 Writing `example` at `path` removes the error and causes no new one beside it. The loader
 builds it from the model at hand: its ids, variants and limits. Where no value there can
 help, such as an entry to delete, the error has `fix` instead of `example`: a list of
-`{action: set | remove, path, value}`, applied in order. Where nothing valid exists, such
-as an id from an empty store, it has neither, and `allowed` says why.
+`{action: set | remove, path, value}`, applied in order. Where nothing valid or safe
+exists, such as an id from an empty store or one to remove, it has neither, and `allowed`
+says why.
 
 ### 4. What is left
 
 M21a builds §1 for `describe`, `run` and `what-if`; M21b builds §2 and the summary of
 `compare`, and settles the fields of the next step; M21c builds §3. The remaining
-findings of #181 are settled in those pull requests. Order lists (M24) come before
+findings of #181 are settled in those pull requests; one that settles a public name or
+field adds it to this record. Order lists (M24) come before
 stations that act together (M25): ADR-0050 has the note.
 
 ## Rejected
