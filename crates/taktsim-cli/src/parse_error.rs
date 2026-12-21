@@ -148,19 +148,28 @@ fn extra_positional(found: &str, command: &clap::Command, example: String) -> Di
 }
 
 /// `--horizon <DURATION>` as `--horizon`, `<MODEL>` as `<model>`, `<RUN_ID>` as
-/// `<run-id>`, and `<ID>...`, an argument that takes one or more, as `<id>`.
+/// `<run-id>`, `<ID>...`, an argument that takes one or more, as `<id>`, and
+/// `[OTHER]`, an argument that may be left out, as `<other>`, as `describe` names it.
 fn path_of(argument: &str) -> String {
     let word = argument.split_whitespace().next().unwrap_or(argument);
     let word = word.strip_suffix("...").unwrap_or(word);
     if word.starts_with('-') {
         word.to_owned()
+    } else if let Some(name) = word.strip_prefix('[').and_then(|w| w.strip_suffix(']')) {
+        format!("<{}>", name.to_lowercase().replace('_', "-"))
     } else {
         word.to_lowercase().replace('_', "-")
     }
 }
 
-/// `--horizon <DURATION>` as `DURATION`.
+/// `--horizon <DURATION>` as `DURATION`, and `[OTHER]` as `OTHER`.
 fn value_name_of(argument: &str) -> Option<&str> {
+    if let Some(name) = argument
+        .strip_prefix('[')
+        .and_then(|rest| rest.split(']').next())
+    {
+        return Some(name);
+    }
     let start = argument.find('<')? + 1;
     let end = argument[start..].find('>')? + start;
     Some(&argument[start..end])
@@ -185,6 +194,14 @@ fn example_for(command: Option<&clap::Command>) -> String {
         ),
         "remove" => format!(
             "taktsim store remove {}",
+            <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
+        ),
+        "compare" => format!(
+            "taktsim compare {} measured.csv --checks line.checks.yaml",
+            <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
+        ),
+        "what-if" => format!(
+            "taktsim what-if {} --target \"throughput(sink) >= 50 parts/h\"",
             <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
         ),
         other => format!("taktsim {other}"),
@@ -431,5 +448,7 @@ mod tests {
         assert_eq!(value_name_of("--horizon <DURATION>"), Some("DURATION"));
         assert_eq!(value_name_of("--no-reuse"), None);
         assert_eq!(path_of("<ID>..."), "<id>");
+        assert_eq!(path_of("[OTHER]"), "<other>");
+        assert_eq!(value_name_of("[OTHER]"), Some("OTHER"));
     }
 }

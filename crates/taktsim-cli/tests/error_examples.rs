@@ -1,0 +1,1965 @@
+//! Every error's example is valid (issue #181, finding 36): spec §5 and ADR-0019
+//! item 3 promise "one example of a valid value", so the example, written in the
+//! place of what was refused, is accepted by what refused it.
+//!
+//! The test runs the real binary on inputs that fail: arguments of every command,
+//! checks files, observation files, runs, stored runs and experiments, `what-if` and
+//! `trace query`. For each error with an example it writes the example where the
+//! error points and runs the same command again:
+//!
+//! - an example that is a command line (`taktsim …`) must parse: no `args.*` error;
+//! - an example that is flags (`--seed 42`) replaces those flags in the command line;
+//! - a value at a flag or an argument (`--horizon`, `<base>`, `--target[0]`) replaces
+//!   what was typed there;
+//! - a value at a path of a file (`checks[0].data.kind`, `observations[3].unit`)
+//!   replaces the value there, or, written `key: value`, sets that key in the
+//!   mapping the path is in or above; an unknown key is renamed to the example;
+//! - an example for the checks file at a row of the data (`checks[0].ignore_codes:
+//!   {"7": unknown}`) adds its entries to the checks file.
+//!
+//! The error must then be gone, with nothing refused at or below its path, and
+//! nothing refused beside it that the first run did not refuse. The examples it
+//! cannot write in are in [`BY_HAND`], each with the reason and how it was checked
+//! instead. The model loader's own errors (`model.*`, `set.*`) are checked the same
+//! way over every malformed model of the model and component crates, in a test that
+//! is ignored until their examples hold (see its comment).
+
+mod support;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use support::{Dir, Outcome, parse, repo};
+use taktsim_model::{Decode, Decoder, Format, Json, Node, Schemas, decode_str};
+
+/// An error line as printed, with what the test needs of it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Line {
+    type_name: String,
+    path: String,
+    file: Option<String>,
+    found: Option<String>,
+    example: Option<String>,
+    at: Option<(usize, usize)>,
+}
+
+/// The error lines of a run.
+fn errors(outcome: &Outcome) -> Vec<Line> {
+    outcome
+        .stderr
+        .lines()
+        .map(parse)
+        .filter(|line| line["kind"] == "error")
+        .map(|line| {
+            let text = |key: &str| line[key].as_str().map(str::to_owned);
+            Line {
+                type_name: text("type").unwrap_or_default(),
+                path: text("path").unwrap_or_default(),
+                file: text("file"),
+                found: text("found"),
+                example: text("example"),
+                at: match (&line["line"], &line["column"]) {
+                    (Json::Integer(l), Json::Integer(c)) => {
+                        usize::try_from(*l).ok().zip(usize::try_from(*c).ok())
+                    }
+                    _ => None,
+                },
+            }
+        })
+        .collect()
+}
+
+/// Any YAML or JSON value, as read.
+struct Raw(Json);
+
+impl Decode for Raw {
+    const EXPECTED: &'static str = "anything";
+    const EXAMPLE: &'static str = "{}";
+
+    fn decode(node: &Node, _: &mut Decoder) -> Option<Self> {
+        Some(Self(node.to_json()))
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([])
+    }
+}
+
+/// `text` as YAML, if it reads.
+fn yaml(text: &str) -> Option<Json> {
+    decode_str::<Raw>(text, Format::Yaml).ok().map(|raw| raw.0)
+}
+
+/// One step of an error's path.
+#[derive(Debug, Clone, PartialEq)]
+enum Step {
+    Key(String),
+    Index(usize),
+}
+
+/// `checks[0].states["2"]` as its steps; `None` for a path that is no place in a
+/// document.
+fn steps(path: &str) -> Option<Vec<Step>> {
+    let mut steps = Vec::new();
+    let mut rest = path;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("[\"") {
+            let end = after.find("\"]")?;
+            steps.push(Step::Key(after[..end].to_owned()));
+            rest = &after[end + 2..];
+        } else if let Some(after) = rest.strip_prefix('[') {
+            let end = after.find(']')?;
+            steps.push(Step::Index(after[..end].parse().ok()?));
+            rest = &after[end + 1..];
+        } else {
+            let rest_of = rest.strip_prefix('.').unwrap_or(rest);
+            let end = rest_of.find(['.', '[']).unwrap_or(rest_of.len());
+            if end == 0 {
+                return None;
+            }
+            steps.push(Step::Key(rest_of[..end].to_owned()));
+            rest = &rest_of[end..];
+        }
+    }
+    Some(steps)
+}
+
+/// The value at `steps`, if there is one.
+fn get<'a>(value: &'a Json, steps: &[Step]) -> Option<&'a Json> {
+    steps
+        .iter()
+        .try_fold(value, |value, step| match (step, value) {
+            (Step::Key(key), Json::Object(map)) => map.get(key),
+            (Step::Index(index), Json::Array(list)) => list.get(*index),
+            _ => None,
+        })
+}
+
+/// Writes `new` at `steps`; the mapping or list it goes into must be there.
+fn set(value: &mut Json, steps: &[Step], new: Json) -> Result<(), String> {
+    let Some((final_step, parents)) = steps.split_last() else {
+        *value = new;
+        return Ok(());
+    };
+    let mut parent = value;
+    for step in parents {
+        parent = match (step, parent) {
+            (Step::Key(key), Json::Object(map)) => map.get_mut(key),
+            (Step::Index(index), Json::Array(list)) => list.get_mut(*index),
+            _ => None,
+        }
+        .ok_or_else(|| format!("nothing at {step:?} of the path"))?;
+    }
+    match (final_step, parent) {
+        (Step::Key(key), Json::Object(map)) => {
+            map.insert(key.clone(), new);
+            Ok(())
+        }
+        (Step::Index(index), Json::Array(list)) if *index < list.len() => {
+            list[*index] = new;
+            Ok(())
+        }
+        (Step::Index(index), Json::Array(list)) if *index == list.len() => {
+            list.push(new);
+            Ok(())
+        }
+        _ => Err("the path's parent is not a mapping or list".to_owned()),
+    }
+}
+
+/// `key: value` where an example names the key it sets, as `interval: 15min`.
+fn keyed(example: &str) -> Option<(String, Json)> {
+    if example.trim_start().starts_with('{') {
+        return None;
+    }
+    match yaml(example)? {
+        Json::Object(map) if map.len() == 1 => map.into_iter().next(),
+        Json::Null
+        | Json::Bool(_)
+        | Json::Integer(_)
+        | Json::Float(_)
+        | Json::String(_)
+        | Json::Array(_)
+        | Json::Object(_) => None,
+    }
+}
+
+/// Writes `example` into `document` where `path` points. Returns the path the value
+/// went to.
+fn write_example(document: &mut Json, path: &[Step], example: &str) -> Result<Vec<Step>, String> {
+    if let Some((key, value)) = keyed(example) {
+        if path.last() == Some(&Step::Key(key.clone())) {
+            set(document, path, value)?;
+            return Ok(path.to_vec());
+        }
+        // The nearest mapping at or above the path's parent that has the key.
+        for depth in (0..path.len()).rev() {
+            let above = &path[..depth];
+            if let Some(Json::Object(map)) = get(document, above)
+                && map.contains_key(&key)
+            {
+                let mut at = above.to_vec();
+                at.push(Step::Key(key));
+                set(document, &at, value)?;
+                return Ok(at);
+            }
+        }
+        // Else in the path's parent, as a key the error found missing.
+        let mut at = path[..path.len().saturating_sub(1)].to_vec();
+        at.push(Step::Key(key));
+        set(document, &at, value)?;
+        return Ok(at);
+    }
+    let value = yaml(example).ok_or("the example is not one YAML value")?;
+    set(document, path, value)?;
+    Ok(path.to_vec())
+}
+
+/// `observations[3].unit` written into a CSV: the cell of that row and column, or
+/// the whole row for an example that is one (a header).
+fn write_csv(text: &str, path: &str, example: &str) -> Result<String, String> {
+    let rest = path.strip_prefix("observations").ok_or("not a row")?;
+    let (row, column) = match rest.strip_prefix('[') {
+        Some(after) => {
+            let end = after.find(']').ok_or("not a row")?;
+            let row: usize = after[..end].parse().map_err(|_| "not a row")?;
+            (row, after[end + 1..].strip_prefix('.').unwrap_or_default())
+        }
+        None => (1, ""),
+    };
+    let mut rows: Vec<String> = text.lines().map(str::to_owned).collect();
+    let index = row.checked_sub(1).ok_or("row 0")?;
+    if example.contains(',') || column.is_empty() {
+        example.clone_into(rows.get_mut(index).ok_or("no such row")?);
+    } else {
+        let header: Vec<&str> = rows[0].split(',').collect();
+        let at = match column.strip_prefix("field ") {
+            Some(field) => field.parse::<usize>().map_err(|_| "no field")? - 1,
+            None => header
+                .iter()
+                .position(|c| *c == column)
+                .ok_or("no such column")?,
+        };
+        let line = rows.get_mut(index).ok_or("no such row")?;
+        let mut cells: Vec<String> = line.split(',').map(str::to_owned).collect();
+        example.clone_into(cells.get_mut(at).ok_or("no such cell")?);
+        *line = cells.join(",");
+    }
+    Ok(rows.join("\n") + "\n")
+}
+
+/// The words of a command line, `"…"` kept as one.
+fn words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut any = false;
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            ' ' if !quoted => {
+                if any {
+                    words.push(std::mem::take(&mut word));
+                }
+                any = false;
+            }
+            c => {
+                word.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        words.push(word);
+    }
+    words
+}
+
+/// What the example changes, to run again.
+enum Fixed {
+    /// A command line of its own.
+    Invocation(Vec<String>),
+    /// The same command with these arguments.
+    Arguments(Vec<String>),
+    /// The same command with this file written so.
+    File {
+        path: std::path::PathBuf,
+        text: String,
+    },
+}
+
+/// The byte offset of `line`:`column` (from 1, the column in characters) in `text`.
+fn offset(text: &str, line: usize, column: usize) -> Option<usize> {
+    let start: usize = text
+        .split_inclusive('\n')
+        .take(line.checked_sub(1)?)
+        .map(str::len)
+        .sum();
+    let in_line = text.get(start..)?;
+    let skip = in_line
+        .char_indices()
+        .nth(column.checked_sub(1)?)
+        .map_or(in_line.len(), |(at, _)| at);
+    Some(start + skip)
+}
+
+/// Whether `at` is inside `[…]` or `{…}`: YAML's flow style, where `,` ends a value.
+fn in_flow(text: &str, at: usize) -> bool {
+    let mut depth = 0_i32;
+    let mut quote = None;
+    for c in text[..at].chars() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '[' | '{') => depth += 1,
+            (None, ']' | '}') => depth -= 1,
+            (Some(_) | None, _) => {}
+        }
+    }
+    depth > 0
+}
+
+/// The end of the YAML value that starts at `start`.
+fn value_end(text: &str, start: usize) -> usize {
+    let rest = &text[start..];
+    let mut chars = rest.char_indices();
+    match chars.next() {
+        Some((_, '[' | '{')) => {
+            let mut depth = 0_i32;
+            let mut quote = None;
+            for (at, c) in rest.char_indices() {
+                match (quote, c) {
+                    (Some(q), c) if c == q => quote = None,
+                    (None, '"' | '\'') => quote = Some(c),
+                    (None, '[' | '{') => depth += 1,
+                    (None, ']' | '}') => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return start + at + 1;
+                        }
+                    }
+                    (Some(_) | None, _) => {}
+                }
+            }
+            text.len()
+        }
+        Some((_, q @ ('"' | '\''))) => chars
+            .find(|(_, c)| *c == q)
+            .map_or(text.len(), |(at, _)| start + at + 1),
+        _ => {
+            let flow = in_flow(text, start);
+            let end = rest
+                .char_indices()
+                .find(|(at, c)| {
+                    *c == '\n'
+                        || (flow && matches!(c, ',' | ']' | '}'))
+                        || (*c == '#' && rest[..*at].ends_with(' '))
+                })
+                .map_or(rest.len(), |(at, _)| at);
+            start + rest[..end].trim_end().len()
+        }
+    }
+}
+
+/// Writes `example` into the model `text` at the error's place: in the place of the
+/// value its line and column point at, of the key for an unknown key, or as a new
+/// key of the mapping there for a missing one (ADR-0020: a model error points where
+/// the value is or would be).
+fn write_at(text: &str, line: &Line, example: &str) -> Result<String, String> {
+    let path = steps(&line.path).unwrap_or_default();
+    let last_key = match path.last() {
+        Some(Step::Key(key)) => Some(key.clone()),
+        _ => None,
+    };
+    if line.path == "(document)" {
+        return Ok(format!("{example}\n"));
+    }
+    let (l, c) = line
+        .at
+        .ok_or("no line and column to write the example at")?;
+    let start = offset(text, l, c).ok_or("no such line and column")?;
+    let mut out = text.to_owned();
+    if line.type_name.ends_with("unknown_field") {
+        let end = start + text[start..].find(':').ok_or("no key there")?;
+        out.replace_range(start..end, example);
+        return Ok(out);
+    }
+    if line.type_name.ends_with("missing_field") {
+        let key = last_key.ok_or("no key to add")?;
+        let entry = match keyed(example) {
+            Some(_) => example.to_owned(),
+            None => format!("{key}: {example}"),
+        };
+        if text[start..].starts_with('{') {
+            let empty = text[start + 1..].trim_start().starts_with('}');
+            let sep = if empty { "" } else { ", " };
+            out.insert_str(start + 1, &format!("{entry}{sep}"));
+        } else {
+            let indent = " ".repeat(c - 1);
+            let line_start = start + 1 - c;
+            out.insert_str(line_start, &format!("{indent}{entry}\n"));
+        }
+        return Ok(out);
+    }
+    let value = match (keyed(example), &last_key) {
+        (Some((key, _)), Some(last)) if key == *last => example
+            .split_once(':')
+            .map_or(example, |(_, v)| v.trim())
+            .to_owned(),
+        _ => example.to_owned(),
+    };
+    let end = value_end(text, start);
+    out.replace_range(start..end, &value);
+    Ok(out)
+}
+
+/// The file an error names, below `dir`: as written, or beside the model it is part of.
+fn file_of(dir: &Dir, args: &[String], name: &str) -> Option<std::path::PathBuf> {
+    let direct = dir.path().join(name);
+    if direct.exists() {
+        return Some(direct);
+    }
+    args.iter()
+        .filter(|arg| is_yaml(arg))
+        .filter_map(|arg| Path::new(arg).parent())
+        .map(|parent| dir.path().join(parent).join(name))
+        .find(|path| path.exists())
+}
+
+/// The argument of `flag`, the `index`th time it is given.
+fn flag_value(args: &[String], flag: &str, index: usize) -> Option<usize> {
+    args.iter()
+        .enumerate()
+        .filter(|(_, word)| *word == flag)
+        .nth(index)
+        .map(|(at, _)| at + 1)
+        .filter(|at| *at < args.len())
+}
+
+/// `args` with every flag of `fragment` (`--seed 1 --seed 2`) given as there.
+fn with_fragment(args: &[String], fragment: &str) -> Vec<String> {
+    let words = words(fragment);
+    let flags: BTreeSet<&str> = words
+        .iter()
+        .filter(|w| w.starts_with("--"))
+        .map(String::as_str)
+        .collect();
+    let mut fixed = Vec::new();
+    let mut rest = args.iter().peekable();
+    while let Some(word) = rest.next() {
+        if flags.contains(word.as_str()) {
+            if rest.peek().is_some_and(|next| !next.starts_with("--")) {
+                rest.next();
+            }
+            continue;
+        }
+        fixed.push(word.clone());
+    }
+    fixed.extend(words);
+    fixed
+}
+
+/// An example for the checks file at a row of the data (`checks[0].ignore_codes:
+/// {"7": unknown}`): its entries added to the checks file.
+fn add_to_checks(dir: &Dir, args: &[String], example: &str) -> Result<Option<Fixed>, String> {
+    let Some((target, value)) = example
+        .split_once(": ")
+        .filter(|(target, _)| target.starts_with("checks["))
+    else {
+        return Ok(None);
+    };
+    let checks = flag_value(args, "--checks", 0).ok_or("no --checks")?;
+    let path = dir.path().join(&args[checks]);
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut document = yaml(&text).ok_or("the checks file does not read as YAML")?;
+    let steps = steps(target).ok_or("not a path")?;
+    let value = match (get(&document, &steps), yaml(value).ok_or("not YAML")?) {
+        (Some(Json::Object(old)), Json::Object(new)) => {
+            let mut merged = old.clone();
+            merged.extend(new);
+            Json::Object(merged)
+        }
+        (_, new) => new,
+    };
+    set(&mut document, &steps, value)?;
+    Ok(Some(Fixed::File {
+        path,
+        text: document.to_string(),
+    }))
+}
+
+/// Writes the example of `line` where it points, for the run of `args` in `dir`.
+fn fix(dir: &Dir, args: &[String], line: &Line, example: &str) -> Result<Fixed, String> {
+    if let Some(rest) = example.strip_prefix("taktsim ") {
+        return Ok(Fixed::Invocation(words(rest)));
+    }
+    if example.starts_with("--") {
+        return Ok(Fixed::Arguments(with_fragment(args, example)));
+    }
+    let path = line.path.as_str();
+    if path == "<command>" {
+        return Err("a command is not a value: the example must be a command line".into());
+    }
+    // A value an override gave.
+    if let Some(index) = line
+        .file
+        .as_deref()
+        .and_then(|f| f.strip_prefix("--set["))
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
+        let index: usize = index.parse().map_err(|_| "no index")?;
+        let mut fixed = args.to_vec();
+        let at = flag_value(args, "--set", index).ok_or("no such --set")?;
+        let key = fixed[at].split_once('=').ok_or("no =")?.0.to_owned();
+        fixed[at] = format!("{key}={example}");
+        return Ok(Fixed::Arguments(fixed));
+    }
+    if path.starts_with("--") {
+        let (flag, index) = match path.split_once('[') {
+            Some((flag, rest)) => (
+                flag,
+                rest.trim_end_matches(']').parse().map_err(|_| "no index")?,
+            ),
+            None => (path, 0),
+        };
+        let mut fixed = args.to_vec();
+        if let Some(at) = flag_value(args, flag, index).filter(|at| !args[*at].starts_with("--")) {
+            example.clone_into(&mut fixed[at]);
+        } else if let Some(at) = fixed.iter().position(|word| word == flag) {
+            fixed.insert(at + 1, example.to_owned());
+        } else {
+            fixed.push(flag.to_owned());
+            fixed.push(example.to_owned());
+        }
+        return Ok(Fixed::Arguments(fixed));
+    }
+    if (path.starts_with('<') && path.ends_with('>'))
+        || (path.starts_with('[') && path.ends_with(']'))
+    {
+        let found = line.found.as_deref().unwrap_or("nothing");
+        let mut fixed = args.to_vec();
+        let at = fixed
+            .iter()
+            .position(|word| word == found)
+            .ok_or("an argument that is missing: the example must be a command line")?;
+        example.clone_into(&mut fixed[at]);
+        return Ok(Fixed::Arguments(fixed));
+    }
+    if let Some(fixed) = add_to_checks(dir, args, example)? {
+        return Ok(fixed);
+    }
+    let name = line
+        .file
+        .clone()
+        .ok_or("no file and no argument to write the example in")?;
+    let file = file_of(dir, args, &name).ok_or_else(|| format!("no file {name}"))?;
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let text = if Path::new(&name).extension().is_some_and(|e| e == "csv") {
+        write_csv(&text, path, example)?
+    } else if line.type_name.starts_with("model.") {
+        write_at(&text, line, example)?
+    } else {
+        let steps = steps(path).ok_or("the path is no place in a document")?;
+        let mut document = yaml(&text).ok_or("the file does not read as YAML")?;
+        let renames_key = line.type_name.ends_with("unknown_field")
+            || keyed(example).is_none()
+                && matches!(steps.last(), Some(Step::Key(key)) if line.found.as_deref() == Some(key.as_str()) && key.chars().any(|c| !c.is_ascii_alphabetic()));
+        if renames_key {
+            rename_key(&mut document, &steps, example)?;
+        } else {
+            write_example(&mut document, &steps, example)?;
+        }
+        document.to_string()
+    };
+    Ok(Fixed::File { path: file, text })
+}
+
+/// Renames the key at `steps` to `new`, keeping its value.
+fn rename_key(document: &mut Json, steps: &[Step], new: &str) -> Result<(), String> {
+    let Some((Step::Key(old), parent)) = steps.split_last() else {
+        return Err("not a key".into());
+    };
+    let value = get(document, steps).cloned().ok_or("no such key")?;
+    let mut map = match get(document, parent) {
+        Some(Json::Object(map)) => map.clone(),
+        _ => return Err("not in a mapping".into()),
+    };
+    map.remove(old);
+    map.insert(new.to_owned(), value);
+    set(document, parent, Json::Object(map))
+}
+
+/// Whether two paths are the same, an argument's name in any case (`<BASE>`).
+fn same_path(a: &str, b: &str) -> bool {
+    a == b || (a.starts_with('<') && a.eq_ignore_ascii_case(b))
+}
+
+/// Whether `path` is `at` or below it.
+fn at_or_below(path: &str, at: &str) -> bool {
+    same_path(path, at)
+        || path
+            .strip_prefix(at)
+            .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('['))
+}
+
+/// The path of the mapping or list `path` is in: `checks[0].data` of
+/// `checks[0].data.kind`.
+fn parent(path: &str) -> Option<&str> {
+    let cut = path.rfind(['.', '['])?;
+    Some(&path[..cut])
+}
+
+/// What is wrong with the example of `line`, if anything: runs the command again with
+/// it written in.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn check(dir: &Dir, args: &[String], before: &[Line], line: &Line) -> Option<String> {
+    let example = line.example.as_deref()?;
+    let fixed = match fix(dir, args, line, example) {
+        Ok(fixed) => fixed,
+        Err(why) => return Some(why),
+    };
+    let run = |args: &[String]| {
+        let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
+        // `--version` stands alone, and prints no error lines.
+        if !args.contains(&"--format") && !args.contains(&"--version") {
+            args.extend(["--format", "json"]);
+        }
+        errors(&dir.taktsim(&args))
+    };
+    let after = match fixed {
+        Fixed::Invocation(words) => {
+            let after = run(&words);
+            let refused: Vec<&Line> = after
+                .iter()
+                .filter(|l| l.type_name.starts_with("args."))
+                .collect();
+            return (!refused.is_empty())
+                .then(|| format!("the command line is refused: {refused:?}"));
+        }
+        Fixed::Arguments(fixed) => run(&fixed),
+        Fixed::File { path, text } => {
+            let original = std::fs::read(&path).unwrap();
+            std::fs::write(&path, text).unwrap();
+            let after = run(args);
+            std::fs::write(&path, original).unwrap();
+            after
+        }
+    };
+    judge(before, &after, line)
+}
+
+/// The error of `line` is gone from its path, nothing at or below the path is
+/// refused, and nothing new is refused beside it.
+fn judge(before: &[Line], after: &[Line], line: &Line) -> Option<String> {
+    let file = |l: &&Line| l.file == line.file;
+    let parsing = line.type_name.starts_with("args.");
+    let still: Vec<&Line> = after
+        .iter()
+        .filter(file)
+        .filter(|l| !parsing || l.type_name.starts_with("args."))
+        .filter(|l| at_or_below(&l.path, &line.path))
+        .collect();
+    if !still.is_empty() {
+        return Some(format!("still refused there: {still:?}"));
+    }
+    let beside = parent(&line.path).filter(|p| !p.is_empty());
+    let new: Vec<&Line> = after
+        .iter()
+        .filter(file)
+        .filter(|l| beside.is_some_and(|p| l.path.len() > p.len() && at_or_below(&l.path, p)))
+        .filter(|l| {
+            !before
+                .iter()
+                .any(|b| b.type_name == l.type_name && b.path == l.path)
+        })
+        .collect();
+    (!new.is_empty()).then(|| format!("refused anew beside it: {new:?}"))
+}
+
+/// One input that fails: the files it writes, then the arguments, in which `{E}`,
+/// `{E2}`, `{R0}`, `{R1}`, `{R3}` and `{RL}` stand for the ids [`setup`] stores.
+struct Case {
+    name: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    args: &'static [&'static str],
+}
+
+/// The model the stored runs are of: a date to compare at, two machines, a buffer.
+const LINE: &str = "format: \"1.0\"\n\
+model: {name: line, seed: 1}\n\
+experiment: {type: terminating, horizon: 1d, start: \"2026-03-02T06:00:00+01:00\"}\n\
+components:\n\
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}}\n\
+  - {id: cut, type: Machine, cycle_time: 40s}\n\
+  - {id: buffer, type: Buffer, capacity: 5 parts}\n\
+  - {id: weld, type: Machine, cycle_time: 45s}\n\
+  - {id: sink, type: Sink}\n\
+flow:\n\
+  - [source, cut, buffer, weld, sink]\n";
+
+/// Stores the runs the cases name, and gives each placeholder its id.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn setup(dir: &Dir) -> BTreeMap<&'static str, String> {
+    dir.write("line.yaml", LINE);
+    dir.write(
+        "line2.yaml",
+        &LINE.replace("cycle_time: 45s", "cycle_time: 44s"),
+    );
+    dir.write(
+        "week.csv",
+        "timestamp,entity,signal,value,unit\n2026-03-02T07:00:00+01:00,Line 1,good,5,parts\n",
+    );
+    let mut ids = BTreeMap::new();
+    let stored = |args: &[&str]| {
+        let outcome = dir.taktsim(args);
+        assert_eq!(outcome.code, 0, "{args:?}: {}", outcome.stderr);
+        outcome.json()
+    };
+    let first = stored(&["run", "line.yaml", "--seed", "1..2", "--format", "json"]);
+    ids.insert("{E}", first["experiment_id"].as_str().unwrap().to_owned());
+    ids.insert(
+        "{R1}",
+        first["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+    );
+    let second = stored(&["run", "line2.yaml", "--seed", "1..2", "--format", "json"]);
+    ids.insert("{E2}", second["experiment_id"].as_str().unwrap().to_owned());
+    let untraced = stored(&[
+        "run",
+        "line.yaml",
+        "--seed",
+        "3",
+        "--no-traces",
+        "--format",
+        "json",
+    ]);
+    ids.insert(
+        "{R3}",
+        untraced["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+    );
+    dir.write("long.yaml", &LINE.replace("horizon: 1d", "horizon: 3d"));
+    let long = stored(&["run", "long.yaml", "--seed", "1", "--format", "json"]);
+    ids.insert(
+        "{RL}",
+        long["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+    );
+    dir.write(
+        "nostart.yaml",
+        &LINE.replace(", start: \"2026-03-02T06:00:00+01:00\"", ""),
+    );
+    let unstarted = stored(&["run", "nostart.yaml", "--seed", "1", "--format", "json"]);
+    ids.insert(
+        "{R0}",
+        unstarted["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+    );
+    ids
+}
+
+/// A checks file around `checks`.
+macro_rules! checks {
+    ($entries:literal) => {
+        concat!("format: taktsim-checks/1\nchecks:\n", $entries)
+    };
+}
+
+/// A compare of the first stored run with `week.csv` under `c.yaml`.
+const COMPARE: &[&str] = &["compare", "{R1}", "week.csv", "--checks", "c.yaml"];
+
+/// The cases beside the corpora of malformed models.
+const CASES: &[Case] = &[
+    // Arguments, for every command (ADR-0019 item 3).
+    Case {
+        name: "no command",
+        files: &[],
+        args: &[],
+    },
+    Case {
+        name: "an unknown command",
+        files: &[],
+        args: &["bogus"],
+    },
+    Case {
+        name: "trace without its command",
+        files: &[],
+        args: &["trace"],
+    },
+    Case {
+        name: "store without its command",
+        files: &[],
+        args: &["store"],
+    },
+    Case {
+        name: "store with an unknown command",
+        files: &[],
+        args: &["store", "bogus"],
+    },
+    Case {
+        name: "schema without a name",
+        files: &[],
+        args: &["schema"],
+    },
+    Case {
+        name: "an unknown schema",
+        files: &[],
+        args: &["schema", "Bufer"],
+    },
+    Case {
+        name: "validate without a model",
+        files: &[],
+        args: &["validate"],
+    },
+    Case {
+        name: "run without a model",
+        files: &[],
+        args: &["run"],
+    },
+    Case {
+        name: "render without a model",
+        files: &[],
+        args: &["render"],
+    },
+    Case {
+        name: "compare without anything",
+        files: &[],
+        args: &["compare"],
+    },
+    Case {
+        name: "compare without checks",
+        files: &[],
+        args: &["compare", "{R1}", "week.csv"],
+    },
+    Case {
+        name: "compare without observations",
+        files: &[],
+        args: &["compare", "{R1}", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "compare with --checks and no value",
+        files: &[],
+        args: &["compare", "{R1}", "week.csv", "--checks"],
+    },
+    Case {
+        name: "compare of an id that is no id",
+        files: &[],
+        args: &["compare", "x", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "what-if without anything",
+        files: &[],
+        args: &["what-if"],
+    },
+    Case {
+        name: "what-if of a base that is no id",
+        files: &[],
+        args: &["what-if", "B", "{E}"],
+    },
+    Case {
+        name: "what-if of another that is no id",
+        files: &[],
+        args: &["what-if", "{E}", "exp-1234"],
+    },
+    Case {
+        name: "what-if asking nothing",
+        files: &[],
+        args: &["what-if", "{E}"],
+    },
+    Case {
+        name: "what-if of one with a metric",
+        files: &[],
+        args: &["what-if", "{E}", "--metric", "throughput(sink)"],
+    },
+    Case {
+        name: "trace query without an id",
+        files: &[],
+        args: &["trace", "query"],
+    },
+    Case {
+        name: "trace query of an id that is no id",
+        files: &[],
+        args: &["trace", "query", "x"],
+    },
+    Case {
+        name: "trace query with a limit of 0",
+        files: &[],
+        args: &["trace", "query", "{R1}", "--limit", "0"],
+    },
+    Case {
+        name: "trace query with a limit too large",
+        files: &[],
+        args: &["trace", "query", "{R1}", "--limit", "10001"],
+    },
+    Case {
+        name: "store show without an id",
+        files: &[],
+        args: &["store", "show"],
+    },
+    Case {
+        name: "store show of an id that is no id",
+        files: &[],
+        args: &["store", "show", "1"],
+    },
+    Case {
+        name: "store remove without an id",
+        files: &[],
+        args: &["store", "remove"],
+    },
+    Case {
+        name: "store remove of an id that is no id",
+        files: &[],
+        args: &["store", "remove", "1"],
+    },
+    Case {
+        name: "an unknown flag",
+        files: &[],
+        args: &["run", "line.yaml", "--formt", "json"],
+    },
+    Case {
+        name: "an unknown flag of store list",
+        files: &[],
+        args: &["store", "list", "--bogus"],
+    },
+    Case {
+        name: "an argument too many",
+        files: &[],
+        args: &["validate", "line.yaml", "line2.yaml"],
+    },
+    Case {
+        name: "an argument to describe",
+        files: &[],
+        args: &["describe", "x"],
+    },
+    Case {
+        name: "a flag twice",
+        files: &[],
+        args: &["run", "line.yaml", "--horizon", "1h", "--horizon", "2h"],
+    },
+    Case {
+        name: "a wrong duration",
+        files: &[],
+        args: &["run", "line.yaml", "--horizon", "x"],
+    },
+    Case {
+        name: "a negative duration",
+        files: &[],
+        args: &["run", "line.yaml", "--horizon", "-5s"],
+    },
+    Case {
+        name: "a wrong seed",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "x"],
+    },
+    Case {
+        name: "a negative seed",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "-1"],
+    },
+    Case {
+        name: "no runs",
+        files: &[],
+        args: &["run", "line.yaml", "--max-runs", "0"],
+    },
+    Case {
+        name: "no seconds",
+        files: &[],
+        args: &["run", "line.yaml", "--max-seconds", "0"],
+    },
+    Case {
+        name: "no threads",
+        files: &[],
+        args: &["run", "line.yaml", "--threads", "0"],
+    },
+    Case {
+        name: "no memory",
+        files: &[],
+        args: &["run", "line.yaml", "--max-memory-mib", "0"],
+    },
+    Case {
+        name: "a wrong event count",
+        files: &[],
+        args: &["run", "line.yaml", "--max-events", "x"],
+    },
+    Case {
+        name: "a wrong format",
+        files: &[],
+        args: &["validate", "line.yaml", "--format", "yaml"],
+    },
+    Case {
+        name: "a flag without its value",
+        files: &[],
+        args: &["run", "line.yaml", "--seed"],
+    },
+    Case {
+        name: "--version with more",
+        files: &[],
+        args: &["--version", "run"],
+    },
+    // Overrides (ADR-0031 §4).
+    Case {
+        name: "an override without =",
+        files: &[],
+        args: &["validate", "line.yaml", "--set", "x"],
+    },
+    Case {
+        name: "an override of an unknown component",
+        files: &[],
+        args: &[
+            "validate",
+            "line.yaml",
+            "--set",
+            "components.nosuch.capacity=4 parts",
+        ],
+    },
+    Case {
+        name: "an override of an unknown key",
+        files: &[],
+        args: &[
+            "validate",
+            "line.yaml",
+            "--set",
+            "components.buffer.colour=red",
+        ],
+    },
+    Case {
+        name: "an override of flow",
+        files: &[],
+        args: &["validate", "line.yaml", "--set", "flow=[]"],
+    },
+    Case {
+        name: "an override below a value",
+        files: &[],
+        args: &[
+            "validate",
+            "line.yaml",
+            "--set",
+            "components.buffer.capacity.x=1",
+        ],
+    },
+    Case {
+        name: "two overrides of one key",
+        files: &[],
+        args: &[
+            "validate",
+            "line.yaml",
+            "--set",
+            "components.buffer.capacity=4 parts",
+            "--set",
+            "components.buffer=1",
+        ],
+    },
+    Case {
+        name: "an override of a wrong value",
+        files: &[],
+        args: &[
+            "validate",
+            "line.yaml",
+            "--set",
+            "components.buffer.capacity=x",
+        ],
+    },
+    Case {
+        name: "an override of an unknown section",
+        files: &[],
+        args: &["validate", "line.yaml", "--set", "flows.x=1"],
+    },
+    // Run (ADR-0024, ADR-0025).
+    Case {
+        name: "a model that states no seed",
+        files: &[("unseeded.yaml", support::UNSEEDED)],
+        args: &["run", "unseeded.yaml"],
+    },
+    Case {
+        name: "a seed out of range",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "9007199254740992"],
+    },
+    Case {
+        name: "a seed twice",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "1", "--seed", "1"],
+    },
+    Case {
+        name: "a range backwards",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "5..1"],
+    },
+    Case {
+        name: "a precision without a budget",
+        files: &[("precise.yaml", support::PRECISE)],
+        args: &["run", "precise.yaml"],
+    },
+    Case {
+        name: "a precision with a list of seeds",
+        files: &[("precise.yaml", support::PRECISE)],
+        args: &["run", "precise.yaml", "--seed", "1..3", "--max-runs", "10"],
+    },
+    Case {
+        name: "a precision with too small a budget",
+        files: &[("precise.yaml", support::PRECISE)],
+        args: &[
+            "run",
+            "precise.yaml",
+            "--max-runs",
+            "1",
+            "--max-seconds",
+            "10",
+        ],
+    },
+    Case {
+        name: "a precision with only --max-runs",
+        files: &[("precise.yaml", support::PRECISE)],
+        args: &["run", "precise.yaml", "--max-runs", "10"],
+    },
+    Case {
+        name: "a list of seeds too long",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "1..100001"],
+    },
+    Case {
+        name: "a long list without budgets",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "1..1001"],
+    },
+    Case {
+        name: "a list longer than --max-runs",
+        files: &[],
+        args: &["run", "line.yaml", "--seed", "1..20", "--max-runs", "10"],
+    },
+    Case {
+        name: "a detected warm-up without traces",
+        files: &[("steady.yaml", support::STEADY)],
+        args: &["run", "steady.yaml", "--no-traces", "--seed", "1"],
+    },
+    // Compare: checks files (ADR-0036 §3).
+    Case {
+        name: "a checks file of another format",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/2\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a checks file without a format",
+        files: &[(
+            "c.yaml",
+            "checks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a checks file that is not YAML",
+        files: &[("c.yaml", "format: [\n")],
+        args: COMPARE,
+    },
+    Case {
+        name: "a metric of no syntax",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: \"lead_time(sink)[statistic=p90\", data: {entity: Line 1, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a metric that cannot be compared",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: wip(buffer), data: {entity: B, signal: level, kind: held}, threshold: {absolute: 1 parts}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an unknown metric",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: speed(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an unknown component",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(snk), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a component the metric does not take",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(buffer), data: {entity: B, signal: state, kind: held}, states: {\"1\": busy}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "two components",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: \"throughput(sink, weld)\", data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a metric twice",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n  - {metric: throughput(sink), data: {entity: Line 1, signal: count, kind: counter}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a wrong kind",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: lead_time(sink), data: {entity: Line 1, signal: lead_time, kind: reported}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an interval on events",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: lead_time(sink), data: {entity: Line 1, signal: lead_time, kind: events, interval: 1h, stamped: end}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an interval count without its interval",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: interval_counts}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an interval of no length",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: interval_counts, interval: 0s, stamped: end}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "no threshold",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a misspelt threshold",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, treshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a threshold with both keys",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%, absolute: 1 parts/h}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a threshold with neither key",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a threshold in the wrong unit",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {absolute: 30s}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a statistic of a throughput",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: \"throughput(sink)[statistic=p90]\", data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a statistic no lead time has",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: \"lead_time(sink)[statistic=p42]\", data: {entity: Line 1, signal: lead_time, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "states of a throughput",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, states: {\"1\": busy}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "ignored codes of a throughput",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, ignore_codes: {\"9\": break}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "state shares without states",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an unknown state",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"1\": bussy}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a state twice under one code",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"1\": busy, \"2\": [idle, idle]}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a state under two codes",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"1\": busy, \"2\": [idle, busy]}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a code both read and ignored",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"1\": busy, \"8\": idle}, ignore_codes: {\"8\": break}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "a code that is no code",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"01\": busy}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "periods that overlap",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 1h, count: 5}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "periods shorter than a run of three days",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 1d, count: 5}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: &["compare", "{RL}", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "periods of a calendar in a model without one",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {calendar: day}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: &["compare", "{RL}", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "periods with no count",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 1d, count: 0}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "periods excepting one not there",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 1d, count: 2, except: [7]}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "periods of an unknown calendar",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {calendar: day}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "an unknown key",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\ncolour: red\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: COMPARE,
+    },
+    // Compare: observations (ADR-0017, ADR-0036 §4).
+    Case {
+        name: "a header with a wrong column",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+                ),
+            ),
+            ("o.csv", "timestamp,entity,signl,value,unit\n"),
+        ],
+        args: &["compare", "{R1}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "rows that cannot be read",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+                ),
+            ),
+            (
+                "o.csv",
+                "timestamp,entity,signal,value,unit\nx,Line 1,good,5,parts\n2026-03-02T07:00:00+01:00,Line 1,good,5,kg\n2026-03-02T07:00:00+01:00,Line 1,good,x,parts\n2026-03-02T07:00:00+01:00,,good,5,parts\n2026-03-02T07:00:00+01:00,Line 1,good,5\n",
+            ),
+        ],
+        args: &["compare", "{R1}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "rows in the wrong unit",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+                ),
+            ),
+            (
+                "o.csv",
+                "timestamp,entity,signal,value,unit\n2026-03-02T07:00:00+01:00,Line 1,good,5,s\n",
+            ),
+        ],
+        args: &["compare", "{R1}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a state code not named",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"1\": busy, \"2\": [idle, starved, blocked, down]}, threshold: {absolute: 2%}}\n"
+                ),
+            ),
+            (
+                "o.csv",
+                "timestamp,entity,signal,value,unit\n2026-03-02T06:00:00+01:00,Weld,state,7,1\n",
+            ),
+        ],
+        args: &["compare", "{R1}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a report twice",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: oee(weld), data: {entity: Weld, signal: oee, kind: reported, interval: 1h, stamped: end}, threshold: {absolute: 2%}}\n"
+                ),
+            ),
+            (
+                "o.csv",
+                "timestamp,entity,signal,value,unit\n2026-03-02T07:00:00+01:00,Weld,oee,50,%\n2026-03-02T07:00:00+01:00,Weld,oee,60,%\n",
+            ),
+        ],
+        args: &["compare", "{R1}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a model without a start",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: &["compare", "{R0}", "week.csv", "--checks", "c.yaml"],
+    },
+    // What-if (ADR-0038).
+    Case {
+        name: "a what-if metric of no syntax",
+        files: &[],
+        args: &["what-if", "{E}", "{E2}", "--metric", "throughput(sink)[x"],
+    },
+    Case {
+        name: "a what-if metric without another",
+        files: &[],
+        args: &[
+            "what-if",
+            "{E}",
+            "--target",
+            "throughput(sink) >= 5 parts/h",
+            "--metric",
+            "throughput(sink)",
+        ],
+    },
+    Case {
+        name: "a what-if metric with labels no row has",
+        files: &[],
+        args: &[
+            "what-if",
+            "{E}",
+            "{E2}",
+            "--metric",
+            "state_shares(weld)[state=bussy]",
+        ],
+    },
+    Case {
+        name: "an unknown what-if metric",
+        files: &[],
+        args: &["what-if", "{E}", "{E2}", "--metric", "speed(sink)"],
+    },
+    Case {
+        name: "a target of no syntax",
+        files: &[],
+        args: &["what-if", "{E}", "--target", "throughput(sink)"],
+    },
+    Case {
+        name: "a target in the wrong unit",
+        files: &[],
+        args: &["what-if", "{E}", "--target", "throughput(sink) >= 5 s"],
+    },
+    Case {
+        name: "a target of no row",
+        files: &[],
+        args: &["what-if", "{E}", "--target", "state_shares(weld) <= 10%"],
+    },
+    Case {
+        name: "a target of an unknown metric",
+        files: &[],
+        args: &["what-if", "{E}", "--target", "speed(sink) >= 5 parts/h"],
+    },
+    // Trace and store (ADR-0033).
+    Case {
+        name: "a filter of no syntax",
+        files: &[],
+        args: &["trace", "query", "{R1}", "--filter", "kind =="],
+    },
+    Case {
+        name: "a filter of an unknown field",
+        files: &[],
+        args: &["trace", "query", "{R1}", "--filter", "colour == 'red'"],
+    },
+    Case {
+        name: "a cursor that is no cursor",
+        files: &[],
+        args: &["trace", "query", "{R1}", "--cursor", "x"],
+    },
+    Case {
+        name: "a trace not kept",
+        files: &[],
+        args: &["trace", "query", "{R3}"],
+    },
+    Case {
+        name: "a trace of an experiment",
+        files: &[],
+        args: &["trace", "query", "{E}"],
+    },
+    Case {
+        name: "a trace of an unknown run",
+        files: &[],
+        args: &[
+            "trace",
+            "query",
+            "taktsim-core-0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+    },
+    Case {
+        name: "store show of an unknown id",
+        files: &[],
+        args: &[
+            "store",
+            "show",
+            "exp-0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+    },
+    Case {
+        name: "store remove of a run of an experiment",
+        files: &[],
+        args: &["store", "remove", "{R1}"],
+    },
+    Case {
+        name: "compare of an unknown id",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: &[
+            "compare",
+            "taktsim-core-0000000000000000000000000000000000000000000000000000000000000000",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+        ],
+    },
+];
+
+/// The examples this test does not write in, each with why and how it was checked
+/// instead: `(case, error type, reason)`. The case must still give the error.
+const BY_HAND: &[(&str, &str, &str)] = &[
+    (
+        "a metric twice",
+        "checks.duplicate",
+        "the fix is to remove one of the two entries, so no value at `checks[1].metric` is \
+         valid; the example says so in words",
+    ),
+    (
+        "states of a throughput",
+        "checks.not_allowed",
+        "the fix is to leave `states` out; the example names the metric that has them, with a \
+         component of the model (`metric: state_shares(cut)`), checked to load with its data \
+         as `held`",
+    ),
+    (
+        "ignored codes of a throughput",
+        "checks.not_allowed",
+        "as for `states`: the fix is to leave `ignore_codes` out",
+    ),
+    (
+        "a report twice",
+        "compare.repeated_report",
+        "the fix is to remove one of the two rows; the example says so in words, and no \
+         other timestamp would be measured data",
+    ),
+    (
+        "a model without a start",
+        "compare.no_start",
+        "the example is the `experiment` of the run's model, a file this command does not \
+         read; checked by hand to load and to run",
+    ),
+    (
+        "a detected warm-up without traces",
+        "run.no_traces_with_detected_warm_up",
+        "the example is the model's `warm_up`, a file the error does not name; checked by hand \
+         to run with `--no-traces`",
+    ),
+    (
+        "a trace of an unknown run",
+        "store.unknown_id",
+        "not fixed here: a valid example is an id the store holds, which needs the store's ids \
+         (issue #181, finding 36; left for the change to the store's ids)",
+    ),
+    (
+        "store show of an unknown id",
+        "store.unknown_id",
+        "as above",
+    ),
+    ("compare of an unknown id", "store.unknown_id", "as above"),
+];
+
+/// The error types the command-level cases must reach, each with an example checked:
+/// a case that stops giving its error fails here rather than passing unchecked.
+const REACHED: &[&str] = &[
+    "args.invalid_value",
+    "args.metric_without_other",
+    "args.missing_argument",
+    "args.missing_command",
+    "args.nothing_asked",
+    "args.repeated",
+    "args.unknown_argument",
+    "args.unknown_command",
+    "args.unknown_schema",
+    "checks.duplicate",
+    "checks.metric_syntax",
+    "checks.missing_field",
+    "checks.not_accepted",
+    "checks.not_allowed",
+    "checks.not_comparable",
+    "checks.periods",
+    "checks.unknown_calendar",
+    "checks.unknown_component",
+    "checks.unknown_field",
+    "checks.unknown_state",
+    "checks.unsupported_format",
+    "compare.unit_mismatch",
+    "compare.unmapped_state",
+    "observations.field_count",
+    "observations.header",
+    "observations.missing_column",
+    "observations.name",
+    "observations.timestamp",
+    "observations.unit",
+    "observations.unknown_column",
+    "observations.value",
+    "run.budget_too_large",
+    "run.budget_too_small",
+    "run.duplicate_seed",
+    "run.no_budget",
+    "run.no_seed",
+    "run.seed_list_with_precision",
+    "run.seed_out_of_range",
+    "store.run_in_experiment",
+    "store.unknown_id",
+    "trace.cursor",
+    "trace.filter",
+    "trace.not_kept",
+    "what_if.metric_syntax",
+    "what_if.target_rows",
+    "what_if.target_syntax",
+    "what_if.target_unit",
+    "what_if.unknown_metric",
+];
+
+/// Whether `file` is named as a YAML file.
+fn is_yaml(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("yaml"))
+}
+
+/// Every file of a corpus directory, with its subdirectories, below `name` in `dir`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn copy_corpus(from: &Path, dir: &Path, name: &str) -> Vec<String> {
+    let mut models = Vec::new();
+    let to = dir.join(name);
+    std::fs::create_dir_all(&to).unwrap();
+    let mut entries: Vec<_> = std::fs::read_dir(from)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    entries.sort();
+    for entry in entries {
+        let file = entry.file_name().unwrap().to_string_lossy().into_owned();
+        if entry.is_dir() {
+            copy_corpus(&entry, dir, &format!("{name}/{file}"));
+        } else {
+            std::fs::copy(&entry, to.join(&file)).unwrap();
+            if is_yaml(&file) {
+                models.push(format!("{name}/{file}"));
+            }
+        }
+    }
+    models
+}
+
+/// Whether an error type is the model loader's: `model.*`, and `set.*`, which the
+/// loader gives for an override.
+fn of_the_loader(type_name: &str) -> bool {
+    type_name.starts_with("model.") || type_name.starts_with("set.")
+}
+
+/// What checking the examples found.
+struct Found {
+    /// One line per example refused.
+    wrong: Vec<String>,
+    /// The error types whose examples were checked.
+    checked: BTreeSet<String>,
+    /// How many examples were checked.
+    count: usize,
+}
+
+/// Runs each of `runs` and checks the example of every error of the types `include`
+/// takes.
+fn check_all(dir: &Dir, runs: &[(String, Vec<String>)], include: impl Fn(&str) -> bool) -> Found {
+    let mut found = Found {
+        wrong: Vec::new(),
+        checked: BTreeSet::new(),
+        count: 0,
+    };
+    for (name, args) in runs {
+        if let Some(case) = CASES.iter().find(|c| c.name == name) {
+            for (file, text) in case.files {
+                dir.write(file, text);
+            }
+        }
+        let mut with_format: Vec<&str> = args.iter().map(String::as_str).collect();
+        with_format.extend(["--format", "json"]);
+        let before = errors(&dir.taktsim(&with_format));
+        for (case, type_name, _) in BY_HAND.iter().filter(|(case, ..)| case == name) {
+            assert!(
+                before.iter().any(|l| l.type_name == *type_name),
+                "{case} no longer gives {type_name}: {before:?}"
+            );
+        }
+        for line in &before {
+            let by_hand = BY_HAND
+                .iter()
+                .any(|(case, type_name, _)| case == name && *type_name == line.type_name);
+            if line.example.is_none() || by_hand || !include(&line.type_name) {
+                continue;
+            }
+            found.count += 1;
+            found.checked.insert(line.type_name.clone());
+            if let Some(why) = check(dir, args, &before, line) {
+                found.wrong.push(format!(
+                    "{name}: {} at {}, example {:?}: {why}",
+                    line.type_name,
+                    line.path,
+                    line.example.as_deref().unwrap_or_default()
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// The cases, with the stored ids in place of their placeholders.
+fn case_runs(dir: &Dir) -> Vec<(String, Vec<String>)> {
+    let ids = setup(dir);
+    CASES
+        .iter()
+        .map(|case| {
+            let args = case
+                .args
+                .iter()
+                .map(|arg| {
+                    ids.iter()
+                        .fold((*arg).to_owned(), |arg, (key, id)| arg.replace(key, id))
+                })
+                .collect();
+            (case.name.to_owned(), args)
+        })
+        .collect()
+}
+
+/// Every example of a command's own errors, from the arguments to the checks file,
+/// the observations, the store, `what-if` and `trace query`, is accepted where it
+/// points (issue #181, finding 36).
+#[test]
+fn every_command_error_example_is_accepted_where_it_points() {
+    let dir = Dir::new();
+    let runs = case_runs(&dir);
+    let found = check_all(&dir, &runs, |t| !of_the_loader(t));
+    assert!(
+        found.wrong.is_empty(),
+        "{} of {} examples refused:\n{}",
+        found.wrong.len(),
+        found.count,
+        found.wrong.join("\n")
+    );
+    let reached: BTreeSet<String> = REACHED.iter().map(|t| (*t).to_owned()).collect();
+    assert_eq!(
+        found.checked, reached,
+        "the error types whose examples were checked"
+    );
+}
+
+/// The same for the model loader's errors, over every malformed model of the model and
+/// component crates and the overrides above. Not yet true: the loader's examples are
+/// valid values of their field in general, often not in the model at hand (an id the
+/// model already uses, a component it lacks), and some are a whole entry where the path
+/// names one key of it. Making them valid in the model at hand needs a decision on what
+/// a loader example is and fields in `LoadErrorKind` that a patch release cannot add
+/// (issue #181, finding 36). Run it with `--run-ignored only` to list them.
+#[test]
+#[ignore = "the model loader's examples are not yet valid in the model at hand (issue #181)"]
+fn every_model_error_example_is_accepted_where_it_points() {
+    let dir = Dir::new();
+    let mut runs = case_runs(&dir);
+    for (from, name) in [
+        (
+            repo(&["crates", "taktsim-model", "tests", "data", "malformed"]),
+            "model",
+        ),
+        (
+            repo(&["crates", "taktsim-components", "tests", "data", "malformed"]),
+            "components",
+        ),
+        (
+            repo(&[
+                "crates",
+                "taktsim-components",
+                "tests",
+                "data",
+                "routing_malformed",
+            ]),
+            "routing",
+        ),
+    ] {
+        for model in copy_corpus(&from, dir.path(), name) {
+            runs.push((model.clone(), vec!["validate".to_owned(), model]));
+        }
+    }
+    let found = check_all(&dir, &runs, of_the_loader);
+    assert!(
+        found.wrong.is_empty(),
+        "{} of {} examples refused:\n{}",
+        found.wrong.len(),
+        found.count,
+        found.wrong.join("\n")
+    );
+}
