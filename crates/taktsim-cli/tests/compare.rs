@@ -577,14 +577,11 @@ fn a_one_seed_runs_experiment_id_is_taken_where_an_experiment_id_is() {
     assert_eq!(listed.json()["runs"].as_array().map(<[_]>::len), Some(0));
 }
 
-/// Issue #181, finding 14: on a model that states `experiment.precision`, the advice
-/// to run more seeds names a step `run` accepts. A seed list is refused there
-/// (ADR-0025 §4, `run.seed_list_with_precision`), so the advice adds
-/// `--set experiment.precision={}`, which takes the target away; followed as printed,
-/// it runs. Before, it said only `--seed 1..N`, which `run` refused.
-#[test]
-#[allow(clippy::unwrap_used)] // A test.
-fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
+/// The measured week's line with a precision target, `precise.yaml`, run to it, and
+/// `day.checks.yaml`, one measured day with wider thresholds, where the model's own
+/// spread is what more seeds narrow: the folder and `run`'s outcome.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn precise_run() -> (Dir, support::Outcome) {
     let dir = folder();
     let start = "start: \"2026-03-02T06:00:00+01:00\"}";
     let line = try_it("line.yaml");
@@ -597,8 +594,6 @@ fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
             1,
         ),
     );
-    // One measured day and wider thresholds: the model's own spread is what more
-    // seeds narrow.
     let checks = try_it("line.checks.yaml")
         .replacen("count: 5", "count: 1", 1)
         .replace("relative: 5%", "relative: 12%")
@@ -620,6 +615,18 @@ fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
         ran.json()["stop_reason"].as_str(),
         Some("precision_reached")
     );
+    (dir, ran)
+}
+
+/// Issue #181, finding 14: on a model that states `experiment.precision`, the advice
+/// to run more seeds names a step `run` accepts. A seed list is refused there
+/// (ADR-0025 §4, `run.seed_list_with_precision`), so the advice adds
+/// `--set experiment.precision={}`, which takes the target away; followed as printed,
+/// it runs. Before, it said only `--seed 1..N`, which `run` refused.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
+    let (dir, ran) = precise_run();
     let id = ran.json()["experiment_id"].as_str().unwrap().to_owned();
     let compared = dir.taktsim(&[
         "compare",
@@ -682,6 +689,52 @@ fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
     ]);
     assert!(
         details.stdout.contains(&format!("({fewest})")),
+        "{}",
+        details.stdout
+    );
+}
+
+/// Review of #188, finding 14 by another path: one run of a precision experiment, by
+/// its run id, is of the same model, so the advice for one replication names seeds that
+/// model accepts too. Before, it said `--seed 1..10`, which `run` refused there.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn seed_advice_for_one_run_of_a_precision_model_takes_the_target_away() {
+    let (dir, ran) = precise_run();
+    let run = ran.json()["runs"][0]["run_id"].as_str().unwrap().to_owned();
+    let one = dir.taktsim(&[
+        "compare",
+        &run,
+        "week.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--format",
+        "json",
+    ]);
+    let examples: Vec<String> = one
+        .lines()
+        .iter()
+        .filter_map(|line| line["example"].as_str().map(str::to_owned))
+        .filter(|example| example.contains("--seed"))
+        .collect();
+    assert!(!examples.is_empty(), "{}", one.stderr);
+    for example in &examples {
+        assert!(
+            example.ends_with("--set experiment.precision={}"),
+            "{example}"
+        );
+    }
+    let details = dir.taktsim(&[
+        "compare",
+        &run,
+        "week.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--details",
+    ]);
+    assert!(
+        !details.stdout.contains("--seed")
+            || details.stdout.contains("--set experiment.precision={}"),
         "{}",
         details.stdout
     );

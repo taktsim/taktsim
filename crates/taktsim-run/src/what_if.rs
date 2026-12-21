@@ -16,6 +16,7 @@ use taktsim_units::{Rate, Ratio, SimDuration, SimTime};
 
 use crate::checks::parse_parts;
 use crate::compare::{Reader, Stored, read_stored};
+use crate::compare_advice::SeedsRun;
 use crate::comparison::{LEVEL, per_value};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::RowPlan;
@@ -965,14 +966,16 @@ fn refold<D: Domain>(
     }))
 }
 
-/// The warning of a pair whose window could not be applied.
-fn windows_differ(window: &OneWindow) -> Diagnostic {
+/// The warning of a pair whose window could not be applied; its example runs the side
+/// it names again, with seeds that side's model accepts (issue #181, finding 14).
+fn windows_differ(window: &OneWindow, base: &Run<'_>, other: &Run<'_>) -> Diagnostic {
     let entry = &window.entry;
-    let argument = if entry.base_warm_up < entry.from {
-        "<BASE>"
+    let (argument, side) = if entry.base_warm_up < entry.from {
+        ("<BASE>", base)
     } else {
-        "<OTHER>"
+        ("<OTHER>", other)
     };
+    let seeds = SeedsRun::of_model(side.stored.model.document(), !side.exact);
     let reason = window.unapplied().unwrap_or("windows_differ");
     let message = if reason == "floor_not_applied" {
         format!(
@@ -993,7 +996,8 @@ fn windows_differ(window: &OneWindow) -> Diagnostic {
         ))
         .allowed("both runs with a warm-up of at least the window's start, or with their traces")
         .example(format!(
-            "taktsim run <MODEL> --seed 1..20 --set experiment.warm_up={}",
+            "taktsim run <MODEL> {} --set experiment.warm_up={}",
+            seeds.flags(20),
             entry.from
         ))
 }
@@ -1295,7 +1299,7 @@ pub fn what_if<D: Domain>(
     let mut warnings: Vec<Diagnostic> = window
         .as_ref()
         .filter(|w| w.not_applied())
-        .map(windows_differ)
+        .map(|w| windows_differ(w, &base, other))
         .into_iter()
         .collect();
     warnings.extend(judged.warnings.iter().cloned());
