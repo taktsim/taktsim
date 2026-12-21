@@ -338,6 +338,16 @@ pub(crate) fn parse(text: &str, format: Format) -> Result<Node, Vec<SyntaxError>
     }
 }
 
+/// The tree of `text` with its errors passed over: an ambiguous scalar is its text, the
+/// second of a repeated key is left out. `None` where the text gives no tree. For
+/// trying a repair of what [`parse`] refuses.
+pub(crate) fn recover(text: &str) -> Option<Node> {
+    // YAML 1.2 reads JSON, and its reader goes on after a number out of range.
+    yaml::recover(text.strip_prefix('\u{feff}').unwrap_or(text))
+}
+
+pub(crate) use scalar::is_json_number;
+
 #[cfg(test)]
 mod tests {
     use super::*;

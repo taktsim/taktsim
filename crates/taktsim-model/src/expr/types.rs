@@ -489,6 +489,15 @@ impl TypeEnv {
         Ok(self)
     }
 
+    /// Adds each component whose id is well formed; of two with one id, the first.
+    pub(crate) fn add_components<'c>(&mut self, all: impl Iterator<Item = (&'c str, &'c str)>) {
+        for (id, kind) in all {
+            if let Some(id) = ComponentId::new(id) {
+                self.components.entry(id).or_insert_with(|| kind.to_owned());
+            }
+        }
+    }
+
     fn known_type(&self, ty: &Type) -> Result<(), EnvError> {
         if let Type::Enum(name) = ty
             && !self.enums.contains_key(name)

@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-use crate::error::{FieldPath, LoadError, LoadErrorKind, LoadErrors, Segment};
+use crate::error::{FieldPath, LoadError, LoadErrorKind, LoadErrors, Remedy, Segment};
 use crate::syntax::{self, Entry, Format, Node, Value};
 
 /// Sections of the model that are its shape: a second file is clearer (ADR-0038 §7).
@@ -142,7 +142,8 @@ impl OverrideProblem {
     pub fn allowed(&self) -> Option<String> {
         Some(match self {
             Self::Syntax { .. } => "<PATH>=<VALUE>: a path starting with model, experiment or \
-                                    components, then one YAML node in flow style"
+                                    components, then one YAML node in flow style, such as \
+                                    components.buffer.capacity=40 parts"
                 .to_owned(),
             Self::NotSettable { .. } => "a path under model, experiment or components.<id>, \
                                          other than a component's id or type"
@@ -157,7 +158,9 @@ impl OverrideProblem {
                 }
             }
             Self::NotAMapping { .. } => "a path through mappings only".to_owned(),
-            Self::Overlap { .. } => "each path once, and no path below another".to_owned(),
+            Self::Overlap { .. } => {
+                "each path once, and no path below another: leave one of the two out".to_owned()
+            }
         })
     }
 
@@ -340,6 +343,11 @@ impl Override {
         path_text(&self.segments)
     }
 
+    /// The value as written.
+    pub(crate) fn value_text(&self) -> &str {
+        &self.value_text
+    }
+
     /// Whether this override and the path `segments` overlap: one is the other, or lies
     /// below it. Component ids compare ignoring case.
     ///
@@ -415,6 +423,19 @@ pub fn parse_overrides<S: AsRef<str>>(texts: &[S]) -> Result<Vec<Override>, Load
             }
             Err(error) => errors.push(error),
         }
+    }
+    // An example that fits any model, whatever the other overrides set.
+    let example = ["model.name=line-b", "model.seed=42", "model.time_unit=s"]
+        .into_iter()
+        .find(|text| {
+            Override::parse(0, text)
+                .is_ok_and(|set| !parsed.iter().any(|p| p.overlaps(set.segments())))
+        });
+    for error in &mut errors {
+        error.set_remedy(match (error.kind().name(), example) {
+            ("set.overlap", _) | (_, None) => Remedy::Nothing,
+            (_, Some(text)) => Remedy::Example(text.to_owned()),
+        });
     }
     LoadErrors::from_vec(errors).map_or(Ok(parsed), Err)
 }

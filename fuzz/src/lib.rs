@@ -25,8 +25,8 @@ fn load(text: &str, format: Format) -> Result<Model, LoadErrors> {
 
 /// Any bytes as a model file, read as YAML and as JSON: it loads, or every
 /// error can be written out in full: its place, what was found, what is allowed
-/// and the example. A model that loads
-/// has a canonical form that loads to the same hash (ADR-0002).
+/// and the example or fix, which the loader has tried. A model that loads has a
+/// canonical form that loads to the same hash (ADR-0002).
 ///
 /// Bytes that are not UTF-8 are refused before the parser, by
 /// `Loader::load_file`; they are skipped here.
@@ -54,6 +54,8 @@ pub fn loader(data: &[u8]) {
                         kind.found(),
                         kind.allowed(),
                         kind.example(),
+                        error.example(),
+                        error.fix(),
                     );
                 }
             }

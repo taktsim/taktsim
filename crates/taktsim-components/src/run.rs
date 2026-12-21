@@ -2775,7 +2775,7 @@ impl BuildError {
     #[must_use]
     pub fn example(&self) -> Option<String> {
         match self {
-            Self::Model(errors) => errors.first().kind().example(),
+            Self::Model(errors) => errors.first().example(),
             Self::UnknownType { registered, .. } => {
                 registered.first().map(|t| format!("type: {t}"))
             }

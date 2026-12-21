@@ -168,3 +168,24 @@ fn an_unreadable_include_is_at_its_entry() {
         assert_eq!(error.path().to_string(), path, "{entries}");
     }
 }
+
+/// An error in an included file is repaired in that file, on the model as a whole: a
+/// component of another file is a name to offer (ADR-0052 §3).
+#[test]
+fn an_error_in_a_fragment_offers_what_works_in_the_whole_model() {
+    let parts = "components:\n  - {id: source, type: Source, interarrival: 1min}\n  - {id: sink, type: Sink}\n";
+    let catalog = catalog();
+    let load = |line: &str| {
+        let files = BTreeMap::from([("lib/line.yaml".to_owned(), line.to_owned())]);
+        Loader::new(&catalog).with_resolver(&files).load_str(
+            &MODEL.replace("observe", &format!("{parts}observe")),
+            Format::Yaml,
+        )
+    };
+    let flow = "flow: [[source, snik]]\n";
+    let errors = load(flow).unwrap_err();
+    let error = errors.first();
+    assert_eq!(error.file(), Some("lib/line.yaml"));
+    assert_eq!(error.example().as_deref(), Some("sink"));
+    load(&flow.replace("snik", "sink")).unwrap();
+}

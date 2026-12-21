@@ -166,9 +166,9 @@ fn render(description: &Json) -> String {
     let _ = writeln!(
         out,
         "\nWith `--format json`, an error is one JSON line on stderr, with its `type`, \
-         `path`, `found`, `allowed` and `example` (`taktsim schema error`). \
+         `path`, `found`, `allowed` and `example` or `fix` (`taktsim schema error`). \
          As text, the default, it is a line `error[<type>] <path>: <message>` followed by \
-         `found`, `allowed` and `example`, one per line.\n"
+         `found`, `allowed` and `example` or `fix`, one per line.\n"
     );
     let _ = writeln!(out, "## Metrics\n");
     let _ = writeln!(

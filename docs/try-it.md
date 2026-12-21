@@ -121,7 +121,7 @@ taktsim validate mistake.yaml   # refused: exit code 1
 ```text
 error[model.unknown_field] components[1].cycle_tme: unknown key `cycle_tme` (did you mean `cycle_time`?); allowed: …
   at: mistake.yaml:6:30
-  example: cycle_time
+  fix: set components[1].cycle_time to "40s", then remove components[1].cycle_tme
 ```
 
 **Look for:** `weld` is waiting for parts 23 % of the time, although parts wait

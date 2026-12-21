@@ -8,6 +8,7 @@ use taktsim_core::random::DistributionError;
 use taktsim_units::UnitError;
 
 use crate::expr::ExprError;
+use crate::json::Json;
 
 /// A position in a model file: line and column, both counted from 1. The
 /// column counts characters (Unicode scalar values), not bytes, so it
@@ -1010,11 +1011,15 @@ impl LoadErrorKind {
             Self::Yaml { .. } => "YAML 1.2 without anchors, aliases, tags or merge keys",
             Self::Json { .. } => "JSON (RFC 8259)",
             Self::TooDeep { limit } => return Some(format!("at most {limit} levels")),
-            Self::Empty => "one document",
+            Self::Empty => {
+                "one document: a mapping with `format`, `model`, `experiment`, `components` and \
+                 `flow`"
+            }
             Self::MultipleDocuments => "one document per file",
             Self::Anchor | Self::Alias | Self::MergeKey => "plain values; `include:` for reuse",
             Self::Tag { .. } => "values without tags",
-            Self::ComplexKey | Self::NonStringKey { .. } => "text keys",
+            Self::ComplexKey => "text keys",
+            Self::NonStringKey { .. } => "text keys: write this one in quotes",
             Self::DuplicateKey { .. } => "each key once per mapping",
             Self::Ambiguous { reading, .. } => match reading {
                 Ambiguity::Boolean => "true, false, or quoted text",
@@ -1041,7 +1046,9 @@ impl LoadErrorKind {
             Self::DuplicateId { .. } | Self::CaseClash { .. } => {
                 "ids unique in the model, ignoring case"
             }
-            Self::UnknownComponent { .. } => "the id of a component in the model",
+            Self::UnknownComponent { .. } => {
+                "the id of a component in the model, of a type that can stand here"
+            }
             Self::TooFew { min, .. } => return Some(format!("at least {min} entries")),
             Self::Repeated { .. } => "each id once",
             Self::SelfLoop { .. } => "an edge to another component",
@@ -1090,7 +1097,8 @@ impl LoadErrorKind {
         Some(text.to_owned())
     }
 
-    /// One valid value, where there is one.
+    /// One valid value of its kind, where there is one. It need not fit the model at
+    /// hand; [`LoadError::example`] does.
     ///
     /// ```
     /// use taktsim_model::LoadErrorKind;
@@ -1311,6 +1319,114 @@ fn unit_example(error: &UnitError) -> Option<String> {
     }
 }
 
+/// What a step of a fix does (ADR-0052 §3).
+///
+/// ```
+/// assert_eq!(taktsim_model::FixAction::Remove.as_str(), "remove");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FixAction {
+    /// Writes a value at a path: over the one there, as a new key of its mapping, or as
+    /// the next item of its list.
+    Set,
+    /// Takes the key or list item at a path out; later items move up.
+    Remove,
+}
+
+impl FixAction {
+    /// The word of an error line.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_model::FixAction::Set.as_str(), "set");
+    /// ```
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Set => "set",
+            Self::Remove => "remove",
+        }
+    }
+}
+
+/// One step of a fix, for an error that no value at its path can repair
+/// ([`LoadError::fix`]).
+///
+/// ```
+/// use taktsim_model::{Catalog, FixAction, Format, Loader};
+///
+/// let text = "format: \"1.0\"\nmodel: {name: a, sed: 1}\n";
+/// let errors = Loader::new(&Catalog::new()).load_str(text, Format::Yaml).unwrap_err();
+/// let error = errors.iter().find(|e| e.path().to_string() == "model.sed").ok_or("refused")?;
+/// assert_eq!(error.example(), None);
+/// let steps = error.fix().ok_or("a fix")?;
+/// assert_eq!((steps[0].action(), steps[0].path().to_string()), (FixAction::Set, "model.seed".into()));
+/// assert_eq!((steps[1].action(), steps[1].path().to_string()), (FixAction::Remove, "model.sed".into()));
+/// # Ok::<(), &str>(())
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct FixStep {
+    action: FixAction,
+    path: FieldPath,
+    value: Option<Json>,
+}
+
+impl FixStep {
+    pub(crate) const fn new(action: FixAction, path: FieldPath, value: Option<Json>) -> Self {
+        Self {
+            action,
+            path,
+            value,
+        }
+    }
+
+    /// What it does.
+    ///
+    /// ```
+    /// fn removes(step: &taktsim_model::FixStep) -> bool {
+    ///     step.action() == taktsim_model::FixAction::Remove
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn action(&self) -> FixAction {
+        self.action
+    }
+
+    /// Where, in the error's file, once the steps before it are done.
+    ///
+    /// ```
+    /// fn place(step: &taktsim_model::FixStep) -> String {
+    ///     step.path().to_string()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn path(&self) -> &FieldPath {
+        &self.path
+    }
+
+    /// The value to write; `None` for [`FixAction::Remove`].
+    ///
+    /// ```
+    /// fn writes(step: &taktsim_model::FixStep) -> bool {
+    ///     step.value().is_some()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn value(&self) -> Option<&Json> {
+        self.value.as_ref()
+    }
+}
+
+/// What repairs an error in the document it is about.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Remedy {
+    /// No document to try one in: the example is the rule's own.
+    Untried,
+    Example(String),
+    Fix(Vec<FixStep>),
+    /// Nothing tried works, or nothing is safe.
+    Nothing,
+}
+
 /// One problem found while loading a model: where it is, and what is
 /// wrong.
 ///
@@ -1332,6 +1448,8 @@ pub struct LoadError {
     location: Option<Location>,
     path: FieldPath,
     kind: Box<LoadErrorKind>,
+    /// In a box: it keeps `Result`s with an error small.
+    remedy: Box<Remedy>,
 }
 
 impl LoadError {
@@ -1346,6 +1464,57 @@ impl LoadError {
             location,
             path,
             kind: Box::new(kind),
+            remedy: Box::new(Remedy::Untried),
+        }
+    }
+
+    pub(crate) fn set_remedy(&mut self, remedy: Remedy) {
+        *self.remedy = remedy;
+    }
+
+    /// A value that works where the error points: written at [`path`](Self::path), it
+    /// removes the error and causes no new one beside it (ADR-0052 §3). It is one YAML
+    /// value in flow style; for a value an override gave, the path is the model's.
+    ///
+    /// `None` where no value there helps, and [`fix`](Self::fix) may say what does. The
+    /// loader tries each on the model at hand; for an error that is not of a loaded
+    /// model, this is [`LoadErrorKind::example`].
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, Format, Loader};
+    ///
+    /// let errors = Loader::new(&Catalog::new())
+    ///     .load_str("format: \"2.0\"\n", Format::Yaml)
+    ///     .unwrap_err();
+    /// assert_eq!(errors.first().example().as_deref(), Some("\"1.0\""));
+    /// ```
+    #[must_use]
+    pub fn example(&self) -> Option<String> {
+        match &*self.remedy {
+            Remedy::Untried => self.kind.example(),
+            Remedy::Example(text) => Some(text.clone()),
+            Remedy::Fix(_) | Remedy::Nothing => None,
+        }
+    }
+
+    /// The steps that remove the error where no value at its path does, such as taking
+    /// out a repeated entry: applied in order, to the error's file (ADR-0052 §3).
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, FixAction, Format, Loader};
+    ///
+    /// let text = "format: \"1.0\"\ncolour: red\n";
+    /// let errors = Loader::new(&Catalog::new()).load_str(text, Format::Yaml).unwrap_err();
+    /// let error = errors.iter().find(|e| e.path().to_string() == "colour").ok_or("refused")?;
+    /// assert_eq!(error.fix().map(|steps| steps[0].action()), Some(FixAction::Remove));
+    /// # Ok::<(), &str>(())
+    /// ```
+    #[must_use]
+    pub fn fix(&self) -> Option<&[FixStep]> {
+        if let Remedy::Fix(steps) = &*self.remedy {
+            Some(steps)
+        } else {
+            None
         }
     }
 

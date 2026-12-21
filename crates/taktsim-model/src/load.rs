@@ -11,7 +11,7 @@
 //! 5. Normalize, canonicalize (RFC 8785) and hash (SHA-256): the whole
 //!    model for the model hash, its system sections for the system hash.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use taktsim_units::SimDuration;
@@ -30,7 +30,8 @@ use crate::hash::{ModelHash, SYSTEM_SECTIONS, SystemHash};
 use crate::include::{DirResolver, Included, Resolver};
 use crate::jcs::canonicalize;
 use crate::json::Json;
-use crate::overrides::{Override, Pending};
+use crate::overrides::{Applied, Override, Pending};
+use crate::repair::{Edit, Outcome, Subject, Trial, repair};
 use crate::syntax::{self, Format, Node};
 
 /// The longest condition on an edge in bytes (ADR-0023 §1), so its note always
@@ -333,6 +334,8 @@ impl std::fmt::Debug for Loader<'_> {
 struct Source {
     name: Option<String>,
     text: String,
+    /// The hash of an included file's bytes.
+    sha256: Option<String>,
 }
 
 impl<'a> Loader<'a> {
@@ -425,6 +428,7 @@ impl<'a> Loader<'a> {
         let source = Source {
             name: None,
             text: text.to_owned(),
+            sha256: None,
         };
         self.load(source, format, self.resolver, None)
     }
@@ -476,6 +480,7 @@ impl<'a> Loader<'a> {
         let source = Source {
             name: Some(name.clone()),
             text,
+            sha256: None,
         };
         self.load(source, format, Some(resolver), own_name)
     }
@@ -487,26 +492,24 @@ impl<'a> Loader<'a> {
         resolver: Option<&dyn Resolver>,
         own_name: Option<&str>,
     ) -> Result<Model, LoadErrors> {
-        let mut run = Run {
-            catalog: self.catalog,
-            sources: vec![],
-            errors: vec![],
-            pending: Pending::new(self.overrides),
-        };
-        let result = run.load(main, format, resolver, own_name);
-        let Run {
-            sources,
+        let attempt = self.attempt(main, format, resolver, own_name, self.overrides, None);
+        let Attempt {
+            result,
             mut errors,
-            pending,
+            sources,
+            applied,
             ..
-        } = run;
+        } = attempt;
+        if !errors.is_empty() {
+            self.repair(&mut errors, &sources, format, resolver, own_name);
+        }
         // An error at or below a value an override put there is the override's: its
         // file is the flag, and its location is inside the value (ADR-0038 §7).
         for error in &mut errors {
             if error.override_index().is_some() {
                 continue;
             }
-            let by = pending.applied.iter().find(|applied| {
+            let by = applied.iter().find(|applied| {
                 applied.file.as_deref() == error.file()
                     && error.path().segments().starts_with(applied.path.segments())
             });
@@ -527,14 +530,128 @@ impl<'a> Loader<'a> {
         match (result, LoadErrors::from_vec(errors)) {
             (Some(model), None) => Ok(model),
             (_, Some(errors)) => Err(errors),
-            (None, None) => Err(LoadErrors::single(LoadError::new(
-                None,
-                None,
-                FieldPath::default(),
-                LoadErrorKind::Empty,
-            ))),
+            (None, None) => Err(LoadErrors::single(empty())),
         }
     }
+
+    /// Loads once: `given` holds the files as read before, and what to change in them.
+    fn attempt(
+        &self,
+        main: Source,
+        format: Format,
+        resolver: Option<&dyn Resolver>,
+        own_name: Option<&str>,
+        overrides: &[Override],
+        given: Option<Given<'_>>,
+    ) -> Attempt {
+        let mut run = Run {
+            catalog: self.catalog,
+            sources: vec![],
+            errors: vec![],
+            pending: Pending::new(overrides),
+            given,
+            seen: vec![],
+            stage: 0,
+        };
+        let result = run.load(main, format, resolver, own_name);
+        Attempt {
+            result,
+            errors: run.errors,
+            applied: run.pending.applied,
+            sources: run.sources,
+            seen: run.seen,
+            stage: run.stage,
+        }
+    }
+
+    /// Gives each error an example or a fix that works in this model (ADR-0052 §3), by
+    /// loading the files as read again with it written in.
+    fn repair(
+        &self,
+        errors: &mut [LoadError],
+        sources: &[Source],
+        format: Format,
+        resolver: Option<&dyn Resolver>,
+        own_name: Option<&str>,
+    ) {
+        let files: Vec<ReadFile> = sources
+            .iter()
+            .map(|source| ReadFile {
+                name: source.name.clone(),
+                sha256: source.sha256.clone(),
+                tree: syntax::recover(&source.text),
+            })
+            .collect();
+        let again = |overrides: &[Override], edits: Option<(usize, &[Edit])>| {
+            let main = Source {
+                name: files.first().and_then(|f| f.name.clone()),
+                text: String::new(),
+                sha256: None,
+            };
+            let given = Given {
+                files: &files,
+                edits,
+            };
+            self.attempt(main, format, resolver, own_name, overrides, Some(given))
+        };
+        // Each file as the overrides leave it: what an edit changes.
+        let seen = again(self.overrides, None).seen;
+        let trees: Vec<(Option<String>, Option<Node>)> = files
+            .iter()
+            .map(|file| {
+                let tree = seen.iter().find(|(name, _)| *name == file.name);
+                (file.name.clone(), tree.map(|(_, tree)| tree.clone()))
+            })
+            .collect();
+        let load = |trial: Trial<'_>| {
+            let attempt = match trial {
+                Trial::Baseline => again(self.overrides, None),
+                Trial::Edits(file, edits) => again(self.overrides, Some((file, edits))),
+                Trial::Overrides(overrides) => again(overrides, None),
+            };
+            Outcome {
+                errors: attempt.errors,
+                stage: attempt.stage,
+                applied: attempt.applied,
+            }
+        };
+        repair(
+            errors,
+            &Subject {
+                files: &trees,
+                types: self.catalog.types().collect(),
+                overrides: self.overrides,
+                load: &load,
+            },
+        );
+    }
+}
+
+/// What one load gave.
+struct Attempt {
+    result: Option<Model>,
+    /// As found: in no order, each at its real file.
+    errors: Vec<LoadError>,
+    applied: Vec<Applied>,
+    sources: Vec<Source>,
+    seen: Vec<(Option<String>, Node)>,
+    stage: u8,
+}
+
+/// A file of a model that did not load, as read.
+struct ReadFile {
+    name: Option<String>,
+    sha256: Option<String>,
+    /// Its tree with syntax errors passed over; `None` if it has none.
+    tree: Option<Node>,
+}
+
+/// The files of a load to try again.
+#[derive(Clone, Copy)]
+struct Given<'g> {
+    files: &'g [ReadFile],
+    /// Changes to the file at this position.
+    edits: Option<(usize, &'g [Edit])>,
 }
 
 /// The lists of the model file and its includes, joined.
@@ -552,6 +669,13 @@ struct Run<'a> {
     sources: Vec<Source>,
     errors: Vec<LoadError>,
     pending: Pending<'a>,
+    /// Set when a load that failed is tried again.
+    given: Option<Given<'a>>,
+    /// Each file given, after the overrides and before any change.
+    seen: Vec<(Option<String>, Node)>,
+    /// How far the load came: 1 the model file is read, 2 every include, 3 the sections
+    /// are joined, 4 what spans them holds, so the domain's checks ran.
+    stage: u8,
 }
 
 impl Run<'_> {
@@ -590,13 +714,18 @@ impl Run<'_> {
     ) -> Option<Model> {
         let name = main.name.clone();
         self.sources.push(main);
-        let mut root = self.parse(0, format)?;
+        let mut root = match self.given {
+            Some(given) => given.files.first()?.tree.clone()?,
+            None => self.parse(0, format)?,
+        };
         let found = self.pending.apply(&mut root, name.as_deref(), true);
         self.errors.extend(found);
+        self.change(&mut root, name.as_deref(), 0);
         let mut cx = Decoder::new(name);
         let main = read_main(&root, &mut cx, self.catalog);
         self.errors.extend(cx.into_errors());
         let main = main?;
+        self.stage = 1;
 
         // If `include:` could not be read, the checks across files would
         // report what its files may hold as missing.
@@ -636,6 +765,7 @@ impl Run<'_> {
         if included.len() != specs.len() {
             return None;
         }
+        self.stage = 2;
         let MainFile {
             model,
             experiment,
@@ -654,6 +784,7 @@ impl Run<'_> {
             flow_places,
             observe,
         } = self.merge(parts, &main_place)?;
+        self.stage = 3;
 
         let control = control.unwrap_or_default();
         let shifts = shifts.unwrap_or_default();
@@ -706,6 +837,7 @@ impl Run<'_> {
         included: Vec<Included>,
         main_place: &Place,
     ) -> Option<Model> {
+        self.stage = 4;
         let mut findings = Findings::new();
         self.catalog.check(&document, &mut findings);
         if !findings.is_empty() {
@@ -746,8 +878,28 @@ impl Run<'_> {
         self.sources.push(Source {
             name: name.clone(),
             text: String::new(),
+            sha256: None,
         });
         let index = self.sources.len() - 1;
+        // A file read before; an example may name another.
+        if let Some(given) = self.given
+            && let Some((at, file)) = given
+                .files
+                .iter()
+                .enumerate()
+                .skip(1)
+                .find(|(_, file)| file.name == name)
+        {
+            let sha256 = file.sha256.clone()?;
+            let mut root = file.tree.clone()?;
+            if !self.pinned(spec, &sha256) {
+                return None;
+            }
+            let found = self.pending.apply(&mut root, name.as_deref(), false);
+            self.errors.extend(found);
+            self.change(&mut root, name.as_deref(), at);
+            return Some((self.fragment(&root, name)?, sha256));
+        }
         let bytes = match resolver.read(&spec.path) {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -760,15 +912,8 @@ impl Run<'_> {
             }
         };
         let sha256 = ModelHash::of(&bytes).to_string();
-        if let Some(pinned) = &spec.sha256
-            && *pinned != sha256
-        {
-            let kind = LoadErrorKind::IncludeHash {
-                path: spec.path.clone(),
-                pinned: pinned.clone(),
-                actual: sha256,
-            };
-            self.error(&spec.place, spec.field.clone(), kind);
+        self.sources[index].sha256 = Some(sha256.clone());
+        if !self.pinned(spec, &sha256) {
             return None;
         }
         let text = match String::from_utf8(bytes) {
@@ -784,10 +929,42 @@ impl Run<'_> {
         let mut root = self.parse(index, spec.format())?;
         let found = self.pending.apply(&mut root, name.as_deref(), false);
         self.errors.extend(found);
+        Some((self.fragment(&root, name)?, sha256))
+    }
+
+    /// Whether an included file has the hash its entry pins, if it pins one.
+    fn pinned(&mut self, spec: &crate::include::IncludeSpec, sha256: &str) -> bool {
+        let Some(pinned) = spec.sha256.as_ref().filter(|pinned| *pinned != sha256) else {
+            return true;
+        };
+        let kind = LoadErrorKind::IncludeHash {
+            path: spec.path.clone(),
+            pinned: pinned.clone(),
+            actual: sha256.to_owned(),
+        };
+        self.error(&spec.place, spec.field.clone(), kind);
+        false
+    }
+
+    fn fragment(&mut self, root: &Node, name: Option<String>) -> Option<Parts> {
         let mut cx = Decoder::new(name);
-        let parts = read_fragment(&root, &mut cx, self.catalog);
+        let parts = read_fragment(root, &mut cx, self.catalog);
         self.errors.extend(cx.into_errors());
-        Some((parts?, sha256))
+        parts
+    }
+
+    /// Applies the changes tried to the file at `position`, or notes it unchanged.
+    fn change(&mut self, root: &mut Node, name: Option<&str>, position: usize) {
+        let Some(given) = self.given else { return };
+        match given.edits {
+            Some((file, edits)) if file == position => {
+                for edit in edits {
+                    edit.apply(root);
+                }
+            }
+            Some(_) => {}
+            None => self.seen.push((name.map(str::to_owned), root.clone())),
+        }
     }
 
     /// Joins the lists of every file, included files first; checks that
@@ -893,6 +1070,7 @@ impl Run<'_> {
         shifts: &[crate::shifts::ShiftRule],
     ) {
         let known: Vec<&str> = components.iter().map(Component::id).collect();
+        let declared: BTreeSet<&str> = known.iter().copied().collect();
         let references = flow
             .iter()
             .flat_map(|e| e.from().iter().chain(e.to()))
@@ -906,10 +1084,13 @@ impl Run<'_> {
         // A chain's inner ids belong to two edges: report each place once.
         let mut unknown: Vec<crate::component::ComponentRef> = Vec::new();
         for r in references {
+            if declared.contains(r.id()) {
+                continue;
+            }
             let reported = unknown
                 .iter()
                 .any(|u| u.place() == r.place() && u.path() == r.path());
-            if !known.contains(&r.id()) && !reported {
+            if !reported {
                 unknown.push(r.clone());
             }
         }
@@ -991,19 +1172,7 @@ impl Run<'_> {
     /// model's components (each id once).
     fn environment(&self, components: &[Component]) -> TypeEnv {
         let mut env = self.catalog.environment().clone();
-        let mut added: Vec<&str> = Vec::new();
-        for c in components {
-            if added.contains(&c.id()) {
-                continue;
-            }
-            // Ids have the form `with_component` requires and are unique
-            // here, so it cannot fail; if it did, the id is left out and
-            // references to it are reported as unknown.
-            if let Ok(next) = env.clone().with_component(c.id(), c.type_name()) {
-                env = next;
-                added.push(c.id());
-            }
-        }
+        env.add_components(components.iter().map(|c| (c.id(), c.type_name())));
         env
     }
 

@@ -492,7 +492,8 @@ fn first_error(outcome: &Outcome) -> Option<(String, String, bool)> {
 
 /// B2: every malformed invocation is refused with exit 1 and nothing on stdout (for
 /// `validate`, its invalid report), its type, its argument as the path, what was found, what is allowed and an example, in
-/// JSON and in text.
+/// JSON and in text. Of two overrides that overlap one must go, so no value is an
+/// example (ADR-0052 §3).
 #[test]
 #[allow(clippy::unwrap_used)]
 fn every_malformed_invocation_names_its_argument() {
@@ -516,7 +517,12 @@ fn every_malformed_invocation_names_its_argument() {
         };
         if outcome.code != 1
             || !stdout_right
-            || got != Some((case.error.to_owned(), case.path.to_owned(), true))
+            || got
+                != Some((
+                    case.error.to_owned(),
+                    case.path.to_owned(),
+                    case.error != "set.overlap",
+                ))
         {
             wrong.push(format!(
                 "{}: exit {}, {got:?}\n{}",

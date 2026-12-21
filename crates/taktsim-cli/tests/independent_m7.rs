@@ -3360,7 +3360,7 @@ fn the_example_of_an_error_fixes_the_model() {
             "format",
             template(&machine("")).replace("format: \"1.0\"", "format: \"9.0\""),
             "format: \"9.0\"",
-            "@@",
+            "format: @@",
         ),
     ];
     let mut wrong = String::new();

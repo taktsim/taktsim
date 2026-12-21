@@ -569,7 +569,8 @@ fn check_ports(
                 findings,
                 (c.place(), c.path()),
                 format!("no edge entering `{}`", c.id()),
-                "a component with an inlet is connected",
+                "a component with an inlet is connected: name it in `flow`, after another \
+                 component, as `cut` in [source, cut, sink]",
                 "[source, cut, sink]",
             );
         }
@@ -578,7 +579,8 @@ fn check_ports(
                 findings,
                 (c.place(), c.path()),
                 format!("no edge leaving `{}`", c.id()),
-                "a component with an outlet is connected",
+                "a component with an outlet is connected: name it in `flow`, before another \
+                 component, as `cut` in [source, cut, sink]",
                 "[source, cut, sink]",
             );
         }

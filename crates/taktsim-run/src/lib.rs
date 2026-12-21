@@ -95,7 +95,7 @@ pub use comparison::{
     NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry,
     Undefined, UnusedGroup, comparison_schema, observations_schema,
 };
-pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
+pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
@@ -429,8 +429,8 @@ fn horizon_overlap(request: &RunRequest<'_>) -> Result<(), Failure> {
         )
         .at(format!("--set[{}]", set.index()))
         .found(format!("{} and --horizon", set.path()))
-        .allowed("one change to each path")
-        .example("--horizon 10h, or --set experiment.horizon=10h"),
+        // No other value here helps: one of the two goes (ADR-0052 §3).
+        .allowed("one change to each path: leave one of the two out"),
     ))
 }
 
