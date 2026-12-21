@@ -103,7 +103,7 @@ impl SeedsRun {
         match self {
             Self::List => "",
             Self::Precision => {
-                "; a list of seeds runs without the model's experiment.precision, which the --set takes away"
+                "; a list of seeds runs without the model's experiment.precision, which --set experiment.precision={} takes away"
             }
         }
     }
@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(
             advise(prediction, 10, 2.8, level_99(), SeedsRun::Precision),
             Some(Advice {
-                text: "about 31 seeds (--seed 1..31 --set experiment.precision={}) could show it within, if the gap and the spreads stay where they are; a list of seeds runs without the model's experiment.precision, which the --set takes away".into(),
+                text: "about 31 seeds (--seed 1..31 --set experiment.precision={}) could show it within, if the gap and the spreads stay where they are; a list of seeds runs without the model's experiment.precision, which --set experiment.precision={} takes away".into(),
                 example: "--seed 1..31 --set experiment.precision={}".into(),
             })
         );
@@ -664,6 +664,11 @@ mod tests {
         );
         let mut generic = entry(0.01, 0.03, "welch", &[0.5], &[0.4, 0.6]);
         generic.gap = None;
+        assert!(
+            more_data(&generic, SeedsRun::Precision)
+                .text
+                .ends_with("which --set experiment.precision={} takes away"),
+        );
         assert_eq!(
             more_data(&generic, SeedsRun::Precision).example,
             "more seeds (--seed 1..30 --set experiment.precision={}) or more periods"
