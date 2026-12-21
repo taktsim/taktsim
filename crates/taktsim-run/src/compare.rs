@@ -19,7 +19,7 @@ use taktsim_stats::{
 };
 
 use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
-use crate::compare_advice;
+use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{
     Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, DataEntry,
     ErrorRate, Gap, LEVEL, NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue,
@@ -196,7 +196,7 @@ pub fn compare<D: Domain>(
     let periods = frame.entries(start.offset(), &measure.period_rows);
     let counts = judged.counts();
     let passed = counts.differs == 0 && counts.not_judged == 0;
-    let mut warnings = judged.warnings();
+    let mut warnings = judged.warnings(SeedsRun::of(&stored.result.stop_reason));
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
@@ -1947,15 +1947,15 @@ impl Judged {
     }
 
     /// The warnings of each value in turn: `compare.not_shown_within`, then
-    /// `compare.measured_varies_more`.
-    fn warnings(&self) -> Vec<Diagnostic> {
+    /// `compare.measured_varies_more`. `seeds` is how the compared result ran them.
+    fn warnings(&self, seeds: SeedsRun) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         for ((e, i), spread) in self.entries.iter().zip(&self.places).zip(&self.spreads) {
             if e.verdict == "agrees" && e.shown_within_threshold == Some(false) {
                 let beyond = short(e.differs_beyond.unwrap_or_default());
                 let threshold = threshold_text(&e.threshold, &e.unit);
                 // Issues #135 and #139: the interval's ends, and what more data would do.
-                let advice = compare_advice::more_data(e);
+                let advice = compare_advice::more_data(e, seeds);
                 out.push(
                     Diagnostic::warning(
                         "compare.not_shown_within",

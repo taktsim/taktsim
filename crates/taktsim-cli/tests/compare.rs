@@ -576,3 +576,113 @@ fn a_one_seed_runs_experiment_id_is_taken_where_an_experiment_id_is() {
     let listed = dir.taktsim(&["store", "list", "--format", "json"]);
     assert_eq!(listed.json()["runs"].as_array().map(<[_]>::len), Some(0));
 }
+
+/// Issue #181, finding 14: on a model that states `experiment.precision`, the advice
+/// to run more seeds names a step `run` accepts. A seed list is refused there
+/// (ADR-0025 §4, `run.seed_list_with_precision`), so the advice adds
+/// `--set experiment.precision={}`, which takes the target away; followed as printed,
+/// it runs. Before, it said only `--seed 1..N`, which `run` refused.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
+    let dir = folder();
+    let start = "start: \"2026-03-02T06:00:00+01:00\"}";
+    let line = try_it("line.yaml");
+    assert!(line.contains(start));
+    dir.write(
+        "precise.yaml",
+        &line.replacen(
+            start,
+            "start: \"2026-03-02T06:00:00+01:00\", precision: {\"throughput(sink)\": 5%}}",
+            1,
+        ),
+    );
+    // One measured day and wider thresholds: the model's own spread is what more
+    // seeds narrow.
+    let checks = try_it("line.checks.yaml")
+        .replacen("count: 5", "count: 1", 1)
+        .replace("relative: 5%", "relative: 12%")
+        .replace("absolute: 5%", "absolute: 12%")
+        .replace("relative: 20%", "relative: 12%");
+    dir.write("day.checks.yaml", &checks);
+    let ran = dir.taktsim(&[
+        "run",
+        "precise.yaml",
+        "--max-runs",
+        "100",
+        "--max-seconds",
+        "600",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert_eq!(
+        ran.json()["stop_reason"].as_str(),
+        Some("precision_reached")
+    );
+    let id = ran.json()["experiment_id"].as_str().unwrap().to_owned();
+    let compared = dir.taktsim(&[
+        "compare",
+        &id,
+        "week.csv",
+        "--checks",
+        "day.checks.yaml",
+        "--format",
+        "json",
+    ]);
+    let examples: Vec<String> = compared
+        .lines()
+        .iter()
+        .filter(|line| line["type"].as_str() == Some("compare.not_shown_within"))
+        .filter_map(|line| line["example"].as_str().map(str::to_owned))
+        .filter(|example| example.starts_with("--seed"))
+        .collect();
+    assert!(!examples.is_empty(), "{}", compared.stderr);
+    for example in &examples {
+        assert!(
+            example.ends_with(" --set experiment.precision={}"),
+            "{example}"
+        );
+    }
+    // The fewest seeds advised, followed as printed.
+    let fewest = examples
+        .iter()
+        .min_by_key(|example| example.len())
+        .unwrap()
+        .clone();
+    let step: Vec<&str> = fewest.split(' ').collect();
+    let followed = dir.taktsim(
+        &[
+            &["run", "precise.yaml"][..],
+            &step,
+            &["--no-traces", "--format", "json"],
+        ]
+        .concat(),
+    );
+    assert_eq!(followed.code, 0, "{fewest}: {}", followed.stderr);
+    assert_eq!(
+        followed.json()["stop_reason"].as_str(),
+        Some("seeds_finished")
+    );
+    // The seeds alone are what `run` refuses on this model.
+    let refused = dir.taktsim(&["run", "precise.yaml", step[0], step[1], "--format", "json"]);
+    assert_eq!(refused.code, 1);
+    assert_eq!(
+        refused.lines()[0]["type"].as_str(),
+        Some("run.seed_list_with_precision")
+    );
+    // The text view's technical lines name the same step.
+    let details = dir.taktsim(&[
+        "compare",
+        &id,
+        "week.csv",
+        "--checks",
+        "day.checks.yaml",
+        "--details",
+    ]);
+    assert!(
+        details.stdout.contains(&format!("({fewest})")),
+        "{}",
+        details.stdout
+    );
+}

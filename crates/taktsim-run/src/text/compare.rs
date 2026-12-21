@@ -17,7 +17,7 @@ use super::words::{self, Verdict, count, without_references};
 use crate::compare::{
     FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS, fixed, row_text, threshold_text,
 };
-use crate::compare_advice;
+use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{CheckEntry, ComparisonDocument, SideEntry};
 use crate::diagnostic::Diagnostic;
 use crate::result::AccuracyKind;
@@ -552,6 +552,7 @@ fn details(document: &ComparisonDocument) -> String {
         document.periods.len()
     );
     let mut zeros: Vec<(String, usize)> = Vec::new();
+    let seeds = SeedsRun::of(&document.compared.stop_reason);
     for (i, entry) in document.checks.iter().enumerate() {
         if zero_on_both_sides(entry) {
             // `3 (down)`, or `6, 8 (off)` for a row of several codes (ADR-0046).
@@ -568,7 +569,7 @@ fn details(document: &ComparisonDocument) -> String {
             flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
             continue;
         }
-        text.push_str(&detail_line(entry, &document.checks));
+        text.push_str(&detail_line(entry, &document.checks, seeds));
         flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
     }
     let o = &document.against.observations;
@@ -621,8 +622,9 @@ fn details(document: &ComparisonDocument) -> String {
 }
 
 /// One value's technical line: its metric's name and row, both values in the
-/// document's unit, the gap with its interval, and the verdict with its reason.
-fn detail_line(entry: &CheckEntry, checks: &[CheckEntry]) -> String {
+/// document's unit, the gap with its interval, and the verdict with its reason;
+/// `seeds` is how the compared result ran them.
+fn detail_line(entry: &CheckEntry, checks: &[CheckEntry], seeds: SeedsRun) -> String {
     let number = |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), fixed);
     let threshold = threshold_text(&entry.threshold, &entry.unit);
     let said = match verdict(entry) {
@@ -630,7 +632,7 @@ fn detail_line(entry: &CheckEntry, checks: &[CheckEntry]) -> String {
         Verdict::CannotTellYet => format!(
             "can't tell yet: {}; {}",
             compare_advice::not_shown(entry, &threshold),
-            compare_advice::more_data(entry).text
+            compare_advice::more_data(entry, seeds).text
         ),
         Verdict::DoesNotMatch => format!("doesn't match: beyond {threshold}"),
         Verdict::CouldNotCheck => format!(
@@ -705,7 +707,7 @@ fn flush_zeros(
 mod tests {
     use super::{apart, cells, detail_line, kind_and_place, row, warning_note};
     use crate::compare::{FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS};
-    use crate::compare_advice;
+    use crate::compare_advice::{self, SeedsRun};
     use crate::comparison::{CheckEntry, DataEntry, Gap, RowEntry, SideEntry, ThresholdEntry};
     use crate::diagnostic::Diagnostic;
 
@@ -948,14 +950,14 @@ mod tests {
             "gap over the threshold"
         );
         assert!(
-            compare_advice::more_data(&at)
+            compare_advice::more_data(&at, SeedsRun::List)
                 .text
                 .starts_with("more data would not show it within"),
         );
         let under = entry("state_shares(weld)", "share", (0.75, 0.51), 0.25, not_shown);
         assert_eq!(cells(&under, std::slice::from_ref(&under))[4], "");
         assert!(
-            !compare_advice::more_data(&under)
+            !compare_advice::more_data(&under, SeedsRun::List)
                 .text
                 .starts_with("more data would not show it within"),
         );
@@ -982,10 +984,11 @@ mod tests {
             ]
         );
         assert!(
-            detail_line(&checks[1], &checks).starts_with("  throughput(sink) (data: Line 2): "),
+            detail_line(&checks[1], &checks, SeedsRun::List)
+                .starts_with("  throughput(sink) (data: Line 2): "),
             "{}",
-            detail_line(&checks[1], &checks)
+            detail_line(&checks[1], &checks, SeedsRun::List)
         );
-        assert!(detail_line(&checks[2], &checks).starts_with("  wip(): "));
+        assert!(detail_line(&checks[2], &checks, SeedsRun::List).starts_with("  wip(): "));
     }
 }
