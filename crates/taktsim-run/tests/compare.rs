@@ -1058,6 +1058,89 @@ fn every_checks_error_names_its_field() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A check whose data are of a kind its KPI does not read gets errors that agree with
+/// each other (issue #181, finding 35): none asks for the keys of a kind another
+/// refuses, and following every example together gives a checks file that loads.
+#[test]
+fn errors_for_a_wrong_kind_of_data_agree() {
+    /// What it is, the metric, the data written, each error as (path, example), and
+    /// the data with the examples followed.
+    type Case<'a> = (&'a str, &'a str, &'a str, &'a [(&'a str, &'a str)], &'a str);
+    let cases: [Case; 4] = [
+        (
+            "a lead time reported",
+            "lead_time(sink)",
+            "{entity: Line, signal: lead_time, kind: reported}",
+            &[("checks[0].data.kind", "events")],
+            "{entity: Line, signal: lead_time, kind: events}",
+        ),
+        (
+            "a lead time as events with the keys of interval counts",
+            "lead_time(sink)",
+            "{entity: Line, signal: lead_time, kind: events, interval: 1h, stamped: end}",
+            &[
+                (
+                    "checks[0].data.interval",
+                    "data: {entity: \"Line\", signal: \"lead_time\", kind: events}",
+                ),
+                (
+                    "checks[0].data.stamped",
+                    "data: {entity: \"Line\", signal: \"lead_time\", kind: events}",
+                ),
+            ],
+            "{entity: \"Line\", signal: \"lead_time\", kind: events}",
+        ),
+        (
+            "OEE as events",
+            "oee(cut)",
+            "{entity: Cut, signal: oee, kind: events}",
+            &[
+                ("checks[0].data.kind", "reported"),
+                ("checks[0].data.interval", "interval: 15min"),
+                ("checks[0].data.stamped", "stamped: end"),
+            ],
+            "{entity: Cut, signal: oee, kind: reported, interval: 15min, stamped: end}",
+        ),
+        (
+            "a throughput reported, with an interval",
+            "throughput(sink)",
+            "{entity: Line, signal: good, kind: reported, interval: 1h, stamped: end}",
+            &[("checks[0].data.kind", "interval_counts")],
+            "{entity: Line, signal: good, kind: interval_counts, interval: 1h, stamped: end}",
+        ),
+    ];
+    let entry = |metric: &str, data: &str| {
+        let threshold = if metric.starts_with("oee") {
+            "{absolute: 2%}"
+        } else {
+            "{relative: 5%}"
+        };
+        checks(
+            "",
+            &format!("  - {{metric: {metric}, data: {data}, threshold: {threshold}}}\n"),
+        )
+    };
+    for (name, metric, data, expected, followed) in cases {
+        let failure = failure("", &entry(metric, data));
+        let errors: Vec<(&str, &str)> = failure
+            .diagnostics
+            .iter()
+            .map(|d| {
+                (
+                    d.path.as_deref().unwrap_or_default(),
+                    d.example.as_deref().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(errors, expected, "{name}");
+        let dir = TempDir::new();
+        let store = dir.store();
+        let id = stored(&store, MODEL);
+        let loaded = compare_with(&store, &id, HEADER, &entry(metric, followed));
+        assert!(loaded.is_ok(), "{name}: {:?}", loaded.err());
+    }
+}
+
 #[test]
 fn absolute_thresholds_read_in_the_metrics_unit() {
     let csv = "2026-03-02T06:30:00Z,Line,good,10,parts\n2026-03-02T06:40:00Z,Line,lead_time,90,s\n";
