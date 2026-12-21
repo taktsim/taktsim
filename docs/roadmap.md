@@ -177,20 +177,22 @@ publishing runs of 0.1.0 and 0.2.0 ([`docs/releasing.md`](releasing.md),
 "How 0.2.0 went", item 5).
 
 **Next is v0.3 Lines** (ADR-0050): which kinds of line a model can
-describe. Its milestones are cut below ("v0.3 Lines"), proposed on
-2026-12-20 in PR #187, which puts the owner's
-questions; the owner's approval of it, with the answers written in,
-accepts the plan. As proposed, in this order:
+describe. Its milestones are cut below ("v0.3 Lines"; owner, 2026-12-21,
+PR #187). In this order:
 
-1. **0.2.1, fixes only**: the plain bug fixes that the pass over the agent
-   interface found in 0.2.0 (issue #181). Until its release pull request
-   has merged, the program on `main` takes only fixes: publishing takes
-   only a tag on a commit of `main`, and the tag goes on that pull
-   request's commit.
-2. **The nightly checks the rules promise**: one pull request on the gates,
-   which the owner approves ("Before v0.3" below).
-3. **M21**, the first milestone of v0.3: an agent reads less and guesses
-   less (the rest of issue #181, and PR #186). Then M22 to M26.
+1. **The six fixes** of the wrong behaviours that the pass over the agent
+   interface found in 0.2.0 (issue #181; "Before v0.3" below). Until 0.2.1's
+   release pull request has merged, the program on `main` takes only fixes:
+   publishing takes only a tag on a commit of `main`, and the tag goes on
+   that pull request's commit.
+2. **The 0.2.1 release**: its release pull request, then the owner's tag
+   and publishing ([`docs/releasing.md`](releasing.md)).
+3. **PR #186** (ADR-0051), merged right after 0.2.1's release pull request.
+4. **The gate pull request for the nightly checks**: fuzzing, the
+   dependency check on a schedule, and the rules' wording; the owner
+   approves it ("Before v0.3" below).
+5. **M21**, the first milestone of v0.3: an agent reads less and guesses
+   less (the rest of issue #181). Then M22 to M26.
 
 Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
 v0.3" below).
@@ -879,13 +881,14 @@ dates, and stations that act together. Its acceptance criteria are spec
 §11's row "v0.3 Lines"; `calibrate` comes after it (v0.4), so each item is
 checked with `compare`, hand-computed reference cases and public data.
 
-Status: planned. The cut below was proposed on 2026-12-20, in the pull
-request that adds it (PR #187); the owner's approval of that pull request, with the
-answers to its questions written in, accepts it. Each milestone's ADR is
+Status: planned. The cut below was proposed on 2026-12-20 and decided by
+the owner on 2026-12-21 (PR #187): the order, the agent interface as M21,
+what a value with almost no data reads as, 0.2.1, and the nightly checks,
+each as recorded below. Each milestone's ADR is
 written when the milestone starts (ADR-0051 is PR #186's, so they begin at
 0052). The milestones continue v0.2's numbers, one at a time, each ending
-with a step on the Try it page. A milestone of v0.3 starts only after 0.2.1
-is tagged or the owner has decided against it.
+with a step on the Try it page. M21 starts after 0.2.1, PR #186 and the
+gate pull request for the nightly checks ("Next steps").
 
 | Milestone | What a user can do after it | Size | Lines it helps |
 | --- | --- | --- | --- |
@@ -896,21 +899,21 @@ is tagged or the owner has decided against it.
 | M25 | a paced line; a changeover the line makes together | large, two PRs | car assembly, low-rate assembly; electronics, bottling |
 | M26 | the v0.3 release | small | |
 
-**The order.** ADR-0050 agreed on: rework beside the line, Assembly and
-Split, stations that act together, order lists. The plan keeps the first
-two and **proposes to swap the last two**, which is the owner's to decide:
-order lists help all seven kinds of line and need M23's products, while
-stations that act together help four and are the least settled design of
-the version (new to the spec, with every state a station has to reconcile),
-so last they cannot hold up the rest. Before them comes **M21**, the agent
-interface, if the owner places it in v0.3: M23 to M25 add results per
-material, per order and per group, which should come in the narrowed form
-from the start. Kept in ADR-0050's order, M24 and M25 change places and
-nothing else in the plan moves.
+**The order** (owner, 2026-12-21). ADR-0050 agreed on: rework beside the
+line, Assembly and Split, stations that act together, order lists. Its
+first two are kept, and **order lists come before stations that act
+together**: order lists help all seven kinds of line and need M23's
+products, while stations that act together help four and are the least
+settled design of the version (new to the spec, with every state a station
+has to reconcile), so last they cannot hold up the rest. This departs from
+ADR-0050's text; ADR-0050 gets a dated amendment note with M21's first
+ADR. Before them comes **M21**, the agent interface, part of v0.3 (owner,
+2026-12-21): M23 to M25 add results per material, per order and per group,
+which should come in the narrowed form from the start.
 
-### Before v0.3 (proposed)
+### Before v0.3 (owner, 2026-12-21)
 
-**0.2.1, fixes only.** A patch only fixes (ADR-0031 §7), and additions to a
+**0.2.1, fixes only** (owner, 2026-12-21). A patch only fixes (ADR-0031 §7), and additions to a
 format keep its version (ADR-0047), so everything the pass over the agent
 interface (issue #181) found that needs an addition waits for M21. The six
 it called wrong, and what 0.2.1 does with each:
@@ -932,23 +935,24 @@ it called wrong, and what 0.2.1 does with each:
 
 Also in 0.2.1: the dependency updates since 0.2.0 (serde off a yanked
 version, the patch group). Not in it: PR #186, an addition that also breaks
-a Rust struct literal (ADR-0051), so it waits for 0.3.0. Publishing
+a Rust struct literal (ADR-0051); it merges right after 0.2.1's release
+pull request and ships in 0.3.0. Publishing
 (`publish.yml`, its job `verify`, which `ci/release-guard.sh` requires)
 takes only a tag whose commit is on `main`, and the tag goes on the commit
 of 0.2.1's release pull request. So the program on `main` takes only fixes
 until that pull request has merged, not until the tag is pushed; documents
-and gates are not held back. Size: small. If the owner decides against a
-0.2.1, the fixes land on `main` as they are made and ship in 0.3.0.
+and gates are not held back. Size: small.
 
-**The nightly checks the rules promise.** CLAUDE.md and spec §10 say the
+**The nightly checks the rules promise** (owner, 2026-12-21). CLAUDE.md and spec §10 say the
 nightly runs fuzzing, the full calibration benchmark and `cargo audit`. On
 `main` the nightly (`.github/workflows/nightly.yml`) runs A2 and B11 on long
 runs and the mutation run on core; there is no fuzz target, no `cargo
 audit`, and `cargo deny` runs only in `ci.yml`, on pull requests and on
 pushes to `main` that change Rust (`ci/changes.sh`): nothing runs it on a
 schedule. A rule the repository does not keep is either kept or
-corrected. Proposed, in one pull request on the gates, which the owner
-approves (workflows and CLAUDE.md are locked files):
+corrected. One pull request on the gates, after 0.2.1 and before M22, which
+the owner approves (workflows, CLAUDE.md and the spec's rules are locked or
+the owner's):
 
 - **Fuzzing: kept.** Two `cargo-fuzz` targets, on the pinned nightly
   toolchain: any bytes as a model file are rejected with a path or load,
@@ -960,15 +964,15 @@ approves (workflows and CLAUDE.md are locked files):
 - **`cargo audit`: corrected to `cargo deny` on a schedule.** `cargo deny`,
   already a required gate, reads the same RustSec advisory database, and
   also checks yanked crates and licences; run nightly, it also catches an
-  advisory published while no Rust changed. CLAUDE.md and spec §10 then say
-  so. The alternative is a second tool on the same database.
+  advisory published while no Rust changed. The same pull request corrects
+  the wording of CLAUDE.md and spec §10 to say so.
 - **The full calibration benchmark: with `calibrate`, in v0.4.** The rules
-  gain "from v0.4", as CI's steps for crates that do not exist yet are added
+  gain "from v0.4" in the same pull request, as CI's steps for crates that do not exist yet are added
   with the crate.
 
 **CI time.** A run lasts as long as its slowest job. On one recent pull
 request (PR #186) the statistics job took 16 min and the Windows tests 12
-min, the next 9; one run is not a measurement. Proposed: each job's
+min, the next 9; one run is not a measurement. Next: each job's
 duration over the last fifty runs of `ci.yml`, from GitHub's records, in an
 issue. A change that keeps every check (splitting the statistics job,
 caching) is then an engineering decision; one that takes a required check
@@ -993,14 +997,15 @@ From spec §11's row "v0.3 Lines" (ADR-0050, Decision 4).
 | C11 | Every KPI matches hand-computed reference cases, among them a paced line with one station down a stated share of the time and a line that changes over together | M22 to M25, each for its KPIs |
 | C12 | Every new key rejects its malformed examples with a path-level error | M21 to M25, each for its keys and options |
 
-The spec has no criterion for the agent interface. If the owner places M21
-in v0.3, its ADR writes them, and spec §11's row gains them as C13 and on.
+The spec has no criterion for the agent interface, which the owner placed
+in v0.3 on 2026-12-21. M21's ADR writes them, and spec §11's row gains them
+as C13 and on.
 
 ---
 
 ### M21 — An agent reads less and guesses less
 
-Status: planned (proposed 2026-12-20). In v0.3 if the owner agrees.
+Status: planned. Part of v0.3, as its first milestone (owner, 2026-12-21).
 
 **After it:** an agent can ask for the part of a result it needs, and
 `describe` about one command, instead of reading documents of up to 1.4 MB;
@@ -1027,9 +1032,10 @@ pull requests:
   findings 6 to 21, of 14 the half by decision; PR #186, ADR-0051): the seeds needed, the gap's ends, a
   warning's row and the dates of data wanted as fields; and what a value
   reads as when almost nothing stands behind it, such as two readings in a
-  week that read "doesn't match" today. If that changes what a verdict word
-  means, it reopens the owner's answer to ADR-0036's question 1, so it is
-  the owner's (PR #187, question 3).
+  week that read "doesn't match" today. Such a value reads "can't tell yet",
+  in the JSON as in the text (owner, 2026-12-21, which amends the owner's
+  answer to ADR-0036's question 1 for such values); how, and whether the
+  comparison format's version changes, is M21b's ADR to decide.
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
   findings 22 to 32 but 25 and 30, which 0.2.1 fixes): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504
@@ -1055,7 +1061,7 @@ tasks of #181's pass again with the new program, as a report, not a gate.
 `crates/taktsim-run/src/compare.rs`, `what_if.rs`, `result.rs`, `admin.rs`,
 `text/`; the load-time checks in `crates/taktsim-components/src/shifts.rs`
 and `flow.rs`. No engine or model format change.
-**Depends on:** 0.2.1 tagged, or decided against; PR #186.
+**Depends on:** 0.2.1, PR #186 and the gate pull request ("Next steps").
 **Needs an ADR** (one per pull request), with one-way doors: the new
 options and their names; the short form, and whether it is a document with
 a format name of its own; new fields and warning names in
@@ -1070,7 +1076,7 @@ with its interval, on one screen.
 
 ### M22 — Rework beside the line, and inspection per variant
 
-Status: planned (proposed 2026-12-20).
+Status: planned.
 
 **After it:** a test with a repair bench beside it (`test → repair →
 test`, where only units sent to rework go to the bench) is a model taktsim
@@ -1110,8 +1116,8 @@ reference model with a bench, on every tier-1 target; every existing
 reference model keeps its golden trace byte for byte. Schema contract: the
 loops that stay refused keep a path and a fix; the per-variant keys reject
 their malformed examples with a path.
-**Depends on:** ADR-0023, ADR-0035. Nothing earlier in v0.3, so it can start
-beside M21 if the owner prefers two tracks.
+**Depends on:** ADR-0023, ADR-0035; nothing earlier in v0.3 in its code. It
+follows M21, one milestone at a time.
 **Needs an ADR,** amending ADR-0023 §8 and ADR-0035 §4, reviewed thoroughly
 because it decides which models load: the rule and its argument; the keys
 per variant; the names of errors for loops still refused; any new trace
@@ -1127,7 +1133,7 @@ it.
 
 ### M23 — Assembly and Split: parts lists, and pieces grouped into loads
 
-Status: planned (proposed 2026-12-20).
+Status: planned.
 
 **After it:** a station joins parts by a parts list (a frame and six bolts
 make one frame assembly), and one makes one unit into many (a panel into
@@ -1208,8 +1214,8 @@ bolts used; then a line that cuts panels into boards, counted in boards.
 
 ### M24 — Order lists, lateness and on-time delivery
 
-Status: planned (proposed 2026-12-20). Fourth in ADR-0050's order, third
-here (see "The order" above).
+Status: planned. Fourth in ADR-0050's order, third here (owner,
+2026-12-21; see "The order" above).
 
 **After it:** a model takes this week's orders (order id, product,
 quantity, release date, due date) and says which orders finish late, by how
@@ -1265,8 +1271,8 @@ is it noise?
 
 ### M25 — Stations that act together: a paced line, and a changeover made together
 
-Status: planned (proposed 2026-12-20). Third in ADR-0050's order, fourth
-here (see "The order" above).
+Status: planned. Third in ADR-0050's order, fourth here (owner,
+2026-12-21; see "The order" above).
 
 **After it:** a car line where every station works to one takt, and a
 breakdown at one station stops them all, is modelled with real work times;
@@ -1335,10 +1341,10 @@ station that stopped the line most.
 
 ### M26 — v0.3 release
 
-Status: planned (proposed 2026-12-20).
+Status: planned.
 
 - Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C12, and
-  M21's if placed, linked to its test or report.
+  M21's, linked to its test or report.
 - The engine's performance targets (ADR-0040) still met on the CI proxy
   runner, measured also on a model with groups and assemblies; an accepted
   regression named (`ci/bench-accepted.txt`).
@@ -1375,8 +1381,8 @@ Each stays where ADR-0050 put it:
 
 Listed here; each is written by the ADR named, not by this plan:
 
-- §11, row "v0.3 Lines": M21's criteria and scope, if the owner places it
-  there (M21's ADR).
+- §11, row "v0.3 Lines": the agent interface in its scope (owner,
+  2026-12-21) and M21's criteria (M21's ADR).
 - §4, "Across the whole model the engine checks conservation … per material
   type": who checks it (M23's ADR).
 - §4, "Orders and demand": "imported from CSV or Parquet first", while
@@ -1386,8 +1392,10 @@ Listed here; each is written by the ADR named, not by this plan:
 - §4, "Stations that act together": its keys and invariants (M25's ADRs).
 - §5, the CLI: `describe` for one command and the narrowed output (M21's
   ADR).
-- §7's fuzz row and §10's nightly jobs, and the same lines in CLAUDE.md:
-  as the owner decides for the nightly checks ("Before v0.3").
+- §10's nightly jobs, and the same line in CLAUDE.md: `cargo deny` on a
+  schedule in place of `cargo audit`, and the calibration benchmark from
+  v0.4 (owner, 2026-12-21), written by the gate pull request for the nightly
+  checks, not by an ADR.
 
 ---
 
@@ -1451,8 +1459,8 @@ accepted ADRs name the new numbers throughout. Nothing was added to v0.2.
 - **v0.3 Lines.** Which kinds of line a model can describe; the versions
   after it are about what one does with a model (fit it, optimise it,
   scale it to a plant). Its milestones are cut when it starts: see "v0.3
-  Lines" above, proposed on 2026-12-20 (PR #187), which puts M21 first and proposes
-  to swap items 3 and 4. ADR-0050's order:
+  Lines" above (owner, 2026-12-21; PR #187), which puts M21 first and
+  item 4 before item 3. ADR-0050's order:
   1. **Rework beside the line.** A rework loop may pass through a station
      that only reworked units visit, such as a repair bench. ADR-0035 §4
      left it out: it needs its own argument that no such loop can come to
