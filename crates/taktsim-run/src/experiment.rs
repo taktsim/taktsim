@@ -873,7 +873,8 @@ pub struct Progress {
     /// The most there could have been: the list's length, or `--max-runs`.
     pub planned: u32,
     /// The most replications that ran at once, never more than ran; `None` if every
-    /// one came from the store.
+    /// one came from the store. When some seeds come from the store, it can depend on
+    /// the order running ones finish; it reaches no byte of a result.
     pub at_once: Option<NonZeroUsize>,
     /// Which budget ended it, if one did.
     pub spent: Option<Spent>,
