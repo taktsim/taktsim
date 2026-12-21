@@ -675,7 +675,10 @@ experiments".
 
 - `<METRIC>` is §6's selector and must select exactly one row in each run given; one that
   selects several (`state_shares(weld)`) is `what_if.target_rows`, listing them, with the
-  example `state_shares(weld)[state=down] <= 10%`.
+  example `state_shares(weld)[state=down] <= 10%`. (*Slip, 2026-12-21, PR #189:* that fixed
+  example named a component the model may not have; the example is the target asked of
+  the first row the selector selects, `state_shares(weld)[resource=weld,state=idle] <= 10%`
+  for this one, issue #181 finding 36.)
 - `>=` means "at least", `<=` "at most". `>`, `<` and `==` are refused with the fix: a
   count is whole, so "more than 449" is `>= 450 parts`.
 - `<quantity>` is in the dimension of the row's unit, as ADR-0036 §3's absolute thresholds
