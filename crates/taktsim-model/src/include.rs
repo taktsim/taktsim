@@ -191,7 +191,7 @@ impl Decode for IncludePath {
     const EXAMPLE: &'static str = "cells/welding.yaml";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let path = String::decode(node, cx)?;
+        let path = crate::decode::text(node, cx, Self::EXAMPLE)?;
         if let Err(problem) = check_path(&path) {
             cx.error(node.start(), LoadErrorKind::IncludePath { path, problem });
             return None;
@@ -236,7 +236,7 @@ impl Decode for Sha256 {
         "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let hash = String::decode(node, cx)?;
+        let hash = crate::decode::text(node, cx, Self::EXAMPLE)?;
         if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             cx.not_allowed(node, hash, Self::EXPECTED, Self::EXAMPLE);
             return None;

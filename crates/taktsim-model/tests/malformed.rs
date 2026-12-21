@@ -160,6 +160,24 @@ fn a_bare_share_offers_its_percentage() {
     }
 }
 
+/// A value of the wrong type gets an example of its field, not text of any kind, and a
+/// word another YAML reads as a boolean gets itself quoted (issue #181, finding 36).
+#[test]
+fn an_example_is_a_value_of_its_field() {
+    let catalog = catalog();
+    let loader = Loader::new(&catalog);
+    for (file, example) in [
+        ("format-number.yaml", "\"1.0\""),
+        ("observe-entry-number.yaml", "throughput(sink)"),
+        ("yaml-ambiguous-boolean.yaml", "\"no\""),
+        ("yaml-ambiguous-octal.yaml", "12"),
+    ] {
+        let errors = loader.load_file(&data("malformed").join(file)).unwrap_err();
+        let kind = errors.first().kind();
+        assert_eq!(kind.example().as_deref(), Some(example), "{file}: {kind}");
+    }
+}
+
 /// JSON has its own parser; its errors have lines and columns too.
 #[test]
 fn malformed_json() {
