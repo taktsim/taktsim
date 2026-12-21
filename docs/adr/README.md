@@ -78,17 +78,25 @@ data (v0.4), parameter library
 
 ## Template
 
+At most two pages, about 1,000 words (1,500 for a whole command or format). It says what holds
+now: a later change rewrites the text and adds one line to the status, and Git keeps the old
+wording. Measurements, test lists, review history and worked examples go in the pull request.
+The full first versions of the records condensed on 2026-12-21 are at commit `c6c70f4`.
+
 ```markdown
 # ADR-NNNN: Title
 
 - Status: proposed (accepted by review when its pull request merges)
-- Date: YYYY-MM-DD
-- Blocks: milestone(s)
 
 ## Context
-## Options
-## Trade-offs
-## Recommendation
-## Consequences
-## Questions for the owner
+What forced a decision, in a few sentences.
+
+## Decision
+### 1. One heading per decision, numbered, because code cites the numbers
+
+## Rejected
+| Instead of | Rejected | Because |
+
+## Hard to reverse
+| Decision | Reversing costs |
 ```

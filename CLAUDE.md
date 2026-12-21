@@ -23,8 +23,10 @@ build and decides what the product is.
   and these rules.
 - **Agents decide everything else**, one-way doors included: formats,
   hashes, public interfaces, error names, internal design, spec details
-  within the principles. Each such decision is an ADR, checked by an
-  independent review (below) before it is accepted.
+  within the principles. A decision that is hard to reverse is an ADR
+  ("Sources of truth"), checked by an independent review (below) before it
+  is accepted; any other decision is a sentence or two in the pull request
+  description.
 - **Independent review.** An agent that did not write the change reviews
   it, given the code and the ADR, not the author's conclusions. It checks
   the change against the design principles, the architecture rules and
@@ -48,9 +50,13 @@ build and decides what the product is.
 - **The owner as user.** Every milestone ends with a short "try it" page
   in `docs/`: what to install, one or two commands to run, what to look
   for. The owner tries it; what they report (confusing, wrong, missing)
-  becomes the next issues. A milestone is done when merged; the owner's
-  verdict on the "try it" page decides whether the next one starts or the
-  last one gets more work.
+  becomes the next issues. **A report from the owner starts with the
+  smallest fix that solves it.** If the fix needs a new concept, a format
+  change or more than a small pull request, the agent first asks the owner
+  in two sentences whether it's worth it; how it is built stays the
+  agents' decision. A milestone is done when merged; the owner's verdict
+  on the "try it" page decides whether the next one starts or the last one
+  gets more work.
 - **Reporting.** A PR description still lists its one-way doors, for the
   record and the review, in plain words; it no longer waits on the owner
   for them. At the end of a milestone the lead session tells the owner, in
@@ -70,7 +76,19 @@ build and decides what the product is.
 - **Where things stand** is in the roadmap ("Next steps", and each
   milestone's status line) and the ADR index, not here: this file holds
   rules, which change rarely and only with the owner's approval.
-- `docs/adr/`: decisions. An ADR is accepted in one of two ways:
+- `docs/adr/`: decisions that are hard to reverse (a format, a hash, a
+  public interface, an error name, a determinism rule, a statistical claim)
+  or that the owner makes. Nothing else gets an ADR.
+  - **At most two pages, about 1,000 words** (1,500 for a whole command or
+    format): the decision, why, what was rejected, and what reversing it
+    costs. Measurements, test lists, review history and worked examples go
+    in the pull request; field lists are in the schemas.
+  - **It says what holds now.** A later change rewrites the text and adds
+    one line to the status; Git keeps the old wording. Section numbers that
+    code cites stay.
+  - An ADR that nothing depends on any more is marked `superseded`.
+
+  An ADR is accepted in one of two ways:
   - **By review**, for an engineering decision ("Roles" above): the
     independent review passes and the PR that proposes it merges. While
     open, the ADR says `proposed (accepted by review when its pull request
@@ -87,8 +105,8 @@ build and decides what the product is.
   parallel track leaves the index and the roadmap to the lead session, as
   above.
 
-  An ADR that changes the spec or an accepted ADR names each amendment and
-  writes it where it belongs, with the acceptance. The owner may reopen any
+  An ADR that changes the spec or an accepted ADR changes the text there, in
+  the same pull request, and names what it changed. The owner may reopen any
   accepted ADR; the ADR's one-way-doors table says what reversing costs. A
   milestone does not start while an ADR from an earlier milestone that it
   depends on is `proposed`.
@@ -96,8 +114,8 @@ build and decides what the product is.
   accepts it. A number marked *initial target* is confirmed in an ADR with
   measurements.
 - If code and spec disagree, do not silently pick one: decide which is
-  right in an ADR (or the PR, for a slip), fix the other, and say so in the
-  PR. A disagreement on a matter the owner decides goes to the owner.
+  right (in an ADR if it is hard to reverse, otherwise in the PR), fix the
+  other, and say so in the PR. A disagreement on a matter the owner decides goes to the owner.
 
 ## Design principles (spec §2)
 
