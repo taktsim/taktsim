@@ -90,9 +90,26 @@ With it, a tag `v*` can only come from you.
 
 1. **The release pull request** sets every crate to the new version (ADR-0031
    §7) and merges. For 0.1.0 that was PR #97; for 0.2.0, PR #170; for 0.2.1,
-   PR #NNN.
-2. **Tag its merge commit on `main`.** In a terminal:
-   `git fetch origin && git tag v0.2.1 origin/main && git push origin v0.2.1`.
+   PR #190.
+2. **Tag its last commit on `main`.** Never tag `origin/main` itself:
+   another pull request may have merged since, and its changes would go into
+   the release without any check saying so. Do not copy the commit from the
+   pull request's page either: merging gives it a new SHA on `main`. In a
+   terminal, ask for the SHA, for 0.2.1 of PR #190:
+
+   ```sh
+   git fetch origin
+   gh pr view 190 --json mergeCommit -q .mergeCommit.oid
+   ```
+
+   Look at that commit with `git show --stat <sha>`: it is the release pull
+   request's last one. Then tag it:
+
+   ```sh
+   git tag v0.2.1 <sha>
+   git push origin v0.2.1
+   ```
+
    A tag needs no token and publishes nothing. It must point at a commit on
    `main` that already has `publish.yml`, since a run uses the workflow as it is
    at the tag.
