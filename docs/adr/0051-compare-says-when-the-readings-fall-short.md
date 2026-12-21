@@ -1,6 +1,6 @@
 # ADR-0051: `compare` says when the readings fall short of the time compared
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-21, PR #186), by review
 - Date: 2026-12-20
 - Blocks: nothing; it answers the owner's Try it of v0.2.0 (step 4, four lines of the week)
 - Amends: ADR-0036 §5 ("Periods without data": what a period with rows reads beyond its
