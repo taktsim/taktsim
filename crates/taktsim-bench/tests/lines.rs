@@ -1,6 +1,7 @@
 //! The lines of the release measurements (ADR-0031): the committed reference
-//! line is what the generator writes, the 1,000-component model really has
-//! 1,000 components, and the text never depends on anything but its inputs.
+//! line and the big line of the Try it pages are what the generator writes, the
+//! 1,000-component model really has 1,000 components, and the text never depends
+//! on anything but its inputs.
 
 use std::path::Path;
 
@@ -12,11 +13,12 @@ fn hours(h: u64) -> SimDuration {
     SimDuration::from_secs(h * 3600).unwrap()
 }
 
-/// `benchmarks/models/line_20.yaml`, without its leading comment.
+/// A model file under `benchmarks/`, without its leading comment.
 #[allow(clippy::unwrap_used)] // Test helper.
-fn committed_reference_line() -> String {
-    let path = ["..", "..", "benchmarks", "models", "line_20.yaml"]
+fn committed(folders_and_file: &[&str]) -> String {
+    let path = ["..", "..", "benchmarks"]
         .iter()
+        .chain(folders_and_file)
         .fold(
             Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf(),
             |p, q| p.join(q),
@@ -33,12 +35,23 @@ fn committed_reference_line() -> String {
 #[test]
 fn the_committed_reference_line_is_the_generated_one() {
     let generated = lines::line(REFERENCE_COMPONENTS, hours(8)).unwrap();
-    assert_eq!(committed_reference_line(), generated);
+    assert_eq!(committed(&["models", "line_20.yaml"]), generated);
     let model = lines::load(&generated).unwrap();
     assert_eq!(model.document().components().len(), 20);
     assert_eq!(
         model.document().experiment().horizon().as_nanos(),
         8 * 3600 * 1_000_000_000
+    );
+}
+
+/// Issue #173: a reader of the Try it pages downloads this file instead of generating it.
+#[test]
+fn the_big_line_of_the_try_it_pages_is_the_generated_one() {
+    let generated = lines::line(LARGE_COMPONENTS, hours(50)).unwrap();
+    // Not `assert_eq!`: a failure would print both 98 KB texts.
+    assert!(
+        committed(&["try-it", "big-line", "big.yaml"]) == generated,
+        "benchmarks/try-it/big-line/big.yaml is not what `lines::line` writes for {LARGE_COMPONENTS} components over 50 h"
     );
 }
 
