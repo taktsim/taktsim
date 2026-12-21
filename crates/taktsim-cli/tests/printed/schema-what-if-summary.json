@@ -201,21 +201,27 @@
         "window": {
           "properties": {
             "base_warm_up": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The warm-up the base experiment found or was given."
             },
             "floor": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "A tenth of the shorter of the two horizons: no paired difference starts earlier."
             },
             "from": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "Where the window starts: the latest of the two warm-ups and `floor`."
             },
             "not_applied": {
+              "description": "Why the window could not be applied, when it could not: `traces_not_kept`, a side whose warm-up ends earlier keeps no trace. The differences are then over each side's own window, and their claim is nominal: `windows_differ` when the two warm-ups differ, `floor_not_applied` when they are equal and so one window, but one that starts before `floor`.",
               "type": "string"
             },
             "other_warm_up": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The warm-up the other experiment found or was given."
             },
             "refolded": {
+              "description": "The sides whose values were computed again over the window, `base`, `other` or both; empty when both warm-ups end at `from`.",
               "items": {
                 "type": "string"
               },
@@ -405,6 +411,7 @@
             "type": "string"
           },
           "claim_reason": {
+            "description": "Why nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the window of a pair could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
             "type": "string"
           },
           "difference": {

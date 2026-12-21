@@ -150,7 +150,7 @@ met by a breaking change, which a minor version allows (ADR-0031 §7). Three
 pull requests:
 
 - **M21a, output an agent can read** (themes 1 and 6; findings 1 to 5, 33,
-  34, and 38 and 39, the details of a trace and of a run): `describe` as an
+  34 and 38, the details of a trace): `describe` as an
   index and for one command; `--format json-summary` for `run` and `what-if`,
   with only what the document does not hold on stderr (ADR-0052 §1); exit
   codes in `--help`;
@@ -165,7 +165,9 @@ pull requests:
   `cannot_tell_yet`, the two rules for too little data and
   `taktsim-comparison/2` (ADR-0052 §2), and `compare`'s summary; and no
   threshold of 0 where there are no data (finding 39), a field of the
-  comparison that can only change with its format.
+  comparison that can only change with its format. Also `run`'s summary of a
+  large model: its size does not grow with the seeds, but it does with the
+  model (1.5 MB for the Try it's big line), and `run` has no `--metric`.
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
   findings 22 to 32 but 25 and 30, which 0.2.1 fixes): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504

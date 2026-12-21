@@ -417,7 +417,7 @@ impl Record for ResultSummary {
         let runs = fields.optional("runs");
         fields.describe_key(
             "runs",
-            "The run, when there is only one. The id of one run of an experiment: run the model again with that one `--seed`, which returns the stored run.",
+            "The run, when there is only one. The id of one run of several: `runs[].run_id` with `--format json`; for a list of seeds also `run` with that one `--seed`, which returns the stored run (not for a model with `experiment.precision`, where one seed starts another experiment).",
         );
         let metrics = fields.required("metrics");
         let unreported = fields.required("unreported");
@@ -581,7 +581,7 @@ record! {
         /// `covered` or `nominal`.
         req claim: String => "`covered` if the stated error rate holds for this verdict, `nominal` if it holds only nominally.",
         /// Why it is nominal.
-        opt claim_reason: Option<String>,
+        opt claim_reason: Option<String> => "Why nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the window of a pair could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
     }
 }
 
@@ -857,9 +857,10 @@ pub fn what_if_summary_schema() -> Json {
 }
 
 /// Whether the full document already says what `warning` says, so that `--format
-/// json-summary` leaves it off stderr (ADR-0052 §1): a what-if's values not judged and
-/// its window are in its document, a comparison lists its warnings; what `run` or
-/// `store remove` warns of is in none.
+/// json-summary` leaves it off stderr (ADR-0052 §1): a what-if's values not judged, with
+/// the reason, are in its document, and a comparison lists its warnings; what `run` or
+/// `store remove` warns of is in none, and how to give two steady-state runs one window
+/// is only in the warning of a what-if.
 ///
 /// ```
 /// use taktsim_run::{Diagnostic, document_says};
@@ -869,7 +870,5 @@ pub fn what_if_summary_schema() -> Json {
 /// ```
 #[must_use]
 pub fn document_says(warning: &Diagnostic) -> bool {
-    ["what_if.", "compare."]
-        .iter()
-        .any(|prefix| warning.type_name.starts_with(prefix))
+    warning.type_name == "what_if.not_judged" || warning.type_name.starts_with("compare.")
 }

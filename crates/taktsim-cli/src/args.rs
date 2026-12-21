@@ -148,8 +148,10 @@ pub(crate) enum TraceCommand {
 /// The arguments of `trace query`.
 #[derive(Debug, Args)]
 pub(crate) struct TraceQueryArgs {
-    /// The run, a `runs[].run_id` of its result. For one run of an experiment, `run` with
-    /// that one `--seed` and `--format json-summary` prints its id without running again.
+    /// The run, a `runs[].run_id` of its result with `--format json`. For one run of a
+    /// list of seeds, `run` with that one `--seed` and `--format json-summary` prints its
+    /// id without running again; not for a model with `experiment.precision`, where one
+    /// seed starts another experiment.
     #[arg(value_name = "RUN_ID")]
     pub(crate) run_id: RunId,
     /// Which records: a condition over index, kind, time, component, from, seq, item,

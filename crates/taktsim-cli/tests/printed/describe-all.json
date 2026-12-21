@@ -896,7 +896,7 @@
       "arguments": [
         {
           "allowed": [],
-          "help": "The run, a `runs[].run_id` of its result. For one run of an experiment, `run` with that one `--seed` and `--format json-summary` prints its id without running again",
+          "help": "The run, a `runs[].run_id` of its result with `--format json`. For one run of a list of seeds, `run` with that one `--seed` and `--format json-summary` prints its id without running again; not for a model with `experiment.precision`, where one seed starts another experiment",
           "name": "<run-id>",
           "positional": true,
           "repeatable": false,
