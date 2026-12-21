@@ -1467,7 +1467,7 @@ impl Component<FlowMessage> for MachineBehaviour {
         }
         if let Some((from, to)) = self.bad_transition {
             return Err(Violation {
-                invariant: "state changes follow the table of ADR-0022 §5",
+                invariant: "a machine changes state only along the allowed transitions",
                 detail: format!("{} to {}", from.as_str(), to.as_str()),
             });
         }
@@ -1758,7 +1758,7 @@ mod tests {
         m.bad_transition = Some((MachineState::Busy, MachineState::Idle));
         assert_eq!(
             violated(&m),
-            "state changes follow the table of ADR-0022 §5"
+            "a machine changes state only along the allowed transitions"
         );
 
         let mut m = machine(1);
@@ -1954,7 +1954,7 @@ mod tests {
         );
         assert_eq!(
             violated(&m),
-            "state changes follow the table of ADR-0022 §5"
+            "a machine changes state only along the allowed transitions"
         );
     }
 
