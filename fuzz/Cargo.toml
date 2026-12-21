@@ -1,0 +1,64 @@
+# Fuzz targets for cargo-fuzz (spec §7 Layer 2, "Fuzz"; nightly.yml). A
+# workspace of its own: libFuzzer needs a C++ compiler and the pinned nightly
+# toolchain, which no other build of taktsim does. Never published. The
+# workspace lints cannot be inherited from here, so they are repeated below.
+[package]
+name = "taktsim-fuzz"
+description = "Fuzz targets for taktsim's loader, expression parser and engine."
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+taktsim-components = { path = "../crates/taktsim-components" }
+taktsim-core = { path = "../crates/taktsim-core" }
+taktsim-model = { path = "../crates/taktsim-model" }
+
+# An overflow or a failed debug assertion is a finding, as in the debug tests.
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unused_must_use = "deny"
+
+# Without `panic`, `unwrap_used` and `expect_used`: a panic is how a fuzz
+# target reports a finding.
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+wildcard_enum_match_arm = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+[[bin]]
+name = "loader"
+path = "fuzz_targets/loader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "expression"
+path = "fuzz_targets/expression.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "engine"
+path = "fuzz_targets/engine.rs"
+test = false
+doc = false
+bench = false

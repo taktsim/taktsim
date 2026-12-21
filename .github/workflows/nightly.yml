@@ -14,6 +14,12 @@
 # titled "Nightly long-run coverage failed", which is a finding to report,
 # never a reason to change the test's seeds or window.
 # Also nightly: the full mutation run on core (ADR-0007, ADR-0031 §6), advisory.
+# Also nightly, neither a required check of main, each failure an issue of its
+# own (owner, 2026-12-21; docs/roadmap.md, "Before v0.3"):
+# - fuzzing (spec §7 Layer 2): random model files never crash the loader, the
+#   expression parser or the engine; the targets are in fuzz/;
+# - cargo deny on a schedule: an advisory or a yank published while no Rust
+#   changed, which ci.yml's own cargo deny would meet only at the next change.
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: nightly
 
@@ -34,6 +40,8 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
+  # The pinned nightly of ci.yml (ADR-0011); cargo-fuzz needs a nightly.
+  NIGHTLY: nightly-2026-10-24
 
 jobs:
   long-run-a2:
@@ -117,9 +125,80 @@ jobs:
           path: mutants.out
           if-no-files-found: ignore
 
+  fuzz:
+    name: fuzz (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The targets of fuzz/Cargo.toml.
+        target: [loader, expression, engine]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$NIGHTLY" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+      # Not among the tools install-action checks by hash, so built from its
+      # pinned version and lock file.
+      - run: cargo install --locked cargo-fuzz@0.13.2
+      # What earlier nights found worth keeping, so each night goes on from
+      # there. Saved only by a night without a finding.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - run: ci/fuzz-seeds.sh "$TARGET"
+      # No sanitizer: there is no unsafe code to check, and without one the
+      # target runs several times as many inputs. An input that takes over
+      # 30 s or 4 GB is a finding too. The step's own limit, under the job's:
+      # see long-run-a2.
+      - timeout-minutes: 45
+        run: >-
+          cargo +"$NIGHTLY" fuzz run --sanitizer none "$TARGET" --
+          -dict=fuzz/model.dict -max_total_time=1800 -timeout=30
+          -rss_limit_mb=4096 -max_len=16384
+      # The input that failed; CONTRIBUTING.md says how to run it again.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
+      # The rules for Rust code; ci.yml's lint job does not see this workspace.
+      - if: ${{ !cancelled() }}
+        run: |
+          cargo fmt --check --manifest-path fuzz/Cargo.toml
+          cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
+
+  deny:
+    name: cargo deny (advisories, yanks, licences)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+        with:
+          tool: cargo-deny@0.20.2
+      # No cache is restored here, so the index and the advisory database are
+      # fresh (ci.yml's cargo deny step empties its CARGO_HOME for that).
+      - run: cargo deny --locked check
+      # The fuzz targets' own lock file. Without the licence check: they are
+      # never published, and libfuzzer-sys carries LLVM's NCSA licence, which
+      # deny.toml does not allow for what is. Without --locked: a release
+      # changes the version of taktsim's crates in it.
+      - if: ${{ !cancelled() }}
+        run: >-
+          cargo deny --manifest-path fuzz/Cargo.toml check
+          --config deny.toml advisories bans sources
+
   report:
     name: report a failure as an issue
-    needs: [long-run-a2, long-run-b11]
+    needs: [long-run-a2, long-run-b11, fuzz, deny]
     # A failed or timed-out check; not a cancelled one.
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
@@ -127,22 +206,26 @@ jobs:
     permissions:
       contents: read
       issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: Nightly long-run coverage failed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: ${{ needs.long-run-a2.result == 'failure' || needs.long-run-b11.result == 'failure' }}
         run: |
-          body="A nightly long-run check failed on ${GITHUB_SHA}: ${RUN_URL}
+          ci/nightly-issue.sh "Nightly long-run coverage failed" \
+            "A nightly long-run check failed on ${GITHUB_SHA}: ${RUN_URL}
           (A2, a2_every_kpi_on_long_runs, ADR-0027 question 1 (d); or B11, b11_every_kpi_on_long_runs, ADR-0038 §14; the run's log names it.)
 
           Their seeds and windows are fixed: a failure is a finding to report, not a reason to change them."
-          number=$(gh issue list --repo "$REPO" --state open --search "in:title \"$TITLE\"" \
-            --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$REPO" --body "$body"
-          else
-            gh issue create --repo "$REPO" --title "$TITLE" --body "$body"
-          fi
+      - if: ${{ !cancelled() && needs.fuzz.result == 'failure' }}
+        run: |
+          ci/nightly-issue.sh "Nightly fuzzing failed" \
+            "A fuzz target failed on ${GITHUB_SHA}: ${RUN_URL}
+          The log of the job \`fuzz (<target>)\` says why. If it found an input, that is in the run's artifact \`fuzz-<target>\`; CONTRIBUTING.md, \"Fuzzing\", says how to run it again. The fix comes with an ordinary test that has the input."
+      - if: ${{ !cancelled() && needs.deny.result == 'failure' }}
+        run: |
+          ci/nightly-issue.sh "Nightly cargo deny failed" \
+            "cargo deny failed on ${GITHUB_SHA}: ${RUN_URL}
+          An advisory, a yanked version or a licence, perhaps published since the last change; the log of the job \`cargo deny\` names the crate. The same check fails on the next pull request that changes Rust."

@@ -23,7 +23,8 @@ updates:
     commit-message:
       prefix: ci
   - package-ecosystem: cargo
-    directory: /
+    # The workspace, and the fuzz targets' own lock file.
+    directories: [/, /fuzz]
     schedule:
       interval: weekly
     cooldown:
