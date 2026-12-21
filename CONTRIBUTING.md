@@ -120,7 +120,7 @@ cargo nextest run --workspace --exclude taktsim-python --all-features \
   -E "$(ci/statistics-filter.sh --others)"
 CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true \
   CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
-  cargo nextest run --workspace --exclude taktsim-python --all-features --release \
+  cargo nextest run -p "$(ci/statistics-filter.sh --package)" --all-features --release \
   -E "$(ci/statistics-filter.sh)"
 cargo test --workspace --exclude taktsim-python --all-features --doc
 # coverage (needs the pinned nightly from .github/workflows/ci.yml):

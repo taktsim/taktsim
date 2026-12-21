@@ -210,9 +210,13 @@ jobs:
       - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
           tool: cargo-nextest@0.9.149
+      # Only the package that holds the tests is compiled, not the whole
+      # workspace (issue #191). The filter names the same package, so a test
+      # listed from another one stays in the test jobs and is never dropped.
       - run: |
+          package=$(ci/statistics-filter.sh --package)
           filter=$(ci/statistics-filter.sh)
-          cargo nextest run --workspace --exclude taktsim-python --all-features --locked --release -E "$filter"
+          cargo nextest run -p "$package" --all-features --locked --release -E "$filter"
         env:
           # Overflow checks and debug assertions stay on, as in the debug build
           # the tests left.
