@@ -189,7 +189,8 @@ PR #187). In this order:
    rule checked, the tag `v0.2.1` on that pull request's last commit, the
    draft release checked, and the crates published with `auth=trusted`, the
    first release with trusted publishing for all nine crates.
-3. **PR #186** (ADR-0051), merged right after 0.2.1's release pull request.
+3. **PR #186** (ADR-0051) is merged (2026-12-21), after 0.2.1's release pull
+   request; it ships in 0.3.0.
 4. **The gate pull request for the nightly checks**: fuzzing, the
    dependency check on a schedule, and the rules' wording: done (PR #194;
    "Before v0.3" below).
