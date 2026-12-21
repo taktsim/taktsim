@@ -118,7 +118,10 @@ With it, a tag `v*` can only come from you.
    changelog, the benchmark report and, from 0.2.0, the four downloads of the
    program and `SHA256SUMS` appears under **Releases**. Check it:
    [What to check on the draft](#what-to-check-on-the-draft).
-4. **Start the publishing workflow, yourself, in your browser.** **Actions →
+4. **Start the publishing workflow, yourself, in your browser.** First check
+   the environment's rule: `gh api repos/taktsim/taktsim/environments/crates-io`
+   shows `can_admins_bypass` as `false` and you under `required_reviewers`.
+   Then **Actions →
    publish → Run workflow.** Under **Use workflow from**, pick **Tags →
    v0.2.1**. For **auth**, pick **token** for 0.1.0 and 0.2.0, each of which
    adds new crates, and **trusted** (the default) for every other release.
@@ -201,7 +204,10 @@ If anything is wrong, publish nothing: delete the draft (**Delete** on its
 page) and have the cause fixed through a pull request. If you have not started
 the publishing workflow yet (step 4), you can then delete the tag (`git push
 origin :v0.2.1`, which the tag ruleset lets only you do) and tag the fixed
-commit on `main` again; otherwise the fix becomes the next patch version.
+commit on `main` again; otherwise the fix becomes the next patch version. Tag
+again only if nothing that does not belong in this version has merged in
+between: the tag takes everything on `main` up to its commit, and
+`publish.yml` refuses a commit that is not on `main`.
 
 ## Once, after 0.1.0: trusted publishing, then no token
 
@@ -314,3 +320,20 @@ needs it.
 7. The release was published at 17:57.
 8. The owner reports that the token is revoked, on crates.io and on GitHub, and
    that `taktsim-adapters` has its trusted publisher.
+
+**How 0.2.1 went, on 2026-12-21:**
+
+1. The release pull request #190 merged at 21:25 UTC; the tag `v0.2.1` points
+   at its last commit, `875427e`, on `main`.
+2. The tag's `release` run
+   ([50903096671](https://github.com/taktsim/taktsim/actions/runs/50903096671))
+   failed at first: GitHub had no macOS machine free for two of its jobs. The
+   failed jobs were run again (**Re-run failed jobs** on the run's page), and it
+   was green at 21:59, with the six files on the draft and only 0.2.1's notes.
+3. The `publish` run
+   ([50909508819](https://github.com/taktsim/taktsim/actions/runs/50909508819)),
+   the first with **auth: trusted** for all nine crates, was started by the
+   owner in the browser. It waited for the review, and GitHub recorded the
+   owner's approval, the first one recorded. It was green at 22:07: the nine
+   crates are on crates.io at 0.2.1.
+4. The release was published at 22:08.

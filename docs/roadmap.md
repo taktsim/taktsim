@@ -171,10 +171,10 @@ are done; M11, the CSV adapter, and M12, the Python bindings, left v0.1
 v0.2.0 is released (2026-12-20; M20): the tag `v0.2.0` on `b093d17`, the
 nine crates at 0.2.0 on crates.io, and the GitHub release with the program
 for the four tier-1 targets. Every milestone of v0.2, M14 to M20, is done,
-each with its status line below. Before the next release, the `crates-io`
-environment's rule is checked: GitHub recorded no approval for the
-publishing runs of 0.1.0 and 0.2.0 ([`docs/releasing.md`](releasing.md),
-"How 0.2.0 went", item 5).
+each with its status line below. GitHub recorded no approval for the
+publishing runs of 0.1.0 and 0.2.0; for 0.2.1 the `crates-io` environment
+held the run until the owner approved it
+([`docs/releasing.md`](releasing.md), "How 0.2.1 went").
 
 **Next is v0.3 Lines** (ADR-0050): which kinds of line a model can
 describe. Its milestones are cut below ("v0.3 Lines"; owner, 2026-12-21,
@@ -183,12 +183,10 @@ PR #187). In this order:
 1. **The six fixes** of the wrong behaviours that the pass over the agent
    interface found in 0.2.0 (issue #181; "Before v0.3" below) are done (PRs
    #188, #189 and #192, 2026-12-21).
-2. **The 0.2.1 release**: its release pull request is merged (PR #190, every
-   crate at 0.2.1). What remains is the owner's
-   ([`docs/releasing.md`](releasing.md)): the `crates-io` environment's
-   rule checked, the tag `v0.2.1` on that pull request's last commit, the
-   draft release checked, and the crates published with `auth=trusted`, the
-   first release with trusted publishing for all nine crates.
+2. **The 0.2.1 release** is out (2026-12-21): the tag `v0.2.1` on `875427e`
+   (PR #190), the nine crates at 0.2.1 on crates.io, and the GitHub release
+   with the program for the four tier-1 targets
+   ([`docs/releasing.md`](releasing.md), "How 0.2.1 went").
 3. **PR #186** (ADR-0051) is merged (2026-12-21), after 0.2.1's release pull
    request; it ships in 0.3.0.
 4. **The gate pull request for the nightly checks**: fuzzing, the
@@ -945,9 +943,8 @@ takes only a tag whose commit is on `main`, and the tag goes on the commit
 of 0.2.1's release pull request. So the program on `main` takes only fixes
 until that pull request has merged, not until the tag is pushed; documents
 and gates are not held back. Size: small.
-Status: the six fixes are done (PRs #188, #189 and #192), and the release
-pull request is merged (PR #190, every crate at 0.2.1); the owner's tag and
-publishing remain.
+Status: done, released 2026-12-21. The six fixes are PRs #188, #189 and #192;
+the release pull request is PR #190.
 
 **The nightly checks the rules promise** (owner, 2026-12-21). CLAUDE.md and spec §10 say the
 nightly runs fuzzing, the full calibration benchmark and `cargo audit`. On
