@@ -139,6 +139,19 @@ tightening one (a new or stricter check) may come with the code it checks.
 If your PR breaks one of the design principles, say so in its description and
 explain why; the PR template asks.
 
+## Fuzzing
+
+`nightly.yml` feeds random input to the three targets in `fuzz/`: `loader`,
+`expression` and `engine`. A failure opens an issue, and the run keeps the
+input as an artifact. To run it again (Linux or macOS, with a C++ compiler):
+
+```sh
+cargo install --locked cargo-fuzz@0.13.2
+cargo +nightly-2026-10-24 fuzz run --sanitizer none loader path/to/input
+```
+
+A fix adds an ordinary test with that input.
+
 ## Working on the docs
 
 The documentation site is built with [mdBook](https://rust-lang.github.io/mdBook/)
