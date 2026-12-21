@@ -458,7 +458,9 @@ fn unknown_id(store: &Store, id: &StoredId, reader: &Reader) -> Failure {
         ),
         Ok(None) => (
             format!("no run or experiment {id} in the store"),
-            <ExperimentId as taktsim_model::Decode>::EXAMPLE.to_owned(),
+            store
+                .held_like(id)
+                .unwrap_or_else(|| <ExperimentId as taktsim_model::Decode>::EXAMPLE.to_owned()),
         ),
         Err(failure) => return failure,
     };
