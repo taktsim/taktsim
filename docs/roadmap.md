@@ -189,8 +189,8 @@ PR #187). In this order:
    and publishing ([`docs/releasing.md`](releasing.md)).
 3. **PR #186** (ADR-0051), merged right after 0.2.1's release pull request.
 4. **The gate pull request for the nightly checks**: fuzzing, the
-   dependency check on a schedule, and the rules' wording; the owner
-   approves it ("Before v0.3" below).
+   dependency check on a schedule, and the rules' wording: done (PR #194;
+   "Before v0.3" below).
 5. **M21**, the first milestone of v0.3: an agent reads less and guesses
    less (the rest of issue #181). Then M22 to M26.
 
@@ -952,7 +952,8 @@ pushes to `main` that change Rust (`ci/changes.sh`): nothing runs it on a
 schedule. A rule the repository does not keep is either kept or
 corrected. One pull request on the gates, after 0.2.1 and before M22, which
 the owner approves (workflows, CLAUDE.md and the spec's rules are locked or
-the owner's):
+the owner's). Done: PR #194, with a third fuzz target, the expression parser
+(ADR-0015 §7):
 
 - **Fuzzing: kept.** Two `cargo-fuzz` targets, on the pinned nightly
   toolchain: any bytes as a model file are rejected with a path or load,
