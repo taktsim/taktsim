@@ -8,6 +8,8 @@
 use taktsim_stats::{ConfidenceLevel, Method, StudentT, welch_df};
 
 use crate::compare::{fixed, short};
+use taktsim_model::Document;
+
 use crate::comparison::{CheckEntry, ComparisonDocument};
 
 /// The most seeds the advice names, as a multiple of those run; past it, seeds would
@@ -59,22 +61,40 @@ pub(crate) enum SeedsRun {
     Precision,
 }
 
+/// The flag that takes a model's precision target away: every advice that names seeds
+/// for such a model ends with it.
+const WITHOUT_TARGET: &str = "--set experiment.precision={}";
+
 impl SeedsRun {
-    /// How the compared result ran, from its `stop_reason`: a stored experiment ends
-    /// `precision_reached` or `budget_exhausted` only under precision targets, since
-    /// a list stopped by the clock is never stored (ADR-0025 §5, §10).
-    pub(crate) fn of(stop_reason: &str) -> Self {
-        match stop_reason {
-            "precision_reached" | "budget_exhausted" => Self::Precision,
-            _ => Self::List,
+    /// How `run` takes seeds for the model `document`, as ADR-0025 §4's table decides:
+    /// a model that draws (`draws`) and states `experiment.precision` refuses a seed
+    /// list. It is the same for a stored run or experiment of that model.
+    pub(crate) fn of_model(document: &Document, draws: bool) -> Self {
+        if draws && !document.experiment().precision().is_empty() {
+            Self::Precision
+        } else {
+            Self::List
         }
     }
 
+    /// How the result compared in `document` took seeds, from the advice its warnings
+    /// carry, which [`SeedsRun::of_model`] decided: a comparison's text view has the
+    /// document, not the model. When no warning names seeds, no advice does.
+    pub(crate) fn of_document(document: &ComparisonDocument) -> Self {
+        let named = document.warnings.iter().any(|w| {
+            w.type_name == "compare.not_shown_within"
+                && w.example
+                    .as_deref()
+                    .is_some_and(|e| e.contains(WITHOUT_TARGET))
+        });
+        if named { Self::Precision } else { Self::List }
+    }
+
     /// The flags that run `seeds` seeds, from 1.
-    fn flags(self, seeds: usize) -> String {
+    pub(crate) fn flags(self, seeds: usize) -> String {
         match self {
             Self::List => format!("--seed 1..{seeds}"),
-            Self::Precision => format!("--seed 1..{seeds} --set experiment.precision={{}}"),
+            Self::Precision => format!("--seed 1..{seeds} {WITHOUT_TARGET}"),
         }
     }
 
@@ -660,18 +680,31 @@ mod tests {
         );
     }
 
-    /// Which way a stored result ran, from its `stop_reason` (ADR-0025 §5, §10).
+    /// Which way `run` takes seeds for a model, as ADR-0025 §4 decides: a precision
+    /// target refuses a list only in a model that draws.
     #[test]
-    fn a_stored_result_ran_under_precision_when_it_says_so() {
-        for (stop_reason, run) in [
-            ("precision_reached", SeedsRun::Precision),
-            ("budget_exhausted", SeedsRun::Precision),
-            ("seeds_finished", SeedsRun::List),
-            ("horizon", SeedsRun::List),
-            ("drained", SeedsRun::List),
-        ] {
-            assert_eq!(SeedsRun::of(stop_reason), run, "{stop_reason}");
-        }
+    fn a_model_refuses_a_list_under_a_precision_target_when_it_draws() {
+        let model = |experiment: &str| {
+            let text = format!(
+                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {experiment}\ncomponents:\n  - {{id: source, type: Source, interarrival: {{dist: exponential, mean: 1min}}}}\n  - {{id: sink, type: Sink}}\nflow: [[source, sink]]\n"
+            );
+            let registry = taktsim_components::standard().unwrap();
+            taktsim_model::Loader::new(registry.catalog())
+                .load_str(&text, taktsim_model::Format::Yaml)
+                .unwrap()
+        };
+        let precise =
+            model("{type: terminating, horizon: 1h, precision: {\"throughput(sink)\": 2%}}");
+        let plain = model("{type: terminating, horizon: 1h}");
+        assert_eq!(
+            SeedsRun::of_model(precise.document(), true),
+            SeedsRun::Precision
+        );
+        assert_eq!(
+            SeedsRun::of_model(precise.document(), false),
+            SeedsRun::List
+        );
+        assert_eq!(SeedsRun::of_model(plain.document(), true), SeedsRun::List);
     }
 
     /// Seeds that would do, but only past 100 times those run; and an exact model.

@@ -552,7 +552,7 @@ fn details(document: &ComparisonDocument) -> String {
         document.periods.len()
     );
     let mut zeros: Vec<(String, usize)> = Vec::new();
-    let seeds = SeedsRun::of(&document.compared.stop_reason);
+    let seeds = SeedsRun::of_document(document);
     for (i, entry) in document.checks.iter().enumerate() {
         if zero_on_both_sides(entry) {
             // `3 (down)`, or `6, 8 (off)` for a row of several codes (ADR-0046).

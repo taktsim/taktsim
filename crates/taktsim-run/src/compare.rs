@@ -196,7 +196,8 @@ pub fn compare<D: Domain>(
     let periods = frame.entries(start.offset(), &measure.period_rows);
     let counts = judged.counts();
     let passed = counts.differs == 0 && counts.not_judged == 0;
-    let mut warnings = judged.warnings(SeedsRun::of(&stored.result.stop_reason));
+    let seeds = SeedsRun::of_model(document, !stored.result.provenance.seeds.is_empty());
+    let mut warnings = judged.warnings(seeds);
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);

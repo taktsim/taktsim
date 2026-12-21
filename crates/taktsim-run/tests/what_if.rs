@@ -940,6 +940,57 @@ fn without_traces_the_window_is_not_applied_and_said() {
     );
 }
 
+/// Issue #181, finding 14, on `what-if`: the side the warning names states a precision
+/// target, so its example runs a seed list with the target taken away, as `run`
+/// accepts on that model (ADR-0025 §4).
+#[test]
+#[allow(clippy::unwrap_used)]
+fn the_window_example_takes_a_precision_target_away() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = mm3();
+    let registry = taktsim_components::standard().unwrap();
+    let overrides = parse_overrides(&[
+        "experiment.warm_up=1min",
+        "experiment.precision={\"throughput(sink)\": 50%}",
+    ])
+    .unwrap();
+    let request = RunRequest {
+        overrides: &overrides,
+        no_traces: true,
+        budget: taktsim_run::Budget {
+            max_runs: std::num::NonZeroU32::new(10),
+            max_seconds: std::num::NonZeroU64::new(600),
+        },
+        ..RunRequest::new()
+    };
+    let response = run(
+        &registry,
+        ModelSource::Text(&model, Format::Yaml),
+        &request,
+        &store,
+    )
+    .unwrap();
+    let base = StoredId::Experiment(response.result.experiment_id.unwrap());
+    let list = seeds(1..=10);
+    let (other, _) = stored_steady(
+        &store,
+        &model,
+        &list,
+        &[FASTER, "experiment.warm_up=5min"],
+        true,
+    );
+    let response = ask(&store, &base, Some(&other), &["throughput(sink)"], &[]).unwrap();
+    let warning = &response.warnings[0];
+    assert_eq!(warning.type_name, "what_if.windows_differ");
+    assert_eq!(warning.path.as_deref(), Some("<BASE>"));
+    let example = warning.example.as_deref().unwrap();
+    assert!(
+        example.starts_with("taktsim run <MODEL> --seed 1..20 --set experiment.precision={} --set experiment.warm_up="),
+        "{example}"
+    );
+}
+
 /// The second pass of PR #120's review: equal warm-ups without traces are one window,
 /// only too early. They are said as such, `floor_not_applied`, never as windows that
 /// differ.
