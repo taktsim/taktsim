@@ -2123,6 +2123,75 @@ fn metric_sweep(dir: &Dir, run: &str) -> Vec<(String, Vec<String>)> {
     runs
 }
 
+/// The example of an id the store does not hold is an id the command it is offered for
+/// takes, whichever id sorts first (issue #181, finding 36). Each store here holds only
+/// ids its command refuses, so an offer of any held id is caught, in whatever order the
+/// ids' hashes put them: the example must then be the fixed one, which no store holds.
+/// The cases of [`CASES`] check the same in a store that holds ids of every kind.
+#[test]
+#[allow(clippy::unwrap_used)] // Test helper.
+fn an_unknown_id_is_offered_only_an_id_its_command_takes() {
+    let dir = Dir::new();
+    setup(&dir);
+    let checks = checks!(
+        "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+    );
+    dir.write("c.yaml", checks);
+    let fill = |store: &str, args: &[&str]| {
+        let mut all = args.to_vec();
+        all.extend(["--store", store, "--format", "json"]);
+        let outcome = dir.taktsim(&all);
+        assert_eq!(outcome.code, 0, "{all:?}: {}", outcome.stderr);
+    };
+    // `compare` refuses a run or an experiment whose model has no `experiment.start`.
+    fill("no-start", &["run", "nostart.yaml", "--seed", "1"]);
+    fill("no-start", &["run", "nostart.yaml", "--seed", "1..2"]);
+    // `trace query` refuses a run without its trace, and any experiment.
+    fill(
+        "no-trace",
+        &["run", "line.yaml", "--seed", "1..2", "--no-traces"],
+    );
+    fill(
+        "no-trace",
+        &["run", "line.yaml", "--seed", "3", "--no-traces"],
+    );
+    let unknown_experiment = "exp-2222222222222222222222222222222222222222222222222222222222222222";
+    let unknown_run =
+        "taktsim-core-2222222222222222222222222222222222222222222222222222222222222222";
+    let cases: [(&str, Vec<&str>); 3] = [
+        (
+            "no-start",
+            vec![
+                "compare",
+                unknown_experiment,
+                "week.csv",
+                "--checks",
+                "c.yaml",
+            ],
+        ),
+        (
+            "no-start",
+            vec!["compare", unknown_run, "week.csv", "--checks", "c.yaml"],
+        ),
+        ("no-trace", vec!["trace", "query", unknown_run]),
+    ];
+    for (store, args) in cases {
+        let mut all = args.clone();
+        all.extend(["--store", store, "--format", "json"]);
+        let refused = errors(&dir.taktsim(&all));
+        let line = refused
+            .iter()
+            .find(|l| l.type_name == "store.unknown_id")
+            .unwrap_or_else(|| panic!("{all:?}: {refused:?}"));
+        let example = line.example.clone().unwrap();
+        let shown = dir.taktsim(&["store", "show", &example, "--store", store]);
+        assert_ne!(
+            shown.code, 0,
+            "{all:?} offers {example}, which the store holds but the command refuses"
+        );
+    }
+}
+
 /// Every example of a command's own errors, from the arguments to the checks file,
 /// the observations, the store, `what-if` and `trace query`, is accepted where it
 /// points (issue #181, finding 36).

@@ -469,15 +469,30 @@ pub struct WhatIfResponse {
     pub warnings: Vec<Diagnostic>,
 }
 
-/// `what-if`'s reading of its ids.
+/// `what-if`'s reading of its ids: it takes a run, or an experiment with the values
+/// of each replication.
 const READ_BASE: Reader = Reader {
     namespace: "what_if",
     argument: "<BASE>",
+    takes: has_replication_values,
 };
 const READ_OTHER: Reader = Reader {
     namespace: "what_if",
     argument: "<OTHER>",
+    takes: has_replication_values,
 };
+
+/// Whether `stored` is a run, or an experiment with the values of each replication
+/// (`what_if.no_replication_values` otherwise).
+fn has_replication_values(stored: &Stored) -> bool {
+    !(stored.experiment
+        && stored
+            .result
+            .metrics
+            .iter()
+            .flat_map(|m| &m.values)
+            .any(|v| v.per_replication.is_none()))
+}
 
 /// One row of a result.
 struct Row<'a> {
@@ -546,14 +561,7 @@ impl<'a> Run<'a> {
         reader: &'a Reader,
     ) -> Result<Self, Failure> {
         let stored = read_stored(registry, store, id, reader)?;
-        if stored.experiment
-            && stored
-                .result
-                .metrics
-                .iter()
-                .flat_map(|m| &m.values)
-                .any(|v| v.per_replication.is_none())
-        {
+        if !has_replication_values(&stored) {
             return Err(Failure::one(
                 FailureClass::Invalid,
                 Diagnostic::error(

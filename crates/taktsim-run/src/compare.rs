@@ -436,18 +436,27 @@ pub(crate) struct Stored {
 pub(crate) struct Reader {
     pub(crate) namespace: &'static str,
     pub(crate) argument: &'static str,
+    /// Whether the command takes a stored result it read: the example of an id the
+    /// store does not hold is one it takes (issue #181, finding 36).
+    pub(crate) takes: fn(&Stored) -> bool,
 }
 
-/// `compare`'s reading of its `<ID>`.
+/// `compare`'s reading of its `<ID>`: it takes a result whose model states
+/// `experiment.start`.
 const COMPARE: Reader = Reader {
     namespace: "compare",
     argument: "<id>",
+    takes: |stored| stored.model.document().experiment().start().is_some(),
 };
+
+/// The most stored ids read to find one a command takes, so that an error in a large
+/// store stays quick; past it, the fixed example.
+const MOST_TRIED: usize = 64;
 
 /// `store.unknown_id` for an id `store` does not hold; the experiment id of one stored
 /// run under a precision target says so, with the run id as its example (issue #181,
 /// finding 25).
-fn unknown_id(store: &Store, id: &StoredId, reader: &Reader) -> Failure {
+fn unknown_id(store: &Store, id: &StoredId, reader: &Reader, taken: Option<String>) -> Failure {
     let (message, example) = match store.one_run_under_precision(id) {
         Ok(Some(run)) => (
             format!(
@@ -458,9 +467,7 @@ fn unknown_id(store: &Store, id: &StoredId, reader: &Reader) -> Failure {
         ),
         Ok(None) => (
             format!("no run or experiment {id} in the store"),
-            store
-                .held_like(id)
-                .unwrap_or_else(|| <ExperimentId as taktsim_model::Decode>::EXAMPLE.to_owned()),
+            taken.unwrap_or_else(|| <ExperimentId as taktsim_model::Decode>::EXAMPLE.to_owned()),
         ),
         Err(failure) => return failure,
     };
@@ -557,6 +564,37 @@ pub(crate) fn read_stored<D: Domain>(
     id: &StoredId,
     reader: &Reader,
 ) -> Result<Stored, Failure> {
+    read_stored_or_offer(registry, store, id, reader, true)
+}
+
+/// The first id the store holds that `reader`'s command takes, in the order of
+/// [`Store::held_ids`]; `None` if none of the first [`MOST_TRIED`] is.
+fn taken_id<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    like: &StoredId,
+    reader: &Reader,
+) -> Option<String> {
+    store
+        .held_ids(like)
+        .into_iter()
+        .take(MOST_TRIED)
+        .find(|candidate| {
+            read_stored_or_offer(registry, store, candidate, reader, false)
+                .is_ok_and(|stored| (reader.takes)(&stored))
+        })
+        .map(|candidate| candidate.to_string())
+}
+
+/// [`read_stored`]; with `offer`, an id the store does not hold gets an example it
+/// holds that the command takes.
+fn read_stored_or_offer<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    id: &StoredId,
+    reader: &Reader,
+    offer: bool,
+) -> Result<Stored, Failure> {
     // The experiment id of a one-seed run names that run (ADR-0024 §8); errors still
     // name the id as given.
     let given = id;
@@ -572,7 +610,10 @@ pub(crate) fn read_stored<D: Domain>(
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
     let Some(stored) = read else {
-        return Err(unknown_id(store, given, reader));
+        let taken = offer
+            .then(|| taken_id(registry, store, given, reader))
+            .flatten();
+        return Err(unknown_id(store, given, reader, taken));
     };
     let result = stored.document;
     let first = match id {

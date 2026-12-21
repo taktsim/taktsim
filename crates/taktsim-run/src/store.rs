@@ -63,15 +63,15 @@ pub(crate) const STORE_FORMAT: u64 = 1;
 /// The result of a run.
 pub(crate) const RESULT_FILE: &str = "result.json";
 
-/// The first name in `dir`, in sorted order, that `pick` takes; none if the directory
-/// does not read.
-fn first_named<T>(dir: &Path, pick: impl Fn(&str) -> Option<T>) -> Option<T> {
+/// The names in `dir`, sorted; none if the directory does not read.
+fn names_in(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
-        .ok()?
+        .into_iter()
+        .flatten()
         .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
         .collect();
     names.sort();
-    names.iter().find_map(|name| pick(name))
+    names
 }
 /// The canonical normalized model of a run.
 pub(crate) const MODEL_FILE: &str = "model.json";
@@ -324,37 +324,53 @@ impl Store {
         read_document(&self.experiment_dir(id).join(RESULT_FILE))
     }
 
-    /// The first run, in name order, whose result the store holds: the example of a run
-    /// id it does not hold, which a fixed id never is (issue #181, finding 36). `None`
-    /// for a store without runs or whose runs do not read: the caller keeps its fixed
-    /// example.
-    pub(crate) fn first_run(&self) -> Option<RunId> {
-        first_named(&self.root.join("runs"), |name| {
-            name.parse::<RunId>()
-                .ok()
-                .filter(|id| self.run_file(id, RESULT_FILE).is_file())
-        })
+    /// The runs whose results the store holds, in name order.
+    fn held_runs(&self) -> Vec<RunId> {
+        names_in(&self.root.join("runs"))
+            .iter()
+            .filter_map(|name| name.parse::<RunId>().ok())
+            .filter(|id| self.run_file(id, RESULT_FILE).is_file())
+            .collect()
     }
 
-    /// The first experiment, in name order, whose document the store holds; as
-    /// [`first_run`](Self::first_run).
-    pub(crate) fn first_experiment(&self) -> Option<ExperimentId> {
-        first_named(&self.root.join("experiments"), |name| {
-            name.parse::<ExperimentId>()
-                .ok()
-                .filter(|id| self.experiment_file(id, RESULT_FILE).is_file())
-        })
+    /// The experiments whose documents the store holds, in name order.
+    fn held_experiments(&self) -> Vec<ExperimentId> {
+        names_in(&self.root.join("experiments"))
+            .iter()
+            .filter_map(|name| name.parse::<ExperimentId>().ok())
+            .filter(|id| self.experiment_file(id, RESULT_FILE).is_file())
+            .collect()
     }
 
-    /// An id the store holds, of the kind of `id` if it holds one: the example of an id
-    /// it does not hold. `None` for an empty store.
-    pub(crate) fn held_like(&self, id: &StoredId) -> Option<String> {
-        let run = || self.first_run().map(|r| r.to_string());
-        let experiment = || self.first_experiment().map(|e| e.to_string());
-        match id {
-            StoredId::Run(_) => run().or_else(experiment),
-            StoredId::Experiment(_) => experiment().or_else(run),
+    /// Every id the store holds, those of the kind of `like` first, each kind in name
+    /// order: the candidates for the example of an id it does not hold (issue #181,
+    /// finding 36). Each command offers the first it would take.
+    pub(crate) fn held_ids(&self, like: &StoredId) -> Vec<StoredId> {
+        let runs = self.held_runs().into_iter().map(StoredId::Run);
+        let experiments = self
+            .held_experiments()
+            .into_iter()
+            .map(StoredId::Experiment);
+        match like {
+            StoredId::Run(_) => runs.chain(experiments).collect(),
+            StoredId::Experiment(_) => experiments.chain(runs).collect(),
         }
+    }
+
+    /// The first id the store holds, of the kind of `id` if it holds one: the example
+    /// of an id it does not hold for `store show`, which takes any. `None` for an empty
+    /// store.
+    pub(crate) fn held_like(&self, id: &StoredId) -> Option<String> {
+        self.held_ids(id).first().map(ToString::to_string)
+    }
+
+    /// The first run, in name order, that the store holds with its trace: the example
+    /// of a run id it does not hold for `trace query` and replay, which read the trace.
+    /// `None` if it holds none: the caller keeps its fixed example.
+    pub(crate) fn first_traced_run(&self) -> Option<RunId> {
+        self.held_runs()
+            .into_iter()
+            .find(|id| self.run_file(id, TRACE_FILE).is_file())
     }
 
     /// The stored run whose one-run experiment id is `id` (ADR-0024 §6, §8), and
