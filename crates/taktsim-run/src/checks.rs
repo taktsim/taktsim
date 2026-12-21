@@ -42,6 +42,11 @@ pub(crate) const STATISTICS: [(&str, Option<u8>); 7] = [
     ("max", None),
 ];
 
+/// `text` as a YAML scalar that reads back as that text: a JSON string.
+fn quoted(text: &str) -> String {
+    Json::from(text).to_string()
+}
+
 /// Where a value was written, if it was.
 fn at(fields: &Fields<'_, '_>, key: &str) -> Option<Location> {
     fields.entry(key).map(|entry| entry.value().start())
@@ -151,8 +156,7 @@ macro_rules! word {
                 match self {
                     $(Self::$variant => $word),+
                 }
-            }
-        }
+            }        }
 
         impl Decode for $name {
             const EXPECTED: &'static str = $expected;
@@ -189,6 +193,21 @@ word!(KindWord, "one of events, interval_counts, counter, held, reported", "even
     "held" => Held,
     "reported" => Reported,
 ]);
+
+impl KindWord {
+    /// The kind called `text`, if there is one.
+    fn named(text: &str) -> Option<Self> {
+        [
+            Self::Events,
+            Self::IntervalCounts,
+            Self::Counter,
+            Self::Held,
+            Self::Reported,
+        ]
+        .into_iter()
+        .find(|kind| kind.as_str() == text)
+    }
+}
 
 word!(Stamped, "start or end", "end", ["start" => Start, "end" => End]);
 
@@ -1417,16 +1436,46 @@ fn resolve_check<D: Domain>(
     // The kind of data.
     let data = &raw.data;
     let kinds = kinds_of(kpi);
-    if !kinds.contains(&data.kind.as_str()) {
+    // `interval` and `stamped` are judged against the kind the check will have once
+    // its errors are followed: the kind written if the KPI reads it, else the kind
+    // the error offers as its example. So the errors never ask for the keys of a
+    // kind that the first one refuses (ADR-0036 §3: the KPI decides the kinds). The
+    // kind offered keeps an `interval` or `stamped` written, where the KPI reads
+    // such a kind.
+    let has_interval = |kind: &str| matches!(kind, "interval_counts" | "reported");
+    let written = data.interval.is_some() || data.stamped.is_some();
+    let offered = kinds
+        .iter()
+        .find(|kind| has_interval(kind) == written)
+        .or_else(|| kinds.first())
+        .and_then(|kind| KindWord::named(kind))
+        .unwrap_or(KindWord::Events);
+    let checked_kind = if kinds.contains(&data.kind.as_str()) {
+        data.kind
+    } else {
         errors.push(not_allowed(
             "data.kind",
             data.kind_at,
             data.kind.as_str().to_owned(),
             kinds.join(", "),
-            kinds.first().copied().unwrap_or("events"),
+            offered.as_str(),
         ));
-    }
-    let kind = match data.kind {
+        offered
+    };
+    // Where `interval` or `stamped` is refused, the example is a kind that has
+    // them, if the KPI reads one, and otherwise the data without them.
+    let without_interval = kinds.iter().find(|kind| has_interval(kind)).map_or_else(
+        || {
+            format!(
+                "data: {{entity: {}, signal: {}, kind: {}}}",
+                quoted(data.entity.as_str()),
+                quoted(data.signal.as_str()),
+                checked_kind.as_str()
+            )
+        },
+        |kind| format!("kind: {kind}"),
+    );
+    let kind = match checked_kind {
         KindWord::IntervalCounts | KindWord::Reported => {
             if data.interval.is_none() {
                 errors.push(missing(
@@ -1457,7 +1506,7 @@ fn resolve_check<D: Domain>(
                 data.interval.map_or(0, SimDuration::as_nanos),
                 data.stamped == Some(Stamped::End),
             );
-            if data.kind == KindWord::Reported {
+            if checked_kind == KindWord::Reported {
                 DataKind::Reported { interval, at_end }
             } else {
                 DataKind::IntervalCounts { interval, at_end }
@@ -1470,7 +1519,7 @@ fn resolve_check<D: Domain>(
                     data.interval_at,
                     interval.to_string(),
                     "no `interval`: only interval_counts and reported have one".to_owned(),
-                    "kind: interval_counts",
+                    &without_interval,
                 ));
             }
             if let Some(stamped) = data.stamped {
@@ -1479,10 +1528,10 @@ fn resolve_check<D: Domain>(
                     data.stamped_at,
                     stamped.as_str().to_owned(),
                     "no `stamped`: only interval_counts and reported have one".to_owned(),
-                    "kind: interval_counts",
+                    &without_interval,
                 ));
             }
-            match data.kind {
+            match checked_kind {
                 KindWord::Events => DataKind::Events,
                 KindWord::Counter => DataKind::Counter,
                 KindWord::Held | KindWord::IntervalCounts | KindWord::Reported => DataKind::Held,
