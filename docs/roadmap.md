@@ -133,8 +133,9 @@ The criteria of the agent interface, which the owner placed in v0.3 on
 
 ### M21 — An agent reads less and guesses less
 
-Status: designed (ADR-0052, PR #193, 2026-12-21); its code is next. Part of
-v0.3, as its first milestone (owner, 2026-12-21).
+Status: M21a done (2026-12-22, PR #204); M21b and M21c are next. Designed in
+ADR-0052 (PR #193, 2026-12-21). Part of v0.3, as its first milestone (owner,
+2026-12-21).
 
 **After it:** an agent can ask for the part of a result it needs, and
 `describe` about one command, instead of reading documents of up to 1.4 MB;
