@@ -9,7 +9,8 @@
   directly after v0.2; the versions after it one number higher; nothing added to v0.2;
   and where each finding goes (Decisions 1 to 3). The acceptance criteria of the new
   items and the way the renumbering is written (Decisions 4 and 5) are engineering
-  decisions, for the review.
+  decisions, for the review. The order in Decision 3 amended by the owner on 2026-12-21
+  (PR #187): order lists before stations that act together
 - Blocks: v0.3 Lines, whose milestones are cut when it starts
 - Amends: spec §1, §4, §11 and §15; the roadmap ("Later tiers", and six version
   numbers in v0.2's sections); the version numbers in ADR-0002, ADR-0003, ADR-0004,
@@ -99,6 +100,13 @@ edits in other files. What the pass found goes into v0.3 or later.
    and a breakdown or a planned stop at one station stops the group. And a changeover
    that a group of stations makes together. Both are new to the spec.
 4. **Order lists with due dates**, and lateness and on-time delivery as results.
+
+*Amended 2026-12-21 (owner, PR #187; noted with ADR-0052):* the order of items 3 and 4 is
+swapped. Order lists (M24) come before stations that act together (M25): they help all
+seven kinds of line and need item 2's products, while item 3 helps four kinds and is the
+least settled design of the version, so last it cannot hold up the rest. Before all four
+comes the agent interface (M21), part of v0.3 since the same day. What each item contains
+is unchanged.
 
 **v0.4 Calibrate** gains, because a fit against dated plant data needs them:
 
