@@ -67,6 +67,12 @@ format_word!(ValidationFormat, VALIDATION_FORMAT);
 /// Any JSON value, kept as it is: a model's normalized form, or a changed value.
 pub(crate) struct AnyJson(pub(crate) Json);
 
+impl Encode for AnyJson {
+    fn encode(&self) -> Json {
+        self.0.clone()
+    }
+}
+
 impl Decode for AnyJson {
     const EXPECTED: &'static str = "a JSON value";
     const EXAMPLE: &'static str = "{name: line}";
@@ -2215,7 +2221,7 @@ pub fn diagnostic_schema() -> Json {
             &Json::Array(vec![
                 when("^args\\.", &["path", "found", "allowed", "example"]),
                 when("^model\\.", &["path", "found", "allowed"]),
-                when("^set\\.", &["path", "found", "allowed", "example"]),
+                when("^set\\.", &["path", "found", "allowed"]),
                 when("^what_if\\.", &["path", "found", "allowed", "example"]),
             ]),
         )

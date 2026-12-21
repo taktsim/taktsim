@@ -540,7 +540,7 @@ pub fn removal_schema() -> Json {
 
 /// What [`remove_from_store`] returns: the document, and what the caller should know,
 /// such as files that stayed below `tmp/`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RemoveResponse {
     /// The document.
     pub removal: Removal,

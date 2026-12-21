@@ -1,6 +1,7 @@
 //! The model document (spec §4; roadmap M4): its sections, as read from a
 //! file, and their normalized form.
 
+use std::collections::BTreeSet;
 use taktsim_units::instant::{SourceOffset, Timestamp, TimestampError, UtcOffset};
 use taktsim_units::{Ratio, SimDuration};
 
@@ -2532,8 +2533,9 @@ impl Decode for IdList {
                     return None;
                 }
                 let mut ok = true;
+                let mut seen = BTreeSet::new();
                 for (i, id) in ids.iter().enumerate() {
-                    if ids[..i].contains(id) {
+                    if !seen.insert(id.id()) {
                         let at = items[i].start();
                         let kind = LoadErrorKind::Repeated {
                             id: id.id().to_owned(),

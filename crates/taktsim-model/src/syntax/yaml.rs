@@ -173,6 +173,25 @@ impl Builder {
 
 /// Parses YAML `text` into a tree.
 pub(super) fn parse(text: &str) -> Result<Node, Vec<SyntaxError>> {
+    let (root, errors) = build(text);
+    match (root, errors.is_empty()) {
+        (Some(root), true) => Ok(root),
+        (None, true) => Err(vec![SyntaxError {
+            location: None,
+            path: FieldPath::default(),
+            kind: LoadErrorKind::Empty,
+        }]),
+        (_, false) => Err(errors),
+    }
+}
+
+/// The tree of `text` with its errors passed over, if it has one.
+pub(super) fn recover(text: &str) -> Option<Node> {
+    build(text).0
+}
+
+/// The tree, if the text was read to its end, and every error on the way.
+fn build(text: &str) -> (Option<Node>, Vec<SyntaxError>) {
     let mut b = Builder {
         stack: Vec::new(),
         root: None,
@@ -190,7 +209,7 @@ pub(super) fn parse(text: &str) -> Result<Node, Vec<SyntaxError>> {
                         problem: e.info().to_owned(),
                     },
                 );
-                return Err(b.errors);
+                return (None, b.errors);
             }
         };
         let start = location(span.start);
@@ -200,13 +219,13 @@ pub(super) fn parse(text: &str) -> Result<Node, Vec<SyntaxError>> {
                 documents += 1;
                 if documents > 1 {
                     b.error(start, LoadErrorKind::MultipleDocuments);
-                    return Err(b.errors);
+                    return (None, b.errors);
                 }
             }
             Event::Alias(_) => {
                 b.error(start, LoadErrorKind::Alias);
                 if b.expects_key() {
-                    return Err(b.errors);
+                    return (None, b.errors);
                 }
                 b.push(Node::new(Value::Null, start, location(span.end)));
             }
@@ -242,21 +261,13 @@ pub(super) fn parse(text: &str) -> Result<Node, Vec<SyntaxError>> {
                     }
                 };
                 if !b.open(frame, start) {
-                    return Err(b.errors);
+                    return (None, b.errors);
                 }
             }
             Event::SequenceEnd | Event::MappingEnd => b.close(location(span.end)),
         }
     }
-    match (b.root, b.errors.is_empty()) {
-        (Some(root), true) => Ok(root),
-        (None, true) => Err(vec![SyntaxError {
-            location: None,
-            path: FieldPath::default(),
-            kind: LoadErrorKind::Empty,
-        }]),
-        (_, false) => Err(b.errors),
-    }
+    (b.root, b.errors)
 }
 
 /// The value of a tree as text, for tests: `Found` for scalars.

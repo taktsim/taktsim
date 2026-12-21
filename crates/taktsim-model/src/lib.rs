@@ -88,6 +88,7 @@ mod json;
 mod load;
 mod materials;
 mod overrides;
+mod repair;
 mod schema;
 mod shifts;
 mod syntax;
@@ -104,8 +105,8 @@ pub use document::{
     ModelInfo, Observable, Precision, Start, StartError, TimeUnit, WARM_UP_OBSERVATIONS, WarmUp,
 };
 pub use error::{
-    Ambiguity, FieldPath, Found, IncludePathProblem, JsonProblem, LoadError, LoadErrorKind,
-    LoadErrors, Location, MAX_INTEGER, NormalizeProblem, Place, Segment, suggest,
+    Ambiguity, FieldPath, FixAction, FixStep, Found, IncludePathProblem, JsonProblem, LoadError,
+    LoadErrorKind, LoadErrors, Location, MAX_INTEGER, NormalizeProblem, Place, Segment, suggest,
 };
 pub use hash::{ModelHash, ParseHashError, SYSTEM_SECTIONS, SystemHash};
 pub use include::{DirResolver, Included, Resolver};

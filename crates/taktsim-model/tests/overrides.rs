@@ -404,3 +404,48 @@ fn changes_list_every_difference_in_path_order() {
         .collect();
     assert_eq!(paths, ["experiment.type", "experiment.warm_up"]);
 }
+
+/// What each error offers for `--set`: a text for the same flag that is accepted
+/// (ADR-0052 §3).
+#[test]
+fn the_example_of_an_override_error_is_accepted_in_its_place() {
+    let example = |sets: &[&str]| {
+        let refused = load(LINE, sets).unwrap_err();
+        let error = refused
+            .iter()
+            .find(|e| e.override_index() == Some(0))
+            .unwrap_or_else(|| panic!("{sets:?}: {refused}"));
+        assert!(error.fix().is_none(), "{sets:?}");
+        error.example()
+    };
+    for (set, wanted) in [
+        (
+            "components.wled.cycle_time=40s",
+            "components.weld.cycle_time=40s",
+        ),
+        // No id is close: the component that has the key.
+        (
+            "components.x.capacity=9 parts",
+            "components.buffer.capacity=9 parts",
+        ),
+        ("nonsense", "model.name=line-b"),
+    ] {
+        let given = example(&[set]).unwrap();
+        assert_eq!(given, wanted, "{set}");
+        load(LINE, &[&given]).unwrap();
+    }
+    // Not one that another `--set` already changes; nothing else has a cycle time.
+    let sets = [
+        "components.wled.cycle_time=40s",
+        "components.weld.cycle_time=50s",
+    ];
+    assert_eq!(example(&sets), None);
+    // Two for one path: which one is meant is not for the loader to say.
+    let twice = load(LINE, &["model.seed=1", "model.seed=2"]).unwrap_err();
+    assert!(
+        twice
+            .iter()
+            .all(|e| e.example().is_none() && e.fix().is_none()),
+        "{twice}"
+    );
+}

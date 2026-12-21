@@ -3,12 +3,13 @@
 
 use taktsim_core::{RecentEvent, RunError};
 use taktsim_model::{
-    Decode, Decoder, Document, Encode, Fields, Json, LoadError, LoadErrors, Node, Record, Schemas,
-    Value,
+    Decode, Decoder, Document, Encode, Fields, FixAction, FixStep, Json, LoadError, LoadErrors,
+    Node, Record, Schemas, Value,
 };
 use taktsim_units::{SimDuration, SimTime};
 
 use crate::comparison::{CheckRef, Coverage};
+use crate::result::AnyJson;
 
 /// What a [`Diagnostic`] line is.
 ///
@@ -81,6 +82,109 @@ impl Decode for DiagnosticKind {
     }
 }
 
+/// One step of a [`Diagnostic::fix`]: what to do at a path of the error's file.
+///
+/// ```
+/// use taktsim_model::{Encode, FixAction, Json};
+/// use taktsim_run::FixLine;
+///
+/// let step = FixLine { action: FixAction::Set, path: "model.seed".into(), value: Some(Json::from(1)) };
+/// assert_eq!(step.encode().to_string(), r#"{"action":"set","path":"model.seed","value":1}"#);
+/// assert_eq!(step.to_string(), "set model.seed to 1");
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct FixLine {
+    /// Write a value there, or take what is there out.
+    pub action: FixAction,
+    /// Where, once the steps before it are done.
+    pub path: String,
+    /// The value to write; none to remove.
+    pub value: Option<Json>,
+}
+
+impl std::fmt::Display for FixLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.action.as_str(), self.path)?;
+        self.value.as_ref().map_or(Ok(()), |v| write!(f, " to {v}"))
+    }
+}
+
+impl From<&FixStep> for FixLine {
+    fn from(step: &FixStep) -> Self {
+        Self {
+            action: step.action(),
+            path: step.path().to_string(),
+            value: step.value().cloned(),
+        }
+    }
+}
+
+/// The word of a step.
+struct Action(FixAction);
+
+impl Encode for Action {
+    fn encode(&self) -> Json {
+        self.0.as_str().into()
+    }
+}
+
+impl Decode for Action {
+    const EXPECTED: &'static str = "`set` or `remove`";
+    const EXAMPLE: &'static str = "remove";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::Str(text) = node.value() else {
+            cx.wrong_type::<Self>(node);
+            return None;
+        };
+        match text.as_str() {
+            "set" => Some(Self(FixAction::Set)),
+            "remove" => Some(Self(FixAction::Remove)),
+            other => {
+                cx.not_allowed(node, other, Self::EXPECTED, Self::EXAMPLE);
+                None
+            }
+        }
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([(
+            "enum",
+            Json::Array(vec![Json::from("set"), Json::from("remove")]),
+        )])
+    }
+}
+
+impl Encode for FixLine {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("action", &Action(self.action))
+            .with("path", &self.path)
+            .with_optional("value", self.value.clone().map(AnyJson).as_ref())
+    }
+}
+
+impl Record for FixLine {
+    const EXPECTED: &'static str = "a step such as `{action: remove, path: model.sed}`";
+    const EXAMPLE: &'static str = "{action: remove, path: model.sed}";
+    const SCHEMA_NAME: Option<&'static str> = Some("FixLine");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "One step of a fix. `set` writes `value` at `path`: over the value there, as a new key of its mapping, or as the next item of its list. `remove` takes the key or item at `path` out; later items move up.",
+    );
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let action = fields.required::<Action>("action");
+        let path = fields.required("path");
+        let value = fields.optional::<AnyJson>("value");
+        Some(Self {
+            action: action?.0,
+            path: path?,
+            value: value?.map(|v| v.0),
+        })
+    }
+}
+
 /// One line of what goes to stderr: an error, a warning or a progress report.
 ///
 /// `type_name` is a stable word in a namespace: `args.*`, `model.*`, `run.*`,
@@ -102,7 +206,7 @@ impl Decode for DiagnosticKind {
 /// assert_eq!(back, error);
 /// # Ok::<(), taktsim_model::LoadErrors>(())
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Diagnostic {
     /// Error, warning or progress.
     pub kind: DiagnosticKind,
@@ -122,8 +226,11 @@ pub struct Diagnostic {
     pub found: Option<String>,
     /// What is allowed.
     pub allowed: Option<String>,
-    /// One valid value.
+    /// A value that works at the path.
     pub example: Option<String>,
+    /// The steps that remove the error where no value at its path does, applied in
+    /// order; empty if it has none.
+    pub fix: Vec<FixLine>,
     /// The simulation time, for a failed run.
     pub time: Option<SimDuration>,
     /// Items in the system, for a run that stalled.
@@ -154,6 +261,7 @@ impl Diagnostic {
             found: None,
             allowed: None,
             example: None,
+            fix: Vec::new(),
             time: None,
             items_alive: None,
             recent: Vec::new(),
@@ -277,6 +385,7 @@ impl Encode for Diagnostic {
             .with_optional("found", self.found.as_ref())
             .with_optional("allowed", self.allowed.as_ref())
             .with_optional("example", self.example.as_ref())
+            .with_optional("fix", (!self.fix.is_empty()).then_some(&self.fix))
             .with_optional("time", self.time.as_ref())
             .with_optional("items_alive", self.items_alive.as_ref())
             .with_optional("recent", recent)
@@ -306,6 +415,15 @@ impl Record for Diagnostic {
         let found = fields.optional("found");
         let allowed = fields.optional("allowed");
         let example = fields.optional("example");
+        let fix = fields.optional("fix");
+        fields.describe_key(
+            "example",
+            "For a model's errors: written at `path`, it removes the error and causes no new one beside it.",
+        );
+        fields.describe_key(
+            "fix",
+            "Steps that remove the error, in order, where no value at `path` does. An error with neither `example` nor `fix` says in `allowed` what is needed.",
+        );
         let time = fields.optional("time");
         let items_alive = fields.optional("items_alive");
         let recent = fields.optional("recent");
@@ -332,6 +450,7 @@ impl Record for Diagnostic {
             found: found?,
             allowed: allowed?,
             example: example?,
+            fix: fix?.unwrap_or_default(),
             time: time?,
             items_alive: items_alive?,
             recent: recent?.unwrap_or_default(),
@@ -363,7 +482,11 @@ impl From<&LoadError> for Diagnostic {
         }
         line.found = kind.found();
         line.allowed = kind.allowed();
-        line.example = kind.example();
+        line.example = error.example();
+        line.fix = error
+            .fix()
+            .map(|steps| steps.iter().map(FixLine::from).collect())
+            .unwrap_or_default();
         line
     }
 }
@@ -397,7 +520,7 @@ pub enum FailureClass {
 /// let failure = Failure::new(FailureClass::Invalid, vec![Diagnostic::error("run.no_seed", "no seed")]);
 /// assert_eq!(failure.to_string(), "no seed");
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[error("{}", self.diagnostics.first().map_or("the command failed", |d| d.message.as_str()))]
 pub struct Failure {
     /// What kind of failure.

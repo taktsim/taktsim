@@ -7,7 +7,7 @@ mod support;
 
 use std::io;
 
-use support::summary;
+use support::{catalog, summary};
 use taktsim_core::random::DistributionError;
 use taktsim_model::expr::parse;
 use taktsim_model::{
@@ -904,4 +904,54 @@ mod catalog_checks {
         let err = model.with_horizon("0s".parse().unwrap()).unwrap_err();
         assert_eq!(err.first().path().to_string(), "experiment.horizon");
     }
+}
+
+/// The errors of a model, with what each offers, are the same at every load.
+#[test]
+fn the_same_model_gives_the_same_examples_and_fixes() {
+    let catalog = catalog();
+    let text = "format: \"1.0\"\nmodel: {name: m, colour: red}\n\
+        experiment: {type: terminating, horizon: fast}\ncomponents:\n\
+        \x20 - {id: source, type: Source}\n  - {id: source, type: Sink}\n\
+        flow: [[source, nobody], [source, nobody]]\n";
+    let offered = || {
+        let errors = Loader::new(&catalog)
+            .load_str(text, Format::Yaml)
+            .unwrap_err();
+        errors
+            .iter()
+            .map(|e| (e.to_string(), e.example(), format!("{:?}", e.fix())))
+            .collect::<Vec<_>>()
+    };
+    let first = offered();
+    assert!(first.len() >= 4, "{first:?}");
+    assert_eq!(first, offered());
+}
+
+/// An unknown key: `fix` removes it, or writes its value under the key meant.
+#[test]
+fn an_unknown_key_has_a_fix() {
+    let catalog = catalog();
+    let steps = |key: &str| {
+        let text = format!(
+            "format: \"1.0\"\nmodel: {{name: m, {key}: 3}}\n\
+             experiment: {{type: terminating, horizon: 8h}}\ncomponents:\n\
+             \x20 - {{id: source, type: Source}}\n  - {{id: sink, type: Sink}}\n\
+             flow: [[source, sink]]\n"
+        );
+        let errors = Loader::new(&catalog)
+            .load_str(&text, Format::Yaml)
+            .unwrap_err();
+        assert_eq!(errors.first().example(), None);
+        let steps = errors.first().fix().unwrap();
+        steps
+            .iter()
+            .map(|s| {
+                let value = s.value().map(ToString::to_string).unwrap_or_default();
+                format!("{} {} {value}", s.action().as_str(), s.path())
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(steps("seeds"), ["set model.seed 3", "remove model.seeds "]);
+    assert_eq!(steps("colour"), ["remove model.colour "]);
 }

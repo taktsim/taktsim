@@ -7,6 +7,7 @@
 - Amends: spec §5, §11; ADR-0019 items 1 to 3; ADR-0024 §9, §10;
   ADR-0036 §5, §7, §8 and question 1; ADR-0037 §10; ADR-0047 §1; ADR-0049 §4, §10;
   ADR-0051 (what its warning says was assumed); the roadmap, M21
+- Amended: 2026-12-22 (M21c), §3: how the loader finds what it offers, and its names
 
 ## Why
 
@@ -121,6 +122,23 @@ help, such as an entry to delete, the error has `fix` instead of `example`: a li
 `{action: set | remove, path, value}`, applied in order. Where nothing valid or safe
 exists, such as an id from an empty store or one to remove, it has neither, and `allowed`
 says why.
+
+What M21c settled:
+
+- **The loader tries.** It writes each candidate into the model as read, loads it again
+  and keeps the first that works. The number of trials is limited by counts, never by
+  time, so the same file gives the same errors everywhere. In a model with hundreds of
+  errors the first have an example or a fix, and the rest neither.
+- **An example is the value alone** (`14d`, no longer `warm_up: 14d`), since it is
+  written at `path`. A misspelt key has a fix: set the right key, then remove the wrong
+  one.
+- **It is a value that loads, not advice**: for an unknown id with none close, the first
+  component that can stand there.
+- **Neither**: a file that is not readable YAML; two `--set` of one path; a component no
+  edge enters or leaves.
+- **Names.** In Rust `LoadError::example()` and `LoadError::fix()`, with `FixStep` and
+  `FixAction`; `LoadErrorKind::example()` stays, as the rule's own sample, untried. In
+  the error line `fix`, a list of `FixLine`; a removal has no `value`.
 
 ### 4. What is left
 

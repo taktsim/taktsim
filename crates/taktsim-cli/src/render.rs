@@ -94,6 +94,10 @@ fn diagnostic_text(d: &Diagnostic) -> String {
             let _ = writeln!(text, "  {label}: {value}");
         }
     }
+    if !d.fix.is_empty() {
+        let steps: Vec<String> = d.fix.iter().map(ToString::to_string).collect();
+        let _ = writeln!(text, "  fix: {}", steps.join(", then "));
+    }
     if let Some(time) = d.time {
         let _ = writeln!(text, "  time: {time}");
     }

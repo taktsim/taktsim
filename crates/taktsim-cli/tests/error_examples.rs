@@ -27,8 +27,9 @@
 //!
 //! The examples it cannot write in are in [`BY_HAND`], each with the reason and how it
 //! was checked instead. The model loader's own errors (`model.*`, `set.*`) are checked
-//! the same way over every malformed model of the model and component crates, in a
-//! test that is ignored until their examples hold (see its comment).
+//! the same way over every malformed model of the model and component crates. Theirs may
+//! have a `fix` instead: its steps are done in order, and the same must hold. Those with
+//! neither are in [`NEITHER`], each with its reason.
 
 mod support;
 
@@ -46,7 +47,18 @@ struct Line {
     file: Option<String>,
     found: Option<String>,
     example: Option<String>,
+    /// The steps of `fix`: the path, and the value to write, or none to remove.
+    fix: Vec<(String, Option<String>)>,
     at: Option<(usize, usize)>,
+}
+
+/// A step of a fix, as printed.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn step(step: &Json) -> (String, Option<String>) {
+    let path = step["path"].as_str().unwrap().to_owned();
+    let action = step["action"].as_str().unwrap();
+    assert!(["set", "remove"].contains(&action), "{action}");
+    (path, (action == "set").then(|| step["value"].to_string()))
 }
 
 /// The error lines of a run.
@@ -64,6 +76,9 @@ fn errors(outcome: &Outcome) -> Vec<Line> {
                 file: text("file"),
                 found: text("found"),
                 example: text("example"),
+                fix: line["fix"]
+                    .as_array()
+                    .map_or_else(Vec::new, |steps| steps.iter().map(step).collect()),
                 at: match (&line["line"], &line["column"]) {
                     (Json::Integer(l), Json::Integer(c)) => {
                         usize::try_from(*l).ok().zip(usize::try_from(*c).ok())
@@ -331,6 +346,12 @@ fn in_flow(text: &str, at: usize) -> bool {
 /// The end of the YAML value that starts at `start`.
 fn value_end(text: &str, start: usize) -> usize {
     let rest = &text[start..];
+    // A tag or an anchor belongs to the value after it.
+    if rest.starts_with(['&', '!'])
+        && let Some(space) = rest.find(' ')
+    {
+        return value_end(text, start + space + 1);
+    }
     let mut chars = rest.char_indices();
     match chars.next() {
         Some((_, '[' | '{')) => {
@@ -419,7 +440,7 @@ fn write_at(text: &str, line: &Line, example: &str) -> Result<String, String> {
     };
     // An expression's error points into it; the example is the whole scalar.
     let start = scalar_start(text, start);
-    let end = if text[start..].starts_with(['"', '\'']) {
+    let end = if text[start..].starts_with(['"', '\'', '{', '[', '&', '!']) {
         value_end(text, start)
     } else {
         key_end(text, start).unwrap_or_else(|| value_end(text, start))
@@ -464,66 +485,119 @@ fn key_end(text: &str, start: usize) -> Option<usize> {
     Some(start + colon)
 }
 
-/// Writes an example that is a structure into the model `text` as a tree, when the
-/// file reads as YAML:
-///
-/// - `key: value` sets that key in the nearest mapping at or above the path that has
-///   it, or in the path's parent;
-/// - a mapping or a list where the path holds a mapping or a list replaces it (a flow
-///   entry is either);
-/// - a whole entry where the path names a key or an item in it (an edge for
-///   `flow[1].to`, a distribution for `cycle_time.k`, a list for `to[1]`) replaces the
-///   nearest mapping above that shares a key with it, or the nearest list.
-///
-/// With `at_path` (a value of the wrong type), the example is the value at the path.
-/// `None` for a plain value, which [`write_at`] writes in the text.
-fn write_entry(text: &str, path: &str, example: &str, at_path: bool) -> Option<String> {
-    let value = yaml(example)?;
-    let mut document = yaml(text)?;
-    let steps = steps(path)?;
-    let shape = |v: &Json| match v {
-        Json::Object(_) => 1,
-        Json::Array(_) => 2,
-        Json::Null | Json::Bool(_) | Json::Integer(_) | Json::Float(_) | Json::String(_) => 0,
+/// Takes the key or item at `steps` out.
+fn remove(value: &mut Json, steps: &[Step]) -> Result<(), String> {
+    let (last, parents) = steps.split_last().ok_or("the document itself")?;
+    let mut holder = get(value, parents).cloned().ok_or("no such place")?;
+    let there = match (last, &mut holder) {
+        (Step::Key(key), Json::Object(map)) => map.remove(key).is_some(),
+        (Step::Index(index), Json::Array(items)) if *index < items.len() => {
+            items.remove(*index);
+            true
+        }
+        _ => false,
     };
-    if shape(&value) == 0 {
-        return None;
+    if !there {
+        return Err(format!("nothing at {last:?} to remove"));
     }
-    if let Some((key, entry)) = keyed(example) {
-        let depth = (0..=steps.len())
-            .rev()
-            .find(|depth| {
-                matches!(get(&document, &steps[..*depth]), Some(Json::Object(map)) if map.contains_key(&key))
-            })
-            .unwrap_or(steps.len().saturating_sub(1));
-        let mut at = steps[..depth].to_vec();
-        at.push(Step::Key(key));
-        set(&mut document, &at, entry).ok()?;
-        return Some(document.to_string());
+    set(value, parents, holder)
+}
+
+/// Does the steps of a loader's repair to a document: its example is one step.
+fn repair(document: &mut Json, repairs: &[(String, Option<String>)]) -> Result<(), String> {
+    for (path, value) in repairs {
+        let at = steps(path).ok_or("the path is no place in a document")?;
+        match value {
+            Some(value) => set(document, &at, yaml(value).ok_or("not one YAML value")?)?,
+            None => remove(document, &at)?,
+        }
     }
-    // A whole entry that has the key the path ends in is an entry of the path's parent.
-    if let (Some((Step::Key(last), parents)), Json::Object(entry)) = (steps.split_last(), &value)
-        && entry.contains_key(last)
+    Ok(())
+}
+
+/// The override `text` (`components.m.cycle_time=42s`) after `repairs`, whose paths are
+/// the model's: `None` if they take its value out, with a new override for each value
+/// they write elsewhere.
+fn repair_override(
+    text: &str,
+    repairs: &[(String, Option<String>)],
+) -> Result<Vec<String>, String> {
+    let (key, value) = text.split_once('=').ok_or("no =")?;
+    let own = steps(key).ok_or("not a path")?;
+    let mut value = Some(yaml(value).ok_or("not YAML")?);
+    let mut others = Vec::new();
+    for (path, new) in repairs {
+        let mut at = steps(path).ok_or("not a path")?;
+        // `components[2]` is `components.weld` in an override.
+        if own[0] == Step::Key("components".to_owned()) {
+            at[1] = own[1].clone();
+        }
+        let new = match new {
+            Some(new) => Some(yaml(new).ok_or("not YAML")?),
+            None => None,
+        };
+        if let Some(inner) = at.strip_prefix(own.as_slice()) {
+            match (new, value.as_mut()) {
+                (new, _) if inner.is_empty() => value = new,
+                (Some(new), Some(value)) => set(value, inner, new)?,
+                (None, Some(value)) => remove(value, inner)?,
+                (_, None) => return Err("the value is gone".to_owned()),
+            }
+        } else {
+            let new = new.ok_or("removes what the override did not write")?;
+            let keys: Vec<&str> = at
+                .iter()
+                .map(|step| match step {
+                    Step::Key(key) => Ok(key.as_str()),
+                    Step::Index(_) => Err("no override writes there"),
+                })
+                .collect::<Result<_, _>>()?;
+            others.push(format!("{}={new}", keys.join(".")));
+        }
+    }
+    Ok(value
+        .map(|value| format!("{key}={value}"))
+        .into_iter()
+        .chain(others)
+        .collect())
+}
+
+/// Repairs what a `model.*` error is about, as ADR-0052 §3 says to: the example is the
+/// value at the path, the steps of a fix are done in order.
+fn repair_model(dir: &Dir, args: &[String], line: &Line) -> Result<Fixed, String> {
+    let repairs = match &line.example {
+        Some(example) => vec![(line.path.clone(), Some(example.clone()))],
+        None => line.fix.clone(),
+    };
+    let name = line.file.clone().ok_or("no file")?;
+    if let Some(index) = name
+        .strip_prefix("--set[")
+        .and_then(|rest| rest.strip_suffix(']'))
     {
-        set(&mut document, parents, value).ok()?;
-        return Some(document.to_string());
+        let index: usize = index.parse().map_err(|_| "no index")?;
+        let at = flag_value(args, "--set", index).ok_or("no such --set")?;
+        let mut fixed = args.to_vec();
+        let overrides = repair_override(&fixed[at], &repairs)?;
+        fixed.splice(
+            at - 1..=at,
+            overrides
+                .into_iter()
+                .flat_map(|text| ["--set".to_owned(), text]),
+        );
+        return Ok(Fixed::Arguments(fixed));
     }
-    if at_path || get(&document, &steps).is_some_and(|v| shape(v) != 0) {
-        set(&mut document, &steps, value).ok()?;
-        return Some(document.to_string());
-    }
-    let depth =
-        (0..steps.len())
-            .rev()
-            .find(|depth| match (get(&document, &steps[..*depth]), &value) {
-                (Some(Json::Object(above)), Json::Object(entry)) => {
-                    entry.keys().any(|key| above.contains_key(key))
-                }
-                (Some(Json::Array(_)), Json::Array(_)) => true,
-                _ => false,
-            })?;
-    set(&mut document, &steps[..depth], value).ok()?;
-    Some(document.to_string())
+    let path = file_of(dir, args, &name).ok_or_else(|| format!("no file {name}"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let text = match (yaml(&text), &line.example) {
+        (Some(mut document), _) => {
+            repair(&mut document, &repairs)?;
+            document.to_string()
+        }
+        // A file YAML does not read: the value is replaced in the text.
+        (None, Some(example)) => write_at(&text, line, example)?,
+        (None, None) => return Err("a fix for a file that does not parse".to_owned()),
+    };
+    Ok(Fixed::File { path, text })
 }
 
 /// The file an error names, below `dir`: as written, or beside the model it is part of.
@@ -613,19 +687,8 @@ fn fix(dir: &Dir, args: &[String], line: &Line, example: &str) -> Result<Fixed, 
     if path == "<command>" {
         return Err("a command is not a value: the example must be a command line".into());
     }
-    // A value an override gave.
-    if let Some(index) = line
-        .file
-        .as_deref()
-        .and_then(|f| f.strip_prefix("--set["))
-        .and_then(|rest| rest.strip_suffix(']'))
-    {
-        let index: usize = index.parse().map_err(|_| "no index")?;
-        let mut fixed = args.to_vec();
-        let at = flag_value(args, "--set", index).ok_or("no such --set")?;
-        let key = fixed[at].split_once('=').ok_or("no =")?.0.to_owned();
-        fixed[at] = format!("{key}={example}");
-        return Ok(Fixed::Arguments(fixed));
+    if line.type_name.starts_with("model.") && !path.starts_with('<') {
+        return repair_model(dir, args, line);
     }
     if path.starts_with("--") {
         let (flag, index) = match path.split_once('[') {
@@ -669,15 +732,6 @@ fn fix(dir: &Dir, args: &[String], line: &Line, example: &str) -> Result<Fixed, 
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     let text = if Path::new(&name).extension().is_some_and(|e| e == "csv") {
         write_csv(&text, path, example)?
-    } else if line.type_name.starts_with("model.") {
-        let in_text = line.type_name.ends_with("unknown_field")
-            || line.type_name.ends_with("missing_field")
-            || path == "(document)";
-        let at_path = line.type_name.ends_with("wrong_type");
-        match write_entry(&text, path, example, at_path).filter(|_| !in_text) {
-            Some(text) => text,
-            None => write_at(&text, line, example)?,
-        }
     } else {
         let steps = steps(path).ok_or("the path is no place in a document")?;
         let mut document = yaml(&text).ok_or("the file does not read as YAML")?;
@@ -733,8 +787,11 @@ fn parent(path: &str) -> Option<&str> {
 /// it written in.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn check(dir: &Dir, args: &[String], before: &[Line], line: &Line) -> Option<String> {
-    let example = line.example.as_deref()?;
-    let fixed = match fix(dir, args, line, example) {
+    let example = line.example.as_deref();
+    let fixed = match example.map_or_else(
+        || repair_model(dir, args, line),
+        |example| fix(dir, args, line, example),
+    ) {
         Ok(fixed) => fixed,
         Err(why) => return Some(why),
     };
@@ -773,11 +830,43 @@ fn check(dir: &Dir, args: &[String], before: &[Line], line: &Line) -> Option<Str
     judge(before, &after, line)
 }
 
+/// Where the thing now at `path` was before the steps of `fix`: an item taken out moved
+/// the later ones up.
+fn moved_back(path: &str, fix: &[(String, Option<String>)]) -> String {
+    let mut path = path.to_owned();
+    for (removed, _) in fix.iter().rev().filter(|(_, value)| value.is_none()) {
+        let Some((list, gone)) = removed
+            .strip_suffix(']')
+            .and_then(|r| r.rsplit_once('['))
+            .and_then(|(list, index)| Some((list, index.parse::<usize>().ok()?)))
+        else {
+            continue;
+        };
+        if let Some((index, rest)) = path
+            .strip_prefix(list)
+            .and_then(|r| r.strip_prefix('['))
+            .and_then(|r| r.split_once(']'))
+            && let Ok(index) = index.parse::<usize>()
+            && index >= gone
+        {
+            path = format!("{list}[{}]{rest}", index + 1);
+        }
+    }
+    path
+}
+
 /// The error of `line` is gone from its path, nothing at or below the path is
 /// refused, and nothing new is refused beside it.
 fn judge(before: &[Line], after: &[Line], line: &Line) -> Option<String> {
     let file = |l: &&Line| l.file == line.file;
     let parsing = line.type_name.starts_with("args.");
+    let after: Vec<Line> = after
+        .iter()
+        .map(|l| Line {
+            path: moved_back(&l.path, &line.fix),
+            ..l.clone()
+        })
+        .collect();
     let still: Vec<&Line> = after
         .iter()
         .filter(file)
@@ -1886,6 +1975,45 @@ const BY_HAND: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// The loader's errors that have neither an example nor a fix, over the same models: a
+/// change that makes one lose what it offers fails here. In each, `allowed` says what
+/// is needed.
+const NEITHER: &[&str] = &[
+    // A component no edge enters or leaves: only the modeller knows where it belongs.
+    "components/flow-machine-not-entered.yaml: model.not_allowed",
+    "components/flow-machine-not-left.yaml: model.not_allowed",
+    "components/flow-sink-not-entered.yaml: model.not_allowed",
+    "components/flow-source-not-left.yaml: model.not_allowed",
+    // `rework_to` names no component of the model, so a `rework_rate` beside it is
+    // refused as well.
+    "model/component-reference-unknown.yaml: model.not_allowed",
+    // No model there, and a whole one would be made up.
+    "model/empty.yaml: model.empty",
+    // No other file to include is known.
+    "model/include-extension.yaml: model.include_path",
+    "model/include-missing-file.yaml: model.io",
+    "model/include-parent-directory.yaml: model.include_path",
+    // The model has no calendar to name.
+    "model/include-unknown-section.yaml: model.unknown_component",
+    "model/not-a-mapping.yaml: model.wrong_type",
+    "model/shifts-unhonoured.yaml: model.unknown_component",
+    // Below, the text itself is not YAML as models use it: a value at a path does not
+    // change that.
+    "model/yaml-anchor-alias.yaml: model.alias",
+    "model/yaml-anchor-alias.yaml: model.anchor",
+    "model/yaml-duplicate-key.yaml: model.duplicate_key",
+    "model/yaml-merge-key.yaml: model.merge_key",
+    "model/yaml-non-string-key.yaml: model.non_string_key",
+    "model/yaml-syntax.yaml: model.yaml",
+    "model/yaml-too-deep.yaml: model.too_deep",
+    "model/yaml-two-documents.yaml: model.multiple_documents",
+    // Two edges, each after one that takes every part: which stays is the modeller's.
+    "routing/loop-no-exit.yaml: model.not_allowed",
+    // Needs an Inspection in the flow; without the condition the next edge is never used.
+    "routing/when-quality-without-inspection.yaml: model.not_allowed",
+    "routing/when-reworks-without-inspection.yaml: model.not_allowed",
+];
+
 /// The error types the command-level cases must reach, each with an example checked:
 /// a case that stops giving its error fails here rather than passing unchecked.
 const REACHED: &[&str] = &[
@@ -1983,8 +2111,10 @@ struct Found {
     wrong: Vec<String>,
     /// The error types whose examples were checked.
     checked: BTreeSet<String>,
-    /// How many examples were checked.
+    /// How many examples and fixes were checked.
     count: usize,
+    /// The errors with neither.
+    neither: BTreeSet<String>,
 }
 
 /// Runs each of `runs` and checks the example of every error of the types `include`
@@ -1994,6 +2124,7 @@ fn check_all(dir: &Dir, runs: &[(String, Vec<String>)], include: impl Fn(&str) -
         wrong: Vec::new(),
         checked: BTreeSet::new(),
         count: 0,
+        neither: BTreeSet::new(),
     };
     for (name, args) in runs {
         if let Some(case) = CASES.iter().find(|c| c.name == name) {
@@ -2014,17 +2145,22 @@ fn check_all(dir: &Dir, runs: &[(String, Vec<String>)], include: impl Fn(&str) -
             let by_hand = BY_HAND
                 .iter()
                 .any(|(case, type_name, _)| case == name && *type_name == line.type_name);
-            if line.example.is_none() || by_hand || !include(&line.type_name) {
+            if line.example.is_none() && line.fix.is_empty() && include(&line.type_name) {
+                found
+                    .neither
+                    .insert(format!("{name}: {} at {}", line.type_name, line.path));
+                continue;
+            }
+            if line.example.is_none() && line.fix.is_empty() || by_hand || !include(&line.type_name)
+            {
                 continue;
             }
             found.count += 1;
             found.checked.insert(line.type_name.clone());
             if let Some(why) = check(dir, args, &before, line) {
                 found.wrong.push(format!(
-                    "{name}: {} at {}, example {:?}: {why}",
-                    line.type_name,
-                    line.path,
-                    line.example.as_deref().unwrap_or_default()
+                    "{name}: {} at {}, example {:?}, fix {:?}: {why}",
+                    line.type_name, line.path, line.example, line.fix
                 ));
             }
         }
@@ -2217,20 +2353,9 @@ fn every_command_error_example_is_accepted_where_it_points() {
 /// The same for the model loader's errors, over every malformed model of the model and
 /// component crates and the overrides above.
 ///
-/// Ignored because it does not hold yet: of 345 loader examples, it flags 85 as
-/// refused where they point (issue #181, finding 36; the list is in a comment there).
-/// Most are a fixed sample (`{from: qc, to: pack}`, `variant == 'premium'`,
-/// `[weld-1, weld-2]`) naming components or variants the model at hand lacks, or a key
-/// the entry already has (`id`). An example built from the model needs it at the place
-/// the error is made: for the examples that `LoadErrorKind` holds as fixed text, new
-/// fields, which a patch release cannot add; for the rest (`model.not_allowed`, built
-/// as text by each rule) a change to each rule.
-///
-/// Un-ignore it when it passes: when every loader example is accepted where it points,
-/// or is listed in [`BY_HAND`] with its reason (a fix that is a deletion, an example in
-/// another section). Run it with `--run-ignored only` to list what it flags.
+/// 85 of these examples were refused where they point before the loader tried each one
+/// on the model (issue #181, finding 36; ADR-0052 §3).
 #[test]
-#[ignore = "85 of 345 loader examples are refused where they point (issue #181, finding 36)"]
 fn every_model_error_example_is_accepted_where_it_points() {
     let dir = Dir::new();
     let mut runs = case_runs(&dir);
@@ -2266,4 +2391,10 @@ fn every_model_error_example_is_accepted_where_it_points() {
         found.count,
         found.wrong.join("\n")
     );
+    let neither: Vec<&str> = found
+        .neither
+        .iter()
+        .map(|line| line.split_once(" at ").map_or(line.as_str(), |(e, _)| e))
+        .collect();
+    assert_eq!(neither, NEITHER, "errors with neither an example nor a fix");
 }

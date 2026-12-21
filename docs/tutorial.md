@@ -122,7 +122,9 @@ error[model.wrong_type] components[3].capacity: expected a count with a unit, su
 ```
 
 With `--format json` the same error is a JSON line with `path`, `found`,
-`allowed` and `example`. Put the unit back: `capacity: 8 parts`.
+`allowed` and `example`. The example, written at `path`, removes the error; where
+only a change elsewhere does, such as a misspelt key, the error has `fix`
+instead: steps to set or remove. Put the unit back: `capacity: 8 parts`.
 
 ## 5. Is it my line?
 
