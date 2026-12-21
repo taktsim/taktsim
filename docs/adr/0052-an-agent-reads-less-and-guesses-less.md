@@ -1,7 +1,7 @@
 # ADR-0052: An agent reads less and guesses less
 
-- Status: proposed (question 1 needs the owner's explicit acceptance; the rest accepted by
-  review when its pull request merges)
+- Status: proposed (accepted by review when its pull request merges); question 1 answered by
+  the owner, explicitly, on 2026-12-21: yes
 - Date: 2026-12-21
 - Blocks: M21. Issue #181; measurements in PR #193
 - Amends, with its acceptance: spec §5, §11; ADR-0019 items 1 to 3; ADR-0024 §9, §10;
@@ -129,7 +129,8 @@ changes.
 
 ## Question for the owner
 
-1. **Should a check with too little data fail?** Recommended: yes (exit code 5).
+1. **Should a check with too little data fail?** **Answered by the owner, 2026-12-21:
+   yes** (exit code 5).
    Otherwise three minutes of data can pass a model. It is the owner's because it adds to
    their answer to ADR-0036's question 1 ("Warning is enough"), which stays for values
    with enough data.
