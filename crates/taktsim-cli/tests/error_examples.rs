@@ -1194,6 +1194,26 @@ const CASES: &[Case] = &[
         args: COMPARE,
     },
     Case {
+        name: "a misspelt component of a state share",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: state_shares(wled), data: {entity: W, signal: st, kind: held}, states: {\"1\": busy, \"2\": idle}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
+        name: "two components of a state share",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: \"state_shares(source, weld)\", data: {entity: W, signal: st, kind: held}, states: {\"1\": busy}, threshold: {absolute: 2%}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
         name: "a component the metric does not take",
         files: &[(
             "c.yaml",
@@ -1880,6 +1900,7 @@ fn check_all(dir: &Dir, runs: &[(String, Vec<String>)], include: impl Fn(&str) -
 /// The cases, with the stored ids in place of their placeholders.
 fn case_runs(dir: &Dir) -> Vec<(String, Vec<String>)> {
     let ids = setup(dir);
+    let sweep = metric_sweep(dir, &ids["{R1}"]);
     CASES
         .iter()
         .map(|case| {
@@ -1893,7 +1914,78 @@ fn case_runs(dir: &Dir) -> Vec<(String, Vec<String>)> {
                 .collect();
             (case.name.to_owned(), args)
         })
+        .chain(sweep)
         .collect()
+}
+
+/// A check of each KPI, written right but for the components of its metric.
+const SWEPT: &[(&str, &str)] = &[
+    (
+        "throughput",
+        "data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}",
+    ),
+    (
+        "lead_time",
+        "data: {entity: Line 1, signal: lead, kind: events}, threshold: {relative: 5%}",
+    ),
+    (
+        "wip",
+        "data: {entity: B, signal: wip, kind: held}, threshold: {relative: 5%}",
+    ),
+    (
+        "state_shares",
+        "data: {entity: W, signal: st, kind: held}, states: {\"1\": busy, \"2\": idle, \"3\": blocked}, threshold: {absolute: 2%}",
+    ),
+    (
+        "oee",
+        "data: {entity: W, signal: oee, kind: reported, interval: 15min, stamped: end}, threshold: {absolute: 2%}",
+    ),
+    (
+        "setup_share",
+        "data: {entity: W, signal: setup, kind: reported, interval: 15min, stamped: end}, threshold: {absolute: 2%}",
+    ),
+];
+
+/// The components a swept metric is written with: misspelt, each of the model's, and
+/// pairs.
+const SWEPT_ARGUMENTS: &[&str] = &[
+    "wled",
+    "source",
+    "cut",
+    "buffer",
+    "weld",
+    "sink",
+    "source, weld",
+    "weld, source",
+    "buffer, cut",
+    "sink, weld",
+    "source, sink",
+];
+
+/// An example of a checks file that depends on the rest of its entry (the metric's
+/// example on the check's `states`, its kind, its threshold) is only checked in the
+/// entries a case writes. This writes one entry of each KPI with each of
+/// [`SWEPT_ARGUMENTS`], so every metric error is met beside every kind of entry.
+fn metric_sweep(dir: &Dir, run: &str) -> Vec<(String, Vec<String>)> {
+    let mut runs = Vec::new();
+    for (kpi, rest) in SWEPT {
+        for (n, arguments) in SWEPT_ARGUMENTS.iter().enumerate() {
+            let file = format!("sweep-{kpi}-{n}.yaml");
+            dir.write(
+                &file,
+                &format!(
+                    "format: taktsim-checks/1\nchecks:\n  - {{metric: \"{kpi}({arguments})\", {rest}}}\n"
+                ),
+            );
+            runs.push((
+                format!("{kpi}({arguments})"),
+                ["compare", run, "week.csv", "--checks", &file]
+                    .map(str::to_owned)
+                    .to_vec(),
+            ));
+        }
+    }
+    runs
 }
 
 /// Every example of a command's own errors, from the arguments to the checks file,

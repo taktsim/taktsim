@@ -8,8 +8,8 @@ use taktsim_adapters::observation::{Dimension, NaiveTimestamps, Name, UtcOffset}
 use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
 use taktsim_model::expr::{ExprKind, parse as parse_expr};
 use taktsim_model::{
-    Decode, Decoder, Document, Fields, Format, Json, LoadError, Location, Node, Record, Schemas,
-    Segment, Value, decode_str, parse, record_schema,
+    Component, Decode, Decoder, Document, Fields, Format, Json, LoadError, Location, Node, Record,
+    Schemas, Segment, Value, decode_str, parse, record_schema,
 };
 use taktsim_units::{Rate, Ratio, SimDuration};
 
@@ -52,6 +52,49 @@ fn metric_of_first<D: Domain>(
     metric_with_states(registry, document, name, &[])
 }
 
+/// The components among `candidates` that the KPI `name` takes, in their order.
+fn taken_by<'a, D: Domain>(
+    registry: &Registry<D>,
+    name: &str,
+    candidates: impl Iterator<Item = &'a Component>,
+) -> Vec<&'a Component> {
+    let accepts = registry
+        .kpis()
+        .find(|(kpi, _, _)| *kpi == name)
+        .map(|(_, signature, _)| signature.accepts());
+    match accepts {
+        Some(accepts) => candidates
+            .filter(|c| accepts.is_none_or(|types| types.contains(c.type_name())))
+            .collect(),
+        None => Vec::new(),
+    }
+}
+
+/// The first of `taken` that has every state of `states`, else the first of them.
+fn with_states<'a, D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    taken: &[&'a Component],
+    states: &[&str],
+) -> Option<&'a Component> {
+    taken
+        .iter()
+        .find(|c| has_states(registry, document, c, states))
+        .or_else(|| taken.first())
+        .copied()
+}
+
+/// Whether `component` has every state of `states`.
+fn has_states<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    component: &Component,
+    states: &[&str],
+) -> bool {
+    let has = registry.roles().states_of(document, component);
+    states.iter().all(|state| has.contains(state))
+}
+
 /// As [`metric_of_first`], preferring a component that has every state of `states`,
 /// so the example keeps the check's `states` valid.
 fn metric_with_states<D: Domain>(
@@ -60,19 +103,8 @@ fn metric_with_states<D: Domain>(
     name: &str,
     states: &[&str],
 ) -> Option<String> {
-    let (_, signature, _) = registry.kpis().find(|(kpi, _, _)| *kpi == name)?;
-    let mut taken = document.components().iter().filter(|c| {
-        signature
-            .accepts()
-            .is_none_or(|types| types.contains(c.type_name()))
-    });
-    let first = taken.clone().next()?;
-    let entry = taken
-        .find(|c| {
-            let has = registry.roles().states_of(document, c);
-            states.iter().all(|state| has.contains(state))
-        })
-        .unwrap_or(first);
+    let taken = taken_by(registry, name, document.components().iter());
+    let entry = with_states(registry, document, &taken, states)?;
     Some(format!("{name}({})", entry.id()))
 }
 
@@ -88,27 +120,33 @@ fn metric_or<D: Domain>(
         .unwrap_or_else(|| format!("{name}({})", or.map_or("<id>", |id| *id)))
 }
 
-/// For a metric written with several components: the first of them that the KPI
-/// takes, alone, else the first component of the model it takes.
+/// For a metric written with several components, one of them alone: the first the KPI
+/// takes that has every state of `states`; else the first component of the model that
+/// does; else the first written one the KPI takes.
 fn lone_metric<D: Domain>(
     registry: &Registry<D>,
     document: &Document,
     name: &str,
     args: &[String],
+    states: &[&str],
 ) -> String {
-    let accepts = registry
-        .kpis()
-        .find(|(kpi, _, _)| *kpi == name)
-        .and_then(|(_, signature, _)| signature.accepts());
-    args.iter()
-        .find(|id| {
-            document.components().iter().any(|c| {
-                c.id() == id.as_str() && accepts.is_none_or(|types| types.contains(c.type_name()))
-            })
-        })
+    let written = taken_by(
+        registry,
+        name,
+        args.iter()
+            .filter_map(|id| document.components().iter().find(|c| c.id() == id.as_str())),
+    );
+    let in_model = taken_by(registry, name, document.components().iter());
+    let fits = |c: &&&Component| has_states(registry, document, c, states);
+    written
+        .iter()
+        .find(fits)
+        .or_else(|| in_model.iter().find(fits))
+        .or_else(|| written.first())
+        .or_else(|| in_model.first())
         .map_or_else(
-            || metric_or(registry, document, name, &[], None),
-            |id| format!("{name}({id})"),
+            || format!("{name}(<id>)"),
+            |entry| format!("{name}({})", entry.id()),
         )
 }
 
@@ -226,7 +264,8 @@ macro_rules! word {
                 match self {
                     $(Self::$variant => $word),+
                 }
-            }        }
+            }
+        }
 
         impl Decode for $name {
             const EXPECTED: &'static str = $expected;
@@ -1459,7 +1498,13 @@ fn resolve_check<D: Domain>(
                         )
                         .found(id.clone())
                         .allowed(ids.join(", "))
-                        .example(metric_or(registry, document, &name, &[], ids.first())),
+                        .example(metric_or(
+                            registry,
+                            document,
+                            &name,
+                            &raw.named_states(),
+                            ids.first(),
+                        )),
                 );
                 return None;
             };
@@ -1508,7 +1553,13 @@ fn resolve_check<D: Domain>(
                     )
                     .found(raw.metric.clone())
                     .allowed("one check per component")
-                    .example(lone_metric(registry, document, &name, &args)),
+                    .example(lone_metric(
+                        registry,
+                        document,
+                        &name,
+                        &args,
+                        &raw.named_states(),
+                    )),
             );
             return None;
         }
