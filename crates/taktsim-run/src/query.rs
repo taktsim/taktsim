@@ -692,6 +692,7 @@ fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocumen
     if let Ok(experiment) = run.as_str().parse::<ExperimentId>()
         && let Some(one) = store.run_of_one(&experiment)?
     {
+        let one = one.run();
         return Err(unknown_id(
             run,
             format!(
