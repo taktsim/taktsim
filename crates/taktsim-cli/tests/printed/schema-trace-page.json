@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One page of `taktsim trace query`: the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
+  "properties": {
+    "filter": {
+      "type": "string"
+    },
+    "format": {
+      "const": "taktsim-trace-page/1"
+    },
+    "limit": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "next_cursor": {
+      "type": "string"
+    },
+    "records": {
+      "items": {
+        "$ref": "#/$defs/PageRecord"
+      },
+      "type": "array"
+    },
+    "run_id": {
+      "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "scanned": {
+      "$ref": "#/$defs/Scanned"
+    },
+    "trace_records": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "format",
+    "run_id",
+    "limit",
+    "records",
+    "scanned",
+    "trace_records"
+  ],
+  "title": "taktsim-trace-page/1",
+  "type": "object",
+  "$defs": {
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "PageRecord": {
+      "properties": {
+        "age": {
+          "$ref": "#/$defs/Duration"
+        },
+        "component": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "required": [
+        "index",
+        "kind",
+        "time",
+        "component"
+      ],
+      "type": "object"
+    },
+    "Scanned": {
+      "properties": {
+        "from": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  }
+}

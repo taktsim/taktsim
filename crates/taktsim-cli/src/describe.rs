@@ -3,21 +3,24 @@
 //! does not hold comes from one exhaustive `match` on [`Command`], so a new command
 //! does not compile until it has its facts.
 
+use std::fmt::Write as _;
+
 use clap::CommandFactory;
 use taktsim_components::{Flow, Registry};
 use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, model_schema, record_schema,
 };
 use taktsim_run::{
-    MetricKind, SCHEMA_NAMES, comparison_schema, diagnostic_schema, diagram_schema, metric_kinds,
-    removal_schema, result_schema, schema_names, store_listing_schema, trace_page_schema,
-    validation_schema, what_if_schema,
+    COMPARISON_FORMAT, DIAGRAM_FORMAT, Diagnostic, MetricKind, REMOVAL_FORMAT, RESULT_FORMAT,
+    RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, STORE_LISTING_FORMAT, TRACE_PAGE_FORMAT,
+    VALIDATION_FORMAT, WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds,
+    schema_names,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand};
 
-/// The format of the document.
-pub(crate) const DESCRIBE_FORMAT: &str = "taktsim-describe/1";
+/// The format of the document, whichever of its three forms it takes.
+pub(crate) const DESCRIBE_FORMAT: &str = "taktsim-describe/2";
 
 /// The type a value of this `value_name` has: a closed table, so an argument with a
 /// new name fails `every_value_name_has_a_type`.
@@ -75,8 +78,13 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
         }),
         b"FORMAT" => Some(ValueType {
             word: "enum",
-            allowed: "`text` or `json`",
+            allowed: "`text`, `json` or `json-summary`",
             example: "json",
+        }),
+        b"COMMAND" => Some(ValueType {
+            word: "string",
+            allowed: "a command's name as `taktsim describe` lists it, such as `run` or `trace query`; `trace` or `store`, for each of its commands; or `all`",
+            example: "run",
         }),
         b"RUN_ID" => Some(ValueType {
             word: "run_id",
@@ -127,7 +135,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `what-if-summary` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -207,6 +215,20 @@ impl Record for CommandExit {
     }
 }
 
+/// A document a command prints on stdout: under which `--format`, its format word, and
+/// the command that prints its schema.
+type ResultFacts = (&'static str, &'static str, Option<&'static str>);
+
+/// The one document of a command that has no summary.
+const fn json(document: &'static str, schema_command: &'static str) -> ResultFacts {
+    ("json", document, Some(schema_command))
+}
+
+/// The short document of a command that has one (ADR-0052 §1).
+const fn summary(document: &'static str, schema_command: &'static str) -> ResultFacts {
+    ("json-summary", document, Some(schema_command))
+}
+
 /// What the parser does not hold about a command.
 struct Facts {
     writes: &'static str,
@@ -214,7 +236,7 @@ struct Facts {
     budget: Option<Json>,
     needs_person: bool,
     input_schemas: &'static [(&'static str, &'static str)],
-    result_schema: Json,
+    results: Vec<ResultFacts>,
     exits: &'static [(u32, &'static [&'static str])],
     example: &'static str,
 }
@@ -421,7 +443,7 @@ fn facts(command: &Command) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[("<model>", "taktsim schema model")],
-            result_schema: diagram_schema(),
+            results: vec![json(DIAGRAM_FORMAT, "taktsim schema diagram")],
             exits: &[
                 (0, &[]),
                 (1, &["args.*", "model.*", "set.*"]),
@@ -438,28 +460,22 @@ fn facts(command: &Command) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[],
-            result_schema: trace_page_schema(),
+            results: vec![json(TRACE_PAGE_FORMAT, "taktsim schema trace-page")],
             exits: TRACE_QUERY_EXITS,
             example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
         },
         Command::Store { command } => store_facts(command),
         Command::Compare(_) => compare_facts(),
         Command::WhatIf(_) => what_if_facts(),
-        Command::Describe => Facts {
+        Command::Describe { .. } => Facts {
             writes: "nothing",
             long_running: false,
             budget: None,
             needs_person: false,
             input_schemas: &[],
-            result_schema: Json::object([
-                (
-                    "description",
-                    Json::from("This document; its schema is its key `schema`."),
-                ),
-                ("type", Json::from("object")),
-            ]),
+            results: vec![json(DESCRIBE_FORMAT, "taktsim schema describe")],
             exits: &[(0, &[]), (1, COMMON_ARGS), (7, WRITE_ERROR), INTERNAL],
-            example: "taktsim describe",
+            example: "taktsim describe run",
         },
         Command::Schema { .. } => Facts {
             writes: "nothing",
@@ -467,10 +483,7 @@ fn facts(command: &Command) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[],
-            result_schema: Json::object([
-                ("description", Json::from("A JSON Schema, draft 2020-12.")),
-                ("type", Json::from("object")),
-            ]),
+            results: vec![("json", "https://json-schema.org/draft/2020-12/schema", None)],
             exits: &[(0, &[]), (1, COMMON_ARGS), (7, WRITE_ERROR), INTERNAL],
             example: "taktsim schema Machine",
         },
@@ -480,7 +493,7 @@ fn facts(command: &Command) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[("<model>", "taktsim schema model")],
-            result_schema: validation_schema(),
+            results: vec![json(VALIDATION_FORMAT, "taktsim schema validation")],
             exits: &[
                 (0, &[]),
                 (1, &["args.*", "model.*", "set.*"]),
@@ -495,9 +508,12 @@ fn facts(command: &Command) -> Facts {
             budget: Some(run_budget()),
             needs_person: false,
             input_schemas: &[("<model>", "taktsim schema model")],
-            result_schema: result_schema(),
+            results: vec![
+                json(RESULT_FORMAT, "taktsim schema result"),
+                summary(RESULT_SUMMARY_FORMAT, "taktsim schema result-summary"),
+            ],
             exits: RUN_EXITS,
-            example: "taktsim run line.yaml --seed 42 --horizon 8h --format json",
+            example: "taktsim run line.yaml --seed 1..10 --format json-summary",
         },
     }
 }
@@ -513,7 +529,7 @@ fn compare_facts() -> Facts {
             ("<observations>", "taktsim schema observations"),
             ("--checks", "taktsim schema checks"),
         ],
-        result_schema: comparison_schema(),
+        results: vec![json(COMPARISON_FORMAT, "taktsim schema comparison")],
         exits: COMPARE_EXITS,
         example: "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
     }
@@ -527,9 +543,12 @@ fn what_if_facts() -> Facts {
         budget: None,
         needs_person: false,
         input_schemas: &[],
-        result_schema: what_if_schema(),
+        results: vec![
+            json(WHAT_IF_FORMAT, "taktsim schema what-if"),
+            summary(WHAT_IF_SUMMARY_FORMAT, "taktsim schema what-if-summary"),
+        ],
         exits: WHAT_IF_EXITS,
-        example: "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json",
+        example: "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json-summary",
     }
 }
 
@@ -537,14 +556,14 @@ fn what_if_facts() -> Facts {
 /// command states its own.
 /// The help of `--format` on a command whose result is JSON whatever the format
 /// (ADR-0047 §5): the flag sets only how errors and warnings are written on stderr.
-const JSON_ONLY_FORMAT_HELP: &str = "How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value";
+const JSON_ONLY_FORMAT_HELP: &str = "How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value";
 
 /// Whether a command prints its result as JSON whatever `--format` says (ADR-0047 §5):
 /// a JSON Schema, `describe`'s own document and a stored document byte for byte.
 /// Exhaustive, as `facts`.
 pub(crate) const fn result_always_json(command: &Command) -> bool {
     match command {
-        Command::Describe
+        Command::Describe { .. }
         | Command::Schema { .. }
         | Command::Store {
             command: StoreCommand::Show(_),
@@ -587,7 +606,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         }
         | Command::Render { .. }
         | Command::Trace { .. }
-        | Command::Describe
+        | Command::Describe { .. }
         | Command::Schema { .. }
         | Command::Validate { .. } => &[],
     }
@@ -602,7 +621,7 @@ fn store_facts(command: &StoreCommand) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[],
-            result_schema: store_listing_schema(),
+            results: vec![json(STORE_LISTING_FORMAT, "taktsim schema store-listing")],
             exits: STORE_LIST_EXITS,
             example: "taktsim store list --format json",
         },
@@ -612,7 +631,7 @@ fn store_facts(command: &StoreCommand) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[],
-            result_schema: result_schema(),
+            results: vec![json(RESULT_FORMAT, "taktsim schema result")],
             exits: STORE_SHOW_EXITS,
             example: "taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
         },
@@ -622,7 +641,7 @@ fn store_facts(command: &StoreCommand) -> Facts {
             budget: None,
             needs_person: false,
             input_schemas: &[],
-            result_schema: removal_schema(),
+            results: vec![json(REMOVAL_FORMAT, "taktsim schema removal")],
             exits: STORE_REMOVE_EXITS,
             example: "taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
         },
@@ -652,7 +671,9 @@ fn run_budget() -> Json {
 /// and this list does not fails `every_command_has_its_facts`.
 pub(crate) fn every_command() -> Vec<Command> {
     let mut commands = vec![
-        Command::Describe,
+        Command::Describe {
+            command: Vec::new(),
+        },
         Command::Schema {
             name: String::new(),
         },
@@ -736,7 +757,7 @@ pub(crate) fn every_command() -> Vec<Command> {
 /// (ADR-0033 §1). Exhaustive, as `facts`.
 pub(crate) const fn command_name(command: &Command) -> &'static str {
     match command {
-        Command::Describe => "describe",
+        Command::Describe { .. } => "describe",
         Command::Schema { .. } => "schema",
         Command::Validate { .. } => "validate",
         Command::Run(_) => "run",
@@ -899,38 +920,87 @@ impl Record for InputSchema {
     }
 }
 
-/// One command.
+/// A document a command prints, by reference.
+#[derive(Debug, Clone, PartialEq)]
+struct ResultSchema {
+    format: String,
+    document: String,
+    schema_command: Option<String>,
+}
+
+impl Encode for ResultSchema {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("format", &self.format)
+            .with("document", &self.document)
+            .with_optional("schema_command", self.schema_command.as_ref())
+    }
+}
+
+impl Record for ResultSchema {
+    const EXPECTED: &'static str = "a document a command prints, by reference";
+    const EXAMPLE: &'static str =
+        "{format: json, document: taktsim-result/1, schema_command: taktsim schema result}";
+    const SCHEMA_NAME: Option<&'static str> = Some("ResultSchema");
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let format = fields.required("format");
+        fields.describe_key("format", "The value of `--format` that prints it.");
+        let document = fields.required("document");
+        fields.describe_key("document", "The document's own `format`.");
+        let schema_command = fields.optional("schema_command");
+        fields.describe_key("schema_command", "The command that prints its JSON Schema.");
+        Some(Self {
+            format: format?,
+            document: document?,
+            schema_command: schema_command?,
+        })
+    }
+}
+
+/// One command: in the index its name, purpose and example, else also its detail.
 #[derive(Debug, Clone, PartialEq)]
 struct CommandInfo {
     name: String,
     purpose: String,
+    example: String,
+    detail: Option<CommandDetail>,
+}
+
+/// What `describe <command>` says of a command and the index leaves out.
+#[derive(Debug, Clone, PartialEq)]
+struct CommandDetail {
     writes: String,
     long_running: bool,
     budget: Option<AnyJson>,
     needs_person: bool,
     arguments: Vec<ArgumentInfo>,
     input_schemas: Vec<InputSchema>,
-    result_schema: AnyJson,
+    result_schemas: Vec<ResultSchema>,
     exit_codes: Vec<CommandExit>,
     warning_types: Vec<String>,
-    example: String,
 }
 
 impl Encode for CommandInfo {
     fn encode(&self) -> Json {
-        Json::object([])
+        let brief = Json::object([])
             .with("name", &self.name)
             .with("purpose", &self.purpose)
-            .with("writes", &self.writes)
-            .with("long_running", &self.long_running)
-            .with_optional("budget", self.budget.as_ref())
-            .with("needs_person", &self.needs_person)
-            .with("arguments", &self.arguments)
-            .with("input_schemas", &self.input_schemas)
-            .with("result_schema", &self.result_schema)
-            .with("exit_codes", &self.exit_codes)
-            .with("warning_types", &self.warning_types)
-            .with("example", &self.example)
+            .with("example", &self.example);
+        let Some(detail) = &self.detail else {
+            return brief;
+        };
+        brief
+            .with("writes", &detail.writes)
+            .with("long_running", &detail.long_running)
+            .with_optional("budget", detail.budget.as_ref())
+            .with("needs_person", &detail.needs_person)
+            .with("arguments", &detail.arguments)
+            .with("input_schemas", &detail.input_schemas)
+            .with("result_schemas", &detail.result_schemas)
+            .with("exit_codes", &detail.exit_codes)
+            .with("warning_types", &detail.warning_types)
     }
 }
 
@@ -938,34 +1008,43 @@ impl Record for CommandInfo {
     const EXPECTED: &'static str = "a command";
     const EXAMPLE: &'static str = "{name: run, purpose: Run a model.}";
     const SCHEMA_NAME: Option<&'static str> = Some("Command");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "A command. The index has its `name`, `purpose` and `example`; the other keys come with `describe <command>` and `describe all`.",
+    );
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let name = fields.required("name");
         let purpose = fields.required("purpose");
-        let writes = fields.required("writes");
-        let long_running = fields.required("long_running");
-        let budget = fields.optional("budget");
-        let needs_person = fields.required("needs_person");
-        let arguments = fields.required("arguments");
-        let input_schemas = fields.required("input_schemas");
-        let result_schema = fields.required("result_schema");
-        let exit_codes = fields.required("exit_codes");
-        let warning_types = fields.optional::<Vec<String>>("warning_types");
         let example = fields.required("example");
+        let writes = fields.optional::<String>("writes");
+        let long_running = fields.optional::<bool>("long_running");
+        let budget = fields.optional("budget");
+        let needs_person = fields.optional::<bool>("needs_person");
+        let arguments = fields.optional::<Vec<ArgumentInfo>>("arguments");
+        let input_schemas = fields.optional::<Vec<InputSchema>>("input_schemas");
+        let result_schemas = fields.optional::<Vec<ResultSchema>>("result_schemas");
+        let exit_codes = fields.optional::<Vec<CommandExit>>("exit_codes");
+        let warning_types = fields.optional::<Vec<String>>("warning_types");
+        let (long_running, budget, needs_person) = (long_running?, budget?, needs_person?);
+        let (arguments, input_schemas) = (arguments?, input_schemas?);
+        let (result_schemas, exit_codes) = (result_schemas?, exit_codes?);
+        let warning_types = warning_types?;
         Some(Self {
             name: name?,
             purpose: purpose?,
-            writes: writes?,
-            long_running: long_running?,
-            budget: budget?,
-            needs_person: needs_person?,
-            arguments: arguments?,
-            input_schemas: input_schemas?,
-            result_schema: result_schema?,
-            exit_codes: exit_codes?,
-            warning_types: warning_types?.unwrap_or_default(),
             example: example?,
+            detail: writes?.map(|writes| CommandDetail {
+                writes,
+                long_running: long_running.unwrap_or_default(),
+                budget,
+                needs_person: needs_person.unwrap_or_default(),
+                arguments: arguments.unwrap_or_default(),
+                input_schemas: input_schemas.unwrap_or_default(),
+                result_schemas: result_schemas.unwrap_or_default(),
+                exit_codes: exit_codes.unwrap_or_default(),
+                warning_types: warning_types.unwrap_or_default(),
+            }),
         })
     }
 }
@@ -1001,49 +1080,171 @@ impl Record for ExitCodeInfo {
     }
 }
 
-/// The document `taktsim describe` prints.
+/// The value of the document's `format`.
+struct DescribeFormat;
+
+impl Decode for DescribeFormat {
+    const EXPECTED: &'static str = DESCRIBE_FORMAT;
+    const EXAMPLE: &'static str = DESCRIBE_FORMAT;
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        if String::decode(node, cx)? == DESCRIBE_FORMAT {
+            return Some(Self);
+        }
+        cx.wrong_type::<Self>(node);
+        None
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([("const", Json::from(DESCRIBE_FORMAT))])
+    }
+}
+
+/// What `taktsim describe` is asked for (ADR-0052 §1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Topic {
+    /// Nothing: the index.
+    Index,
+    /// These commands: one, or each command of a group.
+    Commands(Vec<String>),
+    /// Everything.
+    All,
+}
+
+impl Topic {
+    /// What the words after `describe` ask for, `trace query` as one word or two; the
+    /// error line of a name there is no command of.
+    pub(crate) fn of(words: &[String]) -> Result<Self, Box<Diagnostic>> {
+        let name = words
+            .iter()
+            .flat_map(|word| word.split_whitespace())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if words.is_empty() {
+            return Ok(Self::Index);
+        }
+        if name == "all" {
+            return Ok(Self::All);
+        }
+        let parser = built_parser();
+        let names: Vec<String> = leaves(&parser).into_iter().map(|(name, _)| name).collect();
+        let group = format!("{name} ");
+        let asked: Vec<String> = names
+            .iter()
+            .filter(|known| **known == name || (!name.is_empty() && known.starts_with(&group)))
+            .cloned()
+            .collect();
+        if asked.is_empty() {
+            let line = Diagnostic::error("args.unknown_command", format!("no command `{name}`"))
+                .at("<command>")
+                .found(name)
+                .allowed(topic_names(&names).join(", "))
+                .example("taktsim describe run");
+            return Err(Box::new(line));
+        }
+        Ok(Self::Commands(asked))
+    }
+
+    /// The word of the document's `describes`.
+    const fn word(&self) -> &'static str {
+        match self {
+            Self::Index => "index",
+            Self::Commands(_) => "command",
+            Self::All => "all",
+        }
+    }
+
+    /// Whether the document holds the command `name`.
+    fn holds(&self, name: &str) -> bool {
+        match self {
+            Self::Index | Self::All => true,
+            Self::Commands(asked) => asked.iter().any(|a| a == name),
+        }
+    }
+}
+
+/// What `describe` takes: every command, each group once before its commands, and `all`.
+fn topic_names(commands: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for command in commands {
+        if let Some((group, _)) = command.split_once(' ')
+            && !names.iter().any(|name| name == group)
+        {
+            names.push(group.to_owned());
+        }
+        names.push(command.clone());
+    }
+    names.push("all".to_owned());
+    names
+}
+
+/// The document `taktsim describe` prints, in one of three forms that `describes`
+/// tells apart (ADR-0052 §1).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Describe {
+    describes: String,
     package_version: String,
     exit_codes: Vec<ExitCodeInfo>,
-    error_schema: AnyJson,
-    schema: AnyJson,
+    /// With `all` only.
+    error_schema: Option<AnyJson>,
+    /// With `all` only.
+    schema: Option<AnyJson>,
     commands: Vec<CommandInfo>,
-    /// The kinds of metric a run reports, for a checks file (issue #133).
-    metrics: Vec<MetricKind>,
+    /// The kinds of metric a run reports, for a checks file (issue #133): with `all`,
+    /// and with a command that takes their names.
+    metrics: Option<Vec<MetricKind>>,
 }
 
 impl Encode for Describe {
     fn encode(&self) -> Json {
         Json::object([])
             .with("format", &DESCRIBE_FORMAT)
+            .with("describes", &self.describes)
             .with("package_version", &self.package_version)
             .with("exit_codes", &self.exit_codes)
-            .with("error_schema", &self.error_schema)
-            .with("schema", &self.schema)
+            .with_optional("error_schema", self.error_schema.as_ref())
+            .with_optional("schema", self.schema.as_ref())
             .with("commands", &self.commands)
-            .with("metrics", &self.metrics)
+            .with_optional("metrics", self.metrics.as_ref())
     }
 }
 
 impl Record for Describe {
     const EXPECTED: &'static str = "the description of the CLI";
-    const EXAMPLE: &'static str = "{format: taktsim-describe/1}";
+    const EXAMPLE: &'static str = "{format: taktsim-describe/2, describes: index}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "Every command of the CLI, its inputs, outputs and errors. Generated from its types; do not edit.",
+        "The commands of the CLI, their inputs, outputs and errors. Generated from its types; do not edit.",
     );
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let format = fields.required::<String>("format");
+        let format = fields.required::<DescribeFormat>("format");
+        let describes = fields.required("describes");
+        fields.describe_key(
+            "describes",
+            "`index`: every command's name, purpose and example, from `describe`. `command`: one command in full, or each of a group, from `describe <command>`. `all`: every command in full with the metrics and the schemas of this document and of an error, from `describe all`.",
+        );
         let package_version = fields.required("package_version");
         let exit_codes = fields.required("exit_codes");
-        let error_schema = fields.required("error_schema");
-        let schema = fields.required("schema");
+        let error_schema = fields.optional("error_schema");
+        fields.describe_key(
+            "error_schema",
+            "The JSON Schema of an error line on stderr, with `describe all`; `taktsim schema error` prints it too.",
+        );
+        let schema = fields.optional("schema");
+        fields.describe_key(
+            "schema",
+            "The JSON Schema of this document, with `describe all`; `taktsim schema describe` prints it too.",
+        );
         let commands = fields.required("commands");
-        let metrics = fields.required("metrics");
+        let metrics = fields.optional("metrics");
+        fields.describe_key(
+            "metrics",
+            "The kinds of metric a run reports, with `describe all` and with the commands that take a metric's name: `compare` and `what-if`.",
+        );
         format?;
         Some(Self {
+            describes: describes?,
             package_version: package_version?,
             exit_codes: exit_codes?,
             error_schema: error_schema?,
@@ -1114,6 +1315,37 @@ pub(crate) fn built_parser() -> clap::Command {
     parser
 }
 
+/// The parser the command line is read with: [`built_parser`]'s, and `--help` ends with
+/// the exit codes, of all commands or of the one asked about (ADR-0052 §1).
+pub(crate) fn parser_with_exit_codes() -> clap::Command {
+    let mut parser = Cli::command().after_help(exit_code_help(EXIT_CODES.iter().copied()));
+    for command in every_command() {
+        let codes = facts(&command).exits.iter().filter_map(|(code, _)| {
+            EXIT_CODES
+                .iter()
+                .copied()
+                .find(|(known, _)| u32::from(*known) == *code)
+        });
+        let help = exit_code_help(codes);
+        parser = match command_name(&command).split_once(' ') {
+            Some((group, leaf)) => parser.mut_subcommand(group, |sub| {
+                sub.mut_subcommand(leaf, |sub| sub.after_help(help))
+            }),
+            None => parser.mut_subcommand(command_name(&command), |sub| sub.after_help(help)),
+        };
+    }
+    parser
+}
+
+/// The end of a `--help`: each code with its meaning.
+fn exit_code_help(codes: impl Iterator<Item = (u8, &'static str)>) -> String {
+    let mut text = "Exit codes:".to_owned();
+    for (code, meaning) in codes {
+        let _ = write!(text, "\n  {code:<4} {meaning}");
+    }
+    text
+}
+
 /// The names `taktsim schema` takes, as its error for another name lists them: the
 /// documents `taktsim-run` has a schema of, `describe`, then the component types of
 /// `model`, a model schema. `describe` lists them as the allowed values of `<type>`
@@ -1124,67 +1356,122 @@ pub(crate) fn schema_type_names(model: &Json) -> Vec<&str> {
     names
 }
 
-/// The description of this CLI.
-pub(crate) fn describe(registry: &Registry<Flow>) -> Describe {
+/// Whether a command takes a metric's name, in an argument or an input file, so that
+/// its description lists the metrics. Exhaustive, as `facts`.
+const fn takes_metrics(command: &Command) -> bool {
+    match command {
+        Command::Compare(_) | Command::WhatIf(_) => true,
+        Command::Describe { .. }
+        | Command::Schema { .. }
+        | Command::Validate { .. }
+        | Command::Run(_)
+        | Command::Render { .. }
+        | Command::Trace { .. }
+        | Command::Store { .. } => false,
+    }
+}
+
+/// The arguments of `command`, with what the parser does not hold of them.
+fn arguments(
+    sub: &clap::Command,
+    command: &Command,
+    schema_types: &[String],
+    topics: &[String],
+) -> Vec<ArgumentInfo> {
+    sub.get_arguments()
+        .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
+        .map(argument_info)
+        .map(|mut info| {
+            if info.name == "--format" && result_always_json(command) {
+                JSON_ONLY_FORMAT_HELP.clone_into(&mut info.help);
+            }
+            // `schema` and `describe` check their name themselves, so the parser holds
+            // no list.
+            if info.name == "<type>" && matches!(command, Command::Schema { .. }) {
+                info.allowed = schema_types.to_vec();
+            }
+            if info.name == "<command>" && matches!(command, Command::Describe { .. }) {
+                info.allowed = topics.to_vec();
+            }
+            info
+        })
+        .collect()
+}
+
+/// What `describe <command>` adds to the index.
+fn detail(facts: Facts, command: &Command, arguments: Vec<ArgumentInfo>) -> CommandDetail {
+    CommandDetail {
+        writes: facts.writes.to_owned(),
+        long_running: facts.long_running,
+        budget: facts.budget.map(AnyJson),
+        needs_person: facts.needs_person,
+        arguments,
+        input_schemas: facts
+            .input_schemas
+            .iter()
+            .map(|(argument, schema_command)| InputSchema {
+                argument: (*argument).to_owned(),
+                schema_command: (*schema_command).to_owned(),
+            })
+            .collect(),
+        result_schemas: facts
+            .results
+            .iter()
+            .map(|(format, document, schema_command)| ResultSchema {
+                format: (*format).to_owned(),
+                document: (*document).to_owned(),
+                schema_command: schema_command.map(str::to_owned),
+            })
+            .collect(),
+        exit_codes: facts
+            .exits
+            .iter()
+            .map(|(code, types)| CommandExit {
+                code: *code,
+                error_types: types.iter().map(|t| (*t).to_owned()).collect(),
+            })
+            .collect(),
+        warning_types: warnings(command).iter().map(|t| (*t).to_owned()).collect(),
+    }
+}
+
+/// The description of this CLI, as far as `topic` asks for it.
+pub(crate) fn describe(registry: &Registry<Flow>, topic: &Topic) -> Describe {
     let parser = built_parser();
     let known = every_command();
+    let all = *topic == Topic::All;
     let model = model_schema(registry.catalog());
     let schema_types: Vec<String> = schema_type_names(&model)
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let commands = leaves(&parser)
+    let subs = leaves(&parser);
+    let names: Vec<String> = subs.iter().map(|(name, _)| name.clone()).collect();
+    let topics = topic_names(&names);
+    let mut metrics = all;
+    let commands = subs
         .into_iter()
+        .filter(|(name, _)| topic.holds(name))
         .filter_map(|(name, sub)| {
             let command = known.iter().find(|c| command_name(c) == name)?;
             let facts = facts(command);
+            let example = facts.example.to_owned();
+            metrics |= *topic != Topic::Index && takes_metrics(command);
             Some(CommandInfo {
                 name,
                 purpose: sub
                     .get_about()
                     .map_or_else(String::new, ToString::to_string),
-                writes: facts.writes.to_owned(),
-                long_running: facts.long_running,
-                budget: facts.budget.map(AnyJson),
-                needs_person: facts.needs_person,
-                arguments: sub
-                    .get_arguments()
-                    .filter(|arg| !matches!(arg.get_id().as_str(), "help" | "version"))
-                    .map(argument_info)
-                    .map(|mut info| {
-                        if info.name == "--format" && result_always_json(command) {
-                            JSON_ONLY_FORMAT_HELP.clone_into(&mut info.help);
-                        }
-                        // `schema` checks its name itself, so the parser holds no list.
-                        if info.name == "<type>" && matches!(command, Command::Schema { .. }) {
-                            info.allowed.clone_from(&schema_types);
-                        }
-                        info
-                    })
-                    .collect(),
-                input_schemas: facts
-                    .input_schemas
-                    .iter()
-                    .map(|(argument, schema_command)| InputSchema {
-                        argument: (*argument).to_owned(),
-                        schema_command: (*schema_command).to_owned(),
-                    })
-                    .collect(),
-                result_schema: AnyJson(facts.result_schema),
-                exit_codes: facts
-                    .exits
-                    .iter()
-                    .map(|(code, types)| CommandExit {
-                        code: *code,
-                        error_types: types.iter().map(|t| (*t).to_owned()).collect(),
-                    })
-                    .collect(),
-                warning_types: warnings(command).iter().map(|t| (*t).to_owned()).collect(),
-                example: facts.example.to_owned(),
+                example,
+                detail: (*topic != Topic::Index).then(|| {
+                    let arguments = arguments(sub, command, &schema_types, &topics);
+                    detail(facts, command, arguments)
+                }),
             })
         })
         .collect();
     Describe {
+        describes: topic.word().to_owned(),
         package_version: env!("CARGO_PKG_VERSION").to_owned(),
         exit_codes: EXIT_CODES
             .iter()
@@ -1193,16 +1480,16 @@ pub(crate) fn describe(registry: &Registry<Flow>) -> Describe {
                 meaning: (*meaning).to_owned(),
             })
             .collect(),
-        error_schema: AnyJson(diagnostic_schema()),
-        schema: AnyJson(describe_schema()),
+        error_schema: all.then(|| AnyJson(diagnostic_schema())),
+        schema: all.then(|| AnyJson(describe_schema())),
         commands,
-        metrics: metric_kinds(registry),
+        metrics: metrics.then(|| metric_kinds(registry)),
     }
 }
 
-/// The document as printed and committed.
-pub(crate) fn describe_text(registry: &Registry<Flow>) -> String {
-    let mut text = describe(registry).encode().to_pretty();
+/// The document as printed; the index is the one committed.
+pub(crate) fn describe_text(registry: &Registry<Flow>, topic: &Topic) -> String {
+    let mut text = describe(registry, topic).encode().to_pretty();
     text.push('\n');
     text
 }
@@ -1225,7 +1512,7 @@ mod tests {
         let parsed: BTreeSet<String> = leaves(&parser).into_iter().map(|(n, _)| n).collect();
         assert_eq!(known, parsed);
         assert_eq!(
-            describe(&taktsim_components::standard().unwrap())
+            describe(&taktsim_components::standard().unwrap(), &Topic::All)
                 .commands
                 .len(),
             parsed.len()
@@ -1249,10 +1536,10 @@ mod tests {
             }
         }
         assert_eq!(value_type("NO SUCH NAME"), None);
-        for info in describe(&taktsim_components::standard().unwrap())
+        for info in describe(&taktsim_components::standard().unwrap(), &Topic::All)
             .commands
             .iter()
-            .flat_map(|c| &c.arguments)
+            .flat_map(|c| &c.detail.as_ref().unwrap().arguments)
         {
             assert_ne!(info.value_type, "unknown", "{}", info.name);
         }
@@ -1260,29 +1547,34 @@ mod tests {
 
     #[test]
     fn it_reads_back_as_itself() {
-        let text = describe_text(&taktsim_components::standard().unwrap());
-        let read: Describe = decode_str(&text, Format::Json).unwrap();
-        assert_eq!(read, describe(&taktsim_components::standard().unwrap()));
+        let registry = taktsim_components::standard().unwrap();
+        let one = Topic::of(&["trace".to_owned(), "query".to_owned()]).unwrap();
+        for topic in [Topic::Index, one, Topic::All] {
+            let text = describe_text(&registry, &topic);
+            let read: Describe = decode_str(&text, Format::Json).unwrap();
+            assert_eq!(read, describe(&registry, &topic));
+        }
     }
 
     /// `run` is long-running from M8 on, and states its budget (ADR-0025 §9); nothing
     /// needs a person.
     #[test]
     fn only_run_is_long_running_and_nothing_needs_a_person() {
-        for command in describe(&taktsim_components::standard().unwrap()).commands {
+        for command in describe(&taktsim_components::standard().unwrap(), &Topic::All).commands {
+            let detail = command.detail.unwrap();
             assert_eq!(
-                command.long_running,
+                detail.long_running,
                 command.name == "run",
                 "{}",
                 command.name
             );
             assert_eq!(
-                command.budget.is_some(),
-                command.long_running,
+                detail.budget.is_some(),
+                detail.long_running,
                 "{}",
                 command.name
             );
-            assert!(!command.needs_person, "{}", command.name);
+            assert!(!detail.needs_person, "{}", command.name);
             assert!(!command.purpose.is_empty(), "{}", command.name);
             assert!(command.example.starts_with("taktsim "), "{}", command.name);
         }

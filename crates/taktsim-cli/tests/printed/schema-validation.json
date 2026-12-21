@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What `taktsim validate` found. Readers ignore unknown keys.",
+  "properties": {
+    "errors": {
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": "taktsim-validation/1"
+    },
+    "model": {},
+    "model_hash": {
+      "$ref": "#/$defs/Sha256"
+    },
+    "system_hash": {
+      "$ref": "#/$defs/Sha256"
+    },
+    "valid": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "format",
+    "valid",
+    "errors"
+  ],
+  "title": "taktsim-validation/1",
+  "type": "object",
+  "$defs": {
+    "Diagnostic": {
+      "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
+      "properties": {
+        "allowed": {
+          "type": "string"
+        },
+        "column": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coverage": {
+          "description": "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
+          "properties": {
+            "after_last": {
+              "description": "Seconds of compared time after the last reading.",
+              "type": "number"
+            },
+            "before_first": {
+              "description": "Seconds of compared time before the first reading.",
+              "type": "number"
+            },
+            "checks_affected": {
+              "description": "The checks whose values read compared time before the first or after the last reading, in the order of the checks file.",
+              "items": {
+                "properties": {
+                  "data": {
+                    "description": "The data it reads: entity, signal and kind.",
+                    "properties": {
+                      "entity": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "signal": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "entity",
+                      "signal",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "index": {
+                    "description": "Its place in the checks file's checks, from 0.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "metric": {
+                    "description": "Its metric, as the checks file names it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "metric",
+                  "data"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "first": {
+              "description": "The instant of the first reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "last": {
+              "description": "The instant of the last reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "longest_between": {
+              "description": "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
+              "type": "number"
+            },
+            "periods_compared": {
+              "description": "How many periods (or shifts) are compared: the length of the comparison's periods.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periods_without_readings": {
+              "description": "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "readings": {
+              "description": "How many rows were read: rows with a plausible value of an entity and signal that some check names, wherever they lie in time.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "time_compared": {
+              "description": "Seconds of compared time: the windows of the checks whose data are events or held values, in the periods where their values are defined, each moment counted once.",
+              "type": "number"
+            },
+            "wanted": {
+              "description": "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
+              "properties": {
+                "from": {
+                  "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                },
+                "to": {
+                  "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "readings",
+            "first",
+            "last",
+            "time_compared",
+            "before_first",
+            "after_last",
+            "longest_between",
+            "periods_compared",
+            "periods_without_readings",
+            "checks_affected",
+            "wanted"
+          ],
+          "type": "object"
+        },
+        "example": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "found": {
+          "type": "string"
+        },
+        "items_alive": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "error",
+            "warning",
+            "progress"
+          ]
+        },
+        "line": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "recent": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "store": {
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/$defs/Duration"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "type",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "Sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  }
+}

@@ -34,10 +34,24 @@ followed.
 - With it, stderr carries only errors and warnings the full document does not hold, and
   no progress.
 - **`describe` alone prints an index**: each command's purpose and example, and the exit
-  codes (about 4 KB). `describe <command>` prints one command (1 to 8 KB), `describe all`
+  codes (about 4 KB). `describe <command>` prints one command (3 to 10 KB), `describe all`
   everything. Result schemas are named, not copied in. The format is
   `taktsim-describe/2`, and its field `describes` says `index`, `command` or `all`.
 - `--format json` stays complete, and `--help` lists each exit code with its meaning.
+
+Settled when it was built (M21a):
+
+- The formats are `taktsim-result-summary/1` and `taktsim-what-if-summary/1`; `taktsim
+  schema result-summary` and `what-if-summary` print their schemas, which list the keys.
+  A run of one seed keeps its `run_id` and `seed`. In a what-if, each side's value comes
+  without its own interval, which is in that side's summary; the difference has its own.
+  A stopping rule's outcome stays, the list of its steps does not.
+- In `describe`, `result_schemas` (`format`, `document`, `schema_command`) replaces
+  `result_schema`. `metrics` is in `compare`, `what-if` and `all`; the schema of an error
+  line and `describe`'s own are in `all` and in `taktsim schema`. `describe trace` and
+  `describe store` print each command of the group.
+- `schemas/cli/describe.json` holds the index. `describe all` and every result schema are
+  committed beside the CLI's tests, and a required test keeps them fresh.
 
 ### 2. "Can't tell yet" is a verdict
 

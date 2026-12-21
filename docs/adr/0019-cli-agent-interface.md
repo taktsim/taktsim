@@ -39,7 +39,8 @@ prints the JSON Schema of a model or component type. `--help` stays, for people.
 
 *Amended by ADR-0052 §1, from v0.3:* `taktsim describe` prints an index, `describe
 <command>` one command and `describe all` this document, with result schemas named
-instead of copied in.
+instead of copied in. `schemas/cli/describe.json` holds the index; a required test keeps
+`describe all` and every result schema fresh.
 
 ### 2. Machine-readable output
 

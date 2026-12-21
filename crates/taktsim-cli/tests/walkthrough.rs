@@ -5,7 +5,7 @@
 mod support;
 
 use support::Dir;
-use support::manual::{Manual, flag, json_format};
+use support::manual::{Manual, document, flag, json_format};
 use taktsim_model::Json;
 
 /// It wants to know what a model looks like: `validate` names the schema's command.
@@ -103,7 +103,8 @@ fn runs_and_reads_the_result(dir: &Dir, manual: &Manual) -> String {
     let result = ran.json();
     assert_eq!(result["complete"], true, "`complete` is what it decides by");
     assert_eq!(
-        run["result_schema"]["properties"]["format"]["const"], result["format"],
+        *document(run),
+        result["format"],
         "it is the document `describe` promised"
     );
 
@@ -165,7 +166,8 @@ fn reads_the_trace_and_draws_the_line(dir: &Dir, manual: &Manual, run_id: &str) 
     assert_eq!(first.code, 0, "{}", first.stderr);
     let page = first.json();
     assert_eq!(
-        query["result_schema"]["properties"]["format"]["const"], page["format"],
+        *document(query),
+        page["format"],
         "it is the document `describe` promised"
     );
     assert_eq!(page["records"].as_array().unwrap().len(), 2);
@@ -200,7 +202,8 @@ fn lists_shows_and_removes(dir: &Dir, manual: &Manual, run_id: &str) {
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     let before = listed.json();
     assert_eq!(
-        list["result_schema"]["properties"]["format"]["const"], before["format"],
+        *document(list),
+        before["format"],
         "it is the document `describe` promised"
     );
     let ids: Vec<&str> = before["runs"]
@@ -259,9 +262,7 @@ fn lists_shows_and_removes(dir: &Dir, manual: &Manual, run_id: &str) {
 fn walkthrough_uses_only_describe() {
     let dir = Dir::new();
     // All an agent knows.
-    let described = dir.taktsim(&["describe"]);
-    assert_eq!(described.code, 0);
-    let manual = Manual(described.json());
+    let manual = Manual::read(|args| dir.taktsim(args).stdout);
     learns_the_model_format(&dir, &manual);
     validates_and_fixes(&dir, &manual);
     let run_id = runs_and_reads_the_result(&dir, &manual);

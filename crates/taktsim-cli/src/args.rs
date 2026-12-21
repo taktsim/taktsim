@@ -14,14 +14,16 @@ use taktsim_units::SimDuration;
     version,
     subcommand_required = true,
     disable_help_subcommand = true,
-    help_template = "usage: {usage}\n\n{about}\n\n{all-args}\n"
+    help_template = "usage: {usage}\n\n{about}\n\n{all-args}{after-help}\n"
 )]
 pub(crate) struct Cli {
     /// What to do.
     #[command(subcommand)]
     pub(crate) command: Command,
     /// How to print the result: `text` is for people and may change in any release;
-    /// `json` is one document on stdout and JSON Lines on stderr, what scripts read.
+    /// `json` is one document on stdout and JSON Lines on stderr, what scripts read;
+    /// `json-summary` is a short part of that document for `run` and `what-if`, the same
+    /// document for the other commands, and on stderr only what the document does not say.
     #[arg(
         long,
         global = true,
@@ -35,9 +37,14 @@ pub(crate) struct Cli {
 /// The commands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
-    /// Print every command with its inputs, outputs and errors, as one JSON document.
-    Describe,
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if` or `describe`.
+    /// Print the list of commands and the exit codes, or all about one command, as one JSON document.
+    Describe {
+        /// The command to describe, such as `run` or `trace query`; `trace` or `store` for
+        /// each of its commands, or `all` for every command and metric. Without it, the list.
+        #[arg(value_name = "COMMAND")]
+        command: Vec<String>,
+    },
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `what-if-summary` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -141,16 +148,17 @@ pub(crate) enum TraceCommand {
 /// The arguments of `trace query`.
 #[derive(Debug, Args)]
 pub(crate) struct TraceQueryArgs {
-    /// The run, a `runs[].run_id` of its result.
+    /// The run, a `runs[].run_id` of its result. For one run of an experiment, `run` with
+    /// that one `--seed` and `--format json-summary` prints its id without running again.
     #[arg(value_name = "RUN_ID")]
     pub(crate) run_id: RunId,
     /// Which records: a condition over index, kind, time, component, from, seq, item,
     /// age, how, message and state, such as `kind == 'item_disposed' and age > 20min`.
     /// A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every
-    /// note, `not (item == 5)` for no note. Every record without it.
+    /// note, `not (item == 5)` for no note. Without a filter, the page holds every record.
     #[arg(long, value_name = "FILTER")]
     pub(crate) filter: Option<String>,
-    /// The most records on the page.
+    /// The most records on the page, from 1 to 10000.
     #[arg(
         long,
         value_name = "LIMIT",
@@ -286,4 +294,16 @@ pub(crate) enum Format {
     Text,
     /// One JSON document on stdout, JSON Lines on stderr.
     Json,
+    /// The short part of that document, where the command has one.
+    JsonSummary,
+}
+
+impl Format {
+    /// Whether stdout holds a JSON document and stderr JSON Lines.
+    pub(crate) const fn is_json(self) -> bool {
+        match self {
+            Self::Text => false,
+            Self::Json | Self::JsonSummary => true,
+        }
+    }
 }

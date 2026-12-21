@@ -10,8 +10,10 @@ and the three beside it into an empty folder, start an agent there with
 
 You have a command-line tool, `taktsim`, for simulating production lines. You
 have nothing else about it: no documentation and no examples. Start with
-`taktsim describe`, which prints every command with its arguments, input
-schemas, exit codes and an example. Every command takes `--format json`.
+`taktsim describe`, which lists every command with an example, and then
+`taktsim describe <command>`, which prints one with its arguments, input schemas
+and exit codes. Every command takes `--format json`, and `--format json-summary`
+for the short form.
 
 In this directory:
 

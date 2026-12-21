@@ -7,6 +7,30 @@ use taktsim_model::Json;
 pub struct Manual(pub Json);
 
 impl Manual {
+    /// Read as an agent reads it: the index, then `describe <command>` for each command
+    /// the index lists, each short enough for a shell that cuts at 30,000 characters.
+    /// `print` runs the binary and returns its stdout.
+    pub fn read(mut print: impl FnMut(&[&str]) -> String) -> Self {
+        let index = print(&["describe"]);
+        let mut commands = Vec::new();
+        let mut metrics = Json::Null;
+        for listed in super::parse(&index)["commands"].as_array().unwrap() {
+            let mut args = vec!["describe"];
+            args.extend(words(listed));
+            let printed = print(&args);
+            assert!(printed.len() < 30_000, "{args:?}: {}", printed.len());
+            let described = super::parse(&printed);
+            commands.extend(described["commands"].as_array().unwrap().to_vec());
+            if described["metrics"].as_array().is_some() {
+                metrics = described["metrics"].clone();
+            }
+        }
+        Self(Json::object([
+            ("commands", Json::Array(commands)),
+            ("metrics", metrics),
+        ]))
+    }
+
     /// The command whose purpose says `purpose_word`; an unknown word fails the test.
     pub fn command(&self, purpose_word: &str) -> &Json {
         self.0["commands"]
@@ -71,6 +95,17 @@ pub fn json_format(command: &Json) -> [&str; 2] {
         .and_then(Json::as_str)
         .unwrap();
     [format["name"].as_str().unwrap(), json]
+}
+
+/// The `format` of the document `command` prints with `--format json`.
+pub fn document(command: &Json) -> &Json {
+    command["result_schemas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["format"] == "json")
+        .map(|r| &r["document"])
+        .unwrap()
 }
 
 /// Whether `command` exits with `code`, by its documented exit codes.

@@ -1,0 +1,632 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The short form of a what-if: a part of `taktsim-what-if/1` with the same keys and values. Left out: the seeds, each run's own values, each side's own accuracy, and the sentences that explain a statement. Nothing passes or fails. Readers ignore unknown keys.",
+  "properties": {
+    "base": {
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "provenance": {
+          "properties": {
+            "model_hash": {
+              "description": "The hash of the model that ran: another version of it has another.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "model_hash"
+          ],
+          "type": "object"
+        },
+        "replications": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stop_reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "complete",
+        "stop_reason",
+        "replications",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "changes": {
+      "items": {
+        "properties": {
+          "base": {},
+          "only_in": {
+            "type": "string"
+          },
+          "other": {},
+          "path": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "counts": {
+      "properties": {
+        "higher": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lower": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "no_significant_difference": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "not_judged": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "higher",
+        "lower",
+        "no_significant_difference",
+        "not_judged"
+      ],
+      "type": "object"
+    },
+    "error_rate": {
+      "properties": {
+        "covered": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "judged": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nominal": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stated": {
+          "description": "The chance that any `higher` or `lower` of the whole what-if is wrong.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "stated",
+        "judged",
+        "covered",
+        "nominal"
+      ],
+      "type": "object"
+    },
+    "format": {
+      "const": "taktsim-what-if-summary/1"
+    },
+    "not_compared": {
+      "items": {
+        "properties": {
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "labels",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "other": {
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "provenance": {
+          "properties": {
+            "model_hash": {
+              "description": "The hash of the model that ran: another version of it has another.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "model_hash"
+          ],
+          "type": "object"
+        },
+        "replications": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stop_reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "complete",
+        "stop_reason",
+        "replications",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "pairing": {
+      "properties": {
+        "paired": {
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.",
+          "type": "string"
+        },
+        "window": {
+          "properties": {
+            "base_warm_up": {
+              "$ref": "#/$defs/Duration"
+            },
+            "floor": {
+              "$ref": "#/$defs/Duration"
+            },
+            "from": {
+              "$ref": "#/$defs/Duration"
+            },
+            "not_applied": {
+              "type": "string"
+            },
+            "other_warm_up": {
+              "$ref": "#/$defs/Duration"
+            },
+            "refolded": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "from",
+            "base_warm_up",
+            "other_warm_up",
+            "floor",
+            "refolded"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "paired"
+      ],
+      "type": "object"
+    },
+    "targets": {
+      "items": {
+        "properties": {
+          "base": {
+            "properties": {
+              "accuracy": {
+                "items": {
+                  "properties": {
+                    "interval": {
+                      "properties": {
+                        "level": {
+                          "type": "number"
+                        },
+                        "lower": {
+                          "type": "number"
+                        },
+                        "upper": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "lower",
+                        "upper",
+                        "level"
+                      ],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "stopping": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "of": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reached": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "undefined": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "reached",
+              "of",
+              "undefined",
+              "accuracy"
+            ],
+            "type": "object"
+          },
+          "other": {
+            "properties": {
+              "accuracy": {
+                "items": {
+                  "properties": {
+                    "interval": {
+                      "properties": {
+                        "level": {
+                          "type": "number"
+                        },
+                        "lower": {
+                          "type": "number"
+                        },
+                        "upper": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "lower",
+                        "upper",
+                        "level"
+                      ],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "stopping": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "of": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reached": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "undefined": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "reached",
+              "of",
+              "undefined",
+              "accuracy"
+            ],
+            "type": "object"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "base"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "values": {
+      "items": {
+        "properties": {
+          "base": {
+            "properties": {
+              "value": {
+                "description": "The value; absent where undefined. Its own accuracy is in that result's summary.",
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "claim": {
+            "description": "`covered` if the stated error rate holds for this verdict, `nominal` if it holds only nominally.",
+            "type": "string"
+          },
+          "claim_reason": {
+            "type": "string"
+          },
+          "difference": {
+            "properties": {
+              "accuracy": {
+                "items": {
+                  "properties": {
+                    "interval": {
+                      "properties": {
+                        "half_width": {
+                          "description": "The interval is `value` plus and minus this, in the value's unit.",
+                          "type": "number"
+                        },
+                        "level": {
+                          "description": "The confidence level, such as 0.95.",
+                          "type": "number"
+                        },
+                        "replications": {
+                          "description": "The runs, or the pairs of runs, it is over.",
+                          "maximum": 4294967295,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "stopping": {
+                          "description": "`sequential` if the number of runs depended on the results: the level is then nominal.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "half_width",
+                        "level"
+                      ],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "description": "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
+                      "type": "string"
+                    },
+                    "of": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reached": {
+                      "description": "Whether the precision asked for was reached.",
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "side": {
+                      "description": "In a what-if, the side the statement is about: `base` or `other`.",
+                      "type": "string"
+                    },
+                    "target": {
+                      "$ref": "#/$defs/AccuracyTarget"
+                    },
+                    "undefined": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "units_inside": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "accuracy"
+            ],
+            "type": "object"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "other": {
+            "properties": {
+              "value": {
+                "description": "The value; absent where undefined. Its own accuracy is in that result's summary.",
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "over": {
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/Over"
+              },
+              "other": {
+                "$ref": "#/$defs/Over"
+              }
+            },
+            "required": [
+              "base",
+              "other"
+            ],
+            "type": "object"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "verdict": {
+            "description": "`higher`, `lower`, `no_significant_difference` or `not_judged`.",
+            "type": "string"
+          },
+          "verdict_interval": {
+            "properties": {
+              "level": {
+                "description": "Its level: 95 % corrected for the number of values judged at once.",
+                "type": "number"
+              },
+              "lower": {
+                "type": "number"
+              },
+              "upper": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "lower",
+              "upper",
+              "level"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "metric",
+          "labels",
+          "unit",
+          "base",
+          "other",
+          "over",
+          "difference",
+          "verdict",
+          "claim"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "base",
+    "values",
+    "counts",
+    "error_rate",
+    "not_compared",
+    "targets"
+  ],
+  "title": "taktsim-what-if-summary/1",
+  "type": "object",
+  "$defs": {
+    "AccuracyTarget": {
+      "properties": {
+        "relative": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "Over": {
+      "oneOf": [
+        {
+          "properties": {
+            "at": false,
+            "from": {
+              "$ref": "#/$defs/Duration"
+            },
+            "to": {
+              "$ref": "#/$defs/Duration"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/Duration"
+            },
+            "from": false,
+            "to": false
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  }
+}

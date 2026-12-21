@@ -7,5 +7,5 @@ exit: 1
 --- stderr ---
 error[args.invalid_value] --format: `yaml` is not a value of --format
   found: yaml
-  allowed: text, json
+  allowed: text, json, json-summary
   example: text

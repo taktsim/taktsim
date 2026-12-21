@@ -1,0 +1,2020 @@
+{
+  "commands": [
+    {
+      "arguments": [
+        {
+          "allowed": [
+            "describe",
+            "schema",
+            "validate",
+            "run",
+            "render",
+            "compare",
+            "what-if",
+            "trace",
+            "trace query",
+            "store",
+            "store list",
+            "store show",
+            "store remove",
+            "all"
+          ],
+          "help": "The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list",
+          "name": "<command>",
+          "positional": true,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "string"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim describe run",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "describe",
+      "needs_person": false,
+      "purpose": "Print the list of commands and the exit codes, or all about one command, as one JSON document",
+      "result_schemas": [
+        {
+          "document": "taktsim-describe/2",
+          "format": "json",
+          "schema_command": "taktsim schema describe"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [
+            "all",
+            "model",
+            "result",
+            "validation",
+            "error",
+            "trace-page",
+            "diagram",
+            "store-listing",
+            "removal",
+            "checks",
+            "observations",
+            "comparison",
+            "what-if",
+            "result-summary",
+            "what-if-summary",
+            "describe",
+            "Buffer",
+            "Inspection",
+            "Machine",
+            "ShiftCalendar",
+            "Sink",
+            "Source"
+          ],
+          "help": "What to print the schema of",
+          "name": "<type>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "string"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim schema Machine",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "schema",
+      "needs_person": false,
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `what-if-summary` or `describe`",
+      "result_schemas": [
+        {
+          "document": "https://json-schema.org/draft/2020-12/schema",
+          "format": "json"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim validate line.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "set.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        }
+      ],
+      "long_running": false,
+      "name": "validate",
+      "needs_person": false,
+      "purpose": "Check a model without running it; with `--set`, return the new version",
+      "result_schemas": [
+        {
+          "document": "taktsim-validation/1",
+          "format": "json",
+          "schema_command": "taktsim schema validation"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The seed, over `model.seed`; a model that draws nothing has none. Repeat it, or give a range such as `1..20`, for an experiment over several seeds; with `experiment.precision`, one seed is the first of a sequence",
+          "name": "--seed",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "seeds"
+        },
+        {
+          "allowed": [],
+          "help": "Another horizon: a new version of the model, with its own hash",
+          "name": "--horizon",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "duration"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash, the same as the file edited the same way. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The most events to process; a run stopped by it is partial and exits 3",
+          "name": "--max-events",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most replications of an experiment; required with `experiment.precision` and for more than 1000 seeds",
+          "name": "--max-runs",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most wall-clock seconds of an experiment; required with `experiment.precision` and for more than 1000 seeds. Only how many replications count depends on it",
+          "name": "--max-seconds",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer. No byte of a result depends on it",
+          "name": "--threads",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication",
+          "name": "--max-memory-mib",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back",
+          "name": "--no-reuse",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays",
+          "name": "--no-traces",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "As text, also the technical lines: the seeds, each value with its error bar in the JSON document's units and names, every note on accuracy, and the progress lines on stderr. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "budget": {
+        "flags": [
+          "--max-runs",
+          "--max-seconds"
+        ],
+        "max_seeds": 100000,
+        "required": "both, with `experiment.precision`, and for a list of more than 1000 seeds; a shorter list is its own budget",
+        "short_list": 1000
+      },
+      "example": "taktsim run line.yaml --seed 1..10 --format json-summary",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "run.no_seed",
+            "run.seed_out_of_range",
+            "run.duplicate_seed",
+            "run.no_budget",
+            "run.budget_too_small",
+            "run.budget_too_large",
+            "run.seed_list_with_precision",
+            "run.no_traces_with_detected_warm_up",
+            "run.build",
+            "set.*"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.component_failed",
+            "run.invariant_violated",
+            "run.conservation_violated",
+            "run.item_not_received",
+            "run.engine",
+            "run.failed",
+            "run.metrics_differ",
+            "run.stalled",
+            "run.clock_stopped",
+            "run.too_many_items",
+            "run.no_draw_claim_false",
+            "run.store_differs",
+            "run.stored_run_differs",
+            "run.trace_format",
+            "run.replay_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+            "run.windows_differ",
+            "run.thread_pool"
+          ]
+        },
+        {
+          "code": 3,
+          "error_types": []
+        },
+        {
+          "code": 4,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "store.format",
+            "store.not_a_store",
+            "store.read",
+            "store.result",
+            "store.write"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        }
+      ],
+      "long_running": true,
+      "name": "run",
+      "needs_person": false,
+      "purpose": "Run a model and keep the run in the run store",
+      "result_schemas": [
+        {
+          "document": "taktsim-result/1",
+          "format": "json",
+          "schema_command": "taktsim schema result"
+        },
+        {
+          "document": "taktsim-result-summary/1",
+          "format": "json-summary",
+          "schema_command": "taktsim schema result-summary"
+        }
+      ],
+      "warning_types": [
+        "run.flag_unused",
+        "run.seed_unused",
+        "run.no_signal_handler"
+      ],
+      "writes": "a run in the run store"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim render line.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "set.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        }
+      ],
+      "long_running": false,
+      "name": "render",
+      "needs_person": false,
+      "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check that it is their line",
+      "result_schemas": [
+        {
+          "document": "taktsim-diagram/1",
+          "format": "json",
+          "schema_command": "taktsim schema diagram"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run or experiment in the store: a result's `runs[].run_id` or its `experiment_id`",
+          "name": "<id>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The measured data: an observation CSV (`taktsim schema observations`)",
+          "name": "<observations>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The checks file: which data are which metric, the periods and the thresholds (`taktsim schema checks`)",
+          "name": "--checks",
+          "positional": false,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "As text, also the technical lines: each metric's name and unit as in the JSON document, each gap with its interval, what more data would do, the rows not used and what the comparison assumes. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id",
+            "checks.*",
+            "observations.*",
+            "compare.no_start",
+            "compare.provenance",
+            "compare.repeated_report",
+            "compare.unit_mismatch",
+            "compare.unmapped_state"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.stored_run_differs"
+          ]
+        },
+        {
+          "code": 5,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result",
+            "checks.io",
+            "observations.io"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<observations>",
+          "schema_command": "taktsim schema observations"
+        },
+        {
+          "argument": "--checks",
+          "schema_command": "taktsim schema checks"
+        }
+      ],
+      "long_running": false,
+      "name": "compare",
+      "needs_person": false,
+      "purpose": "Compare a stored run or experiment with measured data, check by check",
+      "result_schemas": [
+        {
+          "document": "taktsim-comparison/1",
+          "format": "json",
+          "schema_command": "taktsim schema comparison"
+        }
+      ],
+      "warning_types": [
+        "compare.not_shown_within",
+        "compare.measured_varies_more",
+        "compare.unequal_totals",
+        "compare.beyond_readings"
+      ],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The base run or experiment: a result's `runs[].run_id` or its `experiment_id`. Every difference is other − base",
+          "name": "<base>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The other run or experiment; without it, only the targets are reported",
+          "name": "<other>",
+          "positional": true,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results",
+          "name": "--metric",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "metric"
+        },
+        {
+          "allowed": [],
+          "help": "A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more",
+          "name": "--target",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "target"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "As text, also the technical lines: the ids and how the runs pair, each value with its error bar as the JSON document names it, the interval each verdict reads and what the verdicts assume. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json-summary",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id",
+            "what_if.*"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.stored_run_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "what-if",
+      "needs_person": false,
+      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target",
+      "result_schemas": [
+        {
+          "document": "taktsim-what-if/1",
+          "format": "json",
+          "schema_command": "taktsim schema what-if"
+        },
+        {
+          "document": "taktsim-what-if-summary/1",
+          "format": "json-summary",
+          "schema_command": "taktsim schema what-if-summary"
+        }
+      ],
+      "warning_types": [
+        "what_if.not_judged",
+        "what_if.windows_differ",
+        "what_if.floor_not_applied"
+      ],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run, a `runs[].run_id` of its result. For one run of an experiment, `run` with that one `--seed` and `--format json-summary` prints its id without running again",
+          "name": "<run-id>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "run_id"
+        },
+        {
+          "allowed": [],
+          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message and state, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note. Without a filter, the page holds every record",
+          "name": "--filter",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "filter"
+        },
+        {
+          "allowed": [],
+          "default": "100",
+          "help": "The most records on the page, from 1 to 10000",
+          "name": "--limit",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The previous page's `next_cursor`, passed back as given, for the next page",
+          "name": "--cursor",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "cursor"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "trace.filter",
+            "trace.cursor",
+            "trace.not_kept",
+            "store.unknown_id"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.stored_run_differs"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result",
+            "trace.format",
+            "trace.read"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "trace query",
+      "needs_person": false,
+      "purpose": "Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page",
+      "result_schemas": [
+        {
+          "document": "taktsim-trace-page/1",
+          "format": "json",
+          "schema_command": "taktsim schema trace-page"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim store list --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "store list",
+      "needs_person": false,
+      "purpose": "List the experiments and the runs that belong to no experiment, with what removing each would free",
+      "result_schemas": [
+        {
+          "document": "taktsim-store-listing/1",
+          "format": "json",
+          "schema_command": "taktsim schema store-listing"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run or the experiment: a `run_id` or an `experiment_id` of a result",
+          "name": "<id>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.result"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "store show",
+      "needs_person": false,
+      "purpose": "Print the stored result of a run or an experiment, byte for byte",
+      "result_schemas": [
+        {
+          "document": "taktsim-result/1",
+          "format": "json",
+          "schema_command": "taktsim schema result"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment",
+          "name": "<id>",
+          "positional": true,
+          "repeatable": true,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id",
+            "store.run_in_experiment"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "store.format",
+            "store.read",
+            "store.write",
+            "store.not_a_store"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "store remove",
+      "needs_person": false,
+      "purpose": "Remove runs and experiments, with their runs that no other experiment needs; all or nothing",
+      "result_schemas": [
+        {
+          "document": "taktsim-removal/1",
+          "format": "json",
+          "schema_command": "taktsim schema removal"
+        }
+      ],
+      "warning_types": [
+        "store.tmp_left"
+      ],
+      "writes": "removes runs and experiment documents from the run store"
+    }
+  ],
+  "describes": "all",
+  "error_schema": {
+    "$defs": {
+      "Duration": {
+        "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+        "examples": [
+          "42s",
+          "12min",
+          "0.5h",
+          "8h"
+        ],
+        "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "pattern": "^args\\."
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "path",
+            "found",
+            "allowed",
+            "example"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "pattern": "^model\\."
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "path",
+            "found",
+            "allowed"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "pattern": "^set\\."
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "path",
+            "found",
+            "allowed",
+            "example"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "type": {
+              "pattern": "^what_if\\."
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "path",
+            "found",
+            "allowed",
+            "example"
+          ]
+        }
+      }
+    ],
+    "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
+    "properties": {
+      "allowed": {
+        "type": "string"
+      },
+      "column": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "coverage": {
+        "description": "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
+        "properties": {
+          "after_last": {
+            "description": "Seconds of compared time after the last reading.",
+            "type": "number"
+          },
+          "before_first": {
+            "description": "Seconds of compared time before the first reading.",
+            "type": "number"
+          },
+          "checks_affected": {
+            "description": "The checks whose values read compared time before the first or after the last reading, in the order of the checks file.",
+            "items": {
+              "properties": {
+                "data": {
+                  "description": "The data it reads: entity, signal and kind.",
+                  "properties": {
+                    "entity": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "signal": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "entity",
+                    "signal",
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "index": {
+                  "description": "Its place in the checks file's checks, from 0.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "metric": {
+                  "description": "Its metric, as the checks file names it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "metric",
+                "data"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "first": {
+            "description": "The instant of the first reading, RFC 3339 in the offset of the run's start.",
+            "type": "string"
+          },
+          "last": {
+            "description": "The instant of the last reading, RFC 3339 in the offset of the run's start.",
+            "type": "string"
+          },
+          "longest_between": {
+            "description": "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
+            "type": "number"
+          },
+          "periods_compared": {
+            "description": "How many periods (or shifts) are compared: the length of the comparison's periods.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "periods_without_readings": {
+            "description": "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
+            "items": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "readings": {
+            "description": "How many rows were read: rows with a plausible value of an entity and signal that some check names, wherever they lie in time.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "time_compared": {
+            "description": "Seconds of compared time: the windows of the checks whose data are events or held values, in the periods where their values are defined, each moment counted once.",
+            "type": "number"
+          },
+          "wanted": {
+            "description": "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
+            "properties": {
+              "from": {
+                "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                "type": "string"
+              },
+              "to": {
+                "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "readings",
+          "first",
+          "last",
+          "time_compared",
+          "before_first",
+          "after_last",
+          "longest_between",
+          "periods_compared",
+          "periods_without_readings",
+          "checks_affected",
+          "wanted"
+        ],
+        "type": "object"
+      },
+      "example": {
+        "type": "string"
+      },
+      "file": {
+        "type": "string"
+      },
+      "found": {
+        "type": "string"
+      },
+      "items_alive": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "kind": {
+        "enum": [
+          "error",
+          "warning",
+          "progress"
+        ]
+      },
+      "line": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "message": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "recent": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "reused": {
+        "type": "boolean"
+      },
+      "store": {
+        "type": "string"
+      },
+      "time": {
+        "$ref": "#/$defs/Duration"
+      },
+      "type": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "type",
+      "message"
+    ],
+    "title": "taktsim error line",
+    "type": "object"
+  },
+  "exit_codes": [
+    {
+      "code": 0,
+      "meaning": "success"
+    },
+    {
+      "code": 1,
+      "meaning": "invalid input: arguments, model, data, unknown run id; nothing ran"
+    },
+    {
+      "code": 2,
+      "meaning": "run failed: invariant or conservation violation, engine error"
+    },
+    {
+      "code": 3,
+      "meaning": "budget exhausted: partial result printed, with the stop reason"
+    },
+    {
+      "code": 4,
+      "meaning": "interrupted: partial result printed, with the stop reason"
+    },
+    {
+      "code": 5,
+      "meaning": "check not passed; the result itself is complete and valid"
+    },
+    {
+      "code": 6,
+      "meaning": "a person's confirmation is required"
+    },
+    {
+      "code": 7,
+      "meaning": "I/O failure: a file or the run store cannot be read or written, or stdout cannot be written"
+    },
+    {
+      "code": 101,
+      "meaning": "internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault"
+    }
+  ],
+  "format": "taktsim-describe/2",
+  "metrics": [
+    {
+      "comparable": false,
+      "forms": [
+        "created(<id>)"
+      ],
+      "name": "created",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "delivered(<id>)"
+      ],
+      "name": "delivered",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "scrapped(<id>)"
+      ],
+      "name": "scrapped",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "consumed(<id>)"
+      ],
+      "name": "consumed",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "items_alive"
+      ],
+      "name": "items_alive",
+      "takes": [],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "held(<id>)"
+      ],
+      "name": "held",
+      "takes": [
+        "Source"
+      ],
+      "unit": "items"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "inspected(<id>)"
+      ],
+      "name": "inspected",
+      "takes": [
+        "Inspection"
+      ],
+      "unit": "outcomes"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "lead_time(<id>)"
+      ],
+      "name": "lead_time",
+      "takes": [
+        "Sink"
+      ],
+      "unit": "s"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "oee(<id>)"
+      ],
+      "name": "oee",
+      "takes": [
+        "Inspection",
+        "Machine"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "outcome_shares(<id>)"
+      ],
+      "name": "outcome_shares",
+      "takes": [
+        "Inspection"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "setup_share(<id>)"
+      ],
+      "name": "setup_share",
+      "takes": [
+        "Machine"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "setups(<id>)"
+      ],
+      "name": "setups",
+      "takes": [
+        "Machine"
+      ],
+      "unit": "setups"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "state_shares(<id>)"
+      ],
+      "name": "state_shares",
+      "takes": [
+        "Inspection",
+        "Machine",
+        "ShiftCalendar",
+        "Source"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "throughput(<id>)"
+      ],
+      "name": "throughput",
+      "takes": [
+        "Sink"
+      ],
+      "unit": "items/s"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "utilization(<id>)"
+      ],
+      "name": "utilization",
+      "takes": [
+        "Inspection",
+        "Machine"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "wip(<id>)",
+        "wip()"
+      ],
+      "name": "wip",
+      "takes": [
+        "Buffer",
+        "Inspection",
+        "Machine"
+      ],
+      "unit": "items"
+    }
+  ],
+  "package_version": "0.2.1",
+  "schema": {
+    "$defs": {
+      "Argument": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {
+            "type": "string"
+          },
+          "help": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "positional": {
+            "type": "boolean"
+          },
+          "repeatable": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "takes_value": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "help",
+          "type",
+          "required",
+          "positional",
+          "takes_value",
+          "repeatable",
+          "allowed"
+        ],
+        "type": "object"
+      },
+      "Command": {
+        "description": "A command. The index has its `name`, `purpose` and `example`; the other keys come with `describe <command>` and `describe all`.",
+        "properties": {
+          "arguments": {
+            "items": {
+              "$ref": "#/$defs/Argument"
+            },
+            "type": "array"
+          },
+          "budget": {
+            "description": "Any JSON value."
+          },
+          "example": {
+            "type": "string"
+          },
+          "exit_codes": {
+            "items": {
+              "$ref": "#/$defs/CommandExit"
+            },
+            "type": "array"
+          },
+          "input_schemas": {
+            "items": {
+              "$ref": "#/$defs/InputSchema"
+            },
+            "type": "array"
+          },
+          "long_running": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needs_person": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "result_schemas": {
+            "items": {
+              "$ref": "#/$defs/ResultSchema"
+            },
+            "type": "array"
+          },
+          "warning_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "writes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "example"
+        ],
+        "type": "object"
+      },
+      "CommandExit": {
+        "properties": {
+          "code": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "error_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "error_types"
+        ],
+        "type": "object"
+      },
+      "ExitCode": {
+        "properties": {
+          "code": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "meaning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "meaning"
+        ],
+        "type": "object"
+      },
+      "InputSchema": {
+        "properties": {
+          "argument": {
+            "type": "string"
+          },
+          "schema_command": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "argument",
+          "schema_command"
+        ],
+        "type": "object"
+      },
+      "MetricKind": {
+        "description": "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
+        "properties": {
+          "comparable": {
+            "type": "boolean"
+          },
+          "forms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "takes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "forms",
+          "takes",
+          "unit",
+          "comparable"
+        ],
+        "type": "object"
+      },
+      "ResultSchema": {
+        "properties": {
+          "document": {
+            "description": "The document's own `format`.",
+            "type": "string"
+          },
+          "format": {
+            "description": "The value of `--format` that prints it.",
+            "type": "string"
+          },
+          "schema_command": {
+            "description": "The command that prints its JSON Schema.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "document"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "The commands of the CLI, their inputs, outputs and errors. Generated from its types; do not edit.",
+    "properties": {
+      "commands": {
+        "items": {
+          "$ref": "#/$defs/Command"
+        },
+        "type": "array"
+      },
+      "describes": {
+        "description": "`index`: every command's name, purpose and example, from `describe`. `command`: one command in full, or each of a group, from `describe <command>`. `all`: every command in full with the metrics and the schemas of this document and of an error, from `describe all`.",
+        "type": "string"
+      },
+      "error_schema": {
+        "description": "The JSON Schema of an error line on stderr, with `describe all`; `taktsim schema error` prints it too."
+      },
+      "exit_codes": {
+        "items": {
+          "$ref": "#/$defs/ExitCode"
+        },
+        "type": "array"
+      },
+      "format": {
+        "const": "taktsim-describe/2"
+      },
+      "metrics": {
+        "description": "The kinds of metric a run reports, with `describe all` and with the commands that take a metric's name: `compare` and `what-if`.",
+        "items": {
+          "$ref": "#/$defs/MetricKind"
+        },
+        "type": "array"
+      },
+      "package_version": {
+        "type": "string"
+      },
+      "schema": {
+        "description": "The JSON Schema of this document, with `describe all`; `taktsim schema describe` prints it too."
+      }
+    },
+    "required": [
+      "format",
+      "describes",
+      "package_version",
+      "exit_codes",
+      "commands"
+    ],
+    "title": "taktsim-describe/2",
+    "type": "object"
+  }
+}

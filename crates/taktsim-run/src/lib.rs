@@ -59,6 +59,7 @@ mod result;
 mod schemas;
 mod seeds;
 mod store;
+mod summary;
 pub mod text;
 mod warm_up;
 mod what_if;
@@ -112,6 +113,13 @@ pub use result::{
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
 pub use store::Store;
+pub use summary::{
+    RESULT_SUMMARY_FORMAT, ResultSummary, SummaryAccuracy, SummaryCompared, SummaryComparison,
+    SummaryDifference, SummaryErrorRate, SummaryInterval, SummaryMetric, SummaryMser5,
+    SummaryPairing, SummaryProvenance, SummaryRun, SummaryShare, SummaryShareAccuracy, SummarySide,
+    SummaryTarget, SummaryValue, SummaryVerdictInterval, SummaryWarmUp, WHAT_IF_SUMMARY_FORMAT,
+    WhatIfSummary, document_says, result_summary_schema, what_if_summary_schema,
+};
 pub use what_if::{
     MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,
     paired_window_start, parse_what_if_args, what_if,
