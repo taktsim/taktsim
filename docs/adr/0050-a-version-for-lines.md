@@ -101,7 +101,7 @@ edits in other files. What the pass found goes into v0.3 or later.
    that a group of stations makes together. Both are new to the spec.
 4. **Order lists with due dates**, and lateness and on-time delivery as results.
 
-*Amended 2026-12-21 (owner, PR #187; noted with ADR-0052):* the order of items 3 and 4 is
+*Amended 2026-12-21 (owner, PR #187):* the order of items 3 and 4 is
 swapped. Order lists (M24) come before stations that act together (M25): they help all
 seven kinds of line and need item 2's products, while item 3 helps four kinds and is the
 least settled design of the version, so last it cannot hold up the rest. Before all four
