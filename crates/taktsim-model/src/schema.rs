@@ -116,7 +116,7 @@ pub fn model_schema(catalog: &Catalog) -> Json {
         .with("title", &format!("taktsim model, format {FORMAT_VERSION}"))
         .with(
             "description",
-            &"A taktsim model (spec §4). Generated from the Rust types; do not edit.",
+            &"A taktsim model. Generated from the Rust types; do not edit.",
         )
         .with("if", &without_include)
         .with("then", &then)

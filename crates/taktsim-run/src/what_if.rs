@@ -567,7 +567,7 @@ impl<'a> Run<'a> {
                 Diagnostic::error(
                     "what_if.no_replication_values",
                     format!(
-                        "the stored experiment {id} has no per-replication values: a build before ADR-0033 wrote it; run the same command again, which replaces it with the same numbers"
+                        "the stored experiment {id} has no per-replication values: an older version of taktsim wrote it; run the same command again, which replaces it with the same numbers"
                     ),
                 )
                 .at(reader.argument)

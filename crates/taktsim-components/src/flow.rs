@@ -2539,7 +2539,7 @@ pub fn standard_schema() -> Result<Json, CatalogError> {
     // behind it.
     let types: Vec<&str> = catalog.types().collect();
     let description = format!(
-        "A taktsim model (spec §4) of the standard production catalog: {}. Generated from \
+        "A taktsim model of the standard production catalog: {}. Generated from \
          the Rust types; do not edit.",
         types.join(", ")
     );
