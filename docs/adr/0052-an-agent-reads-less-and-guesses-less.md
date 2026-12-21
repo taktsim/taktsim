@@ -1,7 +1,7 @@
 # ADR-0052: An agent reads less and guesses less
 
-- Status: proposed (needs the owner's explicit acceptance of the four questions; the rest
-  by review)
+- Status: proposed (question 1 needs the owner's explicit acceptance; the rest accepted by
+  review when its pull request merges)
 - Date: 2026-12-21
 - Blocks: M21. Issue #181; measurements in PR #193
 - Amends, with its acceptance: spec §5, §11; ADR-0019 items 1 to 3; ADR-0024 §9, §10;
@@ -127,11 +127,14 @@ changes.
   PR #193, and a wrong one is still found.
 - **C16** Every `example`, `fix` and advice on more data is accepted when followed.
 
-## Questions for the owner
+## Question for the owner
 
 1. **Should a check with too little data fail?** Recommended: yes (exit code 5).
-   Otherwise three minutes of data can pass a model.
-2. **Are the two rules right for "too little"?** Recommended: yes, at the cost above.
-3. **Is short output asked for, not the default?** Recommended: yes, except `describe`.
-4. **May 0.3 change `compare`'s JSON once?** Recommended: yes, so that JSON and text say
-   the same.
+   Otherwise three minutes of data can pass a model. It is the owner's because it adds to
+   their answer to ADR-0036's question 1 ("Warning is enough"), which stays for values
+   with enough data.
+
+The two rules for "too little", short output on request, and the one change of
+`compare`'s JSON were also put to the owner on 2026-12-21, who asked for the agents'
+recommendation. They are engineering decisions and stand as recommended; the owner may
+change them before the merge.
