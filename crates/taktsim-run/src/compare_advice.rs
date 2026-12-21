@@ -2,7 +2,8 @@
 //! periods are called (issue #138), and, beside a value
 //! that agrees but is not shown within its threshold, the gap's interval with its ends
 //! (issue #135) and whether more seeds could show the value within, and how many
-//! (issue #139). Words only: the verdicts stay ADR-0036's.
+//! (issue #139), in flags the compared model accepts (issue #181, finding 14).
+//! Words only: the verdicts stay ADR-0036's.
 
 use taktsim_stats::{ConfidenceLevel, Method, StudentT, welch_df};
 
@@ -44,6 +45,48 @@ pub(crate) fn not_shown(e: &CheckEntry, threshold: &str) -> String {
         fixed(high),
         e.unit
     )
+}
+
+/// How the compared result ran its seeds, which decides the flags that run more of
+/// them (issue #181, finding 14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SeedsRun {
+    /// A seed list, or one run: more seeds are a longer list.
+    List,
+    /// A sequence under the model's `experiment.precision`, which refuses a seed list
+    /// (ADR-0025 §4, `run.seed_list_with_precision`): a list of more seeds runs once
+    /// `--set experiment.precision={}` takes the target away.
+    Precision,
+}
+
+impl SeedsRun {
+    /// How the compared result ran, from its `stop_reason`: a stored experiment ends
+    /// `precision_reached` or `budget_exhausted` only under precision targets, since
+    /// a list stopped by the clock is never stored (ADR-0025 §5, §10).
+    pub(crate) fn of(stop_reason: &str) -> Self {
+        match stop_reason {
+            "precision_reached" | "budget_exhausted" => Self::Precision,
+            _ => Self::List,
+        }
+    }
+
+    /// The flags that run `seeds` seeds, from 1.
+    fn flags(self, seeds: usize) -> String {
+        match self {
+            Self::List => format!("--seed 1..{seeds}"),
+            Self::Precision => format!("--seed 1..{seeds} --set experiment.precision={{}}"),
+        }
+    }
+
+    /// What the advice adds after the flags are named: why the precision target goes.
+    const fn why(self) -> &'static str {
+        match self {
+            Self::List => "",
+            Self::Precision => {
+                "; a list of seeds runs without the model's experiment.precision, which the --set takes away"
+            }
+        }
+    }
 }
 
 /// What more data would do for a value that agrees but is not shown within its
@@ -144,11 +187,12 @@ impl Form {
 /// For each seed count n' past those run, up to [`MOST_SEEDS_FACTOR`] times them, the
 /// half-width is formed as `judge` would form it (`gap.method`): the standard error
 /// with n' seeds and the t quantile at the degrees of freedom n' gives. The value
-/// would be shown within at the first n' with `|gap| + h' ≤ threshold`.
-pub(crate) fn more_data(e: &CheckEntry) -> Advice {
+/// would be shown within at the first n' with `|gap| + h' ≤ threshold`. The seeds
+/// it names are flags that `run` accepts for the model `run` ran (`seeds`).
+pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
     let generic = Advice {
-        text: "run more seeds or compare more periods".to_owned(),
-        example: "more seeds (--seed 1..30) or more periods".to_owned(),
+        text: format!("run more seeds or compare more periods{}", seeds.why()),
+        example: format!("more seeds ({}) or more periods", seeds.flags(30)),
     };
     let Some(gap) = &e.gap else {
         return generic;
@@ -209,13 +253,15 @@ pub(crate) fn more_data(e: &CheckEntry) -> Advice {
         }
         Method::PredictionFromMeasured => {
             return Advice {
-                text: "run more seeds: one replication gives the model no spread of its own"
-                    .to_owned(),
-                example: "--seed 1..10".to_owned(),
+                text: format!(
+                    "run more seeds: one replication gives the model no spread of its own{}",
+                    seeds.why()
+                ),
+                example: seeds.flags(10),
             };
         }
     };
-    advise(form, simulated.len(), room, level).unwrap_or(generic)
+    advise(form, simulated.len(), room, level, seeds).unwrap_or(generic)
 }
 
 /// The method named `word` in the document.
@@ -240,18 +286,26 @@ fn periods(why: &str) -> Advice {
     }
 }
 
-/// The advice for the gap's form `form`, with `n` seeds run, `room` the half-width
-/// that would show the value within, at `level`.
-fn advise(form: Form, n: usize, room: f64, level: ConfidenceLevel) -> Option<Advice> {
+/// The advice for the gap's form `form`, with `n` seeds run as `run`, `room` the
+/// half-width that would show the value within, at `level`.
+fn advise(
+    form: Form,
+    n: usize,
+    room: f64,
+    level: ConfidenceLevel,
+    run: SeedsRun,
+) -> Option<Advice> {
     let most = n.max(1).saturating_mul(MOST_SEEDS_FACTOR);
     for seeds in n + 1..=most {
         if form.half_width(seeds, n, level)? <= room {
             let words = if form.exact() { "about" } else { "at least" };
             return Some(Advice {
                 text: format!(
-                    "{words} {seeds} seeds (--seed 1..{seeds}) could show it within, if the gap and the spreads stay where they are"
+                    "{words} {seeds} seeds ({}) could show it within, if the gap and the spreads stay where they are{}",
+                    run.flags(seeds),
+                    run.why()
                 ),
-                example: format!("--seed 1..{seeds}"),
+                example: run.flags(seeds),
             });
         }
     }
@@ -308,7 +362,7 @@ fn count(n: usize) -> f64 {
 mod tests {
     use taktsim_stats::ConfidenceLevel;
 
-    use super::{Advice, Form, advise, more_data, not_shown};
+    use super::{Advice, Form, SeedsRun, advise, more_data, not_shown};
     use crate::comparison::{
         CheckEntry, DataEntry, Gap, RowEntry, ShiftValue, SideEntry, ThresholdEntry,
     };
@@ -385,7 +439,7 @@ mod tests {
     fn seeds_cannot_narrow_a_prediction() {
         let sims: Vec<f64> = (0..30).map(f64::from).collect();
         let e = entry(0.02, 0.05, "prediction_from_simulated", &sims, &[1.0]);
-        let advice = more_data(&e);
+        let advice = more_data(&e, SeedsRun::List);
         assert_eq!(advice.example, "more periods");
         assert_eq!(
             advice.text,
@@ -403,7 +457,7 @@ mod tests {
             &[1.0, 2.0],
             &[1.0, 2.0],
         );
-        let advice = more_data(&e);
+        let advice = more_data(&e, SeedsRun::List);
         assert!(
             advice.text.starts_with(
                 "more data would not show it within: the gap itself, 0.074068 items/s"
@@ -432,7 +486,7 @@ mod tests {
         let limit = welch.limit(10, level).unwrap();
         assert!((limit - 4.604).abs() < 0.001, "{limit}");
         assert_eq!(
-            advise(welch, 10, 3.5, level),
+            advise(welch, 10, 3.5, level, SeedsRun::List),
             Some(Advice {
                 text: "more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods".into(),
                 example: "more periods".into(),
@@ -457,7 +511,7 @@ mod tests {
         assert!((at_30 - 2.8020).abs() < 1e-4 && at_30 > 2.8, "{at_30}");
         assert!((at_31 - 2.7940).abs() < 1e-4 && at_31 <= 2.8, "{at_31}");
         assert_eq!(
-            advise(prediction, 10, 2.8, level),
+            advise(prediction, 10, 2.8, level, SeedsRun::List),
             Some(Advice {
                 text: "about 31 seeds (--seed 1..31) could show it within, if the gap and the spreads stay where they are".into(),
                 example: "--seed 1..31".into(),
@@ -474,7 +528,7 @@ mod tests {
             sx2: 1.0,
             floor: true,
         };
-        let advice = advise(floor, 10, 2.8, level_99()).unwrap();
+        let advice = advise(floor, 10, 2.8, level_99(), SeedsRun::List).unwrap();
         assert!(
             advice.text.starts_with("at least 31 seeds (--seed 1..31)"),
             "{}",
@@ -494,16 +548,16 @@ mod tests {
         };
         e.per_shift = Some(vec![shift(0), shift(1)]);
         assert!(
-            more_data(&e).text.starts_with("at least "),
+            more_data(&e, SeedsRun::List).text.starts_with("at least "),
             "{}",
-            more_data(&e).text
+            more_data(&e, SeedsRun::List).text
         );
         // One shift: the prediction is the method itself.
         e.per_shift = Some(vec![shift(0)]);
         assert!(
-            more_data(&e).text.starts_with("about "),
+            more_data(&e, SeedsRun::List).text.starts_with("about "),
             "{}",
-            more_data(&e).text
+            more_data(&e, SeedsRun::List).text
         );
     }
 
@@ -527,7 +581,7 @@ mod tests {
                 .collect(),
         );
         assert_eq!(
-            more_data(&e).text,
+            more_data(&e, SeedsRun::List).text,
             "more seeds would not show it within, even 100 times those run: over the shifts compared, the rest of the interval is the spread of the model's mean over them from run to run; compare more periods"
         );
     }
@@ -542,12 +596,12 @@ mod tests {
         let limit = bound.limit(30, level).unwrap();
         assert!((limit - 2.534).abs() < 0.001, "{limit}");
         assert!(
-            advise(bound, 30, 2.0, level)
+            advise(bound, 30, 2.0, level, SeedsRun::List)
                 .unwrap()
                 .text
                 .contains("would not show it within, even 100 times those run")
         );
-        let advice = advise(bound, 30, 2.55, level).unwrap();
+        let advice = advise(bound, 30, 2.55, level, SeedsRun::List).unwrap();
         let seeds: usize = advice
             .example
             .strip_prefix("--seed 1..")
@@ -565,10 +619,72 @@ mod tests {
         assert!(bound.half_width(seeds - 1, 30, level).unwrap() > 2.55);
     }
 
+    /// Issue #181, finding 14: on a model with `experiment.precision`, `run` refuses a
+    /// seed list (`run.seed_list_with_precision`), so the seeds are named with the
+    /// `--set` that takes the target away; a list's advice is as before. The review
+    /// of #145's case (b) gives 31 seeds either way.
+    #[test]
+    fn under_a_precision_target_the_seeds_take_it_away() {
+        let prediction = Form::Prediction {
+            sx2: 1.0,
+            floor: false,
+        };
+        assert_eq!(
+            advise(prediction, 10, 2.8, level_99(), SeedsRun::Precision),
+            Some(Advice {
+                text: "about 31 seeds (--seed 1..31 --set experiment.precision={}) could show it within, if the gap and the spreads stay where they are; a list of seeds runs without the model's experiment.precision, which the --set takes away".into(),
+                example: "--seed 1..31 --set experiment.precision={}".into(),
+            })
+        );
+        // Each advice that names seeds names them so; advice for periods is the same.
+        let one = entry(0.01, 0.03, "prediction_from_measured", &[0.5], &[0.4, 0.6]);
+        assert_eq!(
+            more_data(&one, SeedsRun::Precision).example,
+            "--seed 1..10 --set experiment.precision={}"
+        );
+        let mut generic = entry(0.01, 0.03, "welch", &[0.5], &[0.4, 0.6]);
+        generic.gap = None;
+        assert_eq!(
+            more_data(&generic, SeedsRun::Precision).example,
+            "more seeds (--seed 1..30 --set experiment.precision={}) or more periods"
+        );
+        assert_eq!(
+            more_data(&generic, SeedsRun::List).example,
+            "more seeds (--seed 1..30) or more periods"
+        );
+        let sims: Vec<f64> = (0..30).map(f64::from).collect();
+        let periods = entry(0.02, 0.05, "prediction_from_simulated", &sims, &[1.0]);
+        assert_eq!(
+            more_data(&periods, SeedsRun::Precision),
+            more_data(&periods, SeedsRun::List)
+        );
+    }
+
+    /// Which way a stored result ran, from its `stop_reason` (ADR-0025 §5, §10).
+    #[test]
+    fn a_stored_result_ran_under_precision_when_it_says_so() {
+        for (stop_reason, run) in [
+            ("precision_reached", SeedsRun::Precision),
+            ("budget_exhausted", SeedsRun::Precision),
+            ("seeds_finished", SeedsRun::List),
+            ("horizon", SeedsRun::List),
+            ("drained", SeedsRun::List),
+        ] {
+            assert_eq!(SeedsRun::of(stop_reason), run, "{stop_reason}");
+        }
+    }
+
     /// Seeds that would do, but only past 100 times those run; and an exact model.
     #[test]
     fn too_many_seeds_and_an_exact_model() {
-        let advice = advise(Form::SimulatedOnly { sx2: 1.0 }, 2, 0.05, level_99()).unwrap();
+        let advice = advise(
+            Form::SimulatedOnly { sx2: 1.0 },
+            2,
+            0.05,
+            level_99(),
+            SeedsRun::List,
+        )
+        .unwrap();
         assert!(
             advice
                 .text
@@ -578,7 +694,7 @@ mod tests {
         );
         let e = entry(0.01, 0.03, "measured_only", &[0.5], &[0.4, 0.6, 0.5]);
         assert!(
-            more_data(&e)
+            more_data(&e, SeedsRun::List)
                 .text
                 .contains("the model draws nothing here, so seeds change nothing")
         );
