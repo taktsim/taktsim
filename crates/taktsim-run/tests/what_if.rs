@@ -703,11 +703,10 @@ fn an_experiment_without_replication_values_is_refused_with_the_fix() {
         "what_if.no_replication_values"
     );
     assert_eq!(failure.diagnostics[0].path.as_deref(), Some("<OTHER>"));
-    assert!(
-        failure.diagnostics[0]
-            .message
-            .contains("run the same command again")
-    );
+    let message = &failure.diagnostics[0].message;
+    assert!(message.contains("run the same command again"), "{message}");
+    // Issue #172: in plain words, without the record's number.
+    assert!(!message.contains("ADR-"), "{message}");
 }
 
 #[test]

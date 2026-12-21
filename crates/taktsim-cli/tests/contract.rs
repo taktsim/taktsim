@@ -81,8 +81,8 @@ fn describe_is_fresh() {
 }
 
 /// `describe` and every committed schema say what a field is in their own words: no
-/// decision record, issue or roadmap version, which a reader of the schema does not
-/// have (ADR-0049 §6). `without_references` would leave out each it finds.
+/// decision record, section of the spec, issue or roadmap version, which a reader of the
+/// schema does not have (ADR-0049 §6). `without_references` would leave out each it finds.
 #[test]
 fn descriptions_name_no_reference() {
     let mut printed = vec![(
@@ -103,7 +103,9 @@ fn descriptions_name_no_reference() {
             text,
             "{name} names a reference"
         );
-        assert!(!text.contains("ADR-"), "{name}");
+        for reference in ["ADR-", "§"] {
+            assert!(!text.contains(reference), "{name} names {reference}");
+        }
     }
 }
 
