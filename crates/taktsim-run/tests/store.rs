@@ -1388,6 +1388,44 @@ fn removing_an_experiment_keeps_shared_runs() {
     assert_eq!(shown, b.text);
 }
 
+/// One seed is one run (ADR-0025 §4), and its result carries the experiment id over
+/// that one run (ADR-0024 §8). `store show` and `store remove` take that id as the
+/// run, as they take the run id (issue #181, finding 25): before, both refused it
+/// with `store.unknown_id`, blaming "an experiment cut short".
+#[test]
+fn a_one_seed_runs_experiment_id_names_its_run() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let one = run_seeds(&drawing_model(""), &[3], &store);
+    let [id] = run_ids(&one).try_into().unwrap();
+    let experiment = experiment_of(&one);
+    // Shown byte for byte, as `run` printed it and as its run id shows it.
+    let shown = show_stored(&store, &experiment).unwrap();
+    assert_eq!(shown, one.text);
+    assert_eq!(
+        shown,
+        show_stored(&store, &StoredId::Run(id.clone())).unwrap()
+    );
+    // No experiment document is written for it: the store holds the run only.
+    assert!(!store.root().join("experiments").exists());
+    assert_eq!(list_store(&store).unwrap().experiments.len(), 0);
+    // The run in an experiment of two seeds is refused through this id too, as through
+    // its run id.
+    let two = run_seeds(&drawing_model(""), &[3, 4], &store);
+    let refused = remove_from_store(&store, std::slice::from_ref(&experiment)).unwrap_err();
+    assert_eq!(types(&refused), ["store.run_in_experiment"]);
+    remove_from_store(&store, &[experiment_of(&two)]).unwrap();
+    // Removed through it: the run goes, listed as a run, and no experiment is named.
+    let _ = run_seeds(&drawing_model(""), &[3], &store);
+    let removal = remove_from_store(&store, std::slice::from_ref(&experiment)).unwrap();
+    assert_eq!(removal.removal.removed.runs, std::slice::from_ref(&id));
+    assert_eq!(removal.removal.removed.experiments, []);
+    assert!(!store.root().join("runs").join(id.as_str()).exists());
+    // Once the run is gone, the id names nothing.
+    let gone = show_stored(&store, &experiment).unwrap_err();
+    assert_eq!(types(&gone), ["store.unknown_id"]);
+}
+
 /// A run two experiments share, named with only one of them, is refused: the other
 /// experiment still counts it.
 #[test]

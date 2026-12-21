@@ -620,6 +620,41 @@ fn an_unknown_or_experiment_id_is_refused() {
     assert!(stored.page_of(&example, None, 10, None).is_ok());
 }
 
+/// The `experiment_id` a one-seed run's result carries (ADR-0024 §8) is not a run id
+/// either, but the refusal names that one run, as its example (issue #181, finding
+/// 25): before, it said only "no run … in the store".
+#[test]
+fn a_one_seed_runs_experiment_id_names_its_run() {
+    let stored = Stored::new(LINE);
+    let response = run(
+        &stored.registry,
+        ModelSource::Text(LINE, Format::Yaml),
+        &RunRequest::new(),
+        &stored.store,
+    )
+    .unwrap();
+    let experiment: RunId = response
+        .result
+        .experiment_id
+        .unwrap()
+        .as_str()
+        .parse()
+        .unwrap();
+    let failure = stored.page_of(&experiment, None, 10, None).unwrap_err();
+    assert_eq!(type_of(&failure), "store.unknown_id");
+    assert_eq!(failure.class, FailureClass::Invalid);
+    let line = &failure.diagnostics[0];
+    assert_eq!(line.example.as_deref(), Some(stored.id.as_str()));
+    assert!(
+        line.message.contains(&format!(
+            "is the experiment id of the one run {}",
+            stored.id
+        )),
+        "{}",
+        line.message
+    );
+}
+
 /// A page is a function of the store, the run and the arguments: the same bytes
 /// twice, and no absolute path in it.
 #[test]

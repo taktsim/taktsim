@@ -421,6 +421,9 @@ fn unequal_totals(
 
 /// A stored result and the model of its first run.
 pub(crate) struct Stored {
+    /// Whether an experiment document was read, not a run's result (which the
+    /// experiment id of a one-seed run also names).
+    pub(crate) experiment: bool,
     pub(crate) result: ResultDocument,
     pub(crate) model: Model,
     pub(crate) replications: u32,
@@ -534,6 +537,11 @@ pub(crate) fn read_stored<D: Domain>(
     id: &StoredId,
     reader: &Reader,
 ) -> Result<Stored, Failure> {
+    // The experiment id of a one-seed run names that run (ADR-0024 §8); errors still
+    // name the id as given.
+    let given = id;
+    let resolved = store.resolve(given)?;
+    let id = &resolved;
     let path = match id {
         StoredId::Run(run) => store.run_file(run, RESULT_FILE),
         StoredId::Experiment(experiment) => store.experiment_file(experiment, RESULT_FILE),
@@ -544,7 +552,7 @@ pub(crate) fn read_stored<D: Domain>(
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
     let Some(stored) = read else {
-        return Err(unknown_id(id, reader));
+        return Err(unknown_id(given, reader));
     };
     let result = stored.document;
     let first = match id {
@@ -584,6 +592,7 @@ pub(crate) fn read_stored<D: Domain>(
             .any(|a| matches!(&a.kind, AccuracyKind::Sampling(s) if s.stopping.is_some()))
     });
     Ok(Stored {
+        experiment: matches!(id, StoredId::Experiment(_)),
         result,
         model,
         replications,

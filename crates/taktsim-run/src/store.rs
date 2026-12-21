@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use taktsim_model::{Fields, Format, Record, decode_str};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
-use crate::id::{ExperimentId, RunId};
+use crate::id::{ExperimentId, RunId, StoredId};
 use crate::result::ResultDocument;
 
 /// The name of a store's directory.
@@ -267,6 +267,43 @@ impl Store {
         id: &ExperimentId,
     ) -> Result<Option<StoredResult>, Failure> {
         read_document(&self.experiment_dir(id).join(RESULT_FILE))
+    }
+
+    /// The stored run whose result carries `id` as its `experiment_id`: one seed is one
+    /// run (ADR-0025 §4), and its document has the experiment id over that one run id
+    /// (ADR-0024 §6, §8), which no experiment document is filed under. `None` if no
+    /// stored run computes to `id`.
+    pub(crate) fn run_of_one(&self, id: &ExperimentId) -> Result<Option<RunId>, Failure> {
+        let dir = self.root.join("runs");
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(io_failure("store.read", &dir, &e)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| io_failure("store.read", &dir, &e))?;
+            let Ok(run) = entry.file_name().to_string_lossy().parse::<RunId>() else {
+                continue;
+            };
+            if ExperimentId::over([run.clone()]).is_ok_and(|over| over == *id) {
+                return Ok(Some(run));
+            }
+        }
+        Ok(None)
+    }
+
+    /// `id` as the store holds it: an experiment id that no experiment document is
+    /// filed under, but that is the experiment id of one stored run's result, names
+    /// that run (ADR-0024 §8: an id a result carries names a document later commands
+    /// can find). Every other id is itself.
+    pub(crate) fn resolve(&self, id: &StoredId) -> Result<StoredId, Failure> {
+        if let StoredId::Experiment(experiment) = id
+            && !self.experiment_dir(experiment).exists()
+            && let Some(run) = self.run_of_one(experiment)?
+        {
+            return Ok(StoredId::Run(run));
+        }
+        Ok(id.clone())
     }
 
     /// Keeps `document` as the experiment `id`, written in `tmp/` and renamed. If it is

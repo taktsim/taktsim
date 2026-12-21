@@ -545,7 +545,7 @@ impl<'a> Run<'a> {
         reader: &'a Reader,
     ) -> Result<Self, Failure> {
         let stored = read_stored(registry, store, id, reader)?;
-        if matches!(id, StoredId::Experiment(_))
+        if stored.experiment
             && stored
                 .result
                 .metrics
