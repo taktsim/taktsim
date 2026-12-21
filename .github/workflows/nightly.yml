@@ -186,15 +186,17 @@ jobs:
           tool: cargo-deny@0.20.2
       # No cache is restored here, so the index and the advisory database are
       # fresh (ci.yml's cargo deny step empties its CARGO_HOME for that).
-      - run: cargo deny --locked check
+      - timeout-minutes: 5
+        run: cargo deny --locked check
       # The fuzz targets' own lock file. Without the licence check: they are
       # never published, and libfuzzer-sys carries LLVM's NCSA licence, which
       # deny.toml does not allow for what is. Without --locked: a release
       # changes the version of taktsim's crates in it.
       - if: ${{ !cancelled() }}
+        timeout-minutes: 5
         run: >-
-          cargo deny --manifest-path fuzz/Cargo.toml check
-          --config deny.toml advisories bans sources
+          cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml
+          check advisories bans sources
 
   report:
     name: report a failure as an issue
@@ -228,4 +230,4 @@ jobs:
         run: |
           ci/nightly-issue.sh "Nightly cargo deny failed" \
             "cargo deny failed on ${GITHUB_SHA}: ${RUN_URL}
-          An advisory, a yanked version or a licence, perhaps published since the last change; the log of the job \`cargo deny\` names the crate. The same check fails on the next pull request that changes Rust."
+          An advisory, a yanked version or a licence, perhaps published since the last change; the log of the job \`cargo deny\` names the crate and the lock file. In the workspace's Cargo.lock, it also fails the next pull request that changes Rust."

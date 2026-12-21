@@ -17,6 +17,11 @@ models() {
   git ls-files -z -- 'benchmarks/*.yaml' 'crates/*/tests/data/*.yaml' 'crates/*/tests/data/*.json'
 }
 
+# A folder that moved would leave the fuzzer without its models, unnoticed.
+for folder in benchmarks/models crates/taktsim-model/tests/data crates/taktsim-components/tests/data; do
+  [ -n "$(git ls-files -- "$folder/*.yaml")" ] || { echo "error: no models in $folder" >&2; exit 1; }
+done
+
 n=0
 case "$target" in
   loader | engine)
