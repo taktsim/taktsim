@@ -5,9 +5,9 @@ use std::fmt;
 
 use taktsim_units::Ratio;
 
-/// How far a scrap rate and a rework rate may sum above 100 %, in percentage points,
-/// and how close to 100 % they count as 100 %: the tolerance of `variants` and
-/// `split`.
+/// How far shares may be from 100 %, in percentage points, since `Ratio` holds a
+/// percentage as an `f64`: the shares of `variants` and `split`, which sum to 100 %, and
+/// a scrap rate and a rework rate, which sum to at most 100 %.
 pub(crate) const SHARE_TOLERANCE: f64 = 1e-9;
 
 /// The state of a part's quality: what its last inspection decided (ADR-0035 §2).

@@ -18,14 +18,11 @@ use crate::kept::KeptQueue;
 use crate::message::{FlowMessage, ItemAttrs, OfferedUnit, SourceStateNote, VariantId};
 use crate::params::{Interarrival, MAX_NAME, Units, VARIANT_NAME_RULE, draws, is_variant_name};
 use crate::port::Outlet;
+use crate::quality::SHARE_TOLERANCE;
 use crate::route::{Part, Route, split_target};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
 use crate::sequence::{Cursor, VariantSequence};
 use crate::state::SourceState;
-
-/// How far shares may be from 100 %, in percentage points: `Ratio` holds a
-/// percentage as an `f64`.
-const SHARE_TOLERANCE: f64 = 1e-9;
 
 /// The variants of a Source with their shares, sorted by name, and where the
 /// mapping is written, for a check over the whole model.
