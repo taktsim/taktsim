@@ -6,7 +6,8 @@
   the nightly run waits for a budget; items 5 and 6 amended by ADR-0033; item 7
   amended by ADR-0036 and ADR-0038; item 1 amended by ADR-0044 (the CLI reference); item 3
   amended by ADR-0047 (exit 101 for every `internal.*` error); item 4 amended by ADR-0049
-  (progress lines as text only with `--details`);
+  (progress lines as text only with `--details`); items 1 to 3 amended by ADR-0052 (`describe`
+  as an index, `--format json-summary`, `fix`);
   version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
   Plant v0.6; each was one lower when this was written)
 - Date: 2026-10-26
@@ -98,6 +99,10 @@ output by the test `the_cli_reference_is_fresh`, which keeps it fresh).
 component type (the former `schema.get`). `taktsim <command> --help`
 stays, for people, rendered from the same parser.
 
+*Amended by ADR-0052 §1, from v0.3:* `taktsim describe` prints an index, `describe
+<command>` one command and `describe all` this document, with result schemas named
+instead of copied in.
+
 ### 2. Machine-readable output
 
 Every command takes `--format text | json`. With `json`, stdout carries
@@ -105,6 +110,9 @@ exactly one JSON document of the command's published result type, never
 free text; the `text` rendering is produced from the same typed value.
 `describe` and `schema` always print JSON. Stdout holds only the result;
 everything else goes to stderr.
+
+*Amended by ADR-0052 §1, from v0.3:* `--format` also takes `json-summary`, a fixed part of
+the `json` document of `run`, `compare` and `what-if`.
 
 ### 3. Typed errors and stable exit codes
 
@@ -114,6 +122,11 @@ what was found, what is allowed and one valid example (§5, CLAUDE.md),
 and the error's type name. (ADR-0024 §9: an error of exit code 2 or 7 has
 no valid example, and states the simulation time and the last events instead.) Argument errors from the parser go through the
 same type, so a misspelt flag is also a path-level JSON error.
+
+*Amended by ADR-0052 §1 and §3, from v0.3:* with `json-summary`, stderr carries only the
+errors and warnings the full document does not hold, and no progress; and an error has
+`fix` instead of an example where no value at its path can help, or neither where nothing
+valid or safe exists.
 
 Exit codes are part of the contract:
 

@@ -1,6 +1,7 @@
 # ADR-0051: `compare` says when the readings fall short of the time compared
 
-- Status: accepted (2026-12-21, PR #186), by review
+- Status: accepted (2026-12-21, PR #186), by review; §4, §5 and §7 amended by ADR-0052 (what is
+  left out instead of assumed)
 - Date: 2026-12-20
 - Blocks: nothing; it answers the owner's Try it of v0.2.0 (step 4, four lines of the week)
 - Amends: ADR-0036 §5 ("Periods without data": what a period with rows reads beyond its
@@ -304,6 +305,11 @@ decided here"). A later warning can answer it without changing this rule.
 Not one-way: the sentence of the text view (§4), which is text (ADR-0049, §Decision).
 
 ## Not decided here
+
+*Decided by ADR-0052 §2, from v0.3:* a period with an edge more than twice the longest
+silence is left out, so the text of §4 says that instead of what was read there; fewer than
+10 readings are too few, which ends the first two blind spots of §7. When the warning
+speaks (§2) and its fields (§3) stay.
 
 Whether verdicts should change: a value whose measured side is mostly time beyond the
 readings still reads "doesn't match" here, with the statement above it. Making such a

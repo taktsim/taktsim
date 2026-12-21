@@ -4,7 +4,8 @@
   ADR-0039; §10 amended by ADR-0042 (both spreads over shifts, the guards); §1, §2, §4,
   §5, §6, §7, §8 and §10 amended by ADR-0041 (planned stops at varying times); §10
   amended by ADR-0043 (a floor under the degrees of freedom); its open points amended by
-  ADR-0050 (a start from a stated fill is placed in v0.4)
+  ADR-0050 (a start from a stated fill is placed in v0.4); §10 amended by ADR-0052 (a shift
+  the readings do not cover)
 - Date: 2026-12-06
 - Blocks: M16; used by M18 (OEE's planned time, setup share's available time), M19 (the
   tutorial's line works in shifts), the reality check after M15c (a brick line that works
@@ -733,7 +734,8 @@ independent periods would understate the spread, since a shift inherits the stat
 one before it, and `compare` would say `differs` too often: the stated 5 % would not hold.
 So the replication stays the unit:
 
-- J is the set of compared shifts with a defined measured value.
+- J is the set of compared shifts with a defined measured value. (*Amended by ADR-0052 §2,
+  from v0.3:* a shift the file stops well before the end of has none.)
 - Measured: ȳ = the mean of yⱼ over J, **one** value (p = 1): the plant's week is one
   realization of the run, shift for shift.
 - Simulated: per replication i, x̄ᵢ = the mean of its values over J, read from each shift's

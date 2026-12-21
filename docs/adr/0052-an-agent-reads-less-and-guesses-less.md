@@ -1,10 +1,10 @@
 # ADR-0052: An agent reads less and guesses less
 
-- Status: proposed (accepted by review when its pull request merges); question 1 answered by
-  the owner, explicitly, on 2026-12-21: yes
+- Status: accepted (2026-12-21, PR #193), by review; question 1 by the owner, explicitly,
+  on 2026-12-21: yes
 - Date: 2026-12-21
 - Blocks: M21. Issue #181; measurements in PR #193
-- Amends, with its acceptance: spec §5, §11; ADR-0019 items 1 to 3; ADR-0024 §9, §10;
+- Amends: spec §5, §11; ADR-0019 items 1 to 3; ADR-0024 §9, §10;
   ADR-0036 §5, §7, §8 and question 1; ADR-0037 §10; ADR-0047 §1; ADR-0049 §4, §10;
   ADR-0051 (what its warning says was assumed); the roadmap, M21
 
@@ -138,4 +138,4 @@ changes.
 The two rules for "too little", short output on request, and the one change of
 `compare`'s JSON were also put to the owner on 2026-12-21, who asked for the agents'
 recommendation. They are engineering decisions and stand as recommended; the owner may
-change them before the merge.
+reopen them.

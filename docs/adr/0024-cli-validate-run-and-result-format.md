@@ -6,7 +6,8 @@
   §3, §9 and §10 amended by ADR-0038; §3 amended by ADR-0037 (the `shifts` block);
   §10 amended by ADR-0045 (the metrics in `describe`, a type schema's `$defs`); §1 and
   §9 amended by ADR-0047 (`FailureClass::Internal`, every `internal.*` error at 101); §8
-  amended by ADR-0049 (the `run.store` progress line as text only with `--details`)
+  amended by ADR-0049 (the `run.store` progress line as text only with `--details`); §9 and §10 amended by
+  ADR-0052 (`fix` on an error; `describe` as an index, `--format json-summary`)
 - Date: 2026-11-08
 - Blocks: M7; used by M8 and M9 (they fill the result), M11 (`compare` reads
   it), M12 (Python calls the same API)
@@ -568,6 +569,10 @@ signal handler, which ADR-0019 brings with the first long-running command, M8.
 breaking change. `run` is not long-running under ADR-0019 item 4, so no budget is
 mandatory. `--max-events` is there for an agent that wants a bound.
 
+*Amended by ADR-0052 §3, from v0.3:* an error has `fix`, a list of `{action, path, value}`,
+instead of `example` where no value at its path can help, and neither where nothing valid or
+safe exists.
+
 An error line on stderr, with `--format json`, is one JSON object per line:
 
 ```json
@@ -624,6 +629,11 @@ ADR-0019 asks for the schema of each result there. Input schemas are by referenc
 `taktsim schema model`. (*Amended by ADR-0045 §1–§2:* it also carries `metrics`, the
 kinds of metric a run may report, each with `name`, `forms`, `takes`, `unit` and
 `comparable`; the key is required in its schema.)
+
+*Amended by ADR-0052 §1, from v0.3:* the format is `taktsim-describe/2`: an index by
+default, one command on request, and `describe all` for this document, which
+`schemas/cli/describe.json` holds, with result schemas by reference too. `--format` gains
+`json-summary`.
 
 `taktsim schema <type|all>`: `all` and `model` print the bytes of
 `schemas/model/1.0.json`; a component type prints its entry from `$defs` (*amended by
