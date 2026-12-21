@@ -527,6 +527,56 @@ fn describe_and_schema_print_json_whatever_the_format() {
     }
 }
 
+/// `describe` lists the names `schema <type>` takes, from the same list as the
+/// command's error for another name (issue #181, finding 37): every name listed is
+/// accepted, and every name the command accepts is listed.
+#[test]
+fn describe_lists_every_name_schema_takes() {
+    let dir = Dir::new();
+    let describe = dir.taktsim(&["describe"]).json();
+    let schema = describe["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "schema")
+        .unwrap();
+    let listed: Vec<String> = schema["arguments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "<type>")
+        .unwrap()["allowed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap().to_owned())
+        .collect();
+    assert_ne!(listed, Vec::<String>::new());
+    for name in &listed {
+        let outcome = dir.taktsim(&["schema", name]);
+        assert_eq!(outcome.code, 0, "{name}: {}", outcome.stderr);
+    }
+    // The error for another name lists the same names, in the same order.
+    let refused = dir.taktsim(&["schema", "Bufer", "--format", "json"]);
+    assert_eq!(refused.code, 1);
+    let allowed = refused.lines()[0]["allowed"].as_str().unwrap().to_owned();
+    assert_eq!(allowed, listed.join(", "));
+    // What the command takes: the documents, `describe` and every component type of
+    // the catalog; a name of another case or spelling is refused, and not listed.
+    let registry = taktsim_components::standard().unwrap();
+    let accepted = taktsim_run::SCHEMA_NAMES
+        .into_iter()
+        .chain(["describe"])
+        .chain(registry.catalog().types());
+    for name in accepted {
+        assert!(listed.iter().any(|l| l == name), "{name} is not listed");
+    }
+    for name in ["machine", "Describe", "trace_page", "Conveyor", "ALL"] {
+        assert_eq!(dir.taktsim(&["schema", name]).code, 1, "{name}");
+        assert!(!listed.iter().any(|l| l == name), "{name}");
+    }
+}
+
 /// `validate` reads only.
 #[test]
 fn validate_writes_nothing() {

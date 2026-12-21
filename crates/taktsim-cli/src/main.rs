@@ -22,8 +22,7 @@ use clap::Parser;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
 use taktsim_model::Json;
 use taktsim_run::{
-    Budget, Diagnostic, Ended, Failure, ModelSource, RunRequest, SCHEMA_NAMES, Store, TraceQuery,
-    schema_named, schema_names,
+    Budget, Diagnostic, Ended, Failure, ModelSource, RunRequest, Store, TraceQuery, schema_named,
 };
 
 use crate::args::{
@@ -346,8 +345,7 @@ fn schema(name: &str, format: Format) -> u8 {
     if let Some(schema) = schema {
         return print(&schema_text(&schema), format);
     }
-    let mut names = schema_names(&model);
-    names.insert(SCHEMA_NAMES.len(), "describe");
+    let names = describe::schema_type_names(&model);
     let line = Diagnostic::error("args.unknown_schema", format!("no schema of `{name}`"))
         .at("<type>")
         .found(name)
