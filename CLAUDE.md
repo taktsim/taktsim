@@ -237,7 +237,12 @@ golden tests → schema and stub freshness → coverage gate → Python binding
 tests → WebAssembly build → viewer type check and tests → mutation (core) →
 benchmarks → docs build.
 
-CI runs on every tier-1 target (ADR-0010); prebuilt wheels for
+CI runs on every tier-1 target (ADR-0010) on `main`; a pull request runs the
+tests on the two Linux targets, and on all four with the label `all-targets`
+(set before auto-merge; on a finished run, re-run all jobs).
+Use the label when a change could behave differently on Windows or macOS
+(paths, files, processes, terminals, numerics). A failure on `main` opens an
+issue, "CI failed on main"; fixing it comes first. Prebuilt wheels for
 the three latest Python versions, so `pip install` never needs a compiler.
 Nightly: fuzzing, `cargo deny`; from v0.4 the full calibration benchmark.
 

@@ -1,0 +1,37 @@
+# After a failed run of ci.yml or release.yml: re-runs it if its jobs only never
+# got a machine, up to three times, and reports a failure on main as an issue.
+# ci/ci-failed.sh holds the rules.
+# It runs from main with a token that may re-run workflows and write issues, so
+# it checks out main, never the pull request's code.
+# Changing this file needs the `gate-change` label (ci/check-gates.sh).
+name: ci-failed
+
+on:
+  workflow_run:
+    workflows: [ci, release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    name: re-run or report
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `shell: bash` sets pipefail, so a failed call is not hidden by tee.
+      - shell: bash
+        run: ci/ci-failed.sh "$RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}

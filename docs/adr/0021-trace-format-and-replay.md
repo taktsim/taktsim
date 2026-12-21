@@ -199,7 +199,9 @@ of spec §14 (v0.5) are the natural place for that (question 1).
   The `test` job sets it on every tier-1 target and uploads the files;
   the `trace hashes` job (`ci/trace-hashes.sh`, tested by
   `ci/trace-hashes-test.sh`) fails unless all four targets report the
-  same cases with the same hashes, and shows each target's set.
+  same cases with the same hashes, and shows each target's set. *Amended by
+  ADR-0010 (2026-12-21):* all four on `main`; on a pull request, x86-64 and
+  ARM64 Linux.
 - Reference models plug in without changing the harness: M5 and M7 add a
   test in their crate with `taktsim-trace` (feature `golden`) as a
   dev-dependency, one `golden::record` call and one snapshot per case.

@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-10-25); amended 2026-10-25: tier 2 dropped;
   amended 2026-12-05: the physical reference machine comes with the viewer;
-  amended by ADR-0048: what "a single static binary" means
+  amended by ADR-0048: what "a single static binary" means;
+  amended 2026-12-21: macOS and Windows tests run on `main`, not on pull requests
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
@@ -39,7 +40,7 @@ tested.
 
 | Tier | Targets | What CI does |
 | --- | --- | --- |
-| 1 | `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` | full test suite, cross-platform golden-trace hash comparison, release binaries and Python wheels |
+| 1 | `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` | full test suite, cross-platform golden-trace hash comparison, release binaries and Python wheels (on a pull request, the two Linux targets only: amended 2026-12-21) |
 | — | `x86_64-apple-darwin` (Intel Macs), `aarch64-pc-windows-msvc` (Windows on ARM), musl Linux x86-64 | not supported and not built (amended 2026-10-25); added back as tier 1 when a user needs one |
 
 Minimum OS versions: Windows 10, macOS 11, Linux with glibc ≥ 2.28
@@ -142,3 +143,21 @@ they stay "CI proxy": v0.2 confirms or revises the engine's targets
 the physical machine once there is one. "From v0.2 on" under "Measurement",
 and "by v0.2" under "Trade-offs" and in question 3, now read "from the tier
 that brings the viewer".
+
+## Amendment (2026-12-21)
+
+The owner took the macOS and Windows tests off pull requests. A pull request
+waited a median of 15.5 minutes, most often for the Windows tests, and GitHub
+cancelled macOS jobs that got no machine within 15 minutes (issue #191).
+
+- **On `main`**, the tests, the hash comparison and the README timing (A8) run
+  on all four targets, for every push that can affect them.
+- **On a pull request**, they run on the two Linux targets. So x86-64 is still
+  compared with ARM64 before a merge. The label `all-targets` runs all four.
+- **A failure on `main`** opens an issue. A run whose jobs only never got a
+  machine is re-run, up to three times.
+- **A release** is tagged only on a commit whose run on `main` is green, and the
+  release rehearsal still builds and checks the program on all four targets.
+
+What this costs: a fault that shows only on Windows or macOS is found after the
+merge, not before it. Reversing it is a change to `ci/ci-targets.sh`.

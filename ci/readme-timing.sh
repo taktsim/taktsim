@@ -6,7 +6,7 @@
 # runs each half 10 times in fresh directories, and fails if a median is 1 s or
 # more (ADR-0007: release binary, run only, excluding the build; ADR-0010:
 # median of at least 10 runs). Prints the test's table, also when it fails.
-# Runs on every tier-1 target, Windows included (Git Bash).
+# Runs on every tier-1 target on main (ci/ci-targets.sh), Windows included (Git Bash).
 # Usage: ci/readme-timing.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."

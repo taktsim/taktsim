@@ -4,6 +4,9 @@
 # benchmarks) are added with the milestone that creates them.
 # The gates run only when a change can affect them (job changes,
 # ci/changes.sh): a pull request that touches only documentation skips them.
+# On main they run on all four tier-1 targets; on a pull request only on the
+# two Linux ones, unless it has the label `all-targets` (ci/ci-targets.sh). A
+# failure on main opens an issue (ci-failed.yml).
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: ci
 
@@ -15,8 +18,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. On main every push has a
+# group of its own: a shared one keeps only the newest waiting run, and the
+# macOS and Windows tests of the others would never run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -35,8 +41,15 @@ jobs:
     name: changes (do the Rust and Python gates apply?)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
+      # The targets of the jobs test and readme (ci/ci-targets.sh).
+      run: ${{ steps.targets.outputs.run }}
+      count: ${{ steps.targets.outputs.count }}
+      stand_in: ${{ steps.targets.outputs.stand_in }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +60,24 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      # Tested here because its workflow runs only after a failure.
+      - run: ci/ci-failed-test.sh
+      - run: ci/ci-targets-test.sh
+      # The label is read when the job runs, not from the event: to run every
+      # target, add the label and re-run all jobs.
+      - id: targets
+        run: |
+          label=false
+          if [ "$EVENT" = pull_request ]; then
+            label=$(gh pr view "$PR" --json labels --jq 'any(.labels[]; .name == "all-targets")')
+          fi
+          ci/ci-targets.sh "$RUST" "$EVENT" "$label" | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          RUST: ${{ steps.decide.outputs.rust }}
 
   lint:
     name: lint (rustfmt, clippy, cargo-deny, crate rules)
@@ -84,17 +115,13 @@ jobs:
 
   test:
     name: test (${{ matrix.target }})
-    needs: lint
+    needs: [changes, lint]
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Supported targets (ADR-0010): all must pass.
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
-          - { target: x86_64-pc-windows-msvc, os: windows-2025 }
-          - { target: aarch64-apple-darwin, os: macos-15 }
+        # Supported targets (ADR-0010): all on main, Linux on a pull request.
+        include: ${{ fromJSON(needs.changes.outputs.run) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,9 +148,10 @@ jobs:
 
   trace-hashes:
     # A4: the same golden traces, byte for byte, on every tier-1 target
-    # (ADR-0010, ADR-0021). Fails if any target's hashes differ.
+    # (ADR-0010, ADR-0021). Fails if any target's hashes differ. A pull request
+    # compares the targets it runs, x86-64 and ARM64 Linux; main all four.
     name: trace hashes (identical on every target)
-    needs: test
+    needs: [changes, test]
     # Skipped with the tests when a change cannot affect them: there are no
     # hashes to compare then. A failed test job still reaches the comparison.
     if: ${{ !cancelled() && needs.test.result != 'skipped' }}
@@ -139,29 +167,31 @@ jobs:
           path: trace-hashes
       # `shell: bash` sets pipefail, so a failed comparison is not hidden by tee.
       - shell: bash
-        run: ci/trace-hashes.sh trace-hashes 4 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: ci/trace-hashes.sh trace-hashes "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          COUNT: ${{ needs.changes.outputs.count }}
 
-  # main requires one check per target. A matrix job that is skipped as a
-  # whole reports none of those names, so the pull request would wait for
-  # them forever; when the change cannot affect the tests, this job reports
-  # them instead, on one small runner. Keep the targets in step with test.
+  # main requires one check per target, and a pull request would wait forever
+  # for a name that no job reports. This job reports, on one small runner, the
+  # targets on which the tests do not run: macOS and Windows on a pull request,
+  # and all four when the change cannot affect the tests.
   test-not-needed:
     name: test (${{ matrix.target }})
     needs: changes
-    if: needs.changes.outputs.rust == 'false'
+    if: needs.changes.outputs.stand_in != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     strategy:
       matrix:
-        target:
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
-          - x86_64-pc-windows-msvc
-          - aarch64-apple-darwin
+        target: ${{ fromJSON(needs.changes.outputs.stand_in) }}
     steps:
-      - run: echo "Not run on $TARGET; only files no test reads changed (see the changes job)." | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: echo "Not run on $TARGET; $WHY" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           TARGET: ${{ matrix.target }}
+          WHY: >-
+            ${{ needs.changes.outputs.rust == 'false'
+            && 'only files no test reads changed (see the changes job).'
+            || 'this target runs on main, and here with the label all-targets.' }}
 
   statistics:
     # A1, A2 and A3 (ADR-0025 §7, ADR-0027 §8): the tests that run thousands
@@ -197,20 +227,17 @@ jobs:
   readme:
     # A8 (spec §11, ADR-0031 §1): the README's example, read from README.md,
     # runs in under 1 s from the CLI and from Rust, median of 10 runs of the
-    # release build, on every tier-1 target (ADR-0010: "on the slowest tier-1
-    # runner"; timing each covers whichever is slowest). The example's text is
+    # release build, on the same targets as the tests: on main every tier-1
+    # target (ADR-0010: "on the slowest tier-1 runner"; timing each covers
+    # whichever is slowest). The example's text is
     # checked against the README in every test job too, in debug.
     name: readme (A8, under 1 s, ${{ matrix.target }})
-    needs: lint
+    needs: [changes, lint]
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
-          - { target: x86_64-pc-windows-msvc, os: windows-2025 }
-          - { target: aarch64-apple-darwin, os: macos-15 }
+        include: ${{ fromJSON(needs.changes.outputs.run) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -222,25 +249,24 @@ jobs:
       - shell: bash
         run: ci/readme-timing.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # As test-not-needed, for the checks of the readme job. Keep the targets in
-  # step with readme.
+  # As test-not-needed, for the checks of the readme job.
   readme-not-needed:
     name: readme (A8, under 1 s, ${{ matrix.target }})
     needs: changes
-    if: needs.changes.outputs.rust == 'false'
+    if: needs.changes.outputs.stand_in != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     strategy:
       matrix:
-        target:
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
-          - x86_64-pc-windows-msvc
-          - aarch64-apple-darwin
+        target: ${{ fromJSON(needs.changes.outputs.stand_in) }}
     steps:
-      - run: echo "Not run on $TARGET; only files no test reads changed (see the changes job)." | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: echo "Not run on $TARGET; $WHY" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           TARGET: ${{ matrix.target }}
+          WHY: >-
+            ${{ needs.changes.outputs.rust == 'false'
+            && 'only files no test reads changed (see the changes job).'
+            || 'this target runs on main, and here with the label all-targets.' }}
 
   msrv:
     name: msrv
