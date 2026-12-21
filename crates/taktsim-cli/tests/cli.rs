@@ -533,7 +533,7 @@ fn describe_and_schema_print_json_whatever_the_format() {
 #[test]
 fn describe_lists_every_name_schema_takes() {
     let dir = Dir::new();
-    let describe = dir.taktsim(&["describe"]).json();
+    let describe = dir.taktsim(&["describe", "all"]).json();
     let schema = describe["commands"]
         .as_array()
         .unwrap()

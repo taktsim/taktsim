@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
+  "properties": {
+    "bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "format": {
+      "const": "taktsim-removal/1"
+    },
+    "kept": {
+      "items": {
+        "$ref": "#/$defs/KeptRun"
+      },
+      "type": "array"
+    },
+    "removed": {
+      "$ref": "#/$defs/Removed"
+    }
+  },
+  "required": [
+    "bytes",
+    "format",
+    "kept",
+    "removed"
+  ],
+  "title": "taktsim-removal/1",
+  "type": "object",
+  "$defs": {
+    "KeptRun": {
+      "properties": {
+        "experiments": {
+          "items": {
+            "pattern": "^exp-[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "const": "belongs_to_experiment"
+        },
+        "run_id": {
+          "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiments",
+        "reason",
+        "run_id"
+      ],
+      "type": "object"
+    },
+    "Removed": {
+      "properties": {
+        "experiments": {
+          "items": {
+            "pattern": "^exp-[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "experiments",
+        "runs"
+      ],
+      "type": "object"
+    }
+  }
+}

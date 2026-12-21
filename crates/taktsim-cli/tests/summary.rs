@@ -1,0 +1,438 @@
+//! `--format json-summary` (ADR-0052 §1; C13, C14): a stated part of the full document,
+//! whose size does not grow with the seeds, and nothing said twice on stderr.
+
+mod support;
+
+#[path = "../../taktsim-model/tests/support/schema_checker.rs"]
+mod schema_checker;
+
+use schema_checker::Checker;
+use support::{Dir, EXACT, INSPECTED, Outcome, PRECISE, ROUTED, STEADY, TARGET, repo};
+use taktsim_model::Json;
+
+/// What an agent's shell shows of one output.
+const CUT: usize = 30_000;
+
+/// The entry of `value` at `key`, to change.
+#[allow(clippy::unwrap_used, clippy::panic)] // Test helper.
+fn at<'a>(value: &'a mut Json, key: &str) -> &'a mut Json {
+    let Json::Object(map) = value else {
+        panic!("not an object: {value}");
+    };
+    map.get_mut(key).unwrap_or_else(|| panic!("no `{key}`"))
+}
+
+/// Keeps only `keys` of an object; a key it lacks is no matter.
+#[allow(clippy::panic)] // Test helper.
+fn keep(value: &mut Json, keys: &[&str]) {
+    let Json::Object(map) = value else {
+        panic!("not an object: {value}");
+    };
+    map.retain(|key, _| keys.contains(&key.as_str()));
+}
+
+/// Applies `change` to each entry of the list at `key`, if there is one.
+fn each(value: &mut Json, key: &str, change: impl Fn(&mut Json)) {
+    let Json::Object(map) = value else {
+        return;
+    };
+    if let Some(Json::Array(items)) = map.get_mut(key) {
+        items.iter_mut().for_each(change);
+    }
+}
+
+/// Applies `change` to the entry at `key`, if there is one.
+fn within(value: &mut Json, key: &str, change: impl Fn(&mut Json)) {
+    let Json::Object(map) = value else {
+        return;
+    };
+    if let Some(inner) = map.get_mut(key) {
+        change(inner);
+    }
+}
+
+/// An accuracy statement without the sentence for a person and the numbers that repeat
+/// or explain the interval.
+fn short_accuracy(statement: &mut Json) {
+    let Json::Object(map) = statement else {
+        return;
+    };
+    map.remove("detail");
+    map.remove("method");
+    within(statement, "interval", |interval| {
+        keep(
+            interval,
+            &[
+                "half_width",
+                "level",
+                "replications",
+                "stopping",
+                "lower",
+                "upper",
+            ],
+        );
+    });
+}
+
+/// The part of a `run` document its summary is, written out from the ADR and not from
+/// the code.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn part_of_a_result(full: &Json) -> Json {
+    let mut part = full.clone();
+    keep(
+        &mut part,
+        &[
+            "format",
+            "complete",
+            "stop_reason",
+            "experiment_id",
+            "provenance",
+            "runs",
+            "metrics",
+            "unreported",
+            "warm_up",
+        ],
+    );
+    *at(&mut part, "format") = Json::from("taktsim-result-summary/1");
+    keep(at(&mut part, "provenance"), &["model_hash"]);
+    if full["runs"].as_array().unwrap().len() == 1 {
+        each(&mut part, "runs", |run| keep(run, &["run_id", "seed"]));
+    } else if let Json::Object(map) = &mut part {
+        map.remove("runs");
+    }
+    each(&mut part, "metrics", |metric| {
+        keep(metric, &["name", "unit", "over", "values"]);
+        each(metric, "values", |value| {
+            keep(value, &["value", "labels", "accuracy"]);
+            each(value, "accuracy", short_accuracy);
+        });
+    });
+    within(&mut part, "warm_up", |warm_up| {
+        within(warm_up, "mser5", |m| keep(m, &["at_search_limit"]));
+    });
+    part
+}
+
+/// The part of a `what-if` document its summary is.
+fn part_of_a_what_if(full: &Json) -> Json {
+    let mut part = full.clone();
+    keep(
+        &mut part,
+        &[
+            "format",
+            "base",
+            "other",
+            "changes",
+            "pairing",
+            "values",
+            "counts",
+            "error_rate",
+            "not_compared",
+            "targets",
+        ],
+    );
+    *at(&mut part, "format") = Json::from("taktsim-what-if-summary/1");
+    for side in ["base", "other"] {
+        within(&mut part, side, |run| {
+            within(run, "provenance", |p| keep(p, &["model_hash"]));
+        });
+    }
+    within(&mut part, "pairing", |pairing| {
+        keep(pairing, &["paired", "reason", "window"]);
+    });
+    within(&mut part, "error_rate", |rate| {
+        keep(rate, &["stated", "judged", "covered", "nominal"]);
+    });
+    each(&mut part, "values", |value| {
+        within(value, "base", |side| keep(side, &["value"]));
+        within(value, "other", |side| keep(side, &["value"]));
+        within(value, "difference", |difference| {
+            keep(difference, &["value", "accuracy"]);
+            each(difference, "accuracy", short_accuracy);
+        });
+        within(value, "verdict_interval", |interval| {
+            keep(interval, &["lower", "upper", "level"]);
+        });
+    });
+    each(&mut part, "targets", |target| {
+        keep(target, &["target", "base", "other"]);
+        for side in ["base", "other"] {
+            within(target, side, |share| {
+                each(share, "accuracy", short_accuracy);
+            });
+        }
+    });
+    part
+}
+
+/// The command as `json` and as `json-summary`, both with this exit code.
+fn both(dir: &Dir, args: &[&str], code: i32) -> (Outcome, Outcome) {
+    let full = dir.taktsim(&[args, &["--format", "json"]].concat());
+    assert_eq!(full.code, code, "{args:?}: {}", full.stderr);
+    let short = dir.taktsim(&[args, &["--format", "json-summary"]].concat());
+    assert_eq!(short.code, code, "{args:?}: {}", short.stderr);
+    (full, short)
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn experiment_id(outcome: &Outcome) -> String {
+    outcome.json()["experiment_id"].as_str().unwrap().to_owned()
+}
+
+/// C13 for `run`, over the kinds of result: a list, one run, nothing drawn, a budget
+/// spent, a target reached, a run cut short, a detected warm-up, shifts and rework.
+#[test]
+fn a_runs_summary_is_the_stated_part_of_its_document() {
+    let schema = Dir::new().taktsim(&["schema", "result-summary"]).json();
+    let checker = Checker { root: &schema };
+    let fitted = tutorial_model();
+    let cases: [(&str, &[&str], i32); 10] = [
+        (support::LINE, &["--seed", "1..4"], 0),
+        (support::LINE, &["--seed", "7"], 0),
+        (support::LINE, &["--max-events", "5"], 3),
+        (EXACT, &[], 0),
+        (PRECISE, &["--max-runs", "12", "--max-seconds", "600"], 3),
+        (TARGET, &["--max-runs", "60", "--max-seconds", "600"], 0),
+        (STEADY, &["--seed", "1..3"], 0),
+        (ROUTED, &["--seed", "1..3"], 0),
+        (INSPECTED, &["--seed", "1..3"], 0),
+        (&fitted, &["--seed", "1..2"], 0),
+    ];
+    for (model, extra, code) in cases {
+        let dir = Dir::new();
+        dir.write("m.yaml", model);
+        let (full, short) = both(&dir, &[&["run", "m.yaml"], extra].concat(), code);
+        let summary = short.json();
+        assert_eq!(summary, part_of_a_result(&full.json()), "{model} {extra:?}");
+        assert!(checker.valid(&schema, &summary), "{model} {extra:?}");
+    }
+}
+
+/// C13: the size is the same for any number of seeds, but for the digits and for what an
+/// accuracy statement says: ten seeds may all give a value that sixty tell apart.
+#[test]
+fn a_summarys_size_does_not_grow_with_the_seeds() {
+    let dir = Dir::new().with_line();
+    let mut shapes = Vec::new();
+    for seeds in ["1..10", "1..60"] {
+        let (full, short) = both(&dir, &["run", "line.yaml", "--seed", seeds], 0);
+        let changed = dir.taktsim(&[
+            "run",
+            "line.yaml",
+            "--seed",
+            seeds,
+            "--set",
+            "components.buf1.capacity=9 parts",
+            "--format",
+            "json-summary",
+        ]);
+        let asked = [
+            "what-if",
+            &experiment_id(&full),
+            &experiment_id(&changed),
+            "--target",
+            "delivered(sink) >= 600 parts",
+        ];
+        let (_, compared) = both(&dir, &asked, 0);
+        shapes.push([short, compared].map(|summary| {
+            let mut keys = keys_of(&summary.json());
+            keys.retain(|path| !path.contains(".accuracy."));
+            (keys, summary.stdout.len())
+        }));
+    }
+    for (few, many) in shapes[0].iter().zip(&shapes[1]) {
+        assert_eq!(few.0, many.0);
+        assert!(few.1.abs_diff(many.1) < few.1 / 25, "{} {}", few.1, many.1);
+    }
+}
+
+/// Every key path of a document, a list's entries by their place.
+fn keys_of(value: &Json) -> Vec<String> {
+    match value {
+        Json::Object(map) => map
+            .iter()
+            .flat_map(|(key, inner)| {
+                let below = keys_of(inner);
+                std::iter::once(key.clone())
+                    .chain(below.into_iter().map(move |path| format!("{key}.{path}")))
+            })
+            .collect(),
+        Json::Array(items) => items
+            .iter()
+            .enumerate()
+            .flat_map(|(i, item)| {
+                keys_of(item)
+                    .into_iter()
+                    .map(move |path| format!("{i}.{path}"))
+                    .chain(std::iter::once(i.to_string()))
+            })
+            .collect(),
+        Json::Null | Json::Bool(_) | Json::Integer(_) | Json::Float(_) | Json::String(_) => {
+            Vec::new()
+        }
+    }
+}
+
+/// C13 for `what-if`: paired, not paired, one run each, one side alone, exact, a
+/// steady state, and targets.
+#[test]
+fn a_what_ifs_summary_is_the_stated_part_of_its_document() {
+    let schema = Dir::new().taktsim(&["schema", "what-if-summary"]).json();
+    let checker = Checker { root: &schema };
+    let target = ["--target", "delivered(sink) >= 500 parts"];
+    let bigger = "components.buf1.capacity=9 parts";
+    let cases: [(&str, &str, &str, &str, bool); 6] = [
+        (support::LINE, "1..4", "1..4", bigger, true),
+        (support::LINE, "1..4", "11..14", bigger, true),
+        (support::LINE, "1", "1", bigger, true),
+        (support::LINE, "1..4", "1..4", bigger, false),
+        (EXACT, "", "", "components.cut.cycle_time=2min", true),
+        (
+            STEADY,
+            "1..3",
+            "1..3",
+            "components.queue.capacity=9 parts",
+            true,
+        ),
+    ];
+    for (model, base, other, set, with_other) in cases {
+        let dir = Dir::new();
+        dir.write("m.yaml", model);
+        let run = |seeds: &str, extra: &[&str]| {
+            let mut args = vec!["run", "m.yaml", "--format", "json"];
+            if !seeds.is_empty() {
+                args.extend(["--seed", seeds]);
+            }
+            args.extend(extra);
+            let outcome = dir.taktsim(&args);
+            assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+            experiment_id(&outcome)
+        };
+        let base_id = run(base, &[]);
+        let other_id = run(other, &["--set", set]);
+        let mut args = vec!["what-if", base_id.as_str()];
+        if with_other {
+            args.push(&other_id);
+        }
+        args.extend(target);
+        let (full, short) = both(&dir, &args, 0);
+        let summary = short.json();
+        assert_eq!(summary, part_of_a_what_if(&full.json()), "{model} {base}");
+        assert!(checker.valid(&schema, &summary), "{model} {base}");
+        // What the document says is not said again on stderr (findings 33 and 34).
+        assert_eq!(short.stderr, "", "{model} {base}");
+    }
+}
+
+/// The tutorial's fitted model, from its page.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn tutorial_model() -> String {
+    let page = std::fs::read_to_string(repo(&["docs", "tutorial.md"]))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let from = page.find("# fitted.yaml\n").unwrap();
+    let to = page[from..].find("```").unwrap() + from;
+    page[from..to].to_owned()
+}
+
+/// C14: the summaries of the tutorial's results fit what an agent's shell shows, with
+/// every value and without `--metric`; and so does a merged stdout and stderr parse.
+#[test]
+fn the_tutorials_summaries_are_short() {
+    let dir = Dir::new();
+    dir.write("fitted.yaml", &tutorial_model());
+    let run = |extra: &[&str]| {
+        let args = ["run", "fitted.yaml", "--seed", "1..10"];
+        let args = [&args[..], extra, &["--format", "json-summary"]].concat();
+        let outcome = dir.taktsim(&args);
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        assert_eq!(outcome.stderr, "");
+        assert!(outcome.stdout.len() < CUT / 2, "{}", outcome.stdout.len());
+        experiment_id(&outcome)
+    };
+    let base = run(&[]);
+    let other = run(&["--set", "components.buffer.capacity=16 parts"]);
+    let compared = dir.taktsim(&["what-if", &base, &other, "--format", "json-summary"]);
+    assert_eq!(compared.code, 0, "{}", compared.stderr);
+    assert!(compared.stdout.len() < CUT, "{}", compared.stdout.len());
+    // A line per value: a reader that cuts long lines sees each.
+    let longest = compared.stdout.lines().map(str::len).max().unwrap();
+    assert!(longest < 2_000, "{longest}");
+}
+
+/// One run of an experiment is found by its seed, without running it again: the summary
+/// of the experiment lists no run (issue #181, finding 5).
+#[test]
+fn one_seed_gives_the_id_of_a_stored_run() {
+    let dir = Dir::new().with_line();
+    let (full, short) = both(&dir, &["run", "line.yaml", "--seed", "1..3"], 0);
+    assert_eq!(short.json()["runs"], Json::Null);
+    let one = dir.taktsim(&["run", "line.yaml", "--seed", "2", "--format", "json"]);
+    assert_eq!(one.lines()[0]["reused"], true);
+    let one = dir.taktsim(&[
+        "run",
+        "line.yaml",
+        "--seed",
+        "2",
+        "--format",
+        "json-summary",
+    ]);
+    let id = &one.json()["runs"][0]["run_id"];
+    assert_eq!(id, &full.json()["runs"][1]["run_id"]);
+    let page = dir.taktsim(&[
+        "trace",
+        "query",
+        id.as_str().unwrap(),
+        "--limit",
+        "1",
+        "--format",
+        "json-summary",
+    ]);
+    assert_eq!(page.code, 0, "{}", page.stderr);
+}
+
+/// Stderr holds what the full document does not say: a warning of `run`, and an error
+/// with nothing on stdout; not the progress, nor the errors `validate` reports.
+#[test]
+fn stderr_holds_only_what_the_document_does_not_say() {
+    let dir = Dir::new().with_line();
+    dir.write("exact.yaml", EXACT);
+    let unused = dir.taktsim(&[
+        "run",
+        "exact.yaml",
+        "--seed",
+        "1",
+        "--format",
+        "json-summary",
+    ]);
+    assert_eq!(unused.code, 0, "{}", unused.stderr);
+    let types: Vec<Json> = unused.lines().iter().map(|l| l["type"].clone()).collect();
+    assert_eq!(types, [Json::from("run.seed_unused")]);
+
+    let refused = dir.taktsim(&["run", "none.yaml", "--format", "json-summary"]);
+    assert_eq!((refused.code, refused.stdout.as_str()), (7, ""));
+    assert_eq!(refused.lines()[0]["type"], "model.io");
+
+    dir.write("bad.yaml", "format: \"1.0\"\n");
+    let (full, short) = both(&dir, &["validate", "bad.yaml"], 1);
+    assert_eq!(full.stdout, short.stdout);
+    assert_ne!(full.stderr, "");
+    assert_eq!(short.stderr, "");
+}
+
+/// A command without a summary prints its `json` document.
+#[test]
+fn the_other_commands_print_their_document() {
+    let dir = Dir::new().with_line();
+    let ran = dir.taktsim(&["run", "line.yaml", "--format", "json"]);
+    let id = experiment_id(&ran);
+    for args in [
+        &["validate", "line.yaml"][..],
+        &["render", "line.yaml"],
+        &["store", "list"],
+        &["store", "show", &id],
+    ] {
+        let (full, short) = both(&dir, args, 0);
+        assert_eq!(full.stdout, short.stdout, "{args:?}");
+    }
+}

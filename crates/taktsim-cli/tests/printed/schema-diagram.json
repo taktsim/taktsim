@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The flow of a model as a diagram: `text` is Mermaid, a `flowchart LR`. Readers ignore unknown keys.",
+  "properties": {
+    "format": {
+      "const": "taktsim-diagram/1"
+    },
+    "language": {
+      "const": "mermaid"
+    },
+    "system_hash": {
+      "$ref": "#/$defs/Sha256"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "language",
+    "system_hash",
+    "text"
+  ],
+  "title": "taktsim-diagram/1",
+  "type": "object",
+  "$defs": {
+    "Sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  }
+}

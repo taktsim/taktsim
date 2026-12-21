@@ -250,9 +250,9 @@ input schemas by reference. Commands in groups are listed by their full name, su
 `trace query`.
 
 *Amended by ADR-0052 §1, from v0.3:* the format is `taktsim-describe/2`: an index by
-default, one command on request, and `describe all` for this document, which
-`schemas/cli/describe.json` holds, with result schemas by reference too. `--format` gains
-`json-summary`.
+default, one command on request, and `describe all` for this document, with result schemas
+by reference too. `schemas/cli/describe.json` holds the index; the CLI's tests hold the
+rest. `--format` gains `json-summary`, and `schema` the names of the two summaries.
 
 `taktsim schema`: `all` and `model` print the bytes of `schemas/model/1.0.json`; a component
 type prints its entry with only the `$defs` it reaches (ADR-0045 §4); each document has its

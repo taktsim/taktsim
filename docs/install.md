@@ -106,7 +106,7 @@ taktsim --version
 ```
 
 prints `taktsim` and the version you downloaded (on Windows, in the program's
-folder, type `.\taktsim.exe --version`). `taktsim describe` prints every command as
+folder, type `.\taktsim.exe --version`). `taktsim describe` lists every command in
 one JSON document, which is also how an agent finds its way. Then
 [Try it](try-it.md), from step 2, builds and runs a first line.
 

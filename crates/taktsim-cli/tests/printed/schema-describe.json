@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The commands of the CLI, their inputs, outputs and errors. Generated from its types; do not edit.",
+  "properties": {
+    "commands": {
+      "items": {
+        "$ref": "#/$defs/Command"
+      },
+      "type": "array"
+    },
+    "describes": {
+      "description": "`index`: every command's name, purpose and example, from `describe`. `command`: one command in full, or each of a group, from `describe <command>`. `all`: every command in full with the metrics and the schemas of this document and of an error, from `describe all`.",
+      "type": "string"
+    },
+    "error_schema": {
+      "description": "The JSON Schema of an error line on stderr, with `describe all`; `taktsim schema error` prints it too."
+    },
+    "exit_codes": {
+      "items": {
+        "$ref": "#/$defs/ExitCode"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": "taktsim-describe/2"
+    },
+    "metrics": {
+      "description": "The kinds of metric a run reports, with `describe all` and with the commands that take a metric's name: `compare` and `what-if`.",
+      "items": {
+        "$ref": "#/$defs/MetricKind"
+      },
+      "type": "array"
+    },
+    "package_version": {
+      "type": "string"
+    },
+    "schema": {
+      "description": "The JSON Schema of this document, with `describe all`; `taktsim schema describe` prints it too."
+    }
+  },
+  "required": [
+    "format",
+    "describes",
+    "package_version",
+    "exit_codes",
+    "commands"
+  ],
+  "title": "taktsim-describe/2",
+  "type": "object",
+  "$defs": {
+    "Argument": {
+      "properties": {
+        "allowed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default": {
+          "type": "string"
+        },
+        "help": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "positional": {
+          "type": "boolean"
+        },
+        "repeatable": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "takes_value": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "help",
+        "type",
+        "required",
+        "positional",
+        "takes_value",
+        "repeatable",
+        "allowed"
+      ],
+      "type": "object"
+    },
+    "Command": {
+      "description": "A command. The index has its `name`, `purpose` and `example`; the other keys come with `describe <command>` and `describe all`.",
+      "properties": {
+        "arguments": {
+          "items": {
+            "$ref": "#/$defs/Argument"
+          },
+          "type": "array"
+        },
+        "budget": {
+          "description": "Any JSON value."
+        },
+        "example": {
+          "type": "string"
+        },
+        "exit_codes": {
+          "items": {
+            "$ref": "#/$defs/CommandExit"
+          },
+          "type": "array"
+        },
+        "input_schemas": {
+          "items": {
+            "$ref": "#/$defs/InputSchema"
+          },
+          "type": "array"
+        },
+        "long_running": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "needs_person": {
+          "type": "boolean"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "result_schemas": {
+          "items": {
+            "$ref": "#/$defs/ResultSchema"
+          },
+          "type": "array"
+        },
+        "warning_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "writes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "purpose",
+        "example"
+      ],
+      "type": "object"
+    },
+    "CommandExit": {
+      "properties": {
+        "code": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "error_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "error_types"
+      ],
+      "type": "object"
+    },
+    "ExitCode": {
+      "properties": {
+        "code": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "meaning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "meaning"
+      ],
+      "type": "object"
+    },
+    "InputSchema": {
+      "properties": {
+        "argument": {
+          "type": "string"
+        },
+        "schema_command": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "argument",
+        "schema_command"
+      ],
+      "type": "object"
+    },
+    "MetricKind": {
+      "description": "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
+      "properties": {
+        "comparable": {
+          "type": "boolean"
+        },
+        "forms": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "takes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "forms",
+        "takes",
+        "unit",
+        "comparable"
+      ],
+      "type": "object"
+    },
+    "ResultSchema": {
+      "properties": {
+        "document": {
+          "description": "The document's own `format`.",
+          "type": "string"
+        },
+        "format": {
+          "description": "The value of `--format` that prints it.",
+          "type": "string"
+        },
+        "schema_command": {
+          "description": "The command that prints its JSON Schema.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "document"
+      ],
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,680 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The result of a run. Readers use `complete` to decide and ignore unknown keys.",
+  "properties": {
+    "complete": {
+      "type": "boolean"
+    },
+    "experiment_id": {
+      "pattern": "^exp-[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "format": {
+      "const": "taktsim-result/1"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/Metric"
+      },
+      "type": "array"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/RunEntry"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "shifts": {
+      "items": {
+        "$ref": "#/$defs/ShiftEntry"
+      },
+      "type": "array"
+    },
+    "stop_reason": {
+      "type": "string"
+    },
+    "unreported": {
+      "items": {
+        "$ref": "#/$defs/Unreported"
+      },
+      "type": "array"
+    },
+    "warm_up": {
+      "$ref": "#/$defs/WarmUp"
+    }
+  },
+  "required": [
+    "format",
+    "complete",
+    "stop_reason",
+    "provenance",
+    "runs",
+    "metrics",
+    "unreported"
+  ],
+  "title": "taktsim-result/1",
+  "type": "object",
+  "$defs": {
+    "Accuracy": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sampling"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interval": {
+                "$ref": "#/$defs/SamplingInterval"
+              }
+            },
+            "required": [
+              "interval"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "censored"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "units_inside": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "units_inside",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "partly_undefined"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "of": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "undefined": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "undefined",
+              "of",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ideal_time_not_stated"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail"
+            ]
+          }
+        }
+      ],
+      "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
+      "properties": {
+        "detail": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "interval": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "kind": {
+          "type": "string"
+        },
+        "of": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "reached": {
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "target": {
+          "$ref": "#/$defs/AccuracyTarget"
+        },
+        "undefined": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "units_inside": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "AccuracyTarget": {
+      "properties": {
+        "relative": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "Metric": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "observables": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "over": {
+          "$ref": "#/$defs/Over"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/MetricValue"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "over",
+        "values"
+      ],
+      "type": "object"
+    },
+    "MetricValue": {
+      "properties": {
+        "accuracy": {
+          "items": {
+            "$ref": "#/$defs/Accuracy"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "per_replication": {
+          "$ref": "#/$defs/PerReplication"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "accuracy"
+      ],
+      "type": "object"
+    },
+    "Mser5": {
+      "properties": {
+        "at_search_limit": {
+          "type": "boolean"
+        },
+        "batches": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deleted_batches": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval": {
+          "$ref": "#/$defs/Duration"
+        },
+        "observations": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pilot_seeds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "replications": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "series": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "series",
+        "interval",
+        "replications",
+        "observations",
+        "batches"
+      ],
+      "type": "object"
+    },
+    "Over": {
+      "oneOf": [
+        {
+          "properties": {
+            "at": false,
+            "from": {
+              "$ref": "#/$defs/Duration"
+            },
+            "to": {
+              "$ref": "#/$defs/Duration"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/Duration"
+            },
+            "from": false,
+            "to": false
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PerReplication": {
+      "properties": {
+        "accuracy": {
+          "items": {
+            "$ref": "#/$defs/Accuracy"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "values": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "values",
+        "accuracy"
+      ],
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "model_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "package": {
+          "type": "string"
+        },
+        "package_version": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "seeds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "system_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "engine",
+        "engine_version",
+        "package",
+        "package_version",
+        "model_hash",
+        "system_hash",
+        "platform",
+        "seeds"
+      ],
+      "type": "object"
+    },
+    "RunEntry": {
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "end_time": {
+          "$ref": "#/$defs/Duration"
+        },
+        "events": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "records": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run_id": {
+          "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "seed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stop_reason": {
+          "type": "string"
+        },
+        "trace": {
+          "$ref": "#/$defs/TraceRef"
+        }
+      },
+      "required": [
+        "complete",
+        "stop_reason",
+        "end_time",
+        "events",
+        "records"
+      ],
+      "type": "object"
+    },
+    "SamplingInterval": {
+      "properties": {
+        "half_width": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number"
+        },
+        "mean": {
+          "type": "number"
+        },
+        "replications": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "std_dev": {
+          "type": "number"
+        },
+        "stopping": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mean",
+        "half_width",
+        "std_dev",
+        "replications",
+        "level"
+      ],
+      "type": "object"
+    },
+    "Sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "ShiftEntry": {
+      "description": "One shift of a calendar, with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
+      "properties": {
+        "calendar": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/Metric"
+          },
+          "type": "array"
+        },
+        "number": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "over": {
+          "$ref": "#/$defs/Over"
+        },
+        "shift": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "unreported": {
+          "items": {
+            "$ref": "#/$defs/Unreported"
+          },
+          "type": "array"
+        },
+        "whole": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "calendar",
+        "shift",
+        "number",
+        "date",
+        "from",
+        "to",
+        "over",
+        "whole",
+        "metrics",
+        "unreported"
+      ],
+      "type": "object"
+    },
+    "TraceRef": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message_format": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "record_format": {
+          "type": "string"
+        },
+        "stream_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "trace_format": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "bytes",
+        "trace_format",
+        "record_format",
+        "message_format",
+        "stream_hash"
+      ],
+      "type": "object"
+    },
+    "Unreported": {
+      "properties": {
+        "observable": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "observable",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "WarmUp": {
+      "description": "The warm-up a steady-state result leaves out of its KPIs: `length` is where their window starts.",
+      "properties": {
+        "length": {
+          "$ref": "#/$defs/Duration"
+        },
+        "mser5": {
+          "$ref": "#/$defs/Mser5"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "length"
+      ],
+      "type": "object"
+    }
+  }
+}

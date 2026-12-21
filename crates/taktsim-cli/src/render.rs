@@ -60,7 +60,7 @@ pub(crate) fn ended_line(runs: usize, ended: Ended, progress: Option<Progress>) 
 /// A line of stderr in `format`.
 pub(crate) fn line(diagnostic: &Diagnostic, format: Format) -> String {
     match format {
-        Format::Json => {
+        Format::Json | Format::JsonSummary => {
             let mut text = diagnostic.encode().to_string();
             text.push('\n');
             text

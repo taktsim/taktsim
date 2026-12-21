@@ -1,4 +1,77 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A taktsim model of the standard production catalog: Buffer, Inspection, Machine, ShiftCalendar, Sink, Source. Generated from the Rust types; do not edit.",
+  "if": {
+    "not": {
+      "required": [
+        "include"
+      ]
+    }
+  },
+  "properties": {
+    "components": {
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "type": "array"
+    },
+    "control": {
+      "$ref": "#/$defs/Control"
+    },
+    "experiment": {
+      "$ref": "#/$defs/Experiment"
+    },
+    "flow": {
+      "items": {
+        "$ref": "#/$defs/FlowEntry"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": "1.0",
+      "description": "The format version; quote it."
+    },
+    "include": {
+      "items": {
+        "$ref": "#/$defs/Include"
+      },
+      "type": "array"
+    },
+    "model": {
+      "$ref": "#/$defs/Model"
+    },
+    "observe": {
+      "items": {
+        "$ref": "#/$defs/Observable"
+      },
+      "type": "array"
+    },
+    "shifts": {
+      "$ref": "#/$defs/Shifts"
+    }
+  },
+  "required": [
+    "format",
+    "model",
+    "experiment"
+  ],
+  "then": {
+    "properties": {
+      "components": {
+        "minItems": 1
+      },
+      "flow": {
+        "minItems": 1
+      }
+    },
+    "required": [
+      "components",
+      "flow"
+    ]
+  },
+  "title": "taktsim model, format 1.0",
+  "type": "object",
   "$defs": {
     "ChoiceRule": {
       "description": "How a part chooses among the targets of an edge, the list being the preference. Default first_free.",
@@ -1293,78 +1366,5 @@
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
       "type": "string"
     }
-  },
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
-  "description": "A taktsim model of the standard production catalog: Buffer, Inspection, Machine, ShiftCalendar, Sink, Source. Generated from the Rust types; do not edit.",
-  "if": {
-    "not": {
-      "required": [
-        "include"
-      ]
-    }
-  },
-  "properties": {
-    "components": {
-      "items": {
-        "$ref": "#/$defs/Component"
-      },
-      "type": "array"
-    },
-    "control": {
-      "$ref": "#/$defs/Control"
-    },
-    "experiment": {
-      "$ref": "#/$defs/Experiment"
-    },
-    "flow": {
-      "items": {
-        "$ref": "#/$defs/FlowEntry"
-      },
-      "type": "array"
-    },
-    "format": {
-      "const": "1.0",
-      "description": "The format version; quote it."
-    },
-    "include": {
-      "items": {
-        "$ref": "#/$defs/Include"
-      },
-      "type": "array"
-    },
-    "model": {
-      "$ref": "#/$defs/Model"
-    },
-    "observe": {
-      "items": {
-        "$ref": "#/$defs/Observable"
-      },
-      "type": "array"
-    },
-    "shifts": {
-      "$ref": "#/$defs/Shifts"
-    }
-  },
-  "required": [
-    "format",
-    "model",
-    "experiment"
-  ],
-  "then": {
-    "properties": {
-      "components": {
-        "minItems": 1
-      },
-      "flow": {
-        "minItems": 1
-      }
-    },
-    "required": [
-      "components",
-      "flow"
-    ]
-  },
-  "title": "taktsim model, format 1.0",
-  "type": "object"
+  }
 }

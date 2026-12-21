@@ -23,6 +23,7 @@ pub(crate) fn format_in(args: &[OsString]) -> Format {
         };
         match value {
             Some("json") => format = Format::Json,
+            Some("json-summary") => format = Format::JsonSummary,
             Some("text") => format = Format::Text,
             Some(_) | None => {}
         }
@@ -409,6 +410,10 @@ mod tests {
             Format::Text
         );
         assert_eq!(format_in(&words(&["taktsim", "--format"])), Format::Text);
+        assert_eq!(
+            format_in(&words(&["taktsim", "--format", "json-summary"])),
+            Format::JsonSummary
+        );
     }
 
     #[test]

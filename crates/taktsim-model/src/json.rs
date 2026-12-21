@@ -176,13 +176,63 @@ impl Json {
     #[must_use]
     pub fn to_pretty(&self) -> String {
         let mut out = String::new();
-        self.write(&mut out, Some(0));
+        self.write(&mut out, Some(0), usize::MAX);
         out
     }
 
-    /// Writes the text, indented at `depth` levels, or on one line without
-    /// spaces if `depth` is `None`.
-    fn write(&self, out: &mut String, depth: Option<usize>) {
+    /// The text with one entry per line down to `levels` levels, and everything
+    /// deeper on its entry's line, keys in sorted order: shorter than
+    /// [`to_pretty`](Self::to_pretty), and a list still has an entry per line.
+    ///
+    /// ```
+    /// use taktsim_model::Json;
+    ///
+    /// let row = Json::object([("a", Json::from(1)), ("b", Json::from(2))]);
+    /// let value = Json::object([("rows", Json::Array(vec![row.clone(), row]))]);
+    /// let text = "{\n  \"rows\": [\n    {\"a\":1,\"b\":2},\n    {\"a\":1,\"b\":2}\n  ]\n}";
+    /// assert_eq!(value.to_outline(2), text);
+    /// ```
+    #[must_use]
+    pub fn to_outline(&self, levels: usize) -> String {
+        let mut out = String::new();
+        self.write(&mut out, (levels > 0).then_some(0), levels);
+        out
+    }
+
+    /// A JSON Schema as text: [`to_pretty`](Self::to_pretty), but with the `$defs` of
+    /// the top level last, so a reader meets what the document holds before the
+    /// definitions it refers to.
+    ///
+    /// ```
+    /// use taktsim_model::Json;
+    ///
+    /// let schema = Json::object([
+    ///     ("$defs", Json::object([("A", Json::from(true))])),
+    ///     ("type", Json::from("object")),
+    /// ]);
+    /// let text = "{\n  \"type\": \"object\",\n  \"$defs\": {\n    \"A\": true\n  }\n}";
+    /// assert_eq!(schema.to_schema_text(), text);
+    /// ```
+    #[must_use]
+    pub fn to_schema_text(&self) -> String {
+        let Self::Object(map) = self else {
+            return self.to_pretty();
+        };
+        let (defs, rest): (Vec<_>, Vec<_>) = map.iter().partition(|(key, _)| *key == "$defs");
+        let mut out = String::from("{");
+        for (i, (key, value)) in rest.into_iter().chain(defs).enumerate() {
+            out.push_str(if i > 0 { ",\n  " } else { "\n  " });
+            crate::jcs::write_string(&mut out, key);
+            out.push_str(": ");
+            value.write(&mut out, Some(1), usize::MAX);
+        }
+        out.push_str(if map.is_empty() { "}" } else { "\n}" });
+        out
+    }
+
+    /// Writes the text, indented at `depth` levels and broken into lines down to
+    /// `levels`, or on one line without spaces if `depth` is `None`.
+    fn write(&self, out: &mut String, depth: Option<usize>, levels: usize) {
         let newline = |out: &mut String, depth: Option<usize>| {
             if let Some(depth) = depth {
                 out.push('\n');
@@ -190,6 +240,8 @@ impl Json {
             }
         };
         let inner = depth.map(|d| d + 1);
+        // What an entry is written at: on this line once its level is below the last.
+        let entry = inner.filter(|d| *d < levels);
         match self {
             Self::Array(items) if !items.is_empty() => {
                 out.push('[');
@@ -198,7 +250,7 @@ impl Json {
                         out.push(',');
                     }
                     newline(out, inner);
-                    item.write(out, inner);
+                    item.write(out, entry, levels);
                 }
                 newline(out, depth);
                 out.push(']');
@@ -212,7 +264,7 @@ impl Json {
                     newline(out, inner);
                     crate::jcs::write_string(out, key);
                     out.push_str(if depth.is_some() { ": " } else { ":" });
-                    value.write(out, inner);
+                    value.write(out, entry, levels);
                 }
                 newline(out, depth);
                 out.push('}');
@@ -242,7 +294,7 @@ impl std::fmt::Display for Json {
     /// The text on one line, keys in sorted order.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut out = String::new();
-        self.write(&mut out, None);
+        self.write(&mut out, None, 0);
         f.write_str(&out)
     }
 }

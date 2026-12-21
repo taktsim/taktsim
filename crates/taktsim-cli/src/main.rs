@@ -18,7 +18,7 @@ use std::num::NonZeroU32;
 use std::path::Path;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::FromArgMatches;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
 use taktsim_model::Json;
 use taktsim_run::{
@@ -44,20 +44,27 @@ fn main() -> ExitCode {
     install_panic_hook(format);
     #[cfg(feature = "__test-panic")]
     panic_if_asked();
-    let code = match Cli::try_parse_from(parse_error::attach_hyphen_values(&args)) {
+    let code = match parse(&parse_error::attach_hyphen_values(&args)) {
         Ok(cli) => run_command(&cli),
         Err(error) => parse_error::handle(&error, &args, format),
     };
     ExitCode::from(code)
 }
 
+/// The arguments as [`Cli`], by the parser whose `--help` lists the exit codes.
+fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
+    let mut parser = describe::parser_with_exit_codes();
+    let mut matches = parser.try_get_matches_from_mut(args)?;
+    Cli::from_arg_matches_mut(&mut matches).map_err(|error| error.format(&mut parser))
+}
+
 /// The invariant-violation path: with `--format json`, a panic is one more line of
 /// JSON on stderr; the exit code is 101 either way (ADR-0024 §9).
 fn install_panic_hook(format: Format) {
-    if format == Format::Json {
-        std::panic::set_hook(Box::new(|info| {
+    if format.is_json() {
+        std::panic::set_hook(Box::new(move |info| {
             let line = Diagnostic::error("internal.panic", info.to_string());
-            write_stderr(&render::line(&line, Format::Json));
+            write_stderr(&render::line(&line, format));
         }));
     }
 }
@@ -105,10 +112,7 @@ fn registry(format: Format) -> Result<Registry<Flow>, u8> {
 
 fn run_command(cli: &Cli) -> u8 {
     match &cli.command {
-        Command::Describe => match registry(cli.format) {
-            Ok(registry) => print(&describe::describe_text(&registry), cli.format),
-            Err(code) => code,
-        },
+        Command::Describe { command } => describe(command, cli.format),
         Command::Schema { name } => schema(name, cli.format),
         Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),
@@ -130,6 +134,21 @@ fn run_command(cli: &Cli) -> u8 {
     }
 }
 
+/// Prints the index of the commands, one command, or all of them (ADR-0052 §1).
+fn describe(command: &[String], format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    match describe::Topic::of(command) {
+        Ok(topic) => print(&describe::describe_text(&registry, &topic), format),
+        Err(line) => {
+            write_stderr(&render::line(&line, format));
+            1
+        }
+    }
+}
+
 /// Lists what the run store holds (ADR-0033 §6).
 fn store_list(args: &StoreListArgs, format: Format) -> u8 {
     let listed =
@@ -137,7 +156,7 @@ fn store_list(args: &StoreListArgs, format: Format) -> u8 {
     match listed {
         Ok(listing) => print(
             &match format {
-                Format::Json => listing.to_text(),
+                Format::Json | Format::JsonSummary => listing.to_text(),
                 Format::Text => taktsim_run::text::store_listing(&listing),
             },
             format,
@@ -167,7 +186,7 @@ fn store_remove(args: &StoreRemoveArgs, format: Format) -> u8 {
             }
             print(
                 &match format {
-                    Format::Json => response.removal.to_text(),
+                    Format::Json | Format::JsonSummary => response.removal.to_text(),
                     Format::Text => taktsim_run::text::removal(&response.removal),
                 },
                 format,
@@ -191,7 +210,7 @@ fn render(model: &Path, set: &[String], format: Format) -> u8 {
     match taktsim_run::render_with(&registry, ModelSource::Path(model), &overrides) {
         Ok(diagram) => print(
             &match format {
-                Format::Json => diagram.to_text(),
+                Format::Json | Format::JsonSummary => diagram.to_text(),
                 Format::Text => diagram.text,
             },
             format,
@@ -221,14 +240,21 @@ fn compare(args: &CompareArgs, format: Format) -> u8 {
         Ok(response) => response,
         Err(failure) => return fail(&failure, format),
     };
-    // As text, the view says every warning itself (ADR-0049 §5).
+    // As text, the view says every warning itself (ADR-0049 §5); with `json-summary`,
+    // the document does (ADR-0052 §1).
     for warning in &response.warnings {
-        if format == Format::Json || !taktsim_run::text::comparison_says(warning) {
+        let said = match format {
+            Format::Text => taktsim_run::text::comparison_says(warning),
+            Format::Json => false,
+            Format::JsonSummary => taktsim_run::document_says(warning),
+        };
+        if !said {
             write_stderr(&render::line(warning, format));
         }
     }
     let text = match format {
-        Format::Json => response.text.clone(),
+        // Its summary comes with its next format version (ADR-0052 §4).
+        Format::Json | Format::JsonSummary => response.text.clone(),
         Format::Text => taktsim_run::text::comparison(
             &response.result,
             taktsim_run::text::Detail::from_flag(args.details),
@@ -268,12 +294,18 @@ fn what_if(args: &WhatIfArgs, format: Format) -> u8 {
     };
     // As text, the view says each warning it names itself (ADR-0049 §5).
     for warning in &response.warnings {
-        if format == Format::Json || !taktsim_run::text::what_if_says(warning) {
+        let said = match format {
+            Format::Text => taktsim_run::text::what_if_says(warning),
+            Format::Json => false,
+            Format::JsonSummary => taktsim_run::document_says(warning),
+        };
+        if !said {
             write_stderr(&render::line(warning, format));
         }
     }
     let text = match format {
         Format::Json => response.text.clone(),
+        Format::JsonSummary => taktsim_run::WhatIfSummary::of(&response.result).to_text(),
         Format::Text => taktsim_run::text::what_if(
             &response,
             taktsim_run::text::Detail::from_flag(args.details),
@@ -302,7 +334,7 @@ fn trace_query(args: &TraceQueryArgs, format: Format) -> u8 {
     match taktsim_run::query_trace(&registry, &store, &args.run_id, &query) {
         Ok(page) => print(
             &match format {
-                Format::Json => page.to_text(),
+                Format::Json | Format::JsonSummary => page.to_text(),
                 Format::Text => taktsim_run::text::trace_page(&page),
             },
             format,
@@ -319,9 +351,9 @@ fn fail(failure: &Failure, format: Format) -> u8 {
     exit_for_failure(failure.class)
 }
 
-/// A schema as it is printed: keys sorted, `\n` line ends.
+/// A schema as it is printed: keys sorted, its definitions last, `\n` line ends.
 fn schema_text(schema: &Json) -> String {
-    let mut text = schema.to_pretty();
+    let mut text = schema.to_schema_text();
     text.push('\n');
     text
 }
@@ -373,12 +405,16 @@ fn validate(model: &Path, set: &[String], format: Format) -> u8 {
         },
     };
     let text = match format {
-        Format::Json => report.to_text(),
+        Format::Json | Format::JsonSummary => report.to_text(),
         Format::Text => taktsim_run::text::validation(&report),
     };
     let printed = print(&text, format);
-    for line in &report.errors {
-        write_stderr(&render::line(line, format));
+    // With `json-summary`, the errors are in the report and not said twice, unless the
+    // report could not be printed (ADR-0052 §1).
+    if format != Format::JsonSummary || printed != 0 {
+        for line in &report.errors {
+            write_stderr(&render::line(line, format));
+        }
     }
     // Exit 1 says the report is on stdout; if it is not, that comes first.
     if printed != 0 {
@@ -456,17 +492,29 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         };
     // As text, a warning the view says is not printed again (ADR-0049 §5).
     for warning in &response.warnings {
-        if format == Format::Json || !taktsim_run::text::run_says(warning) {
+        let said = match format {
+            Format::Text => taktsim_run::text::run_says(warning),
+            Format::Json => false,
+            Format::JsonSummary => taktsim_run::document_says(warning),
+        };
+        if !said {
             write_stderr(&render::line(warning, format));
         }
     }
     // As text, the progress lines are technical lines: only with `--details`
-    // (ADR-0049 §5). With `--format json`, stderr keeps them all.
-    if format == Format::Json || args.details {
+    // (ADR-0049 §5). With `--format json`, stderr keeps them all; with `json-summary`,
+    // none (ADR-0052 §1).
+    let progress = match format {
+        Format::Text => args.details,
+        Format::Json => true,
+        Format::JsonSummary => false,
+    };
+    if progress {
         write_progress(&response, &store, format);
     }
     let text = match format {
         Format::Json => response.text.clone(),
+        Format::JsonSummary => taktsim_run::ResultSummary::of(&response.result).to_text(),
         Format::Text => taktsim_run::text::run(
             &response,
             &registry,

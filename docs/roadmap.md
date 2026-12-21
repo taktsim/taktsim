@@ -153,8 +153,7 @@ pull requests:
   index and for one command; `--format json-summary` for `run` and `what-if`,
   with only what the document does not hold on stderr (ADR-0052 §1); exit
   codes in `--help`;
-  in `trace query`, its limit stated and its help sentence whole; in a run's
-  details, no threshold of 0 where there are no data.
+  in `trace query`, its limit stated and its help sentence whole.
 - **M21b, advice as fields, and what a verdict rests on** (themes 2 and 3;
   findings 6 to 21, of 14 the half by decision; PR #186, ADR-0051): the seeds needed, the gap's ends, a
   warning's row and the dates of data wanted as fields; and what a value
@@ -163,7 +162,9 @@ pull requests:
   in the JSON as in the text (owner, 2026-12-21, which amends the owner's
   answer to ADR-0036's question 1 for such values): the verdict
   `cannot_tell_yet`, the two rules for too little data and
-  `taktsim-comparison/2` (ADR-0052 §2), and `compare`'s summary.
+  `taktsim-comparison/2` (ADR-0052 §2), and `compare`'s summary; and no
+  threshold of 0 where there are no data (finding 39), a field of the
+  comparison that can only change with its format.
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
   findings 22 to 32 but 25 and 30, which 0.2.1 fixes): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504

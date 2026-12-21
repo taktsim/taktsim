@@ -170,7 +170,7 @@ impl Agent<'_> {
 #[test]
 fn every_tutorial_command_is_in_describe() {
     let dir = Dir::new();
-    let manual = Manual(dir.taktsim(&["describe"]).json());
+    let manual = Manual::read(|args| dir.taktsim(args).stdout);
     let commands = Page::load().commands();
     assert!(commands.len() >= 12, "{commands:?}");
     let mut seen = Vec::new();
@@ -476,9 +476,7 @@ fn the_tutorial_uses_only_describe() {
         dir: &dir,
         printed: String::new(),
     };
-    let described = agent.taktsim(&["describe"]);
-    assert_eq!(described.code, 0);
-    let manual = Manual(described.json());
+    let manual = Manual::read(|args| agent.taktsim(args).stdout);
 
     writes_the_first_model(&mut agent, &manual, &page);
 

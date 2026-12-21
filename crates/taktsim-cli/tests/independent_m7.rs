@@ -1256,7 +1256,6 @@ fn an_extra_positional_is_at_its_argument() {
             "<type>",
             "one <type>, --format",
         ),
-        (&["describe", "Extra"], "<arguments>", "--format"),
     ] {
         let mut with_json = args.to_vec();
         with_json.extend(["--format", "json"]);
@@ -1950,7 +1949,7 @@ fn reference_models_run_through_the_binary() {
 // ---------------------------------------------------------------------------
 
 fn describe(dir: &Path) -> Json {
-    let out = taktsim(dir, &["describe"]);
+    let out = taktsim(dir, &["describe", "all"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     json(&out.stdout)
 }
@@ -1979,7 +1978,7 @@ fn describe_is_the_committed_file() {
     assert_eq!(as_json.stdout, committed);
 
     let doc = json(&committed);
-    assert_eq!(doc["format"], "taktsim-describe/1");
+    assert_eq!(doc["format"], "taktsim-describe/2");
     assert_eq!(doc["package_version"], env!("CARGO_PKG_VERSION"));
     let codes: Vec<i128> = doc["exit_codes"]
         .as_array()
@@ -1993,7 +1992,12 @@ fn describe_is_the_committed_file() {
         })
         .collect();
     assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 101]);
-    assert_matches_schema(&doc["schema"], &doc, "describe");
+    // ADR-0052 §1: the index names the commands, and `describe all` carries the schema.
+    let schema = schema_of(&dir, "describe");
+    assert_matches_schema(&schema, &doc, "describe");
+    let all = describe(&dir);
+    assert_eq!(all["schema"], schema);
+    assert_matches_schema(&schema, &all, "describe all");
 }
 
 /// One row of the table of commands: its name, its arguments, its exit codes, whether it writes, and
@@ -2009,7 +2013,7 @@ struct CommandRow {
 const COMMAND_TABLE: &[CommandRow] = &[
     CommandRow {
         name: "describe",
-        flags: &["--format"],
+        flags: &["<command>", "--format"],
         codes: &[0, 1, 7, 101],
         writes: false,
         long_running: false,
@@ -2325,7 +2329,7 @@ fn describe_states_the_table_of_commands() {
         .map(|a| a.as_str().unwrap())
         .collect();
     allowed.sort_unstable();
-    assert_eq!(allowed, ["json", "text"]);
+    assert_eq!(allowed, ["json", "json-summary", "text"]);
 }
 
 /// A flag listed in `describe` is one the binary takes, with a value when `takes_value` says so: an
@@ -2433,14 +2437,20 @@ fn schema_prints_the_committed_schemas() {
     let doc = describe(&dir);
     assert_eq!(schema_of(&dir, "error"), doc["error_schema"]);
     assert_eq!(schema_of(&dir, "describe"), doc["schema"]);
-    assert_eq!(
-        schema_of(&dir, "result"),
-        command(&doc, "run")["result_schema"]
-    );
-    assert_eq!(
-        schema_of(&dir, "validation"),
-        command(&doc, "validate")["result_schema"]
-    );
+    // ADR-0052 §1: a result schema is named, not copied in, and is that of the document.
+    for listed in doc["commands"].as_array().unwrap() {
+        for result in listed["result_schemas"].as_array().unwrap() {
+            let Some(schema) = result["schema_command"].as_str() else {
+                continue;
+            };
+            let name = schema.strip_prefix("taktsim schema ").unwrap();
+            assert_eq!(
+                schema_of(&dir, name)["properties"]["format"]["const"],
+                result["document"],
+                "{schema}"
+            );
+        }
+    }
     // Result documents are open, §2: new fields must not fail a v0.1 validator.
     let result = schema_of(&dir, "result");
     assert_ne!(result["additionalProperties"], false);

@@ -15,7 +15,7 @@ use taktsim_model::Json;
 
 #[allow(clippy::unwrap_used)] // Test helper.
 fn describe() -> Json {
-    let outcome = Dir::new().taktsim(&["describe"]);
+    let outcome = Dir::new().taktsim(&["describe", "all"]);
     assert_eq!(outcome.code, 0);
     outcome.json()
 }
@@ -53,18 +53,25 @@ fn json_only_commands_say_their_result_is_json() {
         let help = format["help"].as_str().unwrap();
         let json_only = ["describe", "schema", "store show"].contains(&name);
         assert_eq!(
-            help.contains("The result on stdout is JSON under either value"),
+            help.contains("The result on stdout is the same JSON under every value"),
             json_only,
             "{name}: {help}"
         );
         assert_eq!(format["default"], "text", "{name}");
     }
     let dir = Dir::new();
-    for args in [&["describe"][..], &["schema", "checks"][..]] {
+    for args in [
+        &["describe"][..],
+        &["describe", "run"],
+        &["schema", "checks"],
+    ] {
         let text = dir.taktsim(&[args, &["--format", "text"]].concat());
-        let json = dir.taktsim(&[args, &["--format", "json"]].concat());
-        assert_eq!((text.code, json.code), (0, 0), "{args:?}");
-        assert_eq!(text.stdout, json.stdout, "{args:?}");
+        assert_eq!(text.code, 0, "{args:?}");
+        for other in ["json", "json-summary"] {
+            let json = dir.taktsim(&[args, &["--format", other]].concat());
+            assert_eq!(json.code, 0, "{args:?}");
+            assert_eq!(text.stdout, json.stdout, "{args:?}");
+        }
     }
 }
 
@@ -80,6 +87,172 @@ fn describe_is_fresh() {
     );
 }
 
+/// `describe all` and the schema of each document the CLI prints are committed too, so
+/// a change to the contract shows in review: `schemas/` has the index and the schemas of
+/// the input files, and these are beside this test. Set `TAKTSIM_RECORD=1` to write them
+/// again after an intended change.
+#[test]
+fn everything_describe_names_is_fresh() {
+    let dir = Dir::new();
+    let mut printed = vec![(
+        "describe-all".to_owned(),
+        dir.taktsim(&["describe", "all"]).stdout,
+    )];
+    for name in taktsim_run::SCHEMA_NAMES.into_iter().chain(["describe"]) {
+        if !["all", "model", "checks", "observations"].contains(&name) {
+            let schema = dir.taktsim(&["schema", name]).stdout;
+            printed.push((format!("schema-{name}"), schema));
+        }
+    }
+    let folder = repo(&["crates", "taktsim-cli", "tests", "printed"]);
+    let mut stale = Vec::new();
+    for (name, text) in &printed {
+        let path = folder.join(format!("{name}.json"));
+        if std::env::var_os("TAKTSIM_RECORD").is_some() {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(&path, text).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        if committed.replace("\r\n", "\n") != *text {
+            stale.push(name);
+        }
+    }
+    assert!(
+        stale.is_empty(),
+        "stale in crates/taktsim-cli/tests/printed: {stale:?}; write them again with\n  \
+         TAKTSIM_RECORD=1 cargo nextest run -p taktsim-cli --test contract"
+    );
+    // No file of a document that is gone.
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), printed.len());
+}
+
+/// ADR-0052 §1, C14: `describe` is an index an agent's shell shows whole, `describe
+/// <command>` adds one command, and the parts together are `describe all`.
+#[test]
+fn describe_prints_an_index_one_command_or_all() {
+    let dir = Dir::new();
+    let schema = dir.taktsim(&["schema", "describe"]).json();
+    let checker = Checker { root: &schema };
+    let index = dir.taktsim(&["describe"]);
+    assert_eq!(index.stderr, "");
+    assert!(index.stdout.len() < 6_000, "{}", index.stdout.len());
+    let index = index.json();
+    assert_eq!(index["describes"], "index");
+    assert!(checker.valid(&schema, &index));
+    let all = describe();
+    assert_eq!(all["describes"], "all");
+    assert_eq!(index["exit_codes"], all["exit_codes"]);
+    let listed = index["commands"].as_array().unwrap();
+    assert_eq!(listed.len(), all["commands"].as_array().unwrap().len());
+    for entry in listed {
+        let name = entry["name"].as_str().unwrap();
+        let keys: Vec<&String> = entry.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["example", "name", "purpose"], "{name}");
+        let words: Vec<&str> = name.split(' ').collect();
+        let one = dir.taktsim(&[&["describe"], &words[..]].concat());
+        assert!(one.stdout.len() < 12_000, "{name}: {}", one.stdout.len());
+        assert_eq!(dir.taktsim(&["describe", name]).stdout, one.stdout);
+        let one = one.json();
+        assert_eq!(one["describes"], "command");
+        assert!(checker.valid(&schema, &one), "{name}");
+        assert_eq!(one["commands"].as_array().unwrap().len(), 1, "{name}");
+        assert_eq!(&one["commands"][0], command(&all, name), "{name}");
+        for key in ["name", "purpose", "example"] {
+            assert_eq!(entry[key], one["commands"][0][key], "{name}");
+        }
+        // The metrics come with the commands that take a metric's name.
+        let metrics = if ["compare", "what-if"].contains(&name) {
+            &all["metrics"]
+        } else {
+            &Json::Null
+        };
+        assert_eq!(&one["metrics"], metrics, "{name}");
+    }
+    // A group stands for its commands.
+    for (group, count) in [("trace", 1), ("store", 3)] {
+        let printed = dir.taktsim(&["describe", group]);
+        assert!(printed.stdout.len() < 30_000, "{group}");
+        let commands = printed.json()["commands"].as_array().unwrap().len();
+        assert_eq!(commands, count, "{group}");
+    }
+}
+
+/// A name `describe` has no command of is refused with every name it takes, the same
+/// list `describe describe` gives.
+#[test]
+fn describe_refuses_an_unknown_command() {
+    let dir = Dir::new();
+    let described = dir.taktsim(&["describe", "describe"]).json();
+    let allowed: Vec<&str> = described["commands"][0]["arguments"][0]["allowed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Json::as_str)
+        .collect();
+    for (args, found) in [
+        (&["rnu"][..], "rnu"),
+        (&["run", "compare"], "run compare"),
+        (&["query"], "query"),
+        (&["all", "run"], "all run"),
+        (&[""], ""),
+    ] {
+        let args = [&["describe"], args, &["--format", "json"]].concat();
+        let refused = dir.taktsim(&args);
+        assert_eq!((refused.code, refused.stdout.as_str()), (1, ""), "{args:?}");
+        let line = &refused.lines()[0];
+        assert_eq!(line["type"], "args.unknown_command", "{args:?}");
+        assert_eq!(line["path"], "<command>", "{args:?}");
+        assert_eq!(line["found"], found, "{args:?}");
+        assert_eq!(line["allowed"], allowed.join(", ").as_str(), "{args:?}");
+    }
+    for name in allowed {
+        let words: Vec<&str> = name.split(' ').collect();
+        let printed = dir.taktsim(&[&["describe"], &words[..]].concat());
+        assert_eq!(printed.code, 0, "{name}");
+    }
+}
+
+/// Every `--help` ends with the exit codes and what each means: the command's own, as
+/// `describe` lists them, and all of them on `taktsim --help` (ADR-0052 §1).
+#[test]
+fn help_lists_the_exit_codes() {
+    let dir = Dir::new();
+    let description = describe();
+    let codes = |help: &str| -> Vec<(i128, String)> {
+        help.split("Exit codes:\n")
+            .nth(1)
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.trim().split_once(' '))
+            .map(|(code, meaning)| (code.parse().unwrap(), meaning.trim().to_owned()))
+            .collect()
+    };
+    let table: Vec<(i128, String)> = description["exit_codes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (code_of(e), e["meaning"].as_str().unwrap().to_owned()))
+        .collect();
+    assert_eq!(codes(&dir.taktsim(&["--help"]).stdout), table);
+    for listed in description["commands"].as_array().unwrap() {
+        let name = listed["name"].as_str().unwrap();
+        let mut args: Vec<&str> = name.split(' ').collect();
+        args.push("--help");
+        let own: Vec<i128> = listed["exit_codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(code_of)
+            .collect();
+        let want: Vec<(i128, String)> = table
+            .iter()
+            .filter(|(code, _)| own.contains(code))
+            .cloned()
+            .collect();
+        assert_eq!(codes(&dir.taktsim(&args).stdout), want, "{name}");
+    }
+}
+
 /// `describe` and every committed schema say what a field is in their own words: no
 /// decision record, section of the spec, issue or roadmap version, which a reader of the
 /// schema does not have (ADR-0049 §6). `without_references` would leave out each it finds.
@@ -87,8 +260,12 @@ fn describe_is_fresh() {
 fn descriptions_name_no_reference() {
     let mut printed = vec![(
         "describe".to_owned(),
-        Dir::new().taktsim(&["describe"]).stdout,
+        Dir::new().taktsim(&["describe", "all"]).stdout,
     )];
+    for name in ["result-summary", "what-if-summary"] {
+        let schema = Dir::new().taktsim(&["schema", name]).stdout;
+        printed.push((name.to_owned(), schema));
+    }
     for path in [
         ["model", "1.0.json"],
         ["checks", "1.json"],
@@ -151,7 +328,7 @@ fn describe_lists_the_metrics_a_run_reports() {
 #[test]
 fn describe_carries_its_format_version_and_schema() {
     let description = describe();
-    assert_eq!(description["format"], "taktsim-describe/1");
+    assert_eq!(description["format"], "taktsim-describe/2");
     assert_eq!(description["package_version"], env!("CARGO_PKG_VERSION"));
     let schema = &description["schema"];
     let checker = Checker { root: schema };
@@ -214,7 +391,7 @@ fn describe_carries_its_format_version_and_schema() {
     assert_eq!(format["default"], "text");
     assert_eq!(
         format["allowed"],
-        Json::Array(vec![Json::from("text"), Json::from("json")])
+        Json::Array(["text", "json", "json-summary"].map(Json::from).to_vec())
     );
     assert_eq!(format["type"], "enum");
     let no_reuse = run["arguments"]
@@ -230,13 +407,22 @@ fn describe_carries_its_format_version_and_schema() {
     assert_eq!(model["positional"], true);
 }
 
-/// The result schemas sit inside `describe`; what `run` and `validate` print
-/// matches them.
+/// `describe` names the schema of each result (ADR-0052 §1); what `run` and `validate`
+/// print matches them.
 #[test]
 fn emitted_documents_match_the_schemas_in_describe() {
     let description = describe();
     let dir = Dir::new().with_line();
-    let run_schema = &command(&description, "run")["result_schema"];
+    let named = |name: &str| {
+        let result = &command(&description, name)["result_schemas"][0];
+        let words: Vec<&str> = result["schema_command"]
+            .as_str()
+            .unwrap()
+            .split(' ')
+            .collect();
+        dir.taktsim(&words[1..]).json()
+    };
+    let run_schema = &named("run");
     let checker = Checker { root: run_schema };
     for args in [
         &["run", "line.yaml", "--format", "json"][..],
@@ -253,7 +439,7 @@ fn emitted_documents_match_the_schemas_in_describe() {
         let outcome = dir.taktsim(args);
         assert!(checker.valid(run_schema, &outcome.json()), "{args:?}");
     }
-    let validate_schema = &command(&description, "validate")["result_schema"];
+    let validate_schema = &named("validate");
     let checker = Checker {
         root: validate_schema,
     };
@@ -640,14 +826,10 @@ fn schema_prints_what_is_committed() {
         dir.taktsim(&["schema", "describe"]).json(),
         description["schema"]
     );
-    assert_eq!(
-        dir.taktsim(&["schema", "result"]).json(),
-        command(&description, "run")["result_schema"]
-    );
-    assert_eq!(
-        dir.taktsim(&["schema", "validation"]).json(),
-        command(&description, "validate")["result_schema"]
-    );
+    // The keys of a document come before the definitions it refers to (issue #181,
+    // finding 3), so a reader whose shell cuts the text sees them.
+    let result = dir.taktsim(&["schema", "result"]).stdout;
+    assert!(result.find("\"properties\"") < result.find("\"$defs\""));
     for name in ["Buffer", "Machine", "Sink", "Source"] {
         let schema = dir.taktsim(&["schema", name]).json();
         assert_eq!(schema["properties"]["type"]["const"], name);

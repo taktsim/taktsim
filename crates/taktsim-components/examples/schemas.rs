@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("usage: schemas <schemas directory>")?;
     let dir = root.join("model");
     std::fs::create_dir_all(&dir)?;
-    let mut text = standard_schema()?.to_pretty();
+    let mut text = standard_schema()?.to_schema_text();
     text.push('\n');
     std::fs::write(dir.join(format!("{FORMAT_VERSION}.json")), text)?;
     Ok(())

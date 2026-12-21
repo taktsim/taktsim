@@ -55,8 +55,14 @@ fn command_section(out: &mut String, command: &Json, meanings: &[(String, String
             scalar(&budget["max_seeds"]),
         );
     }
-    if let Some(title) = command["result_schema"]["title"].as_str() {
-        let _ = writeln!(out, "- Result: `{title}`.");
+    for result in command["result_schemas"].as_array().unwrap() {
+        let format = result["format"].as_str().unwrap();
+        let document = result["document"].as_str().unwrap();
+        let _ = write!(out, "- With `--format {format}`: `{document}`");
+        let _ = match result["schema_command"].as_str() {
+            Some(schema) => writeln!(out, " (`{schema}`)."),
+            None => writeln!(out, "."),
+        };
     }
     let _ = writeln!(
         out,
@@ -136,12 +142,12 @@ fn render(description: &Json) -> String {
     let _ = writeln!(out, "# CLI reference\n");
     let _ = writeln!(
         out,
-        "<!-- Generated from `taktsim describe` by `the_cli_reference_is_fresh` \
+        "<!-- Generated from `taktsim describe all` by `the_cli_reference_is_fresh` \
          (crates/taktsim-cli/tests/cli_reference.rs); do not edit. -->\n"
     );
     let _ = writeln!(
         out,
-        "Every command of `taktsim` {}, as `taktsim describe` prints it (format `{}`). \
+        "Every command of `taktsim` {}, as `taktsim describe all` prints it (format `{}`). \
          An agent reads the same in JSON; `taktsim schema <name>` prints the schemas \
          named below. The tutorial uses them in order: [the agent tutorial](tutorial.md).\n",
         scalar(&description["package_version"]),
@@ -160,7 +166,7 @@ fn render(description: &Json) -> String {
     let _ = writeln!(
         out,
         "\nWith `--format json`, an error is one JSON line on stderr, with its `type`, \
-         `path`, `found`, `allowed` and `example` (`taktsim describe`'s `error_schema`). \
+         `path`, `found`, `allowed` and `example` (`taktsim schema error`). \
          As text, the default, it is a line `error[<type>] <path>: <message>` followed by \
          `found`, `allowed` and `example`, one per line.\n"
     );
@@ -218,7 +224,7 @@ fn render(description: &Json) -> String {
 /// it again after a change to `describe`.
 #[test]
 fn the_cli_reference_is_fresh() {
-    let outcome = Dir::new().taktsim(&["describe"]);
+    let outcome = Dir::new().taktsim(&["describe", "all"]);
     assert_eq!(outcome.code, 0);
     let page = render(&outcome.json());
     let path = repo(&["docs", "cli-reference.md"]);
@@ -239,7 +245,7 @@ fn the_cli_reference_is_fresh() {
 /// metric its row.
 #[test]
 fn the_cli_reference_names_every_command_and_flag() {
-    let description = Dir::new().taktsim(&["describe"]).json();
+    let description = Dir::new().taktsim(&["describe", "all"]).json();
     let page = render(&description);
     for command in description["commands"].as_array().unwrap() {
         let name = command["name"].as_str().unwrap();

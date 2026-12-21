@@ -36,22 +36,29 @@ fails.
 taktsim describe
 ```
 
-One JSON document lists every command. For each one, read `purpose` (what it
-does), `arguments` (each flag with its `type`, `help` and `allowed` values),
-`input_schemas` (which `taktsim schema` describes its input file),
-`exit_codes` (with the error types each can carry), `warning_types` and
-`example`. Its `metrics` lists every value a run reports (step 7 uses it).
-Each command's `result_schema` is the shape of what it returns, so you need not
-read a large result to learn it; `taktsim schema result` prints the one of
-`run` alone, and the `purpose` of `schema`'s entry in `describe` lists every name
-`taktsim schema` accepts.
-Every command also takes `--format json`, which prints one JSON
-document on stdout and one JSON line per progress report, warning or error on
-stderr: read those, not the text, when a program reads the output. Read stdout
-and stderr apart: a shell that merges the two (`2>&1`) gets text that no JSON
-parser accepts.
+lists every command with its `purpose` and one `example`, and what each exit code
+means. Then ask for the one you need:
 
-The [CLI reference](cli-reference.md) is the same document, made readable.
+```sh
+taktsim describe run
+```
+
+Read its `arguments` (each flag with its `type`, `help` and `allowed` values),
+`input_schemas` (which `taktsim schema` describes its input file),
+`result_schemas` (which one describes what it prints), `exit_codes` (with the
+error types each can carry) and `warning_types`. `taktsim describe all` prints
+every command at once, which is long.
+
+Every command also takes `--format json`, which prints one JSON document on
+stdout and one JSON line per progress report, warning or error on stderr: read
+those, not the text, when a program reads the output. The document of a run
+lists every seed. `--format json-summary` prints the part that answers the
+question, each value with its unit and its interval, and stays short however
+many seeds there are; `run` and `what-if` have one. Read stdout and stderr
+apart: a shell that merges the two (`2>&1`) gets text that no JSON parser
+accepts.
+
+The [CLI reference](cli-reference.md) is all of it, made readable.
 
 ## 2. The line
 
@@ -143,8 +150,8 @@ In 272 h, packing-line made 4500 ± 40 parts, 16.56 ± 0.14 parts per hour. That
 ```
 
 The runs are kept in the run store (`.taktsim/` here), and the last line
-prints the experiment's id. With `--format json` it is `experiment_id`, at the
-top level of the result; it is there only when every run has its `run_id`,
+prints the experiment's id. With `--format json-summary` it is `experiment_id`, at the
+top level of the document; it is there only when every run has its `run_id`,
 which a run stopped early, by `--max-events` for one, does not. To see one
 breakdown happen, take a run's id from the result (`--format json`,
 `runs[0].run_id`) and read its trace:
@@ -167,7 +174,7 @@ The measurements: `taktsim schema observations` describes the CSV format. A
 **checks file** says which signal of which entity is which value of the model,
 the periods to compare and how close is close enough; `taktsim schema checks`
 describes it. The values `compare` can check are KPIs of the model's
-components: `describe`'s `metrics` lists every kind, with its forms, the
+components: the `metrics` of `taktsim describe compare` list every kind, with its forms, the
 component types it takes and its unit, and `comparable: true` on those
 `compare` can check. Here: `throughput(<id>)` of the `Sink`, and
 `state_shares(<id>)` of each `Machine`.

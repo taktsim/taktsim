@@ -1,0 +1,875 @@
+//! The short documents of `--format json-summary` (ADR-0052 §1): a stated part of a
+//! full document, with the same keys and values and nothing listed per seed or shift,
+//! so the size does not grow with the seeds. Each is made from the full document and
+//! computes nothing.
+
+use taktsim_model::{Encode, Fields, Json, Record, record_schema};
+use taktsim_units::SimDuration;
+
+use crate::comparison::record;
+use crate::diagnostic::Diagnostic;
+use crate::id::{ExperimentId, RunId};
+use crate::result::{
+    Accuracy, AccuracyKind, AccuracyTarget, Metric, MetricValue, Over, ResultDocument, Scalar,
+    Unreported, WarmUpReport, format_word,
+};
+use crate::what_if_document::{
+    ChangeEntry, DifferenceAccuracy, LabelMap, OverPair, PairWindow, Pairing, ShareAccuracy,
+    ShareIntervalEntry, TargetEntry, TargetSide, ValueEntry, WhatIfCounts, WhatIfDocument,
+    WhatIfNotCompared, WhatIfRun,
+};
+
+/// The format of a [`ResultSummary`].
+///
+/// ```
+/// assert_eq!(taktsim_run::RESULT_SUMMARY_FORMAT, "taktsim-result-summary/1");
+/// ```
+pub const RESULT_SUMMARY_FORMAT: &str = "taktsim-result-summary/1";
+
+/// The format of a [`WhatIfSummary`].
+///
+/// ```
+/// assert_eq!(taktsim_run::WHAT_IF_SUMMARY_FORMAT, "taktsim-what-if-summary/1");
+/// ```
+pub const WHAT_IF_SUMMARY_FORMAT: &str = "taktsim-what-if-summary/1";
+
+format_word!(ResultSummaryFormat, RESULT_SUMMARY_FORMAT);
+format_word!(WhatIfSummaryFormat, WHAT_IF_SUMMARY_FORMAT);
+
+/// The levels of a summary with a line per entry: its keys, and the entries of each
+/// list. A value stands on one line.
+const LEVELS: usize = 2;
+
+/// A summary as printed.
+fn text_of(summary: &impl Encode) -> String {
+    let mut text = summary.encode().to_outline(LEVELS);
+    text.push('\n');
+    text
+}
+
+record! {
+    /// The interval of a summary's value: what its reader needs to state it.
+    ///
+    /// ```
+    /// let i = taktsim_run::SummaryInterval { half_width: 0.5, level: 0.95, replications: Some(20), stopping: None };
+    /// assert_eq!(i.level, 0.95);
+    /// ```
+    pub struct SummaryInterval ("an interval", "{half_width: 0.5, level: 0.95, replications: 20}") {
+        /// The half-width.
+        req half_width: f64 => "The interval is `value` plus and minus this, in the value's unit.",
+        /// The confidence level.
+        req level: f64 => "The confidence level, such as 0.95.",
+        /// The runs or pairs it is over.
+        opt replications: Option<u32> => "The runs, or the pairs of runs, it is over.",
+        /// `sequential`, when the number of runs depended on the results.
+        opt stopping: Option<String> => "`sequential` if the number of runs depended on the results: the level is then nominal.",
+    }
+}
+
+record! {
+    /// One accuracy statement, without the sentence that explains it to a person.
+    ///
+    /// ```
+    /// use taktsim_run::{Accuracy, SummaryAccuracy};
+    ///
+    /// let none = Accuracy::none("single_replication", "one replication has no interval");
+    /// let short = SummaryAccuracy::from(&none);
+    /// assert_eq!(short.reason.as_deref(), Some("single_replication"));
+    /// ```
+    pub struct SummaryAccuracy ("an accuracy statement", "{kind: none, reason: single_replication}") {
+        /// The kind, as in the full document.
+        req kind: String => "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
+        /// The interval, for the kinds that have one.
+        opt interval: Option<SummaryInterval>,
+        /// Why there is no interval.
+        opt reason: Option<String>,
+        /// Units still inside at the end.
+        opt units_inside: Option<f64>,
+        /// The runs that leave the value undefined.
+        opt undefined: Option<u32>,
+        /// Of how many.
+        opt of: Option<u32>,
+        /// The side of a what-if a statement comes from.
+        opt side: Option<String> => "In a what-if, the side the statement is about: `base` or `other`.",
+        /// The precision asked for.
+        opt target: Option<AccuracyTarget>,
+        /// Whether it was reached.
+        opt reached: Option<bool> => "Whether the precision asked for was reached.",
+    }
+}
+
+impl SummaryAccuracy {
+    /// A statement of this kind with nothing else to say.
+    fn of_kind(kind: &str) -> Self {
+        Self {
+            kind: kind.to_owned(),
+            interval: None,
+            reason: None,
+            units_inside: None,
+            undefined: None,
+            of: None,
+            side: None,
+            target: None,
+            reached: None,
+        }
+    }
+}
+
+impl From<&Accuracy> for SummaryAccuracy {
+    fn from(full: &Accuracy) -> Self {
+        let statement = match &full.kind {
+            AccuracyKind::Sampling(interval) => Self {
+                interval: Some(SummaryInterval {
+                    half_width: interval.half_width,
+                    level: interval.level,
+                    replications: Some(interval.replications),
+                    stopping: interval.stopping.clone(),
+                }),
+                ..Self::of_kind("sampling")
+            },
+            AccuracyKind::None { reason, detail: _ } => Self {
+                reason: Some(reason.clone()),
+                ..Self::of_kind("none")
+            },
+            AccuracyKind::Censored {
+                units_inside,
+                detail: _,
+            } => Self {
+                units_inside: Some(*units_inside),
+                ..Self::of_kind("censored")
+            },
+            AccuracyKind::PartlyUndefined {
+                undefined,
+                of,
+                detail: _,
+            } => Self {
+                undefined: Some(*undefined),
+                of: Some(*of),
+                ..Self::of_kind("partly_undefined")
+            },
+            AccuracyKind::IdealTimeNotStated { detail: _ } => {
+                Self::of_kind("ideal_time_not_stated")
+            }
+            AccuracyKind::Unknown { kind } => Self::of_kind(kind),
+        };
+        Self {
+            target: full.target,
+            reached: full.reached,
+            ..statement
+        }
+    }
+}
+
+impl From<&DifferenceAccuracy> for SummaryAccuracy {
+    fn from(full: &DifferenceAccuracy) -> Self {
+        Self {
+            interval: full.interval.as_ref().map(|interval| SummaryInterval {
+                half_width: interval.half_width,
+                level: interval.level,
+                replications: interval.replications,
+                stopping: interval.stopping.clone(),
+            }),
+            reason: full.reason.clone(),
+            units_inside: full.units_inside,
+            undefined: full.undefined,
+            of: full.of,
+            side: full.side.clone(),
+            ..Self::of_kind(&full.kind)
+        }
+    }
+}
+
+record! {
+    /// Which version of the model a result came from.
+    ///
+    /// ```
+    /// let p = taktsim_run::SummaryProvenance { model_hash: "e3b0".into() };
+    /// assert_eq!(p.model_hash, "e3b0");
+    /// ```
+    pub struct SummaryProvenance ("the model's version", "{model_hash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855}") {
+        /// The model hash.
+        req model_hash: String => "The hash of the model that ran: another version of it has another.",
+    }
+}
+
+record! {
+    /// The id and the seed of a result's only run.
+    ///
+    /// ```
+    /// let run = taktsim_run::SummaryRun { run_id: None, seed: Some(42) };
+    /// assert_eq!(run.seed, Some(42));
+    /// ```
+    pub struct SummaryRun ("a run's id and seed", "{seed: 42}") {
+        /// Its id in the store, if it is kept.
+        opt run_id: Option<RunId> => "Its id in the run store, which `trace query` takes; absent if the run was not kept.",
+        /// Its seed, if it has one.
+        opt seed: Option<u64>,
+    }
+}
+
+record! {
+    /// One value of a summary's metric.
+    ///
+    /// ```
+    /// use taktsim_run::{Scalar, SummaryValue};
+    ///
+    /// let value = SummaryValue { labels: None, value: Scalar::Integer(639), accuracy: vec![] };
+    /// assert_eq!(value.value, Scalar::Integer(639));
+    /// ```
+    pub struct SummaryValue ("a value with its accuracy", "{value: 42, accuracy: [{kind: none, reason: single_replication}]}") {
+        /// What tells it apart from the other values of its metric.
+        opt labels: Option<LabelMap> => "What tells it apart from the other values of its metric.",
+        /// The number.
+        req value: Scalar,
+        /// What can be said about its error.
+        req accuracy: Vec<SummaryAccuracy>,
+    }
+}
+
+impl From<&MetricValue> for SummaryValue {
+    fn from(full: &MetricValue) -> Self {
+        Self {
+            labels: full.labels.clone().map(LabelMap),
+            value: full.value,
+            accuracy: full.accuracy.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+record! {
+    /// One metric of a summary, with its unit and the period it is over.
+    ///
+    /// ```
+    /// use taktsim_run::{Over, SummaryMetric};
+    ///
+    /// let over = Over::At { at: "8h".parse()? };
+    /// let metric = SummaryMetric { name: "items_alive".into(), unit: "items".into(), over, values: vec![] };
+    /// assert_eq!(metric.unit, "items");
+    /// # Ok::<(), taktsim_units::UnitError>(())
+    /// ```
+    pub struct SummaryMetric ("a metric", "{name: delivered(sink), unit: items}") {
+        /// Its name.
+        req name: String,
+        /// Its unit.
+        req unit: String,
+        /// The period it is over.
+        req over: Over,
+        /// Its values.
+        req values: Vec<SummaryValue>,
+    }
+}
+
+impl From<&Metric> for SummaryMetric {
+    fn from(full: &Metric) -> Self {
+        Self {
+            name: full.name.clone(),
+            unit: full.unit.clone(),
+            over: full.over,
+            values: full.values.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+record! {
+    /// Whether the detected warm-up may be longer than the run could show.
+    ///
+    /// ```
+    /// let found = taktsim_run::SummaryMser5 { at_search_limit: Some(false) };
+    /// assert_eq!(found.at_search_limit, Some(false));
+    /// ```
+    pub struct SummaryMser5 ("what the detection of the warm-up found", "{at_search_limit: false}") {
+        /// Whether the warm-up ends where the search does; absent if the run was too
+        /// short to search.
+        opt at_search_limit: Option<bool> => "Whether the warm-up ends where the search does, so it may be longer; absent if the run was too short to search.",
+    }
+}
+
+record! {
+    /// The warm-up a steady-state result leaves out.
+    ///
+    /// ```
+    /// let w = taktsim_run::SummaryWarmUp { rule: "fixed".into(), length: "2h".parse()?, mser5: None };
+    /// assert_eq!(w.rule, "fixed");
+    /// # Ok::<(), taktsim_units::UnitError>(())
+    /// ```
+    pub struct SummaryWarmUp ("the warm-up", "{rule: fixed, length: 2h}") {
+        /// `fixed` or `mser5`.
+        req rule: String,
+        /// Its length.
+        req length: SimDuration,
+        /// What the detection found, for the rule `mser5`.
+        opt mser5: Option<SummaryMser5>,
+    }
+}
+
+impl From<&WarmUpReport> for SummaryWarmUp {
+    fn from(full: &WarmUpReport) -> Self {
+        Self {
+            rule: full.rule.clone(),
+            length: full.length,
+            mser5: full.mser5.as_ref().map(|found| SummaryMser5 {
+                at_search_limit: found.at_search_limit,
+            }),
+        }
+    }
+}
+
+/// What `run --format json-summary` prints: the part of a [`ResultDocument`] an agent
+/// reads to decide its next step.
+///
+/// ```
+/// use taktsim_run::{ResultDocument, ResultSummary};
+///
+/// fn short(result: &ResultDocument) -> String { ResultSummary::of(result).to_text() }
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResultSummary {
+    /// Whether the run or the experiment finished what was asked.
+    pub complete: bool,
+    /// Why it stopped.
+    pub stop_reason: String,
+    /// The id later commands take.
+    pub experiment_id: Option<ExperimentId>,
+    /// The model's version.
+    pub provenance: SummaryProvenance,
+    /// The run, when there is only one.
+    pub runs: Option<Vec<SummaryRun>>,
+    /// Every value of the result.
+    pub metrics: Vec<SummaryMetric>,
+    /// What the model declares that the result does not hold.
+    pub unreported: Vec<Unreported>,
+    /// The warm-up left out, for a steady-state experiment.
+    pub warm_up: Option<SummaryWarmUp>,
+}
+
+impl ResultSummary {
+    /// The summary of `result`.
+    ///
+    /// ```
+    /// use taktsim_run::{ResultDocument, ResultSummary};
+    ///
+    /// fn complete(result: &ResultDocument) -> bool { ResultSummary::of(result).complete }
+    /// ```
+    #[must_use]
+    pub fn of(result: &ResultDocument) -> Self {
+        Self {
+            complete: result.complete,
+            stop_reason: result.stop_reason.clone(),
+            experiment_id: result.experiment_id.clone(),
+            provenance: SummaryProvenance {
+                model_hash: result.provenance.model_hash.to_string(),
+            },
+            runs: match result.runs.as_slice() {
+                [run] => Some(vec![SummaryRun {
+                    run_id: run.run_id.clone(),
+                    seed: run.seed,
+                }]),
+                _ => None,
+            },
+            metrics: result.metrics.iter().map(Into::into).collect(),
+            unreported: result.unreported.clone(),
+            warm_up: result.warm_up.as_ref().map(Into::into),
+        }
+    }
+
+    /// The summary as printed: keys sorted, a line per metric, `\n` line ends.
+    ///
+    /// ```
+    /// use taktsim_run::ResultSummary;
+    ///
+    /// fn print(summary: &ResultSummary) -> String { summary.to_text() }
+    /// ```
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        text_of(self)
+    }
+}
+
+impl Encode for ResultSummary {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("format", &RESULT_SUMMARY_FORMAT)
+            .with("complete", &self.complete)
+            .with("stop_reason", &self.stop_reason)
+            .with_optional("experiment_id", self.experiment_id.as_ref())
+            .with("provenance", &self.provenance)
+            .with_optional("runs", self.runs.as_ref())
+            .with("metrics", &self.metrics)
+            .with("unreported", &self.unreported)
+            .with_optional("warm_up", self.warm_up.as_ref())
+    }
+}
+
+impl Record for ResultSummary {
+    const EXPECTED: &'static str = "a result's summary";
+    const EXAMPLE: &'static str = "{format: taktsim-result-summary/1, complete: true}";
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, and the sentences that explain an accuracy statement. Readers use `complete` to decide and ignore unknown keys.",
+    );
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let format = fields.required::<ResultSummaryFormat>("format");
+        let complete = fields.required("complete");
+        let stop_reason = fields.required("stop_reason");
+        let experiment_id = fields.optional("experiment_id");
+        let provenance = fields.required("provenance");
+        let runs = fields.optional("runs");
+        fields.describe_key(
+            "runs",
+            "The run, when there is only one. The id of one run of an experiment: run the model again with that one `--seed`, which returns the stored run.",
+        );
+        let metrics = fields.required("metrics");
+        let unreported = fields.required("unreported");
+        let warm_up = fields.optional("warm_up");
+        format?;
+        Some(Self {
+            complete: complete?,
+            stop_reason: stop_reason?,
+            experiment_id: experiment_id?,
+            provenance: provenance?,
+            runs: runs?,
+            metrics: metrics?,
+            unreported: unreported?,
+            warm_up: warm_up?,
+        })
+    }
+}
+
+/// The JSON Schema of a [`ResultSummary`].
+///
+/// ```
+/// let schema = taktsim_run::result_summary_schema();
+/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-result-summary/1");
+/// ```
+#[must_use]
+pub fn result_summary_schema() -> Json {
+    record_schema::<ResultSummary>().with("title", &RESULT_SUMMARY_FORMAT)
+}
+
+record! {
+    /// One of the two results a what-if compares.
+    ///
+    /// ```
+    /// fn runs(side: &taktsim_run::SummaryCompared) -> u32 { side.replications }
+    /// ```
+    pub struct SummaryCompared ("a run or experiment compared", "{id: exp-…, replications: 20}") {
+        /// The id as given.
+        req id: String,
+        /// Whether the stored result is complete.
+        req complete: bool,
+        /// Why it stopped.
+        req stop_reason: String,
+        /// Its runs.
+        req replications: u32,
+        /// The model's version.
+        req provenance: SummaryProvenance,
+    }
+}
+
+impl From<&WhatIfRun> for SummaryCompared {
+    fn from(full: &WhatIfRun) -> Self {
+        Self {
+            id: full.id.clone(),
+            complete: full.complete,
+            stop_reason: full.stop_reason.clone(),
+            replications: full.replications,
+            provenance: SummaryProvenance {
+                model_hash: full.provenance.model_hash.to_string(),
+            },
+        }
+    }
+}
+
+record! {
+    /// Whether the two results are paired by seed, without the seeds.
+    ///
+    /// ```
+    /// let p = taktsim_run::SummaryPairing { paired: false, reason: Some("no_common_seeds".into()), window: None };
+    /// assert!(!p.paired);
+    /// ```
+    pub struct SummaryPairing ("the pairing", "{paired: true}") {
+        /// Whether the values are paired by seed.
+        req paired: bool,
+        /// Why not.
+        opt reason: Option<String> => "Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.",
+        /// The one window of two steady-state experiments.
+        opt window: Option<PairWindow>,
+    }
+}
+
+impl From<&Pairing> for SummaryPairing {
+    fn from(full: &Pairing) -> Self {
+        Self {
+            paired: full.paired,
+            reason: full.reason.clone(),
+            window: full.window.clone(),
+        }
+    }
+}
+
+record! {
+    /// One side's value in a what-if.
+    ///
+    /// ```
+    /// let side = taktsim_run::SummarySide { value: Some(2.0) };
+    /// assert_eq!(side.value, Some(2.0));
+    /// ```
+    pub struct SummarySide ("one side's value", "{value: 0.5}") {
+        /// The value; absent where undefined.
+        opt value: Option<f64> => "The value; absent where undefined. Its own accuracy is in that result's summary.",
+    }
+}
+
+record! {
+    /// A difference other − base with its accuracy.
+    ///
+    /// ```
+    /// let d = taktsim_run::SummaryDifference { value: Some(0.5), accuracy: vec![] };
+    /// assert_eq!(d.value, Some(0.5));
+    /// ```
+    pub struct SummaryDifference ("a difference", "{value: 0.5, accuracy: [{kind: none, reason: too_few_pairs}]}") {
+        /// The difference; absent where a side is undefined.
+        opt value: Option<f64>,
+        /// Its interval, or why there is none.
+        req accuracy: Vec<SummaryAccuracy>,
+    }
+}
+
+record! {
+    /// The interval a verdict reads.
+    ///
+    /// ```
+    /// let v = taktsim_run::SummaryVerdictInterval { lower: 0.1, upper: 1.1, level: 0.95 };
+    /// assert!(v.lower > 0.0);
+    /// ```
+    pub struct SummaryVerdictInterval ("a verdict's interval", "{lower: 0.1, upper: 1.1, level: 0.99}") {
+        /// Its lower end.
+        req lower: f64,
+        /// Its upper end.
+        req upper: f64,
+        /// Its level.
+        req level: f64 => "Its level: 95 % corrected for the number of values judged at once.",
+    }
+}
+
+record! {
+    /// One value a what-if compared.
+    ///
+    /// ```
+    /// fn verdict(value: &taktsim_run::SummaryComparison) -> &str { &value.verdict }
+    /// ```
+    pub struct SummaryComparison ("a compared value", "{metric: throughput(sink), verdict: higher}") {
+        /// The metric.
+        req metric: String,
+        /// The row's labels, empty for a metric's only row.
+        req labels: LabelMap,
+        /// The unit.
+        req unit: String,
+        /// The base's value.
+        req base: SummarySide,
+        /// The other's value.
+        req other: SummarySide,
+        /// The period each value is over.
+        req over: OverPair,
+        /// The difference other − base.
+        req difference: SummaryDifference,
+        /// The verdict.
+        req verdict: String => "`higher`, `lower`, `no_significant_difference` or `not_judged`.",
+        /// The interval the verdict read; absent when it read none.
+        opt verdict_interval: Option<SummaryVerdictInterval>,
+        /// `covered` or `nominal`.
+        req claim: String => "`covered` if the stated error rate holds for this verdict, `nominal` if it holds only nominally.",
+        /// Why it is nominal.
+        opt claim_reason: Option<String>,
+    }
+}
+
+impl From<&ValueEntry> for SummaryComparison {
+    fn from(full: &ValueEntry) -> Self {
+        Self {
+            metric: full.metric.clone(),
+            labels: full.labels.clone(),
+            unit: full.unit.clone(),
+            base: SummarySide {
+                value: full.base.value,
+            },
+            other: SummarySide {
+                value: full.other.value,
+            },
+            over: full.over.clone(),
+            difference: SummaryDifference {
+                value: full.difference.value,
+                accuracy: full.difference.accuracy.iter().map(Into::into).collect(),
+            },
+            verdict: full.verdict.clone(),
+            verdict_interval: full.verdict_interval.as_ref().map(|interval| {
+                SummaryVerdictInterval {
+                    lower: interval.lower,
+                    upper: interval.upper,
+                    level: interval.level,
+                }
+            }),
+            claim: full.claim.clone(),
+            claim_reason: full.claim_reason.clone(),
+        }
+    }
+}
+
+record! {
+    /// How often a higher or lower may be wrong.
+    ///
+    /// ```
+    /// let r = taktsim_run::SummaryErrorRate { stated: 0.05, judged: 2, covered: 1, nominal: 1 };
+    /// assert_eq!(r.covered + r.nominal, r.judged);
+    /// ```
+    pub struct SummaryErrorRate ("the error rate", "{stated: 0.05, judged: 1, covered: 1, nominal: 0}") {
+        /// The level for the whole what-if.
+        req stated: f64 => "The chance that any `higher` or `lower` of the whole what-if is wrong.",
+        /// The values judged with an interval.
+        req judged: u32,
+        /// Of those, the values the claim covers.
+        req covered: u32,
+        /// Of those, the values judged at a nominal level.
+        req nominal: u32,
+    }
+}
+
+record! {
+    /// What can be said about a share's error.
+    ///
+    /// ```
+    /// let a = taktsim_run::SummaryShareAccuracy { kind: "none".into(), interval: None, reason: Some("no_random_draws".into()), stopping: None };
+    /// assert_eq!(a.kind, "none");
+    /// ```
+    pub struct SummaryShareAccuracy ("a share's accuracy", "{kind: binomial, interval: {lower: 0.12, upper: 0.54, level: 0.95}}") {
+        /// `binomial`, or `none`.
+        req kind: String,
+        /// The interval.
+        opt interval: Option<ShareIntervalEntry>,
+        /// Why there is none.
+        opt reason: Option<String>,
+        /// `sequential`, when the number of runs depended on the results.
+        opt stopping: Option<String>,
+    }
+}
+
+impl From<&ShareAccuracy> for SummaryShareAccuracy {
+    fn from(full: &ShareAccuracy) -> Self {
+        Self {
+            kind: full.kind.clone(),
+            interval: full.interval.clone(),
+            reason: full.reason.clone(),
+            stopping: full.stopping.clone(),
+        }
+    }
+}
+
+record! {
+    /// One result's share of runs that reach a target.
+    ///
+    /// ```
+    /// let s = taktsim_run::SummaryShare { reached: 6, of: 20, undefined: 0, value: Some(0.3), accuracy: vec![] };
+    /// assert_eq!(s.reached, 6);
+    /// ```
+    pub struct SummaryShare ("a share of runs", "{reached: 6, of: 20, undefined: 0, value: 0.3}") {
+        /// Runs that reach it.
+        req reached: u32,
+        /// Runs that define the value.
+        req of: u32,
+        /// Runs that do not, left out.
+        req undefined: u32,
+        /// The share.
+        opt value: Option<f64>,
+        /// Its accuracy.
+        req accuracy: Vec<SummaryShareAccuracy>,
+    }
+}
+
+impl From<&TargetSide> for SummaryShare {
+    fn from(full: &TargetSide) -> Self {
+        Self {
+            reached: full.reached,
+            of: full.of,
+            undefined: full.undefined,
+            value: full.value,
+            accuracy: full.accuracy.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+record! {
+    /// One `--target`, and how often each result reaches it.
+    ///
+    /// ```
+    /// fn asked(target: &taktsim_run::SummaryTarget) -> &str { &target.target }
+    /// ```
+    pub struct SummaryTarget ("a target", "{target: delivered(sink) >= 450 parts}") {
+        /// The text as given.
+        req target: String,
+        /// The base's share.
+        req base: SummaryShare,
+        /// The other's share, with `<OTHER>`.
+        opt other: Option<SummaryShare>,
+    }
+}
+
+impl From<&TargetEntry> for SummaryTarget {
+    fn from(full: &TargetEntry) -> Self {
+        Self {
+            target: full.target.clone(),
+            base: (&full.base).into(),
+            other: full.other.as_ref().map(Into::into),
+        }
+    }
+}
+
+/// What `what-if --format json-summary` prints: the part of a [`WhatIfDocument`] an
+/// agent reads to decide its next step.
+///
+/// ```
+/// use taktsim_run::{WhatIfDocument, WhatIfSummary};
+///
+/// fn short(document: &WhatIfDocument) -> String { WhatIfSummary::of(document).to_text() }
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct WhatIfSummary {
+    /// The base result.
+    pub base: SummaryCompared,
+    /// The other result; absent without `<OTHER>`.
+    pub other: Option<SummaryCompared>,
+    /// What changed between the two models; absent without `<OTHER>`.
+    pub changes: Option<Vec<ChangeEntry>>,
+    /// Whether the two are paired; absent without `<OTHER>`.
+    pub pairing: Option<SummaryPairing>,
+    /// Every value compared.
+    pub values: Vec<SummaryComparison>,
+    /// The counts of verdicts.
+    pub counts: WhatIfCounts,
+    /// How often a higher or lower may be wrong.
+    pub error_rate: SummaryErrorRate,
+    /// The rows of one side only.
+    pub not_compared: Vec<WhatIfNotCompared>,
+    /// One per `--target`.
+    pub targets: Vec<SummaryTarget>,
+}
+
+impl WhatIfSummary {
+    /// The summary of `document`.
+    ///
+    /// ```
+    /// use taktsim_run::{WhatIfDocument, WhatIfSummary};
+    ///
+    /// fn higher(document: &WhatIfDocument) -> u32 { WhatIfSummary::of(document).counts.higher }
+    /// ```
+    #[must_use]
+    pub fn of(document: &WhatIfDocument) -> Self {
+        Self {
+            base: (&document.base).into(),
+            other: document.other.as_ref().map(Into::into),
+            changes: document.changes.clone(),
+            pairing: document.pairing.as_ref().map(Into::into),
+            values: document.values.iter().map(Into::into).collect(),
+            counts: document.counts.clone(),
+            error_rate: SummaryErrorRate {
+                stated: document.error_rate.stated,
+                judged: document.error_rate.judged,
+                covered: document.error_rate.covered,
+                nominal: document.error_rate.nominal,
+            },
+            not_compared: document.not_compared.clone(),
+            targets: document.targets.iter().map(Into::into).collect(),
+        }
+    }
+
+    /// The summary as printed: keys sorted, a line per value, `\n` line ends.
+    ///
+    /// ```
+    /// use taktsim_run::WhatIfSummary;
+    ///
+    /// fn print(summary: &WhatIfSummary) -> String { summary.to_text() }
+    /// ```
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        text_of(self)
+    }
+}
+
+impl Encode for WhatIfSummary {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("format", &WHAT_IF_SUMMARY_FORMAT)
+            .with("base", &self.base)
+            .with_optional("other", self.other.as_ref())
+            .with_optional("changes", self.changes.as_ref())
+            .with_optional("pairing", self.pairing.as_ref())
+            .with("values", &self.values)
+            .with("counts", &self.counts)
+            .with("error_rate", &self.error_rate)
+            .with("not_compared", &self.not_compared)
+            .with("targets", &self.targets)
+    }
+}
+
+impl Record for WhatIfSummary {
+    const EXPECTED: &'static str = "a what-if's summary";
+    const EXAMPLE: &'static str = "{format: taktsim-what-if-summary/1}";
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The short form of a what-if: a part of `taktsim-what-if/1` with the same keys and values. Left out: the seeds, each run's own values, each side's own accuracy, and the sentences that explain a statement. Nothing passes or fails. Readers ignore unknown keys.",
+    );
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let format = fields.required::<WhatIfSummaryFormat>("format");
+        let base = fields.required("base");
+        let other = fields.optional("other");
+        let changes = fields.optional("changes");
+        let pairing = fields.optional("pairing");
+        let values = fields.required("values");
+        let counts = fields.required("counts");
+        let error_rate = fields.required("error_rate");
+        let not_compared = fields.required("not_compared");
+        let targets = fields.required("targets");
+        format?;
+        Some(Self {
+            base: base?,
+            other: other?,
+            changes: changes?,
+            pairing: pairing?,
+            values: values?,
+            counts: counts?,
+            error_rate: error_rate?,
+            not_compared: not_compared?,
+            targets: targets?,
+        })
+    }
+}
+
+/// The JSON Schema of a [`WhatIfSummary`].
+///
+/// ```
+/// let schema = taktsim_run::what_if_summary_schema();
+/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-what-if-summary/1");
+/// ```
+#[must_use]
+pub fn what_if_summary_schema() -> Json {
+    record_schema::<WhatIfSummary>().with("title", &WHAT_IF_SUMMARY_FORMAT)
+}
+
+/// Whether the full document already says what `warning` says, so that `--format
+/// json-summary` leaves it off stderr (ADR-0052 §1): a what-if's values not judged and
+/// its window are in its document, a comparison lists its warnings; what `run` or
+/// `store remove` warns of is in none.
+///
+/// ```
+/// use taktsim_run::{Diagnostic, document_says};
+///
+/// assert!(document_says(&Diagnostic::warning("what_if.not_judged", "one run each")));
+/// assert!(!document_says(&Diagnostic::warning("run.seed_unused", "the model draws nothing")));
+/// ```
+#[must_use]
+pub fn document_says(warning: &Diagnostic) -> bool {
+    ["what_if.", "compare."]
+        .iter()
+        .any(|prefix| warning.type_name.starts_with(prefix))
+}
