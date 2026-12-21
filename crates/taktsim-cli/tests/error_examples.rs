@@ -7,7 +7,9 @@
 //! `trace query`. For each error with an example it writes the example where the
 //! error points and runs the same command again:
 //!
-//! - an example that is a command line (`taktsim …`) must parse: no `args.*` error;
+//! - an example that is a command line (`taktsim …`) is run: it must parse (no
+//!   `args.*` error) and must not give the error it is the example of; it may fail
+//!   otherwise, since its ids and files are examples too;
 //! - an example that is flags (`--seed 42`) replaces those flags in the command line;
 //! - a value at a flag or an argument (`--horizon`, `<base>`, `--target[0]`) replaces
 //!   what was typed there;
@@ -18,11 +20,15 @@
 //!   {"7": unknown}`) adds its entries to the checks file.
 //!
 //! The error must then be gone, with nothing refused at or below its path, and
-//! nothing refused beside it that the first run did not refuse. The examples it
-//! cannot write in are in [`BY_HAND`], each with the reason and how it was checked
-//! instead. The model loader's own errors (`model.*`, `set.*`) are checked the same
-//! way over every malformed model of the model and component crates, in a test that
-//! is ignored until their examples hold (see its comment).
+//! nothing refused beside it (under the same parent) that the first run did not
+//! refuse; an error elsewhere in the file is not counted. Paths are compared without
+//! case, so `<OTHER>` (what `what-if` writes) and `<other>` (what `describe` and the
+//! argument parser write) are one place.
+//!
+//! The examples it cannot write in are in [`BY_HAND`], each with the reason and how it
+//! was checked instead. The model loader's own errors (`model.*`, `set.*`) are checked
+//! the same way over every malformed model of the model and component crates, in a
+//! test that is ignored until their examples hold (see its comment).
 
 mod support;
 
@@ -411,9 +417,113 @@ fn write_at(text: &str, line: &Line, example: &str) -> Result<String, String> {
             .to_owned(),
         _ => example.to_owned(),
     };
-    let end = value_end(text, start);
+    // An expression's error points into it; the example is the whole scalar.
+    let start = scalar_start(text, start);
+    let end = if text[start..].starts_with(['"', '\'']) {
+        value_end(text, start)
+    } else {
+        key_end(text, start).unwrap_or_else(|| value_end(text, start))
+    };
     out.replace_range(start..end, &value);
     Ok(out)
+}
+
+/// The start of the plain or quoted scalar that `at` is in: back to its opening quote,
+/// or to the `[`, `{`, `,`, `: ` or `- ` before it.
+fn scalar_start(text: &str, at: usize) -> usize {
+    if text[at..].starts_with(['{', '[', '"', '\'']) {
+        return at;
+    }
+    let before = &text[..at];
+    let line_start = before.rfind('\n').map_or(0, |n| n + 1);
+    let line = &before[line_start..];
+    // Inside quotes when an odd number of them come before on the line.
+    for quote in ['"', '\''] {
+        if line.matches(quote).count() % 2 == 1 {
+            return line_start + line.rfind(quote).unwrap_or(0);
+        }
+    }
+    let cut = [
+        line.rfind(['[', '{', ',']),
+        line.rfind(": ").map(|n| n + 1),
+        line.rfind("- ").map(|n| n + 1),
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .map_or(0, |n| n + 1);
+    let skip = line[cut..].len() - line[cut..].trim_start().len();
+    line_start + cut + skip
+}
+
+/// The end of a plain scalar at `start` that is a key: where its `:` is, before the
+/// value would end.
+fn key_end(text: &str, start: usize) -> Option<usize> {
+    let end = value_end(text, start);
+    let colon = text[start..end].find(": ")?;
+    Some(start + colon)
+}
+
+/// Writes an example that is a structure into the model `text` as a tree, when the
+/// file reads as YAML:
+///
+/// - `key: value` sets that key in the nearest mapping at or above the path that has
+///   it, or in the path's parent;
+/// - a mapping or a list where the path holds a mapping or a list replaces it (a flow
+///   entry is either);
+/// - a whole entry where the path names a key or an item in it (an edge for
+///   `flow[1].to`, a distribution for `cycle_time.k`, a list for `to[1]`) replaces the
+///   nearest mapping above that shares a key with it, or the nearest list.
+///
+/// With `at_path` (a value of the wrong type), the example is the value at the path.
+/// `None` for a plain value, which [`write_at`] writes in the text.
+fn write_entry(text: &str, path: &str, example: &str, at_path: bool) -> Option<String> {
+    let value = yaml(example)?;
+    let mut document = yaml(text)?;
+    let steps = steps(path)?;
+    let shape = |v: &Json| match v {
+        Json::Object(_) => 1,
+        Json::Array(_) => 2,
+        Json::Null | Json::Bool(_) | Json::Integer(_) | Json::Float(_) | Json::String(_) => 0,
+    };
+    if shape(&value) == 0 {
+        return None;
+    }
+    if let Some((key, entry)) = keyed(example) {
+        let depth = (0..=steps.len())
+            .rev()
+            .find(|depth| {
+                matches!(get(&document, &steps[..*depth]), Some(Json::Object(map)) if map.contains_key(&key))
+            })
+            .unwrap_or(steps.len().saturating_sub(1));
+        let mut at = steps[..depth].to_vec();
+        at.push(Step::Key(key));
+        set(&mut document, &at, entry).ok()?;
+        return Some(document.to_string());
+    }
+    // A whole entry that has the key the path ends in is an entry of the path's parent.
+    if let (Some((Step::Key(last), parents)), Json::Object(entry)) = (steps.split_last(), &value)
+        && entry.contains_key(last)
+    {
+        set(&mut document, parents, value).ok()?;
+        return Some(document.to_string());
+    }
+    if at_path || get(&document, &steps).is_some_and(|v| shape(v) != 0) {
+        set(&mut document, &steps, value).ok()?;
+        return Some(document.to_string());
+    }
+    let depth =
+        (0..steps.len())
+            .rev()
+            .find(|depth| match (get(&document, &steps[..*depth]), &value) {
+                (Some(Json::Object(above)), Json::Object(entry)) => {
+                    entry.keys().any(|key| above.contains_key(key))
+                }
+                (Some(Json::Array(_)), Json::Array(_)) => true,
+                _ => false,
+            })?;
+    set(&mut document, &steps[..depth], value).ok()?;
+    Some(document.to_string())
 }
 
 /// The file an error names, below `dir`: as written, or beside the model it is part of.
@@ -560,7 +670,14 @@ fn fix(dir: &Dir, args: &[String], line: &Line, example: &str) -> Result<Fixed, 
     let text = if Path::new(&name).extension().is_some_and(|e| e == "csv") {
         write_csv(&text, path, example)?
     } else if line.type_name.starts_with("model.") {
-        write_at(&text, line, example)?
+        let in_text = line.type_name.ends_with("unknown_field")
+            || line.type_name.ends_with("missing_field")
+            || path == "(document)";
+        let at_path = line.type_name.ends_with("wrong_type");
+        match write_entry(&text, path, example, at_path).filter(|_| !in_text) {
+            Some(text) => text,
+            None => write_at(&text, line, example)?,
+        }
     } else {
         let steps = steps(path).ok_or("the path is no place in a document")?;
         let mut document = yaml(&text).ok_or("the file does not read as YAML")?;
@@ -630,11 +747,16 @@ fn check(dir: &Dir, args: &[String], before: &[Line], line: &Line) -> Option<Str
         errors(&dir.taktsim(&args))
     };
     let after = match fixed {
+        // A command line of its own is run: it must parse, and must not give the error
+        // it is the example of. It may fail otherwise (its ids and files are examples).
         Fixed::Invocation(words) => {
             let after = run(&words);
             let refused: Vec<&Line> = after
                 .iter()
-                .filter(|l| l.type_name.starts_with("args."))
+                .filter(|l| {
+                    l.type_name.starts_with("args.")
+                        || l.type_name == line.type_name && same_path(&l.path, &line.path)
+                })
                 .collect();
             return (!refused.is_empty())
                 .then(|| format!("the command line is refused: {refused:?}"));
@@ -2024,14 +2146,22 @@ fn every_command_error_example_is_accepted_where_it_points() {
 }
 
 /// The same for the model loader's errors, over every malformed model of the model and
-/// component crates and the overrides above. Not yet true: the loader's examples are
-/// valid values of their field in general, often not in the model at hand (an id the
-/// model already uses, a component it lacks), and some are a whole entry where the path
-/// names one key of it. Making them valid in the model at hand needs a decision on what
-/// a loader example is and fields in `LoadErrorKind` that a patch release cannot add
-/// (issue #181, finding 36). Run it with `--run-ignored only` to list them.
+/// component crates and the overrides above.
+///
+/// Ignored because it does not hold yet: of 345 loader examples, it flags 85 as
+/// refused where they point (issue #181, finding 36; the list is in a comment there).
+/// Most are a fixed sample (`{from: qc, to: pack}`, `variant == 'premium'`,
+/// `[weld-1, weld-2]`) naming components or variants the model at hand lacks, or a key
+/// the entry already has (`id`). An example built from the model needs it at the place
+/// the error is made: for the examples that `LoadErrorKind` holds as fixed text, new
+/// fields, which a patch release cannot add; for the rest (`model.not_allowed`, built
+/// as text by each rule) a change to each rule.
+///
+/// Un-ignore it when it passes: when every loader example is accepted where it points,
+/// or is listed in [`BY_HAND`] with its reason (a fix that is a deletion, an example in
+/// another section). Run it with `--run-ignored only` to list what it flags.
 #[test]
-#[ignore = "the model loader's examples are not yet valid in the model at hand (issue #181)"]
+#[ignore = "85 of 345 loader examples are refused where they point (issue #181, finding 36)"]
 fn every_model_error_example_is_accepted_where_it_points() {
     let dir = Dir::new();
     let mut runs = case_runs(&dir);
