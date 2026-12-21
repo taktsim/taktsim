@@ -25,10 +25,17 @@
 # such a line can land before its test binary does, and nextest refuses a
 # binary_id that matches none. The test names are unique in the package.
 #
+# The statistics job compiles one package only, the one --package prints. The
+# set is limited to that package too, so a test listed here from another
+# package matches nothing in the set, stays in the complement, and still runs
+# in the test jobs.
+#
 # Usage: ci/statistics-filter.sh            the statistical tests
 #        ci/statistics-filter.sh --others   every other test
+#        ci/statistics-filter.sh --package  the package that holds them
 set -euo pipefail
 
+package=taktsim-run
 filter=$(tr -s ' \n' ' ' <<'EOF'
 (binary_id(taktsim-run::analytical) & (
   test(/^a1_theory_lies_in_the_simulated_interval::/)
@@ -50,13 +57,14 @@ filter=$(tr -s ' \n' ' ' <<'EOF'
 ))
 EOF
 )
-filter=${filter% }
+filter="package($package) & (${filter% })"
 
 case "${1:-}" in
   "") echo "$filter" ;;
   --others) echo "not ($filter)" ;;
+  --package) echo "$package" ;;
   *)
-    echo "usage: ci/statistics-filter.sh [--others]" >&2
+    echo "usage: ci/statistics-filter.sh [--others | --package]" >&2
     exit 2
     ;;
 esac
