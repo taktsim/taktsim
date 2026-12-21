@@ -133,24 +133,12 @@ record! {
     /// # Ok::<(), taktsim_units::UnitError>(())
     /// ```
     pub struct PairWindow ("the window of a paired difference", "{from: 5min, base_warm_up: 45s, other_warm_up: 0s, floor: 5min, refolded: [base, other]}") {
-        /// Where the window starts: the latest of the two warm-ups and `floor`.
-        req from: SimDuration,
-        /// The warm-up the base experiment found or was given.
-        req base_warm_up: SimDuration,
-        /// The other's.
-        req other_warm_up: SimDuration,
-        /// A tenth of the shorter of the two horizons: no paired difference starts
-        /// earlier.
-        req floor: SimDuration,
-        /// The sides folded again over the window, `base`, `other` or both; empty when
-        /// both warm-ups end at `from`.
-        req refolded: Vec<String>,
-        /// Why the window could not be applied, when it could not: `traces_not_kept`,
-        /// a side whose warm-up ends earlier keeps no trace. The differences are then
-        /// over each side's own window, and their claim is nominal: `windows_differ` when
-        /// the two warm-ups differ, `floor_not_applied` when they are equal and so one
-        /// window, but one that starts before `floor`.
-        opt not_applied: Option<String>,
+        req from: SimDuration => "Where the window starts: the latest of the two warm-ups and `floor`.",
+        req base_warm_up: SimDuration => "The warm-up the base experiment found or was given.",
+        req other_warm_up: SimDuration => "The warm-up the other experiment found or was given.",
+        req floor: SimDuration => "A tenth of the shorter of the two horizons: no paired difference starts earlier.",
+        req refolded: Vec<String> => "The sides whose values were computed again over the window, `base`, `other` or both; empty when both warm-ups end at `from`.",
+        opt not_applied: Option<String> => "Why the window could not be applied, when it could not: `traces_not_kept`, a side whose warm-up ends earlier keeps no trace. The differences are then over each side's own window, and their claim is nominal: `windows_differ` when the two warm-ups differ, `floor_not_applied` when they are equal and so one window, but one that starts before `floor`.",
     }
 }
 

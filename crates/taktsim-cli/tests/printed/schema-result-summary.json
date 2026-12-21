@@ -146,7 +146,7 @@
       "type": "object"
     },
     "runs": {
-      "description": "The run, when there is only one. The id of one run of an experiment: run the model again with that one `--seed`, which returns the stored run.",
+      "description": "The run, when there is only one. The id of one run of several: `runs[].run_id` with `--format json`; for a list of seeds also `run` with that one `--seed`, which returns the stored run (not for a model with `experiment.precision`, where one seed starts another experiment).",
       "items": {
         "properties": {
           "run_id": {

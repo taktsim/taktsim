@@ -436,3 +436,48 @@ fn the_other_commands_print_their_document() {
         assert_eq!(full.stdout, short.stdout, "{args:?}");
     }
 }
+
+/// With `experiment.precision` one seed starts another experiment, so the summary of
+/// several runs leads to no run id: `--format json` does, as the help says.
+#[test]
+fn a_precision_models_run_ids_are_in_the_full_document() {
+    let dir = Dir::new();
+    dir.write("target.yaml", TARGET);
+    let budget = ["--max-runs", "50", "--max-seconds", "600"];
+    let run = [&["run", "target.yaml"][..], &budget].concat();
+    let (full, short) = both(&dir, &run, 0);
+    assert_eq!(short.json()["runs"], Json::Null);
+    let (other, _) = both(&dir, &[&run[..], &["--seed", "2"]].concat(), 0);
+    assert_ne!(experiment_id(&other), experiment_id(&full));
+    let help = dir.taktsim(&["describe", "trace", "query"]).json();
+    let help = help["commands"][0]["arguments"][0]["help"]
+        .as_str()
+        .unwrap();
+    assert!(help.contains("`experiment.precision`"), "{help}");
+    let id = full.json()["runs"][1]["run_id"].clone();
+    let page = dir.taktsim(&["trace", "query", id.as_str().unwrap(), "--limit", "1"]);
+    assert_eq!(page.code, 0, "{}", page.stderr);
+}
+
+/// How to give two steady-state runs one window is in no document, so its warning stays.
+#[test]
+fn a_what_ifs_window_that_could_not_be_applied_is_still_said() {
+    let dir = Dir::new();
+    dir.write("steady.yaml", STEADY);
+    let experiment = |warm_up: &str| {
+        let set = format!("experiment.warm_up={warm_up}");
+        let args = ["run", "steady.yaml", "--seed", "1..3", "--no-traces"];
+        let run = dir.taktsim(&[&args[..], &["--set", &set, "--format", "json"]].concat());
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        experiment_id(&run)
+    };
+    let asked = |a: &str, b: &str| {
+        let (full, short) = both(&dir, &["what-if", a, b], 0);
+        assert_eq!(short.stderr, full.stderr);
+        assert_eq!(short.lines().len(), 1, "{}", short.stderr);
+        short.lines()[0]["type"].clone()
+    };
+    let (short, longer) = (experiment("1h"), experiment("5h"));
+    assert_eq!(asked(&short, &longer), "what_if.windows_differ");
+    assert_eq!(asked(&short, &short), "what_if.floor_not_applied");
+}
