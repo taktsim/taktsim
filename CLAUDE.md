@@ -239,7 +239,7 @@ benchmarks → docs build.
 
 CI runs on every tier-1 target (ADR-0010); prebuilt wheels for
 the three latest Python versions, so `pip install` never needs a compiler.
-Nightly: fuzzing, full calibration benchmark, `cargo audit`.
+Nightly: fuzzing, `cargo deny`; from v0.4 the full calibration benchmark.
 
 Before calling work done, run locally what CI runs:
 

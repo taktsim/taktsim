@@ -248,7 +248,8 @@ property tests for printing and parsing back, for arbitrary input, for
 total evaluation and against reference interpreters. ADR-0009 also asks
 for fuzzing the parser in the nightly job. That job does not exist yet,
 so the fuzz target is **pending**; it should be added with the nightly
-fuzzing infrastructure (CLAUDE.md, "Fuzz").
+fuzzing infrastructure (CLAUDE.md, "Fuzz"). *Added 2026-12-21:* `fuzz/`,
+target `expression`.
 
 ## Consequences
 

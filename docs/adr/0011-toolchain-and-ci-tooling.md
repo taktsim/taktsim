@@ -47,7 +47,8 @@ root). Tests may unwrap, expect, panic and print (`clippy.toml`).
 `ruff` 0.17.2 (all rules except conflicting docstring styles, formatter
 conflicts and per-file copyright headers), `pyright` 1.1.414 strict with
 warnings as errors. Versions are pinned in the workflow and in
-`python/requirements-dev.txt`.
+`python/requirements-dev.txt`. *Added 2026-12-21:* `cargo-fuzz` 0.13.2, on the
+pinned nightly, in `nightly.yml` (owner; `docs/roadmap.md`, "Before v0.3").
 
 **CI**
 
