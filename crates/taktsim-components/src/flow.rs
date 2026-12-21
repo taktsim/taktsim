@@ -18,7 +18,7 @@ use crate::inspection::Inspection;
 use crate::machine::Machine;
 use crate::message::{FlowMessage, VariantId};
 use crate::params::MAX_UNITS;
-use crate::quality::QualityState;
+use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
 use crate::run::{BuildError, Domain, Kpi, MessageFact, Ports, Registry};
 use crate::sink::Sink;
@@ -38,9 +38,6 @@ const MAX_VARIANTS: usize = 65_535;
 /// The most edges leaving one component, and the most targets of one edge, so a
 /// route record stays far below the largest record (ADR-0023 §1, §9).
 const MAX_ROUTES: usize = 1024;
-
-/// How far shares may be from 100 %, in percentage points, as for `variants`.
-const SHARE_TOLERANCE: f64 = 1e-9;
 
 /// The dimension of a variant, in `throughput` rows such as `{variant: basic}`.
 const VARIANT: &str = "variant";
