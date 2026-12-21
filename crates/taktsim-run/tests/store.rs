@@ -1414,6 +1414,15 @@ fn a_one_seed_runs_experiment_id_names_its_run() {
     let two = run_seeds(&drawing_model(""), &[3, 4], &store);
     let refused = remove_from_store(&store, std::slice::from_ref(&experiment)).unwrap_err();
     assert_eq!(types(&refused), ["store.run_in_experiment"]);
+    // It names the id as typed, and the run it names.
+    let line = &refused.diagnostics[0];
+    assert_eq!(line.found.as_deref(), Some(experiment.to_string().as_str()));
+    assert!(
+        line.message
+            .contains(&format!("run {id}, which {experiment} names, belongs")),
+        "{}",
+        line.message
+    );
     remove_from_store(&store, &[experiment_of(&two)]).unwrap();
     // Removed through it: the run goes, listed as a run, and no experiment is named.
     let _ = run_seeds(&drawing_model(""), &[3], &store);

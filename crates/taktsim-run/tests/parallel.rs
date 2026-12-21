@@ -11,7 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use support::{TempDir, model, run_text};
-use taktsim_run::{Budget, Ended, RunRequest, RunResponse, Spent, Store};
+use taktsim_run::{
+    Budget, Ended, RunRequest, RunResponse, Spent, Store, StoredId, compare, remove_from_store,
+    show_stored,
+};
 
 fn budget(runs: u32, seconds: u64) -> Budget {
     Budget {
@@ -163,6 +166,78 @@ fn the_clock_cuts_a_running_replication() {
 
 fn runs_in(store: &Store) -> usize {
     std::fs::read_dir(store.root().join("runs")).map_or(0, Iterator::count)
+}
+
+/// Issue #181, finding 25, under a precision target: one seed is a sequence, so an
+/// experiment id over one run names that sequence cut short after it (a signal here;
+/// the clock would store a document under the same id, ADR-0025 §5, §10). The store
+/// never reads it as the run, so the id never names one document and later another:
+/// `store show`, `store remove` and `compare` refuse it, naming the run's id. Without
+/// a target, the same cut gives an id that names the run.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn a_one_run_id_under_precision_is_not_read_as_the_run() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let yaml = line(", precision: {\"throughput(sink)\": 0.1%}");
+    let full = RunRequest {
+        budget: budget(10, 600),
+        ..RunRequest::new()
+    };
+    let ran = run_text(&yaml, &full, &store).unwrap();
+    let first = ran.result.runs[0].run_id.clone().unwrap();
+    let cancel = AtomicBool::new(true);
+    let cut = RunRequest {
+        cancel: Some(&cancel),
+        ..full
+    };
+    let response = run_text(&yaml, &cut, &store).unwrap();
+    assert_eq!(response.ended, Ended::Cancelled);
+    assert_eq!(response.result.runs.len(), 1);
+    let printed = StoredId::Experiment(response.result.experiment_id.clone().unwrap());
+    for failure in [
+        show_stored(&store, &printed).unwrap_err(),
+        remove_from_store(&store, std::slice::from_ref(&printed)).unwrap_err(),
+    ] {
+        let line = &failure.diagnostics[0];
+        assert_eq!(line.type_name, "store.unknown_id");
+        assert_eq!(line.example.as_deref(), Some(first.as_str()));
+        assert!(
+            line.message.contains("`experiment.precision`"),
+            "{}",
+            line.message
+        );
+    }
+    let registry = taktsim_components::standard().unwrap();
+    let request = taktsim_run::CompareRequest {
+        id: &printed,
+        observations: taktsim_run::ObservationSource::Text("timestamp,entity,signal,value,unit\n"),
+        checks: taktsim_run::ModelSource::Text(
+            "format: taktsim-checks/1\nchecks: []\n",
+            taktsim_model::Format::Yaml,
+        ),
+    };
+    let refused = compare(&registry, &store, &request).unwrap_err();
+    assert_eq!(refused.diagnostics[0].type_name, "store.unknown_id");
+    assert_eq!(
+        refused.diagnostics[0].example.as_deref(),
+        Some(first.as_str())
+    );
+    // Nothing was removed.
+    assert!(store.root().join("runs").join(first.as_str()).is_dir());
+
+    // The same cut of a list: the id names the run.
+    let plain = TempDir::new();
+    let one = run_text(&line(""), &RunRequest::new(), &plain.store()).unwrap();
+    let seeds = [1, 2, 3];
+    let listed = RunRequest {
+        seeds: &seeds,
+        cancel: Some(&cancel),
+        ..RunRequest::new()
+    };
+    let cut = run_text(&line(""), &listed, &plain.store()).unwrap();
+    let printed = StoredId::Experiment(cut.result.experiment_id.clone().unwrap());
+    assert_eq!(show_stored(&plain.store(), &printed).unwrap(), one.text);
 }
 
 /// The caller's flag, set while replications run, cuts them within the poll interval.

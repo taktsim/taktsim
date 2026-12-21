@@ -6,11 +6,55 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use taktsim_model::{Fields, Format, Record, decode_str};
+use taktsim_model::{Fields, Format, Record, Value, decode_str, parse};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, RunId, StoredId};
 use crate::result::ResultDocument;
+
+/// The stored run an experiment id over that one run names, or does not name
+/// (issue #181, finding 25).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OneRun {
+    /// Every experiment of its model over one seed is this run: the id names it.
+    Only(RunId),
+    /// Its model states a precision target: the id names an experiment of this one
+    /// run, cut short, which may be stored later, so it is never read as the run.
+    UnderPrecision(RunId),
+}
+
+impl OneRun {
+    /// The run, either way.
+    pub(crate) const fn run(&self) -> &RunId {
+        match self {
+            Self::Only(run) | Self::UnderPrecision(run) => run,
+        }
+    }
+}
+
+/// Why an experiment id names nothing when it is the id of the one run `run` under a
+/// precision target, after "no experiment {id} in the store: ".
+pub(crate) fn under_precision_reason(run: &RunId) -> String {
+    format!(
+        "it is the experiment id of the one run {run}, whose model states `experiment.precision`, so it names an experiment of that one run cut short, which has no document; to read the run, give its run id"
+    )
+}
+
+/// The value at `key` of the map `value`, if it is one.
+fn entry<'v>(value: &'v Value, key: &str) -> Option<&'v Value> {
+    match value {
+        Value::Map(entries) => entries
+            .iter()
+            .find(|e| e.key() == key)
+            .map(|e| e.value().value()),
+        Value::Null
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Float(_)
+        | Value::Str(_)
+        | Value::List(_) => None,
+    }
+}
 
 /// The name of a store's directory.
 const STORE_DIR: &str = ".taktsim";
@@ -269,11 +313,9 @@ impl Store {
         read_document(&self.experiment_dir(id).join(RESULT_FILE))
     }
 
-    /// The stored run whose result carries `id` as its `experiment_id`: one seed is one
-    /// run (ADR-0025 §4), and its document has the experiment id over that one run id
-    /// (ADR-0024 §6, §8), which no experiment document is filed under. `None` if no
-    /// stored run computes to `id`.
-    pub(crate) fn run_of_one(&self, id: &ExperimentId) -> Result<Option<RunId>, Failure> {
+    /// The stored run whose one-run experiment id is `id` (ADR-0024 §6, §8), and
+    /// whether that id names the run alone. `None` if no stored run computes to `id`.
+    pub(crate) fn run_of_one(&self, id: &ExperimentId) -> Result<Option<OneRun>, Failure> {
         let dir = self.root.join("runs");
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
@@ -286,24 +328,78 @@ impl Store {
                 continue;
             };
             if ExperimentId::over([run.clone()]).is_ok_and(|over| over == *id) {
-                return Ok(Some(run));
+                return Ok(Some(if self.one_seed_is_one_run(&run)? {
+                    OneRun::Only(run)
+                } else {
+                    OneRun::UnderPrecision(run)
+                }));
             }
         }
         Ok(None)
     }
 
+    /// Whether every experiment of the run `run`'s model over one seed is that one run,
+    /// so no experiment document can ever be filed under the run's one-run experiment
+    /// id (ADR-0025 §4): its model states no `experiment.precision`, or it draws
+    /// nothing. Under a precision target, one seed is a sequence, and a sequence cut by
+    /// the clock after one counted run is stored as an experiment under that very id
+    /// (ADR-0025 §5, §10). Anything that does not read answers `false`, so an id is
+    /// never read as something it may not name.
+    fn one_seed_is_one_run(&self, run: &RunId) -> Result<bool, Failure> {
+        let Some(result) = self.read_result(run)? else {
+            return Ok(false);
+        };
+        if result.document.provenance.seeds.is_empty() {
+            return Ok(true);
+        }
+        let Ok(text) = fs::read_to_string(self.run_file(run, MODEL_FILE)) else {
+            return Ok(false);
+        };
+        let Ok(node) = parse(&text, Format::Json) else {
+            return Ok(false);
+        };
+        let Some(experiment) = entry(node.value(), "experiment") else {
+            return Ok(false);
+        };
+        Ok(match entry(experiment, "precision") {
+            None => true,
+            Some(Value::Map(targets)) => targets.is_empty(),
+            Some(
+                Value::Null
+                | Value::Bool(_)
+                | Value::Int(_)
+                | Value::Float(_)
+                | Value::Str(_)
+                | Value::List(_),
+            ) => false,
+        })
+    }
+
     /// `id` as the store holds it: an experiment id that no experiment document is
-    /// filed under, but that is the experiment id of one stored run's result, names
-    /// that run (ADR-0024 §8: an id a result carries names a document later commands
-    /// can find). Every other id is itself.
+    /// filed under, but that is the experiment id of one stored run's result and can
+    /// name nothing else ([`OneRun::Only`]), names that run (ADR-0024 §8: an id a
+    /// result carries names a document later commands can find). Every other id is
+    /// itself.
     pub(crate) fn resolve(&self, id: &StoredId) -> Result<StoredId, Failure> {
         if let StoredId::Experiment(experiment) = id
             && !self.experiment_dir(experiment).exists()
-            && let Some(run) = self.run_of_one(experiment)?
+            && let Some(OneRun::Only(run)) = self.run_of_one(experiment)?
         {
             return Ok(StoredId::Run(run));
         }
         Ok(id.clone())
+    }
+
+    /// For an id the store does not hold: the stored run whose one-run experiment id
+    /// it is, if that run's model states a precision target, for the error to name.
+    pub(crate) fn one_run_under_precision(&self, id: &StoredId) -> Result<Option<RunId>, Failure> {
+        let StoredId::Experiment(experiment) = id else {
+            return Ok(None);
+        };
+        Ok(match self.run_of_one(experiment)? {
+            Some(OneRun::UnderPrecision(run)) => Some(run),
+            Some(OneRun::Only(_)) | None => None,
+        })
     }
 
     /// Keeps `document` as the experiment `id`, written in `tmp/` and renamed. If it is

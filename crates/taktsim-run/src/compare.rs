@@ -443,17 +443,33 @@ const COMPARE: Reader = Reader {
     argument: "<id>",
 };
 
-fn unknown_id(id: &StoredId, reader: &Reader) -> Failure {
+/// `store.unknown_id` for an id `store` does not hold; the experiment id of one stored
+/// run under a precision target says so, with the run id as its example (issue #181,
+/// finding 25).
+fn unknown_id(store: &Store, id: &StoredId, reader: &Reader) -> Failure {
+    let (message, example) = match store.one_run_under_precision(id) {
+        Ok(Some(run)) => (
+            format!(
+                "no run or experiment {id} in the store: {}",
+                crate::store::under_precision_reason(&run)
+            ),
+            run.to_string(),
+        ),
+        Ok(None) => (
+            format!("no run or experiment {id} in the store"),
+            <ExperimentId as taktsim_model::Decode>::EXAMPLE.to_owned(),
+        ),
+        Err(failure) => return failure,
+    };
     Failure::one(
         FailureClass::Invalid,
-        Diagnostic::error(
-            "store.unknown_id",
-            format!("no run or experiment {id} in the store"),
-        )
-        .at(reader.argument)
-        .found(id.to_string())
-        .allowed("the id of a run or an experiment in the store, as `taktsim store list` gives it")
-        .example(<ExperimentId as taktsim_model::Decode>::EXAMPLE),
+        Diagnostic::error("store.unknown_id", message)
+            .at(reader.argument)
+            .found(id.to_string())
+            .allowed(
+                "the id of a run or an experiment in the store, as `taktsim store list` gives it",
+            )
+            .example(example),
     )
 }
 
@@ -552,7 +568,7 @@ pub(crate) fn read_stored<D: Domain>(
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
     let Some(stored) = read else {
-        return Err(unknown_id(given, reader));
+        return Err(unknown_id(store, given, reader));
     };
     let result = stored.document;
     let first = match id {

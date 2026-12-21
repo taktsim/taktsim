@@ -886,9 +886,21 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
     })
 }
 
-/// `store.unknown_id` for `id`, at `<id>`.
-fn unknown_id(id: &StoredId, message: String) -> Failure {
-    Failure::one(FailureClass::Invalid, unknown_line(id, message))
+/// The line of an id `store` does not hold: the experiment id of one stored run under
+/// a precision target says so and gives the run id as its example (issue #181,
+/// finding 25); every other id says what it always said.
+fn not_held(store: &Store, id: &StoredId) -> Result<Diagnostic, Failure> {
+    Ok(match store.one_run_under_precision(id)? {
+        Some(run) => unknown_line(
+            id,
+            format!(
+                "no experiment {id} in the store: {}",
+                crate::store::under_precision_reason(&run)
+            ),
+        )
+        .example(run.to_string()),
+        None => unknown_line(id, not_there(id)),
+    })
 }
 
 fn unknown_line(id: &StoredId, message: String) -> Diagnostic {
@@ -914,7 +926,8 @@ fn not_there(id: &StoredId) -> String {
 
 /// The stored `result.json` of a run or an experiment, byte for byte, as `run` prints
 /// a reused one (ADR-0033 §6). The `experiment_id` of a one-seed run's result names
-/// that run. Reads only.
+/// that run, unless the run's model states a precision target (then it names an
+/// experiment, which may be stored later). Reads only.
 ///
 /// # Errors
 ///
@@ -936,9 +949,10 @@ pub fn show_stored(store: &Store, id: &StoredId) -> Result<String, Failure> {
         StoredId::Run(run) => store.read_result(run)?,
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
-    stored
-        .map(|stored| stored.text)
-        .ok_or_else(|| unknown_id(id, not_there(id)))
+    stored.map(|stored| stored.text).map_or_else(
+        || Err(Failure::one(FailureClass::Invalid, not_held(store, id)?)),
+        Ok,
+    )
 }
 
 /// One entry a removal moves: where it is, and where below the removal's directory
@@ -977,6 +991,39 @@ struct Plan {
     kept: Vec<KeptRun>,
 }
 
+/// `store.run_in_experiment`: the run `run`, named as `given`, belongs to the stored
+/// experiments `others`, which are not removed with it. A one-seed experiment id names
+/// its run, and the line says so (issue #181, finding 25).
+fn run_in_experiment(run: &RunId, given: &StoredId, others: &[&ExperimentId]) -> Diagnostic {
+    let list = others
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let (named_as, allowed) = if matches!(given, StoredId::Run(r) if r == run) {
+        (
+            String::new(),
+            "a run that belongs to no stored experiment, or an experiment id",
+        )
+    } else {
+        (
+            format!(", which {given} names,"),
+            "a run that belongs to no stored experiment, or the id of a stored experiment",
+        )
+    };
+    let first = others.first().map_or_else(String::new, ToString::to_string);
+    Diagnostic::error(
+        "store.run_in_experiment",
+        format!(
+            "run {run}{named_as} belongs to the stored experiment {list}; remove the experiment, which removes its runs that no other experiment needs"
+        ),
+    )
+    .at("<id>")
+    .found(given.to_string())
+    .allowed(allowed)
+    .example(format!("taktsim store remove {first}"))
+}
+
 /// Step 1: every id resolved and every refusal decided from the store as it is,
 /// before anything moves (ADR-0033 §6, R1).
 fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
@@ -988,6 +1035,8 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
         .iter()
         .map(|id| store.resolve(id))
         .collect::<Result<Vec<_>, _>>()?;
+    // The id as typed, for a refusal: a one-seed experiment id names its run.
+    let typed: BTreeMap<&StoredId, &StoredId> = resolved.iter().zip(ids).collect();
     let named: BTreeSet<&StoredId> = resolved.iter().collect();
     let removed: BTreeSet<&ExperimentId> = named
         .iter()
@@ -1003,7 +1052,7 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
         match id {
             StoredId::Run(run) => {
                 if !store.run_dir(run).is_dir() {
-                    errors.push(unknown_line(id, not_there(id)));
+                    errors.push(not_held(store, id)?);
                     continue;
                 }
                 let others: Vec<&ExperimentId> = owners
@@ -1013,31 +1062,16 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
                     .filter(|owner| !removed.contains(*owner))
                     .copied()
                     .collect();
-                if let Some(first) = others.first() {
-                    let list = others
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    errors.push(
-                        Diagnostic::error(
-                            "store.run_in_experiment",
-                            format!(
-                                "run {run} belongs to the stored experiment {list}; remove the experiment, which removes its runs that no other experiment needs"
-                            ),
-                        )
-                        .at("<id>")
-                        .found(run.to_string())
-                        .allowed("a run that belongs to no stored experiment, or an experiment id")
-                        .example(format!("taktsim store remove {first}")),
-                    );
+                if !others.is_empty() {
+                    let given = typed.get(id).copied().unwrap_or(id);
+                    errors.push(run_in_experiment(run, given, &others));
                     continue;
                 }
                 runs.insert(run.clone());
             }
             StoredId::Experiment(experiment) => {
                 let Some(entry) = experiments.get(experiment) else {
-                    errors.push(unknown_line(id, not_there(id)));
+                    errors.push(not_held(store, id)?);
                     continue;
                 };
                 for run in entry.members() {
@@ -1077,8 +1111,8 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
 }
 
 /// Removes the runs and experiment documents `ids` name from `store`, all or nothing
-/// (ADR-0033 §6); the `experiment_id` of a one-seed run's result names that run. A
-/// run that belongs to a stored experiment not named too is refused; an experiment takes with it each run that belongs to no other stored
+/// (ADR-0033 §6); the `experiment_id` of a one-seed run's result names that run, as
+/// in [`show_stored`]. A run that belongs to a stored experiment not named too is refused; an experiment takes with it each run that belongs to no other stored
 /// experiment. Every id is checked first; then everything is renamed into one
 /// directory below `tmp/`, experiment documents first, and deleted from there.
 ///
