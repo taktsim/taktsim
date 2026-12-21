@@ -565,7 +565,7 @@ impl<'a> Run<'a> {
                 .at(reader.argument)
                 .found("an experiment document without per_replication")
                 .allowed("an experiment document with per_replication on every value")
-                .example("taktsim run <MODEL> --seed 1..20"),
+                .example("taktsim run line.yaml --seed 1..20"),
             ));
         }
         let document = stored.model.document();
@@ -1515,6 +1515,13 @@ fn assumptions(
     assumes
 }
 
+/// A what-if of two experiments, as a command line that parses: the example of an
+/// argument missing (`describe` gives the same).
+const WHAT_IF_EXAMPLE: &str = "taktsim what-if \
+    exp-0000000000000000000000000000000000000000000000000000000000000000 \
+    exp-1111111111111111111111111111111111111111111111111111111111111111 \
+    --metric \"throughput(sink)\"";
+
 fn check_asked(request: &WhatIfRequest<'_>) -> Result<(), Failure> {
     if request.other.is_none() && request.targets.is_empty() {
         return Err(Failure::one(
@@ -1526,7 +1533,7 @@ fn check_asked(request: &WhatIfRequest<'_>) -> Result<(), Failure> {
             .at("<OTHER>")
             .found("one id and no --target")
             .allowed("a second id, a --target, or both")
-            .example("taktsim what-if exp-3b… exp-9c… --metric \"throughput(sink)\""),
+            .example(WHAT_IF_EXAMPLE),
         ));
     }
     if request.other.is_none() && !request.metrics.is_empty() {
@@ -1539,7 +1546,7 @@ fn check_asked(request: &WhatIfRequest<'_>) -> Result<(), Failure> {
             .at("--metric[0]")
             .found(request.metrics[0].text())
             .allowed("--metric with a second id")
-            .example("taktsim what-if exp-3b… exp-9c… --metric \"throughput(sink)\""),
+            .example(WHAT_IF_EXAMPLE),
         ));
     }
     Ok(())
@@ -1814,7 +1821,13 @@ fn target_entry(
                     .at(&path)
                     .found(names.join(", "))
                     .allowed("a selector of one row")
-                    .example("state_shares(weld)[state=down] <= 10%"),
+                    // The target, asked of the first row it selects.
+                    .example(format!(
+                        "{} {} {}",
+                        names.first().map_or("throughput(sink)", String::as_str),
+                        operator_symbol(target.operator()),
+                        target.quantity()
+                    )),
                 );
                 None
             }
@@ -1839,7 +1852,13 @@ fn target_entry(
             .at(&path)
             .found(target.quantity())
             .allowed(allowed)
-            .example(example),
+            // The whole target, as `--target` takes it, with a quantity of the row's
+            // dimension.
+            .example(format!(
+                "{} {} {example}",
+                target.selector().text(),
+                operator_symbol(target.operator())
+            )),
         );
         return None;
     };
@@ -1866,6 +1885,14 @@ fn target_entry(
         base: base_side,
         other: other_side,
     })
+}
+
+/// The operator as a target writes it: `>=` or `<=`.
+const fn operator_symbol(operator: TargetOperator) -> &'static str {
+    match operator {
+        TargetOperator::AtLeast => ">=",
+        TargetOperator::AtMost => "<=",
+    }
 }
 
 /// A quantity in the dimension of `unit`, converted to it; `None` otherwise.

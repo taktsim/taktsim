@@ -533,7 +533,8 @@ fn check_provenance(path: &Path, id: &StoredId, reader: &Reader) -> Result<(), F
     .at(reader.argument)
     .found(format!("missing: {}", missing.join(", ")))
     .allowed(format!("a result whose provenance states {}", PROVENANCE_FIELDS.join(", ")))
-    .example("taktsim store remove <ID>, then taktsim run <MODEL>");
+    // The first of the two steps the message names, as a command line that parses.
+    .example(format!("taktsim store remove {id}"));
     line.file = Some(path.display().to_string());
     Err(Failure::one(FailureClass::Invalid, line))
 }
@@ -923,9 +924,11 @@ impl Rows {
                         "a code of checks[{}].states or checks[{}].ignore_codes",
                         check.index, check.index
                     ))
+                    // One of the two fixes the `allowed` names, with a label: leaving
+                    // the code's rows out claims nothing about what the code means.
                     .example(format!(
-                        "checks[{}].states: {{\"{value}\": <state>}}, or checks[{}].ignore_codes: {{\"{value}\": <label>}}",
-                        check.index, check.index
+                        "checks[{}].ignore_codes: {{\"{value}\": unknown}}",
+                        check.index
                     ))
                 } else {
                     let allowed: Vec<&str> = Unit::ALL

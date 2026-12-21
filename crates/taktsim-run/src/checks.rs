@@ -42,6 +42,76 @@ pub(crate) const STATISTICS: [(&str, Option<u8>); 7] = [
     ("max", None),
 ];
 
+/// `name(<id>)` with the first component of `document` that the KPI `name` takes, if
+/// one does: an example of a metric that this model can compare.
+fn metric_of_first<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    name: &str,
+) -> Option<String> {
+    metric_with_states(registry, document, name, &[])
+}
+
+/// As [`metric_of_first`], preferring a component that has every state of `states`,
+/// so the example keeps the check's `states` valid.
+fn metric_with_states<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    name: &str,
+    states: &[&str],
+) -> Option<String> {
+    let (_, signature, _) = registry.kpis().find(|(kpi, _, _)| *kpi == name)?;
+    let mut taken = document.components().iter().filter(|c| {
+        signature
+            .accepts()
+            .is_none_or(|types| types.contains(c.type_name()))
+    });
+    let first = taken.clone().next()?;
+    let entry = taken
+        .find(|c| {
+            let has = registry.roles().states_of(document, c);
+            states.iter().all(|state| has.contains(state))
+        })
+        .unwrap_or(first);
+    Some(format!("{name}({})", entry.id()))
+}
+
+/// [`metric_with_states`], else `name(<or>)`, else `name(<id>)`.
+fn metric_or<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    name: &str,
+    states: &[&str],
+    or: Option<&&str>,
+) -> String {
+    metric_with_states(registry, document, name, states)
+        .unwrap_or_else(|| format!("{name}({})", or.map_or("<id>", |id| *id)))
+}
+
+/// For a metric written with several components: the first of them that the KPI
+/// takes, alone, else the first component of the model it takes.
+fn lone_metric<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    name: &str,
+    args: &[String],
+) -> String {
+    let accepts = registry
+        .kpis()
+        .find(|(kpi, _, _)| *kpi == name)
+        .and_then(|(_, signature, _)| signature.accepts());
+    args.iter()
+        .find(|id| {
+            document.components().iter().any(|c| {
+                c.id() == id.as_str() && accepts.is_none_or(|types| types.contains(c.type_name()))
+            })
+        })
+        .map_or_else(
+            || metric_or(registry, document, name, &[], None),
+            |id| format!("{name}({id})"),
+        )
+}
+
 /// `text` as a YAML scalar that reads back as that text: a JSON string.
 fn quoted(text: &str) -> String {
     Json::from(text).to_string()
@@ -547,6 +617,21 @@ struct RawCheck {
     threshold: RawThreshold,
 }
 
+impl RawCheck {
+    /// The states its `states` names, each once.
+    fn named_states(&self) -> Vec<&str> {
+        let mut named: Vec<&str> = Vec::new();
+        for entry in self.states.iter().flat_map(|StateMap(entries)| entries) {
+            for state in &entry.value {
+                if !named.contains(&state.as_str()) {
+                    named.push(state.as_str());
+                }
+            }
+        }
+        named
+    }
+}
+
 impl Record for RawCheck {
     const EXPECTED: &'static str = "a check: a metric, its data and its threshold";
     const EXAMPLE: &'static str = "{metric: throughput(sink), data: {entity: \"Line 1\", signal: good, kind: events}, threshold: {relative: 3%}}";
@@ -1002,6 +1087,17 @@ pub(crate) fn load_checks<D: Domain>(
     })
 }
 
+/// `periods` of ten windows that do not overlap in a run of `horizon`: every 24 h, or
+/// every horizon in a run longer than a day.
+fn periods_example(horizon: SimDuration) -> String {
+    let every = if horizon > SimDuration::from_nanos(86_400_000_000_000) {
+        horizon.to_string()
+    } else {
+        "24h".to_owned()
+    };
+    format!("periods: {{every: {every}, count: 10, except: [5, 6]}}")
+}
+
 fn resolve_periods(
     raw: &ChecksFile,
     document: &Document,
@@ -1011,10 +1107,11 @@ fn resolve_periods(
 ) -> Option<Periods> {
     let periods = raw.periods.as_ref()?;
     if periods.calendar.is_some() {
-        return resolve_calendar_periods(raw, periods, calendars, place, errors);
+        return resolve_calendar_periods(raw, periods, document, calendars, place, errors);
     }
     let horizon = document.experiment().horizon();
     let before = errors.len();
+    let example = periods_example(horizon);
     let (Some(every), Some(count)) = (periods.every, periods.count) else {
         let (missing, beside) = if periods.every.is_none() {
             ("every", "count")
@@ -1037,7 +1134,7 @@ fn resolve_periods(
                     format!("`{beside}` without `{missing}`")
                 })
                 .allowed("`every` and `count`, or `calendar`")
-                .example("periods: {every: 24h, count: 10, except: [5, 6]}"),
+                .example(example.as_str()),
         );
         return None;
     };
@@ -1048,7 +1145,7 @@ fn resolve_periods(
                     .error("checks.periods", message, path, at.or(raw.periods_at))
                     .found(found)
                     .allowed(allowed)
-                    .example("periods: {every: 24h, count: 10, except: [5, 6]}"),
+                    .example(example.as_str()),
             );
         };
     if every < horizon {
@@ -1107,17 +1204,17 @@ fn resolve_periods(
 fn resolve_calendar_periods(
     raw: &ChecksFile,
     periods: &RawPeriods,
+    document: &Document,
     calendars: &[CalendarShifts],
     place: &Place<'_>,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<Periods> {
     let id = periods.calendar.as_deref().unwrap_or_default();
     let before = errors.len();
-    let example = format!(
-        "periods: {{calendar: {}}}",
-        calendars
-            .first()
-            .map_or("two-shift", |c| c.calendar.as_str())
+    // A calendar of the model; a model without one compares periods of a length.
+    let example = calendars.first().map_or_else(
+        || periods_example(document.experiment().horizon()),
+        |c| format!("periods: {{calendar: {}}}", c.calendar),
     );
     let error = |errors: &mut Vec<Diagnostic>,
                  path: &str,
@@ -1313,7 +1410,10 @@ fn resolve_check<D: Domain>(
                 )
                 .found(raw.metric.clone())
                 .allowed(comparable_names(registry))
-                .example("throughput(sink)"),
+                .example(
+                    metric_of_first(registry, document, "throughput")
+                        .unwrap_or_else(|| "throughput(sink)".to_owned()),
+                ),
         );
         return None;
     };
@@ -1332,7 +1432,10 @@ fn resolve_check<D: Domain>(
                 )
                 .found(raw.metric.clone())
                 .allowed(comparable_names(registry))
-                .example("throughput(sink)"),
+                .example(
+                    metric_of_first(registry, document, "throughput")
+                        .unwrap_or_else(|| "throughput(sink)".to_owned()),
+                ),
         );
         return None;
     };
@@ -1356,10 +1459,7 @@ fn resolve_check<D: Domain>(
                         )
                         .found(id.clone())
                         .allowed(ids.join(", "))
-                        .example(format!(
-                            "{name}({})",
-                            ids.first().copied().unwrap_or("sink")
-                        )),
+                        .example(metric_or(registry, document, &name, &[], ids.first())),
                 );
                 return None;
             };
@@ -1381,7 +1481,13 @@ fn resolve_check<D: Domain>(
                         )
                         .found(format!("{id}, a {}", entry.type_name()))
                         .allowed(format!("a component of type {}", types.join(", ")))
-                        .example(format!("{name}(<id>)")),
+                        .example(metric_or(
+                            registry,
+                            document,
+                            &name,
+                            &raw.named_states(),
+                            None,
+                        )),
                 );
                 return None;
             }
@@ -1402,7 +1508,7 @@ fn resolve_check<D: Domain>(
                     )
                     .found(raw.metric.clone())
                     .allowed("one check per component")
-                    .example(format!("{name}(<id>)")),
+                    .example(lone_metric(registry, document, &name, &args)),
             );
             return None;
         }
@@ -1671,7 +1777,14 @@ fn resolve_check<D: Domain>(
                             )
                             .found(entry.code.to_string())
                             .allowed("a code under one of the two")
-                            .example("ignore_codes: {\"8\": break}"),
+                            // A code under neither, so the example is under one; there
+                            // are fewer codes than the range holds.
+                            .example(format!(
+                                "ignore_codes: {{\"{}\": break}}",
+                                (8..u64::MAX)
+                                    .find(|code| !codes.iter().any(|c| c.has(*code)))
+                                    .unwrap_or(8)
+                            )),
                     );
                 }
                 ignored.insert(entry.code, entry.value.clone());
@@ -1684,13 +1797,19 @@ fn resolve_check<D: Domain>(
         }
         codes.sort_by_key(|c| c.code);
     } else {
+        // The metric that has them, of a component of the model.
+        let state_shares_example = format!(
+            "metric: {}",
+            metric_with_states(registry, document, "state_shares", &raw.named_states())
+                .unwrap_or_else(|| "state_shares(<id>)".to_owned())
+        );
         if raw.states.is_some() {
             errors.push(not_allowed(
                 "states",
                 raw.states_at,
                 "states".to_owned(),
                 "no `states`: only a state-share check has them".to_owned(),
-                "metric: state_shares(<id>)",
+                &state_shares_example,
             ));
         }
         if raw.ignore_codes.is_some() {
@@ -1699,7 +1818,7 @@ fn resolve_check<D: Domain>(
                 raw.ignore_at,
                 "ignore_codes".to_owned(),
                 "no `ignore_codes`: only a state-share check has them".to_owned(),
-                "metric: state_shares(<id>)",
+                &state_shares_example,
             ));
         }
     }
