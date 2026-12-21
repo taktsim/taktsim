@@ -57,7 +57,28 @@
     {
       "arguments": [
         {
-          "allowed": [],
+          "allowed": [
+            "all",
+            "model",
+            "result",
+            "validation",
+            "error",
+            "trace-page",
+            "diagram",
+            "store-listing",
+            "removal",
+            "checks",
+            "observations",
+            "comparison",
+            "what-if",
+            "describe",
+            "Buffer",
+            "Inspection",
+            "Machine",
+            "ShiftCalendar",
+            "Sink",
+            "Source"
+          ],
           "help": "What to print the schema of",
           "name": "<type>",
           "positional": true,

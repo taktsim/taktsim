@@ -90,7 +90,7 @@ Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`,
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  |  | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `describe`, `Buffer`, `Inspection`, `Machine`, `ShiftCalendar`, `Sink`, `Source` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json` | How to print errors and warnings on stderr: `json` is JSON Lines. The result on stdout is JSON under either value |
 
 Exit codes:

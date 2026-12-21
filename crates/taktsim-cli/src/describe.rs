@@ -5,10 +5,13 @@
 
 use clap::CommandFactory;
 use taktsim_components::{Flow, Registry};
-use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
+use taktsim_model::{
+    Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, model_schema, record_schema,
+};
 use taktsim_run::{
-    MetricKind, comparison_schema, diagnostic_schema, diagram_schema, metric_kinds, removal_schema,
-    result_schema, store_listing_schema, trace_page_schema, validation_schema, what_if_schema,
+    MetricKind, SCHEMA_NAMES, comparison_schema, diagnostic_schema, diagram_schema, metric_kinds,
+    removal_schema, result_schema, schema_names, store_listing_schema, trace_page_schema,
+    validation_schema, what_if_schema,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand};
@@ -1110,10 +1113,25 @@ pub(crate) fn built_parser() -> clap::Command {
     parser
 }
 
+/// The names `taktsim schema` takes, as its error for another name lists them: the
+/// documents `taktsim-run` has a schema of, `describe`, then the component types of
+/// `model`, a model schema. `describe` lists them as the allowed values of `<type>`
+/// from here too, so the two cannot drift apart.
+pub(crate) fn schema_type_names(model: &Json) -> Vec<&str> {
+    let mut names = schema_names(model);
+    names.insert(SCHEMA_NAMES.len(), "describe");
+    names
+}
+
 /// The description of this CLI.
 pub(crate) fn describe(registry: &Registry<Flow>) -> Describe {
     let parser = built_parser();
     let known = every_command();
+    let model = model_schema(registry.catalog());
+    let schema_types: Vec<String> = schema_type_names(&model)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let commands = leaves(&parser)
         .into_iter()
         .filter_map(|(name, sub)| {
@@ -1135,6 +1153,10 @@ pub(crate) fn describe(registry: &Registry<Flow>) -> Describe {
                     .map(|mut info| {
                         if info.name == "--format" && result_always_json(command) {
                             JSON_ONLY_FORMAT_HELP.clone_into(&mut info.help);
+                        }
+                        // `schema` checks its name itself, so the parser holds no list.
+                        if info.name == "<type>" && matches!(command, Command::Schema { .. }) {
+                            info.allowed.clone_from(&schema_types);
                         }
                         info
                     })
