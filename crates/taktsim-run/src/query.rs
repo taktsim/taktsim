@@ -687,6 +687,19 @@ fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocumen
             &example,
         ));
     }
+    // The experiment id of a one-seed run names that run (ADR-0024 §8): its trace is
+    // that run's, under the run id.
+    if let Ok(experiment) = run.as_str().parse::<ExperimentId>()
+        && let Some(one) = store.run_of_one(&experiment)?
+    {
+        return Err(unknown_id(
+            run,
+            format!(
+                "{run} is the experiment id of the one run {one}, not a run id: query that run's id"
+            ),
+            one.as_str(),
+        ));
+    }
     Err(unknown_id(
         run,
         format!("no run {run} in the store"),

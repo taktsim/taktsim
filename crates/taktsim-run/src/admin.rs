@@ -913,7 +913,8 @@ fn not_there(id: &StoredId) -> String {
 }
 
 /// The stored `result.json` of a run or an experiment, byte for byte, as `run` prints
-/// a reused one (ADR-0033 §6). Reads only.
+/// a reused one (ADR-0033 §6). The `experiment_id` of a one-seed run's result names
+/// that run. Reads only.
 ///
 /// # Errors
 ///
@@ -931,7 +932,7 @@ fn not_there(id: &StoredId) -> String {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn show_stored(store: &Store, id: &StoredId) -> Result<String, Failure> {
-    let stored = match id {
+    let stored = match &store.resolve(id)? {
         StoredId::Run(run) => store.read_result(run)?,
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
@@ -982,7 +983,12 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
     let mut unreadable = Vec::new();
     let experiments = experiments(store, &mut unreadable)?;
     let owners = owners(&experiments);
-    let named: BTreeSet<&StoredId> = ids.iter().collect();
+    // The experiment id of a one-seed run names that run (ADR-0024 §8).
+    let resolved = ids
+        .iter()
+        .map(|id| store.resolve(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let named: BTreeSet<&StoredId> = resolved.iter().collect();
     let removed: BTreeSet<&ExperimentId> = named
         .iter()
         .filter_map(|id| match id {
@@ -1071,8 +1077,8 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
 }
 
 /// Removes the runs and experiment documents `ids` name from `store`, all or nothing
-/// (ADR-0033 §6). A run that belongs to a stored experiment not named too is
-/// refused; an experiment takes with it each run that belongs to no other stored
+/// (ADR-0033 §6); the `experiment_id` of a one-seed run's result names that run. A
+/// run that belongs to a stored experiment not named too is refused; an experiment takes with it each run that belongs to no other stored
 /// experiment. Every id is checked first; then everything is renamed into one
 /// directory below `tmp/`, experiment documents first, and deleted from there.
 ///

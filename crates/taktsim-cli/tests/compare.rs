@@ -513,3 +513,66 @@ fn a_result_without_provenance_exits_1() {
         assert!(line[key].as_str().is_some(), "{key}: {}", json.stderr);
     }
 }
+
+/// Issue #181, finding 25: `run line.yaml --seed 1` prints an `experiment_id`, and
+/// every command that takes an experiment id takes it, as the one run it names
+/// (ADR-0024 §8, ADR-0025 §4). Before, `store show`, `compare` and `what-if` refused
+/// it with `store.unknown_id`, though `compare --help` names a result's
+/// `experiment_id` as its input.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn a_one_seed_runs_experiment_id_is_taken_where_an_experiment_id_is() {
+    let dir = folder();
+    let ran = dir.taktsim(&["run", "line.yaml", "--seed", "1", "--format", "json"]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let experiment = ran.json()["experiment_id"].as_str().unwrap().to_owned();
+    let run = ran.json()["runs"][0]["run_id"].as_str().unwrap().to_owned();
+    // `store show` prints what `run` printed.
+    let shown = dir.taktsim(&["store", "show", &experiment, "--format", "json"]);
+    assert_eq!(shown.code, 0, "{}", shown.stderr);
+    assert_eq!(shown.stdout, ran.stdout);
+    // `compare` gives what it gives for the run id, under the id as given.
+    let compare = |id: &str| {
+        dir.taktsim(&[
+            "compare",
+            id,
+            "week.csv",
+            "--checks",
+            "line.checks.yaml",
+            "--format",
+            "json",
+        ])
+    };
+    let (by_experiment, by_run) = (compare(&experiment), compare(&run));
+    assert!(
+        !by_experiment.stderr.contains("store.unknown_id"),
+        "{}",
+        by_experiment.stderr
+    );
+    assert_eq!(by_experiment.code, by_run.code, "{}", by_experiment.stderr);
+    assert_eq!(
+        by_experiment.stdout.replace(&experiment, &run),
+        by_run.stdout
+    );
+    assert!(
+        by_experiment
+            .stdout
+            .contains(&format!("\"id\": \"{experiment}\""))
+    );
+    // `what-if` reads it on either side.
+    let what_if = dir.taktsim(&["what-if", &experiment, &run, "--format", "json"]);
+    assert_eq!(what_if.code, 0, "{}", what_if.stderr);
+    assert_eq!(
+        what_if.json()["base"]["id"].as_str(),
+        Some(experiment.as_str())
+    );
+    // `store remove` removes the run.
+    let removed = dir.taktsim(&["store", "remove", &experiment, "--format", "json"]);
+    assert_eq!(removed.code, 0, "{}", removed.stderr);
+    assert_eq!(
+        removed.json()["removed"]["runs"][0].as_str(),
+        Some(run.as_str())
+    );
+    let listed = dir.taktsim(&["store", "list", "--format", "json"]);
+    assert_eq!(listed.json()["runs"].as_array().map(<[_]>::len), Some(0));
+}

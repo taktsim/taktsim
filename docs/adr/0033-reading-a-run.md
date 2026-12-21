@@ -476,6 +476,9 @@ as `run` prints a reused one (ADR-0024 §8). It is how an agent reads an earlier
 each replication's value included (§4), from an id alone, without the model file and the
 flags it ran with (ADR-0019 item 5: "later commands take an id"). An experiment id without a
 document, one cut short (ADR-0025 §10), is `store.unknown_id` with that reason.
+*Amended 2026-12-21 (0.2.1, issue #181 finding 25):* the experiment id a one-seed run's result
+carries (ADR-0024 §8) names that run: `store show`, `store remove`, `compare` and `what-if` take it
+as the run, and `trace query` refuses it with that run's id as the example.
 
 **The listing**, format `taktsim-store-listing/1`:
 
