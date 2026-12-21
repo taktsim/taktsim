@@ -357,7 +357,7 @@ Line coverage ≥ 90 % overall and 100 % branch coverage in `simcode-core` (init
 
 - `rustfmt`, `clippy` pedantic, `cargo-deny` for licenses, duplicate crates and advisories; `ruff` and `pyright` strict for the Python package; TypeScript in strict mode with ESLint (default) for the viewer.
 - `#![deny(missing_docs)]` in every crate and a doc test for every public item (`cargo test --doc`).
-- CI on Linux, macOS and Windows; Python wheels built and tested for the three latest Python versions.
+- CI on Linux, macOS and Windows (macOS and Windows on `main`, not on every pull request: ADR-0010, amendment of 2026-12-21); Python wheels built and tested for the three latest Python versions.
 
 ## 8. Data adapters and standards
 

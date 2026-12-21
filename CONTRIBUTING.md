@@ -71,9 +71,9 @@ CI runs these gates; all must be green:
 | Gate | What it checks |
 | --- | --- |
 | lint | `rustfmt`, `clippy` (pedantic, `-D warnings`, no `unwrap`/`expect`/`panic!` in library code, no wildcard arms on enums), `cargo-deny` (licenses, advisories, duplicates), crate rules (`forbid(unsafe_code)`, `deny(missing_docs)`) |
-| test | unit, property, golden-trace and doc tests on Windows x86-64, Linux x86-64 and ARM64, macOS ARM64; every test except the statistical ones |
+| test | unit, property, golden-trace and doc tests on Linux x86-64 and ARM64, and on `main` also on Windows x86-64 and macOS ARM64; every test except the statistical ones |
 | statistics | the statistical tests (A1 analytical suite, A2 coverage, A3 warm-up recovery), which run thousands of seeded experiments: once, in a release build on Linux x86-64; `ci/statistics-filter.sh` lists them |
-| trace hashes | every golden-trace case has the same stream and file SHA-256 on all four targets (ADR-0021) |
+| trace hashes | every golden-trace case has the same stream and file SHA-256 on every target the tests ran on (ADR-0021): two on a pull request, four on `main` |
 | msrv | the workspace builds with the minimum supported Rust version |
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas`, `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, `cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json` and `cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json`, and commit them with the types) |
 | coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
@@ -91,6 +91,13 @@ workflows) skips lint, test, statistics, msrv, coverage, python, docs,
 mutants and benchmarks; the `changes` job says why, and the skipped checks
 count as passed. Any other file runs them all. The list is in
 `ci/changes.sh`, its tests in `ci/changes-test.sh`.
+
+**Windows and macOS.** Their tests run on `main` after the merge, not on the pull
+request, whose checks for them pass at once and say so. If your change could
+behave differently there (paths, files, processes, terminals, numerics), ask for
+the label `all-targets`, then re-run all jobs: the tests then run on all four
+targets before the merge. A failure on `main` opens the issue "CI failed on
+main".
 
 The site gate is the other way round: it builds only for a pull request
 that changes `docs/`, `website/` or the site workflow. For any other it

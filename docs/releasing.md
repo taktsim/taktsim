@@ -103,7 +103,18 @@ With it, a tag `v*` can only come from you.
    ```
 
    Look at that commit with `git show --stat <sha>`: it is the release pull
-   request's last one. Then tag it:
+   request's last one. Then check that its CI run on `main` is green: pull
+   requests do not run the macOS and Windows tests, so this run is the only
+   one that did.
+
+   ```sh
+   gh run list --workflow ci.yml --branch main --commit <sha>
+   ```
+
+   It must say `completed success`, and on its page the jobs `test` and `readme`
+   for Windows and macOS must have run. If it is still running, wait; if it
+   failed, do not tag: the issue "CI failed on main" says what went wrong. Then
+   tag it:
 
    ```sh
    git tag v0.2.1 <sha>

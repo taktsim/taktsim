@@ -48,7 +48,7 @@ later milestone can lower them.
   build with a doc example on every public item. Schema and stub freshness
   checks arrive with M4 and M12; mutation testing of changed core code runs
   on every PR as advisory.
-- Matrix: the tier-1 targets from ADR-0010, all must pass. No `target-cpu=native` anywhere in committed config.
+- Matrix: the tier-1 targets from ADR-0010, all must pass (since 2026-12-21 all four on `main`, the two Linux ones on a pull request). No `target-cpu=native` anywhere in committed config.
 - DCO sign-off check on every commit (ADR-0006).
 - Conventional Commits check; `git-cliff` config; "core commit references a
   test" check; `gate-change` label check and CODEOWNERS for gate files;
