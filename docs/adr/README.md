@@ -81,7 +81,7 @@ data (v0.4), parameter library
 At most two pages, about 1,000 words (1,500 for a whole command or format). It says what holds
 now: a later change rewrites the text and adds one line to the status, and Git keeps the old
 wording. Measurements, test lists, review history and worked examples go in the pull request.
-The full first versions of the records condensed on 2026-12-21 are at commit `c6c70f4`.
+Each record condensed on 2026-12-21 names the commit that has its full first version.
 
 ```markdown
 # ADR-NNNN: Title
