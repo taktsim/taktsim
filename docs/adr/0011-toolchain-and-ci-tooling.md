@@ -48,7 +48,8 @@ root). Tests may unwrap, expect, panic and print (`clippy.toml`).
 conflicts and per-file copyright headers), `pyright` 1.1.414 strict with
 warnings as errors. Versions are pinned in the workflow and in
 `python/requirements-dev.txt`. *Added 2026-12-21:* `cargo-fuzz` 0.13.2, in
-`nightly.yml`: a third use of the pinned nightly, and the one tool CI compiles (owner; `docs/roadmap.md`, "Before v0.3").
+`nightly.yml`: a third use of the pinned nightly, and compiled in CI (owner;
+`docs/roadmap.md`, "Before v0.3").
 
 **CI**
 
