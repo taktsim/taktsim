@@ -525,6 +525,37 @@ fn a_stdout_that_cannot_be_written_exits_7() {
     }
 }
 
+/// Issue #181, finding 30: the `run.threads` line says how many replications ran at
+/// once, never more than the list let run. Two seeds: the first runs alone, as
+/// ADR-0025 §8's warm-up, and the second after it, so one at a time, however many
+/// cores and `--threads` there are; ten seeds at most nine. Before, it said the
+/// window, the cores here ("12 replications ran at once" for ten seeds).
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn the_threads_line_counts_what_ran_at_once() {
+    let at_once = |seeds: &str| {
+        let dir = Dir::new().with_line();
+        let args = ["run", "line.yaml", "--seed", seeds, "--threads", "64"];
+        let outcome = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let line = outcome
+            .lines()
+            .into_iter()
+            .find(|line| line["type"].as_str() == Some("run.threads"))
+            .unwrap();
+        line["message"]
+            .as_str()
+            .unwrap()
+            .strip_suffix(" replications ran at once")
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+    };
+    assert_eq!(at_once("1..2"), 1);
+    let ten = at_once("1..10");
+    assert!((1..=9).contains(&ten), "{ten}");
+}
+
 /// `--threads` and `--max-memory-mib` change how fast, never a byte of stdout; zero or
 /// a word is an argument error, and one run warns that they are unused.
 #[test]

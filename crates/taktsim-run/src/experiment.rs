@@ -872,7 +872,8 @@ pub struct Progress {
     pub counted: u32,
     /// The most there could have been: the list's length, or `--max-runs`.
     pub planned: u32,
-    /// How many replications ran at once; `None` if every one came from the store.
+    /// The most replications that ran at once, never more than ran; `None` if every
+    /// one came from the store.
     pub at_once: Option<NonZeroUsize>,
     /// Which budget ended it, if one did.
     pub spent: Option<Spent>,
@@ -884,10 +885,21 @@ struct Replications {
     counted: Vec<One>,
     lowest_partial: Option<One>,
     failure: Option<Failure>,
-    at_once: Option<NonZeroUsize>,
+    at_once: AtOnce,
     /// Whether these are the runs of a pilot that ended early, a list of other seeds
     /// than the experiment's (ADR-0030 §3): never stored.
     in_pilot: bool,
+}
+
+/// How many replications run at once (ADR-0025 §8).
+#[derive(Debug, Clone, Copy)]
+struct AtOnce {
+    /// How many may run at once, once the first that ran alone gave the estimate;
+    /// the next phase of an experiment starts from it.
+    window: Option<NonZeroUsize>,
+    /// The most that ran at once, for the progress line: fewer than the window when
+    /// fewer seeds were left (issue #181, finding 30); `None` if none ran.
+    most: Option<NonZeroUsize>,
 }
 
 /// How often the coordinator looks at the signal flag and the clock.
@@ -1156,13 +1168,14 @@ impl<'r, D: Domain> Work<'r, D> {
         coordinator: &mut Coordinator<'r>,
         deadline: Option<Instant>,
         at_once: Option<NonZeroUsize>,
-    ) -> Result<Option<NonZeroUsize>, Failure> {
+    ) -> Result<AtOnce, Failure> {
         let (sender, receiver) = mpsc::channel::<(u32, Report)>();
         // Unknown until the first replication that runs has gone alone (ADR-0010),
         // unless an earlier phase of the experiment ran one.
         let mut at_once = at_once;
         let mut next = 0_u32;
         let mut running = 0_usize;
+        let mut most = 0_usize;
         // Once seen, the caller's flag stays seen, even if the caller clears it.
         let mut cancelled = false;
         loop {
@@ -1190,6 +1203,7 @@ impl<'r, D: Domain> Work<'r, D> {
                     }
                     Ok(None) => {
                         running += 1;
+                        most = most.max(running);
                         let reporter = Reporter {
                             sender: Some(sender.clone()),
                             index,
@@ -1210,7 +1224,10 @@ impl<'r, D: Domain> Work<'r, D> {
             }
             if running == 0 {
                 if coordinator.sequencer.stop().is_some() {
-                    return Ok(at_once);
+                    return Ok(AtOnce {
+                        window: at_once,
+                        most: NonZeroUsize::new(most),
+                    });
                 }
                 return Err(internal_line(
                     "an experiment waits for a replication that does not run",
@@ -1430,7 +1447,7 @@ pub(crate) fn run_experiment<D: Domain>(
     let progress = Some(Progress {
         counted: u32::try_from(counted.len()).unwrap_or(u32::MAX),
         planned: seeds.len(),
-        at_once,
+        at_once: at_once.most,
         spent: match stop {
             Stop::BudgetExhausted => Some(Spent::MaxRuns),
             Stop::Clock => Some(Spent::MaxSeconds),
@@ -1579,10 +1596,18 @@ fn steady_state<D: Domain>(
         };
     let phase = Phase {
         deadline,
-        at_once: pilot.at_once,
+        at_once: pilot.at_once.window,
         rewindow: Some(&rewindow),
     };
     let replications = replicate(parts, seeds, request, plan, phase)?;
+    // The pilot's replications ran too: the most at once is over both phases.
+    let replications = Replications {
+        at_once: AtOnce {
+            most: replications.at_once.most.max(pilot.at_once.most),
+            ..replications.at_once
+        },
+        ..replications
+    };
     Ok((replications, Some(warm_up)))
 }
 

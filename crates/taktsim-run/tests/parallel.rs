@@ -275,6 +275,35 @@ fn progress_states_the_count_and_the_budget() {
     assert_eq!(one.progress, None);
 }
 
+/// The count on the `run.threads` line is how many replications ran at once, never
+/// the window when fewer seeds were left to run (issue #181, finding 30): the first
+/// that runs goes alone, so a list of two never runs two at once, a list of three at
+/// most two, and seeds from the store take no thread. Before, it was the window,
+/// such as 12 on a 12-core machine for a list of ten.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn at_once_counts_only_replications_that_ran() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let at_once = |seeds: &[u64]| {
+        let request = RunRequest {
+            seeds,
+            threads: threads(64),
+            ..RunRequest::new()
+        };
+        let response = run_text(&line(""), &request, &store).unwrap();
+        response.progress.unwrap().at_once.map(NonZeroUsize::get)
+    };
+    assert_eq!(at_once(&[1, 2]), Some(1));
+    // Seeds 1 and 2 come from the store; seed 3 runs alone.
+    assert_eq!(at_once(&[1, 2, 3]), Some(1));
+    let three = at_once(&[4, 5, 6]).unwrap();
+    assert!((1..=2).contains(&three), "{three}");
+    let ten: Vec<u64> = (11..=20).collect();
+    let ten = at_once(&ten).unwrap();
+    assert!((1..=9).contains(&ten), "{ten}");
+}
+
 /// `type: Snap`: a component type whose build panics, as a violated invariant does
 /// (ADR-0007). It draws, so a seed list is an experiment.
 #[derive(Debug)]
