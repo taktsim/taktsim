@@ -701,10 +701,11 @@ fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocumen
             one.as_str(),
         ));
     }
+    let held = store.first_run();
     Err(unknown_id(
         run,
         format!("no run {run} in the store"),
-        RunId::EXAMPLE,
+        held.as_ref().map_or(RunId::EXAMPLE, RunId::as_str),
     ))
 }
 

@@ -62,6 +62,17 @@ const STORE_DIR: &str = ".taktsim";
 pub(crate) const STORE_FORMAT: u64 = 1;
 /// The result of a run.
 pub(crate) const RESULT_FILE: &str = "result.json";
+
+/// The first name in `dir`, in sorted order, that `pick` takes; none if the directory
+/// does not read.
+fn first_named<T>(dir: &Path, pick: impl Fn(&str) -> Option<T>) -> Option<T> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
+        .collect();
+    names.sort();
+    names.iter().find_map(|name| pick(name))
+}
 /// The canonical normalized model of a run.
 pub(crate) const MODEL_FILE: &str = "model.json";
 /// The trace of a run.
@@ -311,6 +322,39 @@ impl Store {
         id: &ExperimentId,
     ) -> Result<Option<StoredResult>, Failure> {
         read_document(&self.experiment_dir(id).join(RESULT_FILE))
+    }
+
+    /// The first run, in name order, whose result the store holds: the example of a run
+    /// id it does not hold, which a fixed id never is (issue #181, finding 36). `None`
+    /// for a store without runs or whose runs do not read: the caller keeps its fixed
+    /// example.
+    pub(crate) fn first_run(&self) -> Option<RunId> {
+        first_named(&self.root.join("runs"), |name| {
+            name.parse::<RunId>()
+                .ok()
+                .filter(|id| self.run_file(id, RESULT_FILE).is_file())
+        })
+    }
+
+    /// The first experiment, in name order, whose document the store holds; as
+    /// [`first_run`](Self::first_run).
+    pub(crate) fn first_experiment(&self) -> Option<ExperimentId> {
+        first_named(&self.root.join("experiments"), |name| {
+            name.parse::<ExperimentId>()
+                .ok()
+                .filter(|id| self.experiment_file(id, RESULT_FILE).is_file())
+        })
+    }
+
+    /// An id the store holds, of the kind of `id` if it holds one: the example of an id
+    /// it does not hold. `None` for an empty store.
+    pub(crate) fn held_like(&self, id: &StoredId) -> Option<String> {
+        let run = || self.first_run().map(|r| r.to_string());
+        let experiment = || self.first_experiment().map(|e| e.to_string());
+        match id {
+            StoredId::Run(_) => run().or_else(experiment),
+            StoredId::Experiment(_) => experiment().or_else(run),
+        }
     }
 
     /// The stored run whose one-run experiment id is `id` (ADR-0024 §6, §8), and

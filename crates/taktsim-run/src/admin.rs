@@ -888,18 +888,24 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
 
 /// The line of an id `store` does not hold: the experiment id of one stored run under
 /// a precision target says so and gives the run id as its example (issue #181,
-/// finding 25); every other id says what it always said.
-fn not_held(store: &Store, id: &StoredId) -> Result<Diagnostic, Failure> {
-    Ok(match store.one_run_under_precision(id)? {
-        Some(run) => unknown_line(
+/// finding 25); every other id says what it always said. With `offer_held`, its
+/// example is an id the store holds (finding 36); `store remove` does not offer one,
+/// since following that example would remove a run nobody named.
+fn not_held(store: &Store, id: &StoredId, offer_held: bool) -> Result<Diagnostic, Failure> {
+    if let Some(run) = store.one_run_under_precision(id)? {
+        return Ok(unknown_line(
             id,
             format!(
                 "no experiment {id} in the store: {}",
                 crate::store::under_precision_reason(&run)
             ),
         )
-        .example(run.to_string()),
-        None => unknown_line(id, not_there(id)),
+        .example(run.to_string()));
+    }
+    let line = unknown_line(id, not_there(id));
+    Ok(match store.held_like(id).filter(|_| offer_held) {
+        Some(held) => line.example(held),
+        None => line,
     })
 }
 
@@ -950,7 +956,12 @@ pub fn show_stored(store: &Store, id: &StoredId) -> Result<String, Failure> {
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
     stored.map(|stored| stored.text).map_or_else(
-        || Err(Failure::one(FailureClass::Invalid, not_held(store, id)?)),
+        || {
+            Err(Failure::one(
+                FailureClass::Invalid,
+                not_held(store, id, true)?,
+            ))
+        },
         Ok,
     )
 }
@@ -1052,7 +1063,7 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
         match id {
             StoredId::Run(run) => {
                 if !store.run_dir(run).is_dir() {
-                    errors.push(not_held(store, id)?);
+                    errors.push(not_held(store, id, false)?);
                     continue;
                 }
                 let others: Vec<&ExperimentId> = owners
@@ -1071,7 +1082,7 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
             }
             StoredId::Experiment(experiment) => {
                 let Some(entry) = experiments.get(experiment) else {
-                    errors.push(not_held(store, id)?);
+                    errors.push(not_held(store, id, false)?);
                     continue;
                 };
                 for run in entry.members() {

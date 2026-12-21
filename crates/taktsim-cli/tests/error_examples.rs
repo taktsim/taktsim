@@ -1676,6 +1676,24 @@ const CASES: &[Case] = &[
         ],
     },
     Case {
+        name: "store remove of an unknown id",
+        files: &[],
+        args: &[
+            "store",
+            "remove",
+            "exp-0000000000000000000000000000000000000000000000000000000000000000",
+        ],
+    },
+    Case {
+        name: "what-if of an unknown id",
+        files: &[],
+        args: &[
+            "what-if",
+            "exp-0000000000000000000000000000000000000000000000000000000000000000",
+            "{E2}",
+        ],
+    },
+    Case {
         name: "store remove of a run of an experiment",
         files: &[],
         args: &["store", "remove", "{R1}"],
@@ -1732,23 +1750,18 @@ const BY_HAND: &[(&str, &str, &str)] = &[
          read; checked by hand to load and to run",
     ),
     (
+        "store remove of an unknown id",
+        "store.unknown_id",
+        "an id the store holds would be valid, but following it would remove a run the \
+         user did not name, so `store remove` keeps the fixed example; `store show`, \
+         `compare`, `what-if` and `trace query` give a held id",
+    ),
+    (
         "a detected warm-up without traces",
         "run.no_traces_with_detected_warm_up",
         "the example is the model's `warm_up`, a file the error does not name; checked by hand \
          to run with `--no-traces`",
     ),
-    (
-        "a trace of an unknown run",
-        "store.unknown_id",
-        "not fixed here: a valid example is an id the store holds, which needs the store's ids \
-         (issue #181, finding 36; left for the change to the store's ids)",
-    ),
-    (
-        "store show of an unknown id",
-        "store.unknown_id",
-        "as above",
-    ),
-    ("compare of an unknown id", "store.unknown_id", "as above"),
 ];
 
 /// The error types the command-level cases must reach, each with an example checked:

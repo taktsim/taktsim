@@ -1608,7 +1608,10 @@ pub fn replay_stored<D: Domain>(
                 .at("<run-id>")
                 .found(id.to_string())
                 .allowed("the id of a run in the store, as `taktsim store list` gives it")
-                .example(<RunId as taktsim_model::Decode>::EXAMPLE),
+                .example(store.first_run().map_or_else(
+                    || <RunId as taktsim_model::Decode>::EXAMPLE.to_owned(),
+                    |held| held.to_string(),
+                )),
         ));
     };
     let provenance = &result.provenance;
