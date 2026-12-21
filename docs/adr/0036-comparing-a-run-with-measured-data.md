@@ -12,7 +12,8 @@
   warnings not repeated on stderr);
   version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
   Plant v0.6; each was one lower when this was written); §5 and §8 amended by ADR-0051
-  (the time compared beyond the readings is stated)
+  (the time compared beyond the readings is stated); §5, §7, §8 and the owner's answer to
+  question 1 amended by ADR-0052 (`cannot_tell_yet`, and too little data fails)
 - Date: 2026-12-06, revised the same day after the review of PR #107
 - Amended: §14 by the pull request of the M15a code, PR #116 (accepted by review,
   2026-12-06): the counts of B5 as measured, and the wrong-parameter test over 20
@@ -476,6 +477,10 @@ its span; a period's value is the one row whose span is exactly the period's win
 one; the row is placed by its span, not its timestamp, for `no_rows` and the unused
 reasons; two rows with one span are `compare.repeated_report`, exit 1.
 
+*Amended by ADR-0052 §2, from v0.3:* for `events` and `held`, a period the file stops well
+before the end of, or starts well after the start of, is undefined (`readings_fall_short`),
+and fewer than 10 readings are too few to judge.
+
 The measured values of a check are y₁ … y_p, one per defined period, `p` at most the number
 of periods.
 
@@ -560,6 +565,10 @@ relative one times |ȳ|.
 **The comparison passes** (exit 0) when no value `differs` and none is `not_judged`; else
 exit 5 (ADR-0019 item 3), with the complete document on stdout. A declared check that
 could not be judged never passes.
+
+*Amended by ADR-0052 §2, from v0.3:* an agreement not shown within its threshold is
+`cannot_tell_yet`, with the reason `not_shown_within`, and still passes; a value with too
+little data is `cannot_tell_yet` too, and fails the comparison.
 
 **What is claimed** (`error_rate` in the document), worded exactly:
 
@@ -699,7 +708,10 @@ same bytes on every platform.
 }
 ```
 
-Every number above is illustrative.
+Every number above is illustrative. *Amended by ADR-0052 §2, from v0.3:* the format is
+`taktsim-comparison/2`: `cannot_tell_yet` among the verdicts and in `counts`, whose keys no
+longer overlap, `failed_because` and `gap_beyond_threshold` new, `shown_within_threshold`
+gone.
 
 | Field | Rule |
 | --- | --- |
@@ -1046,7 +1058,8 @@ None ships before the v0.2 release; the cost below is after it.
 
    **Answered by the owner, 2026-12-06: A** ("A: clearly beyond"), and on the
    sub-question, **"Warning is enough"**: a pass not shown within its threshold passes,
-   with the flag of §7, and does not fail.
+   with the flag of §7, and does not fail. **Added by the owner, 2026-12-21** (ADR-0052,
+   question 1): a check with too little data fails.
 
    The model gives a number, say 618 parts a shift, with some uncertainty, because each
    simulated shift comes out a little different. The plant gives a number too, say 623,

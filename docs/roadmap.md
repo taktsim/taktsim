@@ -907,8 +907,7 @@ together**: order lists help all seven kinds of line and need M23's
 products, while stations that act together help four and are the least
 settled design of the version (new to the spec, with every state a station
 has to reconcile), so last they cannot hold up the rest. This departs from
-ADR-0050's text; ADR-0050 gets a dated amendment note with M21's first
-ADR. Before them comes **M21**, the agent interface, part of v0.3 (owner,
+ADR-0050's text, which has a dated note since ADR-0052. Before them comes **M21**, the agent interface, part of v0.3 (owner,
 2026-12-21): M23 to M25 add results per material, per order and per group,
 which should come in the narrowed form from the start.
 
@@ -1001,15 +1000,22 @@ From spec §11's row "v0.3 Lines" (ADR-0050, Decision 4).
 | C11 | Every KPI matches hand-computed reference cases, among them a paced line with one station down a stated share of the time and a line that changes over together | M22 to M25, each for its KPIs |
 | C12 | Every new key rejects its malformed examples with a path-level error | M21 to M25, each for its keys and options |
 
-The spec has no criterion for the agent interface, which the owner placed
-in v0.3 on 2026-12-21. M21's ADR writes them, and spec §11's row gains them
-as C13 and on.
+The criteria of the agent interface, which the owner placed in v0.3 on
+2026-12-21, are ADR-0052's:
+
+| # | Criterion (spec §11) | Proven in |
+| --- | --- | --- |
+| C13 | A summary is exactly the stated part of the full document, and its size does not depend on the number of seeds | M21a; `compare`'s in M21b |
+| C14 | `describe`, each `describe <command>` and each summary of the tutorial's results stay under 30,000 characters | M21a; `compare`'s in M21b |
+| C15 | JSON and text give every value the same verdict; over cut and complete files, of a busy and a slow line, a correct model is refused no more often than measured in PR #193, and a wrong one is still found | M21b |
+| C16 | Every example, fix and advice on more data is accepted when followed | M21b (advice), M21c (examples and fixes) |
 
 ---
 
 ### M21 — An agent reads less and guesses less
 
-Status: planned. Part of v0.3, as its first milestone (owner, 2026-12-21).
+Status: designed (ADR-0052, PR #193, 2026-12-21); its code is next. Part of
+v0.3, as its first milestone (owner, 2026-12-21).
 
 **After it:** an agent can ask for the part of a result it needs, and
 `describe` about one command, instead of reading documents of up to 1.4 MB;
@@ -1024,12 +1030,10 @@ met by a breaking change, which a minor version allows (ADR-0031 §7). Three
 pull requests:
 
 - **M21a, output an agent can read** (themes 1 and 6; findings 1 to 5, 33,
-  34, and 38 and 39, the details of a trace and of a run): `describe` for
-  one command; a short form of a result, or a choice of
-  its fields (`run`: ids and seeds, `complete`, each value with its
-  interval, unit and period; `compare`: verdicts and the next step;
-  `what-if`: each difference with its interval); exit codes in `--help`;
-  under `--format json`, stderr holds only what the document does not;
+  34, and 38 and 39, the details of a trace and of a run): `describe` as an
+  index and for one command; `--format json-summary` for `run` and `what-if`,
+  with only what the document does not hold on stderr (ADR-0052 §1); exit
+  codes in `--help`;
   in `trace query`, its limit stated and its help sentence whole; in a run's
   details, no threshold of 0 where there are no data.
 - **M21b, advice as fields, and what a verdict rests on** (themes 2 and 3;
@@ -1038,22 +1042,20 @@ pull requests:
   reads as when almost nothing stands behind it, such as two readings in a
   week that read "doesn't match" today. Such a value reads "can't tell yet",
   in the JSON as in the text (owner, 2026-12-21, which amends the owner's
-  answer to ADR-0036's question 1 for such values); how, and whether the
-  comparison format's version changes, is M21b's ADR to decide.
+  answer to ADR-0036's question 1 for such values): the verdict
+  `cannot_tell_yet`, the two rules for too little data and
+  `taktsim-comparison/2` (ADR-0052 §2), and `compare`'s summary.
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
   findings 22 to 32 but 25 and 30, which 0.2.1 fixes): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504
   parts instead of about 3,070); `render` showing calendars, times per
   variant and rework; every printed id usable, every store output naming
-  its store, removal by selection.
+  its store, removal by selection; the loader's error examples, accepted
+  where they point, or a `fix` (ADR-0052 §3).
 
 **Lines:** none directly. Every model is cheaper for an agent to build and
 check, and the results that M23 to M25 add come in the narrowed form.
-**Proves:** C12 for its options; the rest by criteria its ADR writes.
-Candidates, for that ADR: advice the program gives is accepted when
-followed; every id a command prints is accepted by `store show`;
-`describe <command>` is exactly that command's part of `describe`; a
-narrowed result holds exactly the chosen fields of the full one.
+**Proves:** C13 to C16, and C12 for its options.
 **Tests:** unit; proptest: over generated comparisons, following the
 advised seed list or option is never refused, and a narrowed document
 equals the full one restricted to its fields; CLI snapshots; schema
@@ -1066,12 +1068,8 @@ tasks of #181's pass again with the new program, as a report, not a gate.
 `text/`; the load-time checks in `crates/taktsim-components/src/shifts.rs`
 and `flow.rs`. No engine or model format change.
 **Depends on:** 0.2.1, PR #186 and the gate pull request ("Next steps").
-**Needs an ADR** (one per pull request), with one-way doors: the new
-options and their names; the short form, and whether it is a document with
-a format name of its own; new fields and warning names in
-`taktsim-result/1` and `taktsim-comparison/1` (additions keep their
-versions, ADR-0047); the stderr rule; and, if a verdict changes meaning or
-a new one is added, `taktsim-comparison/2`.
+**ADR:** 0052, for all three pull requests. One that settles another public
+name or field, such as those of the next step, adds it there.
 **Size:** large: 33 findings over every command, though each is small and
 none touches the engine or the model format.
 **Try it:** `taktsim describe compare`, a page and not 162 KB; then Try it
@@ -1347,8 +1345,8 @@ station that stopped the line most.
 
 Status: planned.
 
-- Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C12, and
-  M21's, linked to its test or report.
+- Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C16,
+  linked to its test or report.
 - The engine's performance targets (ADR-0040) still met on the CI proxy
   runner, measured also on a model with groups and assemblies; an accepted
   regression named (`ci/bench-accepted.txt`).
@@ -1385,8 +1383,6 @@ Each stays where ADR-0050 put it:
 
 Listed here; each is written by the ADR named, not by this plan:
 
-- §11, row "v0.3 Lines": the agent interface in its scope (owner,
-  2026-12-21) and M21's criteria (M21's ADR).
 - §4, "Across the whole model the engine checks conservation … per material
   type": who checks it (M23's ADR).
 - §4, "Orders and demand": "imported from CSV or Parquet first", while
@@ -1394,8 +1390,6 @@ Listed here; each is written by the ADR named, not by this plan:
   orders/week-43.csv` beside release control, which is not placed (M24's
   ADR).
 - §4, "Stations that act together": its keys and invariants (M25's ADRs).
-- §5, the CLI: `describe` for one command and the narrowed output (M21's
-  ADR).
 - §10's nightly jobs, and the same line in CLAUDE.md: `cargo deny` on a
   schedule in place of `cargo audit`, and the calibration benchmark from
   v0.4 (owner, 2026-12-21), written by the gate pull request for the nightly

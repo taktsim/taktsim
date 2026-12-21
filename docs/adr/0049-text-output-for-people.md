@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-11, PR #174), by review; the "(v0.4)" it quotes from the
   text of the time is kept as printed (noted by ADR-0050: Optimize, that v0.4, is v0.5
-  since 2026-12-20)
+  since 2026-12-20); §4 and §10 amended by ADR-0052 (`cannot_tell_yet` in the document)
 - Date: 2026-12-11
 - Amended: §10 by ADR-0051 (`compare`'s view says, after the answer, when the readings
   fall short of the time compared)
@@ -228,6 +228,9 @@ exactly to the document's words, which stay (ADR-0036 §7, ADR-0047 §1):
 | can't tell yet | `verdict: agrees`, `shown_within_threshold: false` | `agrees_not_shown` |
 | matches | `verdict: agrees` otherwise | `agrees` − `agrees_not_shown` |
 
+*Amended by ADR-0052 §2, from v0.3:* the document says `cannot_tell_yet` where the text says
+"can't tell yet", and `agrees` means "matches". Values with too little data are among them.
+
 "Can't tell yet" is what ADR-0036 §7 says of such a value: the data cannot show the gap
 within the threshold, nor beyond it. Where the gap itself is at the threshold or beyond
 it, the row says "gap over the threshold", since more data could never show it within,
@@ -312,6 +315,9 @@ The order, one pull request each, based on `main` and merged before the next sta
   they already name the fix; only their references go (§6).
 
 ### 10. `compare`'s view
+
+(*Amended by ADR-0052 §2, from v0.3:* values with too little data stand under "Can't tell
+yet", and the answer says that the check failed for them.)
 
 ```text
 The model does not match the data on 1 of 7 values.
