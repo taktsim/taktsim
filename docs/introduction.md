@@ -72,7 +72,7 @@ it would make about 576. Page 7 of the concepts,
 ## Where it stands
 
 taktsim runs the model above, from the command line and from Rust;
-`cargo install --locked taktsim-cli` installs the command (0.2.0); each release
+`cargo install --locked taktsim-cli` installs the command (0.2.1); each release
 also has the program ready to download, with no Rust needed ([Install](install.md)).
 v0.2 adds shift calendars with planned stops, inspection with
 scrap and rework, OEE, `compare` against a plant's measured data, and `what-if`
