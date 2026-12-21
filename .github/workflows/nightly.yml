@@ -82,12 +82,10 @@ jobs:
         with:
           tool: cargo-nextest@0.9.149
       # As above: release, counts in the log, a step limit under the job's.
-      # --no-tests=warn until the test lands with M15b's code (ADR-0038 §14,
-      # the order of the two pull requests); a one-line gate change removes it.
       - timeout-minutes: 80
         run: >-
           cargo nextest run --release -p taktsim-run --locked
-          --run-ignored ignored-only --no-capture --no-tests=warn
+          --run-ignored ignored-only --no-capture
           -E 'test(=b11_every_kpi_on_long_runs)'
 
   mutants-core:
