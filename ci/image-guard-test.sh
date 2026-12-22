@@ -45,6 +45,14 @@ other() {
   rm "$tmp/ci/other.sh"
 }
 
+# <line> in another workflow only.
+workflow() {
+  printf '%s\n' "$clean" >"$tmp/.github/workflows/publish-image.yml"
+  printf 'jobs:\n%s\n' "$2" >"$tmp/.github/workflows/other.yml"
+  expect "$1" "other.yml: $2"
+  rm "$tmp/.github/workflows/other.yml"
+}
+
 expect pass "no workflow publishes an image"
 change pass 'timeout-minutes: 15' 'timeout-minutes: 20'
 
@@ -123,6 +131,11 @@ other fail '      - uses: redhat-actions/push-to-registry@0123456789abcdef012345
 other pass '      - run: skopeo inspect docker://quay.io/taktsim/taktsim:0.3.0'
 other fail '      packages: write'
 other fail '    permissions: write-all'
+workflow fail '      packages : write'
+workflow fail '      "packages" : write'
+workflow fail $'      packages:\n        write'
+workflow fail '    permissions: { "packages": "write" }'
+workflow pass '      packages: read'
 other fail 'curl https://quay.io/oauth2/federation/robot/token'
 
 echo "image guard: $passed cases pass, $failed fail"

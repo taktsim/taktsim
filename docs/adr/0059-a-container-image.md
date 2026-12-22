@@ -62,7 +62,7 @@ and the environment `ghcr` accepts only `main` and waits for the owner.
 
 **That approval binds only this workflow.** GitHub's registry takes an image from any workflow
 run of this repository that asks for `packages: write`. Whoever can push a branch, the project's
-bot and its agents included, could publish or replace an image without anyone's approval. The
+bot and its agents included, could publish, replace or delete an image without anyone's approval. The
 guard and the reviews keep such a workflow off `main`; nothing keeps it off a branch. So an image
 is protected less than the crates (ADR-0032).
 
