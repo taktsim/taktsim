@@ -1,6 +1,7 @@
 # ADR-0056: Order lists, lateness and on-time delivery
 
-- Status: accepted (2026-12-22, PR #217), by review
+- Status: accepted (2026-12-22, PR #217), by review; §5 amended when it was built (which rows are
+  `censored`, `share_interval`, the rule of `json-summary`, how a row of one order is selected)
 - Blocks: M24
 - Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0024 §3; ADR-0025 §2, §5;
   ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
@@ -102,12 +103,16 @@ An order scrapped entirely is never complete.
   would flatter the share.
 - **The status of one order** follows from its rows: none in `on_time()` is `not_due`; 1 is on time; 0
   is late with a row in `completion()`, open without.
-- **An `open` order counts as not on time, and its lateness up to the end.** Its rows say `censored`,
-  since the truth is larger, with its units in the line and not yet released in `units_inside`. The
-  mean and maximum of `order_lead_time()` say so too while an order whose release date has come is not complete.
+- **An `open` order counts as not on time, and its lateness up to the end.** So its row of
+  `lateness()`, and the mean and maximum there, say `censored`, since the truth is larger, with its
+  units in the line and not yet released in `units_inside`. The mean and maximum of
+  `order_lead_time()` say so too while an order whose release date has come is not complete.
 - **A new accuracy kind, `binomial`**, on the rows of `on_time()` per order over two runs or more: the
-  Clopper–Pearson interval, in the words of `what-if` (ADR-0038 §9).
-- All are observables, and `what-if` takes them with `--metric` and as targets. **`on_time()` and
+  Clopper–Pearson interval in `share_interval`, in the words of `what-if` (ADR-0038 §9).
+- **`json-summary` names only the orders not on time in every run**, with their rows of `on_time()`
+  and `lateness()`: a list can hold thousands (amends ADR-0052 §1).
+- All are observables, and `what-if` takes them with `--metric` and as targets: `on_time()` is the
+  share over the list, and an order's row is asked for by name, `on_time()[order=W10-1]`. **`on_time()` and
   `order_status()` are outside the 5 % claim** of ADR-0038 §5: `nominal` where the
   runs are paired, `not_judged` where not, since wrong calls then reached 27 %.
 - They take no precision, are not in the blocks per shift, and `compare` refuses them for now.

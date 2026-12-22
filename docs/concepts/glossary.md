@@ -128,8 +128,10 @@ sample. [Page 4](04-variability.md#a-distribution-and-a-sample).
 
 ### Due date
 
-When a part should be finished: in v0.1 its creation plus a Source's `due_in`. A unit
-without one sorts after every unit with one. [Page 11](11-batching-setups.md).
+When a part or an order should be finished: a date in the list of
+[orders](10-takt-pull.md#orders-with-due-dates), whose parts all have it, or a part's
+creation plus a Source's `due_in`. A unit without one sorts after every unit with one.
+[Page 11](11-batching-setups.md).
 
 ### Effective cycle time
 
@@ -198,6 +200,11 @@ predicts. 0 is a perfect fit. [Page 14](14-model-to-reality.md).
 The time a part spends in the line, from entering to leaving, waiting
 included. [Page 1](01-production-line.md).
 
+### Lateness
+
+When an order was finished minus when it was due: 2 hours is two hours late, −2 hours is two
+hours early. [Page 10](10-takt-pull.md#orders-with-due-dates).
+
 ### Little's Law
 
 $\text{WIP} = \text{throughput} \times \text{lead time}$, for long-run averages
@@ -248,6 +255,18 @@ on average, before it fails. [Page 8](08-unreliable-machines.md).
 
 Mean time to repair: how long a station is down, on average, after a
 failure. [Page 8](08-unreliable-machines.md).
+
+### On-time delivery
+
+The share of orders finished by their due date, of all the orders that were due. An order
+that was due and is not finished counts as not on time.
+[Page 10](10-takt-pull.md#orders-with-due-dates).
+
+### Order
+
+So many parts of one kind, with the date they may start and the date they are due. It is
+finished when its last part has left the line.
+[Page 10](10-takt-pull.md#orders-with-due-dates).
 
 ### Parts list
 

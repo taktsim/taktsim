@@ -110,9 +110,9 @@ fn every_v0_1_model_on_a_concept_page_loads() {
             loaded += 1;
         }
     }
-    // Pages 1, 2, 4, 7, 8 and 11, two on page 12 and four on page 6; pages 9, 10 and 13 show something else. What a
+    // Pages 1, 2, 4, 7, 8, 10 and 11, two on page 12 and four on page 6; pages 9, 10 and 13 show something else. What a
     // note on a page quotes is tested below.
-    assert_eq!((loaded, waiting), (12, 3));
+    assert_eq!((loaded, waiting), (13, 3));
 }
 
 /// Page 6's saw: 180 s for the cut and 175 s until the sander has taken the eighth board,
@@ -211,6 +211,29 @@ fn page_1_gives_its_table() {
     let r = support::run(block, 42);
     assert_eq!(r.report.items.delivered.get(), 639);
     assert_eq!(r.delivered()[0].0, support::t("87s"));
+}
+
+/// Page 10's two orders finish when the page says, in the order of the list and in the
+/// other one.
+#[test]
+fn page_10_gives_its_order_times() {
+    let text = std::fs::read_to_string(repo(&["docs", "concepts", "10-takt-pull.md"])).unwrap();
+    let blocks = yaml_blocks(&text);
+    let (_, block) = blocks
+        .iter()
+        .find(|(_, block)| block.contains("releases: orders"))
+        .unwrap();
+    let left = |model: &str, parts: usize| support::run(model, 1).delivered()[parts - 1].0;
+    // From 6:00: 9:45 and 11:00.
+    assert_eq!(left(block, 300), support::t("225min"));
+    assert_eq!(left(block, 400), support::t("300min"));
+    let mut lines: Vec<&str> = block.lines().collect();
+    let large = lines.iter().position(|l| l.contains("id: large")).unwrap();
+    lines.swap(large, large + 1);
+    // 7:15 and 11:00.
+    let swapped = lines.join("\n");
+    assert_eq!(left(&swapped, 100), support::t("75min"));
+    assert_eq!(left(&swapped, 400), support::t("300min"));
 }
 
 /// The text under `heading` in a Markdown file, up to the next heading.

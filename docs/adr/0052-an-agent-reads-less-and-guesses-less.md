@@ -23,7 +23,8 @@ followed.
 
 - **`--format json-summary`** prints a fixed part of the full document: same keys, same
   values, nothing extra, and nothing listed per seed or shift, so its size does not grow
-  with the seeds (about 9 KB for the Try it run). It has its own `format` name, such as
+  with the seeds (about 9 KB for the Try it run); of an order list, only the orders not on time in
+  every run (amended by ADR-0056 §5). It has its own `format` name, such as
   `taktsim-result-summary/1`. `run`, `compare` and `what-if` have one; the other
   commands print their usual JSON. `store show` keeps printing the stored document; `run`
   again gives a stored result's summary without computing it anew.
