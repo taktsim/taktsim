@@ -95,3 +95,4 @@
   - [0050 A version for lines, and the versions after it renumbered](adr/0050-a-version-for-lines.md)
   - [0051 compare says when the readings fall short of the time compared](adr/0051-compare-says-when-the-readings-fall-short.md)
   - [0052 An agent reads less and guesses less](adr/0052-an-agent-reads-less-and-guesses-less.md)
+  - [0053 Repair beside the line, and inspection per variant](adr/0053-repair-beside-the-line-and-rates-per-variant.md)

@@ -70,7 +70,8 @@ a loop (ADR-0023 §8).
 3. **The limit:** a rework when `reworks` ≥ `max_reworks` becomes a scrap. The count is over the
    part's life, across Inspections (**M1**).
 
-A rework rate of 100 % needs `max_reworks` or a `retest` that ends the loop. "A repaired part
+A rework rate of 100 % needs `max_reworks` or a `retest` that ends the loop; if the repaired
+part first passes another Inspection, only `max_reworks` ends it. "A repaired part
 always passes" is `retest: {scrap_rate: 0%, rework_rate: 0%}`.
 
 ### 4. Rework: the loop

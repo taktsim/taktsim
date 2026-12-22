@@ -216,12 +216,10 @@ than for another.
   way back passes a station that only returns visit. Today it is refused:
   the return target is the repair bench, while new units enter the loop at
   the test (rule 4; `check_loops`, `crates/taktsim-components/src/flow.rs`).
-  ADR-0023 §8 keeps loops from locking up because a return never waits: it
-  has a lane at its target (`FlowMessage::Return`). With a bench beside the
-  line, test and bench hold units for each other from two sides, so the ADR
-  gives its own argument that no such loop comes to a standstill, says
-  whether the test needs a lane for repaired units too, and bounds the
-  places of the loop, as ADR-0023 §8's count C does.
+  ADR-0053 asks only what the argument against a standstill needs: with the
+  ways back left out, the flow has no cycle. The test gets no lane for
+  repaired units, and a bench's own lane has no bound but the limit on parts
+  alive.
 - **Inspection time, scrap and rework rates per variant,** as a Machine has
   `cycle_time_by_variant` (`crates/taktsim-components/src/machine.rs`,
   `inspection.rs`).
