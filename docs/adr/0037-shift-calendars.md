@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-06, PR #113), by review; condensed 2026-12-21
 - Changed since by ADR-0041 (planned stops: §1, §2, §4 to §8, §10), ADR-0042 and ADR-0043
   (the rule over shifts, §10), ADR-0039 (planned time for OEE) and PR #121 and #123
-  (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover);
+  (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover)
+  and ADR-0056 (§8);
   the text below is what holds now
 - Full text, with every test and option weighed: `git show 33f4d47:docs/adr/0037-shift-calendars.md`
 

@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-06, PR #112), by review; condensed 2026-12-21
 - Changed since by PR #120 (§3, one window per pair), ADR-0039 (§6, default rows),
-  ADR-0047 (§5, §12) and ADR-0049 (text output); the text below is what holds now
+  ADR-0047 (§5, §12), ADR-0049 (text output) and ADR-0056 (§5); the text below is what holds now
 - Full text, with every measurement and option weighed:
   `git show c6c70f4:docs/adr/0038-comparing-two-runs-the-what-if.md`
 
@@ -56,8 +56,8 @@ run has no significant difference, and two models that draw nothing differ exact
   many questions at once does not produce chance findings.
 - The claim: the chance that any covered value is wrongly called higher or lower is at
   most 5 %. It covers every value of a terminating experiment, and throughput and
-  utilization of a steady-state one, but not `on_time()`, which is not judged where the runs are
-  unpaired (ADR-0056 §5). Everything else is marked `nominal`, as is any
+  utilization of a steady-state one, but not `on_time()` and `order_status()`, which are not
+  judged where the runs are unpaired (ADR-0056 §5). Everything else is marked `nominal`, as is any
   value under sequential stopping. This is the scope the owner gave single intervals in
   ADR-0027; widening it is the owner's decision.
 - It holds for one comparison, not for a series of what-ifs. `no_significant_difference`

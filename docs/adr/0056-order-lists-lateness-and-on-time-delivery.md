@@ -53,7 +53,7 @@ section, and the section needs one.
   gives another material, and each product passed has an Assembly. An order may also name that
   material, and must where a Split comes between: 100 panels, not 800 boards.
 - **Which variants:** those its orders name, or those of `variants: [light, heavy]`, here a plain
-  list. With it, an order may name no other, and the stations' times by variant still load in a week
+  list. With it, an order may name no other (nor go without one, unless `default` is in it), and the stations' times by variant still load in a week
   without a heavy one.
 - **How many:** the quantity times the main part's quantity of each list passed, for the order's
   variant. 40 cartons of 12 are 480 bottles. At most 4,294,967,295 per order.
@@ -63,9 +63,9 @@ section, and the section needs one.
 - Each unit, and the offer of it, carries its order's variant, priority and due date. A station reads
   a due date before the start of the run as the start; the results use the dates as written. Nothing
   is drawn.
-- **How the run ends:** with the list given out, nothing left to happen, and units still in the line
-  (bolts, or a carton that never fills), `stop_reason` is `orders_released` and `complete` is `true`.
-  It is not the error `run.stalled` (ADR-0024 §3).
+- **How the run ends:** a list ends, so a line can come to rest with units in it: bolts nobody needs,
+  a carton that never fills, an order that waits for a scrapped part. With orders that is a result,
+  `stop_reason: standstill`, `complete: true`, not the error `run.stalled` (ADR-0024 §3).
 
 ### 3. Which order a unit belongs to
 
@@ -74,7 +74,8 @@ Assembly makes belongs to the orders of **all** the parts it took, and pieces to
 they came from. So a carton with bottles of two orders belongs to both, and neither is complete
 before it has left. Only the trace carries it.
 
-**Known limit:** after scrap the last carton of the list may never fill. Its orders stay open.
+**Known limits:** after scrap the last carton of the list may never fill; its orders stay open. And
+each piece of a mixed load belongs to all the load's orders, so they can seem later than they were.
 
 ### 4. When an order is complete
 
@@ -84,7 +85,7 @@ delivered.** The completion time is when the last one left.
 **Scrap is not replaced.** Exactly the ordered quantity is released (spec §11), so an order with
 scrap completes short, and the result says how many units it lost.
 
-An order that is not complete is **open**, also one scrapped entirely.
+An order scrapped entirely is never complete.
 
 ### 5. Results
 
@@ -93,7 +94,7 @@ An order that is not complete is **open**, also one scrapped entirely.
 | `order_status()` | `orders` | the number of orders `{status: on_time}`, `late` (complete after the due date), `open` (due by the end, not complete) and `not_due` (due later) |
 | `on_time()` | `share` | on time ÷ the orders due by the end; then a row per such order, `{order: W10-1}`: 1 or 0 in one run, the share of runs over several |
 | `lateness()` | `s` | completion − due, negative if early: `{statistic: mean}` and `{statistic: max}` over the orders due by the end, then per such order |
-| `completion()` | `s` | from the start of the run: `{statistic: max}`, when the whole list is done, undefined while an order is open; then per complete order |
+| `completion()` | `s` | from the start of the run: `{statistic: max}`, when the whole list is done, undefined while one is not complete; then per complete order |
 | `order_lead_time()` | `s` | release date to completion: `{statistic: mean}`, `{statistic: max}` over complete orders, then per complete order |
 | `order_scrapped()` | `items` | units of orders that were scrapped, then per order that lost any (a unit of two orders counts for each) |
 
@@ -101,13 +102,13 @@ An order that is not complete is **open**, also one scrapped entirely.
   would flatter the share.
 - **The status of one order** follows from its rows: none in `on_time()` is `not_due`; 1 is on time; 0
   is late with a row in `completion()`, open without.
-- **An open order counts as not on time, and its lateness up to the end.** Its rows say `censored`,
+- **An `open` order counts as not on time, and its lateness up to the end.** Its rows say `censored`,
   since the truth is larger, with its units in the line and not yet released in `units_inside`. The
-  mean and maximum of `order_lead_time()` say so too while a released order is open.
+  mean and maximum of `order_lead_time()` say so too while an order whose release date has come is not complete.
 - **A new accuracy kind, `binomial`**, on the rows of `on_time()` per order over two runs or more: the
   Clopper–Pearson interval, in the words of `what-if` (ADR-0038 §9).
-- All are observables, and `what-if` takes them with `--metric` and as targets. **`on_time()` is
-  outside the 5 % claim** of ADR-0038 §5: `nominal` where the
+- All are observables, and `what-if` takes them with `--metric` and as targets. **`on_time()` and
+  `order_status()` are outside the 5 % claim** of ADR-0038 §5: `nominal` where the
   runs are paired, `not_judged` where not, since wrong calls then reached 27 %.
 - They take no precision, are not in the blocks per shift, and `compare` refuses them for now.
 
@@ -138,5 +139,5 @@ unit released by such a Source has an order.
 | `orders`, its keys, `from`, the CSV header, `releases: orders`; a day as a due date is its end | a model format migration |
 | Not in the system hash | every calibration certificate, from v0.4 |
 | The release sequence; units per order; what "complete" means | every result with orders |
-| The metric names, their rows, who counts in them; `binomial`; `orders_released` | a result format change |
+| The metric names, their rows, who counts in them; `binomial`; `standstill` | a result format change |
 | Tags 38 and 39 | a new message format |

@@ -3,7 +3,7 @@
 - Status: accepted (2026-11-30), by the owner; condensed 2026-12-21
 - Changed since by ADR-0025 (§3, `observables`), ADR-0028 (§3, §9), ADR-0033 (§3, §8, §10),
   ADR-0034 (§5), ADR-0036 (§3), ADR-0037 (§3), ADR-0038 (§3, §9, §10), ADR-0045 (§10),
-  ADR-0047 (§1, §9), ADR-0049 (§8) and, from v0.3, ADR-0052 (§9, §10); the text below is what
+  ADR-0047 (§1, §9), ADR-0049 (§8) and, from v0.3, ADR-0052 (§9, §10) and ADR-0056 (§3); the text below is what
   holds now
 - Full text, with the options, questions, disagreements and tests:
   `git show 33f4d47:docs/adr/0024-cli-validate-run-and-result-format.md`
@@ -72,7 +72,7 @@ together with the items alive and with whether a wait that never ends is pending
 | `Horizon` | any | `horizon` | `true` | 0 |
 | `Idle`, with a wait past the end of the clock | any | `horizon` | `true` | 0 |
 | `Idle`, without one | 0 | `drained` | `true` | 0 |
-| `Idle`, without one, a list of orders given out in full (ADR-0056 §2) | above 0 | `orders_released` | `true` | 0 |
+| `Idle`, without one, in a model with orders (ADR-0056 §2) | above 0 | `standstill` | `true` | 0 |
 | `Idle`, without one, otherwise | above 0 | error `run.stalled` | | 2 |
 | `EventLimit` | any | `event_limit` | `false` | 3 |
 | `Cancelled` | any | `cancelled` | `false` | 4 |
