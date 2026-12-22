@@ -1520,7 +1520,11 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. }) => {
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),

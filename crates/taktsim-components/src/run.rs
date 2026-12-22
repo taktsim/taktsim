@@ -199,6 +199,16 @@ pub trait Domain: 'static {
         Vec::new()
     }
 
+    /// The key without which `kpi` says nothing of `component`, though its type is one the
+    /// KPI takes, such as the changeovers of a line that makes none (ADR-0058 §5): then a
+    /// result has no row of it, and the domain's check refuses it as an observable. By
+    /// default none.
+    #[must_use]
+    fn needs_key(component: &Entry, kpi: Kpi) -> Option<&'static str> {
+        let _ = (component, kpi);
+        None
+    }
+
     /// The states of `component` that no run of `document` can enter, by name, beyond
     /// `off` for a component on no calendar, which every domain drops: a `state_shares`
     /// row lists only the states a run can reach (ADR-0041 §5, §8). By default none.
@@ -1528,6 +1538,30 @@ impl<D: Domain> Registry<D> {
         self.kpis
             .iter()
             .map(|(name, (signature, kpi))| (name.as_str(), signature, *kpi))
+    }
+
+    /// The key that `entry` would need for `kpi` to say anything of it, which it does not
+    /// have; `None` for a component that is measured ([`Domain::needs_key`]).
+    ///
+    /// ```
+    /// use taktsim_components::Kpi;
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source}, {id: a, type: Machine, cycle_time: 1min}, {id: b, type: Machine, cycle_time: 1min}, {id: line, type: Line, stations: [a, b], takt: 1min}, {id: sink, type: Sink}]\n\
+    ///      flow: [[source, a, b, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let line = &model.document().components()[3];
+    /// assert_eq!(registry.needs_key(line, Kpi::Changeovers), Some("setup"));
+    /// assert_eq!(registry.needs_key(line, Kpi::HeldUpShare), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn needs_key(&self, entry: &Entry, kpi: Kpi) -> Option<&'static str> {
+        D::needs_key(entry, kpi)
     }
 
     /// The places of a component of `document`: what `utilization` divides by.

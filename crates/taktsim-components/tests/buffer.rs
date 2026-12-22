@@ -123,7 +123,11 @@ fn priority_gives_the_highest_then_the_first_into_the_buffer() {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. } => None,
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork => None,
         })
         .collect();
     assert_eq!(leaving[..3], [0, 1, 1]);

@@ -58,13 +58,13 @@ fn taken_by<'a, D: Domain>(
     name: &str,
     candidates: impl Iterator<Item = &'a Component>,
 ) -> Vec<&'a Component> {
-    let accepts = registry
-        .kpis()
-        .find(|(kpi, _, _)| *kpi == name)
-        .map(|(_, signature, _)| signature.accepts());
-    match accepts {
-        Some(accepts) => candidates
-            .filter(|c| accepts.is_none_or(|types| types.contains(c.type_name())))
+    match registry.kpis().find(|(kpi, _, _)| *kpi == name) {
+        Some((_, signature, kpi)) => candidates
+            .filter(|c| {
+                let types = signature.accepts();
+                types.is_none_or(|types| types.contains(c.type_name()))
+                    && registry.needs_key(c, kpi).is_none()
+            })
             .collect(),
         None => Vec::new(),
     }
@@ -1604,6 +1604,27 @@ fn resolve_check<D: Domain>(
                         )
                         .found(format!("{id}, a {}", entry.type_name()))
                         .allowed(format!("a component of type {}", types.join(", ")))
+                        .example(metric_or(
+                            registry,
+                            document,
+                            &name,
+                            &raw.named_states(),
+                            None,
+                        )),
+                );
+                return None;
+            }
+            if let Some(key) = registry.needs_key(entry, kpi) {
+                errors.push(
+                    place
+                        .error(
+                            "checks.not_accepted",
+                            format!("`{name}` does not take `{id}`, which has no `{key}`"),
+                            &path("metric"),
+                            raw.metric_at,
+                        )
+                        .found(format!("{id}, a {} without `{key}`", entry.type_name()))
+                        .allowed(format!("a {} with `{key}`", entry.type_name()))
                         .example(metric_or(
                             registry,
                             document,

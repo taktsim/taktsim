@@ -1266,7 +1266,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
             let accepted = signature
                 .accepts()
                 .is_none_or(|types| types.contains(entry.type_name()));
-            if accepted {
+            if accepted && registry.needs_key(entry, kpi).is_none() {
                 let metric = format!("{name}({})", entry.id());
                 specs.push(KpiSpec {
                     observables: answering(&metric),

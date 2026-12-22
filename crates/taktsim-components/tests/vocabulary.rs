@@ -122,7 +122,11 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. }) => {
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork) => {
                 return Err(ComponentError::Unexpected {
                     state: "pass-on",
                     event: format!("{other:?}"),

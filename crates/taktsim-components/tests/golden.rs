@@ -542,3 +542,23 @@ fn m25_paced_line() {
     );
     case("m25_paced_line", 57, "1h", &yaml);
 }
+
+/// A line without a takt that changes over together: a Buffer, an Inspection that sends
+/// back, a station with several places, breakdowns, and a matrix of times that are drawn
+/// (ADR-0058).
+#[test]
+fn m25_joint_changeover() {
+    let yaml = document(
+        "2h",
+        "  - {id: panels, type: Source, interarrival: {dist: exponential, mean: 50s}, sequence: [{variant: control, count: 3 parts}, {variant: sensor, count: 2 parts}]}\n  \
+         - {id: printer, type: Machine, cycle_time: 24s}\n  \
+         - {id: gap, type: Buffer, capacity: 3 parts}\n  \
+         - {id: placer, type: Machine, cycle_time: {dist: triangular, min: 28s, mode: 32s, max: 45s}, mtbf: {dist: exponential, mean: 20min}, mttr: 2min}\n  \
+         - {id: check, type: Inspection, inspection_time: 5s, scrap_rate: 5%, rework_rate: 10%, rework_to: printer}\n  \
+         - {id: oven, type: Machine, cycle_time: 5min, capacity: 12 parts}\n  \
+         - {id: smt, type: Line, stations: [printer, gap, placer, check, oven], setup: {matrix: [{from: control, to: sensor, time: 4min}, {from: sensor, to: control, time: {dist: triangular, min: 5min, mode: 6min, max: 9min}}]}}\n  \
+         - {id: end, type: Sink}",
+        "  - [panels, printer, gap, placer, check, oven, end]",
+    );
+    case("m25_joint_changeover", 58, "2h", &yaml);
+}

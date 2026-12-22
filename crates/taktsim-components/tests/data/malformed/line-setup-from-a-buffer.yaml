@@ -1,0 +1,13 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: src, type: Source}
+  - {id: a, type: Buffer, capacity: 5 parts}
+  - {id: b, type: Machine, cycle_time: 50s}
+  - {id: c, type: Machine, cycle_time: 50s}
+  - {id: line, type: Line, stations: [a, b, c], setup: {per_variant: 20min}}
+  - {id: end, type: Sink}
+flow:
+  - [src, a, b, c, end]
+# expect: components[4].stations @ 9:38 NotAllowed

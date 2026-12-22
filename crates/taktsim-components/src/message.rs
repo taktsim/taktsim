@@ -6,7 +6,7 @@ use std::fmt;
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
 use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 use crate::quality::{Outcome, OutcomeBounds, Quality, QualityState};
 use crate::state::{CalendarState, LineState, MachineState, SourceState};
@@ -381,6 +381,29 @@ pub struct StationReport {
     pub rest: Rest,
     /// A unit waits to enter the line here: only at the first station.
     pub entry: bool,
+}
+
+/// What a Line tells its stations when they change over together (ADR-0058 §6).
+///
+/// ```
+/// use taktsim_components::{JointSetup, VariantId};
+///
+/// let setup = JointSetup {
+///     from: VariantId::new(0),
+///     to: VariantId::new(1),
+///     duration: "40min".parse()?,
+/// };
+/// assert_ne!(setup.from, setup.to);
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JointSetup {
+    /// The variant the line was set up for.
+    pub from: VariantId,
+    /// The variant it is set up for next.
+    pub to: VariantId,
+    /// How long each station takes, the same for all of them.
+    pub duration: SimDuration,
 }
 
 /// What a target tells an upstream that uses a rule on it, at the end of any event
@@ -908,6 +931,20 @@ pub enum FlowMessage {
         /// Whether it begins (`true`) or ends.
         begins: bool,
     },
+    /// First station → its Line: its next unit needs a changeover, which the line makes
+    /// once it has run empty (ADR-0058 §6).
+    SetupWanted {
+        /// The variant the line is set up for.
+        from: VariantId,
+        /// The variant of the unit.
+        to: VariantId,
+    },
+    /// Line → each Machine and Assembly of it: change over now.
+    SetupTogether(JointSetup),
+    /// Station → its Line: its part of the changeover is over.
+    SetupOver,
+    /// Line → its first station: every station has changed over, work may start.
+    StartWork,
 }
 
 impl Message for FlowMessage {
@@ -929,7 +966,11 @@ impl Message for FlowMessage {
             | Self::Return(_)
             | Self::StationReport(_)
             | Self::ExitOpen { .. }
-            | Self::Advance => 5,
+            | Self::Advance
+            | Self::SetupWanted { .. }
+            | Self::SetupTogether(_)
+            | Self::SetupOver
+            | Self::StartWork => 5,
             Self::Accept => 6,
             Self::Decline => 7,
             Self::Offer | Self::Withdraw | Self::OfferOf(_) | Self::TaktOver => 8,
@@ -1005,6 +1046,10 @@ const EXIT_OPEN: u8 = 42;
 const ADVANCE: u8 = 43;
 const LINE_STATE: u8 = 44;
 const LINE_STOP: u8 = 45;
+const SETUP_WANTED: u8 = 46;
+const SETUP_TOGETHER: u8 = 47;
+const SETUP_OVER: u8 = 48;
+const START_WORK: u8 = 49;
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
@@ -1032,7 +1077,7 @@ fn decode_source_state(input: &mut Decoder<'_>) -> Result<SourceStateNote, Decod
 
 fn decode_line_state(input: &mut Decoder<'_>) -> Result<LineState, DecodeError> {
     let code = input.u8()?;
-    LineState::from_code(code).ok_or_else(|| input.invalid("line state", code.into(), "0 to 6"))
+    LineState::from_code(code).ok_or_else(|| input.invalid("line state", code.into(), "0 to 7"))
 }
 
 fn encode_line_stop(station: ComponentId, begins: bool, out: &mut Encoder<'_>) {
@@ -1077,8 +1122,16 @@ fn decode_report(input: &mut Decoder<'_>) -> Result<StationReport, DecodeError> 
     })
 }
 
-/// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
-fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
+/// Tags 28, 46 and 47: from one variant to another.
+fn encode_change(tag: u8, from: VariantId, to: VariantId, out: &mut Encoder<'_>) {
+    out.u8(tag);
+    out.u16(from.get());
+    out.u16(to.get());
+}
+
+/// Tags 28, 46 and 47: a changeover between two variants, never from one to itself
+/// (ADR-0039 §7).
+fn decode_change(input: &mut Decoder<'_>) -> Result<(VariantId, VariantId), DecodeError> {
     let from = input.u16()?;
     let to = input.u16()?;
     if from == to {
@@ -1088,10 +1141,7 @@ fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError
             "another variant than `from`",
         ));
     }
-    Ok(FlowMessage::Changeover {
-        from: VariantId::new(from),
-        to: VariantId::new(to),
-    })
+    Ok((VariantId::new(from), VariantId::new(to)))
 }
 
 /// Tag 9: a known state, a setup variant only with its flag, and neither units in
@@ -1684,11 +1734,7 @@ impl TraceMessage for FlowMessage {
             Self::OffEnds => out.u8(OFF_ENDS),
             Self::CalendarState(note) => encode_calendar_state(*note, out),
             Self::ShiftName { entry, name } => encode_name(SHIFT_NAME, *entry, name, out),
-            Self::Changeover { from, to } => {
-                out.u8(CHANGEOVER);
-                out.u16(from.get());
-                out.u16(to.get());
-            }
+            Self::Changeover { from, to } => encode_change(CHANGEOVER, *from, *to, out),
             Self::StopBegins => out.u8(STOP_BEGINS),
             Self::StopEnds => out.u8(STOP_ENDS),
             Self::PlannedStopEdge {
@@ -1724,6 +1770,13 @@ impl TraceMessage for FlowMessage {
             Self::Advance => out.u8(ADVANCE),
             Self::LineState(state) => encode_code(LINE_STATE, state.code(), out),
             Self::LineStop { station, begins } => encode_line_stop(*station, *begins, out),
+            Self::SetupWanted { from, to } => encode_change(SETUP_WANTED, *from, *to, out),
+            Self::SetupTogether(setup) => {
+                encode_change(SETUP_TOGETHER, setup.from, setup.to, out);
+                out.u64(setup.duration.as_nanos());
+            }
+            Self::SetupOver => out.u8(SETUP_OVER),
+            Self::StartWork => out.u8(START_WORK),
         }
     }
 
@@ -1769,7 +1822,10 @@ impl TraceMessage for FlowMessage {
                 entry: input.u16()?,
                 name: input.str()?.to_owned(),
             },
-            CHANGEOVER => decode_changeover(input)?,
+            CHANGEOVER => {
+                let (from, to) = decode_change(input)?;
+                Self::Changeover { from, to }
+            }
             STOP_BEGINS => Self::StopBegins,
             STOP_ENDS => Self::StopEnds,
             PLANNED_STOP_EDGE => Self::PlannedStopEdge {
@@ -1807,18 +1863,39 @@ impl TraceMessage for FlowMessage {
                 item: input.item()?,
                 order: input.u32()?,
             },
-            STATION_REPORT => Self::StationReport(decode_report(input)?),
-            TAKT_OVER => Self::TaktOver,
-            EXIT_OPEN => Self::ExitOpen {
-                open: flag(input, "open flag")?,
-            },
-            ADVANCE => Self::Advance,
-            LINE_STATE => Self::LineState(decode_line_state(input)?),
-            LINE_STOP => Self::LineStop {
-                station: input.component()?,
-                begins: flag(input, "begins flag")?,
-            },
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 45")),
+            line => decode_line_message(line, input)?,
         })
     }
+}
+
+/// The messages between a Line and its stations, by their tag (ADR-0057, ADR-0058).
+fn decode_line_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
+    Ok(match tag {
+        STATION_REPORT => FlowMessage::StationReport(decode_report(input)?),
+        TAKT_OVER => FlowMessage::TaktOver,
+        EXIT_OPEN => FlowMessage::ExitOpen {
+            open: flag(input, "open flag")?,
+        },
+        ADVANCE => FlowMessage::Advance,
+        LINE_STATE => FlowMessage::LineState(decode_line_state(input)?),
+        LINE_STOP => FlowMessage::LineStop {
+            station: input.component()?,
+            begins: flag(input, "begins flag")?,
+        },
+        SETUP_WANTED => {
+            let (from, to) = decode_change(input)?;
+            FlowMessage::SetupWanted { from, to }
+        }
+        SETUP_TOGETHER => {
+            let (from, to) = decode_change(input)?;
+            FlowMessage::SetupTogether(JointSetup {
+                from,
+                to,
+                duration: SimDuration::from_nanos(input.u64()?),
+            })
+        }
+        SETUP_OVER => FlowMessage::SetupOver,
+        START_WORK => FlowMessage::StartWork,
+        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 49")),
+    })
 }

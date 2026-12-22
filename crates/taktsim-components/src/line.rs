@@ -1,8 +1,10 @@
 //! Line: stations that work to one takt and pass their units on together (spec §4,
-//! ADR-0057). The Line decides when; what a station does about it is a [`Pace`].
+//! ADR-0057), that change over together (ADR-0058), or both. The Line decides when; what
+//! a station does about it is a [`Pace`] and an [`InLine`].
 
 use std::collections::BTreeMap;
 
+use taktsim_core::random::Stream;
 use taktsim_core::{Component, ComponentError, ComponentId, Context, Delivery, Violation};
 use taktsim_model::{
     ComponentParams, ComponentRef, Decode, Decoder, Encode, Fields, Json, LoadErrorKind, Location,
@@ -10,11 +12,12 @@ use taktsim_model::{
 };
 use taktsim_units::{SimDuration, SimTime};
 
-use crate::clock::Timer;
+use crate::clock::{self, Timer};
 use crate::flow::{Flow, FlowShared};
-use crate::message::{FlowMessage, Rest, StationReport, StationUnit};
+use crate::machine::{Setup, SetupEntry, SetupTimes};
+use crate::message::{FlowMessage, JointSetup, Rest, StationReport, StationUnit, VariantId};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, TimeRoles, Wiring};
-use crate::state::LineState;
+use crate::state::{LineState, MachineState};
 
 /// The stations of a Line: at least two, in the order of the flow, each once.
 #[derive(Debug, Clone)]
@@ -81,9 +84,10 @@ impl Decode for Stations {
             (
                 "description",
                 Json::from(
-                    "Its stations, at least two, in the order of the flow: Machines and \
-                     Assemblies with room for one unit, each with one edge to the next. They pass \
-                     their units on together.",
+                    "Its stations, at least two, in the order of the flow, each with one edge to \
+                     the next: Machines and Assemblies with room for one unit, which pass their \
+                     units on together. In a line without a `takt`, of any `capacity`, and Buffers \
+                     and Inspections behind the first.",
                 ),
             ),
         ])
@@ -123,9 +127,36 @@ impl Decode for Takt {
     }
 }
 
-/// `type: Line`: `stations` that work to one `takt`. A component with no edges: when the
-/// takt is over, every station is up and finished and the component behind has room, all
-/// units go one station on at one instant.
+/// The `setup` of a Line: a Machine's, for all its stations at once.
+#[derive(Debug)]
+struct LineSetup(Setup);
+
+impl Decode for LineSetup {
+    const EXPECTED: &'static str = SetupEntry::EXPECTED;
+    const EXAMPLE: &'static str = SetupEntry::EXAMPLE;
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        SetupEntry::decode(node, cx).map(|setup| Self(setup.0))
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        schemas.of::<SetupEntry>().with(
+            "description",
+            &"A changeover all stations make together. Before the first unit of another variant is \
+              worked, the line runs empty; then every Machine and Assembly of it changes over from \
+              the same instant, for one time drawn for the line: the `matrix` entry for that \
+              change, otherwise `per_variant`, otherwise none. The first unit costs none. The \
+              stations have no `setup` of their own. A failure pauses that station's changeover, \
+              and work starts when the last is done.",
+        )
+    }
+}
+
+/// `type: Line`: `stations` with one `takt`, one `setup` or both. A component with no
+/// edges. With a `takt`: when it is over, every station is up and finished and the
+/// component behind has room, all units go one station on at one instant. With a `setup`:
+/// a unit of another variant waits at the first station until the line is empty, then all
+/// stations change over at once.
 ///
 /// ```
 /// use taktsim_components::{Line, RunOptions};
@@ -158,7 +189,8 @@ impl Decode for Takt {
 #[derive(Debug, Clone)]
 pub struct Line {
     stations: Stations,
-    takt: Takt,
+    takt: Option<Takt>,
+    setup: Option<Setup>,
 }
 
 impl Line {
@@ -172,12 +204,23 @@ impl Line {
         self.stations.start
     }
 
-    /// An entry of a Line of these stations with its takt.
+    /// Whether it has a `takt`.
+    pub(crate) const fn is_paced(&self) -> bool {
+        self.takt.is_some()
+    }
+
+    /// Its `setup`, if written.
+    pub(crate) const fn setup(&self) -> Option<&Setup> {
+        self.setup.as_ref()
+    }
+
+    /// An entry of a Line of these stations with its takt, or any.
     pub(crate) fn entry(&self, id: &str, stations: &[&str]) -> String {
         format!(
             "{{id: {id}, type: Line, stations: [{}], takt: {}}}",
             stations.join(", "),
-            self.takt.0
+            self.takt
+                .map_or_else(|| Takt::EXAMPLE.to_owned(), |takt| takt.0.to_string())
         )
     }
 }
@@ -186,7 +229,8 @@ impl Encode for Line {
     fn encode(&self) -> Json {
         Json::object([])
             .with("stations", &self.stations.ids)
-            .with("takt", &self.takt.0)
+            .with_optional("takt", self.takt.map(|takt| takt.0).as_ref())
+            .with_optional("setup", self.setup.as_ref())
     }
 }
 
@@ -196,10 +240,26 @@ impl ComponentParams for Line {
 
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let stations = fields.required::<Stations>("stations");
-        let takt = fields.required::<Takt>("takt");
+        let takt = fields.optional::<Takt>("takt");
+        let setup = fields.optional::<LineSetup>("setup");
+        fields.needs_one_of(&["takt", "setup"]);
+        if fields.entry("takt").is_none()
+            && fields.entry("setup").is_none()
+            && let Some(node) = fields.node()
+        {
+            fields.decoder().not_allowed(
+                node,
+                "neither `takt` nor `setup`",
+                "at least one of them: `takt` for stations that pass their units on together, \
+                 `setup` for stations that change over together",
+                Self::EXAMPLE,
+            );
+            return None;
+        }
         Some(Self {
             stations: stations?,
             takt: takt?,
+            setup: setup?.map(|setup| setup.0),
         })
     }
 
@@ -212,10 +272,10 @@ impl ComponentType<Flow> for Line {
     const PORTS: Ports = Ports::None;
     const STATES: &'static [&'static str] = &LineState::NAMES;
     const CREATION: Creation = Creation::Never;
-    const SUMMARY: &'static [&'static str] = &["stations", "takt"];
+    const SUMMARY: &'static [&'static str] = &["stations", "takt", "setup"];
     const TIME_ROLES: TimeRoles = TimeRoles {
         productive: None,
-        changeover: None,
+        changeover: Some(LineState::Setup.as_str()),
         off: Some(LineState::Off.as_str()),
     };
 
@@ -227,8 +287,9 @@ impl ComponentType<Flow> for Line {
         let Self {
             stations: _,
             takt: _,
+            setup,
         } = self;
-        false
+        setup.as_ref().is_some_and(Setup::draws_random)
     }
 
     fn build(
@@ -241,6 +302,10 @@ impl ComponentType<Flow> for Line {
             .map(|station| Member {
                 name: station.id().to_owned(),
                 id: None,
+                kind: wiring
+                    .shared()
+                    .member(station.id())
+                    .map_or(MemberKind::Station, |place| place.kind),
                 report: first_report(wiring.shared(), station.id()),
                 due: Due::Nothing,
                 stops: false,
@@ -248,7 +313,11 @@ impl ComponentType<Flow> for Line {
             .collect();
         Ok(Box::new(LineBehaviour::new(
             members,
-            self.takt.0,
+            self.takt.map(|takt| takt.0),
+            self.setup
+                .as_ref()
+                .map(|setup| setup.times(wiring))
+                .transpose()?,
             wiring.clock_end().clone(),
         )))
     }
@@ -283,6 +352,7 @@ enum Due {
 struct Member {
     name: String,
     id: Option<ComponentId>,
+    kind: MemberKind,
     report: StationReport,
     due: Due,
     /// It stops the line, as last noted.
@@ -313,12 +383,28 @@ struct Advanced {
     stood: u64,
 }
 
+/// Where a Line is in a changeover of all its stations (ADR-0058 §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Changing {
+    /// In none.
+    No,
+    /// The first station holds a unit that needs one, and the line runs empty.
+    Wanted { from: VariantId, to: VariantId },
+    /// The stations change over; `left` have not finished.
+    Running { left: usize },
+}
+
 /// A Line at run time.
 struct LineBehaviour {
     /// In the order of the flow.
     members: Vec<Member>,
     positions: BTreeMap<ComponentId, usize>,
-    takt: SimDuration,
+    /// `None` for a line whose stations pass their units on as they do without one.
+    takt: Option<SimDuration>,
+    /// The times of its changeovers, if its stations make them together.
+    setup_times: Option<SetupTimes>,
+    setup_stream: Option<Stream>,
+    changing: Changing,
     clock: Takted,
     clock_end: ClockEnd,
     /// A `TaktOver` is on its way at this instant that no takt sent.
@@ -336,14 +422,23 @@ struct LineBehaviour {
 }
 
 const TOGETHER: &str = "units leave and enter the stations of a line only at an advance";
+const NO_WORK: &str = "no station of a line works while its stations change over together";
 const FULL_TAKT: &str = "between two advances of a line its takt runs in full";
 
 impl LineBehaviour {
-    fn new(members: Vec<Member>, takt: SimDuration, clock_end: ClockEnd) -> Self {
+    fn new(
+        members: Vec<Member>,
+        takt: Option<SimDuration>,
+        setup_times: Option<SetupTimes>,
+        clock_end: ClockEnd,
+    ) -> Self {
         let mut line = Self {
             members,
             positions: BTreeMap::new(),
             takt,
+            setup_times,
+            setup_stream: None,
+            changing: Changing::No,
             clock: Takted::Over,
             clock_end,
             deciding: false,
@@ -386,8 +481,47 @@ impl LineBehaviour {
         !self.deciding && self.members.iter().all(|m| m.due == Due::Nothing)
     }
 
-    /// The state the reports give; the first that holds wins (ADR-0057 §5).
+    /// Whether the first station holds a unit that waits for a changeover: it stands still
+    /// while the others move on.
+    fn first_waits(&self) -> bool {
+        self.changing != Changing::No
+    }
+
+    /// Whether no station but the first holds a unit.
+    fn ran_empty(&self) -> bool {
+        self.members
+            .iter()
+            .skip(1)
+            .all(|m| m.report.unit == StationUnit::None)
+    }
+
+    /// Whether the station at `position` has work under way that the line waits for.
+    fn is_late(&self, position: usize, member: &Member) -> bool {
+        member.report.unit == StationUnit::Unfinished && !(position == 0 && self.first_waits())
+    }
+
+    fn any_late(&self) -> bool {
+        self.members
+            .iter()
+            .enumerate()
+            .any(|(i, m)| self.is_late(i, m))
+    }
+
+    /// The state the reports give; the first that holds wins (ADR-0057 §5, ADR-0058 §5).
     fn state(&self) -> LineState {
+        let changes = matches!(self.changing, Changing::Running { .. });
+        if self.takt.is_none() {
+            let mut stations = self.members.iter().filter(|m| m.kind != MemberKind::Buffer);
+            return if stations.all(|m| m.report.rest == Rest::Off) {
+                LineState::Off
+            } else if changes {
+                LineState::Setup
+            } else if !self.any_unit() {
+                LineState::Empty
+            } else {
+                LineState::Running
+            };
+        }
         let rests = |rest| self.members.iter().any(|m| m.report.rest == rest);
         if rests(Rest::Off) {
             LineState::Off
@@ -395,40 +529,41 @@ impl LineBehaviour {
             LineState::Stopped
         } else if self.members.iter().any(|m| m.report.down) {
             LineState::Down
+        } else if changes {
+            LineState::Setup
         } else if !self.any_unit() {
             LineState::Empty
         } else if !self.takt_is_over() {
             LineState::Running
-        } else if self
-            .members
-            .iter()
-            .any(|m| m.report.unit == StationUnit::Unfinished)
-        {
+        } else if self.any_late() {
             LineState::Overrun
         } else {
             LineState::Blocked
         }
     }
 
-    /// Whether a station stops the line, which is in `state` (ADR-0057 §6).
-    fn stops(&self, member: &Member, state: LineState) -> bool {
-        state != LineState::Off
+    /// Whether the station at `position` stops the line, which is in `state` (ADR-0057
+    /// §6): never in a line without a takt.
+    fn stops(&self, position: usize, member: &Member, state: LineState) -> bool {
+        self.takt.is_some()
+            && state != LineState::Off
             && (member.report.down
                 || member.report.rest == Rest::Stopped
-                || (self.takt_is_over() && member.report.unit == StationUnit::Unfinished))
+                || (self.takt_is_over() && self.is_late(position, member)))
     }
 
     /// What the Line would do now, if anything: every decision but that on the exit
     /// taking a unit is made on the reports as they stand at a `TaktOver` (ADR-0057
     /// §3, §7).
     fn step(&self, now: SimTime) -> Option<Step> {
-        let ready = self.takt_is_over()
-            && self.all_work()
-            && self
-                .members
-                .iter()
-                .all(|m| m.report.unit != StationUnit::Unfinished);
-        if !ready {
+        match self.changing {
+            Changing::Wanted { from, to } if self.ran_empty() => {
+                return Some(Step::ChangeOver { from, to });
+            }
+            Changing::Running { .. } => return None,
+            Changing::No | Changing::Wanted { .. } => {}
+        }
+        if self.takt.is_none() || !self.takt_is_over() || !self.all_work() || self.any_late() {
             return None;
         }
         if self.last_unit() == StationUnit::Finished {
@@ -471,10 +606,13 @@ impl LineBehaviour {
 
     /// Tells every station but the last to pass its unit on, from the last to the first,
     /// so that each has let go of its unit before the next one lands. The first is open
-    /// for the rest of this instant.
+    /// for the rest of this instant, unless it keeps a unit that waits for a changeover.
     fn tell(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        self.opened_at = Some(ctx.now());
-        for position in (0..self.members.len().saturating_sub(1)).rev() {
+        let first = usize::from(self.first_waits());
+        if first == 0 {
+            self.opened_at = Some(ctx.now());
+        }
+        for position in (first..self.members.len().saturating_sub(1)).rev() {
             self.send(position, FlowMessage::Advance, ctx)?;
         }
         Ok(())
@@ -484,7 +622,8 @@ impl LineBehaviour {
     fn advance(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.exit_open = false;
         let mut before = false;
-        for member in &mut self.members {
+        let first = usize::from(self.first_waits());
+        for member in self.members.iter_mut().skip(first) {
             let holds = member.report.unit != StationUnit::None;
             member.due = match (holds, before) {
                 (true, then) => Due::Leaves { then },
@@ -497,23 +636,83 @@ impl LineBehaviour {
         self.tell(ctx)
     }
 
-    /// A takt starts with an advance that moves a unit.
+    /// Every station changes over, for one time drawn for all of them. A takt under way
+    /// ends: the next counts from the end of the changeover (ADR-0058 §3).
+    fn change_over(
+        &mut self,
+        (from, to): (VariantId, VariantId),
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let time = self.setup_times.as_ref().and_then(|t| t.change(from, to));
+        let (Some(time), Some(stream)) = (time, &mut self.setup_stream) else {
+            return Err(ComponentError::Unexpected {
+                state: "a line without a time for this change",
+                event: format!("{from:?} to {to:?}"),
+            });
+        };
+        // Longer than the clock: each station says so as it begins.
+        let duration = clock::draw(time, stream)?.unwrap_or(SimDuration::MAX);
+        if let Takted::Running(timer) = &mut self.clock {
+            timer.pause(ctx)?;
+        }
+        self.clock = Takted::Over;
+        self.advanced = None;
+        ctx.note(&FlowMessage::Changeover { from, to });
+        let setup = JointSetup { from, to, duration };
+        let mut left = 0;
+        for position in 0..self.members.len() {
+            if self.members[position].kind == MemberKind::Station {
+                left += 1;
+                self.send(position, FlowMessage::SetupTogether(setup), ctx)?;
+            }
+        }
+        self.changing = Changing::Running { left };
+        Ok(())
+    }
+
+    /// A station has changed over; after the last, the first starts on its unit.
+    fn station_changed(
+        &mut self,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        match self.changing {
+            Changing::Running { left } if left > 1 => {
+                self.changing = Changing::Running { left: left - 1 };
+                Ok(())
+            }
+            Changing::Running { .. } => {
+                self.changing = Changing::No;
+                if self.takt.is_some() {
+                    self.start_takt(ctx)?;
+                }
+                self.send(0, FlowMessage::StartWork, ctx)
+            }
+            Changing::No | Changing::Wanted { .. } => Err(self.unexpected(message)),
+        }
+    }
+
+    /// A takt starts with an advance that moves a unit, or with the end of a changeover.
     fn start_takt(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let Some(takt) = self.takt else {
+            return Ok(());
+        };
         let now = ctx.now();
         if let Some(last) = self.advanced {
             let elapsed = now.checked_duration_since(last.at)?.as_nanos();
             let ran = elapsed.saturating_sub(last.stood);
-            if ran < self.takt.as_nanos() || self.standing.is_some() {
-                self.breaks(FULL_TAKT, format!("{ran} ns of {}", self.takt));
+            if ran < takt.as_nanos() || self.standing.is_some() {
+                self.breaks(FULL_TAKT, format!("{ran} ns of {takt}"));
             }
         }
         self.advanced = Some(Advanced { at: now, stood: 0 });
-        self.clock = Takted::Running(Timer::start(
-            Some(self.takt),
-            FlowMessage::TaktOver,
-            &self.clock_end,
-            ctx,
-        )?);
+        let mut timer = Timer::start(Some(takt), FlowMessage::TaktOver, &self.clock_end, ctx)?;
+        if self.standing.is_some() {
+            // A station stands as the changeover ends: so does the new takt, from now.
+            self.standing = Some(now);
+            timer.pause(ctx)?;
+        }
+        self.clock = Takted::Running(timer);
         Ok(())
     }
 
@@ -531,11 +730,19 @@ impl LineBehaviour {
     ) -> Result<bool, ComponentError> {
         let now = ctx.now();
         let last = position + 1 == self.members.len();
+        if matches!(self.changing, Changing::Running { .. })
+            && (report.unit == StationUnit::None) == (position == 0)
+        {
+            self.breaks(NO_WORK, format!("station {position}: {:?}", report.unit));
+        }
         let Some(member) = self.members.get_mut(position) else {
             return Ok(false);
         };
         let before = std::mem::replace(&mut member.report, report).unit;
         let after = report.unit;
+        if self.takt.is_none() {
+            return Ok(false);
+        }
         match member.due {
             Due::Leaves { then } => {
                 // A new unit of the first station can take the old one's place at once.
@@ -564,12 +771,16 @@ impl LineBehaviour {
                 if position == 0 && self.opened_at == Some(now) =>
             {
                 // A unit that enters an empty line starts its takt.
-                if self.takt_is_over() {
+                if self.takt_is_over() && !self.first_waits() {
                     self.start_takt(ctx)?;
                 }
                 Ok(false)
             }
-            (StationUnit::Finished, StationUnit::None) if last && self.exit_open => Ok(true),
+            (StationUnit::Finished, StationUnit::None) if last && self.exit_open => {
+                self.exit_open = false;
+                // Nothing moves behind the last unit before a changeover.
+                Ok(!(self.first_waits() && self.ran_empty()))
+            }
             (StationUnit::None, StationUnit::Unfinished | StationUnit::Finished)
             | (StationUnit::Unfinished, StationUnit::None)
             | (StationUnit::Finished, StationUnit::None | StationUnit::Unfinished) => {
@@ -615,7 +826,7 @@ impl LineBehaviour {
         }
         for position in 0..self.members.len() {
             let member = &self.members[position];
-            let stops = self.stops(member, state);
+            let stops = self.stops(position, member, state);
             if stops != member.stops
                 && let Some(station) = member.id
             {
@@ -629,14 +840,21 @@ impl LineBehaviour {
     }
 
     /// Ends an event: closes the exit of a line that stands, asks for a decision if
-    /// there is one to make, and writes what changed once the reports hold.
-    fn settle(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+    /// there is one to make, and writes what changed once the reports hold. Without a takt
+    /// nothing says when a unit is between two stations, so the state is judged only as
+    /// the Line decides, at the end of the instant.
+    fn settle(
+        &mut self,
+        decided: bool,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
         self.sync_takt(ctx)?;
         if self.exit_open && !self.all_work() {
             self.open_exit(false, ctx)?;
         }
         if self.is_settled() {
-            if self.step(ctx.now()).is_some() {
+            let unjudged = self.takt.is_none() && !decided && self.noted != Some(self.state());
+            if unjudged || self.step(ctx.now()).is_some() {
                 self.deciding = true;
                 ctx.schedule(SimDuration::ZERO, FlowMessage::TaktOver)?;
             } else {
@@ -657,6 +875,8 @@ impl LineBehaviour {
 /// What a Line does at a `TaktOver`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
+    /// Changes over: only the first station holds a unit, which waits for that.
+    ChangeOver { from: VariantId, to: VariantId },
     /// Lets the last station offer its unit: the line advances when it is taken.
     OpenExit,
     /// Advances: the last station is empty.
@@ -671,6 +891,9 @@ impl Component<FlowMessage> for LineBehaviour {
             let id = ctx.lookup(&member.name)?;
             member.id = Some(id);
             self.positions.insert(id, position);
+        }
+        if self.setup_times.is_some() {
+            self.setup_stream = Some(ctx.stream("setup")?);
         }
         self.write_notes(ctx);
         Ok(())
@@ -691,16 +914,31 @@ impl Component<FlowMessage> for LineBehaviour {
                 }
             }
             FlowMessage::TaktOver => {
-                if !std::mem::take(&mut self.deciding) {
+                if matches!(self.clock, Takted::Running(Timer::Running { event, .. }) if event == d.id)
+                {
                     self.clock = Takted::Over;
+                } else {
+                    self.deciding = false;
                 }
                 match self.step(ctx.now()) {
                     Some(Step::OpenExit) => self.open_exit(true, ctx)?,
                     Some(Step::Advance) => self.advance(ctx)?,
                     Some(Step::Open) => self.tell(ctx)?,
+                    Some(Step::ChangeOver { from, to }) => self.change_over((from, to), ctx)?,
                     None => {}
                 }
             }
+            FlowMessage::SetupWanted { from, to } => {
+                let first = self.positions.get(&d.from) == Some(&0);
+                if !first || self.changing != Changing::No || self.setup_times.is_none() {
+                    return Err(self.unexpected(d.message));
+                }
+                self.changing = Changing::Wanted {
+                    from: *from,
+                    to: *to,
+                };
+            }
+            FlowMessage::SetupOver => self.station_changed(d.message, ctx)?,
             message @ (FlowMessage::Failure
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
@@ -740,9 +978,11 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::StartWork) => return Err(self.unexpected(message)),
         }
-        self.settle(ctx)
+        self.settle(matches!(d.message, FlowMessage::TaktOver), ctx)
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
@@ -760,10 +1000,11 @@ impl Component<FlowMessage> for LineBehaviour {
                     detail: format!("{} from what they report", state.as_str()),
                 });
             }
-            if let Some(member) = self
+            if let Some((_, member)) = self
                 .members
                 .iter()
-                .find(|m| m.stops != self.stops(m, state))
+                .enumerate()
+                .find(|(i, m)| m.stops != self.stops(*i, m, state))
             {
                 return Err(Violation {
                     invariant: "a station is noted to stop its line exactly while it does",
@@ -775,21 +1016,161 @@ impl Component<FlowMessage> for LineBehaviour {
     }
 }
 
+/// What a member of a Line is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MemberKind {
+    /// A Machine or an Assembly: it changes over with the line.
+    Station,
+    /// It works, and has nothing to change over.
+    Inspection,
+    /// It holds units and does no work.
+    Buffer,
+}
+
 /// Where a station stands in its Line, worked out by `Flow::prepare`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PacePlan {
+#[derive(Debug, Clone)]
+pub(crate) struct LinePlace {
     pub(crate) line: String,
+    pub(crate) kind: MemberKind,
     /// The station before it; `None` for the first.
     pub(crate) previous: Option<String>,
     /// The station after it; `None` for the last.
     pub(crate) next: Option<String>,
+    /// The line has a takt.
+    pub(crate) is_paced: bool,
+    /// The line changes over together.
+    pub(crate) is_joint: bool,
+    /// At the first station of such a line, its `setup`.
+    pub(crate) setup: Option<Setup>,
 }
 
-/// What a station of a Line keeps beside what every station does: it lets go of a unit
-/// and takes one only when its Line says so (ADR-0057 §3, §7).
-pub(crate) struct Pace {
-    plan: PacePlan,
+/// What a station of a Line keeps to tell it what changed (ADR-0057 §7), and for a
+/// changeover the line makes together (ADR-0058 §3).
+#[derive(Debug)]
+pub(crate) struct InLine {
+    name: String,
+    is_first: bool,
+    is_paced: bool,
+    is_joint: bool,
     line: Option<ComponentId>,
+    /// What it last reported, or its Line knows from the start.
+    reported: StationReport,
+    /// At the first station: the variant of the unit that waits until every station has
+    /// changed over.
+    wanted: Option<VariantId>,
+    /// The changeover its Line has asked for and it has not begun: down, or outside its
+    /// working time.
+    pub(crate) asked: Option<JointSetup>,
+}
+
+impl InLine {
+    /// Of the station `id`, if it is in a Line.
+    pub(crate) fn of(shared: &FlowShared, id: &str) -> Option<Box<Self>> {
+        shared.member(id).map(|place| {
+            Box::new(Self {
+                name: place.line.clone(),
+                is_first: place.previous.is_none(),
+                is_paced: place.is_paced,
+                is_joint: place.is_joint,
+                line: None,
+                reported: first_report(shared, id),
+                wanted: None,
+                asked: None,
+            })
+        })
+    }
+
+    /// Looks up its Line.
+    pub(crate) fn connect(&mut self, ctx: &Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        self.line = Some(ctx.lookup(&self.name)?);
+        Ok(())
+    }
+
+    pub(crate) fn send(
+        &self,
+        message: FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if let Some(line) = self.line {
+            ctx.send(line, message)?;
+        }
+        Ok(())
+    }
+
+    /// Whether its line changes over together.
+    pub(crate) const fn is_joint(&self) -> bool {
+        self.is_joint
+    }
+
+    /// Asks for the changeover its next unit needs.
+    pub(crate) fn want(
+        &mut self,
+        from: VariantId,
+        to: VariantId,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        self.wanted = Some(to);
+        self.send(FlowMessage::SetupWanted { from, to }, ctx)
+    }
+
+    /// The variant it has asked its line to change over to, until work starts on it.
+    pub(crate) const fn wanted(&self) -> Option<VariantId> {
+        self.wanted
+    }
+
+    /// Whether its next unit waits for the line.
+    pub(crate) const fn waits(&self) -> bool {
+        self.wanted.is_some()
+    }
+
+    /// Every station has changed over.
+    pub(crate) const fn start_work(&mut self) {
+        self.wanted = None;
+    }
+
+    /// Whether its state may change so, beyond what every Machine's may (ADR-0022 §5):
+    /// the first waits for the line, the others for the first after their changeover.
+    pub(crate) const fn allows(&self, before: MachineState, after: MachineState) -> bool {
+        use MachineState::{Blocked, Idle, Setup, Starved};
+        self.is_joint
+            && if self.is_first {
+                matches!((before, after), (Idle | Starved | Setup, Blocked))
+            } else {
+                matches!((before, after), (Setup, Idle | Starved))
+            }
+    }
+
+    /// Tells its Line what changed; `waits` is whether a unit waits to come in. A line
+    /// without a takt hears only whether there is a unit (ADR-0058 §6).
+    pub(crate) fn report(
+        &mut self,
+        (unit, down, rest): (StationUnit, bool, Rest),
+        waits: bool,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let report = StationReport {
+            unit: if unit == StationUnit::Finished && !self.is_paced {
+                StationUnit::Unfinished
+            } else {
+                unit
+            },
+            down,
+            rest,
+            entry: self.is_paced && self.is_first && waits,
+        };
+        if report == self.reported {
+            return Ok(());
+        }
+        self.reported = report;
+        self.send(FlowMessage::StationReport(report), ctx)
+    }
+}
+
+/// What a station of a Line with a takt keeps beside that: it lets go of a unit and takes
+/// one only when its Line says so (ADR-0057 §3, §7).
+pub(crate) struct Pace {
+    /// The names of the stations before and after it.
+    names: [Option<String>; 2],
     previous: Option<ComponentId>,
     next: Option<ComponentId>,
     /// When the first station was last told to take a unit: it may for that instant.
@@ -798,42 +1179,41 @@ pub(crate) struct Pace {
     open: bool,
     /// The last station may offer its unit.
     exit_open: bool,
-    /// What it last reported, or its Line knows from the start.
-    reported: StationReport,
 }
 
 impl Pace {
-    /// The pace of the station `id`, if it is in a Line.
+    /// The pace of the station `id`, if it is in a Line with a takt.
     pub(crate) fn of(shared: &FlowShared, id: &str) -> Option<Box<Self>> {
-        shared.pace(id).map(|plan| {
-            Box::new(Self {
-                plan: plan.clone(),
-                line: None,
-                previous: None,
-                next: None,
-                opened_at: None,
-                open: false,
-                exit_open: false,
-                reported: first_report(shared, id),
+        shared
+            .member(id)
+            .filter(|place| place.is_paced)
+            .map(|place| {
+                Box::new(Self {
+                    names: [place.previous.clone(), place.next.clone()],
+                    previous: None,
+                    next: None,
+                    opened_at: None,
+                    open: false,
+                    exit_open: false,
+                })
             })
-        })
     }
 
-    /// Looks up its Line and its neighbours in it.
+    /// Looks up its neighbours in the line.
     pub(crate) fn connect(&mut self, ctx: &Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         let id = |name: &Option<String>| name.as_deref().map(|n| ctx.lookup(n)).transpose();
-        self.line = Some(ctx.lookup(&self.plan.line)?);
-        self.previous = id(&self.plan.previous)?;
-        self.next = id(&self.plan.next)?;
+        let [previous, next] = &self.names;
+        self.previous = id(previous)?;
+        self.next = id(next)?;
         Ok(())
     }
 
     const fn is_first(&self) -> bool {
-        self.plan.previous.is_none()
+        self.names[0].is_none()
     }
 
     const fn is_last(&self) -> bool {
-        self.plan.next.is_none()
+        self.names[1].is_none()
     }
 
     /// Whether `from` is the station before it, whose units come without an offer.
@@ -891,28 +1271,5 @@ impl Pace {
     /// An event at `now` begins.
     pub(crate) fn at(&mut self, now: SimTime) {
         self.open = self.opened_at == Some(now);
-    }
-
-    /// Tells its Line what changed; `waits` is whether a unit waits to come in.
-    pub(crate) fn report(
-        &mut self,
-        (unit, down, rest): (StationUnit, bool, Rest),
-        waits: bool,
-        ctx: &mut Context<'_, FlowMessage>,
-    ) -> Result<(), ComponentError> {
-        let report = StationReport {
-            unit,
-            down,
-            rest,
-            entry: self.is_first() && waits,
-        };
-        if report == self.reported {
-            return Ok(());
-        }
-        self.reported = report;
-        if let Some(line) = self.line {
-            ctx.send(line, FlowMessage::StationReport(report))?;
-        }
-        Ok(())
     }
 }
