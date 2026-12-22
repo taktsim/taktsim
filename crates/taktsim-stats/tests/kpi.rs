@@ -1,6 +1,8 @@
 //! The KPI fold on facts written by hand, with no engine and no domain (ADR-0025 §1,
 //! §12). Expected numbers are worked out in comments from the times.
 
+use std::collections::BTreeMap;
+
 use proptest::prelude::*;
 use taktsim_stats::{
     Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceSpec, StatsError, TimeWeightedAccumulator,
@@ -230,6 +232,7 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Outcome { time, .. }
         | Fact::Consumed { time, .. }
         | Fact::Finished { time, .. }
+        | Fact::Assembled { time, .. }
         | Fact::Change { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
@@ -254,6 +257,131 @@ fn created_by_a_never_type_is_conservation() {
     let message = refused.unwrap_err().to_string();
     assert!(message.contains("conservation"), "{message}");
     assert!(message.contains("example:"), "{message}");
+}
+
+/// An Assembly at place 1 (material is dimension 0, variant dimension 1): a frame,
+/// material 0, released at 2 s, and a bolt, material 1, released at 3 s, become a
+/// vehicle, material 2, at 6 s; it is delivered at 10 s.
+fn one_vehicle() -> Vec<Fact> {
+    let mut facts = vec![state(0, 0, 0)];
+    for (item, released) in [(1, 2), (2, 3)] {
+        facts.push(Fact::Created {
+            time: t(1),
+            item,
+            by: SOURCE,
+        });
+        let class = u16::from(item != 1);
+        facts.push(Fact::Class {
+            item,
+            dimension: 0,
+            class,
+        });
+        facts.push(Fact::Class {
+            item,
+            dimension: 1,
+            class: 5 + class,
+        });
+        facts.push(Fact::Moved {
+            time: t(released),
+            item,
+            from: SOURCE,
+            to: BUFFER,
+        });
+    }
+    facts.sort_by_key(|fact| matches!(fact, Fact::Moved { .. }));
+    facts.extend([
+        Fact::Created {
+            time: t(6),
+            item: 3,
+            by: ASSEMBLY,
+        },
+        Fact::Assembled {
+            time: t(6),
+            item: 3,
+            main: 1,
+            dimension: 0,
+            class: 2,
+        },
+        Fact::Consumed {
+            time: t(6),
+            item: 1,
+            by: BUFFER,
+        },
+        Fact::Consumed {
+            time: t(6),
+            item: 2,
+            by: BUFFER,
+        },
+        Fact::Moved {
+            time: t(6),
+            item: 3,
+            from: ASSEMBLY,
+            to: SINK,
+        },
+        Fact::Delivered {
+            time: t(10),
+            item: 3,
+            by: SINK,
+        },
+    ]);
+    facts
+}
+
+const ASSEMBLY: u32 = 3;
+
+#[test]
+fn a_product_takes_over_from_its_main_part() {
+    let mut places = line().to_vec();
+    places.push(PlaceSpec::new(0, Creation::InSystem, 0));
+    for (start, wip, frames) in [(0, [0.4, 0.3, 0.4], 0.4), (5, [0.2, 0.2, 0.8], 0.2)] {
+        let mut fold = KpiFold::new(&places, t(start)).by_class(0);
+        for fact in one_vehicle() {
+            fold.push(fact).unwrap();
+        }
+        let report = fold.finish(t(10)).unwrap();
+        for (class, expected) in [0, 1, 2].into_iter().zip(wip) {
+            assert_eq!(report.mean_wip_of(class), Some(expected), "{start} {class}");
+        }
+        let buffer = report.place(BUFFER as usize).unwrap();
+        assert_eq!(buffer.mean_level_of(&report, 0), Some(frames));
+        // Consumed counts the whole run, before the window too.
+        assert_eq!(
+            buffer.consumed_by_class(),
+            &BTreeMap::from([(0, 1), (1, 1)])
+        );
+        let sink = report.place(SINK as usize).unwrap();
+        // In the system since the frame was released, and of the frame's variant.
+        assert_eq!(sink.lead_times().mean_secs(), Some(8.0));
+        assert_eq!(
+            sink.delivered_by_class(),
+            &BTreeMap::from([((0, 2), 1), ((1, 5), 1)])
+        );
+    }
+}
+
+#[test]
+fn a_product_needs_a_living_main_part() {
+    for (item, main) in [(1, 7), (7, 1)] {
+        let places = [PlaceSpec::new(0, Creation::InSystem, 0)];
+        let mut fold = KpiFold::new(&places, SimTime::START);
+        fold.push(Fact::Created {
+            time: t(1),
+            item: 1,
+            by: 0,
+        })
+        .unwrap();
+        let refused = fold.push(Fact::Assembled {
+            time: t(1),
+            item,
+            main,
+            dimension: 0,
+            class: 0,
+        });
+        assert!(
+            matches!(refused, Err(StatsError::ItemNotAlive { item: 7, .. })),
+            "{refused:?}"
+        );
+    }
 }
 
 #[test]
@@ -563,6 +691,7 @@ fn item_of(fact: &Fact) -> u64 {
         | Fact::Outcome { item, .. }
         | Fact::Consumed { item, .. }
         | Fact::Finished { item, .. }
+        | Fact::Assembled { item, .. }
         | Fact::Class { item, .. } => *item,
         Fact::State { .. } | Fact::Change { .. } => 0,
     }
@@ -596,6 +725,7 @@ proptest! {
                 | Fact::State { .. }
                 | Fact::Outcome { .. }
                 | Fact::Finished { .. }
+                | Fact::Assembled { .. }
                 | Fact::Change { .. }
                 | Fact::Class { .. } => {}
             }
@@ -606,6 +736,36 @@ proptest! {
             prop_assert_eq!(levels, created - disposed);
             prop_assert_eq!(report.items_alive(), levels);
             prop_assert_eq!(report.wip_end() + held, levels);
+        }
+    }
+
+    /// The levels per class add up to the level they are of, at each place and in the
+    /// system, over any window; and asking for them changes no other number.
+    #[test]
+    fn class_levels_add_up(
+        plans in prop::collection::vec(item_plan(), 0..40),
+        start in 0_u64..600,
+        dimension in 0_u16..2,
+    ) {
+        let (facts, last) = facts_of(&plans);
+        let places = four_places();
+        let mut plain = KpiFold::new(&places, t(start));
+        let mut fold = KpiFold::new(&places, t(start)).by_class(dimension);
+        for (_, _, fact) in &facts {
+            plain.push(*fact).unwrap();
+            fold.push(*fact).unwrap();
+        }
+        let end = t(last.max(start) + 1);
+        let (plain, report) = (plain.finish(end).unwrap(), fold.finish(end).unwrap());
+        prop_assert_eq!(plain.wip_integral(), report.wip_integral());
+        let close = |sum: f64, whole: f64| (sum - whole).abs() <= 1e-9 * whole.max(1.0);
+        let wip = (0..3).map(|class| report.mean_wip_of(class).unwrap()).sum();
+        prop_assert!(close(wip, report.mean_wip().unwrap()));
+        for (place, same) in report.places().iter().zip(plain.places()) {
+            let level = (0..3).map(|class| place.mean_level_of(&report, class).unwrap()).sum();
+            prop_assert!(close(level, place.mean_level(&report).unwrap()));
+            prop_assert_eq!(place.level_integral(), same.level_integral());
+            prop_assert_eq!(place.delivered_by_class(), same.delivered_by_class());
         }
     }
 
