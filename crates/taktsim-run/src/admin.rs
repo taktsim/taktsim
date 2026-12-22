@@ -644,8 +644,7 @@ pub struct ShowResponse {
 }
 
 /// What [`remove_from_store`] and [`remove_selected`] return: the document, and what the
-/// caller should know,
-/// such as files that stayed below `tmp/`.
+/// caller should know, such as files that stayed below `tmp/`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoveResponse {
     /// The document.
@@ -902,6 +901,12 @@ fn run_bytes(store: &Store, id: &RunId) -> u64 {
 /// # Ok::<(), taktsim_run::Failure>(())
 /// ```
 pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
+    if !store.is_there() {
+        return Ok(StoreListing {
+            store: store.shown(),
+            ..StoreListing::default()
+        });
+    }
     let mut unreadable = Vec::new();
     let experiments = experiments(store, &mut unreadable)?;
     let owners = owners(&experiments);
@@ -981,22 +986,26 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
         ))
     });
     unreadable.sort_by(|a, b| a.path.cmp(&b.path));
-    let tmp_dir = store.root().join("tmp");
-    let tmp_names = names(&tmp_dir)?;
-    let tmp = TmpUse {
-        bytes: tmp_names.iter().fold(0, |sum, name| {
-            sum.saturating_add(size_of(&tmp_dir.join(name)).unwrap_or(0))
-        }),
-        entries: u64::try_from(tmp_names.len()).unwrap_or(u64::MAX),
-    };
     Ok(StoreListing {
-        exists: store.is_there(),
+        exists: true,
         experiments: listed,
         runs,
         store: store.shown(),
         store_format: STORE_FORMAT,
-        tmp,
+        tmp: tmp_use(store)?,
         unreadable,
+    })
+}
+
+/// What `tmp/` of `store` holds.
+fn tmp_use(store: &Store) -> Result<TmpUse, Failure> {
+    let dir = store.root().join("tmp");
+    let names = names(&dir)?;
+    Ok(TmpUse {
+        bytes: names.iter().fold(0, |sum, name| {
+            sum.saturating_add(size_of(&dir.join(name)).unwrap_or(0))
+        }),
+        entries: u64::try_from(names.len()).unwrap_or(u64::MAX),
     })
 }
 

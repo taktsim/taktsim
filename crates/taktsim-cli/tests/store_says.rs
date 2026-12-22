@@ -173,6 +173,9 @@ fn a_directory_is_not_a_store() {
         let list = json(&dir, &["store", "list", "--store", place], 0);
         assert_eq!(list.json()["exists"], Json::from(false), "{place}");
         assert!(said(&list, "store.none_here").is_some(), "{place}");
+        for part in ["experiments", "runs", "unreadable"] {
+            assert_eq!(list.json()[part], Json::Array(Vec::new()), "{place}");
+        }
         let remove = ["store", "remove", "--loose", "--store", place];
         let remove = json(&dir, &remove, removes);
         let name = if removes == 0 {
