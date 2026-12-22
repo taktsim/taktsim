@@ -1509,6 +1509,16 @@ const CASES: &[Case] = &[
         args: COMPARE,
     },
     Case {
+        name: "a threshold without its unit",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5}}\n"
+            ),
+        )],
+        args: COMPARE,
+    },
+    Case {
         name: "a misspelt threshold",
         files: &[(
             "c.yaml",
@@ -2029,6 +2039,9 @@ const NEITHER: &[&str] = &[
     // modeller's.
     "components/products-bom-material-twice.yaml: model.repeated",
     "components/products-bom-sum-too-large.yaml: model.not_allowed",
+    // A variant that no Source declares, and no declared one is close: without its entry
+    // the model loads and may say something else, so it is not offered.
+    "components/products-bom-variant-unknown.yaml: model.unknown_value",
     // Two keys that exclude each other: which stays is the modeller's.
     "components/source-sequence-with-batch.yaml: model.not_allowed",
     "components/source-sequence-with-variants.yaml: model.not_allowed",
@@ -2038,6 +2051,7 @@ const NEITHER: &[&str] = &[
     "components/split-gives-material-twice.yaml: model.repeated",
     "components/split-gives-nothing-for-declared-variants.yaml: model.not_allowed",
     "components/split-gives-sum-too-large.yaml: model.not_allowed",
+    "components/split-gives-variant-unknown.yaml: model.unknown_value",
     // Two errors at one entry: with either one repaired the other still stands there.
     "components/split-loop-every-piece-back.yaml: model.not_allowed",
     "components/split-loop-every-piece-of-a-variant-back.yaml: model.not_allowed",
@@ -2098,6 +2112,8 @@ const NEITHER: &[&str] = &[
     // Without the entry the shares no longer make 100 %.
     "routing/priority-mix-twice.yaml: model.not_allowed",
     "routing/priority-mix-zero-share.yaml: model.not_allowed",
+    // As in a parts list: no declared variant is close.
+    "routing/variant-time-unknown.yaml: model.not_allowed",
     // Needs an Inspection in the flow; without the condition the next edge is never used.
     "routing/when-quality-without-inspection.yaml: model.not_allowed",
     "routing/when-reworks-without-inspection.yaml: model.not_allowed",
@@ -2115,6 +2131,7 @@ const REACHED: &[&str] = &[
     "args.unknown_argument",
     "args.unknown_command",
     "args.unknown_schema",
+    "checks.bare_share",
     "checks.duplicate",
     "checks.metric_syntax",
     "checks.missing_field",

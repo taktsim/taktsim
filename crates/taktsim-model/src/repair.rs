@@ -12,8 +12,8 @@
 //! change wrote or took away. If there is none, the error has neither.
 //!
 //! What the modeller wrote stays. A value replaces a refused one, but no entry, name or
-//! list item goes with it unless a step of the fix says `remove`, and a misspelt key
-//! keeps its content.
+//! list item goes with it unless a step of the fix says `remove`, and a misspelt key,
+//! the name of a variant included, keeps its content.
 //!
 //! The work is bounded by counts, never by time, so the same file gives the same
 //! errors on every machine.
@@ -410,7 +410,11 @@ impl Repairer<'_> {
             })?;
             (close.path().clone(), (*field).to_owned())
         } else {
-            return None;
+            // Without a close name, whether to correct or to declare it is the modeller's.
+            match undeclared_variant(error)? {
+                Undeclared::Meant(variant) => (path.clone(), variant),
+                Undeclared::NoneClose => return Some((None, Vec::new())),
+            }
         };
         let to = parent(&from).child(Segment::Key(meant.clone()));
         Some(renamed(tree, &from, &meant).map_or((None, Vec::new()), |fix| (Some(to), fix)))
@@ -1211,6 +1215,41 @@ fn changed(old: &Node, new: &Node) -> Option<usize> {
 fn is_material_id(segments: &[Segment]) -> bool {
     matches!(segments, [Segment::Key(section), Segment::Index(_), Segment::Key(key)]
         if (section == "materials" || section == "products") && key == "id")
+}
+
+/// A variant's name that no Source declares.
+enum Undeclared {
+    /// It is close to this one, which is declared.
+    Meant(String),
+    /// It is close to none.
+    NoneClose,
+}
+
+/// Whether `error` is about a variant that no Source declares and that has something of its
+/// own, such as a time in `cycle_time_by_variant`; and the declared one it is close to.
+/// To take the entry out would load, and silently give a misspelt variant the time of the
+/// others.
+fn undeclared_variant(error: &LoadError) -> Option<Undeclared> {
+    let [.., Segment::Key(map), Segment::Key(name)] = error.path().segments() else {
+        return None;
+    };
+    if !map.ends_with("_by_variant") {
+        return None;
+    }
+    let meant = if let LoadErrorKind::UnknownValue {
+        found, suggestion, ..
+    } = error.kind()
+    {
+        (found == name).then(|| suggestion.clone())
+    } else if let LoadErrorKind::NotAllowed { example, .. } = error.kind() {
+        // Another rule refuses the value there, and its example is one, not a name.
+        let is_name = Candidate::read(example)
+            .is_some_and(|c| str_of(&c.value).is_some() && !is_quantity(&c.value));
+        is_name.then(|| suggest(name, [example.as_str()]))
+    } else {
+        None
+    };
+    meant.map(|close| close.map_or(Undeclared::NoneClose, Undeclared::Meant))
 }
 
 /// Whether one of `names` is `id`, ignoring case.

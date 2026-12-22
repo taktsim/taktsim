@@ -683,7 +683,8 @@ pub enum LoadErrorKind {
     BareShare {
         /// The number as read.
         found: String,
-        /// The same share with its unit, e.g. `2%` for `0.02`.
+        /// The same share with its unit, e.g. `2%` for `0.02`; for a number above 1,
+        /// the number with the sign it lacks, `5%` for `5`.
         fix: String,
     },
     /// A value outside its allowed range, or breaking a rule of its field.

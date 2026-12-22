@@ -110,7 +110,7 @@ a step size, is not a component parameter, so it never changes the system hash. 
   orders needs `experiment.start`.
 - An edge from a component to itself, or one declared twice, is an error.
 - Another `format` version stops decoding with that one error.
-- **A share is written with its unit, `2%`.** A bare `0.02` is `BareShare`, with the fix `2%`.
+- **A share is written with its unit, `2%`.** A bare `0.02` is `BareShare`, with the fix `2%`; above 1 only the sign is missing: `5` gets `5%`.
 
 ### 11. JSON Schema
 

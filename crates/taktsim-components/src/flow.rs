@@ -1985,12 +1985,17 @@ fn check_variants(document: &Document, findings: &mut Findings) {
         for name in timed {
             if !declared.contains(name.id()) {
                 let known: Vec<&str> = declared.iter().copied().collect();
+                // The one meant, if the name is a misspelt one.
+                let meant = taktsim_model::suggest(name.id(), known.iter().copied());
                 not_allowed(
                     findings,
                     (name.place(), name.path()),
                     format!("the variant `{}`, which no Source declares", name.id()),
                     &format!("a variant some Source declares: {}", known.join(", ")),
-                    known.first().copied().unwrap_or("basic"),
+                    meant
+                        .as_deref()
+                        .or(known.first().copied())
+                        .unwrap_or("basic"),
                 );
             }
         }
