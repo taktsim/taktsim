@@ -4,7 +4,7 @@
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
   (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly),
-  ADR-0055 (§5, a Split); the text below is what holds now
+  ADR-0055 (§5, a Split), ADR-0056 (§7, orders); the text below is what holds now
 - Full text, with the questions and the check table that tests cite:
   `git show c6c70f4:docs/adr/0022-components-source-machine-buffer-sink.md`
 
@@ -118,7 +118,8 @@ no state.
   priority.
 - **S2.** The first batch comes after the first interval, not at time zero. A blocked Source holds its parts, and the next interval starts when the batch has
   left. So `interarrival` is an offered rate, reached only if there is room.
-- Without `interarrival` a Source makes a part whenever the next component takes one.
+- Without `interarrival` a Source makes a part whenever the next component takes one. With
+  `releases: orders` it does so only while a released order has units left (ADR-0056 §2).
 - Lead time and WIP count from release, when the part leaves its Source.
 - Attributes travel in `Arrive`, not in core. A higher `priority` goes first; absent is 0.
 - A Buffer chooses its part when the `Accept` arrives, by entry order, never by item number.
