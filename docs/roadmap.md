@@ -134,8 +134,8 @@ The criteria of the agent interface, which the owner placed in v0.3 on
 ### M21 — An agent reads less and guesses less
 
 Status: done. M21a (2026-12-22, PR #204), M21b (2026-12-22, PR #207) and M21c
-(2026-12-22, PR #206 and PR #220). Not done yet: #181's six tasks again with
-the new program (under "Tests"), a report and not a gate. Designed in
+(2026-12-22, PR #206 and PR #220). The six tasks were run again; the
+report is the last comment on #181. Designed in
 ADR-0052 (PR #193, 2026-12-21). Part of v0.3, as its first milestone (owner,
 2026-12-21).
 
