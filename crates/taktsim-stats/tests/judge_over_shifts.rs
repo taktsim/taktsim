@@ -7,8 +7,8 @@
 use proptest::prelude::*;
 use rstest::rstest;
 use taktsim_stats::{
-    Basis, Judgement, Method, NotJudged, Probability, Shifts, Side, StatsError, Verdict,
-    basis_over_shifts, judge, judge_over_shifts,
+    Basis, BothSpreads, Judgement, Method, NotJudged, Probability, Shifts, Side, StatsError,
+    Verdict, basis_over_shifts, judge, judge_over_shifts,
 };
 
 #[allow(clippy::unwrap_used)] // test helper: 0.05 is a probability
@@ -551,4 +551,41 @@ proptest! {
             prop_assert!(a.half_width() >= b.half_width(), "{a:?} < {b:?}");
         }
     }
+}
+
+/// `BothSpreads` read back from an interval gives that interval again, over single shifts
+/// and over batches of them, and the plant's part stays however many replications run.
+#[test]
+fn both_spreads_are_read_back_from_their_interval() {
+    for shifts in [2_usize, 9, 16, 17, 40] {
+        let value = |i: usize, j: usize| f64::from(u32::try_from((i * 7 + j * 5) % 11).unwrap());
+        let runs: Vec<Vec<f64>> = (0..12)
+            .map(|i| (0..shifts).map(|j| value(i, j) / 100.0).collect())
+            .collect();
+        let plant: Vec<f64> = (0..shifts)
+            .map(|j| if j * j % 3 == 0 { 0.0 } else { 3.0 })
+            .collect();
+        let j = judge_over_shifts(Shifts::Replications(&runs), &plant, 0.0, alpha(), 1).unwrap();
+        let interval = j.interval().unwrap();
+        assert_eq!(interval.method(), Method::PredictionBothSpreads);
+        let means: Vec<f64> = runs.iter().map(|r| mean(r)).collect();
+        let gaps: Vec<f64> = (0..shifts)
+            .map(|j| plant[j] - mean(&runs.iter().map(|r| r[j]).collect::<Vec<_>>()))
+            .collect();
+        let spreads = BothSpreads::behind(interval.standard_error(), &means, &gaps).unwrap();
+        let (now, degrees) = spreads.with(12).unwrap();
+        assert!(close(now, interval.standard_error()), "{shifts} shifts");
+        assert_eq!(degrees, interval.degrees_of_freedom(), "{shifts} shifts");
+        let (many, _) = spreads.with(1_000_000).unwrap();
+        assert!(many > 0.5 * now, "{shifts} shifts: {many}");
+        // More replications take only from the interval, never add to it.
+        let errors: Vec<f64> = [12, 13, 20, 100, 1_000]
+            .iter()
+            .map(|n| spreads.with(*n).unwrap().0)
+            .collect();
+        assert!(errors.windows(2).all(|w| w[1] < w[0]), "{errors:?}");
+    }
+    assert_eq!(BothSpreads::behind(1.0, &[1.0], &[0.0, 1.0]), None);
+    // The plant varies no more than the model: another method judges.
+    assert_eq!(BothSpreads::behind(0.1, &[1.0, 1.0], &[0.0, 0.0]), None);
 }

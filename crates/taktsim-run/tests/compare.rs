@@ -2133,3 +2133,70 @@ fn each_replication_is_its_mean_over_the_same_shifts() {
         "no replication left a lead time undefined in a shift"
     );
 }
+
+/// Issue #181: a value without data was told to get more readings, over dates the file
+/// covers. More would not help a name the data do not have, or data of another week.
+#[test]
+fn data_that_do_not_match_the_check_say_what_to_change() {
+    let entry = "  - {metric: wip(buf), data: {entity: Buffer, signal: level, kind: held}, threshold: {absolute: 1 parts}}\n";
+    let cases = [
+        (
+            "2026-03-02T06:10:00Z,Bufer,level,2,parts\n",
+            "matching_entity",
+        ),
+        (
+            "2026-04-02T06:10:00Z,Buffer,level,2,parts\n",
+            "matching_start",
+        ),
+        // In the run's time, but nothing at its start.
+        (
+            "2026-03-02T06:10:00Z,Buffer,level,2,parts\n",
+            "more_readings",
+        ),
+    ];
+    for (csv, need) in cases {
+        let document = comparison(csv, &checks("", entry));
+        let check = &document.checks[0];
+        assert_eq!(check.reason.as_deref(), Some("no_measured_value"), "{csv}");
+        let text = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Plain);
+        let words = taktsim_run::text::words::not_checked(if need == "more_readings" {
+            "no_measured_value"
+        } else {
+            need
+        });
+        assert!(text.contains(words), "{text}");
+        let step = check.next_step.as_ref().unwrap();
+        assert_eq!(step.needs, [need], "{csv}");
+        assert_eq!(step.readings.is_some(), need == "more_readings", "{csv}");
+    }
+}
+
+/// Issue #181: a threshold without its unit gets an example the metric takes.
+#[test]
+fn a_threshold_without_a_unit_names_the_unit() {
+    for (metric, number, example) in [
+        ("throughput(sink)", "5", "5 parts/h"),
+        ("lead_time(sink)", "0.5", "30s"),
+        ("wip(buf)", "1.5", "1.5 parts"),
+    ] {
+        let kind = if metric.starts_with("wip") {
+            "held"
+        } else {
+            "events"
+        };
+        let entry = |threshold: &str| {
+            let entry = format!(
+                "  - {{metric: {metric}, data: {{entity: Line, signal: s, kind: {kind}}}, threshold: {{absolute: {threshold}}}}}\n"
+            );
+            checks("", &entry)
+        };
+        let failure = failure("", &entry(number));
+        let line = &failure.diagnostics[0];
+        assert_eq!(line.type_name, "checks.not_allowed", "{metric}");
+        assert_eq!(line.path.as_deref(), Some("checks[0].threshold.absolute"));
+        assert_eq!(line.found.as_deref(), Some(number));
+        assert_eq!(line.example.as_deref(), Some(example), "{metric}");
+        // The example is accepted.
+        comparison("", &entry(example));
+    }
+}

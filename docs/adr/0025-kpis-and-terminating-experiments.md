@@ -4,8 +4,8 @@
   rest by review; condensed 2026-12-21
 - Changed since by ADR-0026 and ADR-0030 (warm-up), ADR-0033 (§5, §10), ADR-0035 (outcomes),
   ADR-0037 (`off`, KPIs per shift), ADR-0038 (§4), ADR-0039 (OEE, setups), ADR-0041
-  (`planned_stop`, `stopped`), ADR-0047 (error names), issues #137 and #181 (§8), ADR-0054 (materials,
-  Assembly: §1, §2), ADR-0055 (Split: §1, §2) and ADR-0056 (orders:
+  (`planned_stop`, `stopped`), ADR-0047 (error names), issues #137, #181 and #219 (§8), ADR-0054
+  (materials, Assembly: §1, §2), ADR-0055 (Split: §1, §2) and ADR-0056 (orders:
   §2, §5); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0025-kpis-and-terminating-experiments.md`

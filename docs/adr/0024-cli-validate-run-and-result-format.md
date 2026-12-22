@@ -3,8 +3,8 @@
 - Status: accepted (2026-11-30), by the owner; condensed 2026-12-21
 - Changed since by ADR-0025 (§3, `observables`), ADR-0028 (§3, §9), ADR-0033 (§3, §8, §10),
   ADR-0034 (§5), ADR-0036 (§3), ADR-0037 (§3), ADR-0038 (§3, §9, §10), ADR-0045 (§10),
-  ADR-0047 (§1, §9), ADR-0049 (§8) and, from v0.3, ADR-0052 (§9, §10) and ADR-0056 (§3); the text below is what
-  holds now
+  ADR-0047 (§1, §9), ADR-0049 (§8), issue #181 (§8) and, from v0.3, ADR-0052 (§9, §10) and
+  ADR-0056 (§3); the text below is what holds now
 - Full text, with the options, questions, disagreements and tests:
   `git show 33f4d47:docs/adr/0024-cli-validate-run-and-result-format.md`
 
