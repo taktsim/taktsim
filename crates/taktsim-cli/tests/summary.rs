@@ -236,21 +236,19 @@ fn experiment_id(outcome: &Outcome) -> String {
 
 /// A line that gets further behind an order a minute, due in the reverse of the list.
 fn many_orders(count: u32) -> String {
-    let orders: String = (0..count)
-        .map(|i| {
-            let due = 6 * 60 + 15 + count - i;
-            format!(
-                "\x20 - {{id: o{i}, quantity: 2 parts, release: \"2026-03-02\", \
-                 due: \"2026-03-02T{:02}:{:02}\"}}\n",
-                due / 60,
-                due % 60
-            )
-        })
-        .collect();
+    let order = |i: u32| {
+        let due = 6 * 60 + 15 + count - i;
+        let (hour, minute) = (due / 60, due % 60);
+        format!(
+            "\x20 - {{id: o{i}, quantity: 2 parts, release: \"2026-03-02\", \
+             due: \"2026-03-02T{hour:02}:{minute:02}\"}}"
+        )
+    };
+    let orders = (0..count).map(order).collect::<Vec<_>>().join("\n");
     format!(
         "format: \"1.0\"\nmodel: {{name: many-orders, seed: 1}}\n\
          experiment: {{type: terminating, start: \"2026-03-02T06:00:00Z\", horizon: 3h}}\n\
-         orders:\n{orders}components:\n\
+         orders:\n{orders}\ncomponents:\n\
          \x20 - {{id: source, type: Source, releases: orders}}\n\
          \x20 - {{id: weld, type: Machine, cycle_time: 1min}}\n\
          \x20 - {{id: sink, type: Sink}}\n\
