@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-20, PR #179), Decisions 1 to 3 by the owner, 4 and 5 by review;
   condensed 2026-12-21
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
-  interface first) and on 2026-12-22 (PR #NNN: v0.4 Viewer, before Calibrate); the text below
+  interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate); the text below
   is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
