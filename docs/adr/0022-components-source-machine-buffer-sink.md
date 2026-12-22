@@ -135,8 +135,8 @@ taken only when its key is there, and `variant` only with two or more variants, 
 
 At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, 2 calendar messages,
 3 `CycleDone` and `SetupDone`, 4 `NextArrival`, 5 `Arrive`, `Return` and `Status`,
-6 `Accept`, 7 `Decline`, 8 `Offer`, `OfferOf` and `Withdraw`, 9 `Pick`, 10 a Line's `TaktOver`.
-A Line's other messages go with 5 (ADR-0057 §7).
+6 `Accept`, 7 `Decline`, 8 `Offer`, `OfferOf`, `Withdraw` and a
+Line's `TaktOver`, 9 `Pick`. A Line's other messages go with 5 (ADR-0057 §7).
 
 ### 9. Trace
 
