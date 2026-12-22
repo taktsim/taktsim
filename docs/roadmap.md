@@ -587,7 +587,8 @@ number each time, and this file, the spec and the ADRs name the new numbers.
 - **v0.4 Viewer.** WASM engine; first viewer (line and station levels, state
   glow, live reload). Playback with scrubbing, comparison views and parameter
   write-back stay in v0.6. Needs ADRs: viewer rendering stack, async boundary
-  for its local server; and the physical reference laptop (ADR-0010).
+  for its local server. Its smoothness is measured on the owner's laptop
+  (ADR-0010, amended 2026-12-22).
 - **v0.5 Calibrate.** Observation format, metrics, `calibrate`,
   certificates, data-quality report, sharing client, parameter-library
   priors. Needs ADRs: optimizers, benchmark data, parameter library.

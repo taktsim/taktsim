@@ -39,7 +39,8 @@ Until then it was due "no later than" Optimize, whose playback builds on it. Its
 criteria are the ones it had: the WebAssembly engine build, line and station levels, state glow
 and live reload. Playback with scrubbing, the comparison views and parameter editing stay with
 Optimize. The price: fitting a model to data comes another version later, and until then a
-person fits by hand with `compare`; and the reference laptop (ADR-0010) is needed for v0.4.
+person fits by hand with `compare`; and a laptop to measure the viewer on is needed for v0.4
+(ADR-0010, amended 2026-12-22).
 
 ### 2. Nothing is added to v0.2
 
