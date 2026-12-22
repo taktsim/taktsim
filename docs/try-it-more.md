@@ -260,9 +260,9 @@ Parts per hour by variant  basic 42.9 · premium 10.8
   weld-2  working 47 % · waiting for parts 43 % · stuck: next station full 10 %
 ```
 
-Now send the rework back to `weld-1` instead. Save this as `mistake.yaml` (or copy
-`benchmarks/try-it/routing/mistake.yaml`): the same line, with `weld-1` in the last
-`split`.
+Now forget to say how many parts come back. Save this as `mistake.yaml` (or copy
+`benchmarks/try-it/routing/mistake.yaml`): the same line, with `to: [cut, pack]` in
+place of the last `split`.
 
 ```yaml
 format: "1.0"
@@ -282,7 +282,7 @@ flow:
   - {from: cut, to: [weld-1, weld-2], choose: shortest_queue}
   - {from: [weld-1, weld-2], to: qc}
   - {from: qc, to: paint, when: "variant == 'premium'"}
-  - {from: qc, split: {weld-1: 5%, pack: 95%}}
+  - {from: qc, to: [cut, pack]}
   - [paint, pack, sink]
 ```
 
@@ -291,13 +291,12 @@ taktsim validate mistake.yaml   # refused: exit code 1
 ```
 
 ```text
-error[model.not_allowed] flow[4].split["weld-1"]: new parts entering the loop of `weld-1` and `qc` at `qc` (`weld-2` -> `qc`, flow[2]), rather than at its return target `weld-1` is not allowed; …
-  example: cut
+error[model.not_allowed] flow[4]: a loop without an exit: cut -> weld-1 -> qc -> cut is not allowed; …
+  example: {from: qc, split: {cut: 5%, pack: 95%}}
 ```
 
-New parts may enter a rework loop only where reworked parts come back, so that the
-loop can never jam; here `weld-2` feeds the loop at `qc`. The message suggests `cut`,
-from your own model.
+A part would go to `cut` or `pack`, whichever is free first, so a finished part could go
+round for ever. The message suggests a split, with the names from your own model.
 
 **Look for:** `weld-1` works more than `weld-2`: a tie in queue length goes to the first
 in the list. Is that what you expected? Would you have known what to change from the
@@ -489,8 +488,7 @@ taktsim validate inspected.yaml --set "components.qc.rework_to=sink"   # refused
   example: weld
 ```
 
-The line as a diagram, with the rates and `rework_to` in the box of `qc` (step 10 says
-how to view it):
+The line as a diagram, with a dotted arrow for `rework_to` (step 10 says how to view it):
 
 ```sh
 taktsim render inspected.yaml
@@ -498,11 +496,52 @@ taktsim render inspected.yaml
 
 ```text
     c2["qc<br/>Inspection<br/>inspection_time: 40s<br/>scrap_rate: 2%<br/>rework_rate: 5%<br/>rework_to: weld"]
+…
+    c2 -.->|"rework_to"| c1
 ```
+
+Often faulty parts go to a repair bench beside the line instead, and then back to the
+inspection. Save this as `repair.yaml` (or copy
+`benchmarks/try-it/scrap-rework/repair.yaml`): a bench that takes 8 minutes a part, and
+premium parts that fail three times as often.
+
+```yaml
+format: "1.0"
+model: {name: line-with-bench, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, variants: {basic: 80%, premium: 20%}}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_rate_by_variant: {premium: 15%}, rework_to: repair}
+  - {id: repair, type: Machine, cycle_time: 8min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+  - [repair, qc]
+```
+
+```sh
+taktsim run repair.yaml --seed 1..20
+```
+
+```text
+In 8 h, line-with-bench made 591 ± 3 parts, 73.9 ± 0.4 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+…
+Inspected                  qc 648 outcomes: passed 91 % · rework 7 % · scrap 2 %
+…
+  weld    working 95 % · stuck: next station full 5 %
+  repair  working 69 % · waiting for parts 30 % · stuck: next station full 1 %
+  qc      working 90 % · waiting for parts 10 %
+```
+
+Welding no longer does the repairs. The bench does, and works 69 % of the 8 hours: about
+41 parts of 8 minutes each. The line never waits for the bench. If you make the bench
+slower, say 15 minutes, faulty parts pile up in front of it and the line goes on.
 
 Why: [Scrap and rework](concepts/12-scrap-rework.md).
 
-**Look for:** Does the formula hold within a few parts?
+**Look for:** Does the formula hold within a few parts? Can you tell from the result
+whether the bench keeps up?
 
 ## 7. Summer time and holidays on a shift calendar
 

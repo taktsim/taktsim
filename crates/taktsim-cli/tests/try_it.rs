@@ -248,7 +248,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 15);
+    assert_eq!(models, 16);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -320,7 +320,7 @@ fn a_file_said_to_be_another_with_one_change_is() {
         changed(
             &file("routing", "routed.yaml"),
             "split: {cut: 5%, pack: 95%}",
-            "split: {weld-1: 5%, pack: 95%}"
+            "to: [cut, pack]"
         )
     );
     assert_eq!(
@@ -494,8 +494,8 @@ fn more_3_check_taktsim_against_a_textbook_formula() {
     walk(&Page::More.step(3));
 }
 
-/// Explore more, step 4: the routed line prints the rows shown, and rework into the
-/// loop where new parts also enter it is refused as shown.
+/// Explore more, step 4: the routed line prints the rows shown, and a way back that
+/// states no share is refused as shown.
 #[test]
 fn more_4_send_parts_different_ways() {
     let walk = walk(&Page::More.step(4));

@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #106), by review; condensed 2026-12-21
 - Changed since by ADR-0039 (§8, OEE's quality), ADR-0041 (`stopped`) and ADR-0053 (a repair
-  bench, §4; time and rates per variant, §3, §9) and ADR-0054 (an Assembly, §4, §6); the text
-  below is what holds now
+  bench, §4, and its arrow in a diagram, §10; time and rates per variant, §3, §9) and ADR-0054
+  (an Assembly, §4, §6); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0035-inspection-scrap-and-rework.md`
 
@@ -136,7 +136,7 @@ reported at the whole entry; a `rework_to` that breaks §4; an endless loop (§3
 
 A new type moves no existing hash, and the model format stays `"1.0"`. Tag 22's query name is
 `inspection_decision`; tags 20 and 21 keep `arrive` and `return`. A diagram writes `rework_to`
-in the box, not as an arrow.
+in the box and draws it as a dotted arrow, so a repair bench hangs together with its line.
 
 ## Rejected
 
