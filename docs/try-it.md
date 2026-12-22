@@ -25,8 +25,13 @@ put the id that the run just before it printed on its last line
 (`Experiment id: exp-…`), all of it. The output on this page is trimmed to the lines
 that matter; yours has the same numbers.
 
-When you have done the tour, [Explore more](try-it-more.md) has the rest: warm-up,
-textbook formulas, routing, variants, scrap and rework, and more.
+When you have done the tour, [Explore more](try-it-more.md) has the rest: a week of
+orders and which finish late, parts joined into a product, a panel cut into boards, a
+repair bench, a car line whose stations move on together, and more.
+
+**Did the tour with an earlier version?** What is new in 0.3 is all in
+[Explore more](try-it-more.md): the repair bench in step 6, and steps 13 to 17. If you
+have time for one, take step 15, a week of orders.
 
 ## 1. Install
 

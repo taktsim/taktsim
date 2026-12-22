@@ -17,9 +17,9 @@ Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20) and v0.2.1 (2026-12-21);
 how each went is in [`docs/releasing.md`](releasing.md). Every milestone of
 v0.1 and v0.2 is done.
 
-**Next is v0.3 Lines** (ADR-0050): which kinds of line a model can describe.
-What had to come before it is done ("Before v0.3" below). M21 to
-M25 are done, so the next step is **M26**, the release.
+**Next is the release of v0.3 Lines** (ADR-0050): which kinds of line a model
+can describe. M21 to M25 are done. So the next step is **M26**, the release
+pull request; tagging and publishing are the owner's. Then v0.4 Calibrate.
 
 Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
 v0.3" below).
@@ -470,7 +470,10 @@ lots against a quicker changeover (step 17).
 
 ### M26 — v0.3 release
 
-Status: planned.
+Status: in progress. The acceptance checklist
+([`docs/v0.3-acceptance.md`](v0.3-acceptance.md), with the performance figures), the
+reality check ([`docs/reality-check-v0.3.md`](reality-check-v0.3.md)) and the Try it
+pages are done (2026-12-22); the release pull request is left.
 
 - Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C16,
   linked to its test or report.
