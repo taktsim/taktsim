@@ -391,6 +391,8 @@ struct PlaceFold {
     /// Items consumed since the fold began, before its window too, by class of that
     /// dimension.
     consumed: BTreeMap<u16, u64>,
+    /// Items made here from others in that time, by class.
+    made: BTreeMap<u16, u64>,
 }
 
 impl PlaceFold {
@@ -415,6 +417,7 @@ impl PlaceFold {
             changes: BTreeMap::new(),
             level_by_class: BTreeMap::new(),
             consumed: BTreeMap::new(),
+            made: BTreeMap::new(),
         }
     }
 }
@@ -437,6 +440,14 @@ impl ItemFold {
             .find(|(of, _)| Some(*of) == dimension)
             .map(|(_, class)| *class)
     }
+}
+
+/// The integral of each level, by class.
+fn integrals(levels: BTreeMap<u16, Level>) -> BTreeMap<u16, u128> {
+    levels
+        .into_iter()
+        .map(|(class, level)| (class, level.integral))
+        .collect()
 }
 
 /// One item more or one fewer.
@@ -548,7 +559,7 @@ impl KpiFold {
     }
 
     /// The same fold, which also keeps the items in the system and at each place, and
-    /// what each place consumed, per class of `dimension`. Call it before the first
+    /// what each place consumed and made of others, per class of `dimension`. Call it before the first
     /// fact.
     ///
     /// ```
@@ -892,12 +903,6 @@ impl KpiFold {
         for level in self.wip_by_class.values_mut() {
             level.advance(end);
         }
-        let integrals = |levels: BTreeMap<u16, Level>| -> BTreeMap<u16, u128> {
-            levels
-                .into_iter()
-                .map(|(class, level)| (class, level.integral))
-                .collect()
-        };
         let wip_series = self.wip_series.map(|series| series.finish(end));
         let start = self.start;
         let span = end.as_nanos() - start.as_nanos();
@@ -936,6 +941,7 @@ impl KpiFold {
                     changes: place.changes,
                     level_by_class: integrals(place.level_by_class),
                     consumed: place.consumed,
+                    made: place.made,
                 })
                 .collect(),
         })
@@ -1404,6 +1410,10 @@ impl KpiFold {
         if new.released.is_some() && released.is_some() {
             new.released = released;
         }
+        let at = new.at;
+        if self.leveled == Some(dimension) {
+            *self.place_mut(at)?.made.entry(class).or_insert(0) += 1;
+        }
         for (of, value) in classes {
             if of != dimension {
                 self.class(item, of, value)?;
@@ -1720,6 +1730,7 @@ pub struct PlaceKpis {
     changes: BTreeMap<(u16, u16, u16), u64>,
     level_by_class: BTreeMap<u16, u128>,
     consumed: BTreeMap<u16, u64>,
+    made: BTreeMap<u16, u64>,
 }
 
 impl PlaceKpis {
@@ -1751,6 +1762,21 @@ impl PlaceKpis {
     #[must_use]
     pub const fn consumed_by_class(&self) -> &BTreeMap<u16, u64> {
         &self.consumed
+    }
+
+    /// What it made of other items, by class of that dimension, counted as
+    /// [`consumed_by_class`](Self::consumed_by_class) is.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).by_class(0).finish("1s".parse()?)?;
+    /// assert!(report.place(0).is_some_and(|p| p.made_by_class().is_empty()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn made_by_class(&self) -> &BTreeMap<u16, u64> {
+        &self.made
     }
 
     /// The nanoseconds of the window in the state at `position`; 0 for none.
