@@ -1,6 +1,8 @@
 # ADR-0053: Repair beside the line, and inspection per variant
 
 - Status: accepted (2026-12-22, PR #208), by review
+- Changed since by ADR-0054 (an Assembly, §3) and ADR-0055 (a Split, §3); the text below is what
+  holds now
 - Blocks: M22
 - Amends: ADR-0023 §8, §12; ADR-0028 §5; ADR-0035 (vocabulary, §3, §4, §9); ADR-0039
   (vocabulary)
