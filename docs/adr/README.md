@@ -71,7 +71,7 @@ measurements.
 | [0054](0054-materials-parts-lists-and-assembly.md) | Materials, parts lists and Assembly | accepted | M23a |
 | [0055](0055-split-and-pieces-grouped-into-loads.md) | Split, and pieces grouped into loads | accepted | M23b |
 | [0056](0056-order-lists-lateness-and-on-time-delivery.md) | Order lists, lateness and on-time delivery | accepted | M24 |
-| [0057](0057-a-paced-line.md) | A paced line | proposed | M25a |
+| [0057](0057-a-paced-line.md) | A paced line | accepted | M25a |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
