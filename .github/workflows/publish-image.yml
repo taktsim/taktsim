@@ -1,21 +1,22 @@
-# Publishes the container image of a released version to quay.io (ADR-0059).
+# Publishes the container image of a released version to GitHub's
+# registry, as ghcr.io/taktsim/taktsim (ADR-0059).
 # Publishing is the owner's (CLAUDE.md, Roles): only the owner starts this
 # workflow, by hand, and its job `publish` waits for the owner's approval in the
-# GitHub environment `quay`, which accepts only the branch `main`. The steps, and
+# GitHub environment `ghcr`, which accepts only the branch `main`. The steps, and
 # the one-time setup, are in docs/releasing.md.
 #
 # It runs on main, not on the version's tag, so that it can publish the image of
 # a version that was released before this workflow existed or was last fixed.
 #
-# verify, without any login: started on main; the version is a published
+# verify, which can publish nothing: started on main; the version is a published
 # release whose tag is on main; the Linux archives are the ones that the tag's
 # own release run built and checked, and the same as the release's downloads;
 # the version has no image yet; the guard passes. Then it builds the image from
 # those archives (nothing is compiled).
 # check: the image runs every reference model to its golden hashes, on x86-64
 # and on ARM64.
-# publish: gets a login for quay.io that lasts an hour, by trusted publishing (no
-# secret is stored), and copies the checked image there, byte for byte.
+# publish: copies the checked image to the registry, byte for byte, with the
+# token GitHub gives this job; no secret is stored.
 # confirm: anyone can pull it, and it is that image.
 #
 # ci/image-guard.sh allows publishing an image only here and only like this.
@@ -44,12 +45,13 @@ env:
 
 jobs:
   verify:
-    name: verify (a release on main, its own archives; no login)
+    name: verify (a release on main, its own archives; publishes nothing)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       actions: read
+      packages: read
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     env:
@@ -89,24 +91,19 @@ jobs:
             echo "::error::v$VERSION is a draft; publish the release first (docs/releasing.md)"
             exit 1
           fi
-      # 404: a public repository without this tag. 401: no such repository, or a
-      # private one.
+      # 404: no version was ever published.
       - name: the version has no image yet
         shell: bash
         run: |
-          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 -H 'Accept: application/vnd.oci.image.index.v1+json' "https://quay.io/v2/$REPOSITORY/manifests/$VERSION")
-          case "$code" in
-            404) ;;
-            200)
-              echo "::error::quay.io/$REPOSITORY:$VERSION is already published; a published version is never replaced"
-              exit 1 ;;
-            401)
-              echo "::error::quay.io/$REPOSITORY does not exist or is not public (docs/releasing.md)"
-              exit 1 ;;
-            *)
-              echo "::error::quay.io answered HTTP $code"
-              exit 1 ;;
-          esac
+          if tags=$(gh api --paginate "orgs/taktsim/packages/container/taktsim/versions" --jq '.[].metadata.container.tags[]' 2>error); then
+            if grep -qxF -- "$VERSION" <<<"$tags"; then
+              echo "::error::ghcr.io/$REPOSITORY:$VERSION is already published; a published version is never replaced"
+              exit 1
+            fi
+          elif ! grep -qF '(HTTP 404)' error; then
+            echo "::error::GitHub does not say which versions are published: $(cat error)"
+            exit 1
+          fi
       # From the artifacts of the tag's run, which nobody can change afterwards;
       # a release's files can be replaced. They are kept for 90 days.
       - name: the archives that the tag's release run built and checked
@@ -174,17 +171,16 @@ jobs:
           ci/image-check.sh taktsim:check "$VERSION" released | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish:
-    name: publish to quay.io (${{ inputs.version }})
+    name: publish to ghcr.io (${{ inputs.version }})
     needs: [verify, check]
     if: github.ref == 'refs/heads/main'
-    environment: quay
+    environment: ghcr
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      id-token: write
+      packages: write
     env:
-      # The robot account that trusts this environment (docs/releasing.md).
-      ROBOT: taktsim+github
+      GH_TOKEN: ${{ github.token }}
       DIGEST: ${{ needs.verify.outputs.digest }}
     steps:
       # No checkout: the job runs nothing but what stands here, and
@@ -192,7 +188,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image
-      - name: copy the checked image to quay.io
+      - name: copy the checked image to ghcr.io
         shell: bash
         run: |
           if [ "$(skopeo inspect --raw oci-archive:image.tar | sha256sum | cut -d' ' -f1)" != "${DIGEST#sha256:}" ]; then
@@ -200,18 +196,18 @@ jobs:
             exit 1
           fi
           # Again, since a re-run of this job alone does not repeat verify.
-          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 -H 'Accept: application/vnd.oci.image.index.v1+json' "https://quay.io/v2/$REPOSITORY/manifests/$VERSION")
-          if [ "$code" != 404 ]; then
-            echo "::error::quay.io/$REPOSITORY:$VERSION is already published, or quay.io cannot say (HTTP $code)"
+          if tags=$(gh api --paginate "orgs/taktsim/packages/container/taktsim/versions" --jq '.[].metadata.container.tags[]' 2>error); then
+            if grep -qxF -- "$VERSION" <<<"$tags"; then
+              echo "::error::ghcr.io/$REPOSITORY:$VERSION is already published"
+              exit 1
+            fi
+          elif ! grep -qF '(HTTP 404)' error; then
+            echo "::error::GitHub does not say which versions are published: $(cat error)"
             exit 1
           fi
-          identity=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
-          echo "::add-mask::$identity"
-          login=$(curl -sSf -u "$ROBOT:$identity" https://quay.io/oauth2/federation/robot/token | jq -er .token)
-          echo "::add-mask::$login"
-          skopeo login --username "$ROBOT" --password-stdin quay.io <<<"$login"
-          skopeo copy --all --preserve-digests oci-archive:image.tar "docker://quay.io/$REPOSITORY:$VERSION"
-          skopeo logout quay.io
+          skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io <<<"$GH_TOKEN"
+          skopeo copy --all --preserve-digests oci-archive:image.tar "docker://ghcr.io/$REPOSITORY:$VERSION"
+          skopeo logout ghcr.io
 
   confirm:
     name: confirm (anyone can pull it)
@@ -223,10 +219,14 @@ jobs:
     steps:
       - shell: bash
         run: |
-          got=$(skopeo inspect --raw "docker://quay.io/$REPOSITORY:$VERSION" | sha256sum | cut -d' ' -f1)
-          if [ "sha256:$got" != "$DIGEST" ]; then
-            echo "::error::quay.io/$REPOSITORY:$VERSION is sha256:$got, and verify built $DIGEST"
+          if ! skopeo inspect --raw "docker://ghcr.io/$REPOSITORY:$VERSION" >manifest; then
+            echo "::error::the image is not public: make the package public, then re-run this job (docs/releasing.md)"
             exit 1
           fi
-          docker run --rm "quay.io/$REPOSITORY:$VERSION" --version
-          echo "Published: \`docker run --rm quay.io/$REPOSITORY:$VERSION --version\` ($DIGEST)" >>"$GITHUB_STEP_SUMMARY"
+          got=$(sha256sum manifest | cut -d' ' -f1)
+          if [ "sha256:$got" != "$DIGEST" ]; then
+            echo "::error::ghcr.io/$REPOSITORY:$VERSION is sha256:$got, and verify built $DIGEST"
+            exit 1
+          fi
+          docker run --rm "ghcr.io/$REPOSITORY:$VERSION" --version
+          echo "Published: \`docker run --rm ghcr.io/$REPOSITORY:$VERSION --version\` ($DIGEST)" >>"$GITHUB_STEP_SUMMARY"

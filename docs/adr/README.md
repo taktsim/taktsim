@@ -73,7 +73,7 @@ measurements.
 | [0056](0056-order-lists-lateness-and-on-time-delivery.md) | Order lists, lateness and on-time delivery | accepted | M24 |
 | [0057](0057-a-paced-line.md) | A paced line | accepted | M25a |
 | [0058](0058-a-changeover-a-line-makes-together.md) | A changeover a line makes together | accepted | M25b |
-| [0059](0059-a-container-image.md) | A container image, published to quay.io | accepted | after 0.3.0 |
+| [0059](0059-a-container-image.md) | A container image, published to GitHub's registry | accepted | after 0.3.0 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters

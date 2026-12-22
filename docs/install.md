@@ -99,7 +99,7 @@ Add this to `~/.zshrc` (on Linux, `~/.bashrc`) and open a new terminal:
 ```sh
 taktsim() {
   docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD":/work \
-    quay.io/taktsim/taktsim:0.3.0 "$@"
+    ghcr.io/taktsim/taktsim:0.3.0 "$@"
 }
 ```
 

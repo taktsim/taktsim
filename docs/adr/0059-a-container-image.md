@@ -1,6 +1,6 @@
-# ADR-0059: A container image, published to quay.io
+# ADR-0059: A container image, published to GitHub's registry
 
-- Status: accepted (2026-12-22, PR #235), by the owner's approval of that pull request
+- Status: accepted (2026-12-22, PR #235), by the owner, who chose the registry (§5)
 - What the owner clicks: [Releasing](../releasing.md#the-container-image)
 
 ## Context
@@ -14,7 +14,7 @@ it lives and who can publish it are the owner's.
 
 ### 1. One image, from the release's own programs
 
-`quay.io/taktsim/taktsim:<version>`, for `linux/amd64` and `linux/arm64`. It holds the `taktsim`
+`ghcr.io/taktsim/taktsim:<version>`, for `linux/amd64` and `linux/arm64`. It holds the `taktsim`
 program of the version's two Linux archives and the licences. Nothing is compiled again, so the
 image runs the very program whose traces were checked. Macs with Apple silicon run the ARM64 one
 without emulation. No job needs a Mac.
@@ -42,29 +42,29 @@ on the tag as `publish.yml` does, so that it can publish versions tagged before 
 fixed; `main` is protected by pull requests and by the owner's approval of `.github/`, `ci/` and
 `packaging/`, which hold everything the workflow runs.
 
-1. **verify**, without a login: the version is a published release whose tag is on `main`; the
+1. **verify**, which cannot publish: the version is a published release whose tag is on `main`; the
    archives come from the tag's own green release run, whose artifacts cannot be edited, and
    match the release's `SHA256SUMS`; it builds the image.
 2. **check**, on a machine of each architecture: the image gives every reference model's golden
    hashes, and its runs are in the mounted folder afterwards.
-3. **publish**, in the environment `quay`, which waits for the owner: copies that image, by
-   digest, if the version still has none. It has no checkout and runs only `skopeo`, `curl`, `jq`
-   and `sha256sum`.
+3. **publish**, in the environment `ghcr`, which waits for the owner: copies that image, by
+   digest, if the version still has none. It has no checkout and runs only `skopeo`,
+   `gh` and a few shell tools.
 4. **confirm**: an anonymous pull gives the same digest.
 
 The release rehearsal builds and checks the image too, and publishes nothing.
 
-### 5. Where: quay.io, because it can wait for the owner
+### 5. Where: GitHub's registry, by the owner's decision
 
-quay.io offers the trusted publishing that ADR-0032 uses for crates.io: its robot account trusts
-only a job in this repository's environment `quay`, gets a login for an hour, and no secret is
-stored. The environment accepts only `main` and waits for the owner; its rules
-are the whole defence, so they are set before quay.io trusts it. Quay plans to require an audience
-in that exchange; the workflow then needs one more parameter.
+The owner chose it on 2026-12-22, knowing the risk below: it needs no further account, the least
+setup, and users know the name. The job uses the token GitHub gives it, so no secret is stored,
+and the environment `ghcr` accepts only `main` and waits for the owner.
 
-**GitHub's own registry cannot do that.** It accepts the token GitHub gives to every workflow
-run. Whoever can push a branch, the project's bot and its agents included, could push a workflow
-with `packages: write` and publish or replace an image, without anyone's approval.
+**That approval binds only this workflow.** GitHub's registry takes an image from any workflow
+run of this repository that asks for `packages: write`. Whoever can push a branch, the project's
+bot and its agents included, could publish or replace an image without anyone's approval. The
+guard and the reviews keep such a workflow off `main`; nothing keeps it off a branch. So an image
+is protected less than the crates (ADR-0032).
 
 ### 6. The guard
 
@@ -77,7 +77,8 @@ defence, as in ADR-0032 §2.
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| quay.io | GitHub's registry | §5; closing the gap needs a personal token with access to all packages, kept as a secret |
+| GitHub's registry | quay.io, which can trust only an approved environment, as crates.io does | the owner preferred GitHub (§5); it needs an account with Red Hat |
+| | GitHub's registry with a personal token in the environment | a secret with access to all packages, renewed by hand |
 | | Docker Hub | trusted publishing there is, by the reports we found, for paid plans or an application as an open-source project |
 | Both architectures | x86-64 only | slow emulation on current Macs |
 | The release's programs | compiling in the image | another program than the tested one |
@@ -89,7 +90,7 @@ defence, as in ADR-0032 §2.
 
 | Decision | Reversing costs |
 | --- | --- |
-| The name `quay.io/taktsim/taktsim` | users change their command; old versions stay there |
+| The name `ghcr.io/taktsim/taktsim` | users change their command; old versions stay there |
 | `/work` and the entry point | every documented command and script |
 | ARM64 and x86-64 | removing one drops its users |
-| The environment `quay` and the robot `taktsim+github` | the owner changes both on quay.io and GitHub |
+| A public package | it cannot be made private again |

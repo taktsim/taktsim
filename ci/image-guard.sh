@@ -7,27 +7,26 @@
 # build --push`, `type=registry`, `skopeo copy` to `docker://`, `crane`, `oras`,
 # the usual actions), also with options in between or continued on the next line;
 # `packages: write` or `write-all`, with which any workflow could push to
-# GitHub's own registry; Quay's trusted publishing.
+# GitHub's registry; Quay's trusted publishing.
 #
 # There, only if all of these hold:
 # - its only trigger is `workflow_dispatch`; its top-level permissions are
 #   exactly `contents: read`, its top-level env exactly VERSION and REPOSITORY;
 #   no top-level key but name, on, permissions, concurrency, env and jobs;
-# - no secret, no `packages:`, no YAML anchor or alias, no quoted key, no step or
+# - no secret, no YAML anchor or alias, no quoted key, no step or
 #   mapping in flow style; every action pinned by a full commit SHA;
 # - the job `publish` is, word for word, the text at the end of this file
 #   (without comments; the action's SHA may change). So every change to what runs
 #   beside the login is made twice, and seen twice;
-# - no other job logs in, pushes or has `id-token`;
+# - no other job logs in, pushes, or has `id-token` or more than `packages: read`;
 # - the job `verify` runs `git merge-base --is-ancestor ... origin/main` and this
 #   guard.
 #
 # A line whose first word starts with `#` is a comment and is not read. Outside
-# the job `publish` it matches text, so it is a second line of defence. It misses
-# a command built from variables, an unlisted program or action, a script outside
-# ci/, a local action, and a registry's API called directly. The first line is
-# that quay.io gives a login only to a job in the environment `quay`, which waits
-# for the owner's approval and accepts only `main`.
+# the job `publish` it matches text, and it misses a command built from variables,
+# an unlisted program or action, a script outside ci/, a local action, and a
+# registry's API called directly. Nor can it see a workflow on a branch that is
+# not merged, which GitHub would let publish (ADR-0059 §5, accepted by the owner).
 # Usage: ci/image-guard.sh [root]   (default: the repository)
 set -euo pipefail
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -78,7 +77,7 @@ block() {
 
 none "$text" $'\t' "a tab"
 none "$text" 'secrets' "a secret"
-none "$text" "$grant|packages" "a grant for packages"
+none "$text" 'write-all' "a grant of every permission"
 none "$text" 'pull_request' "a trigger from a pull request"
 none "$text" '^[[:space:]]*(-[[:space:]]+)?([A-Za-z0-9_-]+:[[:space:]]+)?[&*][A-Za-z0-9_-]+[[:space:]]*$|<<:' "a YAML anchor or alias"
 none "$text" '^[[:space:]]*(-[[:space:]]+)?["'\''][^"'\'']*["'\''][[:space:]]*:' "a quoted key"
@@ -96,6 +95,7 @@ verify=$(block "$text" '  verify:')
 # Everything but the job publish: the same rules as for any other file.
 rest=$(awk '/^  publish:$/ { off = 1; next } /^ ? ?[^ ]/ { off = 0 } !off' <<<"$text")
 none "$rest" "$push|id-token|ACTIONS_ID_TOKEN" "a login or a push outside the job publish"
+none "$(grep -E 'packages["'\'']?[[:space:]]*:' <<<"$rest" | grep -vxE ' +packages: read' || true)" '.' "a grant for packages outside the job publish"
 grep -qE '^ +(if ! )?git merge-base --is-ancestor [^#]*origin/main' <<<"$verify" ||
   bad "the job verify does not run 'git merge-base --is-ancestor ... origin/main'"
 grep -qE '^ +(- )?run: ci/image-guard\.sh$' <<<"$verify" || bad "the job verify does not run ci/image-guard.sh"
@@ -113,37 +113,37 @@ echo "image guard: only $name publishes an image, and it meets every condition (
 exit 0
 
 # --- the job publish ---
-    name: publish to quay.io (${{ inputs.version }})
+    name: publish to ghcr.io (${{ inputs.version }})
     needs: [verify, check]
     if: github.ref == 'refs/heads/main'
-    environment: quay
+    environment: ghcr
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      id-token: write
+      packages: write
     env:
-      ROBOT: taktsim+github
+      GH_TOKEN: ${{ github.token }}
       DIGEST: ${{ needs.verify.outputs.digest }}
     steps:
       - uses: actions/download-artifact@<sha>
         with:
           name: image
-      - name: copy the checked image to quay.io
+      - name: copy the checked image to ghcr.io
         shell: bash
         run: |
           if [ "$(skopeo inspect --raw oci-archive:image.tar | sha256sum | cut -d' ' -f1)" != "${DIGEST#sha256:}" ]; then
             echo "::error::the image is not the one verify built"
             exit 1
           fi
-          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 -H 'Accept: application/vnd.oci.image.index.v1+json' "https://quay.io/v2/$REPOSITORY/manifests/$VERSION")
-          if [ "$code" != 404 ]; then
-            echo "::error::quay.io/$REPOSITORY:$VERSION is already published, or quay.io cannot say (HTTP $code)"
+          if tags=$(gh api --paginate "orgs/taktsim/packages/container/taktsim/versions" --jq '.[].metadata.container.tags[]' 2>error); then
+            if grep -qxF -- "$VERSION" <<<"$tags"; then
+              echo "::error::ghcr.io/$REPOSITORY:$VERSION is already published"
+              exit 1
+            fi
+          elif ! grep -qF '(HTTP 404)' error; then
+            echo "::error::GitHub does not say which versions are published: $(cat error)"
             exit 1
           fi
-          identity=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
-          echo "::add-mask::$identity"
-          login=$(curl -sSf -u "$ROBOT:$identity" https://quay.io/oauth2/federation/robot/token | jq -er .token)
-          echo "::add-mask::$login"
-          skopeo login --username "$ROBOT" --password-stdin quay.io <<<"$login"
-          skopeo copy --all --preserve-digests oci-archive:image.tar "docker://quay.io/$REPOSITORY:$VERSION"
-          skopeo logout quay.io
+          skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io <<<"$GH_TOKEN"
+          skopeo copy --all --preserve-digests oci-archive:image.tar "docker://ghcr.io/$REPOSITORY:$VERSION"
+          skopeo logout ghcr.io

@@ -103,4 +103,4 @@
   - [0056 Order lists, lateness and on-time delivery](adr/0056-order-lists-lateness-and-on-time-delivery.md)
   - [0057 A paced line](adr/0057-a-paced-line.md)
   - [0058 A changeover a line makes together](adr/0058-a-changeover-a-line-makes-together.md)
-  - [0059 A container image, published to quay.io](adr/0059-a-container-image.md)
+  - [0059 A container image, published to GitHub's registry](adr/0059-a-container-image.md)
