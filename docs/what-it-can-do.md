@@ -117,10 +117,27 @@ An agent uses the same commands and reads the same answers as you.
 **Try it, step 8:** give an agent an engineer's description of a packing line and its
 measurements, and see where it gets stuck on the way to a model that matches.
 
-[Explore more](try-it-more.md) has the rest, such as parts sent different ways,
-scrap and rework, parts joined into a product, a panel cut into boards, a line of 499
-machines, a week of orders with the ones that finish late, a car line whose stations
-all move on together, and a line that changes over as one.
+## 9. Lines that do more than pass a part along
+
+The line in the examples is a simple one. These are in [Explore more](try-it-more.md),
+each with a small line of its own:
+
+- **"Will this week's orders be on time?"** You give a list of orders with their dates.
+  taktsim names the ones that finish late, in how many of the runs and by how much. In the
+  example, 78 % are on time, and with a second welder all of them (step 15).
+- **"Are there enough bolts?"** A station joins parts by a parts list, such as a frame and
+  six bolts, and waits when one of them is missing (step 13).
+- **"The saw is fast, so why does it wait?"** One part becomes many, such as a panel cut
+  into eight boards (step 14).
+- **"Can the repair bench keep up?"** Faulty parts leave the line, are repaired beside it
+  and are tested again (step 6).
+- **"Which station stops the line most?"** On a car line all stations move on together,
+  and one that breaks down stops them all (step 16).
+- **"Bigger lots, or a faster changeover?"** The whole line runs empty and changes over
+  as one (step 17).
+
+Explore more also has parts sent different ways, variants in a planned order, and a line
+of 499 machines.
 
 ## What it does not do yet
 

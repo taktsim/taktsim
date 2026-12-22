@@ -12,6 +12,10 @@ a file too long to show comes with a link to download it instead. Then run its
 commands. Where a command shows `<experiment-id>` or `<run-id>`, put the
 id that the run just before it printed on its last line. Take the steps in any order.
 
+**To describe a line of your own,** start with the step that looks most like it: a repair
+bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
+together (16), or a line that changes over as one (17).
+
 ## 1. Run until the answer is precise enough
 
 You'll see taktsim decide how many runs it needs for the precision you ask.
