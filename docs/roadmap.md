@@ -24,9 +24,10 @@ done.
 2. **a full review of the architecture**;
 3. **v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
 
-The first two are under "Before v0.4". Beside them, as parallel tracks: the
-container image (PR #235) and the first half of the Claude Code plugin ("v0.4
-Viewer").
+The first two are under "Before v0.4". Beside them, as a parallel track:
+the first half of the Claude Code plugin ("v0.4 Viewer"). The container image
+is merged (PR #235, ADR-0059); its setup and each publishing are the owner's
+steps ([`docs/releasing.md`](releasing.md)).
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -41,8 +42,7 @@ Milestones that need nothing from each other may be built side by side
 (owner, 2026-10-25 and 2026-12-06). Each track has its own branch, pull
 request and ADR number. A track does not edit the roadmap, the ADR index or
 CLAUDE.md; the lead session integrates. A Try it step that needs another
-track's milestone is done when that milestone lands. Open: the container
-image (PR #235). Planned: the first half of the Claude Code plugin, and
+track's milestone is done when that milestone lands. Planned: the first half of the Claude Code plugin, and
 M29 beside M28 ("v0.4 Viewer").
 
 ---
@@ -543,8 +543,9 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: planned. It starts once "Before v0.4" below is done. The milestones continue v0.3's numbers and come one at a time, but for
-M29, which can run beside M28. Each ends with a step on the Try it page; M29
+Status: planned. It starts once "Before v0.4" below is done. The milestones
+continue v0.3's numbers and come one at a time, but for M29, which can run
+beside M28. Each ends with a step on the Try it page; M29
 is tried with M30. Each ADR is written when its milestone starts, from the
 next free number on.
 
