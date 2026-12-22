@@ -1051,7 +1051,16 @@ impl Component {
         )
     }
 
-    pub(crate) fn references(&self) -> Vec<&ComponentRef> {
+    /// The components its parameters name, such as an Inspection's `rework_to`; each
+    /// reference has the path of the key that names it.
+    ///
+    /// ```
+    /// fn names(c: &taktsim_model::Component) -> Vec<&str> {
+    ///     c.references().into_iter().map(|r| r.id()).collect()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn references(&self) -> Vec<&ComponentRef> {
         self.params.references()
     }
 

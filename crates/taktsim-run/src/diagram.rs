@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 
 use taktsim_components::{Domain, Ports, Registry};
 use taktsim_model::{
-    Document, Encode, Fields, Format, Json, Model, Override, Record, SystemHash, record_schema,
+    Document, Encode, Fields, Format, Json, Model, Override, Record, Segment, SystemHash,
+    record_schema,
 };
 
 use crate::ModelSource;
@@ -297,6 +298,17 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
             }
         }
     }
+    // A way a parameter gives, such as `rework_to`, beside the edges of `flow`.
+    for component in document.components() {
+        for to in component.references() {
+            let label = match to.path().segments().last() {
+                Some(Segment::Key(key)) => key.as_str(),
+                Some(Segment::Index(_)) | None => "",
+            };
+            let (a, b) = (node(component.id()), node(to.id()));
+            let _ = writeln!(text, "    {a} -.->|\"{}\"| {b}", mermaid_escape(label));
+        }
+    }
     Ok(text)
 }
 
@@ -304,7 +316,8 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
 /// component in model order, its shape from its type's ports, its label its id,
 /// type and the parameters its type summarizes; one arrow per pair of an edge,
 /// labelled with its condition, choice rule and share, numbered where a component
-/// has two or more leaving entries. Reads the model, writes nothing.
+/// has two or more leaving entries; and one dotted arrow for each component a parameter
+/// names, such as `rework_to`, labelled with its key. Reads the model, writes nothing.
 ///
 /// # Errors
 ///
