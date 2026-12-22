@@ -1,0 +1,47 @@
+# A three-level parts list with scrap and rework: two plates and four bolts make a
+# module, a frame and three modules a vehicle, a vehicle and its papers a shipment.
+# Modules are checked: some are scrapped, some go back to be worked on again, which takes
+# no new parts. Vehicles are tested and go back too.
+#
+# Per material, at every event, what was created is alive, consumed, scrapped or
+# delivered. So over a run: plates consumed = 2 x modules made, bolts = 4 x, frames =
+# vehicles made, modules consumed = 3 x vehicles made, papers = vehicles consumed =
+# shipments made.
+format: "1.0"
+model: {name: three-level-assembly, seed: 1}
+experiment: {type: terminating, horizon: 24h}
+materials:
+  - {id: frame, unit: parts}
+  - {id: plate, unit: parts}
+  - {id: bolt, unit: parts}
+  - {id: papers, unit: parts}
+products:
+  - id: module
+    bom:
+      - {material: plate, qty: 2 parts}
+      - {material: bolt, qty: 4 parts}
+  - id: vehicle
+    bom:
+      - {material: frame, qty: 1 parts}
+      - {material: module, qty: 3 parts}
+  - id: shipment
+    bom:
+      - {material: vehicle, qty: 1 parts}
+      - {material: papers, qty: 1 parts}
+components:
+  - {id: frames, type: Source, material: frame, interarrival: {dist: exponential, mean: 5min}, variants: {left: 50%, right: 50%}}
+  - {id: plates, type: Source, material: plate}
+  - {id: bolts, type: Source, material: bolt, interarrival: 15s}
+  - {id: print, type: Source, material: papers}
+  - {id: join, type: Assembly, produces: module, cycle_time: {dist: lognormal, mean: 70s, sigma: 0.2}}
+  - {id: check, type: Inspection, inspection_time: 20s, scrap_rate: 5%, rework_rate: 10%, rework_to: join}
+  - {id: shelf, type: Buffer, capacity: 6 parts}
+  - {id: marry, type: Assembly, produces: vehicle, cycle_time: 4min, setup: {per_variant: 30s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min}
+  - {id: test, type: Inspection, inspection_time: 1min, rework_rate: 15%, rework_to: marry}
+  - {id: pack, type: Assembly, produces: shipment, cycle_time: 30s}
+  - {id: sink, type: Sink}
+flow:
+  - [plates, join, check, shelf, marry, test, pack, sink]
+  - [bolts, join]
+  - [frames, marry]
+  - [print, pack]

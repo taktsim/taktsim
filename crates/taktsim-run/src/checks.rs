@@ -657,7 +657,7 @@ impl Decode for MetricText {
         String::schema(schemas)
             .with(
                 "description",
-                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
+                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
             )
             .with(
                 "examples",
@@ -913,6 +913,9 @@ pub(crate) struct Check {
     pub(crate) statistic: Option<(&'static str, Option<u8>)>,
     /// An OEE check's factor, the label of its row (ADR-0039 §10); `oee` by default.
     pub(crate) factor: Option<&'static str>,
+    /// For a throughput check: the class whose row it reads, with its dimension, such as
+    /// a material (ADR-0054 §7); `None` for the total.
+    pub(crate) class: Option<(&'static str, String)>,
     /// For an OEE check: whether some variant of the component takes its mean time as
     /// its ideal time, since no key states one (ADR-0039 §3).
     pub(crate) ideal_not_stated: bool,
@@ -1056,6 +1059,33 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
     }
 }
 
+/// Two checks, `first` and `index`, of one row of one metric.
+fn duplicate(
+    place: &Place<'_>,
+    first: usize,
+    (index, check): (usize, &RawCheck),
+    resolved: &Check,
+) -> Diagnostic {
+    let row = match (&resolved.class, resolved.factor) {
+        (Some((dimension, class)), _) => format!("[{dimension}={class}]"),
+        (None, Some(factor)) => format!(" {factor}"),
+        (None, None) => String::new(),
+    };
+    place
+        .error(
+            "checks.duplicate",
+            format!(
+                "checks {first} and {index} both compare {}{row}; two thresholds for one value would contradict each other",
+                resolved.metric,
+            ),
+            &format!("checks[{index}].metric"),
+            check.metric_at,
+        )
+        .found(resolved.metric.clone())
+        .allowed("each metric, with its row, once")
+        .example("one entry per metric")
+}
+
 /// Reads and checks a checks file against `document`: every error of the first stage
 /// that has any (decoding, then the checks against the model).
 pub(crate) fn load_checks<D: Domain>(
@@ -1120,24 +1150,10 @@ pub(crate) fn load_checks<D: Domain>(
                 resolved.metric.clone(),
                 resolved.statistic.map(|s| s.0),
                 resolved.factor,
+                resolved.class.clone(),
             );
             if let Some(first) = seen.insert(key, index) {
-                errors.push(
-                    place
-                        .error(
-                            "checks.duplicate",
-                            format!(
-                                "checks {first} and {index} both compare {}{}; two thresholds for one value would contradict each other",
-                                resolved.metric,
-                                resolved.factor.map_or_else(String::new, |f| format!(" {f}"))
-                            ),
-                            &format!("checks[{index}].metric"),
-                            check.metric_at,
-                        )
-                        .found(resolved.metric.clone())
-                        .allowed("each metric, with its statistic or factor, once")
-                        .example("one entry per metric"),
-                );
+                errors.push(duplicate(&place, first, (index, check), &resolved));
             }
             checks.push(resolved);
         }
@@ -1915,12 +1931,18 @@ fn resolve_check<D: Domain>(
         }
     }
     // The row, in brackets after the metric (ADR-0047 §2): a lead time's statistic, an
-    // OEE check's factor (ADR-0039 §10); no other label picks a row of a check.
+    // OEE check's factor (ADR-0039 §10), a class that has a row of its own there, such as
+    // a material (ADR-0054 §7); no other label picks a row of a check.
+    let there = if kpi == Kpi::Deliveries {
+        classes_at_place(registry, document, &subject)
+    } else {
+        None
+    };
     let label = match kpi {
         Kpi::Transit => Some("statistic"),
         Kpi::Oee => Some("factor"),
-        Kpi::Deliveries
-        | Kpi::Occupancy
+        Kpi::Deliveries => there.as_ref().map(|(dimension, _)| *dimension),
+        Kpi::Occupancy
         | Kpi::StateShares
         | Kpi::InProgress
         | Kpi::AwaitingRelease
@@ -1929,12 +1951,22 @@ fn resolve_check<D: Domain>(
         | Kpi::ChangeoverShare
         | Kpi::Changeovers => None,
     };
+    // The example of a row: its label and a value of it.
+    let of_row = match (&there, label) {
+        (Some((dimension, classes)), _) => {
+            format!(
+                "[{dimension}={}]",
+                classes.first().map_or("", String::as_str)
+            )
+        }
+        (None, Some("statistic")) => "[statistic=p90]".to_owned(),
+        (None, _) => "[factor=availability]".to_owned(),
+    };
     let mut row: Option<&str> = None;
     for (key, value) in selector.labels() {
         if Some(key.as_str()) != label || row.is_some() {
             let allowed = match label {
-                Some("statistic") => "one label, `statistic`: `[statistic=p90]`".to_owned(),
-                Some(_) => "one label, `factor`: `[factor=availability]`".to_owned(),
+                Some(label) => format!("one label, `{label}`: `{of_row}`"),
                 None if kpi == Kpi::StateShares => format!(
                     "no label: one check of `{metric}` compares every state, by the codes under `states`"
                 ),
@@ -1945,11 +1977,7 @@ fn resolve_check<D: Domain>(
                 raw.metric_at,
                 format!("[{key}={value}]"),
                 allowed,
-                &match label {
-                    Some("statistic") => format!("{metric}[statistic=p90]"),
-                    Some(_) => format!("{metric}[factor=availability]"),
-                    None => metric.clone(),
-                },
+                &label.map_or_else(|| metric.clone(), |_| format!("{metric}{of_row}")),
             ));
         } else {
             row = Some(value.as_str());
@@ -1988,6 +2016,22 @@ fn resolve_check<D: Domain>(
     } else {
         None
     };
+    let class = there.zip(row).and_then(|((dimension, classes), word)| {
+        if classes.iter().any(|class| class == word) {
+            return Some((dimension, word.to_owned()));
+        }
+        errors.push(not_allowed(
+            "metric",
+            raw.metric_at,
+            format!("[{dimension}={word}]"),
+            format!(
+                "a {dimension} that can reach `{subject}`: {}",
+                classes.join(", ")
+            ),
+            &format!("{metric}{of_row}"),
+        ));
+        None
+    });
     let position = document.components().iter().position(|c| c.id() == subject);
     let oee_of = position.filter(|_| kpi == Kpi::Oee);
     let ideal_not_stated = oee_of.is_some_and(|position| places.ideal_not_stated(position));
@@ -2009,11 +2053,36 @@ fn resolve_check<D: Domain>(
         ignored,
         statistic,
         factor,
+        class,
         ideal_not_stated,
         loss_stops,
         threshold: threshold?,
         unnamed_states,
     })
+}
+
+/// The classes with a row of their own at the component `id`, by name, and their
+/// dimension: where not every class can be everywhere and two or more can be there
+/// (ADR-0054 §7).
+fn classes_at_place<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    id: &str,
+) -> Option<(&'static str, Vec<String>)> {
+    let position = document.components().iter().position(|c| c.id() == id)?;
+    let there = D::classes_at(document, registry.roles())
+        .into_iter()
+        .next()?;
+    let names = D::classes(document)
+        .into_iter()
+        .find_map(|(dimension, names)| (dimension == there.dimension).then_some(names))?;
+    let present = &there.places.get(position)?.present;
+    let mut classes: Vec<String> = present
+        .iter()
+        .filter_map(|class| names.get(usize::from(*class)).cloned())
+        .collect();
+    classes.sort_unstable();
+    (classes.len() >= 2).then_some((there.dimension, classes))
 }
 
 /// A number of parts, where a fraction is allowed: `1.5 parts`.

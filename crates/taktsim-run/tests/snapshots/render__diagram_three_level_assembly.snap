@@ -1,0 +1,28 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["frames<br/>Source<br/>material: frame<br/>interarrival: {dist: exponential, mean: 5min}<br/>variants: {left: 50%, right: 50%}"])
+    c1(["plates<br/>Source<br/>material: plate"])
+    c2(["bolts<br/>Source<br/>material: bolt<br/>interarrival: 15s"])
+    c3(["print<br/>Source<br/>material: papers"])
+    c4["join<br/>Assembly<br/>produces: module<br/>cycle_time: {dist: lognormal, mean: 70s, sigma: 0.2}"]
+    c5["check<br/>Inspection<br/>inspection_time: 20s<br/>scrap_rate: 5%<br/>rework_rate: 10%<br/>rework_to: join"]
+    c6["shelf<br/>Buffer<br/>capacity: 6 parts"]
+    c7["marry<br/>Assembly<br/>produces: vehicle<br/>cycle_time: 4min<br/>mtbf: {dist: exponential, mean: 2h}<br/>mttr: 10min<br/>setup: {per_variant: 30s}"]
+    c8["test<br/>Inspection<br/>inspection_time: 1min<br/>rework_rate: 15%<br/>rework_to: marry"]
+    c9["pack<br/>Assembly<br/>produces: shipment<br/>cycle_time: 30s"]
+    c10(["sink<br/>Sink"])
+    c1 --> c4
+    c4 --> c5
+    c5 --> c6
+    c6 --> c7
+    c7 --> c8
+    c8 --> c9
+    c9 --> c10
+    c2 --> c4
+    c0 --> c7
+    c3 --> c9
+    c5 -.->|"rework_to"| c4
+    c8 -.->|"rework_to"| c7

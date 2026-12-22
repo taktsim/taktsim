@@ -178,6 +178,7 @@ mod tests {
         let loader = taktsim_model::Loader::new(registry.catalog());
         for kind in metric_kinds(&registry) {
             let id = match kind.takes.first().map_or("Sink", String::as_str) {
+                "Assembly" => "join",
                 "Buffer" => "buffer",
                 "Inspection" => "check",
                 "Machine" => "cut",
@@ -186,7 +187,7 @@ mod tests {
             };
             let named = kind.forms[0].replace("<id>", id);
             let model = format!(
-                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\ncomponents:\n  - {{id: source, type: Source, interarrival: 1min}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, buffer, check, sink]]\nobserve: [\"{named}\"]\n"
+                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\nmaterials: [{{id: part, unit: parts}}]\nproducts: [{{id: unit, bom: [{{material: part, qty: 2 parts}}]}}]\ncomponents:\n  - {{id: source, type: Source, material: part, interarrival: 1min}}\n  - {{id: join, type: Assembly, produces: unit, cycle_time: 20s}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, buffer, join, check, sink]]\nobserve: [\"{named}\"]\n"
             );
             let model = loader.load_str(&model, taktsim_model::Format::Yaml);
             assert_eq!(model.is_ok(), kind.observable, "{named}: {model:?}");

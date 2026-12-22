@@ -448,14 +448,19 @@ fn what(entry: &CheckEntry) -> String {
         .statistic
         .as_deref()
         .or(entry.row.factor.as_deref());
-    words::metric(kind, row).unwrap_or_else(|| {
-        let named = format!("{}{}", entry.metric, row_text(&entry.row));
-        if entry.unit.ends_with("/s") {
-            format!("{named}, per hour")
-        } else {
-            named
-        }
-    })
+    let class = entry.row.label.as_ref();
+    let class = class.map_or_else(String::new, |label| format!(" [{label}]"));
+    words::metric(kind, row).map_or_else(
+        || {
+            let named = format!("{}{}", entry.metric, row_text(&entry.row));
+            if entry.unit.ends_with("/s") {
+                format!("{named}, per hour")
+            } else {
+                named
+            }
+        },
+        |words| format!("{words}{class}"),
+    )
 }
 
 /// What a value is, as [`what`] says it, and, when another check asks for the same
@@ -1028,6 +1033,7 @@ mod tests {
             row: RowEntry {
                 statistic: None,
                 factor: None,
+                label: None,
                 code: None,
                 codes: None,
                 states: None,

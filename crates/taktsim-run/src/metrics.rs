@@ -529,7 +529,7 @@ impl View<'_> {
             }],
         };
         let mut metrics = Vec::new();
-        for (entry, row) in document.components().iter().zip(self.rows) {
+        for (index, (entry, row)) in document.components().iter().zip(self.rows).enumerate() {
             let ports = roles.ports(entry.type_name());
             let id = entry.id();
             if row.created > 0 || ports == Some(Ports::Outlet) {
@@ -542,7 +542,17 @@ impl View<'_> {
                 metrics.push(metric(format!("scrapped({id})"), window, row.scrapped));
             }
             if row.consumed > 0 {
-                metrics.push(metric(format!("consumed({id})"), window, row.consumed));
+                let mut consumed = metric(format!("consumed({id})"), window, row.consumed);
+                let rows = self.kpis.consumed_rows(index).into_iter();
+                consumed
+                    .values
+                    .extend(rows.map(|(dimension, name, count)| MetricValue {
+                        value: Scalar::Integer(count),
+                        labels: Some(single_label(dimension, &name)),
+                        accuracy: vec![accuracy.clone()],
+                        per_replication: None,
+                    }));
+                metrics.push(consumed);
             }
         }
         metrics.push(metric(
@@ -644,7 +654,15 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                 Some(_) => place.and_then(|place| place.mean_level(report)),
                 None => report.mean_wip(),
             };
-            mean.map(|value| (None, value)).into_iter().collect()
+            let by_class = facts.level_rows(spec.place).into_iter();
+            mean.map(|value| (None, value))
+                .into_iter()
+                .chain(
+                    by_class.map(|(dimension, name, mean)| {
+                        (Some(single_label(dimension, &name)), mean)
+                    }),
+                )
+                .collect()
         }
         Kpi::AwaitingRelease => {
             let mean = match spec.place {
@@ -982,9 +1000,8 @@ impl KpiSpec {
     /// Whether a row with these labels is one a declared precision covers (ADR-0025 §5).
     pub(crate) fn is_target_row(&self, labels: Option<&Labels>) -> bool {
         match self.kpi {
-            Kpi::Deliveries | Kpi::Outcomes => labels.is_none(),
-            Kpi::Occupancy
-            | Kpi::AwaitingRelease
+            Kpi::Deliveries | Kpi::Outcomes | Kpi::Occupancy => labels.is_none(),
+            Kpi::AwaitingRelease
             | Kpi::StateShares
             | Kpi::InProgress
             | Kpi::OutcomeShares
