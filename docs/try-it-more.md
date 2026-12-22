@@ -797,7 +797,7 @@ taktsim store list
 ```text
 exp-… · first-line · 20 runs · 0 traces kept · seeds_finished · … KiB · engine …
 exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB · engine …
-2 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes; the store …/.taktsim
+2 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes; the store …
 ```
 
 Without traces, twenty runs take more than ten times less space, with the same numbers.
@@ -822,7 +822,7 @@ taktsim store remove <experiment-id>
 ```
 
 ```text
-… KiB freed in the store …/.taktsim
+… KiB freed in the store …
 ```
 
 Single runs, and what an experiment you stopped with Ctrl-C left behind, belong to no
@@ -837,7 +837,7 @@ taktsim store remove --loose
 
 ```text
 would remove run taktsim-core-…
-would free … KiB in the store …/.taktsim; nothing is removed
+would free … KiB in the store …; nothing is removed
 ```
 
 Removing a single run of an experiment is refused, naming the experiment, so no stored
