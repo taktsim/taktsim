@@ -1,6 +1,6 @@
 # ADR-0057: A paced line
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-22, PR #222), by review
 - Blocks: M25a. A changeover that stations make together gets its own record (M25b)
 - Amends: spec §4; ADR-0022 §4, §8, §10; ADR-0054 §3
 
@@ -123,13 +123,14 @@ finished when the takt was over. Time in which the line is `off` counts nowhere.
 | 45 | `LineStop`, a note as a station begins or ends to stop the line | station u32, begins u8 | |
 
 - **Every decision to open the exit or to advance is made at `TaktOver`**, on the reports as they
-  then stand, whether the takt has just ended or a station has just become ready. Failures,
+  then stand, whether the takt has just ended, a station has just become ready or
+  a unit has come to an empty line. Failures,
   calendars, ended cycles and reports come before it, so no stop of that instant is missed. The
   one exception is a line `blocked` until now: the `Accept` of its last unit is its advance.
 - `TaktOver` goes before `Pick` (9), so a station with a dispatching rule still picks after every
   offer of the instant, those of several Lines included (ADR-0023 §6).
 - So whether a unit makes an advance does not depend on event order. Which of several offers a
-  first station without a rule takes does, as at any merge (ADR-0022 §3).
+  first station, or the component behind, takes without a rule does, as at any merge (ADR-0022 §3).
 - Inside the Line a unit moves by `Arrive` without an offer. The last station offers and the
   first accepts as every station does, but only when the Line says so.
 - The message format stays `taktsim-components/3`. A model without a Line keeps every byte of its
