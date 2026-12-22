@@ -87,7 +87,7 @@ A state is computed from what the machine holds; the first line that holds wins.
 asked: a Source reaches this station directly or through buffers alone, even if a machine
 feeds it as well, so its waiting says something about demand. The rule is fixed when the
 model is built and counts stations (`STATION`), not the type Machine. An Assembly is *idle* only
-if a Source reaches every one of its inputs that way (ADR-0054 §3).
+if every material of its list has a supplier that a Source reaches that way (ADR-0054 §3).
 
 Allowed changes, beside `off` and `stopped`, which every state may enter and leave: `idle`
 and `starved` go to `busy`, `setup`, `down`; `setup` to `busy`, `down`; `busy` to `blocked`,

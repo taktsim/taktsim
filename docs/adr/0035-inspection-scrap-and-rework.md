@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #106), by review; condensed 2026-12-21
 - Changed since by ADR-0039 (§8, OEE's quality), ADR-0041 (`stopped`) and ADR-0053 (a repair
-  bench, §4; time and rates per variant, §3, §9); the text below is what holds now
+  bench, §4; time and rates per variant, §3, §9) and ADR-0054 (an Assembly, §4, §6); the text
+  below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0035-inspection-scrap-and-rework.md`
 
@@ -80,7 +81,8 @@ always passes" is `retest: {scrap_rate: 0%, rework_rate: 0%}`.
 
 - loops are found over the flow edges and every `rework_to`;
 - every `rework_to` is a way back, wherever the Inspection's flow edges go;
-- `rework_to` names a Machine or Inspection, not itself, from which flow leads back to it;
+- `rework_to` names a Machine, Inspection or Assembly (ADR-0054 §3), not itself, from which flow
+  leads back to it;
 - errors found through it point at `components[i].rework_to`.
 
 So a repair bench beside the line (`qc → repair → qc`) loads (ADR-0053).
@@ -98,8 +100,9 @@ test as the run, so a model with certain outcomes and constant times draws nothi
 | 20, 21 | `Arrive`, `Return` with a quality other than the initial one (**B2**) | as tags 5 and 15, then quality u8, reworks u32 |
 | 22 | `InspectionDecision`, a decision record, never delivered | item u64, outcome u8 (0 pass, 1 rework, 2 scrap), retest, limited, drawn (u8 each), reworks u32 (before), c₁, c₂, draw (f64 bits) |
 
-A record explains its own outcome, and the decoder refuses fields that disagree, or tag 20 or
-21 with the initial quality. A part without a quality keeps its bytes.
+A record explains its own outcome, and the decoder refuses fields that disagree, or tag 20 or 21
+with the initial quality. A part without a quality keeps its bytes. A unit with a material has
+tags of its own, 33 and 34, whatever its quality (ADR-0054 §6).
 
 The message format moved to `taktsim-components/3`, once for v0.2. That changed every trace
 header and run id, but no record, stream hash or metric of a model without an Inspection.
