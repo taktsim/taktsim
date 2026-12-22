@@ -3,6 +3,8 @@
 //! so the size does not grow with the seeds. Each is made from the full document and
 //! computes nothing.
 
+use std::collections::BTreeSet;
+
 use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 use taktsim_units::SimDuration;
 
@@ -12,6 +14,7 @@ use crate::comparison::{
 };
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
+use crate::metrics::{LATENESS, ON_TIME, ORDER};
 use crate::result::{
     Accuracy, AccuracyKind, AccuracyTarget, Metric, MetricValue, Over, ResultDocument, Scalar,
     Unreported, WarmUpReport, format_word,
@@ -89,9 +92,13 @@ record! {
     /// ```
     pub struct SummaryAccuracy ("an accuracy statement", "{kind: none, reason: single_replication}") {
         /// The kind, as in the full document.
-        req kind: String => "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
+        req kind: String => "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `binomial`: `share_interval`, the interval of a share of runs. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
         /// The interval, for the kinds that have one.
         opt interval: Option<SummaryInterval>,
+        /// The interval of a share of runs, such as those in which an order was on time.
+        opt share_interval: Option<ShareIntervalEntry> => "With `binomial`: the interval of the share of runs.",
+        /// `sequential`, when the results chose how many runs there are.
+        opt stopping: Option<String> => "With `binomial`: `sequential`, when the results chose how many runs there are, so the level is nominal.",
         /// Why there is no interval.
         opt reason: Option<String>,
         /// Units still inside at the end.
@@ -115,6 +122,8 @@ impl SummaryAccuracy {
         Self {
             kind: kind.to_owned(),
             interval: None,
+            share_interval: None,
+            stopping: None,
             reason: None,
             units_inside: None,
             undefined: None,
@@ -137,6 +146,11 @@ impl From<&Accuracy> for SummaryAccuracy {
                     stopping: interval.stopping.clone(),
                 }),
                 ..Self::of_kind("sampling")
+            },
+            AccuracyKind::Binomial { interval, stopping } => Self {
+                share_interval: Some(interval.clone()),
+                stopping: stopping.clone(),
+                ..Self::of_kind("binomial")
             },
             AccuracyKind::None { reason, detail: _ } => Self {
                 reason: Some(reason.clone()),
@@ -377,7 +391,7 @@ impl ResultSummary {
                 }]),
                 _ => None,
             },
-            metrics: result.metrics.iter().map(Into::into).collect(),
+            metrics: metrics_of(result),
             unreported: result.unreported.clone(),
             warm_up: result.warm_up.as_ref().map(Into::into),
         }
@@ -394,6 +408,37 @@ impl ResultSummary {
     pub fn to_text(&self) -> String {
         text_of(self)
     }
+}
+
+/// The metrics of a summary: all but most rows of single orders, since a list can hold
+/// thousands (ADR-0056 §5). It names the orders not on time in every run, with their share
+/// on time and their lateness.
+fn metrics_of(result: &ResultDocument) -> Vec<SummaryMetric> {
+    let order = |value: &MetricValue| value.labels.as_ref()?.get(ORDER).cloned();
+    let on_time = result.metrics.iter().filter(|m| m.name == ON_TIME);
+    let late: BTreeSet<String> = on_time
+        .flat_map(|metric| &metric.values)
+        .filter(|value| value.value.as_f64().is_some_and(|share| share < 1.0))
+        .filter_map(order)
+        .collect();
+    result
+        .metrics
+        .iter()
+        .map(|metric| {
+            let told = [ON_TIME, LATENESS].contains(&metric.name.as_str());
+            let kept = metric
+                .values
+                .iter()
+                .filter(|value| order(value).is_none_or(|order| told && late.contains(&order)));
+            SummaryMetric {
+                values: kept.map(Into::into).collect(),
+                name: metric.name.clone(),
+                unit: metric.unit.clone(),
+                over: metric.over,
+            }
+        })
+        .filter(|metric| !metric.values.is_empty())
+        .collect()
 }
 
 impl Encode for ResultSummary {
@@ -415,7 +460,7 @@ impl Record for ResultSummary {
     const EXPECTED: &'static str = "a result's summary";
     const EXAMPLE: &'static str = "{format: taktsim-result-summary/1, complete: true}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, and the sentences that explain an accuracy statement. Readers use `complete` to decide and ignore unknown keys.",
+        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, the sentences that explain an accuracy statement, and the orders that went well: a row for one order is only in `on_time()` and `lateness()`, and only for an order that was not on time in every run. Readers use `complete` to decide and ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -606,7 +651,7 @@ record! {
         /// `covered` or `nominal`.
         req claim: String => "`covered` if the stated error rate holds for this verdict, `nominal` if it holds only nominally.",
         /// Why it is nominal.
-        opt claim_reason: Option<String> => "Why nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the window of a pair could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
+        opt claim_reason: Option<String> => "Why nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the window of a pair could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow; `share_of_orders`, a share of a few orders per run, whose interval misses more often than it says.",
     }
 }
 

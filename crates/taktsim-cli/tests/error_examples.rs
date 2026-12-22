@@ -2011,6 +2011,11 @@ const NEITHER: &[&str] = &[
     "components/materials-id-of-a-product.yaml: model.not_allowed",
     // What the materials are would be made up.
     "components/materials-not-a-list.yaml: model.wrong_type",
+    // Orders without a Source for them, a second one, or an endless experiment: what else
+    // the line should be is the modeller's.
+    "components/orders-second-source.yaml: model.not_allowed",
+    "components/orders-steady-state.yaml: model.not_allowed",
+    "components/orders-without-a-source.yaml: model.not_allowed",
     // Two lines that differ, or a sum over the limit: which count is meant is the
     // modeller's.
     "components/products-bom-material-twice.yaml: model.repeated",

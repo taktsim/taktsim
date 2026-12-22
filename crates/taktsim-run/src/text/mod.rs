@@ -7,6 +7,7 @@
 
 mod compare;
 pub mod numbers;
+mod orders;
 mod run;
 mod views;
 mod what_if;

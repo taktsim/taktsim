@@ -16,6 +16,7 @@ use taktsim_trace::{ReadError, Record, TraceReader};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
 use crate::facts::{Bridge, BridgeError, KpiFacts, Places};
+use crate::order_metrics::order_rows;
 use crate::result::{
     Accuracy, AccuracyTarget, Metric, MetricValue, Over, Scalar, ShiftEntry, Unreported,
 };
@@ -37,7 +38,7 @@ const OUTCOMES: &str = "outcomes";
 /// The label of an outcome's row.
 const OUTCOME: &str = "outcome";
 /// The label of a lead time's statistic.
-const STATISTIC: &str = "statistic";
+pub(crate) const STATISTIC: &str = "statistic";
 /// The unit of a count of changeovers (ADR-0039 §7).
 const SETUPS: &str = "setups";
 /// The label of an OEE row (ADR-0039 §5).
@@ -45,19 +46,35 @@ const FACTOR: &str = "factor";
 /// The factors of OEE, in the order of their rows; the last is their product.
 pub(crate) const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
 /// The statistic a target on a lead time is about.
-const MEAN: &str = "mean";
+pub(crate) const MEAN: &str = "mean";
+
+/// The unit of a count of orders (ADR-0056 §5).
+const ORDERS: &str = "orders";
+/// The label of an order's row.
+pub(crate) const ORDER: &str = "order";
+/// The metrics that say whether an order was on time and how late it was.
+pub(crate) const ON_TIME: &str = "on_time()";
+pub(crate) const LATENESS: &str = "lateness()";
+/// The label of a status of orders.
+pub(crate) const STATUS: &str = "status";
+/// The statuses of orders, in the order of their rows.
+pub(crate) const STATUSES: [&str; 4] = ["on_time", "late", "open", "not_due"];
+/// The statistic of the worst one.
+pub(crate) const MAX: &str = "max";
 
 /// The unit of the rows of a KPI of kind `kpi`.
 pub(crate) const fn kpi_unit(kpi: Kpi) -> &'static str {
     match kpi {
         Kpi::Deliveries => ITEMS_PER_SECOND,
-        Kpi::Occupancy | Kpi::AwaitingRelease => ITEMS,
+        Kpi::Occupancy | Kpi::AwaitingRelease | Kpi::GroupLosses => ITEMS,
         Kpi::StateShares
         | Kpi::InProgress
         | Kpi::OutcomeShares
         | Kpi::Oee
-        | Kpi::ChangeoverShare => SHARE,
-        Kpi::Transit => SECONDS,
+        | Kpi::ChangeoverShare
+        | Kpi::GroupsOnTime => SHARE,
+        Kpi::Transit | Kpi::GroupLateness | Kpi::GroupCompletion | Kpi::GroupLeadTime => SECONDS,
+        Kpi::GroupStatuses => ORDERS,
         Kpi::Outcomes => OUTCOMES,
         Kpi::Changeovers => SETUPS,
     }
@@ -596,6 +613,19 @@ impl View<'_> {
         accuracy: &Accuracy,
         targets: Option<&Targets>,
     ) -> Vec<MetricValue> {
+        if is_of_orders(spec.kpi) {
+            return order_rows(spec.kpi, self.kpis)
+                .into_iter()
+                .map(|(labels, value, left)| MetricValue {
+                    value: Scalar::measured(value),
+                    labels,
+                    accuracy: std::iter::once(accuracy.clone())
+                        .chain(left.map(|units| Accuracy::unfinished(units, spec.kpi)))
+                        .collect(),
+                    per_replication: None,
+                })
+                .collect();
+        }
         let inside = self.kpis.report.wip_end();
         let target = targets.and_then(|targets| targets.get(&spec.metric));
         let place = spec.place.and_then(|index| self.kpis.report.place(index));
@@ -632,7 +662,7 @@ pub(crate) type Labels = std::collections::BTreeMap<String, String>;
 /// One row: its labels and its value.
 type KpiRow = (Option<Labels>, f64);
 
-fn single_label(key: &str, value: &str) -> Labels {
+pub(crate) fn single_label(key: &str, value: &str) -> Labels {
     BTreeMap::from([(key.to_owned(), value.to_owned())])
 }
 
@@ -683,7 +713,7 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                 Some(_) => place.and_then(|place| place.mean_held(report)),
                 None => report.mean_held(),
             };
-            mean.map(|value| (None, value)).into_iter().collect()
+            Vec::from_iter(mean.map(|value| (None, value)))
         }
         Kpi::StateShares => {
             let Some(place) = place else {
@@ -704,14 +734,8 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                 .collect()
         }
         Kpi::InProgress => {
-            let Some(place) = place else {
-                return Vec::new();
-            };
-            place
-                .mean_in_progress(report)
-                .map(|mean| (None, mean / f64::from(spec.places)))
-                .into_iter()
-                .collect()
+            let mean = place.and_then(|place| place.mean_in_progress(report));
+            Vec::from_iter(mean.map(|mean| (None, mean / f64::from(spec.places))))
         }
         Kpi::Transit => place.map_or_else(Vec::new, transit_rows),
         Kpi::Outcomes | Kpi::OutcomeShares => {
@@ -731,12 +755,40 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                     u128::from(place.planned_nanos(report)),
                 )
             })
-            .map(|share| (None, share))
-            .into_iter()
-            .collect(),
+            .map_or_else(Vec::new, |share| vec![(None, share)]),
         Kpi::Changeovers => {
             place.map_or_else(Vec::new, |place| changeover_rows(spec, place, facts))
         }
+        // Rows of the orders state what is left of them, so they are made apart.
+        Kpi::GroupStatuses
+        | Kpi::GroupsOnTime
+        | Kpi::GroupLateness
+        | Kpi::GroupCompletion
+        | Kpi::GroupLeadTime
+        | Kpi::GroupLosses => Vec::new(),
+    }
+}
+
+/// Whether a KPI is about the orders (ADR-0056 §5).
+pub(crate) const fn is_of_orders(kpi: Kpi) -> bool {
+    match kpi {
+        Kpi::GroupStatuses
+        | Kpi::GroupsOnTime
+        | Kpi::GroupLateness
+        | Kpi::GroupCompletion
+        | Kpi::GroupLeadTime
+        | Kpi::GroupLosses => true,
+        Kpi::Deliveries
+        | Kpi::Occupancy
+        | Kpi::StateShares
+        | Kpi::InProgress
+        | Kpi::AwaitingRelease
+        | Kpi::Transit
+        | Kpi::Outcomes
+        | Kpi::OutcomeShares
+        | Kpi::Oee
+        | Kpi::ChangeoverShare
+        | Kpi::Changeovers => false,
     }
 }
 
@@ -769,7 +821,7 @@ fn ratio(numerator: u128, denominator: u128) -> Option<f64> {
 
 /// An integer as `f64`, rounded above 2^53, as every share is.
 #[allow(clippy::cast_precision_loss)] // The rounding is the documented conversion.
-const fn to_f64(n: u128) -> f64 {
+pub(crate) const fn to_f64(n: u128) -> f64 {
     n as f64
 }
 
@@ -941,6 +993,8 @@ pub(crate) struct KpiSpec {
     places: u32,
     /// Whether some variant's ideal time is its mean time (ADR-0039 §6).
     ideal_not_stated: bool,
+    /// The orders of the model, for a KPI of theirs.
+    orders: Vec<String>,
     /// Every declared text it answers, sorted.
     pub(crate) observables: Vec<String>,
 }
@@ -1011,6 +1065,13 @@ impl KpiSpec {
         ])
     }
 
+    /// The labels of a row per order, in the order of the list.
+    fn order_labels(&self) -> impl Iterator<Item = Option<Labels>> {
+        self.orders
+            .iter()
+            .map(|order| Some(single_label(ORDER, order)))
+    }
+
     /// Whether a row with these labels is one a declared precision covers (ADR-0025 §5).
     pub(crate) fn is_target_row(&self, labels: Option<&Labels>) -> bool {
         match self.kpi {
@@ -1023,7 +1084,14 @@ impl KpiSpec {
             Kpi::Transit => labels.is_some_and(|l| l.get(STATISTIC).is_some_and(|s| s == MEAN)),
             // The product alone: the factors move with it (ADR-0039 §6).
             Kpi::Oee => labels.is_some_and(|l| l.get(FACTOR).is_some_and(|f| f == "oee")),
-            Kpi::Changeovers => false,
+            Kpi::Changeovers
+            // The loader refuses a precision for the orders (ADR-0056 §5).
+            | Kpi::GroupStatuses
+            | Kpi::GroupsOnTime
+            | Kpi::GroupLateness
+            | Kpi::GroupCompletion
+            | Kpi::GroupLeadTime
+            | Kpi::GroupLosses => false,
         }
     }
 
@@ -1036,9 +1104,23 @@ impl KpiSpec {
             | Kpi::AwaitingRelease
             | Kpi::InProgress
             | Kpi::ChangeoverShare
-            | Kpi::Changeovers => {
+            | Kpi::Changeovers
+            | Kpi::GroupLosses => {
                 vec![None]
             }
+            Kpi::GroupStatuses => STATUSES
+                .iter()
+                .map(|status| Some(single_label(STATUS, status)))
+                .collect(),
+            Kpi::GroupsOnTime => std::iter::once(None).chain(self.order_labels()).collect(),
+            Kpi::GroupLateness | Kpi::GroupLeadTime => [MEAN, MAX]
+                .into_iter()
+                .map(|word| Some(single_label(STATISTIC, word)))
+                .chain(self.order_labels())
+                .collect(),
+            Kpi::GroupCompletion => std::iter::once(Some(single_label(STATISTIC, MAX)))
+                .chain(self.order_labels())
+                .collect(),
             Kpi::Oee => FACTORS
                 .iter()
                 .map(|factor| Some(self.factor_labels(factor)))
@@ -1092,8 +1174,20 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
     let mut specs = Vec::new();
     let places = Places::of(registry, document);
     for (name, signature, kpi) in registry.kpis() {
+        // A model without orders has no row of them.
+        let of_orders = is_of_orders(kpi);
+        if of_orders && places.orders().next().is_none() {
+            continue;
+        }
         let has_system_row = match kpi {
-            Kpi::Occupancy | Kpi::AwaitingRelease => true,
+            Kpi::Occupancy
+            | Kpi::AwaitingRelease
+            | Kpi::GroupStatuses
+            | Kpi::GroupsOnTime
+            | Kpi::GroupLateness
+            | Kpi::GroupCompletion
+            | Kpi::GroupLeadTime
+            | Kpi::GroupLosses => true,
             Kpi::Deliveries
             | Kpi::StateShares
             | Kpi::InProgress
@@ -1116,6 +1210,11 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                 outcomes: &[],
                 places: 1,
                 ideal_not_stated: false,
+                orders: if of_orders {
+                    places.orders().map(str::to_owned).collect()
+                } else {
+                    Vec::new()
+                },
             });
         }
         if !signature.arity().allows(1) {
@@ -1137,6 +1236,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                     outcomes: registry.roles().outcomes(entry.type_name()),
                     places: registry.places(entry),
                     ideal_not_stated: places.ideal_not_stated(position),
+                    orders: Vec::new(),
                 });
             }
         }
@@ -1514,6 +1614,12 @@ mod tests {
                     }
                 }
                 Kpi::Deliveries
+                | Kpi::GroupStatuses
+                | Kpi::GroupsOnTime
+                | Kpi::GroupLateness
+                | Kpi::GroupCompletion
+                | Kpi::GroupLeadTime
+                | Kpi::GroupLosses
                 | Kpi::Occupancy
                 | Kpi::AwaitingRelease
                 | Kpi::StateShares

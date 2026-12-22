@@ -54,6 +54,7 @@ mod id;
 mod memory;
 mod metric_kinds;
 mod metrics;
+mod order_metrics;
 mod query;
 mod result;
 mod schemas;
@@ -1216,6 +1217,7 @@ fn work_one<D: Domain>(
         report.summary.outcome,
         fold.items_alive(),
         report.wait_never_ends,
+        !document.orders().is_empty(),
     ) {
         Ending::Ended {
             stop_reason,

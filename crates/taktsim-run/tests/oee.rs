@@ -119,6 +119,7 @@ fn censored(accuracy: &[Accuracy]) -> Option<(f64, String)> {
         } => Some((*units_inside, detail.clone())),
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
@@ -136,6 +137,7 @@ fn partly_undefined(accuracy: &[Accuracy]) -> Option<(u32, u32)> {
         AccuracyKind::PartlyUndefined { undefined, of, .. } => Some((*undefined, *of)),
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
@@ -146,7 +148,8 @@ fn partly_undefined(accuracy: &[Accuracy]) -> Option<(u32, u32)> {
 fn interval(accuracy: &[Accuracy]) -> (f64, f64) {
     match &accuracy[0].kind {
         AccuracyKind::Sampling(interval) => (interval.mean, interval.half_width),
-        other @ (AccuracyKind::None { .. }
+        other @ (AccuracyKind::Binomial { .. }
+        | AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }

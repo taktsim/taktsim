@@ -135,7 +135,9 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
             | FlowMessage::Assembled { .. }
-            | FlowMessage::Pieces { .. }) => return Err(unexpected(message)),
+            | FlowMessage::Pieces { .. }
+            | FlowMessage::OrderName { .. }
+            | FlowMessage::Released { .. }) => return Err(unexpected(message)),
         }
         Ok(())
     }

@@ -272,6 +272,27 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     // other (as `priority_mix` with `priority` in the routed corpus).
     ("source-sequence-with-batch.yaml", "not stated yet"),
     ("source-sequence-with-variants.yaml", "not stated yet"),
+    // Orders (ADR-0056): `variants` in the two forms with and without `releases`, and the
+    // list read against the Sources, the experiment and what is made.
+    ("source-variants-not-a-mapping.yaml", "not stated yet"),
+    (
+        "source-releases-variants-repeated.yaml",
+        "entries of a list compared",
+    ),
+    ("source-releases-with-due-in.yaml", "not stated yet"),
+    ("source-releases-with-interarrival.yaml", "not stated yet"),
+    ("source-releases-with-shares.yaml", "not stated yet"),
+    ("source-releases-without-orders.yaml", "another section"),
+    ("orders-default-not-listed.yaml", "another section"),
+    ("orders-observed-without-orders.yaml", "another section"),
+    ("orders-precision.yaml", "another section"),
+    ("orders-product-not-made.yaml", "the materials"),
+    ("orders-second-source.yaml", "entries of a list compared"),
+    ("orders-steady-state.yaml", "another section"),
+    ("orders-too-many-units.yaml", "a product of quantities"),
+    ("orders-variant-not-listed.yaml", "another section"),
+    ("orders-without-a-source.yaml", "another section"),
+    ("orders-without-start.yaml", "another section"),
     // A shift calendar (ADR-0037 §11): times compared within an entry and across the
     // week, a real date, the experiment read with the calendar, local time across the
     // offset changes, and `shifts` read against the components and their types.
@@ -488,7 +509,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (254, 100));
+    assert_eq!((files, rejected), (271, 101));
 }
 
 #[test]

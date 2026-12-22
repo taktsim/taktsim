@@ -802,6 +802,21 @@ pub enum FlowMessage {
         /// What they are.
         material: MaterialId,
     },
+    /// Note: the id of an order, written at the start by the Source that releases it
+    /// (ADR-0056 §6).
+    OrderName {
+        /// Its place in the model's list, from 0.
+        order: u32,
+        /// Its id.
+        id: String,
+    },
+    /// Note: a Source has created a unit for an order (ADR-0056 §6).
+    Released {
+        /// The unit.
+        item: ItemId,
+        /// The order's place in the model's list, from 0.
+        order: u32,
+    },
 }
 
 impl Message for FlowMessage {
@@ -839,7 +854,9 @@ impl Message for FlowMessage {
             | Self::PlannedStopName { .. }
             | Self::MaterialName { .. }
             | Self::Assembled { .. }
-            | Self::Pieces { .. } => 9,
+            | Self::Pieces { .. }
+            | Self::OrderName { .. }
+            | Self::Released { .. } => 9,
         }
     }
 }
@@ -882,6 +899,8 @@ const RETURN_MATERIAL: u8 = 34;
 const MATERIAL_NAME: u8 = 35;
 const ASSEMBLED: u8 = 36;
 const PIECES: u8 = 37;
+const ORDER_NAME: u8 = 38;
+const RELEASED: u8 = 39;
 
 /// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
 fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
@@ -1410,6 +1429,25 @@ fn decode_dispatch(input: &mut Decoder<'_>) -> Result<DispatchDecision, DecodeEr
     })
 }
 
+fn encode_order_name(order: u32, id: &str, out: &mut Encoder<'_>) {
+    out.u8(ORDER_NAME);
+    out.u32(order);
+    out.str(id);
+}
+
+fn encode_released(item: ItemId, order: u32, out: &mut Encoder<'_>) {
+    out.u8(RELEASED);
+    out.item(item);
+    out.u32(order);
+}
+
+fn encode_stop_name((entry, stop): (u16, u16), name: &str, out: &mut Encoder<'_>) {
+    out.u8(PLANNED_STOP_NAME);
+    out.u16(entry);
+    out.u16(stop);
+    out.str(name);
+}
+
 impl TraceMessage for FlowMessage {
     /// The encoding of ADR-0022 §9 and ADR-0023 §10: a tag `u8`, then its fields.
     const FORMAT: &'static str = "taktsim-components/3";
@@ -1496,10 +1534,7 @@ impl TraceMessage for FlowMessage {
                 out.u8(u8::from(*begins));
             }
             Self::PlannedStopName { entry, stop, name } => {
-                out.u8(PLANNED_STOP_NAME);
-                out.u16(*entry);
-                out.u16(*stop);
-                out.str(name);
+                encode_stop_name((*entry, *stop), name, out);
             }
             Self::MaterialName { id, name } => encode_name(MATERIAL_NAME, id.get(), name, out),
             Self::Assembled {
@@ -1513,6 +1548,8 @@ impl TraceMessage for FlowMessage {
                 from,
                 material,
             } => encode_pieces((*first, *count), (*from, *material), out),
+            Self::OrderName { order, id } => encode_order_name(*order, id, out),
+            Self::Released { item, order } => encode_released(*item, *order, out),
         }
     }
 
@@ -1597,7 +1634,15 @@ impl TraceMessage for FlowMessage {
                 from: input.item()?,
                 material: MaterialId::new(input.u16()?),
             },
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 37")),
+            ORDER_NAME => Self::OrderName {
+                order: input.u32()?,
+                id: input.str()?.to_owned(),
+            },
+            RELEASED => Self::Released {
+                item: input.item()?,
+                order: input.u32()?,
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 39")),
         })
     }
 }

@@ -607,6 +607,7 @@ fn half_width(side: &SideEntry) -> Option<f64> {
         }
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }

@@ -431,7 +431,7 @@
             "type": "string"
           },
           "claim_reason": {
-            "description": "Why nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the window of a pair could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
+            "description": "Why nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the window of a pair could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow; `share_of_orders`, a share of a few orders per run, whose interval misses more often than it says.",
             "type": "string"
           },
           "difference": {
@@ -467,7 +467,7 @@
                       "type": "object"
                     },
                     "kind": {
-                      "description": "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
+                      "description": "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `binomial`: `share_interval`, the interval of a share of runs. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
                       "type": "string"
                     },
                     "of": {
@@ -482,8 +482,35 @@
                     "reason": {
                       "type": "string"
                     },
+                    "share_interval": {
+                      "description": "With `binomial`: the interval of the share of runs.",
+                      "properties": {
+                        "level": {
+                          "description": "0.95.",
+                          "type": "number"
+                        },
+                        "lower": {
+                          "description": "Its lower bound.",
+                          "type": "number"
+                        },
+                        "upper": {
+                          "description": "Its upper bound.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "lower",
+                        "upper",
+                        "level"
+                      ],
+                      "type": "object"
+                    },
                     "side": {
                       "description": "In a what-if, the side the statement is about: `base` or `other`.",
+                      "type": "string"
+                    },
+                    "stopping": {
+                      "description": "With `binomial`: `sequential`, when the results chose how many runs there are, so the level is nominal.",
                       "type": "string"
                     },
                     "target": {

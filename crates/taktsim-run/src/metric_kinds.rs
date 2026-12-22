@@ -42,7 +42,8 @@ pub struct MetricKind {
     pub unit: String,
     /// Whether a checks file can name it, so that `compare` checks it (ADR-0036).
     pub comparable: bool,
-    /// Whether a model can name it in `observe` and `experiment.precision`.
+    /// Whether a model can name it in `observe` and `experiment.precision`; one of the
+    /// orders only in `observe`, in a model with `orders`.
     pub observable: bool,
 }
 
@@ -63,7 +64,7 @@ impl Record for MetricKind {
     const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true, observable: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("MetricKind");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`.",
+        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`on_time()` and the like) only in `observe`, in a model with `orders`.",
     );
     const OPEN: bool = true;
 
@@ -156,6 +157,7 @@ mod tests {
 
     use super::{forms, metric_kinds};
     use crate::checks::comparable_names;
+    use crate::metrics::is_of_orders;
 
     /// No kind is listed without a form, whatever its arity.
     #[test]
@@ -176,6 +178,8 @@ mod tests {
     fn the_observable_kinds_are_what_a_model_may_observe() {
         let registry = taktsim_components::standard().unwrap();
         let loader = taktsim_model::Loader::new(registry.catalog());
+        let kpis: std::collections::BTreeMap<&str, _> =
+            registry.kpis().map(|(name, _, kpi)| (name, kpi)).collect();
         for kind in metric_kinds(&registry) {
             let id = match kind.takes.first().map_or("Sink", String::as_str) {
                 "Assembly" => "join",
@@ -189,6 +193,21 @@ mod tests {
             let model = format!(
                 "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\nmaterials: [{{id: part, unit: parts}}]\nproducts: [{{id: unit, bom: [{{material: part, qty: 2 parts}}]}}]\ncomponents:\n  - {{id: source, type: Source, material: part, interarrival: 1min}}\n  - {{id: join, type: Assembly, produces: unit, cycle_time: 20s}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, buffer, join, check, sink]]\nobserve: [\"{named}\"]\n"
             );
+            // The metrics of orders need a list of them.
+            let model = if kpis
+                .get(kind.name.as_str())
+                .is_some_and(|kpi| is_of_orders(*kpi))
+            {
+                model
+                    .replace(
+                        "horizon: 1h",
+                        "horizon: 1h, start: \"2026-03-02T06:00:00Z\"",
+                    )
+                    .replace("interarrival: 1min", "releases: orders")
+                    + "orders: [{id: a, product: unit, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-02\"}]\n"
+            } else {
+                model
+            };
             let model = loader.load_str(&model, taktsim_model::Format::Yaml);
             assert_eq!(model.is_ok(), kind.observable, "{named}: {model:?}");
         }

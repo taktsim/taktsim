@@ -83,6 +83,49 @@ pub fn metric(kind: &str, row: Option<&str>) -> Option<String> {
     })
 }
 
+/// What a value about the orders is, in plain words, by its metric's kind, the order it
+/// is about, if it is about one, and its row otherwise. `None` for a kind that is not
+/// about orders.
+///
+/// ```
+/// use taktsim_run::text::words::orders;
+///
+/// assert_eq!(orders("on_time", None, None).as_deref(), Some("orders on time"));
+/// assert_eq!(orders("on_time", Some("W10-2"), None).as_deref(), Some("order W10-2 on time"));
+/// assert_eq!(orders("lateness", None, Some("mean")).as_deref(), Some("average lateness of an order"));
+/// assert_eq!(orders("throughput", None, None), None);
+/// ```
+#[must_use]
+pub fn orders(kind: &str, order: Option<&str>, row: Option<&str>) -> Option<String> {
+    let of_one = |what: &str| order.map(|order| format!("order {order} {what}"));
+    let statistic = |what: &str| match row {
+        None | Some("mean") => format!("average {what} of an order"),
+        Some("max") => format!("longest {what} of an order"),
+        Some(other) => format!("{what} of an order, {other}"),
+    };
+    Some(match kind {
+        "on_time" => of_one("on time").unwrap_or_else(|| "orders on time".to_owned()),
+        "lateness" => of_one("lateness").unwrap_or_else(|| statistic("lateness")),
+        "completion" => {
+            of_one("finished after").unwrap_or_else(|| "last order finished after".to_owned())
+        }
+        "order_lead_time" => of_one("from release to finish")
+            .unwrap_or_else(|| statistic("time from release to finish")),
+        "order_scrapped" => {
+            of_one("parts scrapped").unwrap_or_else(|| "parts of orders scrapped".to_owned())
+        }
+        "order_status" => match row {
+            Some("on_time") => "number of orders on time".to_owned(),
+            Some("late") => "number of orders finished late".to_owned(),
+            Some("open") => "number of orders due and not finished".to_owned(),
+            Some("not_due") => "number of orders due after the end".to_owned(),
+            Some(other) => format!("number of orders {other}"),
+            None => "number of orders".to_owned(),
+        },
+        _ => return None,
+    })
+}
+
 /// What a comparison says of one value, in words for a person (ADR-0049 §4). Each maps
 /// exactly to the comparison document's `verdict` (ADR-0052 §2).
 ///

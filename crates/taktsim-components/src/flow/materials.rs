@@ -180,6 +180,7 @@ fn giver_of<'a>(document: &'a Document, material: &str) -> Option<&'a str> {
 /// Split takes to give it (ADR-0055 §2).
 fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a str> {
     let made = assemblies(document);
+    let releases = super::orders::Releases::of(document);
     let mut names = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut open = vec![material];
@@ -188,9 +189,9 @@ fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a st
             continue;
         }
         for c in document.components() {
-            let gives = |source: &&Source| source.material().is_some_and(|m| m.id() == material);
-            if let Some(source) = c.params::<Source>().filter(gives) {
-                add_names(&mut names, source);
+            let gives = |source: &Source| source.material().is_some_and(|m| m.id() == material);
+            if c.params::<Source>().is_some_and(gives) {
+                add_names(&mut names, c, &releases);
             }
             let gives = |split: &&Split| split.given(document).contains(&material);
             if let Some(split) = c.params::<Split>().filter(gives) {

@@ -1,0 +1,19 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0{{"day<br/>ShiftCalendar"}}
+    c1(["bottles<br/>Source<br/>material: bottle<br/>releases: orders<br/>variants: [sparkling, still]"])
+    c2(["sheets<br/>Source<br/>material: sheet<br/>interarrival: 4min"])
+    c3["fill<br/>Machine<br/>cycle_time: {dist: normal, mean: 24s, sd: 2s}<br/>mtbf: {dist: exponential, mean: 5h}<br/>mttr: {dist: exponential, mean: 20min}<br/>setup: {per_variant: 20min}<br/>calendar: day"]
+    c4["check<br/>Inspection<br/>inspection_time: 5s<br/>scrap_rate: 1%<br/>calendar: day"]
+    c5["belt<br/>Buffer<br/>capacity: 60 parts"]
+    c6["pack<br/>Assembly<br/>produces: carton<br/>cycle_time: 45s<br/>calendar: day"]
+    c7(["dispatch<br/>Sink"])
+    c1 --> c3
+    c3 --> c4
+    c4 --> c5
+    c5 --> c6
+    c6 --> c7
+    c2 --> c6

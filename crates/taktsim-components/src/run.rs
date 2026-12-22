@@ -78,6 +78,10 @@ pub trait Domain: 'static {
     /// §1). Where it does not, they are unknown keys and absent from its schema.
     const MATERIALS: bool = false;
 
+    /// Whether this domain honours the `orders` section (ADR-0056 §1). Where it does
+    /// not, it is an unknown key and absent from its schema.
+    const ORDERS: bool = false;
+
     /// The package's name, in every run's provenance and run id (ADR-0024 §6):
     /// the name before the `/` in its message format.
     const PACKAGE: &'static str;
@@ -142,6 +146,14 @@ pub trait Domain: 'static {
     fn audit(document: &Document) -> Option<Box<dyn Audit<Self::Message>>> {
         let _ = document;
         None
+    }
+
+    /// The groups of items that `document` asks for, such as its orders, in the order of
+    /// their numbers in a trace (ADR-0056 §5). By default none.
+    #[must_use]
+    fn groups(document: &Document) -> Vec<ItemGroup> {
+        let _ = document;
+        Vec::new()
     }
 
     /// The shifts of each calendar of `document` that meet its run, for the result's
@@ -395,6 +407,21 @@ pub enum MessageFact<'a> {
         /// The class it is set up for next.
         to: u16,
     },
+    /// This is the name of a group of items that belong together, such as an order
+    /// (ADR-0056 §6).
+    GroupName {
+        /// The group.
+        group: u32,
+        /// Its name.
+        name: &'a str,
+    },
+    /// `item`, just created, belongs to this group.
+    Grouped {
+        /// The item.
+        item: u64,
+        /// The group.
+        group: u32,
+    },
 }
 
 /// Which of a type's [`STATES`](ComponentType::STATES) count for OEE and setup share
@@ -493,6 +520,42 @@ pub enum Kpi {
     /// The changeovers begun in the window, in all and per change of class (ADR-0039
     /// §7).
     Changeovers,
+    /// How many of the model's groups of items, such as orders, are complete in time,
+    /// complete late, still open past their due date, or not due yet (ADR-0056 §5).
+    GroupStatuses,
+    /// The share of the groups due by the end that were complete in time; then each one,
+    /// 1 or 0.
+    GroupsOnTime,
+    /// Completion less due date, negative if early, of the groups due by the end.
+    GroupLateness,
+    /// When the groups were complete, from the start of the run.
+    GroupCompletion,
+    /// Release date to completion of the groups that are complete.
+    GroupLeadTime,
+    /// The items of groups that were scrapped, in all and per group.
+    GroupLosses,
+}
+
+/// A group of items that a model asks for, such as an order (ADR-0056): what a result
+/// measures it against, in the domain's neutral words. Its position in the list of
+/// [`Domain::groups`] is its number in a trace.
+///
+/// ```
+/// use taktsim_components::{Domain, Flow, ItemGroup};
+///
+/// let order = ItemGroup { name: "W10-1".into(), items: 40, release: 0, due: 3_600_000_000_000 };
+/// assert!(order.due > order.release);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemGroup {
+    /// Its name.
+    pub name: String,
+    /// How many items are released for it.
+    pub items: u64,
+    /// Its release date, in nanoseconds from the start of the run; negative before it.
+    pub release: i128,
+    /// Its due date, the same way.
+    pub due: i128,
 }
 
 /// Which edges a component type may have (ADR-0022 §3). A type with inlets or
@@ -1325,6 +1388,9 @@ impl<D: Domain> Registry<D> {
                 if D::MATERIALS {
                     catalog = catalog.with_materials();
                 }
+                if D::ORDERS {
+                    catalog = catalog.with_orders();
+                }
                 catalog
             },
             builders: BTreeMap::new(),
@@ -1430,8 +1496,9 @@ impl<D: Domain> Registry<D> {
     /// assert_eq!(
     ///     names,
     ///     [
-    ///         "held", "inspected", "lead_time", "oee", "outcome_shares", "setup_share", "setups",
-    ///         "state_shares", "throughput", "utilization", "wip",
+    ///         "completion", "held", "inspected", "lateness", "lead_time", "oee", "on_time",
+    ///         "order_lead_time", "order_scrapped", "order_status", "outcome_shares",
+    ///         "setup_share", "setups", "state_shares", "throughput", "utilization", "wip",
     ///     ]
     /// );
     /// assert!(registry.kpis().any(|(_, _, kpi)| kpi == Kpi::Transit));

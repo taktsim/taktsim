@@ -1465,7 +1465,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
             | FlowMessage::Assembled { .. }
-            | FlowMessage::Pieces { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::Pieces { .. }
+            | FlowMessage::OrderName { .. }
+            | FlowMessage::Released { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }

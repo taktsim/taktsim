@@ -1154,6 +1154,7 @@ name = "taktsim-run"
 version = "0.2.1"
 dependencies = [
  "insta",
+ "libm",
  "proptest",
  "rayon",
  "regex",
