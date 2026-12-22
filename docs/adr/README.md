@@ -68,6 +68,7 @@ measurements.
 | [0051](0051-compare-says-when-the-readings-fall-short.md) | `compare` says when the readings fall short of the time compared | accepted | Try it feedback |
 | [0052](0052-an-agent-reads-less-and-guesses-less.md) | An agent reads less and guesses less | accepted | M21 |
 | [0053](0053-repair-beside-the-line-and-rates-per-variant.md) | Repair beside the line, and inspection per variant | accepted | M22 |
+| [0054](0054-materials-parts-lists-and-assembly.md) | Materials, parts lists and Assembly | proposed | M23a |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters

@@ -96,3 +96,4 @@
   - [0051 compare says when the readings fall short of the time compared](adr/0051-compare-says-when-the-readings-fall-short.md)
   - [0052 An agent reads less and guesses less](adr/0052-an-agent-reads-less-and-guesses-less.md)
   - [0053 Repair beside the line, and inspection per variant](adr/0053-repair-beside-the-line-and-rates-per-variant.md)
+  - [0054 Materials, parts lists and Assembly](adr/0054-materials-parts-lists-and-assembly.md)

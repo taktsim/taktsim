@@ -4,7 +4,8 @@
   rest by review; condensed 2026-12-21
 - Changed since by ADR-0026 and ADR-0030 (warm-up), ADR-0033 (§5, §10), ADR-0035 (outcomes),
   ADR-0037 (`off`, KPIs per shift), ADR-0038 (§4), ADR-0039 (OEE, setups), ADR-0041
-  (`planned_stop`, `stopped`), ADR-0047 (error names) and issue #181 (§8); the text below is
+  (`planned_stop`, `stopped`), ADR-0047 (error names), issue #181 (§8) and ADR-0054 (materials,
+  Assembly: §1, §2); the text below is
   what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0025-kpis-and-terminating-experiments.md`
@@ -40,7 +41,7 @@ and message exhaustively, so a new message does not compile until it answers.
 | --- | --- | --- |
 | `Never` | Machine, Inspection, Buffer, Sink | creating an item is `run.kpi_conservation` |
 | `HeldUntilFirstMove` | Source | at its first move; until then it counts in `held` |
-| `InSystem` | none yet | at creation |
+| `InSystem` | Assembly | at creation; its lead time counts from the release of its main part (ADR-0054 §2) |
 
 ### 2. The KPIs
 
@@ -54,7 +55,8 @@ and message exhaustively, so a new message does not compile until it answers.
 | `utilization(<id>)` | `share` | Machine, Inspection | time-weighted units in a cycle ÷ `places` |
 
 `inspected` and `outcome_shares` are in ADR-0035 §8; `oee`, `setup_share` and `setups` in
-ADR-0039.
+ADR-0039. What accepts a Machine accepts an Assembly, and in a model with materials some metrics
+have a row per material (ADR-0054 §7).
 
 - **Order.** The counts of ADR-0024 come first, in their order; then the KPIs, sorted by name, the
   system's row before the components in model order.

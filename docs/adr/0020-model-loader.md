@@ -80,11 +80,11 @@ SHA-256 comes from `sha2` (ADR-0021).
 | | Model hash | System hash |
 | --- | --- | --- |
 | Answers | is this exactly the run I can redo? | is this the same system? |
-| Covers | the whole normalized model | `format`, `components`, `flow`, `control`, `shifts` (`SYSTEM_SECTIONS`) |
+| Covers | the whole normalized model | `format`, `components`, `flow`, `control`, `shifts`, `materials`, `products` (`SYSTEM_SECTIONS`) |
 | Used by | run ids, provenance, traces, replay | calibration certificates, from v0.4 |
 
 The system hash covers what the system is. `model`, `experiment` and `observe` are what is
-asked of it. `control` and `shifts` are left out when absent. A setting of the method, such as
+asked of it. `control`, `shifts`, `materials` and `products` are left out when absent. A setting of the method, such as
 a step size, is not a component parameter, so it never changes the system hash.
 
 ### 9. `include:`
@@ -101,8 +101,8 @@ a step size, is not a component parameter, so it never changes the system hash.
   least one entry in `components` and `flow`.
 - `experiment.warm_up` is required for `steady_state` and refused otherwise (ADR-0026 §2).
 - **Optional:** `model.time_unit`, `model.seed`, `experiment.precision` (above 0 % to 100 %),
-  `experiment.start`, `experiment.offset_changes`, `observe`, `include`, `shifts`, `control`. A
-  model with a calendar needs `experiment.start`.
+  `experiment.start`, `experiment.offset_changes`, `observe`, `include`, `shifts`, `control`,
+  `materials`, `products` (ADR-0054 §1). A model with a calendar needs `experiment.start`.
 - An edge from a component to itself, or one declared twice, is an error.
 - Another `format` version stops decoding with that one error.
 - **A share is written with its unit, `2%`.** A bare `0.02` is `BareShare`, with the fix `2%`.
