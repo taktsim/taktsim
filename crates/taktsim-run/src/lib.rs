@@ -300,6 +300,10 @@ pub struct RunResponse {
     /// trace anyway: those whose result cannot state the units inside at their end,
     /// which an experiment reads from the trace (ADR-0033 §7). 0 otherwise.
     pub traces_kept_anyway: u32,
+    /// The arguments that run the model with twenty seeds, for a view to suggest: a
+    /// model that states `experiment.precision` refuses a list of seeds while its target
+    /// stands, so they take the target away.
+    pub more_seeds: Vec<String>,
 }
 
 /// What [`replay_stored`] compared.
@@ -1009,7 +1013,8 @@ pub fn run<D: Domain>(
     {
         return Err(no_traces_with_detected_warm_up());
     }
-    let mode = seeds::plan(registry.draws_random(document), request, document)?;
+    let draws = registry.draws_random(document);
+    let mode = seeds::plan(draws, request, document)?;
     match mode {
         Mode::One(seeding) => {
             let one = run_one(registry, &model, seeding.seed, request, store)?;
@@ -1030,6 +1035,7 @@ pub fn run<D: Domain>(
                 ended,
                 progress: None,
                 traces_kept_anyway,
+                more_seeds: compare_advice::some_more_seeds(document, draws),
             })
         }
         Mode::List { seeds } => {

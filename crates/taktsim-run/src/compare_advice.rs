@@ -129,6 +129,12 @@ impl SeedsRun {
     }
 }
 
+/// The arguments that run the model `document` with enough seeds for an error bar: what
+/// `run`'s text suggests.
+pub(crate) fn some_more_seeds(document: &Document, draws: bool) -> Vec<String> {
+    SeedsRun::of_model(document, draws).arguments(20)
+}
+
 /// What would help, as [`NextStep`]'s words.
 const MORE_SEEDS: &str = "more_seeds";
 const MORE_PERIODS: &str = "more_periods";

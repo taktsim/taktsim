@@ -43,15 +43,22 @@
     "changes": {
       "items": {
         "properties": {
-          "base": {},
+          "base": {
+            "description": "The base's value, when it has one."
+          },
           "only_in": {
+            "description": "`base` or `other`, for something only one of the two has.",
             "type": "string"
           },
-          "other": {},
+          "other": {
+            "description": "The other's value, when it has one."
+          },
           "path": {
+            "description": "What changed, as `--set` names it.",
             "type": "string"
           },
           "what": {
+            "description": "`order`, when only the order of the components differs.",
             "type": "string"
           }
         },
@@ -65,21 +72,25 @@
     "counts": {
       "properties": {
         "higher": {
+          "description": "Values called higher. The counts are of every entry of `values`; the text view says two values that read the same in words once, so it may count fewer.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "lower": {
+          "description": "Values called lower.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "no_significant_difference": {
+          "description": "Values with no significant difference.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "not_judged": {
+          "description": "Values not judged.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
@@ -133,12 +144,15 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "The row's labels.",
             "type": "object"
           },
           "metric": {
+            "description": "The metric.",
             "type": "string"
           },
           "reason": {
+            "description": "`only_in_base` or `only_in_other`.",
             "type": "string"
           }
         },
@@ -254,12 +268,15 @@
                     "interval": {
                       "properties": {
                         "level": {
+                          "description": "0.95.",
                           "type": "number"
                         },
                         "lower": {
+                          "description": "Its lower bound.",
                           "type": "number"
                         },
                         "upper": {
+                          "description": "Its upper bound.",
                           "type": "number"
                         }
                       },
@@ -322,12 +339,15 @@
                     "interval": {
                       "properties": {
                         "level": {
+                          "description": "0.95.",
                           "type": "number"
                         },
                         "lower": {
+                          "description": "Its lower bound.",
                           "type": "number"
                         },
                         "upper": {
+                          "description": "Its upper bound.",
                           "type": "number"
                         }
                       },
@@ -515,10 +535,12 @@
           "over": {
             "properties": {
               "base": {
-                "$ref": "#/$defs/Over"
+                "$ref": "#/$defs/Over",
+                "description": "The base's."
               },
               "other": {
-                "$ref": "#/$defs/Over"
+                "$ref": "#/$defs/Over",
+                "description": "The other's."
               }
             },
             "required": [

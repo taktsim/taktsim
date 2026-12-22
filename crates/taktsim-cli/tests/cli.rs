@@ -92,6 +92,60 @@ fn invalid_invocations_exit_1_with_a_typed_error_and_an_empty_stdout() {
     }
 }
 
+/// Every key without a description that `schema` gives an object, below `path`.
+fn undescribed(schema: &taktsim_model::Json, path: &str, found: &mut Vec<String>) {
+    for (key, property) in schema["properties"].as_object().into_iter().flatten() {
+        let path = format!("{path}.{key}");
+        if property["description"].as_str().is_none() && property["const"].as_str().is_none() {
+            found.push(path.clone());
+        }
+        undescribed(property, &path, found);
+        undescribed(&property["items"], &path, found);
+    }
+}
+
+/// Issue #181, findings 16 and 19: an agent reads what each key of a checks file, of a
+/// trace's page and of a what-if means from its schema.
+#[test]
+fn every_key_an_agent_writes_or_reads_is_described() {
+    let dir = Dir::new();
+    for name in ["checks", "trace-page", "what-if"] {
+        let schema = dir.taktsim(&["schema", name]).json();
+        let mut found = Vec::new();
+        undescribed(&schema, "", &mut found);
+        for own in ["PageRecord", "Scanned"] {
+            undescribed(&schema["$defs"][own], own, &mut found);
+        }
+        assert!(found.is_empty(), "{name}: {found:?}");
+    }
+}
+
+/// The seeds the text suggests after one run are ones `run` accepts, also for a model
+/// that states a precision target, which refuses a list of seeds.
+#[test]
+fn the_seeds_run_suggests_are_accepted() {
+    let dir = Dir::new();
+    dir.write("precise.yaml", PRECISE);
+    // One run, cut short: a target's own runs are ten or more.
+    let one = dir.taktsim(&[
+        "run",
+        "precise.yaml",
+        "--max-runs",
+        "10",
+        "--max-seconds",
+        "60",
+        "--max-events",
+        "30",
+    ]);
+    let (_, hint) = one.stdout.split_once("run more seeds, such as ").unwrap();
+    let hint = hint.lines().next().unwrap().trim_end_matches('.');
+    assert_eq!(hint, "--seed 1..20 --set experiment.precision={}");
+    let mut args = vec!["run", "precise.yaml"];
+    args.extend(hint.split(' '));
+    let more = dir.taktsim(&args);
+    assert_eq!(more.code, 0, "{}", more.stderr);
+}
+
 /// A pipe whose reader has already gone: every write to it fails, on every target.
 fn broken_pipe() -> std::io::Result<Stdio> {
     let (reader, writer) = std::io::pipe()?;

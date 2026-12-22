@@ -2086,6 +2086,10 @@ pub(crate) fn read_parts(fields: &mut Fields<'_, '_>, catalog: &Catalog) -> Part
     let flow =
         fields.optional_with::<FlowList, _>("flow", |node, cx| FlowList::read(node, cx, words));
     let observe = fields.optional::<ObserveList>("observe");
+    fields.describe_key(
+        "observe",
+        "Values the result must state, such as `throughput(sink)`; one it cannot state is listed in the result's `unreported`. The functions are in `$defs.Observable`; `experiment.precision` takes the same.",
+    );
     let complete = components.is_some() && flow.is_some() && observe.is_some();
     let (flow, flow_places) = match flow.flatten() {
         Some(FlowList(entries)) => {

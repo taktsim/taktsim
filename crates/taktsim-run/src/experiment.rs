@@ -1404,6 +1404,19 @@ fn replicate<'r, D: Domain>(
     })
 }
 
+/// Which part of the budget ended the experiment, if any did.
+fn spent(stop: Stop) -> Option<Spent> {
+    match stop {
+        Stop::BudgetExhausted => Some(Spent::MaxRuns),
+        Stop::Clock => Some(Spent::MaxSeconds),
+        Stop::SeedsFinished
+        | Stop::PrecisionReached
+        | Stop::EventLimit(_)
+        | Stop::Failed(_)
+        | Stop::Cancelled => None,
+    }
+}
+
 /// Runs an experiment over `seeds`, in seed order, and returns its document
 /// (ADR-0025 §5). Each counted run is stored, and so is the document when the model and
 /// the run set determine it (§10).
@@ -1445,19 +1458,13 @@ pub(crate) fn run_experiment<D: Domain>(
         }));
     }
     let (ended, stop_reason) = ending(stop);
+    let more_seeds =
+        crate::compare_advice::some_more_seeds(document, registry.draws_random(document));
     let progress = Some(Progress {
         counted: u32::try_from(counted.len()).unwrap_or(u32::MAX),
         planned: seeds.len(),
         at_once: at_once.most,
-        spent: match stop {
-            Stop::BudgetExhausted => Some(Spent::MaxRuns),
-            Stop::Clock => Some(Spent::MaxSeconds),
-            Stop::SeedsFinished
-            | Stop::PrecisionReached
-            | Stop::EventLimit(_)
-            | Stop::Failed(_)
-            | Stop::Cancelled => None,
-        },
+        spent: spent(stop),
     });
     if counted.is_empty() {
         // No finished replication: the lowest seed's partial document (ADR-0025 §5).
@@ -1480,6 +1487,7 @@ pub(crate) fn run_experiment<D: Domain>(
             ended,
             progress,
             traces_kept_anyway: 0,
+            more_seeds,
         });
     }
     let traces_kept_anyway = traces_kept_anyway(registry, document, request, &counted);
@@ -1517,6 +1525,7 @@ pub(crate) fn run_experiment<D: Domain>(
         ended,
         progress,
         traces_kept_anyway,
+        more_seeds,
     })
 }
 
