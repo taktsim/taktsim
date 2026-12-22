@@ -219,4 +219,4 @@ reviewed in 2023:
   viewer's targets only.
 - **An exception, for the viewer only:** "Numbers from developer machines are
   never evidence" ("Measurement") still holds for everything else.
-- **Scrubbing within 200 ms** (§14) is judged in v0.6, when scrubbing comes.
+- **Scrubbing within 200 ms** (§14) is judged here too: it comes with v0.4 (ADR-0050).

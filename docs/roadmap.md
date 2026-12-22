@@ -20,11 +20,17 @@ v0.1 and v0.2 is done.
 **Next is the release of v0.3 Lines** (ADR-0050): which kinds of line a model
 can describe. M21 to M26 are done; 0.3.0 ships without a macOS build (owner,
 2026-12-22, PR #234), and tagging and publishing it are the owner's steps
-([`docs/releasing.md`](releasing.md)). Then comes v0.4 Viewer, before
-Calibrate (owner, 2026-12-22; "The tiers after v0.2" below).
+([`docs/releasing.md`](releasing.md)).
 
-Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
-v0.3" below).
+After it, in this order:
+
+1. **0.3.1, fixes only**, first that a run fills the disk (issue #137);
+2. **a full review of the architecture**;
+3. **v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
+
+The first two are under "Before v0.4". Beside them, as parallel tracks: the
+container image (PR #235) and the first half of the Claude Code plugin ("v0.4
+Viewer").
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -39,8 +45,9 @@ Milestones that need nothing from each other may be built side by side
 (owner, 2026-10-25 and 2026-12-06). Each track has its own branch, pull
 request and ADR number. A track does not edit the roadmap, the ADR index or
 CLAUDE.md; the lead session integrates. A Try it step that needs another
-track's milestone is done when that milestone lands. None runs at present:
-v0.3's milestones come one at a time.
+track's milestone is done when that milestone lands. Open: the container
+image (PR #235). Planned: the first half of the Claude Code plugin, once 0.3.0
+is published, and M29 beside M28 ("v0.4 Viewer").
 
 ---
 
@@ -96,10 +103,7 @@ which should come in the narrowed form from the start.
   failure opens an issue. `cargo deny` runs on a schedule, in place of
   `cargo audit`, since both read the same advisory database. The full
   calibration benchmark comes with `calibrate`, in v0.5.
-- **CI time:** open. A run lasts as long as its slowest job. Next: each job's
-  duration over the last fifty runs of `ci.yml`, in an issue. A change that
-  keeps every check is an engineering decision; one that takes a required
-  check off pull requests loosens a gate and is the owner's. Not a milestone.
+- **CI time:** done (issue #191).
 
 ### v0.3 acceptance criteria → where they are proven
 
@@ -474,10 +478,10 @@ lots against a quicker changeover (step 17).
 
 ### M26 — v0.3 release
 
-Status: in progress. The acceptance checklist
+Status: merged (2026-12-22, PR #229), with the acceptance checklist
 ([`docs/v0.3-acceptance.md`](v0.3-acceptance.md), with the performance figures), the
 reality check ([`docs/reality-check-v0.3.md`](reality-check-v0.3.md)) and the Try it
-pages come with the release pull request, PR #229.
+pages. Tagging and publishing 0.3.0 are the owner's steps.
 
 - Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C16,
   linked to its test or report.
@@ -529,6 +533,237 @@ Listed here; each is written by the ADR named, not by this plan:
   schedule in place of `cargo audit`, and the calibration benchmark from
   v0.5 (owner, 2026-12-21), written by the gate pull request for the nightly
   checks, not by an ADR.
+
+---
+
+## v0.4 Viewer
+
+**A person sees the line they model, and watches it run.** That the viewer
+comes now is the owner's decision (2026-12-22; ADR-0050). `taktsim view
+model.yaml` opens the line in the browser, on this machine only. The owner's
+goal is "a really nice UI", so the look is judged by the owner early (M28),
+before most of the viewer is built. The viewer itself is specified in spec
+§14; its acceptance criteria are spec §11's row "v0.4 Viewer".
+
+Status: planned. It starts once 0.3.0 is published and "Before v0.4" below is
+done. The milestones continue v0.3's numbers and come one at a time, but for
+M29, which can run beside M28. Each ends with a step on the Try it page; M29
+is tried with M30. Each ADR is written when its milestone starts, from the
+next free number on.
+
+| Milestone | What a user can do after it | Size |
+| --- | --- | --- |
+| M27 | say which order goes first, and count only complete orders as on time | small |
+| M28 | open a prototype of one line, moving, and say whether it looks right | medium |
+| M29 | nothing visible: the engine runs in a browser, with the same results | medium |
+| M30 | see any model as a drawing that follows the file while an agent edits it | large, two PRs |
+| M31 | play the run: pause, change the speed, jump to any moment | large, two PRs |
+| M32 | be shown a station by an agent, in Claude Code Desktop too; read it in German, in the dark, without colour | medium |
+| M33 | the v0.4 release | small |
+
+**Proposed on 2026-12-22, and decided by the owner's approval of PR #233:**
+playback, M27, the place of the Claude Code plugin, the detail level in v0.5,
+and what comes before v0.4.
+
+**Playback is part of v0.4.** The plan had it in v0.6. But a station glows by
+its state, and a state belongs to a moment of the run: without a clock to move
+there is only one moment to show. What stays in v0.6 is what builds on
+Optimize or changes the model: the comparison views and parameter editing with
+write-back.
+
+### Before v0.4
+
+In this order:
+
+1. **0.3.0 is published** (the owner's step), with the owner's verdict on its
+   Try it page.
+2. **0.3.1, fixes only** (a patch only fixes, ADR-0031 §7):
+   - **a run no longer fills the disk** (issue #137, first): it warns before a
+     large trace, and the temporary files of parallel replications stay within
+     a stated limit;
+   - **the memory estimate counts orders** (part of issue #219; that an
+     experiment keeps about 15 KB per order and run is looked at in the
+     review below);
+   - from the last comment of issue #181: the advice on more seeds that never
+     ends, then the wrong examples and next steps, and the run folder without
+     a result that blocks its seed.
+3. **A full review of the architecture**, by agents that did not write the
+   code. It covers the open list of issue #162 and what the review of 0.3.0
+   left: uneven names of the order results, and an included file that cannot
+   bring its own materials and products. Each finding is fixed now, given a
+   place or closed. Fixed now is only what the viewer builds on or what gets
+   dearer with a second client: the domain framework in a crate of its own,
+   internals that the crates export, text for people kept in two places. A
+   change that breaks an interface ships in 0.4.0.
+
+Not before v0.4: the narrower interval for `compare` over shifts (issue #143),
+which stays open without a version. The additions that issue #181 asks for,
+such as one section of the model's schema at a time and what each metric
+means, fit beside any milestone.
+
+### v0.4 acceptance criteria → where they are proven
+
+| # | Criterion (spec §11) | Proven in |
+| --- | --- | --- |
+| D1 | For every reference model, the engine in the browser gives the same trace as on the desktop, byte for byte | M29 |
+| D2 | The viewer renders every reference model with a symbol for every component type and passes visual regression tests | M30 |
+| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
+| D4 | The viewer shows the same state as the engine at any replayed event, and `view focus` brings it to the named component at the stated time | M31; `view focus` in M32 |
+| D5 | The smoothness targets (spec §14, scrubbing among them) are met, or revised in an ADR, with measurements on the laptop ADR-0010 names | M31, M33 |
+| D6 | The viewer works with outside network access blocked, asks no other address than its own local server, and that server answers this machine only | M30b |
+| D7 | Every state can be told apart without colour, in the light and the dark theme, and every text exists in German and English | M32 |
+| D8 | With a release rule by priority, of the orders whose release date has come the one with the highest priority starts first, on a hand-computed case; a due order delivered short does not count as on time and in full | M27 |
+
+---
+
+### M27 — Which order goes first, and what counts as delivered
+
+Proposed, like playback. It has nothing to do with the viewer, and is here
+because it adds a key and a result, which a patch may not (ADR-0031 §7).
+
+**Goal:** an order list does what a planner expects of it. The review of what
+0.3.0 locks in found two surprises: `priority` does not decide which order
+starts first (the release date and the place in the list do), and an order
+delivered short because of scrap counts as on time.
+**Scope:** a release rule for the order list, as a new key; and the share of
+orders on time and in full, as a new result beside `on_time()`. What 0.3.0
+writes keeps its meaning.
+**Depends on:** "Before v0.4". **ADR:** amends 0056.
+**Proves:** D8. **Size:** small.
+**Try it:** give one order a higher priority, run again, and see it start first.
+
+### M28 — How it looks, and what draws it
+
+**Goal:** the owner sees early what the viewer will look like, and the drawing
+library is chosen by measurement.
+**Scope:** a throwaway prototype: one reference line in the isometric,
+glowing style of spec §14, with units moving from a recorded run, drawn with
+PixiJS and with three.js, and the reference load of 500 stations and 5,000
+moving units in both. The first symbols, both themes. How the layout is
+computed: the spec's default, ELK, has a licence (EPL-2.0) that is not on the
+project's list, so a layout of our own and a library under the MIT licence are
+tried first; ELK would need the owner's yes. So would a dependency that grows
+the software bill of materials substantially, here or in M30.
+**Depends on:** the owner's laptop, for the measurement and the look.
+**ADR:** the rendering stack: library, WebGL2 or WebGPU, layout, size of the
+download, what stands in for the gaps of the laptop (ADR-0010), and how CI
+watches the time per frame, since its free machines have no graphics card.
+**Proves:** nothing yet; it is the measurement behind D5. **Size:** medium.
+**Try it:** open the prototype, watch the line for a minute, and say what you
+like and what you don't. M30 starts after that verdict.
+
+### M29 — The engine in the browser
+
+**Goal:** the viewer needs no server that computes: the same engine runs in
+the page.
+**Scope:** the crate `taktsim-wasm`, a thin layer over the public Rust API;
+the engine in a Web Worker; what the drawing needs at a moment (each station's
+state, each buffer's fill, where each unit is) as a typed interface, with its
+TypeScript types generated. The WebAssembly build becomes a step of CI. The
+engine crates already compile for WebAssembly (checked 2026-12-22); running
+them there, without files and threads, is this milestone.
+**Depends on:** the architecture review.
+**ADR:** the interface between engine and drawing. It also settles how a
+jump in time works: the spec keeps snapshots of the engine, and recording what
+is drawn at intervals may do with less.
+**Proves:** D1. **Size:** medium. It can run beside M28 as a parallel track.
+**Try it:** none of its own; it is tried with M30.
+
+### M30 — See the line
+
+**Goal:** a person sees what an agent builds, while it builds it.
+**Scope:** two pull requests.
+- **M30a, the drawing:** the line level (stations, buffers, paths) and the
+  station level (queue, order and variant, setup, state); a symbol for every
+  component type; automatic layout, adjustable by hand and kept in a
+  `*.layout.json`; pan and zoom; both themes; every text translatable. Checks
+  for TypeScript, visual regression tests and the time per frame join CI.
+- **M30b, `taktsim view model.yaml`:** a small local server, which opens the
+  browser, watches the file and redraws on a change; a model that does not load
+  shows its error with the path. The viewer is inside the `taktsim` program:
+  nothing else to install, and nothing leaves the machine.
+
+**Depends on:** M28 and the owner's verdict on it, M29.
+**ADR:** the async boundary and the local server: whether it needs `tokio` or
+does without, how it refuses other machines and other web pages, how the
+viewer gets into the program, and which crate holds it, as the engine crates
+have no network code. It also settles the format of `*.layout.json`, with its
+schema, and amends 0019 for `taktsim view`.
+**Proves:** D2, D3 but for the moment shown, D6. **Size:** large.
+**Try it:** `taktsim view` on the Try it's line; then ask an agent to add a
+station and watch it appear.
+
+### M31 — Watch it run
+
+**Goal:** a person sees why a line waits, not only that it does.
+**Scope:** two pull requests.
+- **M31a, play:** play, pause and speed; units that glide between stations;
+  stations that glow by their state; the results so far beside the drawing, marked as those
+  of a single run, which has no error bound.
+- **M31b, jump:** scrub to any moment, step to the next event, and open a
+  stored run at a moment. Long runs: spec §14's target covers 8 hours; for
+  weeks the milestone measures and states what a jump costs, in time and
+  memory.
+
+**Depends on:** M30.
+**ADR:** none of its own expected; what it changes in M29's goes there.
+**Proves:** D4, D3 in full, D5's measurements. **Size:** large.
+**Try it:** play a shift of the Try it's line, find the station that holds it
+up, and jump to its longest stop.
+
+### M32 — Pointed to it, and at home in it
+
+**Goal:** agent and person look at the same thing, and the viewer feels
+finished.
+**Scope:** `taktsim view focus <component> --at <time>`, with which an agent
+points the person to a station at a moment (ADR-0019); the second half of the
+Claude Code plugin below, which opens the viewer in the browser pane of
+Claude Code Desktop; German and English complete; states told apart by pattern
+and icon; use by keyboard; lower quality before dropped frames.
+**Depends on:** M31; the plugin's first half.
+**ADR:** amends 0019 for `view focus`.
+**Proves:** D7, D4 in full. **Size:** medium.
+**Try it:** in Claude Code Desktop, ask what holds the line up, and be shown
+it.
+
+### M33 — v0.4 release
+
+- Acceptance checklist `docs/v0.4-acceptance.md`: each of D1 to D8, linked to
+  its test or report.
+- The smoothness targets measured on the laptop, with what a pass there does
+  not cover (ADR-0010).
+- The engine's performance targets still met; the size of the program with the
+  viewer in it stated.
+- The Try it page for v0.4; the owner tries it. Publishing is the owner's call.
+
+**Proves:** D5, and tier acceptance. **Size:** small.
+
+### The Claude Code plugin
+
+Proposed 2026-12-22; approving PR #233 decides its place. A thin layer over
+the CLI, which stays the agent interface (ADR-0019): no logic of its own and
+no MCP server.
+
+- **First half, a parallel track** once 0.3.0 is published: a skill that tells
+  Claude when to use taktsim and to start with `taktsim describe`, and that says
+  how to install the program if it is missing. No interface. Small.
+- **Second half, in M32:** a command that opens the viewer in Desktop's browser
+  pane. That the pane opens a local page is documented; it is tried before M32
+  relies on it.
+
+It lives in this repository. Listing it in a public marketplace is the owner's
+decision.
+
+### What v0.4 will not do
+
+- comparison views, and editing parameters in the viewer (v0.6); drawing or
+  building a model in the viewer (not in v1, spec §1);
+- a free 3D view (not in v1, spec §1); the choice in M28 keeps it possible;
+- the plant and area levels, zooming through them, and result charts (v0.7);
+- the detail level (parameters, simulated against observed values): with the
+  fit it shows, in v0.5 (proposed);
+- a hosted viewer, accounts, or a viewer that several people share;
+- `calibrate` and what comes with it (v0.5).
 
 ---
 
@@ -584,11 +819,7 @@ number each time, and this file, the spec and the ADRs name the new numbers.
 
 - **v0.3 Lines.** Which kinds of line a model can describe: "v0.3 Lines"
   above. The versions after it are about what one does with a model.
-- **v0.4 Viewer.** WASM engine; first viewer (line and station levels, state
-  glow, live reload). Playback with scrubbing, comparison views and parameter
-  write-back stay in v0.6. Needs ADRs: viewer rendering stack, async boundary
-  for its local server. Its smoothness is measured on the owner's laptop
-  (ADR-0010, amended 2026-12-22).
+- **v0.4 Viewer.** See the line, and watch it run: "v0.4 Viewer" above.
 - **v0.5 Calibrate.** Observation format, metrics, `calibrate`,
   certificates, data-quality report, sharing client, parameter-library
   priors. Needs ADRs: optimizers, benchmark data, parameter library.
@@ -596,11 +827,13 @@ number each time, and this file, the spec and the ADRs name the new numbers.
   them: several kinds of stop on one station (a list of failures, each
   with its own times, told apart in results); a start from a stated fill
   (a model starts empty today, ADR-0027); dated calendar exceptions for
-  part of a day (the reality check's G2).
+  part of a day (the reality check's G2). Also the
+  viewer's detail level, which shows a fit against the data (proposed
+  2026-12-22, PR #233); its criterion comes with Calibrate's plan.
 - **v0.6 Optimize.** `optimize`, `experiment` over many designs at once,
-  `explain`, Operator, viewer playback and scrubbing, comparison views,
-  parameter write-back. The comparison of two runs with common random
-  numbers moved to M15b (owner, 2026-12-05). Added (owner, 2026-12-20),
+  `explain`, Operator, and in the viewer comparison views and parameter
+  write-back (playback moved to v0.4, 2026-12-22). The comparison of two
+  runs with common random numbers moved to M15b (owner, 2026-12-05). Added (owner, 2026-12-20),
   next to Operator: its ADR settles what an operator is needed for (a
   changeover, a refill, clearing a stop, a repair, a manual station) and
   whether one task may need several operators; and shared things in

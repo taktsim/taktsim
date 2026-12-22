@@ -121,7 +121,7 @@ expression language (ADR-0015) over the fields of a record, in three-valued logi
 | `taktsim compare <id> <observations> --checks <file>` | a run or experiment against measured data (ADR-0036 §11) |
 | `taktsim what-if <base> [<other>]` | two runs compared, or the share that reaches a target (ADR-0038) |
 | `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>`, `explain <run-id> <metric>` | planned (v0.5, v0.6) |
-| `taktsim view focus <component> --at <time>` | planned: talks to a running `taktsim view` on this machine only |
+| `taktsim view focus <component> --at <time>` | planned (v0.4): talks to a running `taktsim view` on this machine only |
 | `taktsim share --preview <model>` | planned (v0.5) |
 
 ### 8. Sharing needs a person
