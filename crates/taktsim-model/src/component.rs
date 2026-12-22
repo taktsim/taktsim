@@ -190,11 +190,16 @@ impl ComponentRef {
     /// A name of the form of an id; `what` says what it names, for the error.
     pub(crate) fn read(node: &Node, cx: &mut Decoder, what: &'static str) -> Option<Self> {
         let id = read_id(node, cx, what)?;
-        Some(Self {
+        Some(Self::at(id, node, cx))
+    }
+
+    /// `id`, which the caller has checked, as written at `node`.
+    pub(crate) fn at(id: String, node: &Node, cx: &Decoder) -> Self {
+        Self {
             id,
             place: Place::new(cx.file().map(str::to_owned), node.start()),
             path: cx.path().clone(),
-        })
+        }
     }
 }
 
@@ -567,6 +572,8 @@ pub struct Catalog {
     shifts: bool,
     /// Whether the domain honours `materials` and `products` (ADR-0054 §1).
     materials: bool,
+    /// Whether the domain honours `orders` (ADR-0056 §1).
+    orders: bool,
 }
 
 /// A check over a whole document that a catalog's domain supplies
@@ -666,6 +673,7 @@ impl fmt::Debug for Catalog {
             .field("routing", &self.routing)
             .field("shifts", &self.shifts)
             .field("materials", &self.materials)
+            .field("orders", &self.orders)
             .finish_non_exhaustive()
     }
 }
@@ -902,6 +910,32 @@ impl Catalog {
     #[must_use]
     pub const fn materials(&self) -> bool {
         self.materials
+    }
+
+    /// Honours the `orders` section (ADR-0056 §1); elsewhere `orders` is an unknown key
+    /// and the model schema leaves it out.
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, Json, model_schema};
+    ///
+    /// let schema = model_schema(&Catalog::new().with_orders());
+    /// assert_ne!(schema["properties"]["orders"], Json::Null);
+    /// assert_eq!(model_schema(&Catalog::new())["properties"]["orders"], Json::Null);
+    /// ```
+    #[must_use]
+    pub const fn with_orders(mut self) -> Self {
+        self.orders = true;
+        self
+    }
+
+    /// Whether it honours `orders`.
+    ///
+    /// ```
+    /// assert!(!taktsim_model::Catalog::new().orders());
+    /// ```
+    #[must_use]
+    pub const fn orders(&self) -> bool {
+        self.orders
     }
 
     /// Runs the check of [`with_check`](Self::with_check), if there is one,

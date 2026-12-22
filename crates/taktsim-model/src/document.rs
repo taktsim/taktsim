@@ -97,6 +97,8 @@ pub struct Document {
     pub(crate) materials: Vec<crate::materials::Material>,
     /// The `products` section, sorted by id, empty when absent (ADR-0054 §1).
     pub(crate) products: Vec<crate::materials::Product>,
+    /// The `orders` section in its own order, empty when absent (ADR-0056 §1).
+    pub(crate) orders: Vec<crate::orders::Order>,
 }
 
 impl Document {
@@ -214,6 +216,19 @@ impl Document {
         &self.products
     }
 
+    /// The `orders` section, written in the model file or read from the file it names, in
+    /// the list's order; empty when it is absent (ADR-0056 §1).
+    ///
+    /// ```
+    /// fn ids(doc: &taktsim_model::Document) -> Vec<&str> {
+    ///     doc.orders().iter().map(|order| order.id().id()).collect()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn orders(&self) -> &[crate::orders::Order] {
+        &self.orders
+    }
+
     /// The ids of `materials` and `products` together, sorted: empty for a model without
     /// either section.
     ///
@@ -270,10 +285,15 @@ impl Document {
         } else {
             doc.with("materials", &self.materials)
         };
-        Ok(if self.products.is_empty() {
+        let doc = if self.products.is_empty() {
             doc
         } else {
             doc.with("products", &self.products)
+        };
+        Ok(if self.orders.is_empty() {
+            doc
+        } else {
+            doc.with("orders", &self.orders)
         })
     }
 }
@@ -1945,6 +1965,9 @@ pub(crate) struct MainFile {
         Vec<crate::materials::Material>,
         Vec<crate::materials::Product>,
     )>,
+    /// The `orders` section, an empty list where there is none; `None` if it could not
+    /// be read.
+    pub(crate) orders: Option<crate::orders::Orders>,
     /// `None` if `include:` could not be read: the files it names may hold
     /// the sections the checks across files would report as missing.
     pub(crate) includes: Option<Vec<IncludeSpec>>,
@@ -2003,12 +2026,18 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
     } else {
         Some((Vec::new(), Vec::new()))
     };
+    let orders = if catalog.orders() {
+        fields.optional::<crate::orders::Orders>("orders")
+    } else {
+        Some(None)
+    };
     Some(MainFile {
         model,
         experiment,
         control: control.map(Option::unwrap_or_default),
         shifts: shifts.map(|s| s.map(|s| s.0).unwrap_or_default()),
         materials,
+        orders: orders.map(|orders| orders.unwrap_or(crate::orders::Orders::List(Vec::new()))),
         includes: includes.map(|read| read.map(|i| i.0).unwrap_or_default()),
         parts,
         start: Location::new(1, 1),
