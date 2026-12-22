@@ -982,7 +982,7 @@ impl Record for WhatIfSummary {
         let more_changed_orders = fields.optional("more_changed_orders");
         fields.describe_key(
             "changes",
-            "What changed between the two models; absent without a second result. Under `orders`, `base` and `other` hold not the whole lists but the orders that differ: changed, or in one list only. They name at most 20, in the order of the base's list, then the other's. `what: order` there says that the orders both lists have stand in another sequence.",
+            "What changed between the two models; absent without a second result. Under `orders`, `base` and `other` hold not the whole lists but the orders that differ: changed, or in one list only. They name at most 20, in the order of the base's list, then the other's. `what: order` there says that the orders both lists have stand in another sequence; `--format json` shows which.",
         );
         fields.describe_key(
             "more_changed_orders",

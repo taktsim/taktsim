@@ -28,7 +28,8 @@ followed.
   with the seeds (about 9 KB for the Try it run); of an order list, only the 20 worst of the
   orders not on time in every run, and how many more there are (amended by ADR-0056 §5); of
   two order lists that differ, only the first 20 orders that do, matched by id, and
-  `more_changed_orders` counts the others. It has its own `format` name, such as
+  `more_changed_orders` counts the others; `what: order` there, which the full document
+  leaves to its two whole lists, says that the shared orders stand in another sequence. It has its own `format` name, such as
   `taktsim-result-summary/1`. `run`, `compare` and `what-if` have one; the other
   commands print their usual JSON. `store show` keeps printing the stored document; `run`
   again gives a stored result's summary without computing it anew.

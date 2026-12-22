@@ -41,7 +41,7 @@
       "type": "object"
     },
     "changes": {
-      "description": "What changed between the two models; absent without a second result. Under `orders`, `base` and `other` hold not the whole lists but the orders that differ: changed, or in one list only. They name at most 20, in the order of the base's list, then the other's. `what: order` there says that the orders both lists have stand in another sequence.",
+      "description": "What changed between the two models; absent without a second result. Under `orders`, `base` and `other` hold not the whole lists but the orders that differ: changed, or in one list only. They name at most 20, in the order of the base's list, then the other's. `what: order` there says that the orders both lists have stand in another sequence; `--format json` shows which.",
       "items": {
         "properties": {
           "base": {
@@ -59,7 +59,7 @@
             "type": "string"
           },
           "what": {
-            "description": "`order`, when only the order of the components differs.",
+            "description": "`order`, when what both models have stands in another sequence. At `components`, `base` and `other` are then the ids in order. A summary says it at `orders` too, beside any orders that differ.",
             "type": "string"
           }
         },

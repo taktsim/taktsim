@@ -651,6 +651,16 @@ fn a_what_ifs_summary_holds_only_the_orders_that_differ() {
     assert_eq!(change["what"], "order");
     assert_eq!(summary["more_changed_orders"], Json::Null);
 
+    // Another sequence and a changed order: both are said.
+    let other = edited(10, &|orders| {
+        orders.swap(2, 7);
+        later(&mut orders[4]);
+    });
+    let (change, _, _) = compare(&list(10), &other);
+    assert_eq!(ids(&change["base"]), ["o4"]);
+    assert_eq!(ids(&change["other"]), ["o4"]);
+    assert_eq!(change["what"], "order");
+
     // A list in one model only is shortened too.
     let without = support::LINE;
     let (change, summary, _) = compare(without, &list(30));
