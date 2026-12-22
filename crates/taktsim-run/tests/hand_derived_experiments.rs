@@ -1315,7 +1315,7 @@ fn no_reuse_reruns_and_agrees() {
 #[test]
 fn clock_on_a_list_cuts_with_budget_exhausted() {
     let slow = "format: \"1.0\"\nmodel: {name: slow}\n\
-        experiment: {type: terminating, horizon: 72h}\n\
+        experiment: {type: terminating, horizon: 720h}\n\
         components:\n\
         - {id: source, type: Source, interarrival: {dist: exponential, mean: 1s}}\n\
         - {id: queue, type: Buffer, capacity: 1000 parts}\n\
