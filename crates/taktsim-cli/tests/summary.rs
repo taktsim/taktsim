@@ -236,8 +236,13 @@ fn experiment_id(outcome: &Outcome) -> String {
 
 /// A line that gets further behind an order a minute, due in the reverse of the list.
 fn many_orders(count: u32) -> String {
+    orders_due(count, |i| 15 + count - i)
+}
+
+/// As many orders of two parts, the one at `i` due `due(i)` minutes after the start.
+fn orders_due(count: u32, due: impl Fn(u32) -> u32) -> String {
     let order = |i: u32| {
-        let due = 6 * 60 + 15 + count - i;
+        let due = 6 * 60 + due(i);
         let (hour, minute) = (due / 60, due % 60);
         format!(
             "\x20 - {{id: o{i}, quantity: 2 parts, release: \"2026-03-02\", \
@@ -281,6 +286,77 @@ fn a_summary_names_the_twenty_worst_orders_and_counts_the_others() {
     assert_eq!(json["more_late_orders"].as_f64(), Some(15.0));
     let longer = summary(80).stdout.len();
     assert!(longer < short.stdout.len() + 200, "{longer}");
+}
+
+/// The orders `document` has a row of `name` for, with its value, in its order.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn rows_of_orders(document: &Json, name: &str) -> Vec<(String, f64)> {
+    let metrics = document["metrics"].as_array().unwrap();
+    let of = metrics.iter().filter(|metric| metric["name"] == name);
+    of.flat_map(|metric| metric["values"].as_array().unwrap())
+        .filter_map(|value| {
+            let order = value["labels"]["order"].as_str()?;
+            Some((order.to_owned(), value["value"].as_f64().unwrap()))
+        })
+        .collect()
+}
+
+/// The share on time ranks before the lateness: here the 20 latest on average are not
+/// the 20 late in the most runs, and the summary names the second.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_summary_ranks_orders_by_the_runs_they_are_late_in() {
+    let dir = Dir::new();
+    // Order i is done after 2 (i + 1) minutes on average, and less surely the later it is.
+    let model = orders_due(60, |i| 2 * (i + 1) + (i * 7) % 13).replace(
+        "cycle_time: 1min",
+        "cycle_time: {dist: exponential, mean: 1min}",
+    );
+    dir.write("m.yaml", &model);
+    let (full, short) = both(&dir, &["run", "m.yaml", "--seed", "1..20"], 0);
+    let full = full.json();
+    let summary = short.json();
+    assert_eq!(summary, part_of_a_result(&full));
+
+    let late: Vec<String> = rows_of_orders(&full, "on_time()")
+        .into_iter()
+        .filter(|(_, share)| *share < 1.0)
+        .map(|(order, _)| order)
+        .collect();
+    let mut latest = rows_of_orders(&full, "lateness()");
+    latest.retain(|(order, _)| late.contains(order));
+    latest.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut latest: Vec<String> = latest.into_iter().take(20).map(|(o, _)| o).collect();
+    let mut named: Vec<String> = rows_of_orders(&summary, "on_time()")
+        .into_iter()
+        .map(|(order, _)| order)
+        .collect();
+    assert_eq!(named.len(), 20);
+    latest.sort();
+    named.sort();
+    assert_ne!(
+        named, latest,
+        "the case no longer tells the two rankings apart"
+    );
+}
+
+/// Orders as late as each other are named in the order of the list, and 20 late orders
+/// are all named, 21 not.
+#[test]
+fn a_summary_names_equal_orders_in_the_order_of_the_list() {
+    for (count, more) in [(20, None), (21, Some(1.0))] {
+        let dir = Dir::new();
+        // Order i is done after 2 (i + 1) minutes, one minute late.
+        dir.write("m.yaml", &orders_due(count, |i| 2 * i + 1));
+        let summary = both(&dir, &["run", "m.yaml"], 0).1.json();
+        let named: Vec<String> = rows_of_orders(&summary, "lateness()")
+            .into_iter()
+            .map(|(order, _)| order)
+            .collect();
+        let first: Vec<String> = (0..20).map(|i| format!("o{i}")).collect();
+        assert_eq!(named, first, "{count}");
+        assert_eq!(summary["more_late_orders"].as_f64(), more, "{count}");
+    }
 }
 
 /// C13 for `run`, over the kinds of result: a list, one run, nothing drawn, a budget
