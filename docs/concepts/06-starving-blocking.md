@@ -223,8 +223,8 @@ brick's variant.
 
 taktsim needs a separate way for each material that comes to an Assembly, as above, so two
 materials cut from the same panel cannot be joined again further on. And a brick that is
-scrapped after the unloading does not count against the kiln's
-[quality](glossary.md#oee), only against the stations after the unloading.
+scrapped after the unloading does not count against the quality in the kiln's
+[OEE](glossary.md#availability-oee), only against the stations after the unloading.
 
 ## Rule of thumb
 
