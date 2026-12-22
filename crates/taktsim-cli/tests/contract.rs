@@ -898,7 +898,7 @@ const SLOW: [&str; 9] = [
     "--seed",
     "1..3",
     "--horizon",
-    "300h",
+    "900h",
     "--format",
     "json",
     "--no-reuse",
