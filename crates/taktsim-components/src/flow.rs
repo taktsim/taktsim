@@ -1292,10 +1292,18 @@ impl<'a> LoopPart<'a> {
     }
 
     /// The return target whose lane C bounds: every way back goes there, and new parts
-    /// enter the loop only there, so only while its lane is empty (ADR-0053 §3).
+    /// enter the loop only there, so only while its lane is empty (ADR-0053 §3). Not with
+    /// an Assembly further on in the loop: the parts beside its work places can become
+    /// more units than C counts.
     fn bounded_target(&self, document: &'a Document) -> Option<&'a str> {
         let targets = self.returned_to(document);
         let only = (targets.len() == 1).then(|| targets.first().copied())??;
+        let assembles = |c: &Entry| {
+            c.params::<Assembly>().is_some() && c.id() != only && self.members.contains(c.id())
+        };
+        if document.components().iter().any(assembles) {
+            return None;
+        }
         reaching(document, &self.members, |f| !self.members.contains(f))
             .iter()
             .all(|(_, to)| to.id() == only)
@@ -2639,12 +2647,18 @@ mod tests {
     use super::{Domain, Flow};
 
     /// The bound on the lane of each of `ids`, in a line of these components and flow.
-    #[allow(clippy::unwrap_used)] // Test helper.
     fn bounds(components: &str, flow: &str, ids: &[&str]) -> Vec<Option<u64>> {
+        let source = "- {id: source, type: Source}\n";
+        bounds_with("", &format!("{source}{components}"), flow, ids)
+    }
+
+    /// The same with these sections of materials and products, and the Sources given.
+    #[allow(clippy::unwrap_used)] // Test helper.
+    fn bounds_with(lists: &str, components: &str, flow: &str, ids: &[&str]) -> Vec<Option<u64>> {
         let registry = crate::standard().unwrap();
         let text = format!(
             "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{type: terminating, horizon: 1h}}\n\
-             components:\n- {{id: source, type: Source}}\n- {{id: sink, type: Sink}}\n{components}\nflow: {flow}\n"
+             {lists}components:\n- {{id: sink, type: Sink}}\n{components}\nflow: {flow}\n"
         );
         let model = Loader::new(registry.catalog())
             .load_str(&text, Format::Yaml)
@@ -2696,6 +2710,38 @@ mod tests {
                 &["cut", "weld", "last"]
             ),
             [None, None, Some(0)]
+        );
+    }
+
+    /// ADR-0054 §3: an Assembly keeps parts beside its work places, which C does not
+    /// count, so a lane that goes back past it has no bound. One back to it has.
+    #[test]
+    fn a_lane_back_past_an_assembly_has_no_bound() {
+        let lists = "materials: [{id: bottle, unit: parts}]\n\
+                     products: [{id: carton, bom: [{material: bottle, qty: 6 parts}]}]\n";
+        let line = |to: &str| {
+            format!(
+                "- {{id: source, type: Source, material: bottle}}\n\
+                 - {{id: label, type: Machine, cycle_time: 1min}}\n\
+                 - {{id: pack, type: Assembly, produces: carton, cycle_time: 1min}}\n\
+                 - {{id: qc, type: Inspection, inspection_time: 1min, rework_rate: 5%, rework_to: {to}}}"
+            )
+        };
+        let ids = ["label", "pack"];
+        let past = "[[source, label], {from: label, to: pack, when: \"material == 'bottle'\"}, \
+                    {from: label, to: qc}, [pack, qc, sink]]";
+        assert_eq!(
+            bounds_with(lists, &line("label"), past, &ids),
+            [None, Some(0)]
+        );
+        assert_eq!(
+            bounds_with(
+                lists,
+                &line("pack"),
+                "[[source, label, pack, qc, sink]]",
+                &ids
+            ),
+            [Some(0), Some(2)]
         );
     }
 }

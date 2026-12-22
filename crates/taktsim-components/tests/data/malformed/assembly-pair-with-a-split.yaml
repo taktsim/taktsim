@@ -1,0 +1,20 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: a, unit: parts}
+  - {id: b, unit: parts}
+products:
+  - {id: p, bom: [{material: a, qty: 1 parts}, {material: b, qty: 1 parts}]}
+components:
+  - {id: sa, type: Source, material: a, interarrival: 5s}
+  - {id: sb, type: Source, material: b, interarrival: 5s}
+  - {id: a1, type: Assembly, produces: p, cycle_time: 20s}
+  - {id: a2, type: Assembly, produces: p, cycle_time: 20s}
+  - {id: sink, type: Sink}
+flow:
+  - {from: [a1, a2], to: sink}
+  - {from: sa, split: {a1: 50%, a2: 50%}}
+  - {from: sb, split: {a1: 50%, a2: 50%}}
+# expect: flow[1] @ 17:12 NotAllowed
+# expect: flow[1] @ 17:12 NotAllowed
