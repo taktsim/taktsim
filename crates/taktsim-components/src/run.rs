@@ -1920,22 +1920,35 @@ impl<D: Domain> Prepared<'_, D> {
     /// The failure of a run with more than [`MAX_ITEMS_ALIVE`] items alive
     /// (ADR-0028 §5): it names the fullest component whose type gives an entry to
     /// hold fewer ([`ComponentType::HOLD_FEWER`]), with that entry, the first in
-    /// engine order of equal ones; if none of those holds an item, the fullest
-    /// component of all, with no example. And the component that created the item
+    /// engine order of equal ones; if none of those holds an item, or the components
+    /// without such an entry together hold more than half, the fullest of these, with no
+    /// example. And the component that created the item
     /// past the limit.
     fn too_many_items(&self, watch: &Watch<'_, D::Message>, past: Past) -> RunFailure {
-        let fullest = |with_example: bool| {
+        // Of the components with an entry to hold fewer, or of those without one.
+        let fullest = |with_entry: bool| {
             let mut most: Option<(usize, u64)> = None;
             for (index, &held) in watch.held.iter().enumerate() {
-                let admitted =
-                    !with_example || self.hold_fewer.get(index).copied().flatten().is_some();
-                if admitted && held > most.map_or(0, |(_, most)| most) {
+                let has_entry = self.hold_fewer.get(index).copied().flatten().is_some();
+                if has_entry == with_entry && held > most.map_or(0, |(_, most)| most) {
                     most = Some((index, held));
                 }
             }
             most
         };
-        let (index, held) = fullest(true).or_else(|| fullest(false)).unwrap_or((0, 0));
+        // Together more than half without an entry to hold fewer: a return lane without a
+        // bound, not a Buffer that is only full (ADR-0053 §3).
+        let without_entry: u64 = watch
+            .held
+            .iter()
+            .zip(&self.hold_fewer)
+            .filter(|(_, entry)| entry.is_none())
+            .map(|(held, _)| *held)
+            .sum();
+        let named_with_entry = without_entry <= watch.alive / 2;
+        let (index, held) = fullest(named_with_entry)
+            .or_else(|| fullest(!named_with_entry))
+            .unwrap_or((0, 0));
         let name = |index: usize| {
             self.header
                 .components

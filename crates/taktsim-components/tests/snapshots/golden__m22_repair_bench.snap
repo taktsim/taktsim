@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-components/tests/golden.rs
+expression: golden.snapshot()
+---
+case: m22_repair_bench
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: b82163cb2173d206f21814de0e061b0f768c1e738767d0396d60ea9a2bc7f924
+system hash: 3de70c5132979036b5514020ba65c1c1d7dbedde7f19abf3938312de68049725
+seed: 53
+components: source, other, shelf, test, pack, final, repair, sink
+records: 3157 (1742 events) in 2 chunks
+stream sha256: de7025cc5a3d0b4a7fe1573b860c3b0773d89cff98dd0d0c9db033eca409e14e
+end: 2h (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "basic" }
+0s note by source VariantName { id: VariantId(1), name: "premium" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by other VariantName { id: VariantId(0), name: "basic" }
+0s note by other SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by repair MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+70.223857287s event #0 source -> source NextArrival
+70.223857287s item 0 created by source
+70.223857287s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+70.223857287s event #3 source -> shelf Offer
+70.223857287s event #4 shelf -> source Accept
+70.223857287s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+70.223857287s event #5 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 0
+70.223857287s event #7 shelf -> test Offer
+70.223857287s event #8 test -> shelf Accept
+70.223857287s event #9 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 0
+70.223857287s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+135.223857287s event #10 test -> test CycleDone { item: ItemId(0) }
+135.223857287s decision by test InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.7448044963145349) })
+135.223857287s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+135.223857287s event #11 test -> pack Offer
+135.223857287s event #12 pack -> test Accept
+135.223857287s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+135.223857287s event #13 test -> pack Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+135.223857287s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+183.017181157s event #14 pack -> pack CycleDone { item: ItemId(0) }
+183.017181157s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+183.017181157s event #15 pack -> final Offer
+183.017181157s event #16 final -> pack Accept
+183.017181157s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+183.017181157s event #17 pack -> final Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+183.017181157s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+203.017181157s event #18 final -> final CycleDone { item: ItemId(0) }
+203.017181157s decision by final InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.9328341842346085) })
+203.017181157s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+203.017181157s event #19 final -> sink Offer
+203.017181157s event #20 sink -> final Accept
+203.017181157s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+203.017181157s event #21 final -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+203.017181157s item 0 delivered by sink
+260.301650545s event #6 source -> source NextArrival
+260.301650545s item 1 created by source
+260.301650545s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+260.301650545s event #22 source -> shelf Offer
+260.301650545s event #23 shelf -> source Accept
+260.301650545s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+260.301650545s event #24 source -> shelf Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+260.301650545s event #26 shelf -> test Offer
+260.301650545s event #27 test -> shelf Accept
+260.301650545s event #28 shelf -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+260.301650545s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+297.501463903s event #29 test -> test CycleDone { item: ItemId(1) }
+297.501463903s decision by test InspectionDecision(InspectionDecision { item: ItemId(1), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.06999999999999999 }, draw: Some(0.5185015158574596) })
+297.501463903s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+297.501463903s event #30 test -> pack Offer
+297.501463903s event #31 pack -> test Accept
+297.501463903s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+297.501463903s event #32 test -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+297.501463903s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+5min event #1 other -> other NextArrival
+5min item 2 created by other
+5min note by other SourceState(SourceStateNote { state: Blocked, held: 1 })
+5min event #34 other -> pack Offer
+323.903545089s event #25 source -> source NextArrival
+323.903545089s item 3 created by source
+323.903545089s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+323.903545089s event #35 source -> shelf Offer
+323.903545089s event #36 shelf -> source Accept
+323.903545089s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+323.903545089s event #37 source -> shelf Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+323.903545089s event #39 shelf -> test Offer
+323.903545089s event #40 test -> shelf Accept
+323.903545089s event #41 shelf -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+323.903545089s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+327.076699904s event #38 source -> source NextArrival
+327.076699904s item 4 created by source
+327.076699904s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+327.076699904s event #43 source -> shelf Offer
+327.076699904s event #44 shelf -> source Accept
+327.076699904s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+327.076699904s event #45 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+327.076699904s event #47 shelf -> test Offer
+337.228667686s event #33 pack -> pack CycleDone { item: ItemId(1) }
+337.228667686s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+337.228667686s event #48 pack -> final Offer
+337.228667686s event #49 final -> pack Accept
+337.228667686s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+337.228667686s event #50 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+337.228667686s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+337.228667686s event #51 pack -> other Accept
+337.228667686s note by other SourceState(SourceStateNote { state: Waiting, held: 0 })
+337.228667686s event #53 other -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+337.228667686s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+357.228667686s event #52 final -> final CycleDone { item: ItemId(1) }
+357.228667686s decision by final InspectionDecision(InspectionDecision { item: ItemId(1), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.5408742319730603) })
+357.228667686s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+357.228667686s event #56 final -> sink Offer
+357.228667686s event #57 sink -> final Accept
+357.228667686s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+357.228667686s event #58 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+357.228667686s item 1 delivered by sink
+358.05587762s event #42 test -> test CycleDone { item: ItemId(3) }
+358.05587762s decision by test InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.06999999999999999 }, draw: Some(0.0911563151940823) })
+358.05587762s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+358.05587762s event #59 test -> pack Offer
+383.930637229s event #55 pack -> pack CycleDone { item: ItemId(2) }
+383.930637229s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+383.930637229s event #60 pack -> final Offer
+383.930637229s event #61 final -> pack Accept
+383.930637229s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+383.930637229s event #62 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+383.930637229s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+383.930637229s event #63 pack -> test Accept
+383.930637229s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+383.930637229s event #65 test -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+383.930637229s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+383.930637229s event #66 test -> shelf Accept
+383.930637229s event #68 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+383.930637229s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+403.930637229s event #64 final -> final CycleDone { item: ItemId(2) }
+403.930637229s decision by final InspectionDecision(InspectionDecision { item: ItemId(2), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.9893271380386223) })
+403.930637229s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+403.930637229s event #70 final -> sink Offer
+403.930637229s event #71 sink -> final Accept
+403.930637229s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+403.930637229s event #72 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 2
+403.930637229s item 2 delivered by sink
+433.568373214s event #67 pack -> pack CycleDone { item: ItemId(3) }
+433.568373214s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+433.568373214s event #73 pack -> final Offer
+433.568373214s event #74 final -> pack Accept
+433.568373214s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+433.568373214s event #75 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+433.568373214s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+448.930637229s event #69 test -> test CycleDone { item: ItemId(4) }
+448.930637229s decision by test InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.9624166570716913) })
+448.930637229s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+448.930637229s event #77 test -> pack Offer
+448.930637229s event #78 pack -> test Accept
+448.930637229s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+448.930637229s event #79 test -> pack Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+448.930637229s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+453.568373214s event #76 final -> final CycleDone { item: ItemId(3) }
+453.568373214s decision by final InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.16272016489518826) })
+453.568373214s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+453.568373214s event #81 final -> sink Offer
+453.568373214s event #82 sink -> final Accept
+453.568373214s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+453.568373214s event #83 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+453.568373214s item 3 delivered by sink
+455.732611303s event #46 source -> source NextArrival
+455.732611303s item 5 created by source
+455.732611303s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+455.732611303s event #84 source -> shelf Offer
+455.732611303s event #85 shelf -> source Accept
+455.732611303s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+455.732611303s event #86 source -> shelf Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+455.732611303s event #88 shelf -> test Offer
+455.732611303s event #89 test -> shelf Accept
+455.732611303s event #90 shelf -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+455.732611303s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+480.060389419s event #80 pack -> pack CycleDone { item: ItemId(4) }
+480.060389419s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+480.060389419s event #92 pack -> final Offer
+480.060389419s event #93 final -> pack Accept
+480.060389419s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+480.060389419s event #94 pack -> final Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+480.060389419s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+498.718009969s event #91 test -> test CycleDone { item: ItemId(5) }
+498.718009969s decision by test InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.06999999999999999 }, draw: Some(0.7025014191282805) })
+498.718009969s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+498.718009969s event #96 test -> pack Offer
+498.718009969s event #97 pack -> test Accept
+498.718009969s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+498.718009969s event #98 test -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 5
+498.718009969s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+500.060389419s event #95 final -> final CycleDone { item: ItemId(4) }
+500.060389419s decision by final InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.024701081174630324) })
+500.060389419s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+500.060389419s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+500.060389419s event #100 final -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 4
+500.060389419s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+531.412101688s event #99 pack -> pack CycleDone { item: ItemId(5) }
+531.412101688s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+531.412101688s event #102 pack -> final Offer
+531.412101688s event #103 final -> pack Accept
+531.412101688s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+531.412101688s event #104 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 5
+531.412101688s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+551.412101688s event #105 final -> final CycleDone { item: ItemId(5) }
+551.412101688s decision by final InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.8782413648393718) })
+551.412101688s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+551.412101688s event #106 final -> sink Offer
+551.412101688s event #107 sink -> final Accept
+551.412101688s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+551.412101688s event #108 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 5
+551.412101688s item 5 delivered by sink
+610.327806177s event #101 repair -> repair CycleDone { item: ItemId(4) }
+610.327806177s note by repair MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+610.327806177s event #109 repair -> shelf Offer
+610.327806177s event #110 shelf -> repair Accept
+610.327806177s note by repair MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+610.327806177s event #111 repair -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 4
+610.327806177s event #112 shelf -> test Offer
+610.327806177s event #113 test -> shelf Accept
+610.327806177s event #114 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 4
+610.327806177s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+637.228667686s event #54 other -> other NextArrival
+637.228667686s item 6 created by other
+637.228667686s note by other SourceState(SourceStateNote { state: Blocked, held: 1 })
+637.228667686s event #116 other -> pack Offer
+637.228667686s event #117 pack -> other Accept
+637.228667686s note by other SourceState(SourceStateNote { state: Waiting, held: 0 })
+637.228667686s event #118 other -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+637.228667686s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+668.057043882s event #120 pack -> pack CycleDone { item: ItemId(6) }
+668.057043882s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+668.057043882s event #121 pack -> final Offer
+668.057043882s event #122 final -> pack Accept
+668.057043882s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+668.057043882s event #123 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+668.057043882s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+675.327806177s event #115 test -> test CycleDone { item: ItemId(4) }
+675.327806177s decision by test InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Rework, retest: false, limited: false, reworks: 1, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.11743960659515695) })
+675.327806177s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+675.327806177s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+675.327806177s event #125 test -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 4
+675.327806177s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+688.057043882s event #124 final -> final CycleDone { item: ItemId(6) }
+688.057043882s decision by final InspectionDecision(InspectionDecision { item: ItemId(6), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.24863640627300587) })
+688.057043882s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+688.057043882s event #127 final -> sink Offer
+688.057043882s event #128 sink -> final Accept
+688.057043882s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+688.057043882s event #129 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 6
+688.057043882s item 6 delivered by sink
+707.835096668s event #87 source -> source NextArrival
+707.835096668s item 7 created by source
+707.835096668s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+707.835096668s event #130 source -> shelf Offer
+707.835096668s event #131 shelf -> source Accept
+707.835096668s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+707.835096668s event #132 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 7
+707.835096668s event #134 shelf -> test Offer
+707.835096668s event #135 test -> shelf Accept
+707.835096668s event #136 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 7
+707.835096668s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+730.593895491s event #133 source -> source NextArrival
+730.593895491s item 8 created by source
+730.593895491s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+730.593895491s event #138 source -> shelf Offer
+730.593895491s event #139 shelf -> source Accept
+730.593895491s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+730.593895491s event #140 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 8
+730.593895491s event #142 shelf -> test Offer
+769.124240784s event #141 source -> source NextArrival
+769.124240784s item 9 created by source
+769.124240784s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+769.124240784s event #143 source -> shelf Offer
+769.124240784s event #144 shelf -> source Accept
+769.124240784s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+769.124240784s event #145 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 9
+771.222210661s event #126 repair -> repair CycleDone { item: ItemId(4) }
+771.222210661s note by repair MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+771.222210661s event #147 repair -> shelf Offer
+772.835096668s event #137 test -> test CycleDone { item: ItemId(7) }
+772.835096668s decision by test InspectionDecision(InspectionDecision { item: ItemId(7), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.8778526970625414) })
+772.835096668s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+772.835096668s event #148 test -> pack Offer
+772.835096668s event #149 pack -> test Accept
+772.835096668s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+772.835096668s event #150 test -> pack Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 7
+772.835096668s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+772.835096668s event #151 test -> shelf Accept
+772.835096668s event #153 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 8
+772.835096668s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+772.835096668s event #154 shelf -> repair Accept
+772.835096668s note by repair MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+772.835096668s event #157 repair -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 4
+772.835096668s event #155 shelf -> test Offer
+809.992803638s event #152 pack -> pack CycleDone { item: ItemId(7) }
+809.992803638s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+809.992803638s event #158 pack -> final Offer
+809.992803638s event #159 final -> pack Accept
+809.992803638s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+809.992803638s event #160 pack -> final Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 7
+809.992803638s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+829.992803638s event #161 final -> final CycleDone { item: ItemId(7) }
+829.992803638s decision by final InspectionDecision(InspectionDecision { item: ItemId(7), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.20024966374524478) })
+829.992803638s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+829.992803638s event #162 final -> sink Offer
+829.992803638s event #163 sink -> final Accept
+829.992803638s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+829.992803638s event #164 final -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 7
+829.992803638s item 7 delivered by sink
+837.835096668s event #156 test -> test CycleDone { item: ItemId(8) }
+837.835096668s decision by test InspectionDecision(InspectionDecision { item: ItemId(8), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.0440930150870521) })
+837.835096668s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+837.835096668s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+837.835096668s event #165 test -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 8
+837.835096668s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+837.835096668s event #166 test -> shelf Accept
+837.835096668s event #168 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 9
+837.835096668s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+837.835096668s event #169 shelf -> test Offer
+902.835096668s event #170 test -> test CycleDone { item: ItemId(9) }
+902.835096668s decision by test InspectionDecision(InspectionDecision { item: ItemId(9), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.6352162626361894) })
+902.835096668s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+902.835096668s event #171 test -> pack Offer
+902.835096668s event #172 pack -> test Accept
+902.835096668s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+902.835096668s event #173 test -> pack Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 9
+902.835096668s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+902.835096668s event #174 test -> shelf Accept
+902.835096668s event #176 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 4
+902.835096668s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+924.561509903s event #146 source -> source NextArrival
+924.561509903s item 10 created by source
+924.561509903s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+924.561509903s event #178 source -> shelf Offer
+924.561509903s event #179 shelf -> source Accept
+924.561509903s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+924.561509903s event #180 source -> shelf Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+924.561509903s event #182 shelf -> test Offer
+937.228667686s event #119 other -> other NextArrival
+937.228667686s item 11 created by other
+937.228667686s note by other SourceState(SourceStateNote { state: Blocked, held: 1 })
+937.228667686s event #183 other -> pack Offer
+942.08303717s event #167 repair -> repair CycleDone { item: ItemId(8) }
+942.08303717s note by repair MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+942.08303717s event #184 repair -> shelf Offer
+942.08303717s event #185 shelf -> repair Accept
+942.08303717s note by repair MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+942.08303717s event #186 repair -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 8
+943.465637973s event #175 pack -> pack CycleDone { item: ItemId(9) }
+943.465637973s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+943.465637973s event #187 pack -> final Offer
+943.465637973s event #188 final -> pack Accept
+943.465637973s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+943.465637973s event #189 pack -> final Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 9
+943.465637973s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+943.465637973s event #190 pack -> other Accept
+943.465637973s note by other SourceState(SourceStateNote { state: Waiting, held: 0 })
+943.465637973s event #192 other -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+943.465637973s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+963.465637973s event #191 final -> final CycleDone { item: ItemId(9) }
+963.465637973s decision by final InspectionDecision(InspectionDecision { item: ItemId(9), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.7422612760627049) })
+963.465637973s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+963.465637973s event #195 final -> sink Offer
+963.465637973s event #196 sink -> final Accept
+963.465637973s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+963.465637973s event #197 final -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 9
+963.465637973s item 9 delivered by sink
+967.835096668s event #177 test -> test CycleDone { item: ItemId(4) }
+967.835096668s decision by test InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Rework, retest: false, limited: false, reworks: 2, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.2568815121532765) })
+967.835096668s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+967.835096668s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+967.835096668s event #198 test -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 3 } }), item 4
+967.835096668s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+967.835096668s event #199 test -> shelf Accept
+967.835096668s event #201 shelf -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+967.835096668s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+967.835096668s event #202 shelf -> test Offer
+978.390254576s event #194 pack -> pack CycleDone { item: ItemId(11) }
+978.390254576s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+978.390254576s event #204 pack -> final Offer
+978.390254576s event #205 final -> pack Accept
+978.390254576s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+978.390254576s event #206 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+978.390254576s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+998.390254576s event #207 final -> final CycleDone { item: ItemId(11) }
+998.390254576s decision by final InspectionDecision(InspectionDecision { item: ItemId(11), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.8951780269069997) })
+998.390254576s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+998.390254576s event #208 final -> sink Offer
+998.390254576s event #209 sink -> final Accept
+998.390254576s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+998.390254576s event #210 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 11
+998.390254576s item 11 delivered by sink
+1010.549034686s event #203 test -> test CycleDone { item: ItemId(10) }
+1010.549034686s decision by test InspectionDecision(InspectionDecision { item: ItemId(10), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.06999999999999999 }, draw: Some(0.6660029025129116) })
+1010.549034686s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1010.549034686s event #211 test -> pack Offer
+1010.549034686s event #212 pack -> test Accept
+1010.549034686s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1010.549034686s event #213 test -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 10
+1010.549034686s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1010.549034686s event #214 test -> shelf Accept
+1010.549034686s event #216 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 8
+1010.549034686s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1041.606495455s event #215 pack -> pack CycleDone { item: ItemId(10) }
+1041.606495455s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1041.606495455s event #218 pack -> final Offer
+1041.606495455s event #219 final -> pack Accept
+1041.606495455s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1041.606495455s event #220 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 10
+1041.606495455s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1061.606495455s event #221 final -> final CycleDone { item: ItemId(10) }
+... 2657 records not shown ...
+6846.897402802s event #1694 sink -> final Accept
+6846.897402802s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+6846.897402802s event #1695 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 1 } }), item 72
+6846.897402802s item 72 delivered by sink
+6850.638487839s event #1610 source -> source NextArrival
+6850.638487839s item 89 created by source
+6850.638487839s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+6850.638487839s event #1696 source -> shelf Offer
+6850.638487839s event #1697 shelf -> source Accept
+6850.638487839s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+6850.638487839s event #1698 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 89
+6850.638487839s event #1700 shelf -> test Offer
+6850.638487839s event #1701 test -> shelf Accept
+6850.638487839s event #1702 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 89
+6850.638487839s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6862.556333479s event #1692 pack -> pack CycleDone { item: ItemId(88) }
+6862.556333479s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6862.556333479s event #1704 pack -> final Offer
+6862.556333479s event #1705 final -> pack Accept
+6862.556333479s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+6862.556333479s event #1706 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 88
+6862.556333479s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6882.556333479s event #1707 final -> final CycleDone { item: ItemId(88) }
+6882.556333479s decision by final InspectionDecision(InspectionDecision { item: ItemId(88), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.8227785177520405) })
+6882.556333479s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6882.556333479s event #1708 final -> sink Offer
+6882.556333479s event #1709 sink -> final Accept
+6882.556333479s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+6882.556333479s event #1710 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 88
+6882.556333479s item 88 delivered by sink
+6909.285282392s event #1699 source -> source NextArrival
+6909.285282392s item 90 created by source
+6909.285282392s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+6909.285282392s event #1711 source -> shelf Offer
+6909.285282392s event #1712 shelf -> source Accept
+6909.285282392s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+6909.285282392s event #1713 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 90
+6909.285282392s event #1715 shelf -> test Offer
+6915.638487839s event #1703 test -> test CycleDone { item: ItemId(89) }
+6915.638487839s decision by test InspectionDecision(InspectionDecision { item: ItemId(89), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.036384306011399414) })
+6915.638487839s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6915.638487839s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+6915.638487839s event #1716 test -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 89
+6915.638487839s event #1717 test -> shelf Accept
+6915.638487839s event #1718 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 90
+6915.638487839s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6980.638487839s event #1719 test -> test CycleDone { item: ItemId(90) }
+6980.638487839s decision by test InspectionDecision(InspectionDecision { item: ItemId(90), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.04534647206877451) })
+6980.638487839s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+6980.638487839s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+6980.638487839s event #1720 test -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 90
+7086.930804674s event #1644 repair -> repair CycleDone { item: ItemId(76) }
+7086.930804674s note by repair MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7086.930804674s event #1721 repair -> shelf Offer
+7086.930804674s event #1722 shelf -> repair Accept
+7086.930804674s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7086.930804674s event #1723 repair -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 76
+7086.930804674s event #1725 shelf -> test Offer
+7086.930804674s event #1726 test -> shelf Accept
+7086.930804674s event #1727 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 76
+7086.930804674s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7126.897402802s event #1691 other -> other NextArrival
+7126.897402802s item 91 created by other
+7126.897402802s note by other SourceState(SourceStateNote { state: Blocked, held: 1 })
+7126.897402802s event #1729 other -> pack Offer
+7126.897402802s event #1730 pack -> other Accept
+7126.897402802s note by other SourceState(SourceStateNote { state: Waiting, held: 0 })
+7126.897402802s event #1731 other -> pack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 91
+7126.897402802s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7151.930804674s event #1728 test -> test CycleDone { item: ItemId(76) }
+7151.930804674s decision by test InspectionDecision(InspectionDecision { item: ItemId(76), outcome: Rework, retest: false, limited: false, reworks: 1, bounds: OutcomeBounds { scrap: 0.01, rework: 0.26 }, draw: Some(0.07022320018746508) })
+7151.930804674s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7151.930804674s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+7151.930804674s event #1734 test -> repair Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 76
+7154.936890238s event #1714 source -> source NextArrival
+7154.936890238s item 92 created by source
+7154.936890238s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+7154.936890238s event #1735 source -> shelf Offer
+7154.936890238s event #1736 shelf -> source Accept
+7154.936890238s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+7154.936890238s event #1737 source -> shelf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 92
+7154.936890238s event #1739 shelf -> test Offer
+7154.936890238s event #1740 test -> shelf Accept
+7154.936890238s event #1741 shelf -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 92
+7154.936890238s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7157.726548252s event #1733 pack -> pack CycleDone { item: ItemId(91) }
+7157.726548252s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7157.726548252s event #1743 pack -> final Offer
+7157.726548252s event #1744 final -> pack Accept
+7157.726548252s note by pack MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+7157.726548252s event #1745 pack -> final Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 91
+7157.726548252s note by final MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7177.726548252s event #1746 final -> final CycleDone { item: ItemId(91) }
+7177.726548252s decision by final InspectionDecision(InspectionDecision { item: ItemId(91), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.05 }, draw: Some(0.7459075113155981) })
+7177.726548252s note by final MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7177.726548252s event #1747 final -> sink Offer
+7177.726548252s event #1748 sink -> final Accept
+7177.726548252s note by final MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+7177.726548252s event #1749 final -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 91
+7177.726548252s item 91 delivered by sink
