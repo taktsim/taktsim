@@ -72,7 +72,7 @@ section, and the section needs one.
 A unit released belongs to its order; a unit of another Source, such as a bolt, to none. What an
 Assembly makes belongs to the orders of **all** the parts it took, and pieces to those of the unit
 they came from. So a carton with bottles of two orders belongs to both, and neither is complete
-before it has left. No station reads an order; only the trace carries it.
+before it has left. Only the trace carries it.
 
 **Known limit:** after scrap the last carton of the list may never fill. Its orders stay open.
 
@@ -105,10 +105,9 @@ An order that is not complete is **open**, also one scrapped entirely.
   since the truth is larger, with its units in the line and not yet released in `units_inside`. The
   mean and maximum of `order_lead_time()` say so too while a released order is open.
 - **A new accuracy kind, `binomial`**, on the rows of `on_time()` per order over two runs or more: the
-  Clopper–Pearson interval, in the words of `what-if` (ADR-0038 §9). A t interval around 19 of 20
-  would pass 100 %.
+  Clopper–Pearson interval, in the words of `what-if` (ADR-0038 §9).
 - All are observables, and `what-if` takes them with `--metric` and as targets. **`on_time()` is
-  outside the 5 % claim** of ADR-0038 §5, since its values are often only 0 and 1: `nominal` where the
+  outside the 5 % claim** of ADR-0038 §5: `nominal` where the
   runs are paired, `not_judged` where not, since wrong calls then reached 27 %.
 - They take no precision, are not in the blocks per shift, and `compare` refuses them for now.
 
@@ -128,12 +127,9 @@ unit released by such a Source has an order.
 | Instead of | Rejected | Because |
 | --- | --- | --- |
 | §1 not in the system hash | in it, as `control` is | a calibrated line would lose its certificate every Monday |
-| §2 a key of Source | a component `OrderSource` | the same thing twice: states, calendar, routes |
-| §2 the list's own sequence | by priority or due date | sorting the list says it, and a rule can come as a key |
 | §2 deriving the units to release | `quantity` counts what the Source gives | an order for 40 cartons would have to say 480 bottles |
 | §3 a unit of several orders | the order of the oldest main part, as for the variant | an order whose last bottles went into another's carton would stay open for ever |
 | §4 short orders complete | releasing a replacement for a scrapped unit | "exactly the units of the list"; reordering is a policy of its own, and can be a key |
-| §5 rows of metrics | a block `orders` in the document | `what-if`, targets and intervals would each need it built again |
 
 ## Hard to reverse
 
@@ -144,4 +140,3 @@ unit released by such a Source has an order.
 | The release sequence; units per order; what "complete" means | every result with orders |
 | The metric names, their rows, who counts in them; `binomial`; `orders_released` | a result format change |
 | Tags 38 and 39 | a new message format |
-| The load rules | relaxing is free, tightening breaks models |
