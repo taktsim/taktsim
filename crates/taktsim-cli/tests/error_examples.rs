@@ -880,7 +880,11 @@ fn judge(before: &[Line], after: &[Line], line: &Line) -> Option<String> {
     let new: Vec<&Line> = after
         .iter()
         .filter(file)
-        .filter(|l| beside.is_some_and(|p| l.path.len() > p.len() && at_or_below(&l.path, p)))
+        .filter(|l| {
+            beside.is_some_and(|p| l.path.len() > p.len() && at_or_below(&l.path, p))
+                // What the fix took out is asked for.
+                || line.fix.iter().any(|(at, value)| value.is_none() && *at == l.path)
+        })
         .filter(|l| {
             !before
                 .iter()
@@ -1979,21 +1983,61 @@ const BY_HAND: &[(&str, &str, &str)] = &[
 /// change that makes one lose what it offers fails here. In each, `allowed` says what
 /// is needed.
 const NEITHER: &[&str] = &[
-    // More than one value of the window or of the flow would change: which is the
-    // modeller's, and what they wrote stays.
+    // Which way brings a material to an Assembly, or a Source of its own for one, is the
+    // modeller's: another edge or component, no value.
+    "components/assembly-edge-that-brings-nothing.yaml: model.not_allowed",
+    "components/assembly-line-without-supplier.yaml: model.not_allowed",
+    "components/assembly-pair-not-the-only-way.yaml: model.not_allowed",
+    "components/assembly-pair-with-a-condition.yaml: model.not_allowed",
+    "components/assembly-pair-with-a-split.yaml: model.not_allowed",
+    "components/assembly-part-on-a-way-back.yaml: model.not_allowed",
+    "components/assembly-part-sent-back.yaml: model.not_allowed",
+    "components/assembly-shared-by-rework.yaml: model.not_allowed",
+    "components/assembly-shared-station.yaml: model.not_allowed",
+    "components/assembly-supplier-of-another-material.yaml: model.not_allowed",
+    "components/assembly-two-materials-over-one-edge.yaml: model.not_allowed",
+    // The section it needs is missing.
+    "components/assembly-without-products.yaml: model.not_allowed",
+    // More than one value of the window would change: which is the modeller's.
     "components/calendar-planned-stop-window-outside.yaml: model.not_allowed",
-    "components/flow-loop.yaml: model.not_allowed",
     // A component no edge enters or leaves: only the modeller knows where it belongs.
     "components/flow-machine-not-entered.yaml: model.not_allowed",
     "components/flow-machine-not-left.yaml: model.not_allowed",
     "components/flow-sink-not-entered.yaml: model.not_allowed",
     "components/flow-source-not-left.yaml: model.not_allowed",
-    "components/inspection-loop-edge-stays.yaml: model.not_allowed",
     // No Source declares a variant to name.
     "components/machine-matrix-default-only.yaml: model.not_allowed",
+    // Another id would be free, but the parts lists and stations name this one.
+    "components/materials-id-of-a-product.yaml: model.not_allowed",
+    // What the materials are would be made up.
+    "components/materials-not-a-list.yaml: model.wrong_type",
+    // Two lines that differ, or a sum over the limit: which count is meant is the
+    // modeller's.
+    "components/products-bom-material-twice.yaml: model.repeated",
+    "components/products-bom-sum-too-large.yaml: model.not_allowed",
     // Two keys that exclude each other: which stays is the modeller's.
     "components/source-sequence-with-batch.yaml: model.not_allowed",
     "components/source-sequence-with-variants.yaml: model.not_allowed",
+    // The same for a Split: its ways, its counts and the shares of its counts.
+    "components/split-edge-of-another-material.yaml: model.not_allowed",
+    "components/split-edge-that-brings-nothing.yaml: model.not_allowed",
+    "components/split-gives-material-twice.yaml: model.repeated",
+    "components/split-gives-nothing-for-declared-variants.yaml: model.not_allowed",
+    "components/split-gives-sum-too-large.yaml: model.not_allowed",
+    // Two errors at one entry: with either one repaired the other still stands there.
+    "components/split-loop-every-piece-back.yaml: model.not_allowed",
+    "components/split-loop-every-piece-of-a-variant-back.yaml: model.not_allowed",
+    // A mix needs two counts or more: the other one is the modeller's.
+    "components/split-mix-count-twice.yaml: model.not_allowed",
+    "components/split-mix-of-one.yaml: model.too_few",
+    "components/split-mix-share-zero.yaml: model.not_allowed",
+    // `qty` and `qty_mix` exclude each other.
+    "components/split-mix-with-qty.yaml: model.not_allowed",
+    // Another way for the pieces, or the sections a Split needs.
+    "components/split-piece-sent-back.yaml: model.not_allowed",
+    "components/split-pieces-meet-again.yaml: model.not_allowed",
+    "components/split-two-materials-over-one-edge.yaml: model.not_allowed",
+    "components/split-without-materials.yaml: model.not_allowed",
     // Another id would be free, but no edge would name the component then.
     "model/component-case-clash.yaml: model.case_clash",
     "model/component-duplicate-id.yaml: model.duplicate_id",
@@ -2035,7 +2079,6 @@ const NEITHER: &[&str] = &[
     // or where the exit is, is the modeller's.
     "routing/edge-after-unconditional.yaml: model.not_allowed",
     "routing/edge-after-unconditional.yaml: model.not_allowed",
-    "routing/loop-first-free-back.yaml: model.not_allowed",
     "routing/loop-no-exit.yaml: model.not_allowed",
     "routing/loop-two-return-targets.yaml: model.not_allowed",
     // Without the entry the shares no longer make 100 %.

@@ -39,8 +39,8 @@ const WORK: usize = 1_000_000;
 /// The most ids and variants a candidate is built from.
 const NAMES: usize = 8;
 
-/// The component ids and variants the rules' own examples use: names to replace by the
-/// model's.
+/// The component ids, variants and materials the rules' own examples use: names to
+/// replace by the model's.
 const SAMPLE_IDS: [&str; 12] = [
     "buffer",
     "cut",
@@ -56,6 +56,7 @@ const SAMPLE_IDS: [&str; 12] = [
     "weld-2",
 ];
 const SAMPLE_VARIANTS: [&str; 4] = ["basic", "large", "premium", "small"];
+const SAMPLE_MATERIALS: [&str; 4] = ["board", "bolt", "frame", "panel"];
 
 /// One change to a file's tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -186,24 +187,29 @@ enum Verdict {
     Further(usize),
     /// The error is gone and nothing new is refused beside it, but something elsewhere is.
     Elsewhere,
-    /// It does not help; what is refused at the path now, and the keys missing beside it.
+    /// It does not help; what is refused at the path now, or at the first item of the list
+    /// there, and the keys missing beside it.
     Fails {
         there: Vec<LoadErrorKind>,
+        first_item: Vec<LoadErrorKind>,
         missing: Vec<LoadError>,
     },
 }
 
-/// Whether a change is one to the flow, or to which components there are: what comes to
-/// light after it, such as a component no edge enters, may be its own doing.
+/// Whether a change is one to the flow, to which components and materials there are, or to
+/// what goes where: what comes to light after it, such as a component no edge enters, may
+/// be its own doing.
 fn connects(edit: &Edit) -> bool {
+    const NAMING: [&str; 6] = ["gives", "id", "material", "produces", "takes", "type"];
     match edit.path().segments() {
-        [Segment::Key(section), ..] if section == "flow" => true,
-        [Segment::Key(section)] | [Segment::Key(section), Segment::Index(_)] => {
-            section == "components"
-        }
-        [Segment::Key(section), Segment::Index(_), Segment::Key(key)] => {
-            section == "components" && (key == "id" || key == "type")
-        }
+        [Segment::Key(section), rest @ ..] => match rest {
+            _ if ["flow", "materials", "products"].contains(&&**section) => true,
+            [] | [Segment::Index(_)] => section == "components",
+            [Segment::Index(_), Segment::Key(key), ..] => {
+                section == "components" && NAMING.contains(&&**key)
+            }
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -247,6 +253,10 @@ struct Names {
     /// Ids the flow uses and no component has.
     undeclared: Vec<String>,
     variants: Vec<String>,
+    /// The ids of `materials` and `products`.
+    materials: Vec<String>,
+    /// Ids used as a material or a product that neither section has.
+    unlisted: Vec<String>,
 }
 
 /// Gives each of `errors` the example or the fix that works for it.
@@ -436,7 +446,19 @@ impl Repairer<'_> {
                 Some(Verdict::Further(n)) => {
                     fewer(further, n, || Remedy::Example(candidate.text.clone()));
                 }
-                Some(Verdict::Fails { there, missing }) => {
+                Some(Verdict::Fails {
+                    there,
+                    first_item,
+                    missing,
+                }) => {
+                    // A list of what its rule says an item is.
+                    let of_one = first_item
+                        .iter()
+                        .flat_map(|kind| samples(kind, &path.child(Segment::Index(0))).0)
+                        .map(|item| Candidate::of(&list(vec![item.value])));
+                    let of_one: Vec<Candidate> = of_one
+                        .flat_map(|c| self.names.fitted(&c.value).into_iter().chain([c]))
+                        .collect();
                     for kind in there.into_iter().filter(|_| !meant) {
                         // Where a component is named: any of the model's.
                         let ids = if matches!(kind, LoadErrorKind::UnknownComponent { .. }) {
@@ -452,6 +474,14 @@ impl Repairer<'_> {
                             {
                                 examples.push(more);
                             }
+                        }
+                    }
+                    let tree = self.subject.files[file].1.as_ref();
+                    for more in of_one {
+                        if !examples.iter().any(|c| c.text == more.text)
+                            && tree.is_some_and(|t| self.names.keeps(t, path, &more.value))
+                        {
+                            examples.push(more);
                         }
                     }
                     if !missing.is_empty() {
@@ -492,6 +522,7 @@ impl Repairer<'_> {
             scopes.push(&parent);
         }
         let (mut there, mut missing, mut beside, mut elsewhere) = (vec![], vec![], false, 0);
+        let mut first_item = Vec::new();
         let tree = self
             .subject
             .files
@@ -505,6 +536,8 @@ impl Repairer<'_> {
             if same_file && below(&at, path) {
                 if at == *path {
                     there.push(found.kind().clone());
+                } else if at == path.child(Segment::Index(0)) {
+                    first_item.push(found.kind().clone());
                 }
                 beside = true;
                 continue;
@@ -538,7 +571,10 @@ impl Repairer<'_> {
             };
             let same = known.1.segments().get(..2) == path.segments().get(..2);
             let other_entry = !same && edits.iter().all(within);
-            let next = after.stage > self.baseline.stage && (known.1 == parent || other_entry);
+            // Where the change itself wrote or removed something, it is about that.
+            let its_own = edits.iter().any(|edit| below(&known.1, edit.path()));
+            let next =
+                after.stage > self.baseline.stage && !its_own && (known.1 == parent || other_entry);
             let beside_it = |scope: &&FieldPath| below(found.path(), scope) && !next;
             // A file an example names must be there.
             if found.kind().is_io() || same_file && scopes.iter().any(beside_it) {
@@ -552,7 +588,11 @@ impl Repairer<'_> {
         }
         // Refused before the load came as far as it did: the change broke something else.
         if beside || after.stage < self.baseline.stage {
-            Verdict::Fails { there, missing }
+            Verdict::Fails {
+                there,
+                first_item,
+                missing,
+            }
         } else if elsewhere == 0 {
             Verdict::Works
         } else if after.stage <= self.baseline.stage || edits.iter().any(connects) {
@@ -826,6 +866,8 @@ impl Repairer<'_> {
         let kind = error.kind();
         // One of a few words: which one depends on the keys beside it.
         let words: Option<Vec<&str>> = match error.path().segments() {
+            // A new id of a material: none of the names there are.
+            segments if is_material_id(segments) => Some(Vec::new()),
             [Segment::Key(section), Segment::Index(_), Segment::Key(key)]
                 if section == "components" && key == "type" =>
             {
@@ -935,6 +977,25 @@ impl Repairer<'_> {
             {
                 values.extend(self.names.ids.iter().map(|id| Candidate::text(id)));
             }
+            segments if is_material_id(segments) => {
+                let free = |id: &String| !names_one(&self.names.materials, id);
+                let new = (2..=NAMES).map(|n| format!("material-{n}")).find(free);
+                values.extend(new.map(|id| Candidate::text(&id)));
+                let used = self.names.unlisted.iter();
+                values.splice(0..0, used.map(|id| Candidate::text(id)));
+            }
+            // A material that is used and not listed.
+            [Segment::Key(section), Segment::Index(_)] if section == "materials" => {
+                let used = self.names.unlisted.iter();
+                values.splice(
+                    0..0,
+                    used.filter_map(|id| Candidate::read(&format!("{{id: {id}, unit: parts}}"))),
+                );
+            }
+            // Where a station names what it takes or makes.
+            [.., Segment::Key(key)] if ["material", "produces", "takes"].contains(&&**key) => {
+                values.extend(self.names.materials.iter().map(|id| Candidate::text(id)));
+            }
             _ => {}
         }
         if own.iter().any(is_variant) {
@@ -1003,8 +1064,11 @@ impl Repairer<'_> {
                 .filter(|fix| fix.iter().all(|e| self.names.adds(tree, e, error))),
         );
         fixes.extend(swapped(tree, path));
+        fixes.extend(last_share(here, path));
         for sample in &own {
+            fixes.extend(self.names.rewritten(here, path, &sample.value));
             fixes.extend(borrowed(here, path, &sample.value));
+            fixes.extend(dropped(error, here, &sample.value));
             fixes.extend(nudged(here, path, &sample.value));
         }
         fixes.extend(levelled(here, path));
@@ -1102,10 +1166,16 @@ fn changed(old: &Node, new: &Node) -> Option<usize> {
             })
         }
         (Value::List(old), Value::List(new)) => {
-            let after: BTreeSet<String> = new.iter().map(flow_text).collect();
-            old.iter()
-                .all(|item| after.contains(&flow_text(item)))
-                .then_some(0)
+            let mut after: BTreeMap<String, usize> = BTreeMap::new();
+            for item in new {
+                *after.entry(flow_text(item)).or_default() += 1;
+            }
+            // Each as often as it was.
+            let mut kept = |item: &Node| {
+                let left = after.get_mut(&flow_text(item)).filter(|left| **left > 0);
+                left.map(|left| *left -= 1).is_some()
+            };
+            old.iter().all(&mut kept).then_some(0)
         }
         (_, Value::List(items)) => items
             .iter()
@@ -1116,6 +1186,17 @@ fn changed(old: &Node, new: &Node) -> Option<usize> {
         (Value::Null, _) => Some(0),
         _ => None,
     }
+}
+
+/// Whether a path is that of the id of a material or a product.
+fn is_material_id(segments: &[Segment]) -> bool {
+    matches!(segments, [Segment::Key(section), Segment::Index(_), Segment::Key(key)]
+        if (section == "materials" || section == "products") && key == "id")
+}
+
+/// Whether one of `names` is `id`, ignoring case.
+fn names_one(names: &[String], id: &str) -> bool {
+    names.iter().any(|name| name.eq_ignore_ascii_case(id))
 }
 
 /// Whether a sample is the name of a variant.
@@ -1306,6 +1387,25 @@ fn borrowed(here: Option<&Node>, path: &FieldPath, sample: &Node) -> Vec<Vec<Edi
         .collect()
 }
 
+/// The one key of the entry at an error that the message names, taken out, if `sample`,
+/// the rule's version of the entry, does without it. Of two that exclude each other,
+/// which stays is the modeller's.
+fn dropped(error: &LoadError, here: Option<&Node>, sample: &Node) -> Option<Vec<Edit>> {
+    let (Value::Map(old), Value::Map(new)) = (here?.value(), sample.value()) else {
+        return None;
+    };
+    let found = error.kind().found()?;
+    let mut named = old
+        .iter()
+        .map(Entry::key)
+        .filter(|key| found.contains(&format!("`{key}`")));
+    let key = named.next().filter(|_| named.next().is_none())?;
+    new.iter().all(|entry| entry.key() != key).then(|| {
+        let at = error.path().child(Segment::Key(key.to_owned()));
+        vec![Edit::Remove(at)]
+    })
+}
+
 /// What is never removed to repair an error: a section, a component, or its id. It is
 /// more likely that something is missing around it than that it is not wanted.
 fn protected(segments: &[Segment]) -> bool {
@@ -1410,11 +1510,37 @@ impl Names {
         ids.truncate(NAMES);
         rest.truncate(NAMES);
         ids.append(&mut rest);
+        let mut materials: Vec<String> = subject
+            .files
+            .iter()
+            .filter_map(|(_, tree)| tree.as_ref())
+            .flat_map(|tree| ["materials", "products"].map(|section| child(tree, section)))
+            .filter_map(|section| match section?.value() {
+                Value::List(entries) => Some(entries),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Int(_)
+                | Value::Float(_)
+                | Value::Str(_)
+                | Value::Map(_) => None,
+            })
+            .flatten()
+            .filter_map(|entry| text_at(entry, "id").map(str::to_owned))
+            .collect();
+        let mut unlisted = Vec::new();
+        for tree in subject.files.iter().filter_map(|(_, t)| t.as_ref()) {
+            materials_used(tree, &mut unlisted);
+        }
+        unlisted.retain(|id| !materials.contains(id));
+        unlisted.truncate(NAMES);
+        materials.truncate(NAMES);
         Self {
             ids,
             declared,
             undeclared,
             variants,
+            materials,
+            unlisted,
         }
     }
 
@@ -1453,8 +1579,44 @@ impl Names {
             && !in_shape
             && said
                 .iter()
-                .filter(|name| self.declared.contains(*name) || self.variants.contains(name))
+                .filter(|name| {
+                    self.declared.contains(*name)
+                        || self.variants.contains(name)
+                        || self.materials.contains(name)
+                })
                 .all(|name| after.contains(name))
+    }
+
+    /// The mapping at `path` made into `sample`, key by key, such as an edge's `to` into a
+    /// `split`: what it lacks set, then what `sample` has no place for removed. `None` if
+    /// a value they share differs, or if a component that goes is not named again.
+    fn rewritten(&self, here: Option<&Node>, path: &FieldPath, sample: &Node) -> Option<Vec<Edit>> {
+        let (Value::Map(old), Value::Map(new)) = (here?.value(), sample.value()) else {
+            return None;
+        };
+        let at = |entry: &Entry| path.child(Segment::Key(entry.key().to_owned()));
+        let (mut sets, mut removes, mut gone) = (Vec::new(), Vec::new(), Vec::new());
+        for entry in new {
+            match old.iter().find(|o| o.key() == entry.key()) {
+                Some(kept) if flow_text(kept.value()) != flow_text(entry.value()) => return None,
+                Some(_) => {}
+                None => sets.push(Edit::Set(at(entry), entry.value().clone())),
+            }
+        }
+        for entry in old {
+            if new.iter().all(|n| n.key() != entry.key()) {
+                strings(entry.value(), &mut gone);
+                removes.push(Edit::Remove(at(entry)));
+            }
+        }
+        let mut said = Vec::new();
+        strings(sample, &mut said);
+        let said: BTreeSet<String> = said.into_iter().collect();
+        let named = |name: &String| !self.declared.contains(name) || said.contains(name);
+        (!sets.is_empty() && !removes.is_empty() && gone.iter().all(named)).then(|| {
+            sets.append(&mut removes);
+            sets
+        })
     }
 
     /// Whether a change writes something new, or over nothing it does not keep.
@@ -1503,9 +1665,26 @@ impl Names {
             .iter()
             .filter(|w| SAMPLE_VARIANTS.contains(&w.as_str()) && !self.variants.contains(w))
             .collect();
+        let foreign_materials: Vec<&String> = words
+            .iter()
+            .filter(|w| SAMPLE_MATERIALS.contains(&w.as_str()) && !self.materials.contains(w))
+            .collect();
         let mut out = Vec::new();
         if changed {
             out.push(Candidate::of(&sample));
+        }
+        if !foreign_materials.is_empty() {
+            for materials in choices(&self.materials, foreign_materials.len())
+                .into_iter()
+                .take(NAMES)
+            {
+                let names: Vec<(&str, &str)> = foreign_materials
+                    .iter()
+                    .zip(materials)
+                    .map(|(old, new)| (old.as_str(), new))
+                    .collect();
+                out.push(Candidate::of(&replaced(&sample, &names)));
+            }
         }
         if foreign_ids.is_empty() && foreign_variants.is_empty() {
             return out;
@@ -1836,16 +2015,37 @@ fn split_whole(
         .collect()
 }
 
+/// The number of a share such as `5%`.
+fn percent_of(share: &Node) -> Option<f64> {
+    let text = str_of(share)?.trim().strip_suffix('%')?;
+    text.trim().parse().ok()
+}
+
+/// The last `share` of a list of entries made to fit the others, above 0.
+fn last_share(here: Option<&Node>, path: &FieldPath) -> Option<Vec<Edit>> {
+    let Value::List(entries) = here?.value() else {
+        return None;
+    };
+    let shares: Option<Vec<f64>> = entries
+        .iter()
+        .map(|entry| child(entry, "share").and_then(percent_of))
+        .collect();
+    let shares = shares?;
+    let (_, others) = shares.split_last()?;
+    let rest = 100.0 - others.iter().sum::<f64>();
+    (rest > 0.0 && others.iter().all(|x| *x > 0.0)).then(|| {
+        let at = path
+            .child(Segment::Index(others.len()))
+            .child(Segment::Key("share".to_owned()));
+        vec![Edit::Set(at, str_node(&format!("{}%", decimal(rest))))]
+    })
+}
+
 /// The same names with the last share made to fit, then with even shares.
 fn made_whole(shares: &[Entry]) -> Vec<Node> {
     let written: Vec<f64> = shares
         .iter()
-        .map(|s| {
-            str_of(s.value())
-                .and_then(|t| t.trim().strip_suffix('%'))
-                .and_then(|t| t.trim().parse().ok())
-                .unwrap_or(0.0)
-        })
+        .map(|s| percent_of(s.value()).unwrap_or(0.0))
         .collect();
     let with = |percents: Vec<String>| {
         let entries = shares
@@ -2056,6 +2256,35 @@ fn in_flow(root: &Node, out: &mut Vec<String>) {
     }
     let mut seen = BTreeSet::new();
     out.retain(|id| seen.insert(id.clone()));
+}
+
+/// The ids a file uses for materials and products, each once: what is made and used up by
+/// its components, and what its parts lists name.
+fn materials_used(root: &Node, out: &mut Vec<String>) {
+    let lists = |entry: &Node, key: &str| match child(entry, key).map(Node::value) {
+        Some(Value::List(lines)) => lines.clone(),
+        Some(
+            Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Str(_)
+            | Value::Map(_),
+        )
+        | None => Vec::new(),
+    };
+    let products = lists(root, "products");
+    let mut seen = BTreeSet::new();
+    for entry in components(root).iter().chain(&products) {
+        let own = ["material", "takes", "produces"].map(|key| text_at(entry, key));
+        let lines = [lists(entry, "gives"), lists(entry, "bom")].concat();
+        let listed = lines.iter().map(|line| text_at(line, "material"));
+        for id in own.into_iter().chain(listed).flatten() {
+            if seen.insert(id.to_owned()) {
+                out.push(id.to_owned());
+            }
+        }
+    }
 }
 
 /// The place of a value the loader made up.

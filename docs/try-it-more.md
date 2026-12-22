@@ -292,7 +292,7 @@ taktsim validate mistake.yaml   # refused: exit code 1
 
 ```text
 error[model.not_allowed] flow[4]: a loop without an exit: cut -> weld-1 -> qc -> cut is not allowed; …
-  example: {from: qc, split: {cut: 5%, pack: 95%}}
+  fix: set flow[4].split to {"cut":"5%","pack":"95%"}, then remove flow[4].to
 ```
 
 A part would go to `cut` or `pack`, whichever is free first, so a finished part could go
@@ -574,14 +574,14 @@ taktsim run shifts.yaml --set "components.two-shift.holidays=['2026-03-25']"
 ```
 
 A warm-up found from the run is refused, since a line that stops every night never
-settles; the error suggests a fixed warm-up of whole weeks:
+settles; the error suggests a fixed warm-up that fits this run:
 
 ```sh
 taktsim validate shifts.yaml --set experiment.type=steady_state --set "experiment.warm_up={detect: mser5}"   # refused: exit code 1
 ```
 
 ```text
-  example: warm_up: 14d
+  example: 3.5d
 ```
 
 The commands put double quotes around a whole `--set` and single quotes inside it.

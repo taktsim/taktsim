@@ -730,41 +730,7 @@ impl Run<'_> {
         // If `include:` could not be read, the checks across files would
         // report what its files may hold as missing.
         let specs = main.includes.as_ref()?;
-        let mut parts = Vec::new();
-        let mut included = Vec::new();
-        for spec in specs {
-            if resolver.is_none() {
-                self.error(
-                    &spec.place,
-                    spec.field.clone(),
-                    LoadErrorKind::IncludeUnavailable,
-                );
-                continue;
-            }
-            // Ignoring case, like the list's own duplicate check: tier-1
-            // targets include case-insensitive file systems.
-            if own_name.is_some_and(|name| name.eq_ignore_ascii_case(&spec.path)) {
-                let kind = LoadErrorKind::IncludeSelf {
-                    path: spec.path.clone(),
-                };
-                self.error(&spec.place, spec.field.clone(), kind);
-                continue;
-            }
-            let Some(resolver) = resolver else { continue };
-            if let Some((fragment, sha256)) = self.include(spec, resolver) {
-                parts.push(fragment);
-                included.push(Included::new(spec.path.clone(), sha256));
-            }
-        }
-        // If a file could not be included, the checks across files would
-        // report what it may have held as missing.
-        if included.len() == specs.len() {
-            let unknown = self.pending.unknown();
-            self.errors.extend(unknown);
-        }
-        if included.len() != specs.len() {
-            return None;
-        }
+        let (mut parts, included) = self.include_all(specs, resolver, own_name)?;
         self.stage = 2;
         let MainFile {
             model,
@@ -863,6 +829,51 @@ impl Run<'_> {
                 None
             }
         }
+    }
+
+    /// Reads every included file, in order; `None` if one could not be.
+    fn include_all(
+        &mut self,
+        specs: &[crate::include::IncludeSpec],
+        resolver: Option<&dyn Resolver>,
+        own_name: Option<&str>,
+    ) -> Option<(Vec<Parts>, Vec<Included>)> {
+        let mut parts = Vec::new();
+        let mut included = Vec::new();
+        for spec in specs {
+            if resolver.is_none() {
+                self.error(
+                    &spec.place,
+                    spec.field.clone(),
+                    LoadErrorKind::IncludeUnavailable,
+                );
+                continue;
+            }
+            // Ignoring case, like the list's own duplicate check: tier-1
+            // targets include case-insensitive file systems.
+            if own_name.is_some_and(|name| name.eq_ignore_ascii_case(&spec.path)) {
+                let kind = LoadErrorKind::IncludeSelf {
+                    path: spec.path.clone(),
+                };
+                self.error(&spec.place, spec.field.clone(), kind);
+                continue;
+            }
+            let Some(resolver) = resolver else { continue };
+            if let Some((fragment, sha256)) = self.include(spec, resolver) {
+                parts.push(fragment);
+                included.push(Included::new(spec.path.clone(), sha256));
+            }
+        }
+        // If a file could not be included, the checks across files would
+        // report what it may have held as missing.
+        if included.len() == specs.len() {
+            let unknown = self.pending.unknown();
+            self.errors.extend(unknown);
+        }
+        if included.len() != specs.len() {
+            return None;
+        }
+        Some((parts, included))
     }
 
     /// Reads, hashes and decodes one included file.
