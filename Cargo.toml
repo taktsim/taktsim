@@ -107,3 +107,11 @@ broken_intra_doc_links = "deny"
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+# Tests run the engine for a long time, so a little optimisation pays for its
+# compile time several times over. Debug assertions and overflow checks stay
+# on, as in every profile based on `dev`; line tables keep file and line
+# numbers in backtraces.
+[profile.test]
+opt-level = 1
+debug = "line-tables-only"
