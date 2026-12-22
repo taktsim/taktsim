@@ -3,7 +3,8 @@
 - Status: accepted (2026-11-05, PRs #23 and #24), by the owner; condensed 2026-12-21
 - Changed since by ADR-0021 (`sha2`), ADR-0022 (§8, §11), ADR-0023 (`control`, edges), ADR-0026
   (`steady_state`), ADR-0036 (`experiment.start`), ADR-0037 (`shifts`,
-  `experiment.offset_changes`) and ADR-0038 (overrides); the text below is what holds now
+  `experiment.offset_changes`), ADR-0038 (overrides), ADR-0054 (`materials`, `products`) and
+  ADR-0056 (`orders`); the text below is what holds now
 - Full text, with the options and the questions as asked:
   `git show c6c70f4:docs/adr/0020-model-loader.md`
 
@@ -85,7 +86,8 @@ SHA-256 comes from `sha2` (ADR-0021).
 
 The system hash covers what the system is. `model`, `experiment` and `observe` are what is
 asked of it. `control`, `shifts`, `materials` and `products` are left out when absent. A setting of the method, such as
-a step size, is not a component parameter, so it never changes the system hash.
+a step size, is not a component parameter, so it never changes the system hash. Neither do
+`orders`, which change every week (ADR-0056 §1).
 
 ### 9. `include:`
 
@@ -94,6 +96,8 @@ a step size, is not a component parameter, so it never changes the system hash.
 - A path is relative, uses `/`, letters, digits, `.`, `_` and `-`, without `..`, and is listed once
   ignoring case. An optional `sha256` pins the content.
 - Both hashes cover the content, not the file names.
+- `orders: {from: week-10.csv}` names a CSV file by the same rules, and its rows take the place of
+  the list (ADR-0056 §1).
 
 ### 10. Document details settled here
 
@@ -102,7 +106,8 @@ a step size, is not a component parameter, so it never changes the system hash.
 - `experiment.warm_up` is required for `steady_state` and refused otherwise (ADR-0026 §2).
 - **Optional:** `model.time_unit`, `model.seed`, `experiment.precision` (above 0 % to 100 %),
   `experiment.start`, `experiment.offset_changes`, `observe`, `include`, `shifts`, `control`,
-  `materials`, `products` (ADR-0054 §1). A model with a calendar needs `experiment.start`.
+  `materials`, `products` (ADR-0054 §1), `orders` (ADR-0056 §1). A model with a calendar or with
+  orders needs `experiment.start`.
 - An edge from a component to itself, or one declared twice, is an error.
 - Another `format` version stops decoding with that one error.
 - **A share is written with its unit, `2%`.** A bare `0.02` is `BareShare`, with the fix `2%`.

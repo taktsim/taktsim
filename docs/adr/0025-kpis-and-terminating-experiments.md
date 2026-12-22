@@ -5,8 +5,8 @@
 - Changed since by ADR-0026 and ADR-0030 (warm-up), ADR-0033 (§5, §10), ADR-0035 (outcomes),
   ADR-0037 (`off`, KPIs per shift), ADR-0038 (§4), ADR-0039 (OEE, setups), ADR-0041
   (`planned_stop`, `stopped`), ADR-0047 (error names), issue #181 (§8), ADR-0054 (materials,
-  Assembly: §1, §2) and ADR-0055 (Split: §1, §2); the text below is
-  what holds now
+  Assembly: §1, §2), ADR-0055 (Split: §1, §2) and ADR-0056 (orders:
+  §2, §5); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0025-kpis-and-terminating-experiments.md`
 
@@ -56,7 +56,8 @@ and message exhaustively, so a new message does not compile until it answers.
 | `utilization(<id>)` | `share` | Machine, Inspection | time-weighted units in a cycle ÷ `places` |
 
 `inspected` and `outcome_shares` are in ADR-0035 §8; `oee`, `setup_share` and `setups` in
-ADR-0039. What accepts a Machine accepts an Assembly and a Split, and in a model with materials
+ADR-0039; `on_time`, `lateness`, `completion`, `order_lead_time` and `order_scrapped`, for a model
+with orders, in ADR-0056 §5. What accepts a Machine accepts an Assembly and a Split, and in a model with materials
 some metrics have a row per material (ADR-0054 §7, ADR-0055 §6).
 
 - **Order.** The counts of ADR-0024 come first, in their order; then the KPIs, sorted by name, the
@@ -119,6 +120,8 @@ row counts 0 for a count or rate; a lead time is undefined.
 | none | row left out | `unreported` if declared |
 
 If some runs left it undefined, the row also carries `{kind: partly_undefined, undefined, of}`.
+Whether one order was on time is yes or no in a run, so over two runs or more its row carries
+`proportion`, an exact interval, in place of the first two (ADR-0056 §5).
 
 **Targets.** A precision covers `throughput` totals, `wip`, `held`, `utilization`, the mean
 lead time, every row of `state_shares`, the `oee` row and `setup_share`. The tightest target

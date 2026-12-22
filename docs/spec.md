@@ -151,7 +151,7 @@ components:
 
 | Component | Parameters | Invariants checked at runtime |
 | --- | --- | --- |
-| Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, or a stated order of variants that repeats (`sequence`; amended by ADR-0034), batch size | units created = units emitted + units held (ADR-0022 §10); with a sequence, the variants released follow it, from its first entry, repeating (amended by ADR-0034) |
+| Source | material, arrival distribution (optional: without one, a part whenever the next component takes one; ADR-0022 §7), variant mix, or a stated order of variants that repeats (`sequence`; amended by ADR-0034), batch size | units created = units emitted + units held (ADR-0022 §10); with a sequence, the variants released follow it, from its first entry, repeating (amended by ADR-0034); with orders, exactly the units of the list, none before its order's release date (amended by ADR-0056) |
 | Machine | cycle time, cycle time per variant (ADR-0023 §6), MTBF, MTTR, setup matrix, capacity; ideal cycle time, per variant, for OEE (amended by ADR-0039); from v0.4 a Machine may instead state a list of failures, each kind of stop with its own times and its own name in results; MTBF and MTTR stay valid (amended by ADR-0050) | never more than `capacity` units in process; each change of state, among idle, starved, busy, blocked, setup and down, and off on a calendar (amended by ADR-0037), is one the transition table of ADR-0022 §5 allows |
 | Assembly | product and its BOM, cycle time, MTBF, MTTR, setup and capacity as a Machine's; it keeps the parts for one unit, per material (amended by ADR-0054) | starts only when every BOM input is present in the required quantity; consumes exactly the BOM quantities; emits one product unit per cycle |
 | Split | the material it takes, output materials and quantities per input unit (left out for a product: its parts list), cycle time, MTBF, MTTR, setup and capacity as a Machine's, a sampled yield as a mix of quantities (amended by ADR-0055) | outputs per consumed input match the declared yield, or are one of the quantities of the sampled one (amended by ADR-0055) |
@@ -188,7 +188,7 @@ Across the whole model the engine checks conservation at every event, per materi
 - Order lists are imported from CSV or Parquet first and through ERP and MES adapters later; they are validated against the products and BOMs in the model.
 - Every unit belongs to an order, so results report completion time, lateness and status per order.
 
-*Amended by ADR-0050:* order lists, and with them lateness and on-time delivery, come in v0.3.
+*Amended by ADR-0050:* order lists, and with them lateness and on-time delivery, come in v0.3. *Amended by ADR-0056:* an order list is written in the model or read from a CSV file (Parquet, ERP and MES adapters are not placed in a version). A Source releases exactly the ordered units; scrap is not replaced. What an Assembly makes belongs to the order of its main part, and other parts, such as bolts, to none.
 
 Example (v0.1, from milestone M6: conditions, choice rules and dispatching):
 
@@ -204,13 +204,20 @@ control:
   dispatch: { weld-1: earliest_due_date, weld-2: earliest_due_date }
 ```
 
-Example (order lists: v0.3; release control: not placed in a version, section 11; amended by ADR-0050):
+Example (v0.3: an order list and the Source that releases it; amended by ADR-0056):
+
+```yaml
+orders:
+  from: orders/week-43.csv    # id,product,variant,quantity,release,due,priority
+components:
+  - { id: frames, type: Source, material: frame, releases: orders }
+```
+
+Example (release control: not placed in a version, section 11; amended by ADR-0050):
 
 ```yaml
 control:
   release: { policy: conwip, wip_cap: 40 parts }
-orders:
-  from: orders/week-43.csv
 ```
 
 **Observables and KPIs**
@@ -223,7 +230,7 @@ KPI definitions follow ISO 22400 where it defines them, so results are comparabl
 | State shares | share of time busy, idle, blocked, starved, down, in setup, and off (planned time off, for a resource on a calendar; amended by ADR-0037), and stopped (a planned stop that counts as a loss; amended by ADR-0041) | per resource; also per shift (ADR-0037 §8); from v0.4, the time down by kind of stop (amended by ADR-0050) |
 | OEE | availability × performance × quality, reported beside its three factors | per machine and inspection; planned time is the time the resource is not off, from its ShiftCalendar, overtime included, so a planned stop that counts as a loss is inside it; quality from the Inspection's outcomes (amended by ADR-0039, ADR-0041) |
 | Lead time | release to completion, per order when an order list exists, otherwise per unit | reported as a distribution, not only a mean |
-| On-time delivery | share of orders completed by due date; mean and maximum lateness | requires an order list (v0.3; amended by ADR-0050) |
+| On-time delivery | share of orders completed by due date; mean and maximum lateness | requires an order list (v0.3; amended by ADR-0050); over the orders due by the end of the run (amended by ADR-0056) |
 | Setup share | share of available time spent in setup; number of setups | per resource and per variant change; available time is planned time, as for OEE (amended by ADR-0039) |
 | WIP | units in the system and per buffer over time | time-weighted |
 | Scrap and rework | rates per inspection and per material | from Inspection and lineage records; per material with lineage, which is not placed in a version (amended by ADR-0050) |
