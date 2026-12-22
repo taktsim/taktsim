@@ -54,8 +54,9 @@ is compared, then replaced with the same numbers; no other document is ever over
 
 A Mermaid flowchart, `taktsim-diagram/1`: a node per component with the parameters its
 type names, the shape from its ports, and edges with their condition, rule or share. Where
-several edges leave a component they are numbered. It depends on the system alone, not on
-the seed or horizon. SVG would need a layout engine and can come later as a flag.
+several edges leave a component they are numbered. A component that a parameter names, such
+as `rework_to`, gets a dotted arrow (ADR-0053's repair bench). It depends on the system
+alone, not on the seed or horizon. SVG would need a layout engine and can come later as a flag.
 
 ### 6. Listing, showing and removing
 

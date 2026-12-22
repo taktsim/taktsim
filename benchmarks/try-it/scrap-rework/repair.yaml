@@ -1,0 +1,12 @@
+format: "1.0"
+model: {name: line-with-bench, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source, variants: {basic: 80%, premium: 20%}}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_rate_by_variant: {premium: 15%}, rework_to: repair}
+  - {id: repair, type: Machine, cycle_time: 8min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+  - [repair, qc]
