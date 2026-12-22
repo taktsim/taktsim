@@ -2204,7 +2204,7 @@ fn example_here(dir: &Path, example: &str) -> String {
             dir,
             "line.checks.yaml",
             "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\n\
-             checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 50%}}]\n",
+             checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 8h, stamped: end}, threshold: {relative: 50%}}]\n",
         );
         "compare.yaml"
     } else {

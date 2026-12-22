@@ -11,10 +11,10 @@ use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, model_schema, record_schema,
 };
 use taktsim_run::{
-    COMPARISON_FORMAT, DIAGRAM_FORMAT, Diagnostic, MetricKind, REMOVAL_FORMAT, RESULT_FORMAT,
-    RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, STORE_LISTING_FORMAT, TRACE_PAGE_FORMAT,
-    VALIDATION_FORMAT, WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds,
-    schema_names,
+    COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DIAGRAM_FORMAT, Diagnostic, MetricKind,
+    REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, STORE_LISTING_FORMAT,
+    TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT,
+    diagnostic_schema, metric_kinds, schema_names,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand};
@@ -135,7 +135,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `what-if-summary` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -529,9 +529,15 @@ fn compare_facts() -> Facts {
             ("<observations>", "taktsim schema observations"),
             ("--checks", "taktsim schema checks"),
         ],
-        results: vec![json(COMPARISON_FORMAT, "taktsim schema comparison")],
+        results: vec![
+            json(COMPARISON_FORMAT, "taktsim schema comparison"),
+            summary(
+                COMPARISON_SUMMARY_FORMAT,
+                "taktsim schema comparison-summary",
+            ),
+        ],
         exits: COMPARE_EXITS,
-        example: "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
+        example: "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary",
     }
 }
 

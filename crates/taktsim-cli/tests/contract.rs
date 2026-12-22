@@ -262,7 +262,7 @@ fn descriptions_name_no_reference() {
         "describe".to_owned(),
         Dir::new().taktsim(&["describe", "all"]).stdout,
     )];
-    for name in ["result-summary", "what-if-summary"] {
+    for name in ["result-summary", "comparison-summary", "what-if-summary"] {
         let schema = Dir::new().taktsim(&["schema", name]).stdout;
         printed.push((name.to_owned(), schema));
     }

@@ -21,7 +21,7 @@ use taktsim_stats::{
 use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
 use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{
-    Against, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts, Coverage,
+    Against, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument, Counts, Coverage,
     CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, LEVEL, NotCompared,
     ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry, Undefined,
     UnusedGroup, per_value,
@@ -102,11 +102,11 @@ pub struct CompareResponse {
     pub result: ComparisonDocument,
     /// Its text, as printed with `--format json`.
     pub text: String,
-    /// True exactly when no value differs and every value was judged (exit 0).
+    /// True exactly when the document's `failed_because` is empty (exit 0).
     pub passed: bool,
     /// Its warnings, as in the document's `warnings` (ADR-0042 §6): a
-    /// `compare.not_shown_within` per agreement the data cannot show to be within its
-    /// threshold, a `compare.measured_varies_more` per value whose measured shifts vary
+    /// `compare.not_shown_within` per value that the data can neither show to be within
+    /// its threshold nor to differ, a `compare.measured_varies_more` per value whose measured shifts vary
     /// clearly more than the model's or in longer runs, a `compare.unequal_totals` per
     /// check whose ignored codes leave out time a state named by no code holds, and one
     /// `compare.beyond_readings` when the readings fall short of the time compared
@@ -186,36 +186,40 @@ pub fn compare<D: Domain>(
         .iter()
         .map(|check| window_of(&stored.result, &check.metric, frame.horizon))
         .collect();
-    let mut measure = Measure::new(&rows, &frame, &checks, &windows);
-    let measured: Vec<Measured> = checks
-        .list
-        .iter()
-        .enumerate()
-        .map(|(c, check)| measure.check(c, check))
-        .collect();
+    let Evidence {
+        measure,
+        measured,
+        coverage,
+        readings,
+        original,
+    } = Evidence::of(&rows, &frame, &checks, &windows, start.offset());
     let unused = measure.unused_groups();
-    let judged = judge_all(&checks, &measured, &stored.result, &frame)?;
-    let used = measure.used_count();
-    let total = u64::try_from(rows.all.len()).unwrap_or(u64::MAX);
-    let periods = frame.entries(start.offset(), &measure.period_rows);
-    let counts = judged.counts();
-    let passed = counts.differs == 0 && counts.not_judged == 0;
     let seeds = SeedsRun::of_model(document, !stored.result.provenance.seeds.is_empty());
+    let wanted = frame.wanted(start.offset());
+    let judged = judge_all(
+        &checks,
+        &Data {
+            measured: &measured,
+            original: original.as_deref(),
+            readings,
+            incomplete: coverage.is_some() || !measure.no_rows.is_empty(),
+        },
+        &stored.result,
+        &frame,
+        &Steps { seeds, wanted },
+    )?;
+    let observations = observed(&bytes, &import, &rows, &measure, readings);
+    let periods = frame.entries(start.offset(), &measure.period_rows);
+    let failed_because = judged.failed_because();
+    let passed = failed_because.is_empty();
     let mut warnings = judged.warnings(seeds);
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
-    warnings.extend(beyond_readings(
-        &rows,
-        &checks,
-        &frame,
-        &windows,
-        &measured,
-        &measure.no_rows,
-        start.offset(),
-    ));
+    warnings.extend(coverage.map(beyond_readings_warning));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
     let result = ComparisonDocument {
         passed,
+        failed_because,
         compared: Compared {
             id: request.id.to_string(),
             complete: stored.result.complete,
@@ -225,20 +229,7 @@ pub fn compare<D: Domain>(
             horizon: document.experiment().horizon(),
             provenance: stored.result.provenance.clone(),
         },
-        against: Against {
-            observations: ObservationsSummary {
-                rows: total,
-                used,
-                unused: total - used,
-                sha256: sha256_bytes_hex(&bytes),
-                source_offsets: import
-                    .table
-                    .source_offsets()
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect(),
-            },
-        },
+        against: Against { observations },
         checks_file: ChecksFileHash {
             sha256: sha256_bytes_hex(&checks.bytes),
         },
@@ -250,8 +241,8 @@ pub fn compare<D: Domain>(
             correction: "bonferroni".to_owned(),
             assumes,
         },
+        counts: judged.counts(),
         checks: judged.entries,
-        counts,
         not_compared: not_compared(&checks),
         unused,
         taktsim_version: D::PACKAGE_VERSION.to_owned(),
@@ -264,6 +255,32 @@ pub fn compare<D: Domain>(
         passed,
         warnings,
     })
+}
+
+/// The observation file as the document states it: its rows, how many were used, and the
+/// readings the rule for too few counts.
+fn observed(
+    bytes: &[u8],
+    import: &Import,
+    rows: &Rows,
+    measure: &Measure<'_>,
+    readings: Option<u64>,
+) -> ObservationsSummary {
+    let used = measure.used_count();
+    let total = u64::try_from(rows.all.len()).unwrap_or(u64::MAX);
+    ObservationsSummary {
+        rows: total,
+        used,
+        unused: total - used,
+        readings,
+        sha256: sha256_bytes_hex(bytes),
+        source_offsets: import
+            .table
+            .source_offsets()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    }
 }
 
 /// The assumptions of the claim, in words (ADR-0036 §5, §7; ADR-0037 §10).
@@ -413,8 +430,7 @@ fn unequal_totals(
             .iter()
             .map(|(state, share)| format!("`{state}` ({} %)", short(share * 100.0)))
             .collect();
-        out.push(
-            Diagnostic::warning(
+        let mut warning = Diagnostic::warning(
                 "compare.unequal_totals",
                 format!(
                     "{}: the measured shares of {} leave out the time of the ignored codes ({}), but the model's include {}, named by no code, so the shares compare over unequal totals and the stated error rate does not cover them; if an ignored code is the plant's record of `{first}`, map it under `states`",
@@ -427,31 +443,126 @@ fn unequal_totals(
             .at(format!("checks[{}].ignore_codes", check.index))
             .found(format!("{} named by no code", states.join(", ")))
             .allowed("no time in a model state named by no code while codes are ignored")
-            .example(format!("states: {{<code>: [{first}]}} in place of ignore_codes")),
-        );
+            .example(format!("states: {{<code>: [{first}]}} in place of ignore_codes"));
+        warning.check = Some(CheckRef {
+            index: check.index as u64,
+            metric: check.metric.clone(),
+            row: RowEntry {
+                statistic: None,
+                factor: None,
+                code: None,
+                codes: None,
+                states: None,
+            },
+            data: data_entry(check),
+        });
+        out.push(warning);
     }
     out
 }
 
-/// `compare.beyond_readings` (ADR-0051): one warning when the readings of the data fall
-/// short of the compared time, that is, when the compared time before the first reading
-/// or after the last is longer than any between two readings that follow each other.
-/// The compared time is that of the values whose data are events or held values, the
-/// two kinds whose rule reads time without a row (ADR-0036 §5), in the periods where
-/// each is defined; the readings are every plausible row of an entity and signal some
-/// check names.
-fn beyond_readings(
-    rows: &Rows,
-    checks: &Checks,
-    frame: &Frame,
-    windows: &[(i128, i128)],
-    measured: &[Measured],
-    no_rows: &BTreeSet<u32>,
-    offset: taktsim_adapters::observation::UtcOffset,
-) -> Option<Diagnostic> {
-    let periods = frame.compared();
-    let spans = reading_windows(checks, frame, windows, measured, &periods);
-    let compared = coverage::Compared::of(spans.iter().flat_map(|(_, s)| s.iter().copied()));
+/// The fewest readings that values read from events and held values are judged on
+/// (ADR-0052 §2, rule 2).
+pub(crate) const FEWEST_READINGS: u64 = 10;
+
+/// Whether a kind reads time without a row as a fact: no event, or the value held
+/// (ADR-0036 §5). The two rules for too little data are about these (ADR-0052 §2).
+const fn reads_silence(kind: DataKind) -> bool {
+    match kind {
+        DataKind::Events | DataKind::Held => true,
+        DataKind::IntervalCounts { .. } | DataKind::Counter | DataKind::Reported { .. } => false,
+    }
+}
+
+/// What the data say, after the periods the file stops in the middle of are left out.
+struct Evidence<'a> {
+    measure: Measure<'a>,
+    measured: Vec<Measured>,
+    /// The facts of a `compare.beyond_readings`, when the readings fall short.
+    coverage: Option<Coverage>,
+    /// The readings of the checks that read silence, in the periods where each has a
+    /// value; `None` without such a check.
+    readings: Option<u64>,
+    /// The measured values before any period was left out; `None` if none was.
+    original: Option<Vec<Measured>>,
+}
+
+impl<'a> Evidence<'a> {
+    /// Measures every check, once on the whole file and, when rule 1 leaves periods out,
+    /// once more without them (ADR-0052 §2).
+    fn of(
+        rows: &'a Rows,
+        frame: &'a Frame,
+        checks: &'a Checks,
+        windows: &'a [(i128, i128)],
+        offset: taktsim_adapters::observation::UtcOffset,
+    ) -> Self {
+        let mut measure = Measure::new(rows, frame, checks, windows);
+        let mut measured = measure.all();
+        let mut original = None;
+        let periods = frame.compared();
+        let spans = reading_windows(checks, frame, windows, &measured, &periods);
+        let short = readings_short(rows, &spans);
+        let coverage = short.map(|(edges, instants, compared)| {
+            let left_out: BTreeSet<u32> = spans
+                .iter()
+                .flat_map(|(_, s)| s)
+                .filter(|(_, window)| edges.cuts(*window))
+                .map(|(i, _)| *i)
+                .collect();
+            let coverage = coverage_of(
+                &edges,
+                instants,
+                &compared,
+                affected(checks, &spans, &edges),
+                &CoveredPeriods {
+                    compared: &periods,
+                    without_readings: &measure.no_rows,
+                    left_out: &left_out,
+                },
+                frame.wanted(offset),
+                offset,
+            );
+            if !left_out.is_empty() {
+                measure = Measure::new(rows, frame, checks, windows);
+                measure.left_out = left_out;
+                original = Some(std::mem::replace(&mut measured, measure.all()));
+            }
+            coverage
+        });
+        let left = reading_windows(checks, frame, windows, &measured, &periods);
+        let readings = (!left.is_empty()).then(|| {
+            let mut read = BTreeSet::new();
+            for (c, spans) in &left {
+                read.extend(rows.series[*c].iter().copied().filter(|&r| {
+                    let t = rows.all[r].t;
+                    // An event at a bound two periods share counts in one of them.
+                    let held = checks.list[*c].kind == DataKind::Held;
+                    spans.iter().any(|(i, (a, b))| {
+                        (*a..=*b).contains(&t) && (held || frame.place(t) == Placement::In(*i))
+                    })
+                }));
+            }
+            read.len() as u64
+        });
+        Self {
+            measure,
+            measured,
+            coverage,
+            readings,
+            original,
+        }
+    }
+}
+
+/// The edges of the readings, how many there are, and the compared time, when the
+/// readings of the data fall short of it (ADR-0051): when the compared time before the
+/// first reading or after the last is longer than any between two readings that follow
+/// each other. The compared time is that of `spans`; the readings are every plausible
+/// row of an entity and signal some check names.
+fn readings_short(rows: &Rows, spans: &[CheckSpans]) -> Option<(Edges, u64, coverage::Compared)> {
+    let compared =
+        coverage::Compared::of(spans.iter().flat_map(|(_, s)| s.iter().map(|(_, w)| *w)));
     let mut read = vec![false; rows.all.len()];
     for &r in rows.series.iter().flatten() {
         read[r] = true;
@@ -465,47 +576,74 @@ fn beyond_readings(
         .collect();
     instants.sort_unstable();
     let edges = Edges::of(&instants, &compared)?;
-    if !edges.fall_short() {
-        return None;
-    }
-    let beyond = |&(a, b): &(i128, i128)| a < edges.first || b > edges.last;
-    let reading: Vec<CoverageCheck> = spans
-        .iter()
-        .filter(|(_, s)| s.iter().any(beyond))
-        .map(|&(c, _)| {
-            let check = &checks.list[c];
-            CoverageCheck {
-                index: check.index as u64,
-                metric: check.metric.clone(),
-                data: DataEntry {
-                    entity: check.entity.as_str().to_owned(),
-                    signal: check.signal.as_str().to_owned(),
-                    kind: check.kind.word().to_owned(),
-                },
-            }
-        })
-        .collect();
-    let whole = (0, frame.horizon);
-    let from = periods.first().map(|&i| frame.window(whole, i).0)?;
-    let to = periods.last().map(|&i| frame.window(whole, i).1)?;
-    let coverage = Coverage {
-        readings: instants.len() as u64,
+    edges
+        .fall_short()
+        .then_some((edges, instants.len() as u64, compared))
+}
+
+/// The compared periods of a coverage, and which of them hold nothing.
+struct CoveredPeriods<'a> {
+    compared: &'a [u32],
+    without_readings: &'a BTreeSet<u32>,
+    left_out: &'a BTreeSet<u32>,
+}
+
+/// The facts of a `compare.beyond_readings` as fields (ADR-0051 §3).
+fn coverage_of(
+    edges: &Edges,
+    readings: u64,
+    compared: &coverage::Compared,
+    affected: Vec<CoverageCheck>,
+    periods: &CoveredPeriods<'_>,
+    wanted: CoverageWanted,
+    offset: taktsim_adapters::observation::UtcOffset,
+) -> Coverage {
+    Coverage {
+        readings,
         first: instant_text(edges.first, offset),
         last: instant_text(edges.last, offset),
         time_compared: secs(compared.total()),
         before_first: secs(edges.before_first),
         after_last: secs(edges.after_last),
         longest_between: secs(edges.longest_between),
-        periods_compared: u32::try_from(periods.len()).unwrap_or(u32::MAX),
-        periods_without_readings: no_rows.iter().copied().collect(),
-        checks_affected: reading,
-        wanted: CoverageWanted {
-            from: instant_text(from, offset),
-            to: instant_text(to, offset),
-        },
-    };
-    Some(beyond_readings_warning(coverage))
+        periods_compared: u32::try_from(periods.compared.len()).unwrap_or(u32::MAX),
+        periods_without_readings: periods.without_readings.iter().copied().collect(),
+        periods_left_out: periods.left_out.iter().copied().collect(),
+        checks_affected: affected,
+        wanted,
+    }
 }
+
+/// The checks whose compared time reaches beyond the readings.
+fn affected(checks: &Checks, spans: &[CheckSpans], edges: &Edges) -> Vec<CoverageCheck> {
+    spans
+        .iter()
+        .filter(|(_, s)| {
+            s.iter()
+                .any(|&(_, (a, b))| a < edges.first || b > edges.last)
+        })
+        .map(|&(c, _)| {
+            let check = &checks.list[c];
+            CoverageCheck {
+                index: check.index as u64,
+                metric: check.metric.clone(),
+                data: data_entry(check),
+            }
+        })
+        .collect()
+}
+
+/// A check's data, as the document names it.
+fn data_entry(check: &Check) -> DataEntry {
+    DataEntry {
+        entity: check.entity.as_str().to_owned(),
+        signal: check.signal.as_str().to_owned(),
+        kind: check.kind.word().to_owned(),
+    }
+}
+
+/// A check, by its place in the list, with its window in each period it reads.
+type CheckSpans = (usize, Vec<(u32, (i128, i128))>);
 
 /// The windows of each check whose data are events or held values, in the compared
 /// periods where its value is defined: the time its value reads.
@@ -515,12 +653,12 @@ fn reading_windows(
     windows: &[(i128, i128)],
     measured: &[Measured],
     periods: &[u32],
-) -> Vec<(usize, Vec<(i128, i128)>)> {
+) -> Vec<CheckSpans> {
     checks
         .list
         .iter()
         .enumerate()
-        .filter(|(_, check)| matches!(check.kind, DataKind::Events | DataKind::Held))
+        .filter(|(_, check)| reads_silence(check.kind))
         .map(|(c, _)| {
             let defined = periods
                 .iter()
@@ -531,8 +669,8 @@ fn reading_windows(
                         .first()
                         .is_some_and(|column| column.get(p).copied().flatten().is_some())
                 })
-                .map(|(_, &i)| frame.window(windows[c], i))
-                .filter(|(a, b)| b > a)
+                .map(|(_, &i)| (i, frame.window(windows[c], i)))
+                .filter(|(_, (a, b))| b > a)
                 .collect();
             (c, defined)
         })
@@ -560,16 +698,39 @@ fn beyond_readings_warning(coverage: Coverage) -> Diagnostic {
             short(coverage.after_last)
         ));
     }
+    let (edge, then) = if coverage.periods_left_out.is_empty() {
+        (
+            "longer than",
+            format!(
+                "there, events are read as none and held values as last read, so the values of {} rest on time without readings",
+                metrics.join(" and ")
+            ),
+        )
+    } else {
+        let numbers: Vec<String> = coverage
+            .periods_left_out
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        (
+            "more than twice",
+            format!(
+                "the file stops or starts in the middle of a period, so period {} {} left out of the values of {}",
+                numbers.join(", "),
+                if numbers.len() == 1 { "is" } else { "are" },
+                metrics.join(" and ")
+            ),
+        )
+    };
     let mut warning = Diagnostic::warning(
         "compare.beyond_readings",
         format!(
-            "the readings run from {} to {}; of the {} s compared, {} lie beyond them, longer than the longest time between two readings, {} s; there, events are read as none and held values as last read, so the values of {} rest on time without readings",
+            "the readings run from {} to {}; of the {} s compared, {} lie beyond them, {edge} the longest time between two readings, {} s; {then}",
             coverage.first,
             coverage.last,
             short(coverage.time_compared),
             beyond_edges.join(" and "),
             short(coverage.longest_between),
-            metrics.join(" and "),
         ),
     )
     .at("observations")
@@ -1481,6 +1642,21 @@ impl Frame {
         }
     }
 
+    /// The time compared, from the first compared period's start to the last one's end.
+    fn wanted(&self, offset: taktsim_adapters::observation::UtcOffset) -> CoverageWanted {
+        let periods = self.compared();
+        let whole = (0, self.horizon);
+        // At least one period is compared: the checks file and `Frame::of` see to it.
+        let from = periods
+            .first()
+            .map_or(self.start, |&i| self.window(whole, i).0);
+        let to = periods.last().map_or(from, |&i| self.window(whole, i).1);
+        CoverageWanted {
+            from: instant_text(from, offset),
+            to: instant_text(to, offset),
+        }
+    }
+
     /// Where `t` lies. With `every`, a row on the boundary of two adjacent periods counts
     /// in the earlier one (ADR-0036 §5). With a calendar, before and after are the run's
     /// own start and end, and anything else outside a compared or excepted shift is
@@ -1576,14 +1752,18 @@ fn instant_text(t: i128, offset: taktsim_adapters::observation::UtcOffset) -> St
         .to_string()
 }
 
-/// A metric's window within its run, in nanoseconds from the start.
-fn window_of(result: &ResultDocument, metric: &str, horizon: i128) -> (i128, i128) {
-    match result
+/// The window of `metric` within its run, as the result states it.
+fn over_of(result: &ResultDocument, metric: &str) -> Option<Over> {
+    result
         .metrics
         .iter()
         .find(|m| m.name == metric)
         .map(|m| m.over)
-    {
+}
+
+/// A metric's window within its run, in nanoseconds from the start.
+fn window_of(result: &ResultDocument, metric: &str, horizon: i128) -> (i128, i128) {
+    match over_of(result, metric) {
         Some(Over::Window { from, to }) => (i128::from(from.as_nanos()), i128::from(to.as_nanos())),
         Some(Over::At { at }) => (i128::from(at.as_nanos()), i128::from(at.as_nanos())),
         None => (0, horizon),
@@ -1662,6 +1842,8 @@ enum PeriodUndefined {
     UnknownAtStart,
     /// The whole window is in ignored codes.
     AllIgnored,
+    /// The file stops or starts in the middle of it (ADR-0052 §2, rule 1).
+    ReadingsFallShort,
 }
 
 impl PeriodUndefined {
@@ -1676,6 +1858,7 @@ impl PeriodUndefined {
             Self::NoReportedValue => "no_reported_value",
             Self::UnknownAtStart => "unknown_at_start",
             Self::AllIgnored => "all_ignored",
+            Self::ReadingsFallShort => READINGS_FALL_SHORT,
         }
     }
 }
@@ -1697,6 +1880,8 @@ struct Measure<'a> {
     used: Vec<bool>,
     /// Compared periods without a row of any mapped entity and signal in a window.
     no_rows: BTreeSet<u32>,
+    /// Compared periods left out of the checks that read silence (ADR-0052 §2, rule 1).
+    left_out: BTreeSet<u32>,
     period_rows: BTreeMap<u32, u64>,
 }
 
@@ -1750,8 +1935,20 @@ impl<'a> Measure<'a> {
             windows,
             used: vec![false; rows.all.len()],
             no_rows,
+            left_out: BTreeSet::new(),
             period_rows,
         }
+    }
+
+    /// The measured values of every check, in the checks file's order.
+    fn all(&mut self) -> Vec<Measured> {
+        let checks = self.checks;
+        checks
+            .list
+            .iter()
+            .enumerate()
+            .map(|(c, check)| self.check(c, check))
+            .collect()
     }
 
     fn used_count(&self) -> u64 {
@@ -1777,7 +1974,13 @@ impl<'a> Measure<'a> {
             let result = if self.no_rows.contains(&i) {
                 Err(PeriodUndefined::NoRows)
             } else {
-                self.period(c, check, i)
+                let read = self.period(c, check, i);
+                if reads_silence(check.kind) && self.left_out.contains(&i) {
+                    // A period undefined on its own keeps its own reason.
+                    read.and(Err(PeriodUndefined::ReadingsFallShort))
+                } else {
+                    read
+                }
             };
             match result {
                 Ok((period_values, used, ignored_secs)) => {
@@ -2160,18 +2363,14 @@ impl Judged {
     fn counts(&self) -> Counts {
         let mut counts = Counts {
             agrees: 0,
-            agrees_not_shown: 0,
+            cannot_tell_yet: 0,
             differs: 0,
             not_judged: 0,
         };
         for entry in &self.entries {
             match entry.verdict.as_str() {
-                "agrees" => {
-                    counts.agrees += 1;
-                    if entry.shown_within_threshold == Some(false) {
-                        counts.agrees_not_shown += 1;
-                    }
-                }
+                "agrees" => counts.agrees += 1,
+                CANNOT_TELL_YET => counts.cannot_tell_yet += 1,
                 "differs" => counts.differs += 1,
                 _ => counts.not_judged += 1,
             }
@@ -2179,32 +2378,52 @@ impl Judged {
         counts
     }
 
+    /// What makes the comparison fail, each word once (ADR-0052 §2). A value that is
+    /// only not shown within its threshold does not (the owner, 2026-12-06).
+    fn failed_because(&self) -> Vec<String> {
+        [
+            "differs",
+            "not_judged",
+            READINGS_FALL_SHORT,
+            TOO_FEW_READINGS,
+        ]
+        .into_iter()
+        .filter(|word| {
+            self.entries.iter().any(|e| {
+                e.verdict == *word
+                    || (e.verdict == CANNOT_TELL_YET && e.reason.as_deref() == Some(*word))
+            })
+        })
+        .map(str::to_owned)
+        .collect()
+    }
+
     /// The warnings of each value in turn: `compare.not_shown_within`, then
     /// `compare.measured_varies_more`. `seeds` is how the compared result ran them.
     fn warnings(&self, seeds: SeedsRun) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         for ((e, i), spread) in self.entries.iter().zip(&self.places).zip(&self.spreads) {
-            if e.verdict == "agrees" && e.shown_within_threshold == Some(false) {
+            if e.reason.as_deref() == Some(NOT_SHOWN_WITHIN) {
                 let beyond = short(e.differs_beyond.unwrap_or_default());
                 let threshold = threshold_text(&e.threshold, &e.unit);
                 // Issues #135 and #139: the interval's ends, and what more data would do.
                 let advice = compare_advice::more_data(e, seeds);
-                out.push(
-                    Diagnostic::warning(
-                        "compare.not_shown_within",
-                        format!(
-                            "{}{} agrees, but {}; {}",
-                            e.metric,
-                            row_text(&e.row),
-                            compare_advice::not_shown(e, &format!("its threshold of {threshold}")),
-                            advice.text
-                        ),
-                    )
-                    .at(format!("checks[{i}]"))
-                    .found(format!("differs_beyond {beyond} {}", e.unit))
-                    .allowed(format!("a gap shown within {threshold}"))
-                    .example(advice.example),
-                );
+                let mut warning = Diagnostic::warning(
+                    "compare.not_shown_within",
+                    format!(
+                        "{}{}: can't tell yet, since {}; {}",
+                        e.metric,
+                        row_text(&e.row),
+                        compare_advice::not_shown(e, &format!("its threshold of {threshold}")),
+                        advice.text
+                    ),
+                )
+                .at(format!("checks[{i}]"))
+                .found(format!("differs_beyond {beyond} {}", e.unit))
+                .allowed(format!("a gap shown within {threshold}"))
+                .example(advice.example);
+                warning.check = Some(check_ref(e, *i));
+                out.push(warning);
             }
             if let Some(spread) = spread.filter(ShiftSpread::warns) {
                 out.push(varies_more(e, *i, &spread));
@@ -2213,6 +2432,25 @@ impl Judged {
         out
     }
 }
+
+/// The value `e` of the check at `index` of the checks file, for a warning about it.
+fn check_ref(e: &CheckEntry, index: usize) -> CheckRef {
+    CheckRef {
+        index: index as u64,
+        metric: e.metric.clone(),
+        row: e.row.clone(),
+        data: e.data.clone(),
+    }
+}
+
+/// The verdict of a value whose data are too few to say (ADR-0052 §2).
+pub(crate) const CANNOT_TELL_YET: &str = "cannot_tell_yet";
+/// Its reason when the interval is too wide for the threshold; the comparison may pass.
+pub(crate) const NOT_SHOWN_WITHIN: &str = "not_shown_within";
+/// Its reason when rule 1 leaves no period; the comparison fails.
+pub(crate) const READINGS_FALL_SHORT: &str = "readings_fall_short";
+/// Its reason when rule 2 finds too few readings; the comparison fails.
+pub(crate) const TOO_FEW_READINGS: &str = "too_few_readings";
 
 /// How the `found` of a `compare.measured_varies_more` starts when the model holds the
 /// value constant; the text view words its note from what fired (ADR-0049 §5).
@@ -2274,11 +2512,13 @@ fn varies_more(e: &CheckEntry, index: usize, spread: &ShiftSpread) -> Diagnostic
             format!("a measured spread of {measured} {unit} per shift, {FOUND_FLAT}"),
         )
     };
-    Diagnostic::warning("compare.measured_varies_more", message)
+    let mut warning = Diagnostic::warning("compare.measured_varies_more", message)
         .at(format!("checks[{index}]"))
         .found(found)
         .allowed(allowed)
-        .example("a model whose shifts vary as the plant's do, a spread_ratio near 1")
+        .example("a model whose shifts vary as the plant's do, a spread_ratio near 1");
+    warning.check = Some(check_ref(e, index));
+    warning
 }
 
 /// A ratio or a correlation to two decimals: `3.45`, `-0.12`.
@@ -2369,9 +2609,14 @@ pub(crate) fn short(v: f64) -> String {
 
 /// A threshold in words: `5 % (0.000742 items/s)` or `0.05 share`.
 pub(crate) fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
-    match threshold.relative {
-        Some(r) => format!("{} % ({} {unit})", short(r * 100.0), short(threshold.value)),
-        None => format!("{} {unit}", short(threshold.value)),
+    match (threshold.relative, threshold.value) {
+        (Some(r), Some(value)) => format!("{} % ({} {unit})", short(r * 100.0), short(value)),
+        // Without a measured value, a relative threshold has none in the unit.
+        (Some(r), None) => format!("{} %", short(r * 100.0)),
+        (None, value) => format!(
+            "{} {unit}",
+            short(value.or(threshold.absolute).unwrap_or_default())
+        ),
     }
 }
 
@@ -2785,16 +3030,86 @@ impl Value_ {
     }
 }
 
+/// The measured data as the verdicts read them.
+struct Data<'a> {
+    measured: &'a [Measured],
+    /// As [`Evidence::original`].
+    original: Option<&'a [Measured]>,
+    readings: Option<u64>,
+    /// Whether some of the time compared has no readings: data over it could help.
+    incomplete: bool,
+}
+
+/// What the next step of a value is made from.
+struct Steps {
+    seeds: SeedsRun,
+    wanted: CoverageWanted,
+}
+
+/// How one value is judged (ADR-0052 §2).
+enum Rule {
+    /// By its interval, or as not judged.
+    Judge,
+    /// Without an interval: this verdict, for this reason.
+    Without(&'static str, &'static str),
+}
+
+/// Which rule each value of `values` is judged by. What could not be judged on the
+/// whole file stays so, first; then a value rule 1 leaves no period; then, by rule 2, one
+/// read from too few readings.
+fn rules(checks: &Checks, data: &Data<'_>, values: &[Value_], original: &[Value_]) -> Vec<Rule> {
+    values
+        .iter()
+        .enumerate()
+        .map(|(v, value)| {
+            if !reads_silence(checks.list[value.check].kind) {
+                return Rule::Judge;
+            }
+            match original.get(v).unwrap_or(value).basis() {
+                // Without periods left out, `judge` says the same of it.
+                Basis::NotJudged(why) => Rule::Without("not_judged", not_judged_word(why)),
+                Basis::Interval(_) | Basis::SameEverywhere => {
+                    if value.defined().1.is_empty() {
+                        Rule::Without(CANNOT_TELL_YET, READINGS_FALL_SHORT)
+                    } else if data.readings.is_some_and(|n| n < FEWEST_READINGS) {
+                        Rule::Without(CANNOT_TELL_YET, TOO_FEW_READINGS)
+                    } else {
+                        Rule::Judge
+                    }
+                }
+            }
+        })
+        .collect()
+}
+
+/// The word of a reason not to judge.
+const fn not_judged_word(why: NotJudged) -> &'static str {
+    match why {
+        NotJudged::NoSpread => "no_spread",
+        NotJudged::NoSimulatedValue => "undefined_in_run",
+        NotJudged::NoMeasuredValue => "no_measured_value",
+    }
+}
+
 fn judge_all(
     checks: &Checks,
-    measured: &[Measured],
+    data: &Data<'_>,
     result: &ResultDocument,
     frame: &Frame,
+    steps: &Steps,
 ) -> Result<Judged, Failure> {
-    let values = values_of(checks, measured, result, frame);
+    let values = values_of(checks, data.measured, result, frame);
+    let original = data
+        .original
+        .map(|original| values_of(checks, original, result, frame))
+        .unwrap_or_default();
+    let rules = rules(checks, data, &values, &original);
     let with_interval = values
         .iter()
-        .filter(|value| matches!(value.basis(), Basis::Interval(_)))
+        .zip(&rules)
+        .filter(|(value, rule)| {
+            matches!(rule, Rule::Judge) && matches!(value.basis(), Basis::Interval(_))
+        })
         .count();
     let judged = u32::try_from(with_interval).unwrap_or(u32::MAX);
     let alpha = Probability::new(LEVEL.alpha()).map_err(|e| internal(&e))?;
@@ -2803,21 +3118,25 @@ fn judge_all(
     let mut spreads = Vec::with_capacity(values.len());
     // Each assumption once, with the values it covers, in order of first use.
     let mut assumed: Vec<(String, Vec<String>)> = Vec::new();
-    for value in values {
+    for (value, rule) in values.into_iter().zip(rules) {
         let check = &checks.list[value.check];
         places.push(check.index);
-        let (_, meas) = value.defined();
-        let measured_mean = mean(&meas);
         let threshold = match check.threshold {
-            Threshold::Absolute(t) => t,
-            Threshold::Relative(r) => r * measured_mean.unwrap_or(0.0).abs(),
+            Threshold::Absolute(t) => Some(t),
+            Threshold::Relative(r) => mean(&value.defined().1).map(|y| r * y.abs()),
         };
-        let judgement = value
-            .judge(threshold, alpha, judged)
-            .map_err(|e| internal(&e))?;
-        spreads.push(judgement.spread());
+        let found = match rule {
+            Rule::Judge => Found::Judged(
+                value
+                    .judge(threshold.unwrap_or(0.0), alpha, judged)
+                    .map_err(|e| internal(&e))?,
+            ),
+            Rule::Without(verdict, reason) => Found::Without(verdict, reason),
+        };
+        let judgement = found.judgement();
+        spreads.push(judgement.and_then(Judgement::spread));
         let assumption = value.shifts.as_ref().and_then(|table| {
-            let method = judgement.interval()?.method();
+            let method = judgement?.interval()?.method();
             shift_assumption(method, table.plant.len())
         });
         if let Some(text) = assumption {
@@ -2827,13 +3146,21 @@ fn judge_all(
                 None => assumed.push((text, vec![name])),
             }
         }
-        entries.push(entry(
+        let over = match frame.kind {
+            FrameKind::Every { .. } => over_of(result, &check.metric),
+            FrameKind::Shifts(_) => None,
+        };
+        let mut entry = entry(
             check,
-            &measured[value.check],
+            &data.measured[value.check],
             value,
-            &judgement,
+            &found,
             threshold,
-        ));
+            over,
+        );
+        entry.next_step =
+            compare_advice::next_step(&entry, steps.seeds, &steps.wanted, data.incomplete);
+        entries.push(entry);
     }
     Ok(Judged {
         entries,
@@ -2847,49 +3174,75 @@ fn judge_all(
     })
 }
 
-/// The document's entry of one judged value.
+/// What was found of one value.
+enum Found {
+    /// Its judgement.
+    Judged(Judgement),
+    /// No judgement was made: this verdict, for this reason.
+    Without(&'static str, &'static str),
+}
+
+impl Found {
+    const fn judgement(&self) -> Option<&Judgement> {
+        match self {
+            Self::Judged(judgement) => Some(judgement),
+            Self::Without(..) => None,
+        }
+    }
+}
+
+/// The document's entry of one value.
 fn entry(
     check: &Check,
     measured: &Measured,
     value: Value_,
-    judgement: &Judgement,
-    threshold: f64,
+    found: &Found,
+    threshold: Option<f64>,
+    over: Option<Over>,
 ) -> CheckEntry {
     let (sim, meas) = value.defined();
-    let (verdict, shown, reason) = match judgement.verdict() {
-        Verdict::Agrees {
-            shown_within_threshold,
-        } => ("agrees", Some(shown_within_threshold), None),
-        Verdict::Differs => ("differs", Some(false), None),
-        Verdict::NotJudged(why) => (
-            "not_judged",
-            None,
-            Some(match why {
-                NotJudged::NoSpread => "no_spread",
-                NotJudged::NoSimulatedValue => "undefined_in_run",
-                NotJudged::NoMeasuredValue => "no_measured_value",
-            }),
-        ),
+    let simulated_value = if value.simulated.exact {
+        sim.first().copied()
+    } else {
+        mean(&sim)
     };
-    let gap = match (judgement.interval(), sim.is_empty() || meas.is_empty()) {
-        (Some(interval), _) => Some(Gap {
-            value: judgement.gap(),
-            half_width: Some(interval.half_width()),
-            level: Some(interval.level().level()),
-            degrees_of_freedom: Some(interval.degrees_of_freedom()),
-            method: Some(interval.method().as_str().to_owned()),
-            spread_ratio: judgement.spread_ratio(),
-        }),
-        (None, false) => Some(Gap {
-            value: judgement.gap(),
-            half_width: None,
-            level: None,
-            degrees_of_freedom: None,
-            method: None,
-            spread_ratio: judgement.spread_ratio(),
-        }),
-        (None, true) => None,
+    let (verdict, reason) = match found {
+        Found::Without(verdict, reason) => (*verdict, Some(*reason)),
+        Found::Judged(judgement) => {
+            let verdict = judgement.verdict();
+            let reason = match verdict {
+                Verdict::Agrees {
+                    shown_within_threshold: true,
+                }
+                | Verdict::Differs => None,
+                Verdict::Agrees {
+                    shown_within_threshold: false,
+                } => Some(NOT_SHOWN_WITHIN),
+                Verdict::NotJudged(why) => Some(not_judged_word(why)),
+            };
+            (verdict.as_str(), reason)
+        }
     };
+    let judgement = found.judgement();
+    let interval = judgement.and_then(Judgement::interval);
+    // The judgement's gap where there is one: the same difference of the two means.
+    let difference = judgement.filter(|_| interval.is_some()).map_or_else(
+        || Some(simulated_value? - mean(&meas)?),
+        |judgement| Some(judgement.gap()),
+    );
+    let gap = difference.map(|difference| Gap {
+        value: difference,
+        lower: interval.map(|i| difference - i.half_width()),
+        upper: interval.map(|i| difference + i.half_width()),
+        half_width: interval.map(|i| i.half_width()),
+        level: interval.map(|i| i.level().level()),
+        degrees_of_freedom: interval.map(|i| i.degrees_of_freedom()),
+        method: interval.map(|i| i.method().as_str().to_owned()),
+        spread_ratio: judgement.and_then(Judgement::spread_ratio),
+    });
+    let gap_beyond_threshold = difference
+        .zip(threshold)
+        .map(|(difference, threshold)| difference.abs() > threshold);
     let simulated_accuracy = value.simulated.accuracy.clone().unwrap_or_else(|| {
         side_accuracy(
             &value.simulated.values,
@@ -2915,19 +3268,11 @@ fn entry(
     };
     CheckEntry {
         metric: check.metric.clone(),
-        data: DataEntry {
-            entity: check.entity.as_str().to_owned(),
-            signal: check.signal.as_str().to_owned(),
-            kind: check.kind.word().to_owned(),
-        },
+        data: data_entry(check),
         row: value.row,
         unit: value.simulated.unit,
         simulated: SideEntry {
-            value: if value.simulated.exact {
-                sim.first().copied()
-            } else {
-                mean(&sim)
-            },
+            value: simulated_value,
             values: value.simulated.values,
             accuracy: simulated_accuracy,
             undefined: None,
@@ -2946,10 +3291,14 @@ fn entry(
             absolute,
             value: threshold,
         },
+        over,
         verdict: verdict.to_owned(),
-        shown_within_threshold: shown,
-        differs_beyond: judgement.differs_beyond(),
         reason: reason.map(str::to_owned),
+        gap_beyond_threshold,
+        differs_beyond: judgement
+            .filter(|_| reason == Some(NOT_SHOWN_WITHIN))
+            .and_then(Judgement::differs_beyond),
+        next_step: None,
         per_shift: value.per_shift,
     }
 }
@@ -2977,6 +3326,7 @@ mod tests {
             (PeriodUndefined::NoReportedValue, "no_reported_value"),
             (PeriodUndefined::UnknownAtStart, "unknown_at_start"),
             (PeriodUndefined::AllIgnored, "all_ignored"),
+            (PeriodUndefined::ReadingsFallShort, "readings_fall_short"),
         ];
         for (reason, word) in words {
             assert_eq!(reason.as_str(), word);

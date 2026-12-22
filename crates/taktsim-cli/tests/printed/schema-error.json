@@ -74,6 +74,87 @@
     "allowed": {
       "type": "string"
     },
+    "check": {
+      "description": "For a warning of `compare` about one value: its check, its row and its data.",
+      "properties": {
+        "data": {
+          "description": "Its data, as in the comparison's `checks`.",
+          "properties": {
+            "entity": {
+              "description": "The entity, as in the data.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+              "type": "string"
+            },
+            "signal": {
+              "description": "The signal, as in the data.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "entity",
+            "signal",
+            "kind"
+          ],
+          "type": "object"
+        },
+        "index": {
+          "description": "The place of its check in the checks file's checks, from 0.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "metric": {
+          "description": "Its metric, as in the comparison's `checks`.",
+          "type": "string"
+        },
+        "row": {
+          "description": "Its row, as in the comparison's `checks`; without keys when the warning is about every row of the check.",
+          "properties": {
+            "code": {
+              "description": "A state code: the lowest, when several stand for the same states.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "codes": {
+              "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+              "items": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "factor": {
+              "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+              "type": "string"
+            },
+            "states": {
+              "description": "The states the code stands for.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "statistic": {
+              "description": "A lead time's statistic.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "index",
+        "metric",
+        "row",
+        "data"
+      ],
+      "type": "object"
+    },
     "column": {
       "maximum": 9007199254740991,
       "minimum": 0,
@@ -91,19 +172,22 @@
           "type": "number"
         },
         "checks_affected": {
-          "description": "The checks whose values read compared time before the first or after the last reading, in the order of the checks file.",
+          "description": "The checks whose compared time reaches before the first or after the last reading, in the order of the checks file.",
           "items": {
             "properties": {
               "data": {
                 "description": "The data it reads: entity, signal and kind.",
                 "properties": {
                   "entity": {
+                    "description": "The entity, as in the data.",
                     "type": "string"
                   },
                   "kind": {
+                    "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
                     "type": "string"
                   },
                   "signal": {
+                    "description": "The signal, as in the data.",
                     "type": "string"
                   }
                 },
@@ -151,6 +235,15 @@
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
+        },
+        "periods_left_out": {
+          "description": "The numbers of the periods (or shifts) left out of the checks of events and held values, because `before_first` or `after_last` is more than twice `longest_between` and lies in them (`readings_fall_short`).",
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "periods_without_readings": {
           "description": "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
@@ -200,6 +293,7 @@
         "longest_between",
         "periods_compared",
         "periods_without_readings",
+        "periods_left_out",
         "checks_affected",
         "wanted"
       ],

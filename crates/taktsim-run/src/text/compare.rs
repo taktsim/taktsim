@@ -15,14 +15,15 @@ use super::numbers::{
 };
 use super::words::{self, Verdict, count, without_references};
 use crate::compare::{
-    FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS, fixed, row_text, threshold_text,
+    FEWEST_READINGS, FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS,
+    NOT_SHOWN_WITHIN as NOT_SHOWN, TOO_FEW_READINGS, fixed, row_text, threshold_text,
 };
 use crate::compare_advice::{self, SeedsRun};
-use crate::comparison::{CheckEntry, ComparisonDocument, SideEntry};
+use crate::comparison::{CheckEntry, ComparisonDocument, Coverage, SideEntry};
 use crate::diagnostic::Diagnostic;
 use crate::result::AccuracyKind;
 
-/// The warning every value the view prints under "can't tell yet" also gives.
+/// The warning of a value under "can't tell yet" whose interval is too wide.
 const NOT_SHOWN_WITHIN: &str = "compare.not_shown_within";
 /// A warning of a value whose measured shifts vary more than the model's.
 const VARIES_MORE: &str = "compare.measured_varies_more";
@@ -46,7 +47,7 @@ const NONE: &str = "–";
 /// use taktsim_run::ComparisonDocument;
 /// use taktsim_run::text::{Detail, comparison};
 ///
-/// # let json = r#"{"format": "taktsim-comparison/1", "passed": false,
+/// # let json = r#"{"format": "taktsim-comparison/2", "passed": false, "failed_because": ["differs"],
 /// #   "compared": {"id": "exp-1", "complete": true, "stop_reason": "horizon", "replications": 10,
 /// #     "start": "2026-03-02T06:00:00Z", "horizon": "8h",
 /// #     "provenance": {"engine": "taktsim-core", "engine_version": "0.1.0",
@@ -60,9 +61,8 @@ const NONE: &str = "–";
 /// #     "data": {"entity": "Line", "signal": "good", "kind": "counter"}, "row": {},
 /// #     "unit": "items/s", "simulated": {"value": 0.015, "values": [0.015], "accuracy": []},
 /// #     "measured": {"value": 0.0133, "values": [0.0133], "accuracy": []},
-/// #     "threshold": {"relative": 0.05, "value": 0.00075}, "verdict": "differs",
-/// #     "shown_within_threshold": false}],
-/// #   "counts": {"agrees": 0, "agrees_not_shown": 0, "differs": 1, "not_judged": 0},
+/// #     "threshold": {"relative": 0.05, "value": 0.00075}, "verdict": "differs"}],
+/// #   "counts": {"agrees": 0, "cannot_tell_yet": 0, "differs": 1, "not_judged": 0},
 /// #   "not_compared": [], "unused": [], "taktsim_version": "0.1.0"}"#
 /// #     .replace("HASH", &"0".repeat(64));
 /// // The comparison document, as `taktsim compare --format json` prints it.
@@ -134,47 +134,77 @@ pub fn comparison_says(warning: &Diagnostic) -> bool {
 
 /// What the comparison says of `entry`.
 fn verdict(entry: &CheckEntry) -> Verdict {
-    Verdict::of(&entry.verdict, entry.shown_within_threshold)
+    Verdict::of(&entry.verdict)
 }
 
-/// The answer, from the document's counts: one sentence, then a blank line.
+/// How many values cannot be told yet because the data are too few to compare at all,
+/// which makes the comparison fail (ADR-0052 §2).
+fn too_little(document: &ComparisonDocument) -> usize {
+    document
+        .checks
+        .iter()
+        .filter(|e| verdict(e) == Verdict::CannotTellYet && !not_shown(e))
+        .count()
+}
+
+/// Whether `entry` cannot be told only because its interval is too wide.
+fn not_shown(entry: &CheckEntry) -> bool {
+    entry.reason.as_deref() == Some(NOT_SHOWN)
+}
+
+/// The answer, from the document's verdicts: one sentence, then a blank line.
 fn answer(document: &ComparisonDocument) -> String {
     let c = &document.counts;
-    let total = to_usize(c.agrees + c.differs + c.not_judged);
-    let (differs, not_judged, not_shown) = (
+    let total = to_usize(c.agrees + c.cannot_tell_yet + c.differs + c.not_judged);
+    let (differs, not_judged, cannot_tell) = (
         to_usize(c.differs),
         to_usize(c.not_judged),
-        to_usize(c.agrees_not_shown),
+        to_usize(c.cannot_tell_yet),
     );
+    let little = too_little(document);
     let of = |n: usize| format!("{n} of {}", count(total, "value", "values"));
-    let sentence = if differs > 0 && not_judged > 0 {
-        format!(
+    let sentence = match (differs > 0, not_judged > 0, little > 0) {
+        (true, false, false) => format!("The model does not match the data on {}.", of(differs)),
+        (true, true, false) => format!(
             "The model does not match the data on {}, and {not_judged} could not be checked.",
             of(differs)
-        )
-    } else if differs > 0 {
-        format!("The model does not match the data on {}.", of(differs))
-    } else if not_judged > 0 {
-        format!(
+        ),
+        (true, false, true) => format!(
+            "The model does not match the data on {}, and the data are too few to check {little}.",
+            of(differs)
+        ),
+        (true, true, true) => format!(
+            "The model does not match the data on {}, {not_judged} could not be checked, and the data are too few to check {little}.",
+            of(differs)
+        ),
+        (false, true, false) => format!(
             "{} could not be checked, so the comparison does not pass.",
-            capitalized(&of(not_judged))
-        )
-    } else if not_shown > 0 {
-        format!(
+            of(not_judged)
+        ),
+        (false, true, true) => format!(
+            "{} could not be checked, and the data are too few to check {little}, so the comparison does not pass.",
+            of(not_judged)
+        ),
+        (false, false, true) => format!(
+            "The data are too few to check the model on {}, so the comparison does not pass.",
+            of(little)
+        ),
+        (false, false, false) if cannot_tell > 0 => format!(
             "Nothing in the data contradicts the model, but the data are too few to tell for {}.",
-            of(not_shown)
-        )
-    } else if total == 1 {
-        "The model matches the data on the one value checked.".to_owned()
-    } else {
-        format!("The model matches the data on all {total} values.")
+            of(cannot_tell)
+        ),
+        (false, false, false) if total == 1 => {
+            "The model matches the data on the one value checked.".to_owned()
+        }
+        (false, false, false) => format!("The model matches the data on all {total} values."),
     };
     format!("{sentence}\n")
 }
 
 /// The statement of a `compare.beyond_readings`, said once after the answer: where the
-/// readings run, the time compared, the periods without readings, and how much of the
-/// rest lies beyond the readings, read there as no parts and each state as last read.
+/// readings run, the time compared, the periods without readings, how much of the rest
+/// lies beyond the readings, and either the periods left out for it (ADR-0052 §2) or
+/// that it was read there as no parts and each state as last read.
 fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
     let c = document
         .warnings
@@ -237,19 +267,94 @@ fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
         .iter()
         .map(|check| read_as(&check.metric))
         .collect();
-    let _ = write!(
-        text,
-        " Of the {} {}, {}{}.",
-        duration(c.time_compared),
-        if without > 0 { "left" } else { "compared" },
-        edges,
-        if read.is_empty() {
-            String::new()
+    let with = if read.is_empty() {
+        String::new()
+    } else {
+        format!("with {}", and_list(&read))
+    };
+    let whole = duration(c.time_compared);
+    let left = if without > 0 { "left" } else { "compared" };
+    let _ = if c.periods_left_out.is_empty() {
+        let with = if with.is_empty() {
+            with
         } else {
-            format!(", with {}", and_list(&read))
-        },
-    );
+            format!(", {with}")
+        };
+        write!(text, " Of the {whole} {left}, {edges}{with}.")
+    } else {
+        // One reading has no time between two.
+        let than = if single {
+            ",".to_owned()
+        } else {
+            format!(
+                ". That is more than twice the longest time between two readings, {},",
+                duration(c.longest_between)
+            )
+        };
+        write!(
+            text,
+            " Of the {whole} {left}, {edges}{than} so {}.{}",
+            left_out(document, c, periods),
+            still_read(document, c, &with, &duration),
+        )
+    };
     Some(text)
+}
+
+/// The periods left out because the file stops, or starts, in the middle of them.
+fn left_out(document: &ComparisonDocument, c: &Coverage, periods: (&str, &str)) -> String {
+    let n = c.periods_left_out.len();
+    let total = to_usize(c.periods_compared);
+    let is = if n == 1 { "is" } else { "are" };
+    let which = if total == 1 {
+        format!("the {}", periods.0)
+    } else if c.periods_without_readings.is_empty() {
+        format!("{n} of the {}", count(total, periods.0, periods.1))
+    } else {
+        format!("{} more", count(n, periods.0, periods.1))
+    };
+    // Counters and reported figures have their own rule, and keep the period.
+    let whose = if document
+        .checks
+        .iter()
+        .all(|e| matches!(e.data.kind.as_str(), "events" | "held"))
+    {
+        ""
+    } else {
+        " for the values read from single events and states"
+    };
+    format!("{which} {is} left out{whose}")
+}
+
+/// When one end of the readings leaves a period out and the other end is short but by
+/// less, the sentence about the other end: that time is still read.
+fn still_read(
+    document: &ComparisonDocument,
+    c: &Coverage,
+    with: &str,
+    duration: &dyn Fn(f64) -> String,
+) -> String {
+    let short = |edge: f64| edge > c.longest_between && edge <= 2.0 * c.longest_between;
+    let mut having = document
+        .periods
+        .iter()
+        .map(|p| p.index)
+        .filter(|i| !c.periods_without_readings.contains(i));
+    let kept = |period: Option<u32>| period.is_some_and(|i| !c.periods_left_out.contains(&i));
+    let (first, last) = (having.next(), having.next_back());
+    if short(c.before_first) && kept(first) {
+        format!(
+            " The {} before the first reading are compared {with}.",
+            duration(c.before_first)
+        )
+    } else if short(c.after_last) && kept(last) {
+        format!(
+            " The {} after the last reading are compared {with}.",
+            duration(c.after_last)
+        )
+    } else {
+        String::new()
+    }
 }
 
 /// What a value reads where there is no reading, in plain words.
@@ -305,13 +410,6 @@ fn span(from: &str, to: &str) -> String {
     } else {
         format!("{} {a_time} to {} {b_time}", a.0, b.0)
     }
-}
-
-fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
 }
 
 /// A count of the document as a count of values.
@@ -406,19 +504,37 @@ fn gap_at_threshold(entry: &CheckEntry) -> bool {
     entry
         .gap
         .as_ref()
-        .is_some_and(|g| entry.threshold.value - g.value.abs() <= 0.0)
+        .zip(entry.threshold.value)
+        .is_some_and(|(g, threshold)| threshold - g.value.abs() <= 0.0)
+}
+
+/// Whether only more periods would give `entry` a spread to judge by, since the model
+/// draws no random numbers.
+fn only_periods(entry: &CheckEntry) -> bool {
+    entry.reason.as_deref() == Some("no_spread")
+        && entry
+            .next_step
+            .as_ref()
+            .is_some_and(|step| step.needs == ["more_periods"])
 }
 
 /// The cells of a value's row: where, what, the model's value, the measured value,
-/// and a remark: why it was not checked, or, for a value that cannot tell yet, that
-/// its gap is at or over the threshold. On a row that does not match, the two values
+/// and a remark: why it was not checked, or, for a value that cannot tell yet, which
+/// data are too few, or that its gap is at or over the threshold. On a row that does not match, the two values
 /// keep the digits that tell them apart.
 fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
     let (_, place) = kind_and_place(&entry.metric);
     let verdict = verdict(entry);
     let why = match verdict {
+        // Every seed gives the same answer there.
+        Verdict::CouldNotCheck if only_periods(entry) => {
+            "no spread to judge by: compare more periods".to_owned()
+        }
         Verdict::CouldNotCheck => {
             words::not_checked(entry.reason.as_deref().unwrap_or("no interval")).to_owned()
+        }
+        Verdict::CannotTellYet if !not_shown(entry) => {
+            words::not_checked(entry.reason.as_deref().unwrap_or_default()).to_owned()
         }
         Verdict::CannotTellYet if gap_at_threshold(entry) => "gap over the threshold".to_owned(),
         Verdict::CannotTellYet | Verdict::DoesNotMatch | Verdict::Matches => String::new(),
@@ -579,11 +695,26 @@ fn notes(document: &ComparisonDocument) -> Vec<String> {
             o.unused, o.rows
         ));
     }
-    let not_shown = to_usize(document.counts.agrees_not_shown);
-    if not_shown > 0 {
+    let few = document
+        .checks
+        .iter()
+        .filter(|e| e.reason.as_deref() == Some(TOO_FEW_READINGS))
+        .count();
+    if few > 0 {
+        notes.push(format!(
+            "The periods compared hold only {} of events and states, too few to judge the values read from them: at least {FEWEST_READINGS} are needed.",
+            count(
+                usize::try_from(o.readings.unwrap_or_default()).unwrap_or(usize::MAX),
+                "reading",
+                "readings"
+            )
+        ));
+    }
+    let cannot_tell = to_usize(document.counts.cannot_tell_yet);
+    if cannot_tell > 0 {
         notes.push(format!(
             "More data would decide the \"can't tell yet\" {}.",
-            if not_shown == 1 { "line" } else { "lines" }
+            if cannot_tell == 1 { "line" } else { "lines" }
         ));
     }
     notes
@@ -602,31 +733,29 @@ fn warning_note(checks: &[CheckEntry], warning: &Diagnostic) -> Option<String> {
     let note = match warning.type_name.as_str() {
         NOT_SHOWN_WITHIN => return None,
         BEYOND_READINGS if warning.coverage.is_some() => return None,
-        VARIES_MORE => one_check(checks, |e| {
-            warning
-                .message
-                .starts_with(&format!("{}{}: ", e.metric, row_text(&e.row)))
-        })
-        .zip(warning.found.as_deref().and_then(varies_cause))
-        .map(|(e, cause)| {
-            let (_, place) = kind_and_place(&e.metric);
-            format!("{place}, {}: {cause}.", named(e, checks))
-        }),
-        UNEQUAL_TOTALS => one_check(checks, |e| {
-            warning.message.starts_with(&format!("{}: ", e.metric))
-        })
-        .map(|e| unequal_totals(e, warning)),
+        VARIES_MORE => named_check(checks, warning, true)
+            .zip(warning.found.as_deref().and_then(varies_cause))
+            .map(|(e, cause)| {
+                let (_, place) = kind_and_place(&e.metric);
+                format!("{place}, {}: {cause}.", named(e, checks))
+            }),
+        UNEQUAL_TOTALS => named_check(checks, warning, false).map(|e| unequal_totals(e, warning)),
         _ => None,
     };
     Some(note.unwrap_or_else(|| without_references(&warning.message)))
 }
 
-/// The first value `matches` picks, if every value it picks is of the same data: a
-/// warning names its value by metric and row, which two checks of other data share.
-fn one_check(checks: &[CheckEntry], matches: impl Fn(&CheckEntry) -> bool) -> Option<&CheckEntry> {
-    let mut picked = checks.iter().filter(|e| matches(e));
-    let first = picked.next()?;
-    picked.all(|e| e.data == first.data).then_some(first)
+/// The value `warning` names in its `check`: by metric and data, and by `row` too when
+/// the warning is about one row.
+fn named_check<'a>(
+    checks: &'a [CheckEntry],
+    warning: &Diagnostic,
+    row: bool,
+) -> Option<&'a CheckEntry> {
+    let of = warning.check.as_ref()?;
+    checks
+        .iter()
+        .find(|e| e.metric == of.metric && e.data == of.data && (!row || e.row == of.row))
 }
 
 /// What a `compare.measured_varies_more` says, in plain words, from what fired (its
@@ -711,7 +840,8 @@ fn details(document: &ComparisonDocument) -> String {
             flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
             continue;
         }
-        text.push_str(&detail_line(entry, &document.checks, seeds));
+        let readings = document.against.observations.readings;
+        text.push_str(&detail_line(entry, &document.checks, seeds, readings));
         flush_zeros(&mut text, &mut zeros, document.checks.get(i + 1), entry);
     }
     let o = &document.against.observations;
@@ -765,12 +895,21 @@ fn details(document: &ComparisonDocument) -> String {
 
 /// One value's technical line: its metric's name and row, both values in the
 /// document's unit, the gap with its interval, and the verdict with its reason;
-/// `seeds` is how the compared result ran them.
-fn detail_line(entry: &CheckEntry, checks: &[CheckEntry], seeds: SeedsRun) -> String {
+/// `seeds` is how the compared result ran them, `readings` what the data hold.
+fn detail_line(
+    entry: &CheckEntry,
+    checks: &[CheckEntry],
+    seeds: SeedsRun,
+    readings: Option<u64>,
+) -> String {
     let number = |v: Option<f64>| v.map_or_else(|| "undefined".to_owned(), fixed);
     let threshold = threshold_text(&entry.threshold, &entry.unit);
     let said = match verdict(entry) {
         Verdict::Matches => format!("matches: shown within {threshold}"),
+        Verdict::CannotTellYet if !not_shown(entry) => format!(
+            "can't tell yet: {}",
+            compare_advice::too_little(entry, readings)
+        ),
         Verdict::CannotTellYet => format!(
             "can't tell yet: {}; {}",
             compare_advice::not_shown(entry, &threshold),
@@ -854,7 +993,9 @@ mod tests {
     use crate::compare::{FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS};
     use crate::compare_advice::{self, SeedsRun};
     use crate::comparison::{CheckEntry, DataEntry, Gap, RowEntry, SideEntry, ThresholdEntry};
-    use crate::comparison::{ComparisonDocument, Coverage, CoverageCheck, CoverageWanted};
+    use crate::comparison::{
+        CheckRef, ComparisonDocument, Coverage, CoverageCheck, CoverageWanted,
+    };
     use crate::diagnostic::Diagnostic;
     use crate::text::Detail;
 
@@ -875,7 +1016,7 @@ mod tests {
         unit: &str,
         (model, measured): (f64, f64),
         threshold: f64,
-        (verdict, shown): (&str, Option<bool>),
+        verdict: &str,
     ) -> CheckEntry {
         CheckEntry {
             metric: metric.into(),
@@ -896,6 +1037,8 @@ mod tests {
             measured: side(measured),
             gap: Some(Gap {
                 value: model - measured,
+                lower: Some(model - measured - 0.01),
+                upper: Some(model - measured + 0.01),
                 half_width: Some(0.01),
                 level: Some(0.99),
                 degrees_of_freedom: Some(9),
@@ -905,14 +1048,27 @@ mod tests {
             threshold: ThresholdEntry {
                 relative: None,
                 absolute: Some(threshold),
-                value: threshold,
+                value: Some(threshold),
             },
+            over: None,
             verdict: verdict.into(),
-            shown_within_threshold: shown,
+            reason: (verdict == "cannot_tell_yet").then(|| "not_shown_within".into()),
+            gap_beyond_threshold: Some((model - measured).abs() > threshold),
             differs_beyond: None,
-            reason: None,
+            next_step: None,
             per_shift: None,
         }
+    }
+
+    /// `warning`, about the value `e` of the first check.
+    fn about(e: &CheckEntry, mut warning: Diagnostic) -> Diagnostic {
+        warning.check = Some(CheckRef {
+            index: 0,
+            metric: e.metric.clone(),
+            row: e.row.clone(),
+            data: e.data.clone(),
+        });
+        warning
     }
 
     fn rate() -> CheckEntry {
@@ -921,7 +1077,7 @@ mod tests {
             "items/s",
             (0.0148, 0.0149),
             0.001,
-            ("agrees", Some(true)),
+            "agrees",
         )
     }
 
@@ -958,7 +1114,7 @@ mod tests {
                 "throughput(sink): the measured shifts … (ADR-0042 §3)",
             )
             .found(found);
-            warning_note(&checks, &warning).unwrap()
+            warning_note(&checks, &about(&checks[0], warning)).unwrap()
         };
         let missing =
             "the model may be missing something that varies, such as a product mix or a stop";
@@ -1013,7 +1169,7 @@ mod tests {
             "share",
             (0.68, 0.82),
             0.05,
-            ("agrees", Some(false)),
+            "cannot_tell_yet",
         );
         shares.row.code = Some(1);
         shares.row.states = Some(vec!["busy".into()]);
@@ -1023,7 +1179,7 @@ mod tests {
         )
         .found("`off` (12 %) named by no code");
         assert_eq!(
-            warning_note(&[shares], &warning).unwrap(),
+            warning_note(std::slice::from_ref(&shares), &about(&shares, warning)).unwrap(),
             "weld: the data leave out the time of the codes under `ignore_codes`, while the model counts it, so its shares are compared over different totals, which the stated error rate does not cover. If an ignored code is the plant's record of `off` (planned time off), map it under `states` instead."
         );
     }
@@ -1049,7 +1205,7 @@ mod tests {
     /// under the rounding gets the digits that tell the values apart (review of #174).
     #[test]
     fn a_row_that_does_not_match_never_prints_equal_values() {
-        let differs = ("differs", Some(false));
+        let differs = "differs";
         let share = entry(
             "state_shares(weld)",
             "share",
@@ -1086,12 +1242,9 @@ mod tests {
     /// value within it.
     #[test]
     fn the_remark_and_the_advice_agree_at_the_threshold() {
-        let not_shown = ("agrees", Some(false));
+        let not_shown = "cannot_tell_yet";
         let at = entry("state_shares(weld)", "share", (0.75, 0.5), 0.25, not_shown);
-        assert_eq!(
-            at.gap.as_ref().map(|g| g.value.abs()),
-            Some(at.threshold.value)
-        );
+        assert_eq!(at.gap.as_ref().map(|g| g.value.abs()), at.threshold.value);
         assert_eq!(
             cells(&at, std::slice::from_ref(&at))[4],
             "gap over the threshold"
@@ -1116,7 +1269,7 @@ mod tests {
     fn two_checks_of_one_metric_are_told_apart_by_their_data() {
         let mut other = rate();
         other.data.entity = "Line 2".into();
-        let wip = entry("wip()", "items", (2.1, 2.3), 0.5, ("agrees", Some(true)));
+        let wip = entry("wip()", "items", (2.1, 2.3), 0.5, "agrees");
         let checks = [rate(), other, wip];
         let what: Vec<String> = checks
             .iter()
@@ -1131,12 +1284,12 @@ mod tests {
             ]
         );
         assert!(
-            detail_line(&checks[1], &checks, SeedsRun::List)
+            detail_line(&checks[1], &checks, SeedsRun::List, None)
                 .starts_with("  throughput(sink) (data: Line 2): "),
             "{}",
-            detail_line(&checks[1], &checks, SeedsRun::List)
+            detail_line(&checks[1], &checks, SeedsRun::List, None)
         );
-        assert!(detail_line(&checks[2], &checks, SeedsRun::List).starts_with("  wip(): "));
+        assert!(detail_line(&checks[2], &checks, SeedsRun::List, None).starts_with("  wip(): "));
     }
 
     /// The document of `rate()` alone, with `warnings` and `periods` periods of 8 h,
@@ -1153,7 +1306,7 @@ mod tests {
             })
             .collect();
         let json = format!(
-            r#"{{"format": "taktsim-comparison/1", "passed": true,
+            r#"{{"format": "taktsim-comparison/2", "passed": true, "failed_because": [],
               "compared": {{"id": "exp-1", "complete": true, "stop_reason": "horizon", "replications": 10,
                 "start": "2026-03-02T06:00:00+01:00", "horizon": "8h",
                 "provenance": {{"engine": "taktsim-core", "engine_version": "0.1.0",
@@ -1164,7 +1317,7 @@ mod tests {
               "checks_file": {{"sha256": "H"}}, "periods": [{}],
               "error_rate": {{"stated": 0.05, "judged": 1, "correction": "none", "assumes": []}},
               "checks": [],
-              "counts": {{"agrees": 1, "agrees_not_shown": 0, "differs": 0, "not_judged": 0}},
+              "counts": {{"agrees": 1, "cannot_tell_yet": 0, "differs": 0, "not_judged": 0}},
               "not_compared": [], "unused": [], "taktsim_version": "0.1.0"}}"#,
             periods.join(", ")
         )
@@ -1186,6 +1339,7 @@ mod tests {
             longest_between: 87.662_385_568,
             periods_compared: 5,
             periods_without_readings: without,
+            periods_left_out: vec![],
             checks_affected: metrics
                 .iter()
                 .enumerate()
@@ -1288,6 +1442,105 @@ mod tests {
         assert_eq!(
             text,
             "The data cover only part of the time compared: their only reading is at 2026-03-02 06:00; the comparison runs from 2026-03-02 06:00 to 2026-03-06 14:00. Of the 8 h compared, 6 h come before it and 2 h after it, with no parts counted at sink."
+        );
+    }
+
+    /// A period the file stops in the middle of is said to be left out, not to be read as
+    /// silence (ADR-0052 §2); the other end of the readings, short by less, is still read.
+    #[test]
+    fn a_period_left_out_is_said_as_left_out() {
+        let mut c = coverage(
+            0.0,
+            28_656.0,
+            vec![1, 2, 3, 4],
+            &["throughput(sink)", "state_shares(weld)"],
+        );
+        c.periods_left_out = vec![0];
+        let text = beyond_readings(&document(vec![warning(c.clone())], 5, false)).unwrap();
+        assert!(
+            text.ends_with(" 4 of the 5 periods have no readings and are left out. Of the 8 h left, 7 h 58 min come after the last reading. That is more than twice the longest time between two readings, 1 min 28 s, so 1 period more is left out for the values read from single events and states."),
+            "{text}"
+        );
+        assert!(!text.contains("no parts counted"), "{text}");
+
+        // One shift compared, and only events: without the counter of `rate()`, which
+        // keeps the shift, there is no value it is not left out of.
+        c.periods_compared = 1;
+        c.periods_without_readings = vec![];
+        let mut events = document(vec![warning(c.clone())], 1, true);
+        events.checks[0].data.kind = "events".into();
+        let text = beyond_readings(&events).unwrap();
+        assert!(text.ends_with(", so the shift is left out."), "{text}");
+
+        // Two hours before the first reading, over the longest silence but not twice it.
+        c.periods_compared = 5;
+        c.periods_left_out = vec![4];
+        c.longest_between = 5_400.0;
+        c.before_first = 7_200.0;
+        let text = beyond_readings(&document(vec![warning(c)], 5, true)).unwrap();
+        assert!(
+            text.contains(", 2 h come before the first reading and 7 h 58 min after the last. That is more than twice the longest time between two readings, 1 h 30 min, so 1 of the 5 shifts is left out"),
+            "{text}"
+        );
+        assert!(
+            text.ends_with(" The 2 h before the first reading are compared with no parts counted at sink and weld's state kept as last read."),
+            "{text}"
+        );
+    }
+
+    /// The first sentence says what fails a comparison, for every mix of verdicts.
+    #[test]
+    fn the_answer_names_everything_that_fails_it() {
+        let few = |mut e: CheckEntry| {
+            e.verdict = "cannot_tell_yet".into();
+            e.reason = Some("too_few_readings".into());
+            e
+        };
+        let of = |verdict: &str| {
+            let mut e = rate();
+            e.verdict = verdict.into();
+            e.reason = (verdict == "cannot_tell_yet").then(|| "not_shown_within".into());
+            e
+        };
+        let said = |checks: Vec<CheckEntry>| {
+            let mut d = document(vec![], 1, false);
+            let n = |verdict: &str| {
+                u32::try_from(checks.iter().filter(|e| e.verdict == verdict).count()).unwrap()
+            };
+            d.counts.agrees = n("agrees");
+            d.counts.cannot_tell_yet = n("cannot_tell_yet");
+            d.counts.differs = n("differs");
+            d.counts.not_judged = n("not_judged");
+            d.against.observations.readings = Some(4);
+            d.checks = checks;
+            let text = comparison(&d, Detail::Plain);
+            (text.lines().next().unwrap().to_owned(), text)
+        };
+        let (first, text) = said(vec![few(rate())]);
+        assert_eq!(
+            first,
+            "The data are too few to check the model on 1 of 1 value, so the comparison does not pass."
+        );
+        assert!(
+            text.contains("\nThe periods compared hold only 4 readings of events and states, too few to judge the values read from them: at least 10 are needed.\n"),
+            "{text}"
+        );
+        assert!(text.contains("   too few readings\n"), "{text}");
+        assert_eq!(
+            said(vec![few(rate()), of("differs"), of("agrees")]).0,
+            "The model does not match the data on 1 of 3 values, and the data are too few to check 1."
+        );
+        assert_eq!(
+            said(vec![few(rate()), of("differs"), of("not_judged")]).0,
+            "The model does not match the data on 1 of 3 values, 1 could not be checked, and the data are too few to check 1."
+        );
+        assert_eq!(
+            said(vec![few(rate()), of("not_judged")]).0,
+            "1 of 2 values could not be checked, and the data are too few to check 1, so the comparison does not pass."
+        );
+        assert_eq!(
+            said(vec![of("cannot_tell_yet"), of("agrees")]).0,
+            "Nothing in the data contradicts the model, but the data are too few to tell for 1 of 2 values."
         );
     }
 

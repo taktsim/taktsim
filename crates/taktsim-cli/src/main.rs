@@ -253,8 +253,8 @@ fn compare(args: &CompareArgs, format: Format) -> u8 {
         }
     }
     let text = match format {
-        // Its summary comes with its next format version (ADR-0052 §4).
-        Format::Json | Format::JsonSummary => response.text.clone(),
+        Format::Json => response.text.clone(),
+        Format::JsonSummary => taktsim_run::ComparisonSummary::of(&response.result).to_text(),
         Format::Text => taktsim_run::text::comparison(
             &response.result,
             taktsim_run::text::Detail::from_flag(args.details),

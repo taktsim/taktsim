@@ -8,7 +8,7 @@ use taktsim_model::{
 };
 use taktsim_units::{SimDuration, SimTime};
 
-use crate::comparison::Coverage;
+use crate::comparison::{CheckRef, Coverage};
 
 /// What a [`Diagnostic`] line is.
 ///
@@ -137,6 +137,8 @@ pub struct Diagnostic {
     /// How far the readings reach across the time compared, for a
     /// `compare.beyond_readings` warning (ADR-0051).
     pub coverage: Option<Coverage>,
+    /// Which value of a comparison it is about, for a `compare.*` warning of one.
+    pub check: Option<CheckRef>,
 }
 
 impl Diagnostic {
@@ -158,6 +160,7 @@ impl Diagnostic {
             store: None,
             reused: None,
             coverage: None,
+            check: None,
         }
     }
 
@@ -280,6 +283,7 @@ impl Encode for Diagnostic {
             .with_optional("store", self.store.as_ref())
             .with_optional("reused", self.reused.as_ref())
             .with_optional("coverage", self.coverage.as_ref())
+            .with_optional("check", self.check.as_ref())
     }
 }
 
@@ -312,6 +316,11 @@ impl Record for Diagnostic {
             "coverage",
             "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
         );
+        let check = fields.optional("check");
+        fields.describe_key(
+            "check",
+            "For a warning of `compare` about one value: its check, its row and its data.",
+        );
         Some(Self {
             kind: kind?,
             type_name: type_name?,
@@ -329,6 +338,7 @@ impl Record for Diagnostic {
             store: store?,
             reused: reused?,
             coverage: coverage?,
+            check: check?,
         })
     }
 }
