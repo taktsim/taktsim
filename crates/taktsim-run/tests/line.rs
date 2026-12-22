@@ -84,6 +84,49 @@ fn stop_share_has_a_total_and_a_row_per_station() {
     }
 }
 
+/// One station down a stated share of the time. b is up for 90 s and down for 10, so it is
+/// down from 90 to 100, from 190 to 200, and so on to 890 to 900: nine times 10 s in 990 s.
+/// Work fills the takt, so the line waits for nothing else: it is stopped and `down` for
+/// 90 of 990 s, all of it by b.
+#[test]
+fn a_station_down_a_stated_share_of_the_time_stops_the_line_for_it() {
+    let yaml = "\
+format: \"1.0\"
+model: {name: paced}
+experiment: {type: terminating, horizon: 990s}
+components:
+  - {id: source, type: Source}
+  - {id: a, type: Machine, cycle_time: 60s}
+  - {id: b, type: Machine, cycle_time: 60s, mtbf: 90s, mttr: 10s}
+  - {id: final, type: Line, stations: [a, b], takt: 60s}
+  - {id: sink, type: Sink}
+flow:
+  - [source, a, b, sink]
+observe: [stop_share(final), state_shares(final)]
+";
+    let dir = TempDir::new();
+    let response = stored(yaml, &dir.store());
+    let row = |name: &str, label: Option<(&str, &str)>| {
+        let metrics = &response.result.metrics;
+        let metric = metrics.iter().find(|m| m.name == name).unwrap();
+        let value = metric.values.iter().find(|v| match label {
+            Some((key, is)) => v.labels.as_ref().is_some_and(|l| l[key] == is),
+            None => v.labels.is_none(),
+        });
+        value.unwrap().value.as_f64().unwrap()
+    };
+    let down = 90.0 / 990.0;
+    for (name, label, by_hand) in [
+        ("stop_share(final)", None, down),
+        ("stop_share(final)", Some(("station", "a")), 0.0),
+        ("stop_share(final)", Some(("station", "b")), down),
+        ("state_shares(final)", Some(("state", "down")), down),
+    ] {
+        let share = row(name, label);
+        assert!((share - by_hand).abs() < 1e-12, "{name} {label:?}: {share}");
+    }
+}
+
 /// Without `--metric` a what-if judges the total, and a station's row on request.
 #[test]
 fn a_what_if_judges_the_total() {
