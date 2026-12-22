@@ -4,7 +4,8 @@
   amended 2026-12-05: the physical reference machine comes with the viewer;
   amended by ADR-0048: what "a single static binary" means;
   amended 2026-12-21: Windows tests run on `main`, not on pull requests;
-  amended 2026-12-22: macOS is no longer a target (owner, PR #234)
+  amended 2026-12-22: macOS is no longer a target (owner, PR #234);
+  amended 2026-12-22: the laptop the viewer is measured on (PR #233)
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
@@ -75,8 +76,9 @@ targets, which covers both CPU architectures.
 - **Reference machine** (performance targets apply here): a mid-range
   laptop from around 2021, x86-64, 4 cores / 8 threads (Intel Core
   i5-1135G7 or AMD Ryzen 5 5500U class), 8 GB RAM, integrated graphics,
-  SSD, Windows 11. The same machine serves as the viewer reference from
-  §14.
+  SSD, Windows 11. This is the class the targets are for; the viewer's
+  (§14) are measured on the owner's laptop, which differs from it (amended
+  2026-12-22, below).
 - **Minimum machine** (must run, no performance target): 2 cores, 4 GB
   RAM. The 1,000-component reference model must complete there without
   swapping.
@@ -165,6 +167,8 @@ merge, not before it. Reversing it is a change to `ci/ci-targets.sh`.
 
 ## Amendment (2026-12-22)
 
+### macOS is no longer a target
+
 The owner dropped macOS. GitHub cancels a job that waits 15 minutes for a macOS
 machine, which failed runs on `main` and held up releases although nothing was
 wrong with taktsim. 0.2.1 is the last release with a macOS download.
@@ -181,3 +185,34 @@ A user who needs macOS brings it back as tier 1, as any other target: its lines
 in `ci/ci-targets.sh`, `release.yml` and the `ci/release-binary*.sh` scripts, and
 its two required checks. The macOS problems since then have to be fixed first,
 and the wait for machines returns with it.
+
+### The laptop the viewer is measured on
+
+The viewer is now v0.4 (ADR-0050), so the physical machine is needed next. The
+owner has no Windows PC and offers their own laptop, a UM3402Y (an ASUS Zenbook
+14, by its model code). The class above stays what the targets are for, because
+it describes the users. The laptop is the machine the viewer is measured on. Its
+exact version and system are not recorded yet; the column below is the unit that
+[Notebookcheck](https://www.notebookcheck.net/Asus-ZenBook-14-UM3402Y.778250.0.html)
+reviewed in 2023:
+
+| | Class above | UM3402Y, as reviewed | What it means |
+| --- | --- | --- | --- |
+| Graphics | integrated, AMD or Intel | integrated, AMD Radeon Vega 8 | comparable; Intel graphics are not covered |
+| Display | not stated | 2880 × 1800 at 90 Hz | more pixels than Full HD: harder, when drawn at full resolution |
+| Processor | 4 cores / 8 threads, around 2021 | Ryzen 7 7730U, 8 cores / 16 threads | faster: long tasks, scrubbing and live reload pass more easily |
+| Memory | 8 GB | 16 GB | a pass says nothing about 8 GB |
+| System | Windows 11 | to be recorded; the owner says it is not a Windows PC | Windows is not covered |
+
+- **What it settles:** whether the targets of spec §14 are met on this laptop,
+  for the viewer's own ADR and in the manual check before each release.
+- **Each result names** the laptop's exact processor, memory, system, browser and
+  drawing resolution.
+- **What it leaves open, and a release says so:** Windows, 8 GB of memory, a
+  slower processor and Intel graphics. The viewer's ADR decides what can stand in,
+  for example slowing the processor in the browser's developer tools. A laptop of
+  the class, borrowed or bought, closes the gap.
+- **The engine's targets** stay on the CI proxy runner (ADR-0040), and measuring
+  them again on a physical machine waits for a laptop of the class. A run on this
+  one may be reported beside them, labelled, and is not evidence that a target is
+  met.
