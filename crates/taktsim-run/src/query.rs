@@ -600,6 +600,8 @@ fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
         | MessageFact::ClassName { .. }
         | MessageFact::Outcome { .. }
         | MessageFact::Assembled { .. }
+        | MessageFact::GroupName { .. }
+        | MessageFact::Grouped { .. }
         | MessageFact::Finished { .. }
         | MessageFact::Change { .. } => {}
     });

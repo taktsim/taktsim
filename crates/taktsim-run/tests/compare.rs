@@ -1516,6 +1516,7 @@ fn none_reason(accuracy: &[taktsim_run::Accuracy]) -> Option<&str> {
     accuracy.first().and_then(|a| match &a.kind {
         taktsim_run::AccuracyKind::None { reason, .. } => Some(reason.as_str()),
         taktsim_run::AccuracyKind::Sampling(_)
+        | taktsim_run::AccuracyKind::Binomial { .. }
         | taktsim_run::AccuracyKind::Censored { .. }
         | taktsim_run::AccuracyKind::PartlyUndefined { .. }
         | taktsim_run::AccuracyKind::IdealTimeNotStated { .. }

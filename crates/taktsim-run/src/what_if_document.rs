@@ -377,7 +377,7 @@ pub struct ValueEntry {
     /// `covered` or `nominal` (ADR-0038 §5).
     pub claim: String,
     /// Why the level is nominal: `sequential_stopping`, `windows_differ`,
-    /// `floor_not_applied` or `steady_state_short_run_coverage`.
+    /// `floor_not_applied`, `steady_state_short_run_coverage` or `share_of_orders`.
     pub claim_reason: Option<String>,
 }
 
@@ -430,7 +430,7 @@ impl Record for ValueEntry {
         fields.describe_key("claim", "`covered`: the error rate is shown to hold for this verdict; or `nominal`: it is what the method aims for.");
         fields.describe_key(
             "claim_reason",
-            "Why it is nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the pair's window could not be applied (see `pairing.window`); or `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
+            "Why it is nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the pair's window could not be applied (see `pairing.window`); `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow; or `share_of_orders`, a share of a few orders per run, whose interval misses more often than it says.",
         );
         Some(Self {
             metric: metric?,

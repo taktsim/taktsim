@@ -10,6 +10,20 @@ use schema_checker::Checker;
 use support::{Dir, EXACT, INSPECTED, Outcome, PRECISE, ROUTED, STEADY, TARGET, repo};
 use taktsim_model::Json;
 
+/// Four orders on one machine, over an hour and a half.
+const ORDERED: &str = "format: \"1.0\"\nmodel: {name: orders, seed: 1}\n\
+    experiment: {type: terminating, start: \"2026-03-02T06:00:00Z\", horizon: 90min}\n\
+    orders:\n\
+    \x20 - {id: a, quantity: 2 parts, release: \"2026-03-02\", due: \"2026-03-02T06:15\"}\n\
+    \x20 - {id: b, quantity: 2 parts, release: \"2026-03-02\", due: \"2026-03-02T07:15\"}\n\
+    \x20 - {id: c, quantity: 9 parts, release: \"2026-03-02\", due: \"2026-03-02T07:20\"}\n\
+    \x20 - {id: d, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-03\"}\n\
+    components:\n\
+    \x20 - {id: source, type: Source, releases: orders}\n\
+    \x20 - {id: weld, type: Machine, cycle_time: 10min}\n\
+    \x20 - {id: sink, type: Sink}\n\
+    flow: [[source, weld, sink]]\n";
+
 /// What an agent's shell shows of one output.
 const CUT: usize = 30_000;
 
@@ -107,10 +121,36 @@ fn part_of_a_result(full: &Json) -> Json {
             each(value, "accuracy", short_accuracy);
         });
     });
+    only_the_late_orders(&mut part);
     within(&mut part, "warm_up", |warm_up| {
         within(warm_up, "mser5", |m| keep(m, &["at_search_limit"]));
     });
     part
+}
+
+/// Of the rows about one order, keeps those of `on_time()` and `lateness()` for the orders
+/// not on time in every run (ADR-0056 §5).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn only_the_late_orders(part: &mut Json) {
+    let order = |value: &Json| Some(value["labels"]["order"].as_str()?.to_owned());
+    let metrics = part["metrics"].as_array().unwrap();
+    let late: Vec<String> = metrics
+        .iter()
+        .filter(|metric| metric["name"] == "on_time()")
+        .flat_map(|metric| metric["values"].as_array().unwrap())
+        .filter(|value| value["value"].as_f64().unwrap() < 1.0)
+        .filter_map(order)
+        .collect();
+    let Json::Array(metrics) = at(part, "metrics") else {
+        return;
+    };
+    for metric in &mut *metrics {
+        let told = metric["name"] == "on_time()" || metric["name"] == "lateness()";
+        if let Json::Array(values) = at(metric, "values") {
+            values.retain(|value| order(value).is_none_or(|o| told && late.contains(&o)));
+        }
+    }
+    metrics.retain(|metric| !metric["values"].as_array().unwrap().is_empty());
 }
 
 /// The part of a `what-if` document its summary is.
@@ -186,7 +226,14 @@ fn a_runs_summary_is_the_stated_part_of_its_document() {
     let schema = Dir::new().taktsim(&["schema", "result-summary"]).json();
     let checker = Checker { root: &schema };
     let fitted = tutorial_model();
-    let cases: [(&str, &[&str], i32); 10] = [
+    // Some orders late, some not, one open and one not due.
+    let ordered = ORDERED.replace(
+        "cycle_time: 10min",
+        "cycle_time: {dist: exponential, mean: 10min}",
+    );
+    let cases: [(&str, &[&str], i32); 12] = [
+        (ORDERED, &[], 0),
+        (&ordered, &["--seed", "1..6"], 0),
         (support::LINE, &["--seed", "1..4"], 0),
         (support::LINE, &["--seed", "7"], 0),
         (support::LINE, &["--max-events", "5"], 3),

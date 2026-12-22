@@ -31,10 +31,16 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `scrapped` | `scrapped(<id>)` | any | items | no |
 | `consumed` | `consumed(<id>)` | any | items | no |
 | `items_alive` | `items_alive` | any | items | no |
+| `completion` | `completion()` | any | s | no |
 | `held` | `held(<id>)` | `Source` | items | no |
 | `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |
+| `lateness` | `lateness()` | any | s | no |
 | `lead_time` | `lead_time(<id>)` | `Sink` | s | yes |
 | `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes |
+| `on_time` | `on_time()` | any | share | no |
+| `order_lead_time` | `order_lead_time()` | any | s | no |
+| `order_scrapped` | `order_scrapped()` | any | items | no |
+| `order_status` | `order_status()` | any | orders | no |
 | `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |
 | `setup_share` | `setup_share(<id>)` | `Assembly`, `Machine`, `Split` | share | yes |
 | `setups` | `setups(<id>)` | `Assembly`, `Machine`, `Split` | setups | no |

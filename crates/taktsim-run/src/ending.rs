@@ -4,6 +4,9 @@
 
 use taktsim_core::RunOutcome;
 
+/// The word for a line of orders that came to rest with units in it.
+pub(crate) const STANDSTILL: &str = "standstill";
+
 /// What a run's end means for its result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ending {
@@ -19,8 +22,15 @@ pub(crate) enum Ending {
 /// The ending of a run with this `outcome` and this many `items_alive`.
 /// `wait_never_ends` says that a component has a wait ending past the end of the
 /// clock (ADR-0022 §6): its event is after every horizon, so `Idle` with it is the
-/// horizon's row, whatever the items.
-pub(crate) const fn ending(outcome: RunOutcome, items_alive: u64, wait_never_ends: bool) -> Ending {
+/// horizon's row, whatever the items. `list_ends` says that the model releases a list of
+/// orders: a line can then come to rest with units in it, and that is a result
+/// (ADR-0056 §2).
+pub(crate) const fn ending(
+    outcome: RunOutcome,
+    items_alive: u64,
+    wait_never_ends: bool,
+    list_ends: bool,
+) -> Ending {
     const HORIZON: Ending = Ending::Ended {
         stop_reason: "horizon",
         complete: true,
@@ -33,6 +43,11 @@ pub(crate) const fn ending(outcome: RunOutcome, items_alive: u64, wait_never_end
             } else if items_alive == 0 {
                 Ending::Ended {
                     stop_reason: "drained",
+                    complete: true,
+                }
+            } else if list_ends {
+                Ending::Ended {
+                    stop_reason: STANDSTILL,
                     complete: true,
                 }
             } else {
@@ -59,6 +74,16 @@ mod tests {
         let ended = |stop_reason, complete| Ending::Ended {
             stop_reason,
             complete,
+        };
+        let ending = |outcome, alive, never| {
+            let plain = ending(outcome, alive, never, false);
+            let listed = ending(outcome, alive, never, true);
+            if plain == Ending::Stalled {
+                assert_eq!(listed, ended("standstill", true));
+            } else {
+                assert_eq!(listed, plain, "a list changes only what stalled");
+            }
+            plain
         };
         for alive in [0, 3] {
             for never in [false, true] {

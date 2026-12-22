@@ -71,7 +71,8 @@ fn interval(row: &Replicated) -> (f64, f64, u32, Option<String>) {
             interval.replications,
             interval.stopping.clone(),
         ),
-        other @ (AccuracyKind::None { .. }
+        other @ (AccuracyKind::Binomial { .. }
+        | AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }

@@ -57,6 +57,7 @@ fn censored(accuracy: &[Accuracy]) -> Option<f64> {
         AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
@@ -69,6 +70,7 @@ fn partly_undefined(accuracy: &[Accuracy]) -> Option<(u32, u32)> {
         AccuracyKind::PartlyUndefined { undefined, of, .. } => Some((*undefined, *of)),
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,
@@ -370,7 +372,8 @@ fn true_zero_is_averaged_and_partly_undefined_states_the_count() {
         AccuracyKind::None { reason, .. } => {
             assert!(all_equal(&defined), "{reason}");
         }
-        other @ (AccuracyKind::Censored { .. }
+        other @ (AccuracyKind::Binomial { .. }
+        | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. }) => panic!("{other:?}"),

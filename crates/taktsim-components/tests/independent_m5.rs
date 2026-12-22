@@ -4613,7 +4613,9 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
             | FlowMessage::Assembled { .. }
-            | FlowMessage::Pieces { .. } => {
+            | FlowMessage::Pieces { .. }
+            | FlowMessage::OrderName { .. }
+            | FlowMessage::Released { .. } => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

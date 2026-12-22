@@ -941,7 +941,13 @@ impl Check {
             | Kpi::InProgress
             | Kpi::Outcomes
             | Kpi::OutcomeShares
-            | Kpi::Changeovers => &[],
+            | Kpi::Changeovers
+            | Kpi::GroupStatuses
+            | Kpi::GroupsOnTime
+            | Kpi::GroupLateness
+            | Kpi::GroupCompletion
+            | Kpi::GroupLeadTime
+            | Kpi::GroupLosses => &[],
         }
     }
 
@@ -1040,7 +1046,13 @@ pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
         | Kpi::InProgress
         | Kpi::Outcomes
         | Kpi::OutcomeShares
-        | Kpi::Changeovers => false,
+        | Kpi::Changeovers
+        | Kpi::GroupStatuses
+        | Kpi::GroupsOnTime
+        | Kpi::GroupLateness
+        | Kpi::GroupCompletion
+        | Kpi::GroupLeadTime
+        | Kpi::GroupLosses => false,
     }
 }
 
@@ -1055,7 +1067,13 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
         | Kpi::InProgress
         | Kpi::Outcomes
         | Kpi::OutcomeShares
-        | Kpi::Changeovers => &[],
+        | Kpi::Changeovers
+        | Kpi::GroupStatuses
+        | Kpi::GroupsOnTime
+        | Kpi::GroupLateness
+        | Kpi::GroupCompletion
+        | Kpi::GroupLeadTime
+        | Kpi::GroupLosses => &[],
     }
 }
 
@@ -1949,7 +1967,13 @@ fn resolve_check<D: Domain>(
         | Kpi::Outcomes
         | Kpi::OutcomeShares
         | Kpi::ChangeoverShare
-        | Kpi::Changeovers => None,
+        | Kpi::Changeovers
+        | Kpi::GroupStatuses
+        | Kpi::GroupsOnTime
+        | Kpi::GroupLateness
+        | Kpi::GroupCompletion
+        | Kpi::GroupLeadTime
+        | Kpi::GroupLosses => None,
     };
     // The example of a row: its label and a value of it.
     let of_row = match (&there, label) {
@@ -2131,7 +2155,13 @@ fn resolve_threshold(
                 | Kpi::InProgress
                 | Kpi::Outcomes
                 | Kpi::OutcomeShares
-                | Kpi::Changeovers => (
+                | Kpi::Changeovers
+                | Kpi::GroupStatuses
+                | Kpi::GroupsOnTime
+                | Kpi::GroupLateness
+                | Kpi::GroupCompletion
+                | Kpi::GroupLeadTime
+                | Kpi::GroupLosses => (
                     parse_parts(text),
                     "a number of parts, a fraction allowed",
                     "1.5 parts",

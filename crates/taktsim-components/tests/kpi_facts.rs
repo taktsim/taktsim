@@ -140,6 +140,14 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             from: ItemId::from_raw(3),
             material: MaterialId::new(4),
         },
+        FlowMessage::OrderName {
+            order: 1,
+            id: "W10-1".into(),
+        },
+        FlowMessage::Released {
+            item: ItemId::from_raw(3),
+            order: 1,
+        },
     ];
     messages
         .into_iter()
@@ -209,6 +217,13 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                     "Assembled { item: 5, main: 3, dimension: \"material\", value: 4 }".to_owned(),
                     "Assembled { item: 6, main: 3, dimension: \"material\", value: 4 }".to_owned(),
                 ],
+                // A unit and its order, as a group (ADR-0056 §6).
+                FlowMessage::OrderName { .. } => {
+                    vec!["GroupName { group: 1, name: \"W10-1\" }".to_owned()]
+                }
+                FlowMessage::Released { .. } => {
+                    vec!["Grouped { item: 3, group: 1 }".to_owned()]
+                }
                 // An outcome, with the item the record names (ADR-0035 §8).
                 FlowMessage::InspectionDecision(_) => {
                     vec!["Outcome { name: \"scrap\", item: 5 }".to_owned()]
@@ -335,9 +350,12 @@ fn the_standard_kpis_of_adr_0025() {
     assert_eq!(
         kpis,
         [
+            // ADR-0056 §5: of the orders, so of no component.
+            ("completion", Kpi::GroupCompletion, words(&[])),
             ("held", Kpi::AwaitingRelease, words(&["Source"])),
             // ADR-0035 §8.
             ("inspected", Kpi::Outcomes, words(&["Inspection"])),
+            ("lateness", Kpi::GroupLateness, words(&[])),
             ("lead_time", Kpi::Transit, words(&["Sink"])),
             // ADR-0039 §4, §5.
             (
@@ -345,6 +363,10 @@ fn the_standard_kpis_of_adr_0025() {
                 Kpi::Oee,
                 words(&["Assembly", "Inspection", "Machine", "Split"])
             ),
+            ("on_time", Kpi::GroupsOnTime, words(&[])),
+            ("order_lead_time", Kpi::GroupLeadTime, words(&[])),
+            ("order_scrapped", Kpi::GroupLosses, words(&[])),
+            ("order_status", Kpi::GroupStatuses, words(&[])),
             ("outcome_shares", Kpi::OutcomeShares, words(&["Inspection"])),
             (
                 "setup_share",

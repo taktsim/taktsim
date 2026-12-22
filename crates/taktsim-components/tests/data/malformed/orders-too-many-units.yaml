@@ -1,0 +1,17 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 24h}
+materials:
+  - {id: bottle, unit: parts}
+products:
+  - {id: carton, bom: [{material: bottle, qty: 12 parts}]}
+  - {id: pallet, bom: [{material: carton, qty: 100 parts}]}
+orders:
+  - {id: A, product: carton, quantity: 400000000 parts, release: "2026-03-02", due: "2026-03-03"}
+components:
+  - {id: source, type: Source, material: bottle, releases: orders}
+  - {id: pack, type: Assembly, produces: carton, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, pack, sink]
+# expect: orders[0].quantity @ 10:10 NotAllowed

@@ -595,7 +595,8 @@ fn interval95(values: &[f64]) -> (f64, f64) {
         .unwrap();
     match &row.accuracy[0].kind {
         AccuracyKind::Sampling(interval) => (interval.mean, interval.half_width),
-        other @ (AccuracyKind::None { .. }
+        other @ (AccuracyKind::Binomial { .. }
+        | AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
@@ -931,7 +932,8 @@ fn the_store_path_gives_the_same_numbers() {
         AccuracyKind::Sampling(interval) => {
             assert_eq!((interval.mean, interval.half_width), (mean, half_width));
         }
-        other @ (AccuracyKind::None { .. }
+        other @ (AccuracyKind::Binomial { .. }
+        | AccuracyKind::None { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }

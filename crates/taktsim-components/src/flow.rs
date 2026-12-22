@@ -26,8 +26,11 @@ use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
 
+pub(crate) use self::orders::{Release, plans};
+
 mod fixes;
 mod materials;
+mod orders;
 
 pub(crate) use materials::material_id;
 
@@ -308,6 +311,8 @@ pub struct FlowShared {
     assemblies: BTreeMap<String, AssemblyPlan>,
     /// What each Split takes and gives (ADR-0055 §2).
     splits: BTreeMap<String, SplitPlan>,
+    /// What each Source with `releases: orders` releases (ADR-0056 §2).
+    releases: BTreeMap<String, Vec<Release>>,
 }
 
 impl FlowShared {
@@ -374,6 +379,11 @@ impl FlowShared {
         self.assemblies.get(id)
     }
 
+    /// The orders the Source `id` releases, in the order it does.
+    pub(crate) fn releases(&self, id: &str) -> &[Release] {
+        self.releases.get(id).map_or(&[], Vec::as_slice)
+    }
+
     /// What the Split `id` takes and gives.
     pub(crate) fn split_plan(&self, id: &str) -> Option<&SplitPlan> {
         self.splits.get(id)
@@ -397,12 +407,9 @@ pub(crate) fn variant_id(
 /// declares none.
 fn declared_variants(document: &Document) -> BTreeSet<&str> {
     let mut names = BTreeSet::new();
-    for source in document
-        .components()
-        .iter()
-        .filter_map(|c| c.params::<Source>())
-    {
-        add_names(&mut names, source);
+    let releases = orders::Releases::of(document);
+    for c in document.components() {
+        add_names(&mut names, c, &releases);
     }
     names
 }
@@ -415,14 +422,25 @@ pub(crate) fn variant_names(document: &Document) -> Vec<String> {
         .collect()
 }
 
-/// Adds the variant names `source` makes to `names`: its own, or `default`.
-fn add_names<'a>(names: &mut BTreeSet<&'a str>, source: &'a Source) {
-    match source.variant_names() {
-        Some(declared) => names.extend(declared),
-        None => {
-            names.insert(DEFAULT_VARIANT);
-        }
+/// Adds the variant names `c` makes, if it is a Source, to `names`: its own, or those of
+/// its orders, or `default`.
+fn add_names<'a>(names: &mut BTreeSet<&'a str>, c: &'a Entry, releases: &orders::Releases<'a>) {
+    let Some(source) = c.params::<Source>() else {
+        return;
+    };
+    if let Some(declared) = source.variant_names() {
+        names.extend(declared);
+        return;
     }
+    let ordered = if source.releases_orders().is_some() {
+        releases.variants_of(c.id())
+    } else {
+        BTreeSet::new()
+    };
+    if ordered.is_empty() {
+        names.insert(DEFAULT_VARIANT);
+    }
+    names.extend(ordered);
 }
 
 /// The flow as a graph.
@@ -1848,11 +1866,12 @@ fn check_on_demand_places(document: &Document, graph: &Graph<'_>, findings: &mut
 /// at the entry of a Source that declares none and so adds `default`.
 fn too_many_variants(document: &Document, total: usize, findings: &mut Findings) {
     let mut names = BTreeSet::new();
+    let releases = orders::Releases::of(document);
     for c in document.components() {
         let Some(source) = c.params::<Source>() else {
             continue;
         };
-        add_names(&mut names, source);
+        add_names(&mut names, c, &releases);
         if names.len() <= MAX_VARIANTS {
             continue;
         }
@@ -1964,6 +1983,7 @@ impl Domain for Flow {
     const ROUTING: RoutingWords = RoutingWords::ALL;
     const SHIFTS: bool = true;
     const MATERIALS: bool = true;
+    const ORDERS: bool = true;
 
     const PACKAGE: &'static str = "taktsim-components";
     const PACKAGE_VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -1982,6 +2002,7 @@ impl Domain for Flow {
         check_loops(document, &graph, &facts, findings);
         check_on_demand(document, roles, &graph, findings);
         check_on_demand_places(document, &graph, findings);
+        orders::check(document, findings);
         check_variants(document, findings);
         crate::shifts::check(document, roles, &facts, findings);
         // Only a flow that holds says what reaches an Assembly.
@@ -2090,6 +2111,7 @@ impl Domain for Flow {
             sources,
             assemblies,
             splits,
+            releases: orders::plans(document),
         })
     }
 
@@ -2119,8 +2141,15 @@ impl Domain for Flow {
     }
 
     fn audit(document: &Document) -> Option<Box<dyn crate::run::Audit<FlowMessage>>> {
-        crate::conserve::Conservation::of(document)
-            .map(|audit| Box::new(audit) as Box<dyn crate::run::Audit<FlowMessage>>)
+        crate::ordered::Together::of([
+            crate::conserve::Conservation::of(document).map(|audit| Box::new(audit) as _),
+            crate::ordered::Ordered::of(document).map(|audit| Box::new(audit) as _),
+        ])
+    }
+
+    /// Its orders (ADR-0056 §5).
+    fn groups(document: &Document) -> Vec<crate::run::ItemGroup> {
+        orders::groups(document)
     }
 
     /// Each `ShiftCalendar`'s shifts that meet the run (ADR-0037 §8).
@@ -2192,24 +2221,27 @@ impl Domain for Flow {
                 count,
                 from,
                 material,
-            } => {
-                for nth in 0..u64::from(*count) {
-                    facts(MessageFact::Assembled {
-                        item: first.as_u64().saturating_add(nth),
-                        main: from.as_u64(),
-                        dimension: MATERIAL,
-                        value: material.get(),
-                    });
-                }
-            }
+            } => (0..u64::from(*count)).for_each(|nth| {
+                facts(MessageFact::Assembled {
+                    item: first.as_u64().saturating_add(nth),
+                    main: from.as_u64(),
+                    dimension: MATERIAL,
+                    value: material.get(),
+                });
+            }),
+            FlowMessage::OrderName { order, id } => facts(MessageFact::GroupName {
+                group: *order,
+                name: id,
+            }),
+            FlowMessage::Released { item, order } => facts(MessageFact::Grouped {
+                item: item.as_u64(),
+                group: *order,
+            }),
             FlowMessage::MachineState(note) => facts(MessageFact::State {
                 name: note.state.as_str(),
                 in_progress: note.units_in_cycle,
             }),
-            FlowMessage::SourceState(note) => facts(MessageFact::State {
-                name: note.state.as_str(),
-                in_progress: 0,
-            }),
+            FlowMessage::SourceState(note) => facts(resting(note.state.as_str())),
             FlowMessage::VariantName { id, name } => facts(MessageFact::ClassName {
                 dimension: VARIANT,
                 value: id.get(),
@@ -2219,10 +2251,7 @@ impl Domain for Flow {
                 name: record.outcome.as_str(),
                 item: record.item.as_u64(),
             }),
-            FlowMessage::CalendarState(note) => facts(MessageFact::State {
-                name: note.state().as_str(),
-                in_progress: 0,
-            }),
+            FlowMessage::CalendarState(note) => facts(resting(note.state().as_str())),
             FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
                 item: item.as_u64(),
             }),
@@ -2291,6 +2320,8 @@ impl Domain for Flow {
         "material_name",
         "assembled",
         "pieces",
+        "order_name",
+        "released",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2330,6 +2361,8 @@ impl Domain for Flow {
             FlowMessage::MaterialName { .. } => "material_name",
             FlowMessage::Assembled { .. } => "assembled",
             FlowMessage::Pieces { .. } => "pieces",
+            FlowMessage::OrderName { .. } => "order_name",
+            FlowMessage::Released { .. } => "released",
         }
     }
 }
@@ -2594,8 +2627,9 @@ fn status_subscribers(
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
 ///     [
-///         "held", "inspected", "lead_time", "oee", "outcome_shares", "setup_share", "setups",
-///         "state_shares", "throughput", "utilization", "wip",
+///         "completion", "held", "inspected", "lateness", "lead_time", "oee", "on_time",
+///         "order_lead_time", "order_scrapped", "order_status", "outcome_shares",
+///         "setup_share", "setups", "state_shares", "throughput", "utilization", "wip",
 ///     ]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
@@ -2634,6 +2668,8 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
     };
     let inspected = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
+    let of_orders = |unit: Type| Signature::new(Arity::Exactly(0), unit);
+    let seconds = || of_orders(Type::Quantity(Dimension::Time));
     Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
@@ -2653,7 +2689,13 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with_kpi("outcome_shares", outcome_shares, Kpi::OutcomeShares)?
         .with_kpi("oee", stations(), Kpi::Oee)?
         .with_kpi("setup_share", change_over(), Kpi::ChangeoverShare)?
-        .with_kpi("setups", change_over(), Kpi::Changeovers)
+        .with_kpi("setups", change_over(), Kpi::Changeovers)?
+        .with_kpi("order_status", of_orders(Type::Number), Kpi::GroupStatuses)?
+        .with_kpi("on_time", of_orders(Type::Number), Kpi::GroupsOnTime)?
+        .with_kpi("lateness", seconds(), Kpi::GroupLateness)?
+        .with_kpi("completion", seconds(), Kpi::GroupCompletion)?
+        .with_kpi("order_lead_time", seconds(), Kpi::GroupLeadTime)?
+        .with_kpi("order_scrapped", of_orders(Type::Number), Kpi::GroupLosses)
 }
 
 /// The JSON Schema of a model of the standard catalog: the bytes of
@@ -2682,6 +2724,14 @@ pub fn standard_schema() -> Result<Json, CatalogError> {
         types.join(", ")
     );
     Ok(model_schema(catalog).with("description", &description.as_str()))
+}
+
+/// The state of a component that works on no unit.
+const fn resting(name: &'static str) -> MessageFact<'static> {
+    MessageFact::State {
+        name,
+        in_progress: 0,
+    }
 }
 
 #[cfg(test)]

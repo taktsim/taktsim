@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
-    CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, MessageFact,
-    PlaceClasses, Registry, TimeRoles,
+    CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, ItemGroup,
+    MessageFact, PlaceClasses, Registry, TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal};
 use taktsim_model::Document;
 use taktsim_stats::{
-    Creation, Fact, Ideal, KpiFold, KpiReport, PlaceKpis, PlaceSpec, StateRoles, StatsError,
+    Creation, Fact, GroupFold, GroupKpis, Ideal, KpiFold, KpiReport, PlaceKpis, PlaceSpec,
+    StateRoles, StatsError,
 };
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
@@ -34,14 +35,16 @@ pub(crate) struct Place {
 
 /// The components of a model, in document order: a record's ids are positions here;
 /// the shifts of its calendars, whose windows the KPIs are also folded over
-/// (ADR-0037 §8); the classes of each dimension, by name; and which of them can be
-/// where, in a dimension with levels of its own (ADR-0054 §7).
+/// (ADR-0037 §8); the classes of each dimension, by name; which of them can be
+/// where, in a dimension with levels of its own (ADR-0054 §7); and the groups of items it
+/// asks for, its orders (ADR-0056 §5).
 #[derive(Debug, Clone)]
 pub(crate) struct Places(
     Vec<Place>,
     Vec<CalendarShifts>,
     Vec<(&'static str, Vec<String>)>,
     Option<ClassesAt>,
+    Vec<ItemGroup>,
 );
 
 impl Places {
@@ -75,6 +78,7 @@ impl Places {
             D::classes(document),
             // One dimension, a material, has levels of its own so far.
             D::classes_at(document, roles).into_iter().next(),
+            D::groups(document),
         )
     }
 
@@ -90,6 +94,11 @@ impl Places {
             .find(|(dimension, _)| *dimension == "variant")
             .map_or(&[][..], |(_, names)| names.as_slice());
         variants.is_empty() || variants.iter().any(|name| !ideal.stated_for(name))
+    }
+
+    /// The orders by name, in the order of their list.
+    pub(crate) fn orders(&self) -> impl Iterator<Item = &str> {
+        self.4.iter().map(|group| group.name.as_str())
     }
 
     /// The shifts of each calendar, in model order; empty for a model with none.
@@ -252,6 +261,8 @@ pub(crate) struct Bridge<'a> {
     fold: KpiFold,
     /// One fold per calendar, over the windows of its shifts.
     shift_folds: Vec<KpiFold>,
+    /// What becomes of the orders, over the whole run.
+    groups: GroupFold,
     dimensions: Vec<&'static str>,
     names: BTreeMap<(u16, u16), String>,
 }
@@ -291,6 +302,7 @@ impl<'a> Bridge<'a> {
             places,
             fold,
             shift_folds,
+            groups: GroupFold::new(places.4.len()),
             dimensions,
             names: BTreeMap::new(),
         })
@@ -314,6 +326,9 @@ impl<'a> Bridge<'a> {
         self.fold.push(fact)?;
         for fold in &mut self.shift_folds {
             fold.push(fact)?;
+        }
+        if !self.places.4.is_empty() {
+            self.groups.push(&fact);
         }
         Ok(())
     }
@@ -416,6 +431,9 @@ impl<'a> Bridge<'a> {
                     class: value,
                 })?;
             }
+            // The names are the model's (`Places`).
+            MessageFact::GroupName { .. } => {}
+            MessageFact::Grouped { item, group } => self.groups.join(item, group)?,
             MessageFact::Finished { item } => self.fact(Fact::Finished {
                 time,
                 item,
@@ -508,6 +526,14 @@ impl<'a> Bridge<'a> {
             names: self.names,
             there: self.places.3.clone(),
             shifts,
+            groups_removed: self.groups.removed(),
+            groups: self
+                .places
+                .4
+                .iter()
+                .cloned()
+                .zip(self.groups.finish())
+                .collect(),
         })
     }
 }
@@ -523,6 +549,11 @@ pub(crate) struct KpiFacts {
     /// Per calendar, the report of each shift window, in the order of
     /// [`Places::shift_windows`].
     pub(crate) shifts: Vec<Vec<KpiReport>>,
+    /// The orders, and what became of each; empty over a shift, which has none of its
+    /// own (ADR-0056 §5).
+    pub(crate) groups: Vec<(ItemGroup, GroupKpis)>,
+    /// Units of any order that were scrapped, each once.
+    pub(crate) groups_removed: u64,
 }
 
 /// One class: its dimension's name, its own name, and what `place` delivered of it.
@@ -542,6 +573,8 @@ impl KpiFacts {
             names: self.names.clone(),
             there: self.there.clone(),
             shifts: Vec::new(),
+            groups: Vec::new(),
+            groups_removed: 0,
         }
     }
 

@@ -29,6 +29,7 @@ rayon.workspace = true
 [dev-dependencies]
 taktsim-trace = { workspace = true, features = ["golden"] }
 insta.workspace = true
+libm.workspace = true
 proptest.workspace = true
 regex.workspace = true
 rstest.workspace = true

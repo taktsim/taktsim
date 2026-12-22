@@ -20,9 +20,11 @@ use super::numbers::{
     duration, duration_plain, duration_rounded, number, number_plain, percent, percent_rounded,
     rounded,
 };
+use super::orders::Orders;
 use super::words;
 use crate::result::{
-    AccuracyKind, Metric, MetricValue, Over, ResultDocument, SamplingInterval, Scalar, WarmUpReport,
+    Accuracy, AccuracyKind, Metric, MetricValue, Over, ResultDocument, SamplingInterval, Scalar,
+    WarmUpReport,
 };
 use crate::{Diagnostic, RunResponse};
 
@@ -58,7 +60,7 @@ const STATE_ORDER: [&str; 11] = [
 
 /// How a value is printed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Style {
+pub(super) enum Style {
     /// Without its error bar, to the digits that matter, in plain units: the plain
     /// view's tables.
     Plain,
@@ -128,6 +130,8 @@ enum Section {
     /// What a Split gave, beside what it consumed; what a Source or an Assembly created
     /// is not said.
     Created,
+    /// Said by the view of the orders (ADR-0056 §5).
+    Orders,
     /// Said by another section: what is left inside (in the
     /// accuracy statement), what a creator held (its blocked share).
     Elsewhere,
@@ -153,6 +157,14 @@ const fn section_of(word: Word) -> Section {
         Word::Kpi(Kpi::Oee) => Section::Oee,
         Word::Kpi(Kpi::ChangeoverShare) => Section::SetupShare,
         Word::Kpi(Kpi::Changeovers) => Section::Setups,
+        Word::Kpi(
+            Kpi::GroupStatuses
+            | Kpi::GroupsOnTime
+            | Kpi::GroupLateness
+            | Kpi::GroupCompletion
+            | Kpi::GroupLeadTime
+            | Kpi::GroupLosses,
+        ) => Section::Orders,
         Word::Other => Section::Other,
     }
 }
@@ -164,6 +176,8 @@ struct Row<'a> {
     word: &'a str,
     /// What is in the parenthesis: empty for the whole system, `None` without one.
     arg: Option<&'a str>,
+    /// Which KPI it is, if it is one.
+    kpi: Option<Kpi>,
     section: Section,
 }
 
@@ -187,6 +201,10 @@ impl<'a> Row<'a> {
             metric,
             word,
             arg,
+            kpi: match kind {
+                Word::Kpi(kpi) => Some(kpi),
+                Word::Count(_) | Word::Other => None,
+            },
             section,
         }
     }
@@ -272,6 +290,9 @@ pub fn run<D: Domain>(response: &RunResponse, registry: &Registry<D>, detail: De
         )
     };
     text.push_str(&answer(response, &rows));
+    let orders = orders(result, &rows);
+    section(&mut text, &aligned(&orders.facts(Style::Plain)));
+    section(&mut text, &orders.late());
     let facts = facts(&rows, &stated, result.warm_up.as_ref(), Style::Plain);
     section(&mut text, &aligned(&facts));
     section(&mut text, &time_spent(&groups));
@@ -280,7 +301,9 @@ pub fn run<D: Domain>(response: &RunResponse, registry: &Registry<D>, detail: De
         section(&mut text, &table);
     }
     section(&mut text, &unreported(result));
-    section(&mut text, &lines(&plain_notes(result, &rows)));
+    let mut notes = plain_notes(result, &rows);
+    notes.extend(orders.notes(result));
+    section(&mut text, &lines(&notes));
     let mut closing = String::new();
     match detail {
         Detail::Plain => closing.push_str(if result.runs.len() > 1 {
@@ -322,6 +345,9 @@ fn technical(
     let sentences: String = sentences.iter().map(|g| g.text()).collect();
     section(&mut text, &sentences);
     section(&mut text, &oee_table(rows, Style::Technical));
+    let orders = orders(result, rows);
+    section(&mut text, &aligned(&orders.facts(Style::Technical)));
+    section(&mut text, &orders.every());
     for table in shift_tables(result, rows, Style::Technical) {
         section(&mut text, &table);
     }
@@ -336,6 +362,15 @@ fn technical(
     }
     section(&mut text, &lines(&notes));
     text
+}
+
+/// The orders of a result.
+fn orders<'a>(result: &ResultDocument, rows: &[Row<'a>]) -> Orders<'a> {
+    let of_orders = rows
+        .iter()
+        .filter(|row| row.section == Section::Orders)
+        .filter_map(|row| row.kpi.map(|kpi| (kpi, row.metric)));
+    Orders::of(of_orders, result.runs.len())
 }
 
 /// Each line of `notes`, with its line end.
@@ -529,6 +564,7 @@ fn how_sure(
         }
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
@@ -739,7 +775,7 @@ fn in_section<'r, 'a>(rows: &'r [Row<'a>], wanted: Section) -> Vec<&'r Row<'a>> 
 }
 
 /// The value without labels: what a metric says of its place as a whole.
-fn whole(metric: &Metric) -> Option<&MetricValue> {
+pub(super) fn whole(metric: &Metric) -> Option<&MetricValue> {
     metric.values.iter().find(|v| {
         v.labels
             .as_ref()
@@ -748,7 +784,7 @@ fn whole(metric: &Metric) -> Option<&MetricValue> {
 }
 
 /// The value of label `key`, if it has one.
-fn label<'a>(value: &'a MetricValue, key: &str) -> Option<&'a str> {
+pub(super) fn label<'a>(value: &'a MetricValue, key: &str) -> Option<&'a str> {
     value
         .labels
         .as_ref()
@@ -892,7 +928,7 @@ fn oee_table(rows: &[Row<'_>], style: Style) -> String {
 
 /// Rows of cells, aligned: the first `left` columns to the left, the rest to the
 /// right.
-fn columns(table: &[Vec<String>], left: usize) -> String {
+pub(super) fn columns(table: &[Vec<String>], left: usize) -> String {
     let count = table.iter().map(Vec::len).max().unwrap_or(0);
     let widths: Vec<usize> = (0..count)
         .map(|col| {
@@ -1543,7 +1579,8 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
     let mut caveats = Vec::new();
     let mut ideal: Vec<&str> = Vec::new();
     let transit = in_section(rows, Section::LeadTime).len();
-    for row in rows {
+    // The view of the orders says what limits theirs.
+    for row in rows.iter().filter(|row| row.section != Section::Orders) {
         let name = match row.section {
             Section::LeadTime => labelled("Time from start to finish", row.place(), transit > 1),
             Section::Output
@@ -1559,13 +1596,14 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::Oee
             | Section::SetupShare
             | Section::Setups
+            | Section::Orders
             | Section::Elsewhere
             | Section::Other => plain_name(row),
         };
         for value in &row.metric.values {
             for statement in &value.accuracy {
                 let note = match &statement.kind {
-                    AccuracyKind::Sampling(_) => None,
+                    AccuracyKind::Sampling(_) | AccuracyKind::Binomial { .. } => None,
                     AccuracyKind::None { reason, detail } => match reason.as_str() {
                         "single_replication" | "no_random_draws" | "no_variation_observed" => None,
                         // The document's words, not its code.
@@ -1679,6 +1717,20 @@ fn at_search_limit(result: &ResultDocument) -> bool {
         == Some(true)
 }
 
+/// What the details say of a warm-up that MSER-5 may have cut short.
+const MSER5_LIMIT: &str = "MSER-5 stopped at half the run, so the warm-up may be longer than \
+                           it could see: try a longer horizon.";
+
+/// Whether the view of the orders says a statement on a row of theirs: what limits it,
+/// apart from its interval.
+fn orders_say(row: &Row<'_>, statement: &Accuracy) -> bool {
+    row.section == Section::Orders
+        && matches!(
+            statement.kind,
+            AccuracyKind::Censored { .. } | AccuracyKind::PartlyUndefined { .. }
+        )
+}
+
 /// The accuracy statement of the details, once: what `±` means or how to get one,
 /// whether each target was reached, and what else limits a number.
 fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<String> {
@@ -1704,11 +1756,12 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
             | Section::Oee
             | Section::SetupShare
             | Section::Setups
+            | Section::Orders
             | Section::Elsewhere
             | Section::Other => row.metric.name.clone(),
         };
         for value in &row.metric.values {
-            for statement in &value.accuracy {
+            for statement in value.accuracy.iter().filter(|a| !orders_say(row, a)) {
                 let (list, note) = match &statement.kind {
                     AccuracyKind::Sampling(interval) => (&mut first, sampling_note(interval)),
                     AccuracyKind::None { reason, .. } => match reason.as_str() {
@@ -1728,6 +1781,9 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
                         ),
                         other => (&mut caveats, format!("{name}: no error bound ({other}).")),
                     },
+                    AccuracyKind::Binomial { interval, .. } => {
+                        (&mut first, binomial_note(interval.level, runs))
+                    }
                     AccuracyKind::Censored { units_inside, .. } if row.section == Section::Oee => (
                         &mut caveats,
                         unjudged_note(row.place().unwrap_or(""), *units_inside, runs, "items"),
@@ -1767,11 +1823,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
         }
     }
     if at_search_limit(result) {
-        caveats.push(
-            "MSER-5 stopped at half the run, so the warm-up may be longer than it could see: \
-             try a longer horizon."
-                .to_owned(),
-        );
+        caveats.push(MSER5_LIMIT.to_owned());
     }
     first
         .into_iter()
@@ -1799,6 +1851,12 @@ fn sampling_note(interval: &SamplingInterval) -> String {
     } else {
         format!("± is the {level} % confidence interval over {runs} runs.")
     }
+}
+
+/// What the range after a share of the runs is.
+fn binomial_note(level: f64, runs: usize) -> String {
+    let level = trimmed(level * 100.0);
+    format!("A range after a share is its {level} % confidence interval over {runs} runs.")
 }
 
 /// A precision target and whether it was reached.
@@ -1876,7 +1934,7 @@ fn id_line(result: &ResultDocument) -> String {
 }
 
 /// The half-width of a value's interval, if it has one above zero.
-fn half_width(value: &MetricValue) -> Option<f64> {
+pub(super) fn half_width(value: &MetricValue) -> Option<f64> {
     value
         .accuracy
         .iter()
@@ -1888,6 +1946,7 @@ fn half_width(value: &MetricValue) -> Option<f64> {
             }
             AccuracyKind::Sampling(_)
             | AccuracyKind::None { .. }
+            | AccuracyKind::Binomial { .. }
             | AccuracyKind::Censored { .. }
             | AccuracyKind::PartlyUndefined { .. }
             | AccuracyKind::IdealTimeNotStated { .. }
@@ -1899,7 +1958,7 @@ fn half_width(value: &MetricValue) -> Option<f64> {
 /// largest sensible unit, a rate per hour. With its error bar in the answer and the
 /// details; in the plain view, without it and to the digits that matter (ADR-0049 §3),
 /// in plain units (`parts per hour`).
-fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
+pub(super) fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
     let unit = metric.unit.as_str();
     let Some(x) = value.value.as_f64() else {
         return scalar_text(value);

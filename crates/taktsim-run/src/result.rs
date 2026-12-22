@@ -5,16 +5,20 @@
 
 use std::collections::BTreeMap;
 
+use taktsim_components::Kpi;
 use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, ModelHash, Node, Record, Schemas, Segment, SystemHash,
     Value, record_schema,
 };
-use taktsim_stats::{ConfidenceInterval, ConfidenceLevel, ReplicationPlan, StatsError};
+use taktsim_stats::{
+    ConfidenceInterval, ConfidenceLevel, ReplicationPlan, StatsError, clopper_pearson,
+};
 use taktsim_trace::TraceHash;
 use taktsim_units::{Ratio, SimDuration};
 
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
+use crate::what_if_document::ShareIntervalEntry;
 
 /// The format of a [`ResultDocument`]. A new major number only for a breaking
 /// change.
@@ -1343,6 +1347,67 @@ impl Accuracy {
         }
     }
 
+    /// Some orders were not complete, with `units` of them left, so the truth is larger
+    /// than the value (ADR-0056 §5): the lateness of an open order is counted up to the
+    /// end, and a lead time is over the complete ones.
+    ///
+    /// ```
+    /// use taktsim_components::Kpi;
+    /// use taktsim_run::{Accuracy, AccuracyKind};
+    ///
+    /// let entry = Accuracy::unfinished(4.0, Kpi::GroupLateness);
+    /// assert!(matches!(entry.kind, AccuracyKind::Censored { units_inside, .. } if units_inside == 4.0));
+    /// ```
+    #[must_use]
+    pub fn unfinished(units: f64, kpi: Kpi) -> Self {
+        let detail = if kpi == Kpi::GroupLateness {
+            "an order that is due and not complete counts up to the end, so its lateness is \
+             larger than this"
+        } else {
+            "the time covers complete orders only, so it understates while a released order is \
+             not complete at the end"
+        };
+        Self {
+            kind: AccuracyKind::Censored {
+                units_inside: units,
+                detail: detail.to_owned(),
+            },
+            target: None,
+            reached: None,
+        }
+    }
+
+    /// The share of the runs `reached` of `of` in which something happened, with its
+    /// Clopper–Pearson interval at 95 % (ADR-0056 §5).
+    ///
+    /// # Errors
+    ///
+    /// As [`clopper_pearson`].
+    ///
+    /// ```
+    /// use taktsim_run::{Accuracy, AccuracyKind};
+    ///
+    /// let entry = Accuracy::binomial(18, 20, false)?;
+    /// assert!(matches!(entry.kind, AccuracyKind::Binomial { interval, .. } if interval.lower > 0.68));
+    /// assert!(Accuracy::binomial(2, 1, false).is_err());
+    /// # Ok::<(), taktsim_stats::StatsError>(())
+    /// ```
+    pub fn binomial(reached: u32, of: u32, sequential: bool) -> Result<Self, StatsError> {
+        let interval = clopper_pearson(reached, of, ConfidenceLevel::DEFAULT)?;
+        Ok(Self {
+            kind: AccuracyKind::Binomial {
+                interval: ShareIntervalEntry {
+                    lower: interval.lower(),
+                    upper: interval.upper(),
+                    level: interval.level().level(),
+                },
+                stopping: sequential.then(|| SEQUENTIAL.to_owned()),
+            },
+            target: None,
+            reached: None,
+        })
+    }
+
     /// The ideal time of `subject` is its mean time for some variant, since no key
     /// states it: performance is about 1 by construction (ADR-0039 §6).
     ///
@@ -1482,6 +1547,9 @@ impl Accuracy {
 /// results.
 const SEQUENTIAL: &str = "sequential";
 
+/// The method of a [`Binomial`](AccuracyKind::Binomial) interval.
+const CLOPPER_PEARSON: &str = "clopper_pearson";
+
 /// How the replications of a row were asked for.
 ///
 /// ```
@@ -1596,6 +1664,15 @@ pub enum AccuracyKind {
         units_inside: f64,
         /// What follows from it, for a person.
         detail: String,
+    },
+    /// The share of replications in which something happened, such as an order on time,
+    /// with its Clopper–Pearson interval (ADR-0056 §5).
+    Binomial {
+        /// The interval.
+        interval: ShareIntervalEntry,
+        /// `sequential` if the number of replications depended on the results, so the
+        /// level is nominal.
+        stopping: Option<String>,
     },
     /// Some replications left this row undefined.
     PartlyUndefined {
@@ -1759,6 +1836,11 @@ impl Encode for Accuracy {
                 .with("kind", &"censored")
                 .with("units_inside", units_inside)
                 .with("detail", detail),
+            AccuracyKind::Binomial { interval, stopping } => Json::object([])
+                .with("kind", &"binomial")
+                .with("method", &CLOPPER_PEARSON)
+                .with("share_interval", interval)
+                .with_optional("stopping", stopping.as_ref()),
             AccuracyKind::PartlyUndefined {
                 undefined,
                 of,
@@ -1786,6 +1868,8 @@ impl Encode for Accuracy {
 struct AccuracyKeys {
     kind: String,
     interval: Option<SamplingInterval>,
+    share: Option<ShareIntervalEntry>,
+    stopping: Option<String>,
     reason: Option<String>,
     detail: Option<String>,
     units_inside: Option<f64>,
@@ -1810,6 +1894,14 @@ impl Record for AccuracyKeys {
             fields.optional("interval")
         } else {
             Some(None)
+        };
+        let (share, stopping) = if under(&["binomial"]) {
+            (
+                fields.optional("share_interval"),
+                fields.optional("stopping"),
+            )
+        } else {
+            (Some(None), Some(None))
         };
         let reason = if under(&["none"]) {
             fields.optional("reason")
@@ -1841,6 +1933,8 @@ impl Record for AccuracyKeys {
         Some(Self {
             kind: kind?,
             interval: interval?,
+            share: share?,
+            stopping: stopping?,
             reason: reason?,
             detail: detail?,
             units_inside: units_inside?,
@@ -1861,6 +1955,10 @@ impl Decode for Accuracy {
         let keys = AccuracyKeys::decode(node, cx)?;
         let kind = match keys.kind.as_str() {
             "sampling" => keys.interval.map(AccuracyKind::Sampling),
+            "binomial" => keys.share.map(|interval| AccuracyKind::Binomial {
+                interval,
+                stopping: keys.stopping,
+            }),
             "none" => keys
                 .reason
                 .zip(keys.detail)
@@ -1891,7 +1989,7 @@ impl Decode for Accuracy {
             cx.not_allowed(
                 node,
                 format!("`kind: {}` without its keys", keys.kind),
-                "`interval` with `sampling`, `reason` and `detail` with `none`, `units_inside` and \
+                "`interval` with `sampling`, `share_interval` with `binomial`, `reason` and `detail` with `none`, `units_inside` and \
                  `detail` with `censored`, `undefined`, `of` and `detail` with `partly_undefined`, \
                  `detail` with `ideal_time_not_stated`",
                 Self::EXAMPLE,
@@ -1936,6 +2034,10 @@ impl Decode for Accuracy {
             "sampling",
             vec![("interval", schemas.of::<SamplingInterval>())],
         );
+        let binomial = when(
+            "binomial",
+            vec![("share_interval", schemas.of::<ShareIntervalEntry>())],
+        );
         let none = when(
             "none",
             vec![
@@ -1970,6 +2072,9 @@ impl Decode for Accuracy {
         {
             for key in [
                 "interval",
+                "share_interval",
+                "method",
+                "stopping",
                 "reason",
                 "detail",
                 "units_inside",
@@ -1981,7 +2086,7 @@ impl Decode for Accuracy {
                     Json::object([(
                         "description",
                         Json::from(
-                            "Typed by the kind that defines it: `interval` under `sampling`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`.",
+                            "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`.",
                         ),
                     )]),
                 );
@@ -1996,6 +2101,7 @@ impl Decode for Accuracy {
                 "allOf",
                 &Json::Array(vec![
                     sampling,
+                    binomial,
                     none,
                     censored,
                     partly_undefined,

@@ -21,6 +21,7 @@ use crate::comparison::{LEVEL, per_value};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::RowPlan;
 use crate::id::StoredId;
+use crate::metrics::ORDER;
 use crate::metrics::kpi_specs;
 use crate::result::{AccuracyKind, Metric, MetricValue, Scalar};
 use crate::store::{Store, TRACE_FILE};
@@ -183,8 +184,12 @@ impl MetricSelector {
         &self.labels
     }
 
+    /// Whether it selects `row`: one with its name and every label it states. The row of
+    /// one order only if it names the order, so `on_time()` is the share over the list and
+    /// not a row for each of its orders (ADR-0056 §5).
     fn matches(&self, row: &Row<'_>) -> bool {
         row.metric.name == self.name
+            && (!row.labels.contains_key(ORDER) || self.labels.iter().any(|(l, _)| l == ORDER))
             && self
                 .labels
                 .iter()
@@ -635,7 +640,14 @@ impl<'a> Run<'a> {
             Kpi::Transit => labels.is_some_and(|l| l.get("statistic").is_some_and(|s| s == "mean")),
             // `oee`'s product, not its factors (ADR-0038 §6 as ADR-0039 §6 amends it).
             Kpi::Oee => labels.is_some_and(|l| l.get("factor").is_some_and(|f| f == "oee")),
-            Kpi::Changeovers => false,
+            Kpi::Changeovers
+            // Asked for with `--metric` (ADR-0056 §5).
+            | Kpi::GroupStatuses
+            | Kpi::GroupsOnTime
+            | Kpi::GroupLateness
+            | Kpi::GroupCompletion
+            | Kpi::GroupLeadTime
+            | Kpi::GroupLosses => false,
         }
     }
 
@@ -1098,6 +1110,11 @@ const fn no_interval_words(reason: NoInterval) -> (&'static str, &'static str) {
             "both models draw nothing: the difference is exact",
             "nothing to fix",
         ),
+        NoInterval::UnpairedShare => (
+            "a share of orders takes few values in a run, and over runs with different random \
+             numbers its interval is wrong too often",
+            "run both with the same --seed list of at least 2 seeds",
+        ),
     }
 }
 
@@ -1191,6 +1208,7 @@ fn difference_accuracy(
                 // the difference does not repeat it.
                 AccuracyKind::Sampling(_)
                 | AccuracyKind::None { .. }
+                | AccuracyKind::Binomial { .. }
                 | AccuracyKind::IdealTimeNotStated { .. }
                 | AccuracyKind::Unknown { .. } => {}
             }
@@ -1371,6 +1389,11 @@ fn judge(
             (&base_over, b.stored_value(), base.exact),
             (&other_over, o.stored_value(), other.exact),
         )?;
+        let difference = if is_share_of_orders(base.kpi(&b.metric.name)) {
+            difference.of_shares()
+        } else {
+            difference
+        };
         compared.push(Compared {
             base: b,
             other: o,
@@ -1395,6 +1418,7 @@ fn judge(
         ..Judged::default()
     };
     let mut nominal_steady = false;
+    let mut share_of_orders = false;
     for c in compared {
         let (claim, claim_reason) =
             claim_of(sequential, unaligned, steady, base.kpi(&c.base.metric.name));
@@ -1404,6 +1428,7 @@ fn judge(
             } else {
                 judged.nominal += 1;
                 nominal_steady |= claim_reason == Some("steady_state_short_run_coverage");
+                share_of_orders |= claim_reason == Some(SHARE_OF_ORDERS);
             }
         }
         judged.values.push(value_entry(
@@ -1416,8 +1441,17 @@ fn judge(
             &mut judged.warnings,
         )?);
     }
-    judged.assumes = assumptions(sequential, unaligned, nominal_steady);
+    judged.assumes = assumptions(sequential, unaligned, nominal_steady, share_of_orders);
     Ok(judged)
+}
+
+/// Why the claim does not cover a share of orders.
+pub(crate) const SHARE_OF_ORDERS: &str = "share_of_orders";
+
+/// Whether a KPI counts orders by whether they were on time: a few yes-or-no answers per
+/// run, for which a t interval misses more often than it says (ADR-0056 §5).
+fn is_share_of_orders(kpi: Option<Kpi>) -> bool {
+    matches!(kpi, Some(Kpi::GroupsOnTime | Kpi::GroupStatuses))
 }
 
 /// Whether the claim covers a value, or holds at a nominal level only, and why
@@ -1432,6 +1466,8 @@ fn claim_of(
         ("nominal", Some("sequential_stopping"))
     } else if let Some(reason) = unaligned {
         ("nominal", Some(reason))
+    } else if is_share_of_orders(kpi) {
+        ("nominal", Some(SHARE_OF_ORDERS))
     } else if steady && !matches!(kpi, Some(Kpi::Deliveries | Kpi::InProgress)) {
         ("nominal", Some("steady_state_short_run_coverage"))
     } else {
@@ -1503,6 +1539,7 @@ fn assumptions(
     sequential: bool,
     unaligned: Option<&'static str>,
     nominal_steady: bool,
+    share_of_orders: bool,
 ) -> Vec<String> {
     let mut assumes = vec![
         "replications are independent across seeds".to_owned(),
@@ -1519,6 +1556,9 @@ fn assumptions(
     }
     if nominal_steady {
         assumes.push("WIP, lead time and other values of a steady-state experiment are judged at a nominal level: their intervals cover 95 % on long runs (ADR-0027), less on short ones".to_owned());
+    }
+    if share_of_orders {
+        assumes.push("the share and the number of orders on time are judged at a nominal level: they take few values in a run, and their intervals miss more often than they say".to_owned());
     }
     assumes
 }

@@ -17,6 +17,7 @@ fn reason(accuracy: &Accuracy) -> Option<&str> {
     match &accuracy.kind {
         AccuracyKind::None { reason, .. } => Some(reason),
         AccuracyKind::Sampling(_)
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }

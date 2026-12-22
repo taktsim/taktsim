@@ -138,7 +138,8 @@ fn the_cases_state_how_they_stopped() {
             .flat_map(|m| &m.values)
             .filter_map(|v| match &v.accuracy[0].kind {
                 AccuracyKind::Sampling(interval) => Some(interval.stopping.clone()),
-                AccuracyKind::None { .. }
+                AccuracyKind::Binomial { .. }
+                | AccuracyKind::None { .. }
                 | AccuracyKind::Censored { .. }
                 | AccuracyKind::PartlyUndefined { .. }
                 | AccuracyKind::IdealTimeNotStated { .. }

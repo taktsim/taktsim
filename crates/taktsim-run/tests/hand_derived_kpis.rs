@@ -83,6 +83,7 @@ fn censored(accuracy: &[taktsim_run::Accuracy]) -> Option<f64> {
         AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
         | AccuracyKind::Unknown { .. } => None,

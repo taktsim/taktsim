@@ -51,6 +51,9 @@
       },
       "type": "array"
     },
+    "orders": {
+      "$ref": "#/$defs/Orders"
+    },
     "products": {
       "$ref": "#/$defs/Products"
     },
@@ -770,6 +773,12 @@
               "minItems": 2,
               "type": "array"
             },
+            "releases": {
+              "description": "Take its parts from the section `orders`: exactly as many as are ordered, by release date, then in the order of the list, each order in full before the next and none before its release date. They carry their order's variant, priority and due date, so `interarrival`, `batch`, `sequence`, `priority`, `priority_mix` and `due_in` do not go with it.",
+              "enum": [
+                "orders"
+              ]
+            },
             "sequence": {
               "description": "The order the Source releases its variants in, instead of `variants`: one part per name, `count` parts per run, from the first entry in every replication, starting again after the last. Nothing is drawn: the order is written out, not spread from counts. Not with `batch`; at most 65535 entries and 4294967295 parts in one pass.",
               "items": {
@@ -808,16 +817,30 @@
               "const": "Source"
             },
             "variants": {
-              "additionalProperties": {
-                "$ref": "#/$defs/Ratio"
-              },
-              "description": "The share of each variant, each above 0 %, summing to 100 %. One variant and one priority per batch. Default: one variant, `default`.",
-              "minProperties": 1,
-              "propertyNames": {
-                "$ref": "#/$defs/ComponentId",
-                "maxLength": 255
-              },
-              "type": "object"
+              "oneOf": [
+                {
+                  "additionalProperties": {
+                    "$ref": "#/$defs/Ratio"
+                  },
+                  "description": "The share of each variant, each above 0 %, summing to 100 %. One variant and one priority per batch. Default: one variant, `default`.",
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "$ref": "#/$defs/ComponentId",
+                    "maxLength": 255
+                  },
+                  "type": "object"
+                },
+                {
+                  "description": "Only with `releases: orders`: the variants its orders may name, so that times by variant may name one that no order of this list has. Default: those the orders name.",
+                  "items": {
+                    "$ref": "#/$defs/ComponentId",
+                    "description": "A variant that its orders may name."
+                  },
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              ]
             }
           },
           "required": [
@@ -1597,8 +1620,8 @@
       "type": "object"
     },
     "Observable": {
-      "description": "An observable: a call of held, inspected, lead_time, oee, outcome_shares, setup_share, setups, state_shares, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type.",
-      "pattern": "^[ \\t]*(held|inspected|lead_time|oee|outcome_shares|setup_share|setups|state_shares|throughput|utilization|wip)[ \\t]*\\(",
+      "description": "An observable: a call of completion, held, inspected, lateness, lead_time, oee, on_time, order_lead_time, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, throughput, utilization, wip on component ids, e.g. `completion(<id>)`. The loader checks its arguments and type.",
+      "pattern": "^[ \\t]*(completion|held|inspected|lateness|lead_time|oee|on_time|order_lead_time|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|throughput|utilization|wip)[ \\t]*\\(",
       "type": "string"
     },
     "ObservableRef": {
@@ -1610,6 +1633,94 @@
       "description": "The instant from which local time has the offset written with it: an RFC 3339 date-time with `Z` or `±hh:mm`.",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
       "type": "string"
+    },
+    "Order": {
+      "additionalProperties": false,
+      "description": "How many of what is ordered, from when it may start and when it is due. Exactly that many are released; a scrapped one is not replaced.",
+      "properties": {
+        "due": {
+          "description": "The local date by which it is to be complete, `YYYY-MM-DD` for the end of the day or `YYYY-MM-DDTHH:MM`. Not before `release`.",
+          "examples": [
+            "2026-03-03T14:00",
+            "2026-03-03"
+          ],
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(T([01][0-9]|2[0-3]):[0-5][0-9])?$",
+          "type": "string"
+        },
+        "id": {
+          "description": "The id of an order: letters, digits and `_`, optionally joined by single `-`. Each once, ignoring case.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_]+(-[A-Za-z0-9_]+)*$",
+          "type": "string"
+        },
+        "priority": {
+          "description": "The priority of its parts where a station takes the highest first. Default 0.",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "product": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "What is ordered: a product, or a material that a Source with `releases: orders` gives. Needed in a model with `materials` or `products`, and only there."
+        },
+        "quantity": {
+          "$ref": "#/$defs/Count",
+          "description": "How many are ordered, from 1 to 4294967295 parts: of the `product`, where the model has products."
+        },
+        "release": {
+          "description": "The local date before which none of it is released, `YYYY-MM-DD` for the start of the day or `YYYY-MM-DDTHH:MM`.",
+          "examples": [
+            "2026-03-03T14:00",
+            "2026-03-03"
+          ],
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(T([01][0-9]|2[0-3]):[0-5][0-9])?$",
+          "type": "string"
+        },
+        "variant": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The variant of its parts. Default: the variant `default`."
+        }
+      },
+      "required": [
+        "id",
+        "quantity",
+        "release",
+        "due"
+      ],
+      "type": "object"
+    },
+    "Orders": {
+      "description": "What is ordered, released by a Source with `releases: orders`: by release date, then in the order of this list. At most 65,535. Needs `experiment.start`, and a terminating experiment.",
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Order"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "description": "A path relative to the model file, with `/` separators, in its directory or below, to a CSV file with commas, whose first line names the columns: `id`, `quantity`, `release` and `due`, and any of `product`, `variant` and `priority`. A whole number in `quantity` counts parts.",
+              "examples": [
+                "orders/week-10.csv"
+              ],
+              "pattern": "^(?:(?:[A-Za-z0-9_-]|\\.[A-Za-z0-9_-]|\\.\\.[A-Za-z0-9._-])[A-Za-z0-9._-]*/)*[A-Za-z0-9._-]*\\.[Cc][Ss][Vv]$",
+              "type": "string"
+            },
+            "sha256": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "PlannedStop": {
       "additionalProperties": false,
