@@ -138,10 +138,9 @@ common, long ones rare, CV exactly 1. [Page 4](04-variability.md),
 
 ### Gate
 
-A component of a loop whose edges all leave the loop or are a split with a target
-outside it. Every cycle passes one, and that is what lets a part out. An
-`Inspection` whose flow edges leave the loop is one, with `rework_to` as its way
-back. [Page 12](12-scrap-rework.md).
+A component of a loop where a part can leave it: its edges leave the loop, or are a
+split with a target outside it. Every loop needs one. An `Inspection` with `rework_to`
+is the usual one: good parts go on, and the others go back. [Page 12](12-scrap-rework.md).
 
 ### Half-width
 
@@ -256,8 +255,9 @@ replications. [Page 3](03-littles-law.md#reading-simulated-numbers),
 ### Return lane
 
 Where a part coming back in a loop waits at the station it returns to. It is no place,
-it is served before new parts, and it never holds more than the loop has places, so a
-loop cannot lock up. [Page 12](12-scrap-rework.md).
+and it is served before new parts, so a loop cannot lock up. Where new parts join a loop
+only at that station, it never holds more than the loop has places; at a repair bench
+that is too slow it grows. [Page 12](12-scrap-rework.md).
 
 ### Rework
 

@@ -87,15 +87,46 @@ and how many times it was sent to rework, `reworks`. Only an Inspection changes 
 and a condition can read both, such as `when: "reworks > 0"` to send repaired parts
 their own way.
 
-A loop is allowed only through a *gate*, a component whose edges all leave the loop or
-are a split with a target outside it. An Inspection with `rework_to` is a gate when its
-flow edges leave the loop. A condition alone is no exit: nothing in a loop without a
-gate changes a part's attributes, so a part the condition sends back would be sent back
-every round, for ever. New parts enter a loop only at the station it returns to.
+Products differ: `scrap_rate_by_variant: {premium: 4%}` gives a variant its own scrap
+rate, beside the `scrap_rate` that all others take. `rework_rate_by_variant` and
+`inspection_time_by_variant` work the same way.
+
+Every loop needs a way out, its *gate*: a component whose edges leave the loop, or are a
+split with a target outside it. An Inspection with `rework_to` is the usual one. A
+condition alone is no way out: nothing in a loop without a gate changes a part, so a part
+the condition sends back would be sent back every round, for ever.
 
 A part coming back never waits for a place. It joins that station's *return lane*,
 which is served before any new part, like the queue in the text above. So a loop with
-finite places cannot lock up, and the lane never holds more than the loop has places.
+finite places cannot lock up.
+
+### Repair beside the line
+
+Often a faulty part does not go back to welding but to a *repair bench* beside the line,
+which only faulty parts visit, and from there to the inspection again:
+
+```yaml
+format: "1.0"
+model: {name: line-c-bench, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: source, type: Source}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: repair}
+  - {id: repair, type: Machine, cycle_time: 5min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, qc, sink]
+  - [repair, qc]
+```
+
+`rework_to` names the bench, and one more line of the flow leads from it back to `qc`.
+Now a repair costs welding nothing; it costs the bench 5 minutes and `qc` a second
+inspection. A repaired part waits its turn at `qc` like any other.
+
+The line never waits for the bench. If the bench is too slow, faulty parts pile up in
+front of it, as they would on the floor, and the line goes on: look at how busy the bench
+is and how many parts wait there.
 
 From Rust, the same model runs like every other, and its trace states each outcome:
 

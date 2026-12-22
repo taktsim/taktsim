@@ -229,7 +229,8 @@ approach.
 - Lines of Sources, Machines, Buffers, Inspections and Sinks; machines that
   break down, set up between variants, or take several parts at once; a
   Source that releases its variants in a stated, repeating order.
-- Inspection that passes, scraps or sends parts back for rework.
+- Inspection that passes, scraps or sends parts back for rework, to an earlier
+  station or a repair bench beside the line.
 - Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
   planned stops that come at a different time each day, each counted as a loss
   or as planned downtime; every KPI per shift.
