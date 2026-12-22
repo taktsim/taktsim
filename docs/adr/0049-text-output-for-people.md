@@ -76,11 +76,11 @@ A share is in percent, a rate per hour, a time in hours, minutes and seconds. Ro
 | --- | --- | --- |
 | doesn't match | `verdict: differs` | `differs` |
 | couldn't check | `verdict: not_judged` | `not_judged` |
-| can't tell yet | `verdict: agrees`, `shown_within_threshold: false` | `agrees_not_shown` |
-| matches | `verdict: agrees` otherwise | `agrees` − `agrees_not_shown` |
+| can't tell yet | `verdict: cannot_tell_yet` | `cannot_tell_yet` |
+| matches | `verdict: agrees` | `agrees` |
 
-*Amended by ADR-0052 §2, from v0.3:* the document says `cannot_tell_yet` where the text says
-"can't tell yet", and `agrees` means "matches". Values with too little data are among them.
+*Amended by ADR-0052 §2, from v0.3:* the last two rows; until then the document said `agrees`
+for both. Values with too little data are among those that can't be told yet.
 
 Where the gap itself is at the threshold or beyond it, a "can't tell yet" row says "gap over
 the threshold": more data could never show it within, only that it does not match.

@@ -192,24 +192,26 @@ within" is counted, warned of and printed as "can't tell yet" (ADR-0049 §4).
 
 ### 8. The comparison document
 
-`taktsim-comparison/1`, an open record: readers ignore unknown keys. Keys sort, and the same
+`taktsim-comparison/2`, an open record: readers ignore unknown keys. Keys sort, and the same
 inputs give the same bytes on every platform. `compare` writes nothing.
 
 *Amended by ADR-0052 §2, from v0.3:* the format is
 `taktsim-comparison/2`: `cannot_tell_yet` among the verdicts and in `counts`, whose keys no
 longer overlap, `failed_because` and `gap_beyond_threshold` new, `shown_within_threshold`
-gone.
+gone. A value also has the ends of its gap's interval, its window (`over`) and its
+`next_step`; the table below has the names of now.
 
 | Field | Rule |
 | --- | --- |
 | `passed` | **the only field a reader uses to decide**: true exactly when exit 0 |
 | `compared` | the id, its `complete` and `stop_reason`, the counted replications, `start`, horizon, and the run's `provenance` copied whole |
-| `against` | `observations`: the file's SHA-256, its rows, used and unused, its offsets. A run against a run is `what-if` (ADR-0038) |
+| `against` | `observations`: the file's SHA-256, its rows, used and unused, its readings, its offsets. A run against a run is `what-if` (ADR-0038) |
 | `checks_file` | its SHA-256. With it, the id and `taktsim_version` a comparison can be made again |
 | `periods` | every compared period with its window and its number of rows |
 | `error_rate` | §7's claim: `stated`, `judged` (k), `per_value` (absent when k = 0, ADR-0047 §3), `correction`, `assumes` |
-| `checks[]` | one entry per value, in the checks file's order, and within a check by code. `metric`, `row`, `unit`, `data`; `simulated` and `measured` with `value`, `accuracy` and `values` (`null` where undefined, with the reason); `gap` with `value`, `half_width`, `level`, `degrees_of_freedom`, `method` (over shifts also `spread_ratio`); `threshold`; `verdict`, `shown_within_threshold`, `differs_beyond`, `reason`; and over calendar shifts `per_shift`, each shift's values, shown and not judged |
-| `counts` | one key per verdict word, and `agrees_not_shown` (ADR-0047 §1) |
+| `checks[]` | one entry per value, in the checks file's order, and within a check by code. `metric`, `row`, `unit`, `data`; `simulated` and `measured` with `value`, `accuracy` and `values` (`null` where undefined, with the reason); `gap` with `value`, `lower`, `upper`, `half_width`, `level`, `degrees_of_freedom`, `method` (over shifts also `spread_ratio`); `threshold`, without `value` where a relative one has no measured value; `over`; `verdict`, `reason`, `gap_beyond_threshold`, `differs_beyond`, `next_step`; and over calendar shifts `per_shift`, each shift's values, shown and not judged |
+| `failed_because` | what made it fail, each once: `differs`, `not_judged`, `readings_fall_short`, `too_few_readings`; empty when `passed` |
+| `counts` | one key per verdict word (ADR-0047 §1) |
 | `not_compared` | states of a mapped component that no code names: information, not a failure |
 | `warnings` | every warning of the comparison, in stderr's order (ADR-0042 §6); `compare.beyond_readings` last |
 | `unused` | §9 |
@@ -330,7 +332,7 @@ weekdays, `start` required with a calendar, and calendar shifts as periods.
 | `taktsim-checks/1` | every checks file |
 | The kinds, closed windows, a period without rows undefined | every comparison changes |
 | The rule of §7 and its words | a public claim withdrawn, and every verdict |
-| `taktsim-comparison/1`, `passed` as the reader's only test | a new format |
+| `taktsim-comparison/2`, `passed` as the reader's only test | a new format |
 | The unused reasons, their order and the count rule | a format change; a new reason is free |
 | The command, its exit codes and error types | semver major (ADR-0019) |
 | `taktsim_run::compare`, `taktsim_stats::judge`, the time types in `taktsim-units` | a breaking change of the Rust API |

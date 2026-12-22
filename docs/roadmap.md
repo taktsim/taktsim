@@ -165,7 +165,9 @@ pull requests:
   `cannot_tell_yet`, the two rules for too little data and
   `taktsim-comparison/2` (ADR-0052 §2), and `compare`'s summary; and no
   threshold of 0 where there are no data (finding 39), a field of the
-  comparison that can only change with its format. Also `run`'s summary of a
+  comparison that can only change with its format. Left for a pull request of
+  its own: findings 10 to 12, 18 to 21, and of 8 and 16 the parts about
+  `what-if` and the checks file; and `run`'s summary of a
   large model: its size does not grow with the seeds, but it does with the
   model (1.5 MB for the Try it's big line), and `run` has no `--metric`.
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;

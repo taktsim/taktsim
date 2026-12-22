@@ -98,7 +98,7 @@ state another code names.
 
 ### 6. Warnings in the document
 
-`taktsim-comparison/1` has `warnings`: every warning in the shape of a diagnostic, each value's in
+The comparison document has `warnings`: every warning in the shape of a diagnostic, each value's in
 turn, then each check's `compare.unequal_totals`. With `--format json` they are on stderr too; as
 text, only the comparison's view says them.
 
