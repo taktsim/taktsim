@@ -13,7 +13,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.2.1.** taktsim runs factory models from the command line
+> **Version 0.3.0.** taktsim runs factory models from the command line
 > and from Rust, installed with cargo or downloaded ready to run. See [where it stands](#where-it-stands)
 > and the [roadmap](docs/roadmap.md).
 
@@ -123,8 +123,8 @@ may change in any release before 1.0. Add the two crates:
 
 ```toml
 [dependencies]
-taktsim-components = "0.2.1"
-taktsim-run = "0.2.1"
+taktsim-components = "0.3.0"
+taktsim-run = "0.3.0"
 ```
 
 put this in `src/main.rs`, `line-a.yaml` beside `Cargo.toml`, and
@@ -224,13 +224,19 @@ approach.
 
 ## Where it stands
 
-**Works today** (v0.2.1)
+**Works today** (v0.3.0)
 
-- Lines of Sources, Machines, Buffers, Inspections and Sinks; machines that
+- Lines of Sources, Machines, Buffers, Inspections, Assemblies, Splits and Sinks; machines that
   break down, set up between variants, or take several parts at once; a
   Source that releases its variants in a stated, repeating order.
 - Inspection that passes, scraps or sends parts back for rework, to an earlier
   station or a repair bench beside the line.
+- Parts joined into a product by a parts list, one part cut into many, and
+  pieces grouped into loads and taken apart again; results per material.
+- A list of orders with release and due dates: which finish late, by how much
+  and in how many of the runs, and the share on time.
+- Lines whose stations act together: a paced line that moves on as one and
+  says which station stopped it, and a line that changes over as one.
 - Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
   planned stops that come at a different time each day, each counted as a loss
   or as planned downtime; every KPI per shift.
@@ -261,12 +267,12 @@ approach.
   of three stations), and the same trace, byte for byte, on Windows,
   Linux and macOS.
 
-The acceptance checklists of [v0.1](docs/v0.1-acceptance.md) and
-[v0.2](docs/v0.2-acceptance.md) link each criterion to its test, with the
+The acceptance checklists of [v0.1](docs/v0.1-acceptance.md),
+[v0.2](docs/v0.2-acceptance.md) and [v0.3](docs/v0.3-acceptance.md) link each criterion to its test, with the
 latest result.
 
-**Not yet:** assembly and order lists (v0.3), fitting a model to data (v0.4), Python
-bindings.
+**Not yet:** fitting a model to data (v0.4), operators and shared resources (v0.5),
+Python bindings.
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
 

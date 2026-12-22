@@ -19,7 +19,7 @@ line.
 <div class="ts-cards">
 <a class="ts-card" href="concepts/index.html"><span class="ts-label">01 · Learn</span><strong>Concepts</strong><span class="ts-card-text">How production lines behave, in 14 short pages: from stations and buffers to simulation results you can trust.</span></a>
 <a class="ts-card" href="spec.html"><span class="ts-label">02 · Reference</span><strong>Specification</strong><span class="ts-card-text">What taktsim will do: the model format, the command line, calibration and verification.</span></a>
-<a class="ts-card" href="roadmap.html"><span class="ts-label">03 · Plan</span><strong>Roadmap</strong><span class="ts-card-text">The milestones toward v0.1 and v0.2, and what each one proves.</span></a>
+<a class="ts-card" href="roadmap.html"><span class="ts-label">03 · Plan</span><strong>Roadmap</strong><span class="ts-card-text">The milestones of each version, and what each one proves.</span></a>
 <a class="ts-card" href="adr/index.html"><span class="ts-label">04 · Decisions</span><strong>Architecture decisions</strong><span class="ts-card-text">Every choice the specification leaves open, with its trade-offs.</span></a>
 </div>
 
@@ -72,14 +72,16 @@ it would make about 576. Page 7 of the concepts,
 ## Where it stands
 
 taktsim runs the model above, from the command line and from Rust;
-`cargo install --locked taktsim-cli` installs the command (0.2.1); each release
+`cargo install --locked taktsim-cli` installs the command (0.3.0); each release
 also has the program ready to download, with no Rust needed ([Install](install.md)).
 v0.2 adds shift calendars with planned stops, inspection with
 scrap and rework, OEE, `compare` against a plant's measured data, and `what-if`
-between two runs; [the agent tutorial](tutorial.md) takes a model from a description
+between two runs. v0.3 adds parts lists, splitting, repair beside the line, order lists
+with due dates, and stations that act together. [The agent tutorial](tutorial.md) takes a model from a description
 of a line to a comparison that passes. [Try it](try-it.md) walks through it in half
 an hour, and [Explore more](try-it-more.md) has the rest. The [roadmap](roadmap.md) tracks what comes next, the acceptance
-checklists of [v0.1](v0.1-acceptance.md) and [v0.2](v0.2-acceptance.md) link each
+checklists of [v0.1](v0.1-acceptance.md), [v0.2](v0.2-acceptance.md) and
+[v0.3](v0.3-acceptance.md) link each
 criterion to its test, and the [README](https://github.com/taktsim/taktsim#readme)
 has the current status and a 30-second start.
 
