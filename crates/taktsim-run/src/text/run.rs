@@ -776,18 +776,37 @@ fn lost(
     lines: &mut Vec<(String, String)>,
     style: Style,
 ) {
-    let parts: Vec<String> = in_section(rows, wanted)
-        .iter()
-        .filter_map(|row| {
-            let value = whole(row.metric)?;
-            let any = value.value.as_f64().is_some_and(|x| x != 0.0);
-            any.then(|| {
-                let amount = value_text(row.metric, value, style);
-                row.place()
-                    .map_or_else(|| amount.clone(), |place| format!("{place} {amount}"))
+    let mut parts: Vec<String> = Vec::new();
+    for row in in_section(rows, wanted) {
+        let Some(value) = whole(row.metric) else {
+            continue;
+        };
+        if value.value.as_f64().is_none_or(|x| x == 0.0) {
+            continue;
+        }
+        let amount = value_text(row.metric, value, style);
+        let text = row
+            .place()
+            .map_or_else(|| amount.clone(), |place| format!("{place} {amount}"));
+        // What an Assembly consumed of each material, on a line of its own (ADR-0054 §7).
+        let of_class: Vec<String> = row
+            .metric
+            .values
+            .iter()
+            .filter_map(|value| {
+                let (_, class) = value.labels.as_ref()?.first_key_value()?;
+                Some(format!("{class} {}", bare_text(row.metric, value, style)))
             })
-        })
-        .collect();
+            .collect();
+        if of_class.is_empty() {
+            parts.push(text);
+        } else {
+            lines.push((
+                label.to_owned(),
+                format!("{text}: {}", of_class.join(" · ")),
+            ));
+        }
+    }
     if !parts.is_empty() {
         lines.push((label.to_owned(), parts.join(" · ")));
     }
@@ -1088,6 +1107,12 @@ fn variants(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
             let Some(labels) = value.labels.as_ref().filter(|l| !l.is_empty()) else {
                 continue;
             };
+            // Parts that only go into others, such as bolts, have no variant and leave
+            // the line as none.
+            let unnamed = labels.get("variant").is_some_and(|name| name == "default");
+            if unnamed && style != Style::Technical && value.value.as_f64() == Some(0.0) {
+                continue;
+            }
             let key: Vec<&str> = labels.keys().map(String::as_str).collect();
             let key = key.join("/");
             let name: Vec<&str> = labels.values().map(String::as_str).collect();
@@ -1197,6 +1222,8 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
             .collect();
         let title = match types.as_slice() {
             [one] => (*one).to_owned(),
+            // An Assembly's states are a Machine's (ADR-0054 §3).
+            ["Assembly", "Machine"] => "Machine".to_owned(),
             _ => ANY_TYPE.to_owned(),
         };
         groups.push(Group {

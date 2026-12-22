@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
-    CalendarShifts, Creation as ComponentCreation, Domain, IdealTime, MessageFact, Registry,
-    TimeRoles,
+    CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, MessageFact,
+    PlaceClasses, Registry, TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal};
 use taktsim_model::Document;
@@ -32,12 +32,14 @@ pub(crate) struct Place {
 
 /// The components of a model, in document order: a record's ids are positions here;
 /// the shifts of its calendars, whose windows the KPIs are also folded over
-/// (ADR-0037 §8); and the classes of each dimension, by name.
+/// (ADR-0037 §8); the classes of each dimension, by name; and which of them can be
+/// where, in a dimension with levels of its own (ADR-0054 §7).
 #[derive(Debug, Clone)]
 pub(crate) struct Places(
     Vec<Place>,
     Vec<CalendarShifts>,
     Vec<(&'static str, Vec<String>)>,
+    Option<ClassesAt>,
 );
 
 impl Places {
@@ -69,6 +71,8 @@ impl Places {
                 .collect(),
             D::calendars(document),
             D::classes(document),
+            // One dimension, a material, has levels of its own so far.
+            D::classes_at(document, roles).into_iter().next(),
         )
     }
 
@@ -255,7 +259,20 @@ impl<'a> Bridge<'a> {
     /// the window asks for it (ADR-0026 §3).
     pub(crate) fn new(places: &'a Places, window: Window) -> Result<Self, BridgeError> {
         let specs = places.specs();
-        let mut fold = KpiFold::new(&specs, window.start);
+        let dimensions = places.dimensions();
+        let leveled = places
+            .3
+            .as_ref()
+            .and_then(|there| dimensions.iter().position(|d| *d == there.dimension))
+            .and_then(|position| u16::try_from(position).ok());
+        let new = || {
+            let fold = KpiFold::new(&specs, window.start);
+            match leveled {
+                Some(dimension) => fold.by_class(dimension),
+                None => fold,
+            }
+        };
+        let mut fold = new();
         if let Some(interval) = window.sample {
             fold = fold.sample_wip(interval)?;
         }
@@ -265,14 +282,14 @@ impl<'a> Bridge<'a> {
             .map(|shifts| {
                 let windows: Vec<(SimTime, SimTime)> =
                     shifts.iter().map(|(_, window)| *window).collect();
-                KpiFold::new(&specs, window.start).with_windows(&windows)
+                new().with_windows(&windows)
             })
             .collect::<Result<_, _>>()?;
         Ok(Self {
             places,
             fold,
             shift_folds,
-            dimensions: places.dimensions(),
+            dimensions,
             names: BTreeMap::new(),
         })
     }
@@ -382,6 +399,21 @@ impl<'a> Bridge<'a> {
                     outcome: u16::try_from(outcome).unwrap_or(u16::MAX),
                 })?;
             }
+            MessageFact::Assembled {
+                item,
+                main,
+                dimension,
+                value,
+            } => {
+                let dimension = self.dimension(dimension);
+                self.fact(Fact::Assembled {
+                    time,
+                    item,
+                    main,
+                    dimension,
+                    class: value,
+                })?;
+            }
             MessageFact::Finished { item } => self.fact(Fact::Finished {
                 time,
                 item,
@@ -472,6 +504,7 @@ impl<'a> Bridge<'a> {
             report: self.fold.finish(end)?,
             dimensions: self.dimensions,
             names: self.names,
+            there: self.places.3.clone(),
             shifts,
         })
     }
@@ -483,6 +516,8 @@ pub(crate) struct KpiFacts {
     pub(crate) report: KpiReport,
     dimensions: Vec<&'static str>,
     names: BTreeMap<(u16, u16), String>,
+    /// Which classes of the dimension with levels of its own can be where.
+    there: Option<ClassesAt>,
     /// Per calendar, the report of each shift window, in the order of
     /// [`Places::shift_windows`].
     pub(crate) shifts: Vec<Vec<KpiReport>>,
@@ -503,8 +538,19 @@ impl KpiFacts {
             report: report.clone(),
             dimensions: self.dimensions.clone(),
             names: self.names.clone(),
+            there: self.there.clone(),
             shifts: Vec::new(),
         }
+    }
+
+    /// Whether an item of `class` can be at the place at `index`: in a dimension that
+    /// does not say, every class can.
+    fn can_be_at(&self, index: usize, dimension: &str, class: u16) -> bool {
+        self.there
+            .as_ref()
+            .filter(|there| there.dimension == dimension)
+            .and_then(|there| there.places.get(index))
+            .is_none_or(|place| place.present.contains(&class))
     }
 
     /// The name of `class` in `dimension`: as named, or its number.
@@ -515,8 +561,81 @@ impl KpiFacts {
             .unwrap_or_else(|| class.to_string())
     }
 
+    /// The classes, with their names, of the dimension with levels of its own that can be
+    /// at the place at `index` and those consumed there, or for `None` anywhere; sorted by
+    /// name. Empty where a model has no such dimension.
+    fn classes_there(
+        &self,
+        index: Option<usize>,
+        which: fn(&PlaceClasses) -> &[u16],
+    ) -> Vec<(&'static str, String, u16)> {
+        let Some(there) = &self.there else {
+            return Vec::new();
+        };
+        let dimension = self.dimensions.iter().position(|d| *d == there.dimension);
+        let dimension = dimension
+            .and_then(|d| u16::try_from(d).ok())
+            .unwrap_or(u16::MAX);
+        let places = match index {
+            Some(index) => there
+                .places
+                .get(index)
+                .map_or(&[][..], std::slice::from_ref),
+            None => &there.places,
+        };
+        let classes: BTreeSet<u16> = places
+            .iter()
+            .flat_map(|p| which(p).iter().copied())
+            .collect();
+        let mut rows: Vec<_> = classes
+            .into_iter()
+            .map(|class| (there.dimension, self.class_name(dimension, class), class))
+            .collect();
+        rows.sort_by(|a, b| a.1.cmp(&b.1));
+        rows
+    }
+
+    /// The mean level of each class at a place that consumes some, or in the system,
+    /// where two or more can be (ADR-0054 §7).
+    pub(crate) fn level_rows(&self, index: Option<usize>) -> Vec<(&'static str, String, f64)> {
+        let consumes = |index| !self.classes_there(Some(index), |p| &p.consumed).is_empty();
+        if index.is_some_and(|index| !consumes(index)) {
+            return Vec::new();
+        }
+        let classes = self.classes_there(index, |p| &p.present);
+        if classes.len() < 2 {
+            return Vec::new();
+        }
+        let report = &self.report;
+        classes
+            .into_iter()
+            .filter_map(|(dimension, name, class)| {
+                let mean = match index {
+                    Some(index) => report.place(index)?.mean_level_of(report, class),
+                    None => report.mean_wip_of(class),
+                };
+                Some((dimension, name, mean?))
+            })
+            .collect()
+    }
+
+    /// What the place at `index` consumed of each class it consumes.
+    pub(crate) fn consumed_rows(&self, index: usize) -> Vec<(&'static str, String, u64)> {
+        let consumed = self
+            .report
+            .place(index)
+            .map(taktsim_stats::PlaceKpis::consumed_by_class);
+        self.classes_there(Some(index), |p| &p.consumed)
+            .into_iter()
+            .map(|(dimension, name, class)| {
+                let count = consumed.and_then(|map| map.get(&class).copied());
+                (dimension, name, count.unwrap_or(0))
+            })
+            .collect()
+    }
+
     /// The class rows of the place at `index`: per dimension with two or more classes
-    /// named or seen, sorted by dimension and name. A class named at the start and not
+    /// named or seen that can be there, sorted by dimension and name. A class named at the start and not
     /// delivered is a row with 0, so runs of one model have the same rows.
     pub(crate) fn class_rows(&self, index: usize) -> Vec<ClassRow> {
         let delivered = self
@@ -531,7 +650,7 @@ impl KpiFacts {
             let of_this: Vec<(u16, u16)> = classes
                 .iter()
                 .copied()
-                .filter(|(d, _)| *d == position)
+                .filter(|(d, class)| *d == position && self.can_be_at(index, dimension, *class))
                 .collect();
             if of_this.len() >= 2 {
                 rows.extend(of_this.into_iter().map(|key| {

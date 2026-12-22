@@ -230,12 +230,13 @@ record! {
     /// Which row of the metric a value is.
     ///
     /// ```
-    /// let row = taktsim_run::RowEntry { statistic: None, factor: None, code: Some(6), codes: Some(vec![6, 8]), states: Some(vec!["off".into()]) };
+    /// let row = taktsim_run::RowEntry { statistic: None, factor: None, label: None, code: Some(6), codes: Some(vec![6, 8]), states: Some(vec!["off".into()]) };
     /// assert_eq!(row.code, Some(6));
     /// ```
     pub struct RowEntry ("the row of a metric", "{code: 2, states: [idle, starved]}") {
         opt statistic: Option<String> => "A lead time's statistic.",
         opt factor: Option<String> => "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+        opt label: Option<String> => "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
         opt code: Option<u64> => "A state code: the lowest, when several stand for the same states.",
         opt codes: Option<Vec<u64>> => "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
         opt states: Option<Vec<String>> => "The states the code stands for.",
@@ -252,7 +253,7 @@ record! {
     /// let entry = CheckEntry {
     ///     metric: "throughput(sink)".into(),
     ///     data: DataEntry { entity: "Line 1".into(), signal: "good".into(), kind: "events".into() },
-    ///     row: RowEntry { statistic: None, factor: None, code: None, codes: None, states: None },
+    ///     row: RowEntry { statistic: None, factor: None, label: None, code: None, codes: None, states: None },
     ///     unit: "items/s".into(),
     ///     simulated: side.clone(),
     ///     measured: side,
@@ -471,7 +472,7 @@ record! {
     /// let of = CheckRef {
     ///     index: 1,
     ///     metric: "lead_time(sink)".into(),
-    ///     row: RowEntry { statistic: Some("p90".into()), factor: None, code: None, codes: None, states: None },
+    ///     row: RowEntry { statistic: Some("p90".into()), factor: None, label: None, code: None, codes: None, states: None },
     ///     data: DataEntry { entity: "Line 1".into(), signal: "lead_time".into(), kind: "events".into() },
     /// };
     /// assert_eq!(of.row.statistic.as_deref(), Some("p90"));

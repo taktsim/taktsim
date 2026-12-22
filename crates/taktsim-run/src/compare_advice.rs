@@ -582,6 +582,7 @@ mod tests {
             row: RowEntry {
                 statistic: None,
                 factor: None,
+                label: None,
                 code: None,
                 codes: None,
                 states: None,

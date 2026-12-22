@@ -599,6 +599,7 @@ fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
         MessageFact::Class { .. }
         | MessageFact::ClassName { .. }
         | MessageFact::Outcome { .. }
+        | MessageFact::Assembled { .. }
         | MessageFact::Finished { .. }
         | MessageFact::Change { .. } => {}
     });

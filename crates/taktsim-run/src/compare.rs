@@ -450,6 +450,7 @@ fn unequal_totals(
             row: RowEntry {
                 statistic: None,
                 factor: None,
+                label: None,
                 code: None,
                 codes: None,
                 states: None,
@@ -2622,6 +2623,9 @@ pub(crate) fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
 
 /// The row of a value in words, for a person: ` code 2`, ` p90`.
 pub(crate) fn row_text(row: &RowEntry) -> String {
+    if let Some(label) = &row.label {
+        return format!("[{label}]");
+    }
     if let Some(factor) = &row.factor {
         return format!(" {factor}");
     }
@@ -2671,7 +2675,13 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
             Kpi::Transit => v.labels.as_ref().is_some_and(|labels| {
                 labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
             }),
-            Kpi::Deliveries | Kpi::Occupancy | Kpi::ChangeoverShare => v.labels.is_none(),
+            Kpi::Deliveries => match (&check.class, &v.labels) {
+                (None, labels) => labels.is_none(),
+                (Some((dimension, class)), labels) => labels
+                    .as_ref()
+                    .is_some_and(|labels| labels.get(*dimension) == Some(class)),
+            },
+            Kpi::Occupancy | Kpi::ChangeoverShare => v.labels.is_none(),
             Kpi::Oee => v
                 .labels
                 .as_ref()
@@ -2849,6 +2859,7 @@ fn values_of(
                     RowEntry {
                         statistic: None,
                         factor: None,
+                        label: None,
                         code: Some(code.code),
                         codes: code.merged(),
                         states: Some(code.states.clone()),
@@ -2862,6 +2873,10 @@ fn values_of(
                 RowEntry {
                     statistic: check.statistic.map(|s| s.0.to_owned()),
                     factor: check.factor.map(str::to_owned),
+                    label: check
+                        .class
+                        .as_ref()
+                        .map(|(dimension, class)| format!("{dimension}={class}")),
                     code: None,
                     codes: None,
                     states: None,
