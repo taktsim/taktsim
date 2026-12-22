@@ -281,6 +281,29 @@ impl Inspection {
             .collect()
     }
 
+    /// Where it sends a part back to, if it does.
+    pub(crate) const fn reworks_to(&self) -> Option<&ComponentRef> {
+        self.rework_to.as_ref()
+    }
+
+    /// What it states that can do nothing or never end where a reworked part comes back as
+    /// a new piece (ADR-0055 §3), as a key each.
+    pub(crate) fn for_the_same_part(&self) -> Vec<Vec<&str>> {
+        let certain =
+            |bounds: OutcomeBounds| (bounds.certain() == Some(Outcome::Rework)).then_some(());
+        let mut keys: Vec<Vec<&str>> = Vec::new();
+        keys.extend(self.retest.map(|_| vec!["retest"]));
+        keys.extend(self.max_reworks.as_ref().map(|_| vec!["max_reworks"]));
+        keys.extend(certain(self.bounds().0).map(|()| vec!["rework_rate"]));
+        for (name, scrap, rework) in self.rates_by_variant() {
+            let own = self.rework_rates.as_ref().and_then(|rates| rates.of(name));
+            if own.is_some() && certain(OutcomeBounds::from_rates(scrap, rework)).is_some() {
+                keys.push(vec!["rework_rate_by_variant", name]);
+            }
+        }
+        keys
+    }
+
     /// The variants its times and rates name.
     pub(crate) fn variants_named(&self) -> impl Iterator<Item = &ComponentRef> {
         let timed = self.times.iter().flat_map(ByVariant::names);

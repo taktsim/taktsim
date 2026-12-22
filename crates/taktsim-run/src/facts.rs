@@ -10,7 +10,9 @@ use taktsim_components::{
 };
 use taktsim_core::{ComponentId, Disposal};
 use taktsim_model::Document;
-use taktsim_stats::{Creation, Fact, Ideal, KpiFold, KpiReport, PlaceSpec, StateRoles, StatsError};
+use taktsim_stats::{
+    Creation, Fact, Ideal, KpiFold, KpiReport, PlaceKpis, PlaceSpec, StateRoles, StatsError,
+};
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
 
@@ -598,8 +600,13 @@ impl KpiFacts {
     /// The mean level of each class at a place that consumes some, or in the system,
     /// where two or more can be (ADR-0054 §7).
     pub(crate) fn level_rows(&self, index: Option<usize>) -> Vec<(&'static str, String, f64)> {
-        let consumes = |index| !self.classes_there(Some(index), |p| &p.consumed).is_empty();
-        if index.is_some_and(|index| !consumes(index)) {
+        // One that makes one thing of another: only there do units of several materials
+        // stand side by side by design (ADR-0054 §7, ADR-0055 §6).
+        let turns = |index| {
+            let classes = |which: fn(&PlaceClasses) -> &[u16]| self.classes_there(index, which);
+            !classes(|p| &p.consumed).is_empty() || !classes(|p| &p.given).is_empty()
+        };
+        if index.is_some_and(|index| !turns(Some(index))) {
             return Vec::new();
         }
         let classes = self.classes_there(index, |p| &p.present);
@@ -621,14 +628,26 @@ impl KpiFacts {
 
     /// What the place at `index` consumed of each class it consumes.
     pub(crate) fn consumed_rows(&self, index: usize) -> Vec<(&'static str, String, u64)> {
-        let consumed = self
-            .report
-            .place(index)
-            .map(taktsim_stats::PlaceKpis::consumed_by_class);
-        self.classes_there(Some(index), |p| &p.consumed)
+        let counts = self.report.place(index).map(PlaceKpis::consumed_by_class);
+        self.count_rows(index, |p| &p.consumed, counts)
+    }
+
+    /// What the place at `index` made of each class it gives (ADR-0055 §6).
+    pub(crate) fn given_rows(&self, index: usize) -> Vec<(&'static str, String, u64)> {
+        let counts = self.report.place(index).map(PlaceKpis::made_by_class);
+        self.count_rows(index, |p| &p.given, counts)
+    }
+
+    fn count_rows(
+        &self,
+        index: usize,
+        which: fn(&PlaceClasses) -> &[u16],
+        counts: Option<&BTreeMap<u16, u64>>,
+    ) -> Vec<(&'static str, String, u64)> {
+        self.classes_there(Some(index), which)
             .into_iter()
             .map(|(dimension, name, class)| {
-                let count = consumed.and_then(|map| map.get(&class).copied());
+                let count = counts.and_then(|map| map.get(&class).copied());
                 (dimension, name, count.unwrap_or(0))
             })
             .collect()

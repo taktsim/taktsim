@@ -771,7 +771,7 @@ pub enum FlowMessage {
         name: String,
     },
     /// Note: the name of a material or product, at the start: each Source notes its
-    /// material, each Assembly its product (ADR-0054 §6).
+    /// material, each Assembly its product, each Split what it gives (ADR-0054 §6).
     MaterialName {
         /// The id.
         id: MaterialId,
@@ -787,6 +787,19 @@ pub enum FlowMessage {
         /// over.
         main: ItemId,
         /// The product.
+        material: MaterialId,
+    },
+    /// Note: a Split has created the pieces of one line of what a unit gives, before
+    /// the unit is consumed (ADR-0055 §5).
+    Pieces {
+        /// The first piece; the rest are numbered after it, in a row.
+        first: ItemId,
+        /// How many there are.
+        count: u32,
+        /// The unit they came from, whose variant, priority, due date and release they
+        /// take over.
+        from: ItemId,
+        /// What they are.
         material: MaterialId,
     },
 }
@@ -825,7 +838,8 @@ impl Message for FlowMessage {
             | Self::PlannedStopEdge { .. }
             | Self::PlannedStopName { .. }
             | Self::MaterialName { .. }
-            | Self::Assembled { .. } => 9,
+            | Self::Assembled { .. }
+            | Self::Pieces { .. } => 9,
         }
     }
 }
@@ -867,6 +881,7 @@ const ARRIVE_MATERIAL: u8 = 33;
 const RETURN_MATERIAL: u8 = 34;
 const MATERIAL_NAME: u8 = 35;
 const ASSEMBLED: u8 = 36;
+const PIECES: u8 = 37;
 
 /// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
 fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
@@ -1012,6 +1027,27 @@ fn decode_attrs(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
         return Err(input.invalid("due date of a part without one", raw.as_nanos(), 0));
     }
     Ok(attrs)
+}
+
+/// The note of a new unit of an Assembly and its main part (ADR-0054 §6).
+fn encode_assembled((item, main): (ItemId, ItemId), material: MaterialId, out: &mut Encoder<'_>) {
+    out.u8(ASSEMBLED);
+    out.item(item);
+    out.item(main);
+    out.u16(material.get());
+}
+
+/// The note of the pieces of one line of what a unit gave (ADR-0055 §5).
+fn encode_pieces(
+    (first, count): (ItemId, u32),
+    (from, material): (ItemId, MaterialId),
+    out: &mut Encoder<'_>,
+) {
+    out.u8(PIECES);
+    out.item(first);
+    out.u32(count);
+    out.item(from);
+    out.u16(material.get());
 }
 
 fn encode_calendar_state(note: CalendarStateNote, out: &mut Encoder<'_>) {
@@ -1470,12 +1506,13 @@ impl TraceMessage for FlowMessage {
                 item,
                 main,
                 material,
-            } => {
-                out.u8(ASSEMBLED);
-                out.item(*item);
-                out.item(*main);
-                out.u16(material.get());
-            }
+            } => encode_assembled((*item, *main), *material, out),
+            Self::Pieces {
+                first,
+                count,
+                from,
+                material,
+            } => encode_pieces((*first, *count), (*from, *material), out),
         }
     }
 
@@ -1554,7 +1591,13 @@ impl TraceMessage for FlowMessage {
                 main: input.item()?,
                 material: MaterialId::new(input.u16()?),
             },
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 36")),
+            PIECES => Self::Pieces {
+                first: input.item()?,
+                count: input.u32()?,
+                from: input.item()?,
+                material: MaterialId::new(input.u16()?),
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 37")),
         })
     }
 }

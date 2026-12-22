@@ -643,7 +643,8 @@ fn every_listed_schema_name_gives_a_schema() {
             "Machine",
             "ShiftCalendar",
             "Sink",
-            "Source"
+            "Source",
+            "Split"
         ]
     );
     for name in names {

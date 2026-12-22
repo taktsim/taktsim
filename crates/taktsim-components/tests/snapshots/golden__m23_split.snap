@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-components/tests/golden.rs
+expression: golden.snapshot()
+---
+case: m23_split
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: aee1a2b756cd7f69b3eece1dcb151220b82e2cf9da0fb7afddd2f42886c647ed
+system hash: 8e704e2718a551c84a24e175cc51b3196f42c9506e048c9107e45f39c555f996
+seed: 55
+components: green, press, set, kiln, unload, check, panels, cut, sand, sink, bin
+records: 14740 (7605 events) in 9 chunks
+stream sha256: e04a1267465419bf13f7d6acc71c9ea23ca359bb0b4437eacab125a835752044
+end: 3h (horizon)
+---
+0s note by green VariantName { id: VariantId(0), name: "blue" }
+0s note by green VariantName { id: VariantId(1), name: "red" }
+0s note by green MaterialName { id: MaterialId(1), name: "brick" }
+0s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by set MaterialName { id: MaterialId(2), name: "load" }
+0s note by set MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by kiln MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by unload MaterialName { id: MaterialId(1), name: "brick" }
+0s note by unload MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by panels VariantName { id: VariantId(0), name: "blue" }
+0s note by panels VariantName { id: VariantId(1), name: "red" }
+0s note by panels MaterialName { id: MaterialId(3), name: "panel" }
+0s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by cut EdgeCondition { edge: 0, text: "material == 'rest'" }
+0s note by cut MaterialName { id: MaterialId(0), name: "board" }
+0s note by cut MaterialName { id: MaterialId(4), name: "rest" }
+0s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+18.727268796s event #0 green -> green NextArrival
+18.727268796s item 0 created by green
+18.727268796s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+18.727268796s event #3 green -> press Offer
+18.727268796s event #4 press -> green Accept
+18.727268796s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+18.727268796s event #5 green -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 0
+18.727268796s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+24.31238714s event #6 green -> green NextArrival
+24.31238714s item 1 created by green
+24.31238714s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+24.31238714s event #8 green -> press Offer
+28.727268796s event #7 press -> press CycleDone { item: ItemId(0) }
+28.727268796s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+28.727268796s event #9 press -> set Offer
+28.727268796s event #10 set -> press Accept
+28.727268796s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+28.727268796s event #11 press -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 0
+28.727268796s event #12 press -> green Accept
+28.727268796s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+28.727268796s event #13 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 1
+28.727268796s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+38.727268796s event #15 press -> press CycleDone { item: ItemId(1) }
+38.727268796s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+38.727268796s event #16 press -> set Offer
+38.727268796s event #17 set -> press Accept
+38.727268796s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+38.727268796s event #18 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 1
+55.268419593s event #14 green -> green NextArrival
+55.268419593s item 2 created by green
+55.268419593s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+55.268419593s event #19 green -> press Offer
+55.268419593s event #20 press -> green Accept
+55.268419593s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+55.268419593s event #21 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 2
+55.268419593s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+65.268419593s event #23 press -> press CycleDone { item: ItemId(2) }
+65.268419593s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+65.268419593s event #24 press -> set Offer
+65.268419593s event #25 set -> press Accept
+65.268419593s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+65.268419593s event #26 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 2
+80.463498575s event #2 panels -> panels NextArrival
+80.463498575s item 3 created by panels
+80.463498575s note by panels SourceState(SourceStateNote { state: Blocked, held: 1 })
+80.463498575s event #27 panels -> cut Offer
+80.463498575s event #28 cut -> panels Accept
+80.463498575s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
+80.463498575s event #29 panels -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(3) }), item 3
+80.463498575s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+114.76766843s event #22 green -> green NextArrival
+114.76766843s item 4 created by green
+114.76766843s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+114.76766843s event #32 green -> press Offer
+114.76766843s event #33 press -> green Accept
+114.76766843s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+114.76766843s event #34 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 4
+114.76766843s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+117.984382658s event #35 green -> green NextArrival
+117.984382658s item 5 created by green
+117.984382658s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+117.984382658s event #37 green -> press Offer
+118.759884418s event #31 cut -> cut CycleDone { item: ItemId(3) }
+118.759884418s item 6 created by cut
+118.759884418s item 7 created by cut
+118.759884418s item 8 created by cut
+118.759884418s item 9 created by cut
+118.759884418s note by cut Pieces { first: ItemId(6), count: 4, from: ItemId(3), material: MaterialId(0) }
+118.759884418s item 3 consumed by cut
+118.759884418s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+118.759884418s event #38 cut -> sand Offer
+118.759884418s event #39 sand -> cut Accept
+118.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(6), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+118.759884418s event #40 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 6
+118.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+118.759884418s event #41 cut -> sand Offer
+124.76766843s event #36 press -> press CycleDone { item: ItemId(4) }
+124.76766843s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+124.76766843s event #43 press -> set Offer
+124.76766843s event #44 set -> press Accept
+124.76766843s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+124.76766843s event #45 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 4
+124.76766843s event #46 press -> green Accept
+124.76766843s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+124.76766843s event #47 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 5
+124.76766843s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+134.76766843s event #49 press -> press CycleDone { item: ItemId(5) }
+134.76766843s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+134.76766843s event #50 press -> set Offer
+134.76766843s event #51 set -> press Accept
+134.76766843s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+134.76766843s event #52 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 5
+135.965710015s event #30 panels -> panels NextArrival
+135.965710015s item 10 created by panels
+135.965710015s note by panels SourceState(SourceStateNote { state: Blocked, held: 1 })
+135.965710015s event #53 panels -> cut Offer
+135.965710015s event #54 cut -> panels Accept
+135.965710015s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
+135.965710015s event #55 panels -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(3) }), item 10
+135.965710015s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+138.759884418s event #42 sand -> sand CycleDone { item: ItemId(6) }
+138.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+138.759884418s event #58 sand -> sink Offer
+138.759884418s event #59 sink -> sand Accept
+138.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+138.759884418s event #60 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 6
+138.759884418s item 6 delivered by sink
+138.759884418s event #61 sand -> cut Accept
+138.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(7), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+138.759884418s event #62 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 7
+138.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+138.759884418s event #63 cut -> sand Offer
+158.759884418s event #64 sand -> sand CycleDone { item: ItemId(7) }
+158.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+158.759884418s event #65 sand -> sink Offer
+158.759884418s event #66 sink -> sand Accept
+158.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+158.759884418s event #67 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 7
+158.759884418s item 7 delivered by sink
+158.759884418s event #68 sand -> cut Accept
+158.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(8), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+158.759884418s event #69 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 8
+158.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+158.759884418s event #70 cut -> sand Offer
+168.817026073s event #56 panels -> panels NextArrival
+168.817026073s item 11 created by panels
+168.817026073s note by panels SourceState(SourceStateNote { state: Blocked, held: 1 })
+168.817026073s event #72 panels -> cut Offer
+178.759884418s event #71 sand -> sand CycleDone { item: ItemId(8) }
+178.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+178.759884418s event #73 sand -> sink Offer
+178.759884418s event #74 sink -> sand Accept
+178.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+178.759884418s event #75 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 8
+178.759884418s item 8 delivered by sink
+178.759884418s event #76 sand -> cut Accept
+178.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(9), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+178.759884418s event #77 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 9
+178.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+178.759884418s event #78 cut -> panels Accept
+178.759884418s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
+178.759884418s event #80 panels -> cut Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(3) }), item 11
+186.551951242s event #57 cut -> cut CycleDone { item: ItemId(10) }
+186.551951242s item 12 created by cut
+186.551951242s item 13 created by cut
+186.551951242s item 14 created by cut
+186.551951242s item 15 created by cut
+186.551951242s note by cut Pieces { first: ItemId(12), count: 4, from: ItemId(10), material: MaterialId(0) }
+186.551951242s item 10 consumed by cut
+186.551951242s note by cut Changeover { from: VariantId(0), to: VariantId(1) }
+186.551951242s note by cut MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
+186.551951242s event #83 cut -> sand Offer
+191.101254092s event #48 green -> green NextArrival
+191.101254092s item 16 created by green
+191.101254092s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+191.101254092s event #84 green -> press Offer
+191.101254092s event #85 press -> green Accept
+191.101254092s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+191.101254092s event #86 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 16
+191.101254092s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+198.759884418s event #79 sand -> sand CycleDone { item: ItemId(9) }
+198.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+198.759884418s event #89 sand -> sink Offer
+198.759884418s event #90 sink -> sand Accept
+198.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+198.759884418s event #91 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 9
+198.759884418s item 9 delivered by sink
+198.759884418s event #92 sand -> cut Accept
+198.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(12), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+198.759884418s event #93 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 12
+198.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+198.759884418s event #94 cut -> sand Offer
+201.101254092s event #88 press -> press CycleDone { item: ItemId(16) }
+201.101254092s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+201.101254092s event #96 press -> set Offer
+201.101254092s event #97 set -> press Accept
+201.101254092s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+201.101254092s event #98 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 16
+206.551951242s event #82 cut -> cut SetupDone
+206.551951242s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+209.400386365s event #87 green -> green NextArrival
+209.400386365s item 17 created by green
+209.400386365s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+209.400386365s event #100 green -> press Offer
+209.400386365s event #101 press -> green Accept
+209.400386365s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+209.400386365s event #102 green -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 17
+209.400386365s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+218.759884418s event #95 sand -> sand CycleDone { item: ItemId(12) }
+218.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+218.759884418s event #105 sand -> sink Offer
+218.759884418s event #106 sink -> sand Accept
+218.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+218.759884418s event #107 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 12
+218.759884418s item 12 delivered by sink
+218.759884418s event #108 sand -> cut Accept
+218.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(13), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+218.759884418s event #109 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 13
+218.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+218.759884418s event #110 cut -> sand Offer
+219.400386365s event #104 press -> press CycleDone { item: ItemId(17) }
+219.400386365s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+219.400386365s event #112 press -> set Offer
+219.400386365s event #113 set -> press Accept
+219.400386365s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+219.400386365s event #114 press -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 17
+238.759884418s event #111 sand -> sand CycleDone { item: ItemId(13) }
+238.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+238.759884418s event #115 sand -> sink Offer
+238.759884418s event #116 sink -> sand Accept
+238.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+238.759884418s event #117 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 13
+238.759884418s item 13 delivered by sink
+238.759884418s event #118 sand -> cut Accept
+238.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(14), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+238.759884418s event #119 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 14
+238.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+238.759884418s event #120 cut -> sand Offer
+248.648226328s event #99 cut -> cut CycleDone { item: ItemId(11) }
+248.648226328s item 18 created by cut
+248.648226328s item 19 created by cut
+248.648226328s item 20 created by cut
+248.648226328s item 21 created by cut
+248.648226328s note by cut Pieces { first: ItemId(18), count: 4, from: ItemId(11), material: MaterialId(0) }
+248.648226328s item 22 created by cut
+248.648226328s note by cut Pieces { first: ItemId(22), count: 1, from: ItemId(11), material: MaterialId(4) }
+248.648226328s item 11 consumed by cut
+248.648226328s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+248.648226328s event #122 cut -> bin Offer
+248.648226328s event #123 bin -> cut Accept
+248.648226328s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(22), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
+248.648226328s event #124 cut -> bin Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(4) }), item 22
+248.648226328s item 22 delivered by bin
+258.759884418s event #121 sand -> sand CycleDone { item: ItemId(14) }
+258.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+258.759884418s event #125 sand -> sink Offer
+258.759884418s event #126 sink -> sand Accept
+258.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+258.759884418s event #127 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 14
+258.759884418s item 14 delivered by sink
+258.759884418s event #128 sand -> cut Accept
+258.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(15), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+258.759884418s event #129 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 15
+258.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+258.759884418s event #130 cut -> sand Offer
+259.637993327s event #103 green -> green NextArrival
+259.637993327s item 23 created by green
+259.637993327s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+259.637993327s event #132 green -> press Offer
+259.637993327s event #133 press -> green Accept
+259.637993327s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+259.637993327s event #134 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 23
+259.637993327s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+269.637993327s event #136 press -> press CycleDone { item: ItemId(23) }
+269.637993327s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+269.637993327s event #137 press -> set Offer
+269.637993327s event #138 set -> press Accept
+269.637993327s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+269.637993327s event #139 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 23
+278.759884418s event #131 sand -> sand CycleDone { item: ItemId(15) }
+278.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+278.759884418s event #140 sand -> sink Offer
+278.759884418s event #141 sink -> sand Accept
+278.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+278.759884418s event #142 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 15
+278.759884418s item 15 delivered by sink
+278.759884418s event #143 sand -> cut Accept
+278.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(18), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+278.759884418s event #144 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 18
+278.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+278.759884418s event #145 cut -> sand Offer
+282.593972903s event #135 green -> green NextArrival
+282.593972903s item 24 created by green
+282.593972903s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+282.593972903s event #147 green -> press Offer
+282.593972903s event #148 press -> green Accept
+282.593972903s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+282.593972903s event #149 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 24
+282.593972903s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+292.593972903s event #151 press -> press CycleDone { item: ItemId(24) }
+292.593972903s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+292.593972903s event #152 press -> set Offer
+292.593972903s event #153 set -> press Accept
+292.593972903s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+292.593972903s event #154 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 24
+298.759884418s event #146 sand -> sand CycleDone { item: ItemId(18) }
+298.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+298.759884418s event #155 sand -> sink Offer
+298.759884418s event #156 sink -> sand Accept
+298.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+298.759884418s event #157 sand -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 18
+298.759884418s item 18 delivered by sink
+298.759884418s event #158 sand -> cut Accept
+298.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(19), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+298.759884418s event #159 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 19
+298.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+298.759884418s event #160 cut -> sand Offer
+307.898511928s event #150 green -> green NextArrival
+307.898511928s item 25 created by green
+307.898511928s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+307.898511928s event #162 green -> press Offer
+307.898511928s event #163 press -> green Accept
+307.898511928s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+307.898511928s event #164 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 25
+307.898511928s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+317.898511928s event #166 press -> press CycleDone { item: ItemId(25) }
+317.898511928s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+317.898511928s event #167 press -> set Offer
+317.898511928s event #168 set -> press Accept
+317.898511928s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+317.898511928s event #169 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 25
+318.759884418s event #161 sand -> sand CycleDone { item: ItemId(19) }
+318.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+318.759884418s event #170 sand -> sink Offer
+318.759884418s event #171 sink -> sand Accept
+318.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+318.759884418s event #172 sand -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 19
+318.759884418s item 19 delivered by sink
+318.759884418s event #173 sand -> cut Accept
+318.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(20), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+318.759884418s event #174 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 20
+318.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+318.759884418s event #175 cut -> sand Offer
+338.759884418s event #176 sand -> sand CycleDone { item: ItemId(20) }
+338.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+338.759884418s event #177 sand -> sink Offer
+338.759884418s event #178 sink -> sand Accept
+338.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+338.759884418s event #179 sand -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 20
+338.759884418s item 20 delivered by sink
+338.759884418s event #180 sand -> cut Accept
+338.759884418s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(21), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+338.759884418s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+338.759884418s event #181 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 21
+338.759884418s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+358.260648783s event #165 green -> green NextArrival
+358.260648783s item 26 created by green
+358.260648783s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+358.260648783s event #183 green -> press Offer
+358.260648783s event #184 press -> green Accept
+358.260648783s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+358.260648783s event #185 green -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 26
+358.260648783s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+358.759884418s event #182 sand -> sand CycleDone { item: ItemId(21) }
+358.759884418s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+358.759884418s event #188 sand -> sink Offer
+358.759884418s event #189 sink -> sand Accept
+358.759884418s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+358.759884418s event #190 sand -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 21
+358.759884418s item 21 delivered by sink
+368.260648783s event #187 press -> press CycleDone { item: ItemId(26) }
+368.260648783s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+368.260648783s event #191 press -> set Offer
+368.260648783s event #192 set -> press Accept
+368.260648783s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+368.260648783s event #193 press -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 26
+379.275463044s event #186 green -> green NextArrival
+379.275463044s item 27 created by green
+379.275463044s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+379.275463044s event #194 green -> press Offer
+379.275463044s event #195 press -> green Accept
+379.275463044s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+379.275463044s event #196 green -> press Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 27
+379.275463044s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+389.275463044s event #198 press -> press CycleDone { item: ItemId(27) }
+389.275463044s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+389.275463044s event #199 press -> set Offer
+389.275463044s event #200 set -> press Accept
+389.275463044s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+389.275463044s event #201 press -> set Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(1) }), item 27
+389.275463044s item 28 created by set
+389.275463044s note by set Assembled { item: ItemId(28), main: ItemId(0), material: MaterialId(2) }
+389.275463044s item 0 consumed by set
+389.275463044s item 1 consumed by set
+389.275463044s item 2 consumed by set
+389.275463044s item 4 consumed by set
+389.275463044s item 5 consumed by set
+389.275463044s item 16 consumed by set
+389.275463044s item 17 consumed by set
+389.275463044s item 23 consumed by set
+... 14240 records not shown ...
+10727.040302039s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+10727.040302039s event #7560 press -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 1081
+10731.621184282s event #7548 green -> green NextArrival
+10731.621184282s item 1083 created by green
+10731.621184282s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+10731.621184282s event #7561 green -> press Offer
+10731.621184282s event #7562 press -> green Accept
+10731.621184282s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+10731.621184282s event #7563 green -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 1083
+10731.621184282s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10737.433031832s event #7535 cut -> cut CycleDone { item: ItemId(1079) }
+10737.433031832s item 1084 created by cut
+10737.433031832s item 1085 created by cut
+10737.433031832s item 1086 created by cut
+10737.433031832s item 1087 created by cut
+10737.433031832s note by cut Pieces { first: ItemId(1084), count: 4, from: ItemId(1079), material: MaterialId(0) }
+10737.433031832s item 1088 created by cut
+10737.433031832s note by cut Pieces { first: ItemId(1088), count: 1, from: ItemId(1079), material: MaterialId(4) }
+10737.433031832s item 1079 consumed by cut
+10737.433031832s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10737.433031832s event #7566 cut -> bin Offer
+10737.433031832s event #7567 bin -> cut Accept
+10737.433031832s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(1088), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
+10737.433031832s event #7568 cut -> bin Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(4) }), item 1088
+10737.433031832s item 1088 delivered by bin
+10738.103411212s event #7556 sand -> sand CycleDone { item: ItemId(1076) }
+10738.103411212s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10738.103411212s event #7569 sand -> sink Offer
+10738.103411212s event #7570 sink -> sand Accept
+10738.103411212s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+10738.103411212s event #7571 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 1076
+10738.103411212s item 1076 delivered by sink
+10738.103411212s event #7572 sand -> cut Accept
+10738.103411212s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(1077), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+10738.103411212s event #7573 cut -> sand Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 1077
+10738.103411212s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10738.103411212s event #7574 cut -> panels Accept
+10738.103411212s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
+10738.103411212s event #7577 panels -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(3) }), item 1082
+10738.103411212s note by cut Changeover { from: VariantId(1), to: VariantId(0) }
+10738.103411212s note by cut MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
+10738.103411212s event #7575 cut -> sand Offer
+10739.401633728s event #7564 green -> green NextArrival
+10739.401633728s item 1089 created by green
+10739.401633728s note by green SourceState(SourceStateNote { state: Blocked, held: 1 })
+10739.401633728s event #7580 green -> press Offer
+10741.621184282s event #7565 press -> press CycleDone { item: ItemId(1083) }
+10741.621184282s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10741.621184282s event #7581 press -> set Offer
+10741.621184282s event #7582 set -> press Accept
+10741.621184282s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+10741.621184282s event #7583 press -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 1083
+10741.621184282s event #7584 press -> green Accept
+10741.621184282s note by green SourceState(SourceStateNote { state: Waiting, held: 0 })
+10741.621184282s event #7585 green -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 1089
+10741.621184282s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10751.621184282s event #7587 press -> press CycleDone { item: ItemId(1089) }
+10751.621184282s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10751.621184282s event #7588 press -> set Offer
+10751.621184282s event #7589 set -> press Accept
+10751.621184282s note by press MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+10751.621184282s event #7590 press -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 1089
+10758.103411212s event #7576 sand -> sand CycleDone { item: ItemId(1077) }
+10758.103411212s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10758.103411212s event #7579 cut -> cut SetupDone
+10758.103411212s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10758.103411212s event #7591 sand -> sink Offer
+10758.103411212s event #7593 sink -> sand Accept
+10758.103411212s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+10758.103411212s event #7594 sand -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 1077
+10758.103411212s item 1077 delivered by sink
+10758.103411212s event #7595 sand -> cut Accept
+10758.103411212s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(1084), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+10758.103411212s event #7596 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 1084
+10758.103411212s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10758.103411212s event #7597 cut -> sand Offer
+10778.103411212s event #7598 sand -> sand CycleDone { item: ItemId(1084) }
+10778.103411212s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10778.103411212s event #7599 sand -> sink Offer
+10778.103411212s event #7600 sink -> sand Accept
+10778.103411212s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+10778.103411212s event #7601 sand -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 1084
+10778.103411212s item 1084 delivered by sink
+10778.103411212s event #7602 sand -> cut Accept
+10778.103411212s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(1085), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+10778.103411212s event #7603 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 1085
+10778.103411212s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10778.103411212s event #7604 cut -> sand Offer
+10798.103411212s event #7605 sand -> sand CycleDone { item: ItemId(1085) }
+10798.103411212s note by sand MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10798.103411212s event #7606 sand -> sink Offer
+10798.103411212s event #7607 sink -> sand Accept
+10798.103411212s note by sand MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+10798.103411212s event #7608 sand -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 1085
+10798.103411212s item 1085 delivered by sink
+10798.103411212s event #7609 sand -> cut Accept
+10798.103411212s decision by cut RouteDecision(RouteDecision { rule: When, item: ItemId(1086), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
+10798.103411212s event #7610 cut -> sand Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 1086
+10798.103411212s note by sand MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10798.103411212s event #7611 cut -> sand Offer

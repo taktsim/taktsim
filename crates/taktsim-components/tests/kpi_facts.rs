@@ -134,6 +134,12 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             main: ItemId::from_raw(3),
             material: MaterialId::new(4),
         },
+        FlowMessage::Pieces {
+            first: ItemId::from_raw(5),
+            count: 2,
+            from: ItemId::from_raw(3),
+            material: MaterialId::new(4),
+        },
     ];
     messages
         .into_iter()
@@ -197,6 +203,11 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 FlowMessage::Assembled { .. } => vec![
                     "Assembled { item: 5, main: 3, dimension: \"material\", value: 4 }"
                         .to_owned(),
+                ],
+                // Each piece takes over from its unit (ADR-0055 §2).
+                FlowMessage::Pieces { .. } => vec![
+                    "Assembled { item: 5, main: 3, dimension: \"material\", value: 4 }".to_owned(),
+                    "Assembled { item: 6, main: 3, dimension: \"material\", value: 4 }".to_owned(),
                 ],
                 // An outcome, with the item the record names (ADR-0035 §8).
                 FlowMessage::InspectionDecision(_) => {
@@ -332,15 +343,19 @@ fn the_standard_kpis_of_adr_0025() {
             (
                 "oee",
                 Kpi::Oee,
-                words(&["Assembly", "Inspection", "Machine"])
+                words(&["Assembly", "Inspection", "Machine", "Split"])
             ),
             ("outcome_shares", Kpi::OutcomeShares, words(&["Inspection"])),
             (
                 "setup_share",
                 Kpi::ChangeoverShare,
-                words(&["Assembly", "Machine"])
+                words(&["Assembly", "Machine", "Split"])
             ),
-            ("setups", Kpi::Changeovers, words(&["Assembly", "Machine"])),
+            (
+                "setups",
+                Kpi::Changeovers,
+                words(&["Assembly", "Machine", "Split"])
+            ),
             (
                 "state_shares",
                 Kpi::StateShares,
@@ -350,19 +365,20 @@ fn the_standard_kpis_of_adr_0025() {
                     "Inspection",
                     "Machine",
                     "ShiftCalendar",
-                    "Source"
+                    "Source",
+                    "Split"
                 ])
             ),
             ("throughput", Kpi::Deliveries, words(&["Sink"])),
             (
                 "utilization",
                 Kpi::InProgress,
-                words(&["Assembly", "Inspection", "Machine"])
+                words(&["Assembly", "Inspection", "Machine", "Split"])
             ),
             (
                 "wip",
                 Kpi::Occupancy,
-                words(&["Assembly", "Buffer", "Inspection", "Machine"])
+                words(&["Assembly", "Buffer", "Inspection", "Machine", "Split"])
             ),
         ]
     );

@@ -196,7 +196,7 @@ pub trait Domain: 'static {
 ///
 /// let there = ClassesAt {
 ///     dimension: "material",
-///     places: vec![PlaceClasses { present: vec![0, 1], consumed: vec![0] }],
+///     places: vec![PlaceClasses { present: vec![0, 1], consumed: vec![0], given: vec![] }],
 /// };
 /// assert_eq!(there.places.len(), 1);
 /// ```
@@ -219,6 +219,8 @@ pub struct PlaceClasses {
     pub present: Vec<u16>,
     /// Those it consumes into what it makes.
     pub consumed: Vec<u16>,
+    /// Those it makes of what it consumes, where that can be more than one.
+    pub given: Vec<u16>,
 }
 
 /// A domain's own check on the records of a run ([`Domain::audit`]). It reads what the
@@ -841,7 +843,7 @@ impl<F> Roles<F> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.roles().followers(), ["Assembly", "Inspection", "Machine", "Source"]);
+    /// assert_eq!(registry.roles().followers(), ["Assembly", "Inspection", "Machine", "Source", "Split"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]
@@ -1495,7 +1497,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]

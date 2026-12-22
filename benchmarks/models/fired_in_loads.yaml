@@ -1,0 +1,38 @@
+# Bricks fired in loads: 480 are set on a kiln car, the car goes through a tunnel kiln
+# with room for 30, and is unloaded into bricks again. Some bricks need a second firing
+# and go back to the press line's end; some are scrapped. Beside it, panels are cut into
+# boards with a yield that varies.
+#
+# Per material, at every event, what was created is alive, consumed, scrapped or
+# delivered. So over a run: bricks consumed = 480 x loads made, bricks from the unloading
+# = 480 x loads taken apart, and boards = 8 or 7 for each panel cut.
+format: "1.0"
+model: {name: fired-in-loads, seed: 1}
+experiment: {type: terminating, horizon: 12h}
+materials:
+  - {id: brick, unit: parts}
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+products:
+  - {id: car-load, bom: [{material: brick, qty: 480 parts}]}
+components:
+  - {id: press, type: Source, material: brick, interarrival: 1min, batch: 40 parts}
+  - {id: dry, type: Machine, cycle_time: 1s}
+  - {id: set, type: Assembly, produces: car-load, cycle_time: 10min}
+  - {id: kiln, type: Machine, cycle_time: 5h, capacity: 30 parts}
+  - {id: unload, type: Split, takes: car-load, cycle_time: 8min}
+  - {id: check, type: Inspection, inspection_time: 1s, scrap_rate: 2%, rework_rate: 5%, rework_to: dry}
+  - {id: yard, type: Sink}
+  - {id: panels, type: Source, material: panel, interarrival: {dist: exponential, mean: 10min}}
+  - id: cut
+    type: Split
+    takes: panel
+    gives: [{material: board, qty_mix: [{qty: 8 parts, share: 95%}, {qty: 7 parts, share: 5%}]}]
+    cycle_time: {dist: lognormal, mean: 5min, sigma: 0.2}
+    mtbf: {dist: exponential, mean: 4h}
+    mttr: 20min
+  - {id: sand, type: Machine, cycle_time: 45s}
+  - {id: stock, type: Sink}
+flow:
+  - [press, dry, set, kiln, unload, check, yard]
+  - [panels, cut, sand, stock]

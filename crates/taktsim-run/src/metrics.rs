@@ -506,6 +506,24 @@ pub(crate) fn unreported(document: &Document, metrics: &[Metric]) -> Vec<Unrepor
         .collect()
 }
 
+/// `metric` with a row per class after its total.
+fn with_rows(
+    mut metric: Metric,
+    rows: Vec<(&'static str, String, u64)>,
+    accuracy: &Accuracy,
+) -> Metric {
+    metric.values.extend(
+        rows.into_iter()
+            .map(|(dimension, name, count)| MetricValue {
+                value: Scalar::Integer(count),
+                labels: Some(single_label(dimension, &name)),
+                accuracy: vec![accuracy.clone()],
+                per_replication: None,
+            }),
+    );
+    metric
+}
+
 impl View<'_> {
     /// Each component's rows in document order, then `items_alive`, then the KPIs.
     fn metrics<F>(
@@ -533,7 +551,8 @@ impl View<'_> {
             let ports = roles.ports(entry.type_name());
             let id = entry.id();
             if row.created > 0 || ports == Some(Ports::Outlet) {
-                metrics.push(metric(format!("created({id})"), window, row.created));
+                let created = metric(format!("created({id})"), window, row.created);
+                metrics.push(with_rows(created, self.kpis.given_rows(index), accuracy));
             }
             if row.delivered > 0 || ports == Some(Ports::Inlet) {
                 metrics.push(metric(format!("delivered({id})"), window, row.delivered));
@@ -542,17 +561,12 @@ impl View<'_> {
                 metrics.push(metric(format!("scrapped({id})"), window, row.scrapped));
             }
             if row.consumed > 0 {
-                let mut consumed = metric(format!("consumed({id})"), window, row.consumed);
-                let rows = self.kpis.consumed_rows(index).into_iter();
-                consumed
-                    .values
-                    .extend(rows.map(|(dimension, name, count)| MetricValue {
-                        value: Scalar::Integer(count),
-                        labels: Some(single_label(dimension, &name)),
-                        accuracy: vec![accuracy.clone()],
-                        per_replication: None,
-                    }));
-                metrics.push(consumed);
+                let consumed = metric(format!("consumed({id})"), window, row.consumed);
+                metrics.push(with_rows(
+                    consumed,
+                    self.kpis.consumed_rows(index),
+                    accuracy,
+                ));
             }
         }
         metrics.push(metric(

@@ -157,7 +157,8 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::PlannedStopEdge { .. }
         | FlowMessage::PlannedStopName { .. }
         | FlowMessage::MaterialName { .. }
-        | FlowMessage::Assembled { .. } => down,
+        | FlowMessage::Assembled { .. }
+        | FlowMessage::Pieces { .. } => down,
     }
 }
 

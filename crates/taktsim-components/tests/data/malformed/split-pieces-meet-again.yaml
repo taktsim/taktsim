@@ -1,0 +1,23 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: frame, unit: parts}
+products:
+  - {id: window, bom: [{material: board, qty: 1 parts}, {material: frame, qty: 1 parts}]}
+components:
+  - {id: panels, type: Source, material: panel}
+  - {id: cut, type: Split, takes: panel, gives: [{material: board, qty: 1 parts}, {material: frame, qty: 1 parts}], cycle_time: 30s}
+  - {id: b, type: Buffer, capacity: 5 parts}
+  - {id: f, type: Buffer, capacity: 5 parts}
+  - {id: asm, type: Assembly, produces: window, cycle_time: 30s}
+  - {id: sink, type: Sink}
+flow:
+  - [panels, cut]
+  - {from: cut, when: "material == 'board'", to: b}
+  - {from: cut, to: f}
+  - [b, asm, sink]
+  - [f, asm]
+# expect: flow[3] @ 21:6 NotAllowed

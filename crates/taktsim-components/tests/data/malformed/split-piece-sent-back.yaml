@@ -1,0 +1,15 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: frame, unit: parts}
+components:
+  - {id: panels, type: Source, material: panel}
+  - {id: cut, type: Split, takes: panel, gives: [{material: board, qty: 8 parts}], cycle_time: 30s}
+  - {id: qc, type: Inspection, inspection_time: 5s, rework_rate: 5%, rework_to: cut}
+  - {id: sink, type: Sink}
+flow:
+  - [panels, cut, qc, sink]
+# expect: components[2].rework_to @ 11:81 NotAllowed

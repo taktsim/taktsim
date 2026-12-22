@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use taktsim_components::{
     Assembly, DispatchDecision, Flow, FlowMessage, InspectionDecision, ItemAttrs, MachineStateNote,
     OfferedUnit, Outcome, QualityState, Registry, RouteDecision, RouteRule, RunOptions, RunReport,
-    SourceStateNote, TargetStatus, VariantId, standard,
+    SourceStateNote, Split, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, Disposal, EngineConfig, ItemId};
 use taktsim_model::{BomLine, Format, LoadError, LoadErrors, Loader, Model, Segment};
@@ -677,6 +677,63 @@ fn assemblies(r: &Run, model: &Model) -> BTreeSet<ComponentId> {
         .collect()
 }
 
+/// The components of type Split.
+fn splits(r: &Run, model: &Model) -> BTreeSet<ComponentId> {
+    let components = model.document().components().iter();
+    components
+        .filter(|c| c.params::<Split>().is_some())
+        .map(|c| r.id(c.id()))
+        .collect()
+}
+
+/// What each piece of a Split is, and the unit it came from, from the trace alone
+/// (ADR-0055 §5): the pieces of a line are numbered in a row and then noted, the lines of
+/// one unit come one after the other, and then the unit is consumed; no event between.
+fn pieces(r: &Run, model: &Model) -> BTreeMap<ItemId, (String, ItemId)> {
+    let ids = model.document().material_ids();
+    let splits = splits(r, model);
+    let mut pieces = BTreeMap::new();
+    let mut unnamed: Vec<ItemId> = Vec::new();
+    let mut unit: Option<ItemId> = None;
+    for record in &r.records {
+        match record {
+            Record::ItemCreated { item, by, .. } if splits.contains(by) => unnamed.push(*item),
+            Record::Note {
+                by,
+                message:
+                    FlowMessage::Pieces {
+                        first,
+                        count,
+                        from,
+                        material,
+                    },
+                ..
+            } => {
+                assert!(splits.contains(by) && *count > 0, "{record:?}");
+                let row = (0..u64::from(*count)).map(|n| ItemId::from_raw(first.as_u64() + n));
+                assert!(unnamed.iter().copied().eq(row), "{record:?}");
+                assert_eq!(*unit.get_or_insert(*from), *from, "{record:?}");
+                let name = ids[usize::from(material.get())];
+                pieces.extend(unnamed.drain(..).map(|p| (p, (name.to_owned(), *from))));
+            }
+            Record::ItemDisposed { item, by, how, .. } if splits.contains(by) => {
+                assert_eq!(*how, Disposal::Consumed);
+                assert!(unnamed.is_empty(), "{record:?}");
+                assert!(unit.take().is_none_or(|unit| unit == *item), "{record:?}");
+            }
+            Record::Event { .. } => {
+                assert!(unnamed.is_empty() && unit.is_none(), "{record:?}");
+            }
+            Record::ItemCreated { .. }
+            | Record::Note { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Decision { .. } => {}
+        }
+    }
+    assert!(unnamed.is_empty() && unit.is_none());
+    pieces
+}
+
 /// The new unit carries what its main part carried, unchecked.
 fn check_taken_over(attrs: &ItemAttrs, main: &ItemAttrs) {
     assert_eq!(
@@ -687,19 +744,33 @@ fn check_taken_over(attrs: &ItemAttrs, main: &ItemAttrs) {
     assert_ne!(attrs.quality.state(), QualityState::Rework);
 }
 
+/// The parts list of `product`.
+fn bom<'a>(model: &'a Model, product: &str) -> &'a [BomLine] {
+    let products = model.document().products();
+    products.iter().find(|p| p.id() == product).unwrap().bom()
+}
+
+/// Whether `next` is the note of the new unit `item`.
+fn noted(next: Option<&Record<FlowMessage>>, item: ItemId) -> bool {
+    matches!(
+        next,
+        Some(Record::Note { message: FlowMessage::Assembled { item: new, .. }, .. }) if *new == item
+    )
+}
+
 /// The trace facts of materials (ADR-0054 §3, §5, §6), recounted from the trace alone:
 /// per material, created = alive + gone at every record; each unit keeps its material; an
 /// Assembly's new unit comes with its note, then exactly its list's quantities for the
 /// oldest main part's variant, the oldest that had arrived there; the new unit carries
 /// that part's variant, priority and due date, unchecked; and nothing is consumed
-/// otherwise. Returns the units made of each product.
+/// otherwise, but by a Split, whose pieces carry on what their unit carried ([`pieces`]);
+/// how many there are, the test says.
+/// Returns the units made of each product, and the pieces of each material.
 pub fn check_materials(r: &Run, model: &Model) -> BTreeMap<String, u64> {
     let ids = model.document().material_ids();
-    let bom = |product: &str| {
-        let products = model.document().products();
-        products.iter().find(|p| p.id() == product).unwrap().bom()
-    };
     let assemblies = assemblies(r, model);
+    let splits = splits(r, model);
+    let pieces = pieces(r, model);
     let mut gives: BTreeMap<ComponentId, String> = BTreeMap::new();
     let mut variants: BTreeMap<VariantId, String> = BTreeMap::new();
     let mut alive: BTreeMap<ItemId, Unit> = BTreeMap::new();
@@ -707,8 +778,7 @@ pub fn check_materials(r: &Run, model: &Model) -> BTreeMap<String, u64> {
     let mut takes_over: BTreeMap<ItemId, ItemAttrs> = BTreeMap::new();
     // Parts still to be consumed by the start just noted, in the order of its list.
     let mut due: Vec<(ComponentId, ItemId)> = Vec::new();
-    let (mut created, mut gone) = (0_usize, 0_usize);
-    let mut arrivals = 0;
+    let (mut created, mut gone, mut arrivals) = (0, 0, 0);
     for (i, record) in r.records.iter().enumerate() {
         let consumed =
             matches!(record, Record::ItemDisposed { how, .. } if *how == Disposal::Consumed);
@@ -720,7 +790,8 @@ pub fn check_materials(r: &Run, model: &Model) -> BTreeMap<String, u64> {
                 ..
             } => {
                 assert_eq!(ids[usize::from(id.get())], name);
-                assert_eq!(gives.insert(*by, name.clone()), None);
+                let before = gives.insert(*by, name.clone());
+                assert!(before.is_none() || splits.contains(by));
             }
             Record::Note {
                 message: FlowMessage::VariantName { id, name },
@@ -745,7 +816,7 @@ pub fn check_materials(r: &Run, model: &Model) -> BTreeMap<String, u64> {
                 );
                 let of_main = alive[main].attrs.unwrap();
                 let variant = variants.get(&of_main.variant);
-                due = consumes(bom(product), variant, *by, &alive);
+                due = consumes(bom(model, product), variant, *by, &alive);
                 assert_eq!(due[0].1, *main, "the oldest main part");
                 due.reverse();
                 takes_over.insert(*item, of_main);
@@ -753,23 +824,26 @@ pub fn check_materials(r: &Run, model: &Model) -> BTreeMap<String, u64> {
             }
             Record::ItemCreated { item, by, .. } => {
                 created += 1;
+                let material = if let Some((material, unit)) = pieces.get(item) {
+                    takes_over.insert(*item, alive[unit].attrs.unwrap());
+                    *made.entry(material.clone()).or_default() += 1;
+                    material
+                } else {
+                    &gives[by]
+                };
                 let unit = Unit {
-                    material: gives[by].clone(),
+                    material: material.clone(),
                     attrs: None,
                     at: (*by, 0),
                 };
                 assert!(alive.insert(*item, unit).is_none());
-                let noted = matches!(
-                    r.records.get(i + 1),
-                    Some(Record::Note { message: FlowMessage::Assembled { item: new, .. }, .. })
-                        if new == item
-                );
-                assert_eq!(noted, assemblies.contains(by), "{record:?}");
+                let assembled = noted(r.records.get(i + 1), *item);
+                assert_eq!(assembled, assemblies.contains(by), "{record:?}");
             }
-            Record::ItemDisposed { item, by, how, .. } => {
+            Record::ItemDisposed { item, by, .. } => {
                 gone += 1;
                 assert!(alive.remove(item).is_some());
-                if *how == Disposal::Consumed {
+                if consumed && !splits.contains(by) {
                     assert_eq!(due.pop(), Some((*by, *item)), "{record:?}");
                 }
             }

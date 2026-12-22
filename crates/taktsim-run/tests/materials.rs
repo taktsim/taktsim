@@ -309,3 +309,118 @@ fn a_person_reads_the_parts_used_and_a_diagram_shows_the_product() {
     );
     assert!(diagram.contains("material: bolt"), "{diagram}");
 }
+
+/// Panels on demand, cut in 20 s into two boards and a frame. The sander takes 5 s a board,
+/// so the second board leaves the cut 5 s after the first, and a panel is cut every 25 s:
+/// from 0, 25 … 575 s, 24 in 10 min.
+const CUT: &str = r#"
+format: "1.0"
+model: {name: cut, seed: 1}
+experiment: {type: terminating, horizon: 10min}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: frame, unit: parts}
+components:
+  - {id: panels, type: Source, material: panel}
+  - id: cut
+    type: Split
+    takes: panel
+    gives: [{material: board, qty: 2 parts}, {material: frame, qty: 1 parts}]
+    cycle_time: 20s
+  - {id: sand, type: Machine, cycle_time: 5s}
+  - {id: boards, type: Sink}
+  - {id: frames, type: Sink}
+flow:
+  - [panels, cut]
+  - {from: cut, when: "material == 'frame'", to: frames}
+  - {from: cut, to: sand}
+  - [sand, boards]
+"#;
+
+/// Of the last boards one is delivered at 600 s and one is still sanded. A board or a
+/// frame has been in the system since its panel was released.
+#[test]
+fn a_row_per_material_a_split_gives() {
+    let r = result(CUT);
+    assert_rows(
+        &r,
+        "created(cut)",
+        &[
+            ("", 72.0),
+            ("material=board", 48.0),
+            ("material=frame", 24.0),
+        ],
+    );
+    assert_rows(&r, "consumed(cut)", &[("", 24.0)]);
+    let (panels, boards) = (24.0 * 20.0 / 600.0, 24.0 * 5.0 / 600.0);
+    assert_rows(
+        &r,
+        "wip(cut)",
+        &[
+            ("", panels + boards),
+            ("material=board", boards),
+            ("material=frame", 0.0),
+            ("material=panel", panels),
+        ],
+    );
+    assert_rows(&r, "utilization(cut)", &[("", panels)]);
+    assert_rows(&r, "throughput(boards)", &[("", 47.0 / 600.0)]);
+    assert_rows(&r, "throughput(frames)", &[("", 24.0 / 600.0)]);
+    let row = |name: &str, statistic: &str| {
+        let wanted = format!("statistic={statistic}");
+        let rows = rows(&r, name).into_iter();
+        rows.filter(|(label, _)| *label == wanted)
+            .map(|(_, value)| value)
+            .sum::<f64>()
+    };
+    for statistic in ["min", "mean", "max"] {
+        assert!((row("lead_time(frames)", statistic) - 20.0).abs() < 1e-9);
+    }
+    assert!((row("lead_time(boards)", "min") - 25.0).abs() < 1e-9);
+    assert!((row("lead_time(boards)", "max") - 30.0).abs() < 1e-9);
+}
+
+/// What an inspection finds in a board counts against the sander, not against the cut or
+/// the wash before it: their unit was good once it was taken apart (ADR-0055 §6).
+#[test]
+fn a_cycle_before_a_split_is_good_once_the_unit_is_taken_apart() {
+    let model = CUT
+        .replace(
+            "  - {id: boards, type: Sink}\n",
+            "  - {id: wash, type: Machine, cycle_time: 1s}\n  \
+             - {id: check, type: Inspection, inspection_time: 1s, scrap_rate: 50%}\n  \
+             - {id: boards, type: Sink}\n",
+        )
+        .replace("[panels, cut]", "[panels, wash, cut]")
+        .replace("[sand, boards]", "[sand, check, boards]");
+    let r = result(&model);
+    let quality = |id: &str| {
+        rows(&r, &format!("oee({id})"))
+            .into_iter()
+            .find(|(label, _)| label.split(',').any(|l| l == "factor=quality"))
+            .unwrap()
+            .1
+    };
+    assert!((quality("wash") - 1.0).abs() < 1e-12);
+    assert!((quality("cut") - 1.0).abs() < 1e-12);
+    assert!(quality("sand") < 0.8);
+}
+
+#[test]
+fn a_person_reads_what_a_split_gave() {
+    let dir = TempDir::new();
+    let response = run_text(CUT, &RunRequest::new(), &dir.store()).unwrap();
+    let registry = taktsim_components::standard().unwrap();
+    let text = taktsim_run::text::run(&response, &registry, taktsim_run::text::Detail::Plain);
+    assert!(
+        text.contains("Taken apart") && text.contains("cut 24 parts into board 48 · frame 24"),
+        "{text}"
+    );
+    let diagram = render(&registry, ModelSource::Text(CUT, Format::Yaml)).unwrap();
+    let diagram = diagram.to_text();
+    assert!(
+        diagram.contains("cut<br/>Split<br/>takes: panel"),
+        "{diagram}"
+    );
+}

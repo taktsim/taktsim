@@ -72,6 +72,7 @@ mod sequence;
 mod shifts;
 mod sink;
 mod source;
+mod split;
 mod state;
 
 pub use assembly::Assembly;
@@ -96,4 +97,5 @@ pub use run::{
 };
 pub use sink::Sink;
 pub use source::Source;
+pub use split::Split;
 pub use state::{CalendarState, MachineState, SourceState};

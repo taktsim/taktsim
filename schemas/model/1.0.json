@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Machine, ShiftCalendar, Sink, Source. Generated from the Rust types; do not edit.",
+  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Machine, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit.",
   "if": {
     "not": {
       "required": [
@@ -825,6 +825,154 @@
             "type"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "mtbf"
+                ]
+              },
+              "then": {
+                "required": [
+                  "mttr"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mttr"
+                ]
+              },
+              "then": {
+                "required": [
+                  "mtbf"
+                ]
+              }
+            }
+          ],
+          "properties": {
+            "capacity": {
+              "$ref": "#/$defs/Count",
+              "description": "From 1 to 65535 parts."
+            },
+            "cycle_time": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
+            },
+            "cycle_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Distribution",
+                "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
+              },
+              "description": "The time one unit of a variant takes, instead of `cycle_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
+            },
+            "gives": {
+              "description": "What one unit becomes, each material once, at most 65535 parts in all. It may be left out where `takes` is a product: then a unit gives back its parts list.",
+              "items": {
+                "$ref": "#/$defs/GivenLine"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "id": {
+              "$ref": "#/$defs/ComponentId"
+            },
+            "ideal_cycle_time": {
+              "$ref": "#/$defs/Duration",
+              "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+            },
+            "ideal_cycle_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Duration",
+                "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+              },
+              "description": "The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
+            },
+            "mtbf": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The up time from the end of a repair (or time zero) to the next failure, in calendar time: it counts all the time the machine is up, whatever it does, so a failure can strike while it works, waits, is blocked or changes over, and it never counts the time it is down. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`."
+            },
+            "mttr": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`."
+            },
+            "setup": {
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "per_variant"
+                  ]
+                },
+                {
+                  "required": [
+                    "matrix"
+                  ]
+                }
+              ],
+              "description": "Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired.",
+              "properties": {
+                "matrix": {
+                  "description": "The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "A variant name, declared by some Source."
+                      },
+                      "time": {
+                        "$ref": "#/$defs/Distribution"
+                      },
+                      "to": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "A variant name, declared by some Source."
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "time"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "per_variant": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The changeover time of any change of variant the `matrix` does not list."
+                }
+              },
+              "type": "object"
+            },
+            "takes": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "The one material it takes, an id of `materials` or `products`: every edge to it brings this and nothing else."
+            },
+            "type": {
+              "const": "Split"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "takes",
+            "cycle_time"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1261,6 +1409,71 @@
           ]
         }
       ]
+    },
+    "GivenLine": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "qty_by_variant"
+            ]
+          },
+          "then": {
+            "required": [
+              "qty"
+            ]
+          }
+        }
+      ],
+      "description": "A material, and how many pieces of it one unit gives.",
+      "properties": {
+        "material": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "What the pieces are: an id of `materials` or `products`, not the one it takes."
+        },
+        "qty": {
+          "$ref": "#/$defs/Count",
+          "description": "How many pieces, from 0 to 65535 parts."
+        },
+        "qty_by_variant": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Count",
+            "description": "How many pieces, from 0 to 65535 parts."
+          },
+          "description": "How many a unit of a variant gives, instead of `qty`. Each is a variant some Source declares.",
+          "propertyNames": {
+            "$ref": "#/$defs/ComponentId"
+          },
+          "type": "object"
+        },
+        "qty_mix": {
+          "description": "The share of each count, instead of `qty`, each above 0 %, summing to 100 %: a yield drawn for each unit.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "qty": {
+                "$ref": "#/$defs/Count",
+                "description": "How many pieces, from 0 to 65535 parts."
+              },
+              "share": {
+                "$ref": "#/$defs/Ratio"
+              }
+            },
+            "required": [
+              "qty",
+              "share"
+            ],
+            "type": "object"
+          },
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "material"
+      ],
+      "type": "object"
     },
     "Include": {
       "description": "A file whose components, flow and observables come before the model's own; optionally pinned to the SHA-256 of its content.",

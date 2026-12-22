@@ -1,0 +1,19 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: frame, unit: parts}
+components:
+  - {id: panels, type: Source, material: panel}
+  - {id: cut, type: Split, takes: panel, gives: [{material: board, qty: 8 parts}], cycle_time: 30s}
+  - {id: other, type: Sink}
+  - {id: wash, type: Machine, cycle_time: 5s}
+  - {id: sink, type: Sink}
+flow:
+  - [panels, wash]
+  - {from: wash, when: "material == 'board'", to: cut}
+  - {from: wash, to: other}
+  - [cut, sink]
+# expect: flow[1] @ 16:12 NotAllowed

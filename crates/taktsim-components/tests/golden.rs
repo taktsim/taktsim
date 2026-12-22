@@ -476,3 +476,46 @@ fn m23_assembly() {
     assert!(made["body"] > 40 && made["vehicle"] > 40, "{made:?}");
     assert!(check_inspections(&r) > 40);
 }
+
+/// Splits with everything a Split can do (ADR-0055): a load made by an Assembly, fired
+/// and taken apart by its parts list; panels cut into two materials with a sampled yield
+/// and a count per variant; changeovers, failures, room for two, pieces that wait and
+/// hold their place, and bricks that go back for a second firing.
+#[test]
+fn m23_split() {
+    let yaml = with_lists(
+        &document(
+            "3h",
+            "  - {id: green, type: Source, material: brick, interarrival: {dist: exponential, mean: 40s}, variants: {red: 60%, blue: 40%}}\n  \
+             - {id: press, type: Machine, cycle_time: 10s}\n  \
+             - {id: set, type: Assembly, produces: load, cycle_time: 1min}\n  \
+             - {id: kiln, type: Machine, cycle_time: 20min, capacity: 3 parts}\n  \
+             - {id: unload, type: Split, takes: load, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.2}, mtbf: {dist: exponential, mean: 40min}, mttr: 3min}\n  \
+             - {id: check, type: Inspection, inspection_time: 5s, scrap_rate: 3%, rework_rate: 15%, rework_to: press}\n  \
+             - {id: panels, type: Source, material: panel, interarrival: {dist: exponential, mean: 90s}, variants: {red: 50%, blue: 50%}}\n  \
+             - {id: cut, type: Split, takes: panel, gives: [{material: board, qty_mix: [{qty: 4 parts, share: 80%}, {qty: 3 parts, share: 15%}, {qty: 0 parts, share: 5%}]}, {material: rest, qty: 1 parts, qty_by_variant: {blue: 0 parts}}], cycle_time: {dist: lognormal, mean: 1min, sigma: 0.3}, capacity: 2 parts, setup: {per_variant: 20s}}\n  \
+             - {id: sand, type: Machine, cycle_time: 20s}\n  \
+             - {id: sink, type: Sink}\n  \
+             - {id: bin, type: Sink}",
+            "  - [green, press, set, kiln, unload, check, sink]\n  \
+             - [panels, cut]\n  \
+             - {from: cut, when: \"material == 'rest'\", to: bin}\n  \
+             - {from: cut, to: sand}\n  \
+             - [sand, sink]",
+        ),
+        "materials:\n  \
+         - {id: brick, unit: parts}\n  \
+         - {id: panel, unit: parts}\n  \
+         - {id: board, unit: parts}\n  \
+         - {id: rest, unit: parts}\n\
+         products:\n  \
+         - {id: load, bom: [{material: brick, qty: 12 parts}]}",
+    );
+    case("m23_split", 55, "3h", &yaml);
+    let model = load(&yaml);
+    let r = run_model(&model, 55);
+    let made = check_materials(&r, &model);
+    assert!(made["load"] > 10 && made["brick"] > 100, "{made:?}");
+    assert!(made["board"] > 200 && made["rest"] > 20, "{made:?}");
+    assert!(check_inspections(&r) > 100);
+}

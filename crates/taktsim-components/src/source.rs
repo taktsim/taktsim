@@ -1078,7 +1078,8 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::PlannedStopEdge { .. }
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
-            | FlowMessage::Assembled { .. }) => {
+            | FlowMessage::Assembled { .. }
+            | FlowMessage::Pieces { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),

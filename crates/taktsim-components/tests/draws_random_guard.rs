@@ -65,6 +65,7 @@ fn every_draws_random_destructures_its_parameters() {
         "Machine",
         "Sink",
         "Source",
+        "Split",
     ] {
         assert!(
             types.contains(&expected),

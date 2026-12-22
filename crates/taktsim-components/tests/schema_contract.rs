@@ -59,8 +59,8 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     );
     let schema = schema();
     let entries = schema["$defs"]["Component"]["oneOf"].as_array().unwrap();
-    // ADR-0037 §2 adds ShiftCalendar, ADR-0054 Assembly.
-    assert_eq!(entries.len(), 7);
+    // ADR-0037 §2 adds ShiftCalendar, ADR-0054 Assembly, ADR-0055 Split.
+    assert_eq!(entries.len(), 8);
     for entry in entries {
         assert_eq!(entry["additionalProperties"], false);
     }
@@ -148,6 +148,29 @@ fn documented_shapes_load_and_the_schema_accepts_them() {
     );
     support::load(&assembly);
     assert!(checker.valid(&schema, &tree(&assembly)), "{assembly}");
+    // A Split with every form of what it gives, and none (ADR-0055).
+    for gives in [
+        "",
+        "gives: [{material: brick, qty: 480 parts}], ",
+        "gives: [{material: brick, qty: 480 parts, qty_by_variant: {red: 0 parts}}, {material: dust, qty: 1 parts}], ",
+        "gives: [{material: brick, qty_mix: [{qty: 480 parts, share: 90%}, {qty: 479 parts, share: 10%}]}], ",
+    ] {
+        let split = support::with_lists(
+            &support::document(
+                "1h",
+                &format!(
+                    "  - {{id: loads, type: Source, material: load, variants: {{red: 50%, blue: 50%}}}}\n  \
+                     - {{id: unload, type: Split, takes: load, {gives}cycle_time: 8min}}\n  \
+                     - {{id: sink, type: Sink}}"
+                ),
+                "  - [loads, unload, sink]",
+            ),
+            "materials: [{id: brick, unit: parts}, {id: dust, unit: parts}]\n\
+             products: [{id: load, bom: [{material: brick, qty: 480 parts}]}]",
+        );
+        support::load(&split);
+        assert!(checker.valid(&schema, &tree(&split)), "{split}");
+    }
 }
 
 /// The corpus files whose rule a schema cannot state, each with the reason.
@@ -397,6 +420,34 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("source-material-missing.yaml", "the materials"),
     ("source-material-unknown.yaml", "the materials"),
     ("source-material-without-materials.yaml", "the materials"),
+    // What a Split takes and gives (ADR-0055).
+    ("split-edge-of-another-material.yaml", "the flow"),
+    ("split-edge-that-brings-nothing.yaml", "the flow"),
+    ("split-gives-count-too-large.yaml", "the quantity's value"),
+    ("split-gives-material-twice.yaml", "two entries compared"),
+    ("split-gives-material-unknown.yaml", "the materials"),
+    ("split-gives-missing.yaml", "the products"),
+    ("split-gives-none.yaml", "the quantity's value"),
+    ("split-gives-sum-too-large.yaml", "a sum of quantities"),
+    ("split-gives-variant-unknown.yaml", "the Sources' variants"),
+    ("split-gives-what-it-takes.yaml", "two entries compared"),
+    (
+        "split-gives-without-a-count.yaml",
+        "two keys, one of them needed",
+    ),
+    ("split-loop-every-piece-back.yaml", "the flow"),
+    ("split-loop-every-piece-of-a-variant-back.yaml", "the flow"),
+    ("split-loop-max-reworks.yaml", "the flow"),
+    ("split-loop-retest.yaml", "the flow"),
+    ("split-mix-count-twice.yaml", "two entries compared"),
+    ("split-mix-share-zero.yaml", "the quantity's value"),
+    ("split-mix-shares-sum.yaml", "a sum of quantities"),
+    ("split-mix-with-qty.yaml", "two keys, one of them needed"),
+    ("split-piece-sent-back.yaml", "the flow"),
+    ("split-pieces-meet-again.yaml", "the flow"),
+    ("split-takes-unknown.yaml", "the materials"),
+    ("split-two-materials-over-one-edge.yaml", "the flow"),
+    ("split-without-materials.yaml", "the materials"),
 ];
 
 #[test]
@@ -433,7 +484,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (221, 92));
+    assert_eq!((files, rejected), (253, 100));
 }
 
 #[test]
