@@ -55,6 +55,7 @@ mod beta;
 mod difference;
 mod error;
 mod f_dist;
+mod groups;
 mod interval;
 mod judge;
 mod kpi;
@@ -72,6 +73,7 @@ pub use difference::{
     VerdictInterval, paired_difference, verdict, welch_difference,
 };
 pub use error::StatsError;
+pub use groups::{GroupFold, GroupKpis};
 pub use interval::{ConfidenceInterval, Summary};
 pub use judge::{
     Basis, GapInterval, Judgement, Method, NotJudged, Side, Verdict, basis, judge, welch_df,
