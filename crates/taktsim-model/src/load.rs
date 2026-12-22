@@ -336,6 +336,8 @@ struct Source {
     text: String,
     /// The hash of an included file's bytes.
     sha256: Option<String>,
+    /// Whether it is the CSV file of the orders.
+    orders: bool,
 }
 
 impl<'a> Loader<'a> {
@@ -429,6 +431,7 @@ impl<'a> Loader<'a> {
             name: None,
             text: text.to_owned(),
             sha256: None,
+            orders: false,
         };
         self.load(source, format, self.resolver, None)
     }
@@ -481,6 +484,7 @@ impl<'a> Loader<'a> {
             name: Some(name.clone()),
             text,
             sha256: None,
+            orders: false,
         };
         self.load(source, format, Some(resolver), own_name)
     }
@@ -579,7 +583,11 @@ impl<'a> Loader<'a> {
             .map(|source| ReadFile {
                 name: source.name.clone(),
                 sha256: source.sha256.clone(),
-                tree: syntax::recover(&source.text),
+                tree: if source.orders {
+                    crate::orders::csv_tree(&source.text)
+                } else {
+                    syntax::recover(&source.text)
+                },
             })
             .collect();
         let again = |overrides: &[Override], edits: Option<(usize, &[Edit])>| {
@@ -587,6 +595,7 @@ impl<'a> Loader<'a> {
                 name: files.first().and_then(|f| f.name.clone()),
                 text: String::new(),
                 sha256: None,
+                orders: false,
             };
             let given = Given {
                 files: &files,
@@ -652,6 +661,13 @@ struct Given<'g> {
     files: &'g [ReadFile],
     /// Changes to the file at this position.
     edits: Option<(usize, &'g [Edit])>,
+}
+
+/// The file at `path` if it was read before, and its position; an example may name another.
+fn given_file<'g>(given: Option<Given<'g>>, path: &str) -> Option<(usize, &'g ReadFile)> {
+    let files = given?.files.iter().enumerate().skip(1);
+    let mut named = files.filter(|(_, file)| file.name.as_deref() == Some(path));
+    named.next()
 }
 
 /// The lists of the model file and its includes, joined.
@@ -738,12 +754,18 @@ impl Run<'_> {
             control,
             shifts,
             materials,
+            orders,
             parts: own,
             start,
             ..
         } = main;
         parts.push(own);
         let main_place = Place::new(self.sources[0].name.clone(), start);
+        // The list's file is read last, so its errors come after those of the includes.
+        let orders = orders.and_then(|orders| match orders {
+            crate::orders::Orders::File(file) => self.order_file(&file, resolver),
+            crate::orders::Orders::List(list) => Some(list),
+        });
         let Merged {
             components,
             mut flow,
@@ -778,12 +800,22 @@ impl Run<'_> {
             .collect();
         precision.sort_by(|a, b| a.observable().text().cmp(b.observable().text()));
         let observe = observe?;
+        let experiment = experiment.finish(precision);
+        let ids: Vec<&str> = materials
+            .iter()
+            .map(crate::materials::Material::id)
+            .chain(products.iter().map(crate::materials::Product::id))
+            .collect();
+        let orders = orders?;
+        for (place, path, kind) in crate::orders::check(&orders, &experiment, &main_place, &ids) {
+            self.error(&place, path, kind);
+        }
         if !self.errors.is_empty() {
             return None;
         }
         let document = Document {
             model,
-            experiment: experiment.finish(precision),
+            experiment,
             components,
             flow,
             observe,
@@ -791,6 +823,7 @@ impl Run<'_> {
             shifts,
             materials,
             products,
+            orders,
         };
         self.finish(document, included, &main_place)
     }
@@ -883,24 +916,8 @@ impl Run<'_> {
         resolver: &dyn Resolver,
     ) -> Option<(Parts, String)> {
         let name = Some(spec.path.clone());
-        let file_error = |kind| LoadError::new(name.clone(), None, FieldPath::default(), kind);
-        // Registered before reading, so errors follow `include:` order even
-        // for a file that cannot be read.
-        self.sources.push(Source {
-            name: name.clone(),
-            text: String::new(),
-            sha256: None,
-        });
-        let index = self.sources.len() - 1;
-        // A file read before; an example may name another.
-        if let Some(given) = self.given
-            && let Some((at, file)) = given
-                .files
-                .iter()
-                .enumerate()
-                .skip(1)
-                .find(|(_, file)| file.name == name)
-        {
+        let index = self.add_source(&spec.path, false);
+        if let Some((at, file)) = given_file(self.given, &spec.path) {
             let sha256 = file.sha256.clone()?;
             let mut root = file.tree.clone()?;
             if !self.pinned(spec, &sha256) {
@@ -911,36 +928,124 @@ impl Run<'_> {
             self.change(&mut root, name.as_deref(), at);
             return Some((self.fragment(&root, name)?, sha256));
         }
-        let bytes = match resolver.read(&spec.path) {
-            Ok(bytes) => bytes,
+        let (bytes, sha256) = self.read_bytes(index, &spec.field, resolver)?;
+        if !self.pinned(spec, &sha256) {
+            return None;
+        }
+        self.keep_text(index, bytes)?;
+        let mut root = self.parse(index, spec.format())?;
+        let found = self.pending.apply(&mut root, name.as_deref(), false);
+        self.errors.extend(found);
+        Some((self.fragment(&root, name)?, sha256))
+    }
+
+    /// Reads the file `orders:` names and the list in it (ADR-0056 §1).
+    fn order_file(
+        &mut self,
+        file: &crate::orders::OrderFile,
+        resolver: Option<&dyn Resolver>,
+    ) -> Option<Vec<crate::orders::Order>> {
+        let Some(resolver) = resolver else {
+            let kind = LoadErrorKind::NotAllowed {
+                found: format!("the file `{}` in a model given as text", file.path),
+                allowed: "a list of orders in the model, or a model loaded from a file, whose \
+                          directory the path is read from"
+                    .to_owned(),
+                example: crate::orders::LIST_EXAMPLE.to_owned(),
+            };
+            self.error(&file.place, file.section.clone(), kind);
+            return None;
+        };
+        let index = self.add_source(&file.path, true);
+        let mut cx = Decoder::new(Some(file.path.clone()));
+        let orders = if let Some((at, given)) = given_file(self.given, &file.path) {
+            let sha256 = given.sha256.clone()?;
+            let mut root = given.tree.clone()?;
+            if !self.pinned_orders(file, &sha256) {
+                return None;
+            }
+            self.change(&mut root, Some(&file.path), at);
+            crate::orders::read_tree(&root, &mut cx)
+        } else {
+            let (bytes, sha256) = self.read_bytes(index, &file.field, resolver)?;
+            if !self.pinned_orders(file, &sha256) {
+                return None;
+            }
+            self.keep_text(index, bytes)?;
+            crate::orders::read_csv(&self.sources[index].text, &mut cx)
+        };
+        self.errors.extend(cx.into_errors());
+        orders
+    }
+
+    /// Whether the file of the orders has the hash pinned beside it, if there is one.
+    fn pinned_orders(&mut self, file: &crate::orders::OrderFile, sha256: &str) -> bool {
+        let Some((pinned, place)) = file.sha256.as_ref().filter(|(hash, _)| hash != sha256) else {
+            return true;
+        };
+        let kind = LoadErrorKind::NotAllowed {
+            found: format!("{pinned}, but `{}` has SHA-256 {sha256}", file.path),
+            allowed: "the SHA-256 of the file".to_owned(),
+            example: sha256.to_owned(),
+        };
+        let path = file.section.child(Segment::Key("sha256".to_owned()));
+        self.error(place, path, kind);
+        false
+    }
+
+    /// Registers a file the model names before it is read, so errors follow the order of
+    /// the files even for one that cannot be read; its index.
+    fn add_source(&mut self, path: &str, orders: bool) -> usize {
+        self.sources.push(Source {
+            name: Some(path.to_owned()),
+            text: String::new(),
+            sha256: None,
+            orders,
+        });
+        self.sources.len() - 1
+    }
+
+    /// The bytes of source `index`, which `field` names, and their SHA-256.
+    fn read_bytes(
+        &mut self,
+        index: usize,
+        field: &FieldPath,
+        resolver: &dyn Resolver,
+    ) -> Option<(Vec<u8>, String)> {
+        let name = self.sources[index].name.clone();
+        match resolver.read(name.as_deref()?) {
+            Ok(bytes) => {
+                let sha256 = ModelHash::of(&bytes).to_string();
+                self.sources[index].sha256 = Some(sha256.clone());
+                Some((bytes, sha256))
+            }
             Err(e) => {
                 // Named by the file it could not read, and placed at the entry
                 // that names it, where the fix goes: nothing inside was read.
                 let kind = LoadErrorKind::Io { error: e.kind() };
                 self.errors
-                    .push(LoadError::new(name.clone(), None, spec.field.clone(), kind));
-                return None;
+                    .push(LoadError::new(name, None, field.clone(), kind));
+                None
             }
-        };
-        let sha256 = ModelHash::of(&bytes).to_string();
-        self.sources[index].sha256 = Some(sha256.clone());
-        if !self.pinned(spec, &sha256) {
-            return None;
         }
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
+    }
+
+    /// Keeps `bytes` as the text of source `index`; `None` if they are not UTF-8.
+    fn keep_text(&mut self, index: usize, bytes: Vec<u8>) -> Option<()> {
+        match String::from_utf8(bytes) {
+            Ok(text) => {
+                self.sources[index].text = text;
+                Some(())
+            }
             Err(e) => {
                 let offset = e.utf8_error().valid_up_to();
+                let name = self.sources[index].name.clone();
+                let kind = LoadErrorKind::NotUtf8 { offset };
                 self.errors
-                    .push(file_error(LoadErrorKind::NotUtf8 { offset }));
-                return None;
+                    .push(LoadError::new(name, None, FieldPath::default(), kind));
+                None
             }
-        };
-        self.sources[index].text = text;
-        let mut root = self.parse(index, spec.format())?;
-        let found = self.pending.apply(&mut root, name.as_deref(), false);
-        self.errors.extend(found);
-        Some((self.fragment(&root, name)?, sha256))
+        }
     }
 
     /// Whether an included file has the hash its entry pins, if it pins one.

@@ -158,6 +158,15 @@ impl Included {
 /// Checks an include path: relative, `/` separators, portable file names,
 /// no `..`, a `.yaml`, `.yml` or `.json` file.
 pub(crate) fn check_path(path: &str) -> Result<(), IncludePathProblem> {
+    check_file_name(path)?;
+    if Format::from_path(Path::new(path)).is_none() {
+        return Err(IncludePathProblem::Extension);
+    }
+    Ok(())
+}
+
+/// The rules of a path that hold for every file a model names, whatever its extension.
+pub(crate) fn check_file_name(path: &str) -> Result<(), IncludePathProblem> {
     if path.contains('\\') {
         return Err(IncludePathProblem::Backslash);
     }
@@ -176,9 +185,6 @@ pub(crate) fn check_path(path: &str) -> Result<(), IncludePathProblem> {
         {
             return Err(IncludePathProblem::Character(c));
         }
-    }
-    if Format::from_path(Path::new(path)).is_none() {
-        return Err(IncludePathProblem::Extension);
     }
     Ok(())
 }
@@ -225,10 +231,11 @@ impl Decode for IncludePath {
 
 /// One segment of an include path in the schema's pattern: letters,
 /// digits, `.`, `_`, `-`, but not `.` or `..` alone.
-const SEGMENT: &str = r"(?:[A-Za-z0-9_-]|\.[A-Za-z0-9_-]|\.\.[A-Za-z0-9._-])[A-Za-z0-9._-]*";
+pub(crate) const SEGMENT: &str =
+    r"(?:[A-Za-z0-9_-]|\.[A-Za-z0-9_-]|\.\.[A-Za-z0-9._-])[A-Za-z0-9._-]*";
 
 /// A pinned hash: 64 lowercase hex digits.
-struct Sha256(String);
+pub(crate) struct Sha256(pub(crate) String);
 
 impl Decode for Sha256 {
     const EXPECTED: &'static str = "a SHA-256 as 64 lowercase hex digits";
