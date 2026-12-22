@@ -805,8 +805,6 @@ exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB 
 ```
 
 Without traces, twenty runs take more than ten times less space, with the same numbers.
-When traces may take 1 GiB or more, `run` warns after its first run, before the others
-start.
 Such a run cannot answer `trace query`; the error gives the command that brings its
 trace back, by running it again:
 
@@ -818,6 +816,9 @@ taktsim trace query <run-id>   # refused: exit code 1
 ```text
 error[trace.not_kept] <run-id>: run taktsim-core-… is in the store without its trace; running its stored model again with `--no-reuse` gives the trace back, once the new run compares equal to the stored one
 ```
+
+When the traces of a command may take 1 GiB or more, `run` says so after its first run,
+before it starts the others.
 
 To free the space, remove the experiment without traces. Run it again first: it answers
 at once from the store, and prints its id.

@@ -1127,9 +1127,13 @@ fn run_within<D: Domain>(
             let traces_kept_anyway = u32::from(
                 request.no_traces && !one.reused && keeps_its_trace(registry, &model, &one.result),
             );
-            if !request.no_traces && !one.reused && one.partial.is_none() {
-                let trace = one.result.runs.first().and_then(|run| run.trace.as_ref());
-                space.check(trace.map_or(0, |trace| trace.bytes), 1);
+            if !request.no_traces
+                && !one.reused
+                && one.partial.is_none()
+                && let [run] = one.result.runs.as_slice()
+                && let (Some(id), Some(trace)) = (&run.run_id, &run.trace)
+            {
+                space.after_one(trace.bytes, id);
             }
             let ended = match one.partial {
                 None | Some(RunOutcome::Horizon | RunOutcome::Idle) => Ended::Complete,

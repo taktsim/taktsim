@@ -9,6 +9,7 @@ use std::num::NonZeroUsize;
 
 use crate::RunRequest;
 use crate::diagnostic::Diagnostic;
+use crate::id::RunId;
 use crate::text::size_text;
 
 /// The name of the warning.
@@ -65,7 +66,24 @@ impl<'a> TraceSpace<'a> {
 
     /// Says once, at once, that `runs` runs with a trace of `bytes` each take a lot of
     /// space, if they do.
-    pub(crate) fn check(&self, bytes: u64, runs: u64) {
+    pub(crate) fn before_the_others(&self, bytes: u64, runs: u64) {
+        self.check(bytes, runs, |takes| {
+            format!(
+                "{takes}; stopped and started again with `--no-traces`, the results are the same and the runs not yet stored leave no trace, so `trace query` cannot read them"
+            )
+        });
+    }
+
+    /// Says the same of a single run, `id`, whose trace is in the store already.
+    pub(crate) fn after_one(&self, bytes: u64, id: &RunId) {
+        self.check(bytes, 1, |takes| {
+            format!(
+                "{takes}; `taktsim store remove {id}` frees it, and with `--no-traces` a run that is not stored yet gives the same results and leaves no trace, so `trace query` cannot read it"
+            )
+        });
+    }
+
+    fn check(&self, bytes: u64, runs: u64, avoid: impl Fn(&str) -> String) {
         let total = bytes.saturating_mul(runs);
         if total < self.limits.kept || self.said.borrow().is_some() {
             return;
@@ -80,19 +98,14 @@ impl<'a> TraceSpace<'a> {
             )
         };
         let line = if self.avoidable {
-            Diagnostic::warning(
-                LARGE_TRACES,
-                format!(
-                    "{takes}; with `--no-traces` the results are the same and the traces are not kept, so `trace query` cannot read those runs"
-                ),
-            )
-            .at("--no-traces")
-            .example("--no-traces")
+            Diagnostic::warning(LARGE_TRACES, avoid(&takes))
+                .at("--no-traces")
+                .example("--no-traces")
         } else {
             Diagnostic::warning(
                 LARGE_TRACES,
                 format!(
-                    "{takes}; the search for the warm-up reads them, so they can be left out with `--no-traces` only once the model states a fixed warm-up, such as `warm_up: 2h`"
+                    "{takes}; the search for the warm-up reads them, so they can be left out with `--no-traces` only once the model states a fixed warm-up: this call's result gives one to copy, `warm_up.length`"
                 ),
             )
             .at("experiment.warm_up")
@@ -126,7 +139,7 @@ mod tests {
 
     fn warning(avoidable: bool, bytes: u64, runs: u64) -> Option<Diagnostic> {
         let space = TraceSpace::new(Limits::DEFAULT, avoidable, &|_| {});
-        space.check(bytes, runs);
+        space.before_the_others(bytes, runs);
         space.into_warning()
     }
 
@@ -147,6 +160,21 @@ mod tests {
         assert!(warning(true, u64::MAX, u64::MAX).is_some(), "saturates");
     }
 
+    /// The trace of one run is stored when it is said, and `--no-traces` leaves it there:
+    /// the advice names what frees it.
+    #[test]
+    fn one_run_is_told_how_to_free_its_trace() {
+        let id: RunId = format!("taktsim-core-{}", "0".repeat(64)).parse().unwrap();
+        let space = TraceSpace::new(Limits::DEFAULT, true, &|_| {});
+        space.after_one(GIB, &id);
+        let line = space.into_warning().unwrap();
+        assert!(
+            line.message
+                .contains(&format!("`taktsim store remove {id}` frees it")),
+            "{line:?}"
+        );
+    }
+
     /// `--no-traces` is refused with a warm-up MSER-5 detects, so it is not the advice.
     #[test]
     fn a_detected_warm_up_gets_the_advice_that_works() {
@@ -160,8 +188,8 @@ mod tests {
         let count = std::cell::Cell::new(0);
         let early = |_: &Diagnostic| count.set(count.get() + 1);
         let space = TraceSpace::new(Limits::DEFAULT, true, &early);
-        space.check(GIB, 1);
-        space.check(GIB, 2);
+        space.before_the_others(GIB, 1);
+        space.before_the_others(GIB, 2);
         assert_eq!(count.get(), 1);
     }
 
