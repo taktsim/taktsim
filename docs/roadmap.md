@@ -697,8 +697,8 @@ station and watch it appear.
 - **M31a, play:** play, pause and speed; units that glide between stations;
   stations that glow by their state; the results so far beside the drawing, marked as those
   of a single run, which has no error bound.
-- **M31b, jump:** scrub to any moment, step to the next event, and open a
-  stored run at a moment. Long runs: spec §14's target covers 8 hours; for
+- **M31b, jump:** scrub to any moment on the strip of the run (spec §14), step
+  to the next event, and open a stored run at a moment. Long runs: spec §14's target covers 8 hours; for
   weeks the milestone measures and states what a jump costs, in time and
   memory.
 
