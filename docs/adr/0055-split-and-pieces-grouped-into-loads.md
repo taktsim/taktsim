@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-22, PR #215), by review
 - Blocks: M23b
 - Amends: spec §4; ADR-0022 §5; ADR-0023 §8; ADR-0025 §1, §2; ADR-0035 §3, §4; ADR-0039 §4, §7;
-  ADR-0053 §3; ADR-0054 §4 to §7
+  ADR-0053 §3; ADR-0054 §2, §4 to §7
 
 ## Context
 
@@ -39,7 +39,7 @@ names the pieces, an Assembly makes it, and a Split takes it apart. In between i
 takes one place, and counts as one in `wip` and `throughput`, in the row of its own material.
 
 An Assembly waits for a full load: a last one that never fills stays there. As ADR-0054 §2 says,
-a load carries the variant, priority, due date and release of its oldest piece. So its pieces
+a load carries the variant, priority, due date and release of its oldest main piece. So its pieces
 come back as old as that one, and a load of several variants comes back as one. A line that
 loads by variant orders its Source by whole loads (ADR-0034), which holds as long as nothing is
 scrapped or reordered before the loading.
@@ -67,7 +67,8 @@ It behaves as a Machine, with states, failures, calendars, changeovers and rules
 for the end of a cycle:
 
 - The pieces are created, in the order of the list, and the unit leaves the model as `consumed`.
-  Each line with a mix draws its quantity then, once, from the station's stream `yield`.
+  Each line with a mix then draws its quantity, once, from the station's stream `yield`, also in
+  the order of the list, which the normalized form keeps.
 - Each piece takes over the unit's variant, priority and due date, and its lead time counts from
   that unit's release. Its quality starts anew.
 - Each piece leaves on its own, by the edge its material or variant calls for. The unit's work place
@@ -91,9 +92,10 @@ meet again in one product, at any depth.
 **A loop may pass a Split,** as when fired bricks go back for a second firing. Then:
 
 - What comes back is a new piece, `unchecked` and with no reworks. So where a way
-  over the flow from an Inspection's `rework_to`, up to its first return there, passes a Split,
-  `retest`, `max_reworks` and a rework rate of 100 %, for any variant, are refused: the first two
-  would do nothing, and the third would never end.
+  over the flow from an Inspection's `rework_to`, that station included, back to the Inspection
+  passes a Split,
+  `retest`, `max_reworks` and a rework rate of 100 %, for any variant, are refused: the third would
+  never end, and the first two would start anew with each piece.
 - A return lane of such a loop has no bound (ADR-0053 §3), since one place in it can stand for
   many pieces. If more comes out than went in, the loop grows until the limit on parts alive ends
   the run (ADR-0028).
@@ -116,8 +118,8 @@ consumed. At the start it writes tag 35 for each material it gives. The format s
 
 ### 6. Results
 
-No metric is new. `created(<split>)` has a row per material given, `consumed(<split>)` is the units
-taken apart, and their ratio is the yield. `wip(<split>)` counts the unit until its cycle ends,
+No metric is new. `created(<split>)` has a row per material given, also for only one, and
+`consumed(<split>)` is the units taken apart, without rows, and their ratio is the yield. `wip(<split>)` counts the unit until its cycle ends,
 then the pieces still there, with a row per material. Every KPI of a Machine accepts a Split. For
 OEE, a cycle on a unit is good once a Split has taken it apart, its own cycle included: what an
 inspection finds in a piece counts against the stations after the Split, not against the kiln.
