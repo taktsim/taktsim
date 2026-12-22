@@ -691,11 +691,26 @@ pub(crate) fn csv_tree(text: &str) -> Option<Node> {
 
 /// Reads the list in a tree of [`csv_tree`].
 pub(crate) fn read_tree(root: &Node, cx: &mut Decoder) -> Option<Vec<Order>> {
-    let Value::Map(entries) = root.value() else {
-        return None;
+    let list = match root.value() {
+        Value::Map(entries) => entries.iter().find(|entry| entry.key() == SECTION),
+        Value::Null
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Float(_)
+        | Value::Str(_)
+        | Value::List(_) => None,
     };
-    let list = entries.iter().find(|entry| entry.key() == SECTION)?;
     cx.within(Segment::Key(SECTION.to_owned()), |cx| {
+        let Some(list) = list else {
+            // A change tried took the list away, which no file of orders can.
+            let kind = LoadErrorKind::MissingField {
+                field: SECTION,
+                expected: "a line per order",
+                example: LIST_EXAMPLE,
+            };
+            cx.error(root.start(), kind);
+            return None;
+        };
         decode_list(list.value(), cx)
     })
 }

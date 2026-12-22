@@ -333,6 +333,18 @@ fn a_domain_without_orders_does_not_know_them() {
 }
 
 #[test]
+fn a_file_with_too_many_orders_is_offered_nothing() {
+    let lines: Vec<String> = (0..=65_535)
+        .map(|i| format!("o{i},1,2026-03-02,2026-03-03\n"))
+        .collect();
+    let csv = format!("id,quantity,release,due\n{}", lines.concat());
+    let errors = from_file(&csv).unwrap_err();
+    assert_eq!(summary(&errors), ["orders @ 1:1 NotAllowed"]);
+    assert_eq!(errors.first().example(), None);
+    assert!(errors.first().fix().is_none());
+}
+
+#[test]
 fn what_an_error_in_the_file_offers_works_in_its_cell() {
     let head = "id,quantity,release,due\n";
     for (cells, offered) in [
