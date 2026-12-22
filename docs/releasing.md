@@ -404,3 +404,21 @@ needs it.
    owner's approval, the first one recorded. It was green at 22:07: the nine
    crates are on crates.io at 0.2.1.
 4. The release was published at 22:08.
+
+**How 0.3.0 went, on 2026-12-22:**
+
+1. The release pull request #229 merged at 20:08 UTC, and its last commit was
+   tagged. Two macOS jobs of the tag's `release` run never got a machine.
+2. The owner then dropped macOS and removed the tag. No draft existed, and
+   nothing was published. #234 merged at 21:12; the tag `v0.3.0` points at its
+   last commit, `c1851e9`, on `main`.
+3. The new tag's `release` run
+   ([51176417610](https://github.com/taktsim/taktsim/actions/runs/51176417610))
+   was green after six minutes, with the five files on the draft and only 0.3.0's
+   notes.
+4. The `publish` run
+   ([51180647492](https://github.com/taktsim/taktsim/actions/runs/51180647492)),
+   with **auth: trusted**, was started by the owner in the browser, and GitHub
+   recorded the owner's approval. It was green at 22:10: the nine crates are on
+   crates.io at 0.3.0.
+5. The release was published at 22:11.

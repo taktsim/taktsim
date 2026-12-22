@@ -76,8 +76,8 @@ measurements.
 | [0059](0059-a-container-image.md) | A container image, published to GitHub's registry | accepted | after 0.3.0 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
-before the tier that needs them: async boundary (with the network adapters
-or the viewer, which left v0.2 on 2026-12-05; roadmap, "Later tiers"),
+before the tier that needs them: async boundary (with the viewer,
+v0.4, or the network adapters; roadmap, "Later tiers"),
 viewer rendering stack (with the viewer, v0.4), optimizers (v0.5), benchmark
 data (v0.5), parameter library
 (v0.5). (The three numbers amended by ADR-0050: Calibrate, v0.3 until

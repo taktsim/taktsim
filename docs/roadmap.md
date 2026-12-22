@@ -13,16 +13,12 @@ milestone last. The full plans of the finished ones are in Git:
 
 ## Next steps (2026-12-22)
 
-Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20) and v0.2.1 (2026-12-21);
-how each went is in [`docs/releasing.md`](releasing.md). Every milestone of
-v0.1 and v0.2 is done.
+Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21) and
+v0.3.0 (2026-12-22, without a macOS build: owner, PR #234); how each went is in
+[`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
+done.
 
-**Next is the release of v0.3 Lines** (ADR-0050): which kinds of line a model
-can describe. M21 to M26 are done; 0.3.0 ships without a macOS build (owner,
-2026-12-22, PR #234), and tagging and publishing it are the owner's steps
-([`docs/releasing.md`](releasing.md)).
-
-After it, in this order:
+**Next**, in this order:
 
 1. **0.3.1, fixes only**, first that a run fills the disk (issue #137);
 2. **a full review of the architecture**;
@@ -46,8 +42,8 @@ Milestones that need nothing from each other may be built side by side
 request and ADR number. A track does not edit the roadmap, the ADR index or
 CLAUDE.md; the lead session integrates. A Try it step that needs another
 track's milestone is done when that milestone lands. Open: the container
-image (PR #235). Planned: the first half of the Claude Code plugin, once 0.3.0
-is published, and M29 beside M28 ("v0.4 Viewer").
+image (PR #235). Planned: the first half of the Claude Code plugin, and
+M29 beside M28 ("v0.4 Viewer").
 
 ---
 
@@ -478,10 +474,10 @@ lots against a quicker changeover (step 17).
 
 ### M26 — v0.3 release
 
-Status: merged (2026-12-22, PR #229), with the acceptance checklist
+Status: done; 0.3.0 was released on 2026-12-22. PR #229 brought the acceptance checklist
 ([`docs/v0.3-acceptance.md`](v0.3-acceptance.md), with the performance figures), the
 reality check ([`docs/reality-check-v0.3.md`](reality-check-v0.3.md)) and the Try it
-pages. Tagging and publishing 0.3.0 are the owner's steps.
+pages.
 
 - Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C16,
   linked to its test or report.
@@ -547,8 +543,7 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: planned. It starts once 0.3.0 is published and "Before v0.4" below is
-done. The milestones continue v0.3's numbers and come one at a time, but for
+Status: planned. It starts once "Before v0.4" below is done. The milestones continue v0.3's numbers and come one at a time, but for
 M29, which can run beside M28. Each ends with a step on the Try it page; M29
 is tried with M30. Each ADR is written when its milestone starts, from the
 next free number on.
@@ -577,8 +572,7 @@ write-back.
 
 In this order:
 
-1. **0.3.0 is published** (the owner's step), with the owner's verdict on its
-   Try it page.
+1. **The owner's verdict on 0.3.0**, from its Try it page.
 2. **0.3.1, fixes only** (a patch only fixes, ADR-0031 §7):
    - **a run no longer fills the disk** (issue #137, first): it warns before a
      large trace, and the temporary files of parallel replications stay within
@@ -747,7 +741,7 @@ Proposed 2026-12-22; approving PR #233 decides its place. A thin layer over
 the CLI, which stays the agent interface (ADR-0019): no logic of its own and
 no MCP server.
 
-- **First half, a parallel track** once 0.3.0 is published: a skill that tells
+- **First half, a parallel track:** a skill that tells
   Claude when to use taktsim and to start with `taktsim describe`, and that says
   how to install the program if it is missing. No interface. Small.
 - **Second half, in M32:** a command that opens the viewer in Desktop's browser
