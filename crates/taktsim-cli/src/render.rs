@@ -79,7 +79,10 @@ pub(crate) fn store_line(response: &RunResponse, store: &str) -> String {
             "ran, and nothing is kept in the store {store}: only a run that reaches its end is stored"
         ),
         0 => format!("ran in the store {store}"),
-        reused if reused == counted => format!("reused in the store {store}"),
+        reused if reused == counted && response.reused => format!("reused in the store {store}"),
+        reused if reused == counted => format!(
+            "reused {reused} of the runs in the store {store}; nothing is kept of the others, which did not reach their end"
+        ),
         reused => format!(
             "reused {reused} of {counted} runs and ran {} in the store {store}",
             counted - reused

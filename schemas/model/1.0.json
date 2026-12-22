@@ -517,11 +517,21 @@
             {
               "anyOf": [
                 {
+                  "properties": {
+                    "takt": {
+                      "minProperties": 1
+                    }
+                  },
                   "required": [
                     "takt"
                   ]
                 },
                 {
+                  "properties": {
+                    "setup": {
+                      "minProperties": 1
+                    }
+                  },
                   "required": [
                     "setup"
                   ]
@@ -609,6 +619,30 @@
         {
           "additionalProperties": false,
           "allOf": [
+            {
+              "anyOf": [
+                {
+                  "properties": {
+                    "cycle_time": {
+                      "minProperties": 1
+                    }
+                  },
+                  "required": [
+                    "cycle_time"
+                  ]
+                },
+                {
+                  "properties": {
+                    "cycle_time_by_variant": {
+                      "minProperties": 1
+                    }
+                  },
+                  "required": [
+                    "cycle_time_by_variant"
+                  ]
+                }
+              ]
+            },
             {
               "if": {
                 "required": [
@@ -736,8 +770,7 @@
           },
           "required": [
             "id",
-            "type",
-            "cycle_time"
+            "type"
           ],
           "type": "object"
         },

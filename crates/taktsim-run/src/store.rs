@@ -230,6 +230,14 @@ impl Store {
         Err(Failure::one(FailureClass::Io, line))
     }
 
+    /// Whether there is a store here: its `store.json`, or runs that say so without it.
+    /// Another directory, or one a first write was interrupted in, holds none.
+    pub(crate) fn is_there(&self) -> bool {
+        let runs = || fs::read_dir(self.root.join("runs"));
+        let holds_runs = || runs().is_ok_and(|mut all| all.next().is_some());
+        self.root.join("store.json").is_file() || (holds_runs() && self.check_new().is_ok())
+    }
+
     /// Creates the store's own files on the first write. Each is written beside its
     /// place and renamed in, so a process starting on the same new store reads the
     /// whole file or none (ADR-0024 §8).

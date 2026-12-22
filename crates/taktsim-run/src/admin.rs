@@ -643,7 +643,8 @@ pub struct ShowResponse {
     pub warnings: Vec<Diagnostic>,
 }
 
-/// What [`remove_from_store`] and [`remove_selected`] return: the document, and what the caller should know,
+/// What [`remove_from_store`] and [`remove_selected`] return: the document, and what the
+/// caller should know,
 /// such as files that stayed below `tmp/`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoveResponse {
@@ -989,7 +990,7 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
         entries: u64::try_from(tmp_names.len()).unwrap_or(u64::MAX),
     };
     Ok(StoreListing {
-        exists: store.root().is_dir(),
+        exists: store.is_there(),
         experiments: listed,
         runs,
         store: store.shown(),
@@ -1178,7 +1179,7 @@ fn selected(store: &Store, request: &RemoveRequest<'_>) -> Result<Vec<StoredId>,
         )
         .at(if request.loose { "--loose" } else { "--model-hash" })
         .found(broken.path.clone())
-        .allowed("a store whose every experiment reads, as `taktsim store list` shows under `unreadable`: remove that experiment by its id first, or name the runs");
+        .allowed("a store whose every experiment reads, as `taktsim store list` shows under `unreadable`: remove that experiment by its id first, after which its runs belong to no experiment and go with `--loose`, or name the runs to remove");
         line.store = Some(store.shown());
         return Err(Failure::one(FailureClass::Io, line));
     }
@@ -1336,7 +1337,8 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
 
 /// Removes the runs and experiment documents `ids` name from `store`, all or nothing
 /// (ADR-0033 §6); the `experiment_id` of a one-seed run's result names that run, as
-/// in [`show_stored`]. A run that belongs to a stored experiment not named too is refused; an experiment takes with it each run that belongs to no other stored
+/// in [`show_stored`]. A run that belongs to a stored experiment not named too is refused;
+/// an experiment takes with it each run that belongs to no other stored
 /// experiment. Every id is checked first; then everything is renamed into one
 /// directory below `tmp/`, experiment documents first, and deleted from there.
 ///
@@ -1413,7 +1415,7 @@ pub(crate) fn remove_with(
         .chain(plan.runs.iter().map(|id| run_bytes(store, id)))
         .fold(0_u64, u64::saturating_add);
     let mut warnings = Vec::new();
-    if !store.root().is_dir() {
+    if !store.is_there() {
         warnings.push(none_here(&store.shown()));
     }
     let empty = plan.experiments.is_empty() && plan.runs.is_empty();

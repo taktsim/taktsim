@@ -64,12 +64,26 @@ fn an_unused_calendar_is_a_warning_and_no_error() {
     assert_eq!(quiet.stderr, "");
 }
 
+/// In a model of several files, the warning points into the calendar's own.
+#[test]
+fn an_unused_calendar_of_an_included_file_is_found_there() {
+    let dir = dir();
+    dir.write("part.yaml", &format!("components:\n{CALENDAR}"));
+    let model = format!("{LINE}{FLOW}include: [part.yaml]\n");
+    dir.write("whole.yaml", &model);
+    let valid = json(&dir, &["validate", "whole.yaml"], 0);
+    let warning = said(&valid, "model.unused_calendar").unwrap();
+    assert_eq!(warning["path"], "components[0]");
+    assert!(warning["file"].as_str().unwrap().ends_with("part.yaml"));
+    assert_eq!(warning["line"], Json::from(2));
+}
+
 /// `run.store` counts the runs reused and kept, and says that nothing is kept of a run a
 /// limit cut short.
 #[test]
 fn a_run_says_how_much_it_reused_and_kept() {
     let dir = dir();
-    let cases: [(&[&str], i32, [u32; 2], &str); 5] = [
+    let cases: [(&[&str], i32, [u32; 2], &str); 6] = [
         (&["--seed", "1"], 0, [0, 1], "ran in the store "),
         (
             &["--seed", "1..4"],
@@ -90,12 +104,24 @@ fn a_run_says_how_much_it_reused_and_kept() {
             [0, 0],
             "ran, and nothing is kept in the store ",
         ),
+        // The first four are there, the others are cut short.
+        (
+            &["--seed", "4..6", "--max-events", "2"],
+            3,
+            [1, 1],
+            "reused 1 of the runs in the store ",
+        ),
     ];
     for (flags, code, [reused, kept], message) in cases {
         let run = json(&dir, &[&["run", "line.yaml"], flags].concat(), code);
         let line = said(&run, "run.store").unwrap();
         assert_eq!(line["runs_reused"], Json::from(reused), "{flags:?}");
         assert_eq!(line["runs_kept"], Json::from(kept), "{flags:?}");
+        assert_eq!(
+            line["reused"],
+            Json::from(code == 0 && reused == kept),
+            "{flags:?}"
+        );
         let said = line["message"].as_str().unwrap();
         assert!(said.starts_with(message), "{flags:?}: {said}");
     }
@@ -130,6 +156,32 @@ fn a_result_without_its_traces_says_so() {
     );
     let whole = json(&dir, &["store", "show", &id], 0);
     assert_eq!((whole.stdout, whole.stderr.as_str()), (run.stdout, ""));
+}
+
+/// A directory without a run store is none, also if it is there: the one that holds the
+/// store, one with other files, an empty one, and what a first write cut short left.
+#[test]
+fn a_directory_is_not_a_store() {
+    let dir = dir();
+    json(&dir, &["run", "line.yaml", "--seed", "1"], 0);
+    std::fs::create_dir_all(dir.path().join("other/runs")).unwrap();
+    dir.write("other/runs/notes.txt", "x");
+    dir.write("other/plan.txt", "x");
+    std::fs::create_dir_all(dir.path().join("empty")).unwrap();
+    std::fs::create_dir_all(dir.path().join("begun/runs")).unwrap();
+    for (place, removes) in [(".", 7), ("other", 7), ("empty", 0), ("begun", 0)] {
+        let list = json(&dir, &["store", "list", "--store", place], 0);
+        assert_eq!(list.json()["exists"], Json::from(false), "{place}");
+        assert!(said(&list, "store.none_here").is_some(), "{place}");
+        let remove = ["store", "remove", "--loose", "--store", place];
+        let remove = json(&dir, &remove, removes);
+        let name = if removes == 0 {
+            "store.none_here"
+        } else {
+            "store.not_a_store"
+        };
+        assert!(said(&remove, name).is_some(), "{place}: {}", remove.stderr);
+    }
 }
 
 /// Every output of `store` names the store, and a place without one is said to have none:

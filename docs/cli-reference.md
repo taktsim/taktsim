@@ -391,7 +391,7 @@ Remove runs and experiments, by id or by selection, with their runs that no othe
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `<id> …` | id | no |  |  | The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment |
-| `--loose` | boolean | no |  |  | Also every run that belongs to no experiment: single runs, and what an experiment cut short left. Not while another command runs into this store: its runs belong to no experiment until it ends |
+| `--loose` | boolean | no |  |  | Also every run that belongs to no experiment: single runs, and what an experiment cut short left. A run that does not read stays: remove it by its id. Not while another command runs into this store: its runs belong to no experiment until it ends |
 | `--model-hash` | model_hash | no |  |  | Also every experiment and run of the model with this hash, `model_hash` in `taktsim store list --format json`; with `--loose`, only its runs that belong to no experiment |
 | `--dry-run` | boolean | no |  |  | Say what would be removed, and remove nothing |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |

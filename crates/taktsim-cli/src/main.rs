@@ -550,8 +550,8 @@ fn run(args: &RunArgs, format: Format) -> u8 {
 }
 
 /// The progress lines of a run (ADR-0024 §8, ADR-0025 §5): which store it ran or was
-/// reused in, the runs whose trace is not there and those that kept theirs anyway, how many ran at once, and how it
-/// ended.
+/// reused in, the runs whose trace is not there and those that kept theirs anyway, how
+/// many ran at once, and how it ended.
 fn write_progress(response: &taktsim_run::RunResponse, store: &Store, format: Format) {
     let mut progress = Diagnostic::progress(
         "run.store",
