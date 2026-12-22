@@ -1397,7 +1397,7 @@ fn work_one<D: Domain>(
     }
     Ok(Worked::Ready(Box::new(Ready {
         keep_trace,
-        memory: fold.memory_estimate(),
+        memory: fold.memory_estimate(places.orders().count()),
         temp,
         id,
         written,

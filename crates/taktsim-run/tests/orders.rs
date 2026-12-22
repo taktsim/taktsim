@@ -839,3 +839,36 @@ fn a_file_of_orders_gives_the_run_of_the_same_list_in_the_model() {
     );
     assert_eq!(of_file.metrics, of_text.result.metrics);
 }
+
+/// Issue #219: the memory estimate counts the model's orders, so fewer replications run at
+/// once. In 40 MiB fit two runs of 16 MiB, but
+/// only one with 600 orders, which take 9 MiB more.
+#[test]
+fn a_model_with_many_orders_runs_fewer_at_once() {
+    let at_once = |orders: usize| {
+        let list: Vec<String> = (0..orders)
+            .map(|i| format!("id: o{i}, quantity: 1 parts, release: \"2026-03-02T06:00\", due: \"2026-03-02T07:00\""))
+            .collect();
+        let list: Vec<&str> = list.iter().map(String::as_str).collect();
+        let text = model(
+            "1h",
+            &list,
+            "components:\n\
+             \x20 - {id: source, type: Source, releases: orders}\n\
+             \x20 - {id: weld, type: Machine, cycle_time: {dist: exponential, mean: 5min}}\n\
+             \x20 - {id: sink, type: Sink}\n\
+             flow: [[source, weld, sink]]\n",
+        );
+        let dir = TempDir::new();
+        let request = RunRequest {
+            seeds: &seeds(3),
+            max_memory_mib: std::num::NonZeroU64::new(40),
+            ..RunRequest::new()
+        };
+        let response = run_text(&text, &request, &dir.store()).unwrap();
+        response.progress.unwrap().at_once.unwrap().get()
+    };
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    assert_eq!(at_once(1), cores.min(2));
+    assert_eq!(at_once(600), 1);
+}

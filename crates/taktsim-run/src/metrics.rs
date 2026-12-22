@@ -369,8 +369,10 @@ impl Fold {
     }
 
     /// What one replication like this one takes in memory, in bytes (ADR-0025 §8).
-    pub(crate) fn memory_estimate(&self) -> u64 {
-        crate::memory::estimate(self.total(|r| r.delivered), self.peak_alive)
+    /// The model has `orders` orders.
+    pub(crate) fn memory_estimate(&self, orders: usize) -> u64 {
+        let orders = u64::try_from(orders).unwrap_or(u64::MAX);
+        crate::memory::estimate(self.total(|r| r.delivered), self.peak_alive, orders)
     }
 
     /// The first of the four sums that differs from the engine's counter: the
