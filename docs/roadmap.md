@@ -11,7 +11,7 @@ This page says what is next first, and one line about each finished
 milestone last. The full plans of the finished ones are in Git:
 `git show 33f4d47:docs/roadmap.md`.
 
-## Next steps (2026-12-22)
+## Next steps (2026-12-23)
 
 Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21) and
 v0.3.0 (2026-12-22, without a macOS build: owner, PR #234); how each went is in
@@ -20,11 +20,11 @@ done.
 
 **Next**, in this order:
 
-1. **0.3.1, fixes only**, first that a run fills the disk (issue #137);
-2. **a full review of the architecture**;
-3. **v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
+1. **the release of 0.3.1**, fixes only; the fixes are merged;
+2. **v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
 
-The first two are under "Before v0.4". Beside them, as a parallel track:
+The review of the architecture is done: no rebuild is needed before v0.4, and
+what it found is under "Before v0.4". Beside them, as a parallel track:
 the first half of the Claude Code plugin ("v0.4 Viewer"). The container image
 is merged (PR #235, ADR-0059); its setup and each publishing are the owner's
 steps ([`docs/releasing.md`](releasing.md)).
@@ -579,19 +579,33 @@ In this order:
      large trace, and the temporary files of parallel replications stay within
      a stated limit;
    - **the memory estimate counts orders** (part of issue #219; that an
-     experiment keeps about 15 KB per order and run is looked at in the
-     review below);
+     experiment keeps about 15 KB per order and run is still to be looked at:
+     the review below did not cover speed and memory);
    - from the last comment of issue #181: the advice on more seeds that never
      ends, then the wrong examples and next steps, and the run folder without
      a result that blocks its seed.
-3. **A full review of the architecture**, by agents that did not write the
-   code. It covers the open list of issue #162 and what the review of 0.3.0
-   left: uneven names of the order results, and an included file that cannot
-   bring its own materials and products. Each finding is fixed now, given a
-   place or closed. Fixed now is only what the viewer builds on or what gets
-   dearer with a second client: the domain framework in a crate of its own,
-   internals that the crates export, text for people kept in two places. A
-   change that breaks an interface ships in 0.4.0.
+3. **A full review of the architecture**, by an agent that did not write the
+   code: done (2026-12-22). The structure carries the viewer, and no rebuild is
+   needed. In a trial, a WebAssembly build gave the same traces as the desktop
+   program for three models: evidence for D1, not its proof. Three findings were
+   fixed at once: text for people kept in two places, columns with the same
+   heading, and a comparison's value that could lose its accuracy statement. The others have their places in the
+   table below. What stays of issue #162 is under "Left by the review of the
+   architecture".
+
+| What the review found | Place |
+| --- | --- |
+| Uneven names of the order results (`on_time`, `lateness` and `completion` beside `order_status`); a one-way door | M27 |
+| The state of a run at a moment has no public interface, and a run needs a store on disk; two internals exported without need | first step of M29 |
+| The trace does not say when a unit's cycle starts | M29's ADR decides; a change of the trace ships in 0.4.0 |
+| A run cannot be paused, and spec §14 asks for snapshots of the engine | M29's ADR |
+| No function gives the reason a station waits | its shape in M29's ADR, the reasons in M31 |
+| The loader does not say which files to watch | M30b |
+| `trace query` leaves out what a record says (its order, unit, variant) | M31 |
+| Error messages exist only in English, and D7 asks for every text in both languages | **open: the owner decides before M32** |
+| An included file cannot bring its own materials and products | v0.5 |
+| The domain framework in a crate of its own | when the first component package that is not a production line comes, not before v0.4 |
+| Which other internals the crates export, and a rule for `#[non_exhaustive]` | before v1.0 |
 
 Not before v0.4: the narrower interval for `compare` over shifts (issue #143),
 which stays open without a version. The additions that issue #181 asks for,
@@ -624,7 +638,10 @@ starts first (the release date and the place in the list do), and an order
 delivered short because of scrap counts as on time.
 **Scope:** a release rule for the order list, as a new key; and the share of
 orders on time and in full, as a new result beside `on_time()`. What 0.3.0
-writes keeps its meaning.
+writes keeps its meaning. And one pattern for the names of the order results
+(proposed: `order_on_time`, `order_lateness`, `order_completion`): an old name
+in a model is an error that names the new one, and the ADR says what happens
+to stored results with the old names.
 **Depends on:** "Before v0.4". **ADR:** amends 0056.
 **Proves:** D8. **Size:** small.
 **Try it:** give one order a higher priority, run again, and see it start first.
@@ -661,10 +678,22 @@ state, each buffer's fill, where each unit is) as a typed interface, with its
 TypeScript types generated. The WebAssembly build becomes a step of CI. The
 engine crates already compile for WebAssembly (checked 2026-12-22); running
 them there, without files and threads, is this milestone.
-**Depends on:** the architecture review.
-**ADR:** the interface between engine and drawing. It also settles how a
-jump in time works: the spec keeps snapshots of the engine, and recording what
-is drawn at intervals may do with less.
+**Depends on:** "Before v0.4".
+**First step,** a pull request of its own before the crate: a run without a
+store, which returns its result document, and a public, typed state of the
+line at a moment, built from the same facts as the KPIs, so that no client
+reads the trace a second way. In it, `mermaid_escape` and
+`paired_window_start`, which only tests use from outside, stop being public.
+**ADR:** the interface between engine and drawing. It also settles:
+- how a jump in time works: spec §14 keeps snapshots of the engine, and
+  recording what is drawn at intervals may do with less;
+- how a run is paused: running it for a number of events at a time;
+- whether the trace notes the start of a unit's cycle. With it the progress of
+  each unit can be drawn exactly; it changes the trace format and the run ids,
+  and adds 4 % to 10 % more records (counted by the review on three models);
+- the shape of the reason a station waits: typed, a state in its context and a
+  list of components with theirs, not a sentence. The reasons are built in M31.
+
 **Proves:** D1. **Size:** medium. It can run beside M28 as a parallel track.
 **Try it:** none of its own; it is tried with M30.
 
@@ -679,7 +708,8 @@ is drawn at intervals may do with less.
   for TypeScript, visual regression tests and the time per frame join CI.
 - **M30b, `taktsim view model.yaml`:** a small local server, which opens the
   browser, watches the file and redraws on a change; a model that does not load
-  shows its error with the path. The viewer is inside the `taktsim` program:
+  shows its error with the path. For that the loader says which files it read,
+  the order list's CSV among them, also when the load fails. The viewer is inside the `taktsim` program:
   nothing else to install, and nothing leaves the machine.
 
 **Depends on:** M28 and the owner's verdict on it, M29.
@@ -704,6 +734,10 @@ station and watch it appear.
   weeks the milestone measures and states what a jump costs, in time and
   memory.
 
+With them, from the public Rust API: the reason a station waits, in the shape
+M29's ADR gives it, and in `trace query` what a record says (its order, unit,
+variant), as optional fields.
+
 **Depends on:** M30.
 **ADR:** none of its own expected; what it changes in M29's goes there.
 **Proves:** D4, D3 in full, D5's measurements. **Size:** large.
@@ -721,6 +755,10 @@ Claude Code Desktop; the presentation view (spec §14); German and English
 complete; states told apart by pattern and icon; use by keyboard; lower quality before dropped frames.
 **Depends on:** M31; the plugin's first half.
 **ADR:** amends 0019 for `view focus`.
+**Open, for the owner, before it starts:** the loader's error messages exist
+only in English, about 50 kinds. The review proposes German for everything the
+viewer itself says, and an error's own sentence in English under a German
+heading; D7 and spec §14 would say so. The other way is to translate them all.
 **Proves:** D7, D4 in full. **Size:** medium.
 **Try it:** in Claude Code Desktop, ask what holds the line up, and be shown
 it.
@@ -830,7 +868,10 @@ number each time, and this file, the spec and the ADRs name the new numbers.
   (a model starts empty today, ADR-0027); dated calendar exceptions for
   part of a day (the reality check's G2). Also the
   viewer's detail level, which shows a fit against the data (proposed
-  2026-12-22, PR #233); its criterion comes with Calibrate's plan.
+  2026-12-22, PR #233); its criterion comes with Calibrate's plan. And an
+  included file that brings its own materials and products, or earlier, when a
+  user first splits such a model; what the same id in two files means is
+  decided then.
 - **v0.6 Optimize.** `optimize`, `experiment` over many designs at once,
   `explain`, Operator, and in the viewer comparison views and parameter
   write-back (playback moved to v0.4, 2026-12-22). The comparison of two
@@ -850,6 +891,29 @@ number each time, and this file, the spec and the ADRs name the new numbers.
 - **v1.0 Stable.** Format 1.0 frozen, migrations, AutomationML import,
   complete docs, mutation gate on core, two external component
   contributions.
+
+### Left by the review of the architecture (2026-12-22)
+
+What stays of issue #162. None of it changes what a user gets today.
+
+- **With v0.5:** the arithmetic of OEE, and mean and variance, in
+  `taktsim-stats` alone, keeping the order of summation; the reasons for "no
+  interval" and the units of a metric as types, not text; planned stops in
+  `heavy_clay.yaml`.
+- **When `compare` is next changed:** its own times and conversions replaced by
+  the shared ones.
+- **With what issue #181 still asks for,** each an addition: one table of error
+  names; `5 items` accepted on input; the defaults of `--max-memory-mib`,
+  `--threads` and `--store` as fields; one helper for "did you mean".
+- **With M31's reasons:** the text view stops keeping its own list of states that a
+  station may never reach.
+- **In the docs:** one sentence on the two meanings of `package_version`.
+- **Before v1.0:** which internals the crates export, and a rule for
+  `#[non_exhaustive]`.
+- **With a second domain:** the domain framework in a crate of its own. Until
+  then new code there does not import from the production components.
+- **Closed without work:** splitting the big files for its own sake, `--set` with
+  positions in a list, and bare numbers for shares in private signatures.
 
 ### Known gaps, in no plan (2026-12-20)
 
