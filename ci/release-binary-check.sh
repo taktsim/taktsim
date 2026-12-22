@@ -19,15 +19,14 @@
 #   platform must give the hashes the test suite pins; any difference fails;
 # - on Linux, the program needs no glibc newer than 2.28 (ADR-0010's floor);
 #   on Windows, it does not need the Visual C++ runtime (no import of
-#   vcruntime or the universal CRT's api-ms-win-crt DLLs); on macOS, it needs
-#   only the system's libraries and runs on macOS 11 or later.
+#   vcruntime or the universal CRT's api-ms-win-crt DLLs).
 #
 # Prints a Markdown report (for the job summary and the release report) on
 # stdout; errors on stderr. Run it on the target's own runner.
 #
 # With --name, it only reads an archive's name, which need not exist, and
 # prints "<version> <target> <program>", or fails; ci/release-binary-check-test.sh
-# tests it. The target is read from the end of the name, from the four known
+# tests it. The target is read from the end of the name, from the three known
 # targets, so a version may hold `-`, as a pre-release does (`0.2.0-rc.1`).
 # Usage: ci/release-binary-check.sh <archive> [version]
 #        ci/release-binary-check.sh --name <archive name>
@@ -41,7 +40,7 @@ parse_name() {
     taktsim-*.zip) stem=${file%.zip} ext=zip ;;
     *) echo "error: $file is not named taktsim-<version>-<target>.tar.gz or .zip" >&2; return 1 ;;
   esac
-  for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
+  for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc; do
     [[ $stem == taktsim-?*-"$t" ]] || continue
     version=${stem#taktsim-}
     version=${version%-"$t"}
@@ -76,7 +75,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 fail=0
 err() { echo "error: $*" >&2; fail=1; }
 sha256() {
-  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+  sha256sum "$1" | cut -d' ' -f1
 }
 
 file=$(basename "$archive")
@@ -175,16 +174,6 @@ case "$target" in
     dlls=$(grep -a -o -i -E '(vcruntime|msvcp)[0-9_]*\.dll|api-ms-win-crt-[a-z0-9-]*\.dll' "$bin" | sort -u -f || true)
     needs="no Visual C++ runtime"
     [ -z "$dlls" ] || err "the program imports the C runtime, which a Windows without Visual C++ lacks: $(echo $dlls)" ;;
-  *-apple-darwin)
-    libs=$(otool -L "$bin" | tail -n +2 | awk '{ print $1 }')
-    other=$(grep -v -E '^(/usr/lib/|/System/Library/)' <<<"$libs" || true)
-    [ -z "$other" ] || err "the program needs libraries outside the system: $(echo $other)"
-    minos=$(otool -l "$bin" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" { print $2; exit }')
-    needs="macOS ${minos:-unknown} or later, system libraries only"
-    case "$minos" in
-      11.0 | 10.*) ;;
-      *) err "the program needs macOS ${minos:-of an unknown version}, newer than ADR-0010's macOS 11" ;;
-    esac ;;
 esac
 
 size=$(wc -c <"$archive" | tr -d ' ')

@@ -171,10 +171,12 @@ before it merges ("Roles"): the principles are the owner's.
 
 ## Platforms and performance (ADR-0010)
 
-It must run well on ordinary PCs, not only on the developer's Mac.
+It must run well on ordinary PCs, not only on the developer's machine.
 
-- Tier-1 targets: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64.
-  Code that works only on macOS, or only on one CPU architecture, is a bug.
+- Tier-1 targets: Windows x86-64, Linux x86-64 and ARM64.
+  Code that works only on one operating system, or only on one CPU
+  architecture, is a bug. macOS is not supported and not tested (owner,
+  2026-12-22).
 - No `-C target-cpu=native` or other machine-specific flags in committed
   config. CPU-specific code only with runtime detection and a
   bit-identical scalar fallback. No `f64::mul_add` in engine or sampling
@@ -256,9 +258,9 @@ tests → WebAssembly build → viewer type check and tests → mutation (core) 
 benchmarks → docs build.
 
 CI runs on every tier-1 target (ADR-0010) on `main`; a pull request runs the
-tests on the two Linux targets, and on all four with the label `all-targets`
+tests on the two Linux targets, and on all three with the label `all-targets`
 (set before auto-merge; on a finished run, re-run all jobs).
-Use the label when a change could behave differently on Windows or macOS
+Use the label when a change could behave differently on Windows
 (paths, files, processes, terminals, numerics). A failure on `main` opens an
 issue, "CI failed on main"; fixing it comes first. Prebuilt wheels for
 the three latest Python versions, so `pip install` never needs a compiler.

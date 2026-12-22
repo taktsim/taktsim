@@ -15,10 +15,10 @@ failures=0
 # A case file as the golden harness writes it.
 line() { echo "$1 records=$2 stream=$3 file=$4"; }
 
-# setup <case>: four targets with the same two cases.
+# setup <case>: three targets with the same two cases.
 setup() {
   case_dir="$work/$1"
-  for target in linux-x64 linux-arm64 windows-x64 macos-arm64; do
+  for target in linux-x64 linux-arm64 windows-x64; do
     mkdir -p "$case_dir/$target"
     line toy_a 10 aaaa 1111 >"$case_dir/$target/toy_a.txt"
     line toy_b 20 bbbb 2222 >"$case_dir/$target/toy_b.txt"
@@ -28,7 +28,7 @@ setup() {
 # expect <case> <exit code> <text in the output>
 expect() {
   local name=$1 want=$2 text=$3 out got=0
-  out=$("$compare" "$work/$name" 4 2>&1) || got=$?
+  out=$("$compare" "$work/$name" 3 2>&1) || got=$?
   if [ "$got" -ne "$want" ]; then
     echo "FAIL $name: exit $got, expected $want"
     sed 's/^/    /' <<<"$out"
@@ -43,28 +43,28 @@ expect() {
 }
 
 setup same
-expect same 0 "Set 1, from \`linux-arm64\`, \`linux-x64\`, \`macos-arm64\`, \`windows-x64\`:"
+expect same 0 "Set 1, from \`linux-arm64\`, \`linux-x64\`, \`windows-x64\`:"
 
 setup stream_differs
 line toy_b 20 bbbc 2222 >"$work/stream_differs/windows-x64/toy_b.txt"
 expect stream_differs 1 "error: the targets disagree: 2 different sets of golden-trace hashes"
 
 setup file_differs
-line toy_a 10 aaaa 1112 >"$work/file_differs/macos-arm64/toy_a.txt"
-expect file_differs 1 "| \`macos-arm64\` | 2 | set 2 |"
+line toy_a 10 aaaa 1112 >"$work/file_differs/windows-x64/toy_a.txt"
+expect file_differs 1 "| \`windows-x64\` | 2 | set 2 |"
 
 # The odd one out sorts first, so it is set 1.
 setup case_missing
 rm "$work/case_missing/linux-arm64/toy_b.txt"
-expect case_missing 1 "set 1 (\`linux-arm64\`) vs set 2 (\`linux-x64\`, \`macos-arm64\`, \`windows-x64\`)"
+expect case_missing 1 "set 1 (\`linux-arm64\`) vs set 2 (\`linux-x64\`, \`windows-x64\`)"
 
 setup nothing_reported
 rm "$work/nothing_reported/linux-x64/"*.txt
 expect nothing_reported 1 "error: linux-x64 reported no golden-trace hashes"
 
 setup target_missing
-rm -r "$work/target_missing/macos-arm64"
-expect target_missing 1 "error: expected hashes from 4 targets, found 3"
+rm -r "$work/target_missing/windows-x64"
+expect target_missing 1 "error: expected hashes from 3 targets, found 2"
 
 mkdir -p "$work/no_targets"
 expect no_targets 1 "found 0: none"

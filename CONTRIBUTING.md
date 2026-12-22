@@ -71,9 +71,9 @@ CI runs these gates; all must be green:
 | Gate | What it checks |
 | --- | --- |
 | lint | `rustfmt`, `clippy` (pedantic, `-D warnings`, no `unwrap`/`expect`/`panic!` in library code, no wildcard arms on enums), `cargo-deny` (licenses, advisories, duplicates), crate rules (`forbid(unsafe_code)`, `deny(missing_docs)`) |
-| test | unit, property, golden-trace and doc tests on Linux x86-64 and ARM64, and on `main` also on Windows x86-64 and macOS ARM64; every test except the statistical ones |
+| test | unit, property, golden-trace and doc tests on Linux x86-64 and ARM64, and on `main` also on Windows x86-64; every test except the statistical ones |
 | statistics | the statistical tests (A1 analytical suite, A2 coverage, A3 warm-up recovery), which run thousands of seeded experiments: once, in a release build on Linux x86-64; `ci/statistics-filter.sh` lists them |
-| trace hashes | every golden-trace case has the same stream and file SHA-256 on every target the tests ran on (ADR-0021): two on a pull request, four on `main` |
+| trace hashes | every golden-trace case has the same stream and file SHA-256 on every target the tests ran on (ADR-0021): two on a pull request, three on `main` |
 | msrv | the workspace builds with the minimum supported Rust version |
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas`, `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, `cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json` and `cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json`, and commit them with the types) |
 | coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
@@ -92,12 +92,15 @@ mutants and benchmarks; the `changes` job says why, and the skipped checks
 count as passed. Any other file runs them all. The list is in
 `ci/changes.sh`, its tests in `ci/changes-test.sh`.
 
-**Windows and macOS.** Their tests run on `main` after the merge, not on the pull
-request, whose checks for them pass at once and say so. If your change could
-behave differently there (paths, files, processes, terminals, numerics), ask for
-the label `all-targets`, then re-run all jobs: the tests then run on all four
+**Windows.** Its tests run on `main` after the merge, not on the pull request,
+whose checks for it pass at once and say so. If your change could behave
+differently there (paths, files, processes, terminals, numerics), ask for the
+label `all-targets`, then re-run all jobs: the tests then run on all three
 targets before the merge. A failure on `main` opens the issue "CI failed on
 main".
+
+**macOS** is not supported, and no job runs there (ADR-0010). You can develop on
+a Mac, but only the CI jobs count.
 
 The site gate is the other way round: it builds only for a pull request
 that changes `docs/`, `website/` or the site workflow. For any other it
@@ -150,7 +153,7 @@ explain why; the PR template asks.
 
 `nightly.yml` feeds random input to the three targets in `fuzz/`: `loader`,
 `expression` and `engine`. A failure opens an issue, and the run keeps the
-input as an artifact. To run it again (Linux or macOS, with a C++ compiler):
+input as an artifact. To run it again (Linux, with a C++ compiler):
 
 ```sh
 cargo install --locked cargo-fuzz@0.13.2
@@ -239,7 +242,7 @@ from every target (`TAKTSIM_TRACE_HASHES`) and fails if one differs;
   then on each of two commits run `ci/bench-run.sh target/ic-before` and
   `ci/bench-run.sh target/ic-after`, and compare with
   `ci/bench-compare.sh --removed ci/bench-removed.txt --accepted ci/bench-accepted.txt --accepted-base <(git show origin/main:ci/bench-accepted.txt) target/ic-before target/ic-after`.
-  On macOS and Windows, rely on the CI job. The gate's own tests run
+  On other systems, rely on the CI job. The gate's own tests run
   anywhere with bash and jq: `ci/bench-test.sh`.
 - **In CI:** the `bench` workflow runs on every pull request that can
   change an instruction count (see "Every pull request"). Its job

@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # Decides on which tier-1 targets (ADR-0010) the jobs test and readme of
-# ci.yml run. On main, all four. On a pull request, the two Linux ones; GitHub's
-# macOS and Windows machines are too scarce and too slow to wait for on every
-# pull request (owner, 2026-12-21; ADR-0010, amendment of that day). The label
-# `all-targets` on a pull request asks for all four.
+# ci.yml run. On main, all three. On a pull request, the two Linux ones; GitHub's
+# Windows machines are too slow to wait for on every pull request (owner,
+# 2026-12-21; ADR-0010, amendment of that day). The label `all-targets` on a
+# pull request asks for all three.
 #
 # Prints three lines for $GITHUB_OUTPUT:
 #   run=<JSON matrix: target and machine of each target that runs>
 #   count=<how many run>
 #   stand_in=<JSON list of the targets whose required checks only say "not run">
 # If the change cannot affect the tests (ci/changes.sh says rust=false), none
-# runs and all four are on the second list.
+# runs and all three are on the second list.
 #
 # Usage: ci/ci-targets.sh <rust: true|false> <event name> <has all-targets: true|false>
 set -euo pipefail
 rust=$1 event=$2 label=$3
 
 linux=("x86_64-unknown-linux-gnu ubuntu-24.04" "aarch64-unknown-linux-gnu ubuntu-24.04-arm")
-others=("x86_64-pc-windows-msvc windows-2025" "aarch64-apple-darwin macos-15")
+others=("x86_64-pc-windows-msvc windows-2025")
 
 run=() stand_in=()
 if [ "$rust" = false ]; then

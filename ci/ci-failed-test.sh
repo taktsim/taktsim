@@ -17,23 +17,23 @@ expect() {
   if [ "$got" = "$want" ]; then echo "ok   $name"; else fail "$name: $got, expected $want"; fi
 }
 
-mac="test (aarch64-apple-darwin)"
+windows="test (x86_64-pc-windows-msvc)"
 hashes="trace hashes (identical on every target)"
 passed() { job success 1000009820 9 "lint"; job skipped none 0 "python"; }
-starved() { job cancelled 0 0 "$mac"; }
+starved() { job cancelled 0 0 "$windows"; }
 
-{ passed; starved; } | expect starved "a macOS job without a machine"
-{ passed; starved; job cancelled 0 0 "download (build, aarch64-apple-darwin)"; } \
+{ passed; starved; } | expect starved "a Windows job without a machine"
+{ passed; starved; job cancelled 0 0 "download (build, x86_64-pc-windows-msvc)"; } \
   | expect starved "two of them, as in a release run"
 { passed; starved; job failure 1000009821 7 "$hashes"; } \
   | expect starved "with the hash comparison, which lacks a target then"
 passed | expect real "nothing failed"
 job failure 1000009827 7 "$hashes" | expect real "trace hashes that differ"
 { passed; starved; job failure 1000009823 8 "coverage"; } | expect real "a real failure beside it"
-{ passed; starved; job timed_out 1000009824 8 "test (x86_64-pc-windows-msvc)"; } \
+{ passed; starved; job timed_out 1000009824 8 "test (aarch64-unknown-linux-gnu)"; } \
   | expect real "a timeout beside it"
-{ passed; job failure 1000009825 9 "$mac"; } | expect real "a macOS job that failed"
-{ passed; job cancelled 1000009826 9 "$mac"; } | expect real "a macOS job cancelled while it ran"
+{ passed; job failure 1000009825 9 "$windows"; } | expect real "a Windows job that failed"
+{ passed; job cancelled 1000009826 9 "$windows"; } | expect real "a Windows job cancelled while it ran"
 echo | expect real "no jobs"
 
 grep -Fq "name: $hashes" .github/workflows/ci.yml || fail "ci.yml has no job named $hashes"

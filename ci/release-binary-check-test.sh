@@ -26,23 +26,23 @@ refused() {
   fi
 }
 
-# The four targets, at a release version.
+# The three targets, at a release version.
 ok taktsim-0.2.0-x86_64-unknown-linux-gnu.tar.gz "0.2.0 x86_64-unknown-linux-gnu taktsim"
 ok taktsim-0.2.0-aarch64-unknown-linux-gnu.tar.gz "0.2.0 aarch64-unknown-linux-gnu taktsim"
-ok taktsim-0.2.0-aarch64-apple-darwin.tar.gz "0.2.0 aarch64-apple-darwin taktsim"
 ok taktsim-0.2.0-x86_64-pc-windows-msvc.zip "0.2.0 x86_64-pc-windows-msvc taktsim.exe"
 # Pre-releases and build metadata: the tag v0.2.0-rc.1 matches `v[0-9]*`.
 ok taktsim-0.2.0-rc.1-x86_64-unknown-linux-gnu.tar.gz "0.2.0-rc.1 x86_64-unknown-linux-gnu taktsim"
 ok taktsim-0.2.0-rc.1-x86_64-pc-windows-msvc.zip "0.2.0-rc.1 x86_64-pc-windows-msvc taktsim.exe"
-ok taktsim-1.0.0-beta.2-aarch64-apple-darwin.tar.gz "1.0.0-beta.2 aarch64-apple-darwin taktsim"
+ok taktsim-1.0.0-beta.2-aarch64-unknown-linux-gnu.tar.gz "1.0.0-beta.2 aarch64-unknown-linux-gnu taktsim"
 ok taktsim-10.20.30+build.5-aarch64-unknown-linux-gnu.tar.gz "10.20.30+build.5 aarch64-unknown-linux-gnu taktsim"
 
 # The wrong extension for the target.
 refused taktsim-0.2.0-x86_64-pc-windows-msvc.tar.gz
 refused taktsim-0.2.0-x86_64-unknown-linux-gnu.zip
-refused taktsim-0.2.0-aarch64-apple-darwin.zip
+refused taktsim-0.2.0-aarch64-unknown-linux-gnu.zip
 # Not a tier-1 target (ADR-0010).
 refused taktsim-0.2.0-x86_64-unknown-linux-musl.tar.gz
+refused taktsim-0.4.0-aarch64-apple-darwin.tar.gz
 refused taktsim-0.2.0-x86_64-apple-darwin.tar.gz
 refused taktsim-0.2.0-aarch64-pc-windows-msvc.zip
 # No version, or not one.

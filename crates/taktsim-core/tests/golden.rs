@@ -1,7 +1,7 @@
 //! Cross-platform golden values (spec §9, acceptance criterion A4): the
 //! same seed gives the same samples, bit for bit, on every supported
-//! platform. CI runs this on Windows x86-64, Linux x86-64 and ARM64 and
-//! macOS ARM64; the constants were recorded once and must never change
+//! platform. CI runs this on Windows x86-64, Linux x86-64 and
+//! ARM64; the constants were recorded once and must never change
 //! without a deliberate, documented engine change.
 
 use taktsim_core::random::{DurationDistribution, Stream, StreamKey};

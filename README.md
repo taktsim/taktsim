@@ -47,8 +47,8 @@ Use it to:
 ## Try it in 30 seconds
 
 From v0.2.0 you can download the `taktsim` program ready to run, for
-Windows, macOS and Linux, with no Rust: see [Install](docs/install.md).
-Otherwise you need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
+Windows and Linux, with no Rust: see [Install](docs/install.md).
+Otherwise, and on a Mac, you need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
 Install the `taktsim` command (a few minutes, once; `--locked` builds it with
 the exact versions taktsim was tested with):
 
@@ -200,7 +200,7 @@ approach.
   (`42s`, `20 parts`). A wrong field is reported with its path and a
   valid example, never halfway through a simulation.
 - **Same input, same answer.** The same model and seed give the same
-  result, byte for byte, on Windows, Linux and macOS.
+  result, byte for byte, on Windows and Linux.
 - **Numbers come with error bars.** A result over several seeds
   carries confidence intervals; a number from one seed says that it has
   none. The engine is tested against queueing problems whose exact
@@ -264,8 +264,8 @@ approach.
   on every change; the [CLI reference](docs/cli-reference.md) is what
   `describe` prints.
 - Checked against queues whose answers are known (M/M/1, M/M/c, a line
-  of three stations), and the same trace, byte for byte, on Windows,
-  Linux and macOS.
+  of three stations), and the same trace, byte for byte, on Windows
+  and Linux.
 
 The acceptance checklists of [v0.1](docs/v0.1-acceptance.md),
 [v0.2](docs/v0.2-acceptance.md) and [v0.3](docs/v0.3-acceptance.md) link each criterion to its test, with the
@@ -340,8 +340,9 @@ they may change in any release before 1.0.
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
 The Python bindings will live in [`python/`](python), once users ask for them. Supported
-platforms are Windows x86-64, Linux x86-64 and ARM64, and macOS ARM64
-([ADR-0010](docs/adr/0010-platforms-and-reference-hardware.md)).
+platforms are Windows x86-64, and Linux x86-64 and ARM64
+([ADR-0010](docs/adr/0010-platforms-and-reference-hardware.md)). On macOS you can
+build it from source, untested.
 
 ## Documentation
 
