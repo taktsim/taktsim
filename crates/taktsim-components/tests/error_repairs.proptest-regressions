@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 7817236e94c408d25fd58c5b563661063622c6d128f3aadc479a3091c9dc18ab # shrinks to first = Index(4115042908750592284), second = Index(5675921253449092805), ways = (7, 0)
 cc 930633717727241acc027c1d0bdc012e8bf0c58143c409d542915309a3a1705c # shrinks to first = Index(15750681478321232534), second = Index(144115188075855872), ways = (1, 1)
+cc 7497b8048aa394871ddd3af1f397cdac754f6c6b9e36c98c821901622564c427 # shrinks to first = Index(283796062672454641), second = Index(15791530911584691914), ways = (2, 1)
