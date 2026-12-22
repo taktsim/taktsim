@@ -841,7 +841,7 @@ impl<F> Roles<F> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.roles().followers(), ["Inspection", "Machine", "Source"]);
+    /// assert_eq!(registry.roles().followers(), ["Assembly", "Inspection", "Machine", "Source"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]
@@ -1495,7 +1495,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]
