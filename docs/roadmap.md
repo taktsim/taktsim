@@ -262,7 +262,7 @@ it.
 ### M23 — Assembly and Split: parts lists, and pieces grouped into loads
 
 Status: M23a done (2026-12-22), designed in ADR-0054 (PR #212);
-M23b designed in ADR-0055 (PR #215), not built yet.
+M23b done (2026-12-22), designed in ADR-0055 (PR #215).
 
 **After it:** a station joins parts by a parts list (a frame and six bolts
 make one frame assembly), and one makes one unit into many (a panel into
