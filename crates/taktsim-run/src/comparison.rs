@@ -191,7 +191,7 @@ record! {
         opt lower: Option<f64> => "The interval's lower end, `value` minus `half_width`: above 0, the model is higher than the data.",
         opt upper: Option<f64> => "The interval's upper end, `value` plus `half_width`: below 0, the model is lower than the data.",
         opt half_width: Option<f64> => "The interval's half-width, at `level`.",
-        opt level: Option<f64> => "The interval's level, 1 − α/k.",
+        opt level: Option<f64> => "The interval's level: 1 less `error_rate.per_value`.",
         opt degrees_of_freedom: Option<u32> => "Its degrees of freedom.",
         opt method: Option<String> => "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only` or, over calendar shifts, `prediction_both_spreads`.",
         opt spread_ratio: Option<f64> => "Over two or more calendar shifts: the plant's shift-to-shift spread over the model's, each around the model's shift levels; absent when the model's shifts do not vary within a run.",
@@ -401,9 +401,9 @@ record! {
     /// assert_eq!(Some(rate.stated / f64::from(rate.judged)), rate.per_value);
     /// ```
     pub struct ErrorRate ("the error rate", "{stated: 0.05}") {
-        req stated: f64 => "The level for the whole comparison.",
-        req judged: u32 => "The values judged with an interval, k.",
-        opt per_value: Option<f64> => "α/k; absent when no value was judged with an interval.",
+        req stated: f64 => "How often a model that is right within its thresholds gets one `differs` or more, at most, over the whole comparison.",
+        req judged: u32 => "The values judged with an interval, over which `stated` is shared: with more checks each verdict is stricter, so adding a check can change the others.",
+        opt per_value: Option<f64> => "The share of `stated` each value gets, `stated` / `judged`; absent when no value was judged with an interval.",
         req correction: String => "`bonferroni`.",
         req assumes: Vec<String> => "The assumptions, in words.",
     }

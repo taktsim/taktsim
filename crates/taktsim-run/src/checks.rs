@@ -492,6 +492,7 @@ impl Record for RawObservations {
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let naive_offset = fields.optional::<NaiveOffset>("naive_offset");
+        fields.describe_key("naive_offset", "How to read timestamps that have no UTC offset: in this one, `Z` or `±hh:mm`, or, with `run`, in the local time of the run's start. Without it, such a timestamp is an error.");
         Some(Self {
             naive_offset: naive_offset?,
         })
@@ -534,6 +535,17 @@ impl Record for RawPeriods {
         let calendar = fields.optional("calendar");
         let shifts = fields.optional("shifts");
         let except = fields.optional("except");
+        fields.describe_key("every", "The time from one period's start to the next, such as `24h`; the first starts at the model's `experiment.start`, and each is as long as the run.");
+        fields.describe_key("count", "How many periods the data hold.");
+        fields.describe_key("calendar", "Instead of `every` and `count`: the id of a ShiftCalendar of the model, whose shifts are the periods.");
+        fields.describe_key(
+            "shifts",
+            "With `calendar`: the names of the shifts to compare; all when left out.",
+        );
+        fields.describe_key(
+            "except",
+            "Periods to leave out, by number from 0, such as a holiday.",
+        );
         Some(Self {
             every: every?,
             every_at,
@@ -576,6 +588,20 @@ impl Record for RawData {
         let kind = fields.required("kind");
         let interval = fields.optional("interval");
         let stamped = fields.optional("stamped");
+        fields.describe_key(
+            "entity",
+            "The `entity` of the rows to read, as in the data.",
+        );
+        fields.describe_key(
+            "signal",
+            "The `signal` of the rows to read, as in the data.",
+        );
+        fields.describe_key("kind", "What a row means. `events`: something happened then, a count of parts or one part's lead time. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.");
+        fields.describe_key(
+            "interval",
+            "For `interval_counts` and `reported`: how long a time each row is about.",
+        );
+        fields.describe_key("stamped", "For `interval_counts` and `reported`: whether the timestamp is the `start` or the `end` of that time.");
         Some(Self {
             entity: entity?.0,
             signal: signal?.0,
@@ -605,6 +631,8 @@ impl Record for RawThreshold {
         let absolute_at = at(fields, "absolute");
         let relative = fields.optional("relative");
         let absolute = fields.optional("absolute");
+        fields.describe_key("relative", "The largest gap that is still good enough, as a share of the measured value, such as `5%`. Give this or `absolute`, not both.");
+        fields.describe_key("absolute", "The same as a value in the metric's unit, such as `5 parts/h`; for a share, in points, such as `2%`.");
         Some(Self {
             relative: relative?,
             absolute: absolute?,
@@ -685,6 +713,16 @@ impl Record for RawCheck {
         let states = fields.optional("states");
         let ignore_codes = fields.optional("ignore_codes");
         let threshold = fields.required::<RawThreshold>("threshold");
+        fields.describe_key(
+            "data",
+            "Which rows of the data measure it, and how to read them.",
+        );
+        fields.describe_key("states", "For `state_shares`: each code in the data, as text, and the model's state or states it stands for.");
+        fields.describe_key(
+            "ignore_codes",
+            "For `state_shares`: codes whose time is left out, each with a label of your own.",
+        );
+        fields.describe_key("threshold", "How close is close enough.");
         let mut threshold = threshold?;
         threshold.at = threshold_at;
         Some(Self {
@@ -752,6 +790,9 @@ impl Record for ChecksFile {
         let observations = fields.optional("observations");
         let periods = fields.optional("periods");
         let checks = fields.required::<CheckList>("checks");
+        fields.describe_key("observations", "How to read the data file.");
+        fields.describe_key("periods", "The periods of the data to compare, each like one run of the model; without it, one period from the model's start.");
+        fields.describe_key("checks", "What to compare. The values are judged at once at one error rate of 5 %, so each check added makes every verdict a little stricter, and may turn a `differs` or `agrees` into `cannot_tell_yet`.");
         format?;
         Some(Self {
             observations: observations?,

@@ -3,22 +3,28 @@
   "description": "Two stored runs or experiments compared, paired by seed: each value's difference other − base with its 95 % interval and a verdict corrected for the values judged at once, and the share of replications that reach each target. Nothing passes or fails. Readers ignore unknown keys.",
   "properties": {
     "base": {
+      "description": "The base run or experiment.",
       "properties": {
         "complete": {
+          "description": "The stored document's `complete`.",
           "type": "boolean"
         },
         "id": {
+          "description": "The id as given.",
           "type": "string"
         },
         "provenance": {
-          "$ref": "#/$defs/Provenance"
+          "$ref": "#/$defs/Provenance",
+          "description": "The stored result's provenance, copied whole."
         },
         "replications": {
+          "description": "The counted replications, 1 for one run.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "stop_reason": {
+          "description": "The stored document's `stop_reason`.",
           "type": "string"
         }
       },
@@ -32,17 +38,25 @@
       "type": "object"
     },
     "changes": {
+      "description": "What changed between the two models; absent without `other`.",
       "items": {
         "properties": {
-          "base": {},
+          "base": {
+            "description": "The base's value, when it has one."
+          },
           "only_in": {
+            "description": "`base` or `other`, for something only one of the two has.",
             "type": "string"
           },
-          "other": {},
+          "other": {
+            "description": "The other's value, when it has one."
+          },
           "path": {
+            "description": "What changed, as `--set` names it.",
             "type": "string"
           },
           "what": {
+            "description": "`order`, when only the order of the components differs.",
             "type": "string"
           }
         },
@@ -54,23 +68,28 @@
       "type": "array"
     },
     "counts": {
+      "description": "How many values have each verdict.",
       "properties": {
         "higher": {
+          "description": "Values called higher. The counts are of every entry of `values`; the text view says two values that read the same in words once, so it may count fewer.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "lower": {
+          "description": "Values called lower.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "no_significant_difference": {
+          "description": "Values with no significant difference.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "not_judged": {
+          "description": "Values not judged.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
@@ -85,38 +104,47 @@
       "type": "object"
     },
     "error_rate": {
+      "description": "The claim about a wrong `higher` or `lower`.",
       "properties": {
         "assumes": {
+          "description": "The assumptions, in words.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "correction": {
+          "description": "`bonferroni`.",
           "type": "string"
         },
         "covered": {
+          "description": "Of those, the values the claim covers.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "judged": {
+          "description": "The values judged with an interval, over which `stated` is shared: with more values each verdict is stricter, so ask about few with `--metric`.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "nominal": {
+          "description": "Of those, the values judged at a nominal level.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "per_value": {
+          "description": "The share of `stated` each value gets, `stated` / `judged`; absent when no value was judged with an interval.",
           "type": "number"
         },
         "scope": {
+          "description": "`one_comparison`: the rate holds for this comparison of two results. Over several what-ifs the rates add up: with m of them, at most m × `stated`.",
           "type": "string"
         },
         "stated": {
+          "description": "How often, at most, one or more of this what-if's `higher` and `lower` is wrong.",
           "type": "number"
         }
       },
@@ -135,18 +163,22 @@
       "const": "taktsim-what-if/1"
     },
     "not_compared": {
+      "description": "Rows that only one of the two has.",
       "items": {
         "properties": {
           "labels": {
             "additionalProperties": {
               "type": "string"
             },
+            "description": "The row's labels.",
             "type": "object"
           },
           "metric": {
+            "description": "The metric.",
             "type": "string"
           },
           "reason": {
+            "description": "`only_in_base` or `only_in_other`.",
             "type": "string"
           }
         },
@@ -160,22 +192,28 @@
       "type": "array"
     },
     "other": {
+      "description": "The other one; absent when only targets were asked for.",
       "properties": {
         "complete": {
+          "description": "The stored document's `complete`.",
           "type": "boolean"
         },
         "id": {
+          "description": "The id as given.",
           "type": "string"
         },
         "provenance": {
-          "$ref": "#/$defs/Provenance"
+          "$ref": "#/$defs/Provenance",
+          "description": "The stored result's provenance, copied whole."
         },
         "replications": {
+          "description": "The counted replications, 1 for one run.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "stop_reason": {
+          "description": "The stored document's `stop_reason`.",
           "type": "string"
         }
       },
@@ -189,10 +227,13 @@
       "type": "object"
     },
     "pairing": {
+      "description": "How the two are paired; absent without `other`.",
       "properties": {
         "left_out": {
+          "description": "The seeds left out, per side.",
           "properties": {
             "base": {
+              "description": "The base's.",
               "items": {
                 "maximum": 9007199254740991,
                 "minimum": 0,
@@ -201,6 +242,7 @@
               "type": "array"
             },
             "other": {
+              "description": "The other's.",
               "items": {
                 "maximum": 9007199254740991,
                 "minimum": 0,
@@ -216,12 +258,15 @@
           "type": "object"
         },
         "paired": {
+          "description": "Whether the values are paired by seed.",
           "type": "boolean"
         },
         "reason": {
+          "description": "Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.",
           "type": "string"
         },
         "seeds": {
+          "description": "The seeds paired, in order.",
           "items": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -230,6 +275,7 @@
           "type": "array"
         },
         "window": {
+          "description": "For two paired steady-state experiments, the one window their differences are over.",
           "properties": {
             "base_warm_up": {
               "$ref": "#/$defs/Duration",
@@ -277,8 +323,10 @@
       "type": "object"
     },
     "streams": {
+      "description": "What random numbers the two do not share.",
       "properties": {
         "not_shared": {
+          "description": "The ids of components in one model only, sorted.",
           "items": {
             "type": "string"
           },
@@ -291,28 +339,37 @@
       "type": "object"
     },
     "taktsim_version": {
+      "description": "The version that compared them.",
       "type": "string"
     },
     "targets": {
+      "description": "One per `--target`, in the order given.",
       "items": {
         "properties": {
           "base": {
+            "description": "The base run's share.",
             "properties": {
               "accuracy": {
+                "description": "Its accuracy.",
                 "items": {
                   "properties": {
                     "detail": {
+                      "description": "In words.",
                       "type": "string"
                     },
                     "interval": {
+                      "description": "The interval.",
                       "properties": {
                         "level": {
+                          "description": "0.95.",
                           "type": "number"
                         },
                         "lower": {
+                          "description": "Its lower bound.",
                           "type": "number"
                         },
                         "upper": {
+                          "description": "Its upper bound.",
                           "type": "number"
                         }
                       },
@@ -324,15 +381,19 @@
                       "type": "object"
                     },
                     "kind": {
+                      "description": "`binomial`, or `none`.",
                       "type": "string"
                     },
                     "method": {
+                      "description": "`clopper_pearson`.",
                       "type": "string"
                     },
                     "reason": {
+                      "description": "Why there is none: `no_random_draws` or `undefined_in_run`.",
                       "type": "string"
                     },
                     "stopping": {
+                      "description": "`sequential`, when the side stopped on its precision: the level is nominal.",
                       "type": "string"
                     }
                   },
@@ -344,21 +405,25 @@
                 "type": "array"
               },
               "of": {
+                "description": "Replications in which the row is defined.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "reached": {
+                "description": "Replications that reach it.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "undefined": {
+                "description": "Replications in which it is undefined, left out.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "value": {
+                "description": "The share, m/n; absent when no replication defines the row.",
                 "type": "number"
               }
             },
@@ -374,31 +439,41 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "The row's labels.",
             "type": "object"
           },
           "metric": {
+            "description": "The metric.",
             "type": "string"
           },
           "operator": {
+            "description": "`at_least` or `at_most`.",
             "type": "string"
           },
           "other": {
+            "description": "The other run's share, with `<OTHER>`.",
             "properties": {
               "accuracy": {
+                "description": "Its accuracy.",
                 "items": {
                   "properties": {
                     "detail": {
+                      "description": "In words.",
                       "type": "string"
                     },
                     "interval": {
+                      "description": "The interval.",
                       "properties": {
                         "level": {
+                          "description": "0.95.",
                           "type": "number"
                         },
                         "lower": {
+                          "description": "Its lower bound.",
                           "type": "number"
                         },
                         "upper": {
+                          "description": "Its upper bound.",
                           "type": "number"
                         }
                       },
@@ -410,15 +485,19 @@
                       "type": "object"
                     },
                     "kind": {
+                      "description": "`binomial`, or `none`.",
                       "type": "string"
                     },
                     "method": {
+                      "description": "`clopper_pearson`.",
                       "type": "string"
                     },
                     "reason": {
+                      "description": "Why there is none: `no_random_draws` or `undefined_in_run`.",
                       "type": "string"
                     },
                     "stopping": {
+                      "description": "`sequential`, when the side stopped on its precision: the level is nominal.",
                       "type": "string"
                     }
                   },
@@ -430,21 +509,25 @@
                 "type": "array"
               },
               "of": {
+                "description": "Replications in which the row is defined.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "reached": {
+                "description": "Replications that reach it.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "undefined": {
+                "description": "Replications in which it is undefined, left out.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "value": {
+                "description": "The share, m/n; absent when no replication defines the row.",
                 "type": "number"
               }
             },
@@ -457,12 +540,15 @@
             "type": "object"
           },
           "target": {
+            "description": "The text as given.",
             "type": "string"
           },
           "unit": {
+            "description": "The row's unit.",
             "type": "string"
           },
           "value": {
+            "description": "The value, in the row's base unit.",
             "type": "number"
           }
         },
@@ -480,20 +566,25 @@
       "type": "array"
     },
     "values": {
+      "description": "One entry per value compared, in the base result's row order.",
       "items": {
         "properties": {
           "base": {
+            "description": "The base's side.",
             "properties": {
               "accuracy": {
+                "description": "Its accuracy as stored.",
                 "items": {
                   "$ref": "#/$defs/Accuracy"
                 },
                 "type": "array"
               },
               "value": {
+                "description": "The value as stored; absent where undefined.",
                 "type": "number"
               },
               "values": {
+                "description": "The value in each replication, `null` where undefined.",
                 "items": {
                   "type": [
                     "number",
@@ -510,47 +601,61 @@
             "type": "object"
           },
           "claim": {
+            "description": "`covered`: the error rate is shown to hold for this verdict; or `nominal`: it is what the method aims for.",
             "type": "string"
           },
           "claim_reason": {
+            "description": "Why it is nominal: `steady_state_short_run_coverage` or `sequential_stopping`.",
             "type": "string"
           },
           "difference": {
+            "description": "other − base. To report how large the change is, use its interval in `accuracy`.",
             "properties": {
               "accuracy": {
+                "description": "Its own 95 % interval, or why there is none, and the notes carried from the sides.",
                 "items": {
                   "properties": {
                     "detail": {
+                      "description": "In words.",
                       "type": "string"
                     },
                     "interval": {
+                      "description": "The 95 % interval.",
                       "properties": {
                         "degrees_of_freedom": {
+                          "description": "The degrees of freedom of the t quantile.",
                           "maximum": 4294967295,
                           "minimum": 0,
                           "type": "integer"
                         },
                         "half_width": {
+                          "description": "The half-width at `level`.",
                           "type": "number"
                         },
                         "level": {
+                          "description": "0.95: this difference's own interval, the one to report for it. A verdict reads the wider `verdict_interval`, which allows for the values judged at once.",
                           "type": "number"
                         },
                         "mean": {
+                          "description": "The difference.",
                           "type": "number"
                         },
                         "replications": {
+                          "description": "The pairs, for a paired difference; the replicated side's runs, for one side exact.",
                           "maximum": 4294967295,
                           "minimum": 0,
                           "type": "integer"
                         },
                         "standard_error": {
+                          "description": "The standard error.",
                           "type": "number"
                         },
                         "std_dev": {
+                          "description": "The standard deviation of the pairs' differences, or of the replicated side.",
                           "type": "number"
                         },
                         "stopping": {
+                          "description": "`sequential`, when a side stopped on its precision: the level is nominal.",
                           "type": "string"
                         }
                       },
@@ -564,25 +669,31 @@
                       "type": "object"
                     },
                     "kind": {
+                      "description": "`paired`, `welch`, `one_side_exact`, `none`; or a note carried from a side, `censored` or `partly_undefined`.",
                       "type": "string"
                     },
                     "of": {
+                      "description": "Of how many.",
                       "maximum": 4294967295,
                       "minimum": 0,
                       "type": "integer"
                     },
                     "reason": {
+                      "description": "Why there is no interval.",
                       "type": "string"
                     },
                     "side": {
+                      "description": "The side a carried note comes from: `base` or `other`.",
                       "type": "string"
                     },
                     "undefined": {
+                      "description": "A `partly_undefined` note: the pairs or runs left out.",
                       "maximum": 4294967295,
                       "minimum": 0,
                       "type": "integer"
                     },
                     "units_inside": {
+                      "description": "A censored note's units inside at the end.",
                       "type": "number"
                     }
                   },
@@ -594,9 +705,11 @@
                 "type": "array"
               },
               "value": {
+                "description": "The mean difference over the paired seeds, or between the two means when not paired; absent where a side is undefined.",
                 "type": "number"
               },
               "values": {
+                "description": "For a paired difference, one per paired seed defined on both sides.",
                 "items": {
                   "type": "number"
                 },
@@ -612,23 +725,29 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Which row of the metric; empty for its only row.",
             "type": "object"
           },
           "metric": {
+            "description": "The metric, as in the results.",
             "type": "string"
           },
           "other": {
+            "description": "The other's side.",
             "properties": {
               "accuracy": {
+                "description": "Its accuracy as stored.",
                 "items": {
                   "$ref": "#/$defs/Accuracy"
                 },
                 "type": "array"
               },
               "value": {
+                "description": "The value as stored; absent where undefined.",
                 "type": "number"
               },
               "values": {
+                "description": "The value in each replication, `null` where undefined.",
                 "items": {
                   "type": [
                     "number",
@@ -645,12 +764,15 @@
             "type": "object"
           },
           "over": {
+            "description": "The span each side's value covers.",
             "properties": {
               "base": {
-                "$ref": "#/$defs/Over"
+                "$ref": "#/$defs/Over",
+                "description": "The base's."
               },
               "other": {
-                "$ref": "#/$defs/Over"
+                "$ref": "#/$defs/Over",
+                "description": "The other's."
               }
             },
             "required": [
@@ -660,28 +782,36 @@
             "type": "object"
           },
           "unit": {
+            "description": "The unit, the results' base unit.",
             "type": "string"
           },
           "verdict": {
+            "description": "`higher`, `lower`, `no_significant_difference` or `not_judged`. To say whether the value changed, use this: it reads `verdict_interval`, not the interval in `difference`.",
             "type": "string"
           },
           "verdict_interval": {
+            "description": "The interval the verdict read, wider than the difference's own when several values are judged at once; absent when it read none.",
             "properties": {
               "degrees_of_freedom": {
+                "description": "The degrees of freedom.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
               },
               "half_width": {
+                "description": "Its half-width.",
                 "type": "number"
               },
               "level": {
+                "description": "Its level: 1 − 0.05 / `error_rate.judged`, so that all verdicts hold together at 95 %.",
                 "type": "number"
               },
               "lower": {
+                "description": "Its lower end: above 0, the verdict is `higher`.",
                 "type": "number"
               },
               "upper": {
+                "description": "Its upper end: below 0, the verdict is `lower`.",
                 "type": "number"
               }
             },

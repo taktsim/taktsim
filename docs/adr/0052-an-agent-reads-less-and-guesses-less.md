@@ -111,6 +111,10 @@ totals sent as `events` are too few; as `interval_counts` they are judged. With 
 periods left, a comparison can pass although one was left out: the warning says so. And as
 the whole file is tested at once, one signal that stops while another goes on is not seen.
 
+- A pull request of its own followed: in `describe`, a metric's `observable` says that
+  `observe` and `experiment.precision` take it; the schemas describe every key of a checks
+  file, a trace page and a what-if.
+
 ### 3. An error's example works where it points
 
 Writing `example` at `path` removes the error and causes no new one beside it. The loader

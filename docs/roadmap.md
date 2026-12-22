@@ -166,11 +166,12 @@ pull requests:
   `cannot_tell_yet`, the two rules for too little data and
   `taktsim-comparison/2` (ADR-0052 §2), and `compare`'s summary; and no
   threshold of 0 where there are no data (finding 39), a field of the
-  comparison that can only change with its format. Left for a pull request of
-  its own: findings 10 to 12, 18 to 21, and of 8 and 16 the parts about
-  `what-if` and the checks file; and `run`'s summary of a
-  large model: its size does not grow with the seeds, but it does with the
-  model (1.5 MB for the Try it's big line), and `run` has no `--metric`.
+  comparison that can only change with its format. A pull request of its own
+  followed (PR #209): findings 10 to 12, 18 to 21, and of 8 and 16 the parts
+  about `what-if` and the checks file, answered in the schemas' descriptions.
+  Not done, noted in #181: `run`'s summary grows with the
+  model, not with the seeds (1.5 MB for the Try it's big line), as `run` has
+  no `--metric`.
 - **M21c, what `validate` accepts, and the store** (themes 4 and 5;
   findings 22 to 32 but 25 and 30, which 0.2.1 fixes): a warning for what a model cannot mean, such as a
   shift calendar that no `shifts` entry names (one agent's week made 13,504

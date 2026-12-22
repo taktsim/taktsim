@@ -3,33 +3,40 @@
   "description": "One page of `taktsim trace query`: the records the filter matched, in trace order. Pass `next_cursor` back as given. Readers ignore unknown keys.",
   "properties": {
     "filter": {
+      "description": "The filter as read; absent without one.",
       "type": "string"
     },
     "format": {
       "const": "taktsim-trace-page/1"
     },
     "limit": {
+      "description": "The most records the page could hold.",
       "maximum": 4294967295,
       "minimum": 0,
       "type": "integer"
     },
     "next_cursor": {
+      "description": "What to give `--cursor` for the next page; absent when the trace was read to its end.",
       "type": "string"
     },
     "records": {
+      "description": "The matching records, in trace order.",
       "items": {
         "$ref": "#/$defs/PageRecord"
       },
       "type": "array"
     },
     "run_id": {
+      "description": "The run whose trace this is.",
       "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
       "type": "string"
     },
     "scanned": {
-      "$ref": "#/$defs/Scanned"
+      "$ref": "#/$defs/Scanned",
+      "description": "The records this page tested, by index."
     },
     "trace_records": {
+      "description": "How many records the whole trace has.",
       "maximum": 9007199254740991,
       "minimum": 0,
       "type": "integer"
@@ -60,43 +67,54 @@
     "PageRecord": {
       "properties": {
         "age": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it without a limit."
         },
         "component": {
+          "description": "For an event, the component that receives it; for any other record, the one that wrote it.",
           "type": "string"
         },
         "from": {
+          "description": "For an event, the component that sent it. An event with an `item` says that the unit left `from` and is now in `component`. The trace has no record of a buffer's level: it is the units that such events brought to the buffer, less those they took from it.",
           "type": "string"
         },
         "how": {
+          "description": "For `item_disposed`: `delivered`, `scrapped` or `consumed`.",
           "type": "string"
         },
         "index": {
+          "description": "Its position in the trace, from 0.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "item": {
+          "description": "The unit it is about, by number.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "kind": {
+          "description": "`event`, `item_created`, `item_disposed`, `note` or `decision`.",
           "type": "string"
         },
         "message": {
+          "description": "What an event or a note says, by name, such as `arrive`.",
           "type": "string"
         },
         "seq": {
+          "description": "For an event, its number in the order in which events were scheduled.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "state": {
+          "description": "The state `component` is in from now on, where the record states one.",
           "type": "string"
         },
         "time": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "The simulation time, from the run's start."
         }
       },
       "required": [
@@ -110,11 +128,13 @@
     "Scanned": {
       "properties": {
         "from": {
+          "description": "The first index tested.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "to": {
+          "description": "The index after the last one tested, where the next page starts.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"

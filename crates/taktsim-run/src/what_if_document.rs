@@ -27,16 +27,11 @@ record! {
     /// fn replications(run: &WhatIfRun) -> u32 { run.replications }
     /// ```
     pub struct WhatIfRun ("a run or experiment compared", "{id: exp-…, replications: 20}") {
-        /// The id as given.
-        req id: String,
-        /// The stored document's `complete`.
-        req complete: bool,
-        /// The stored document's `stop_reason`.
-        req stop_reason: String,
-        /// The counted replications, 1 for one run.
-        req replications: u32,
-        /// The stored result's provenance, copied whole.
-        req provenance: Provenance,
+        req id: String => "The id as given.",
+        req complete: bool => "The stored document's `complete`.",
+        req stop_reason: String => "The stored document's `stop_reason`.",
+        req replications: u32 => "The counted replications, 1 for one run.",
+        req provenance: Provenance => "The stored result's provenance, copied whole.",
     }
 }
 
@@ -86,6 +81,17 @@ impl Record for ChangeEntry {
         let other = fields.optional::<AnyJson>("other");
         let only_in = fields.optional("only_in");
         let what = fields.optional("what");
+        fields.describe_key("path", "What changed, as `--set` names it.");
+        fields.describe_key("base", "The base's value, when it has one.");
+        fields.describe_key("other", "The other's value, when it has one.");
+        fields.describe_key(
+            "only_in",
+            "`base` or `other`, for something only one of the two has.",
+        );
+        fields.describe_key(
+            "what",
+            "`order`, when only the order of the components differs.",
+        );
         Some(Self {
             path: path?,
             base: base?.map(|j| j.0),
@@ -104,10 +110,8 @@ record! {
     /// assert_eq!(left.other.len(), 3);
     /// ```
     pub struct LeftOut ("the seeds left out", "{base: [], other: [13]}") {
-        /// The base's.
-        req base: Vec<u64>,
-        /// The other's.
-        req other: Vec<u64>,
+        req base: Vec<u64> => "The base's.",
+        req other: Vec<u64> => "The other's.",
     }
 }
 
@@ -152,17 +156,11 @@ record! {
     /// assert!(!p.paired);
     /// ```
     pub struct Pairing ("the pairing", "{paired: true, seeds: [1, 2]}") {
-        /// Whether the values are paired by seed.
-        req paired: bool,
-        /// The seeds paired, in order.
-        req seeds: Vec<u64>,
-        /// The seeds left out, per side.
-        req left_out: LeftOut,
-        /// Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.
-        opt reason: Option<String>,
-        /// For two paired steady-state experiments, the one window their differences
-        /// are over.
-        opt window: Option<PairWindow>,
+        req paired: bool => "Whether the values are paired by seed.",
+        req seeds: Vec<u64> => "The seeds paired, in order.",
+        req left_out: LeftOut => "The seeds left out, per side.",
+        opt reason: Option<String> => "Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.",
+        opt window: Option<PairWindow> => "For two paired steady-state experiments, the one window their differences are over.",
     }
 }
 
@@ -174,8 +172,7 @@ record! {
     /// assert_eq!(s.not_shared[0], "press");
     /// ```
     pub struct Streams ("the streams not shared", "{not_shared: []}") {
-        /// The ids of components in one model only, sorted.
-        req not_shared: Vec<String>,
+        req not_shared: Vec<String> => "The ids of components in one model only, sorted.",
     }
 }
 
@@ -214,6 +211,12 @@ impl Record for WhatIfSide {
         let value = fields.optional("value");
         let accuracy = fields.required("accuracy");
         let values = fields.required::<Vec<Maybe>>("values");
+        fields.describe_key("value", "The value as stored; absent where undefined.");
+        fields.describe_key("accuracy", "Its accuracy as stored.");
+        fields.describe_key(
+            "values",
+            "The value in each replication, `null` where undefined.",
+        );
         Some(Self {
             value: value?,
             accuracy: accuracy?,
@@ -234,10 +237,8 @@ record! {
     /// # Ok::<(), taktsim_units::UnitError>(())
     /// ```
     pub struct OverPair ("the spans of the two sides", "{base: {from: 0s, to: 8h}, other: {from: 0s, to: 8h}}") {
-        /// The base's.
-        req base: Over,
-        /// The other's.
-        req other: Over,
+        req base: Over => "The base's.",
+        req other: Over => "The other's.",
     }
 }
 
@@ -249,23 +250,14 @@ record! {
     /// assert!(i.mean > i.half_width);
     /// ```
     pub struct DifferenceInterval ("a difference's interval", "{mean: 1.0, half_width: 0.5, level: 0.95}") {
-        /// The difference.
-        req mean: f64,
-        /// The half-width at `level`.
-        req half_width: f64,
-        /// 0.95.
-        req level: f64,
-        /// The standard error.
-        req standard_error: f64,
-        /// The degrees of freedom of the t quantile.
-        req degrees_of_freedom: u32,
-        /// The pairs, for a paired difference; the replicated side's runs, for one side
-        /// exact.
-        opt replications: Option<u32>,
-        /// The standard deviation of the pairs' differences, or of the replicated side.
-        opt std_dev: Option<f64>,
-        /// `sequential`, when a side stopped on its precision: the level is nominal.
-        opt stopping: Option<String>,
+        req mean: f64 => "The difference.",
+        req half_width: f64 => "The half-width at `level`.",
+        req level: f64 => "0.95: this difference's own interval, the one to report for it. A verdict reads the wider `verdict_interval`, which allows for the values judged at once.",
+        req standard_error: f64 => "The standard error.",
+        req degrees_of_freedom: u32 => "The degrees of freedom of the t quantile.",
+        opt replications: Option<u32> => "The pairs, for a paired difference; the replicated side's runs, for one side exact.",
+        opt std_dev: Option<f64> => "The standard deviation of the pairs' differences, or of the replicated side.",
+        opt stopping: Option<String> => "`sequential`, when a side stopped on its precision: the level is nominal.",
     }
 }
 
@@ -277,23 +269,14 @@ record! {
     /// assert_eq!(a.kind, "none");
     /// ```
     pub struct DifferenceAccuracy ("a difference's accuracy", "{kind: paired, interval: {mean: 1.0, half_width: 0.5, level: 0.95}}") {
-        /// `paired`, `welch`, `one_side_exact`, `none`; or a note carried from a side,
-        /// `censored` or `partly_undefined`.
-        req kind: String,
-        /// The 95 % interval.
-        opt interval: Option<DifferenceInterval>,
-        /// Why there is no interval.
-        opt reason: Option<String>,
-        /// In words.
-        opt detail: Option<String>,
-        /// The side a carried note comes from: `base` or `other`.
-        opt side: Option<String>,
-        /// A censored note's units inside at the end.
-        opt units_inside: Option<f64>,
-        /// A `partly_undefined` note: the pairs or runs left out.
-        opt undefined: Option<u32>,
-        /// Of how many.
-        opt of: Option<u32>,
+        req kind: String => "`paired`, `welch`, `one_side_exact`, `none`; or a note carried from a side, `censored` or `partly_undefined`.",
+        opt interval: Option<DifferenceInterval> => "The 95 % interval.",
+        opt reason: Option<String> => "Why there is no interval.",
+        opt detail: Option<String> => "In words.",
+        opt side: Option<String> => "The side a carried note comes from: `base` or `other`.",
+        opt units_inside: Option<f64> => "A censored note's units inside at the end.",
+        opt undefined: Option<u32> => "A `partly_undefined` note: the pairs or runs left out.",
+        opt of: Option<u32> => "Of how many.",
     }
 }
 
@@ -331,6 +314,15 @@ impl Record for DifferenceEntry {
         let value = fields.optional("value");
         let values = fields.optional("values");
         let accuracy = fields.required("accuracy");
+        fields.describe_key("value", "The mean difference over the paired seeds, or between the two means when not paired; absent where a side is undefined.");
+        fields.describe_key(
+            "values",
+            "For a paired difference, one per paired seed defined on both sides.",
+        );
+        fields.describe_key(
+            "accuracy",
+            "Its own 95 % interval, or why there is none, and the notes carried from the sides.",
+        );
         Some(Self {
             value: value?,
             values: values?,
@@ -347,16 +339,11 @@ record! {
     /// assert!(v.lower < 0.0 && v.upper > 0.0);
     /// ```
     pub struct VerdictIntervalEntry ("a verdict's interval", "{level: 0.95, half_width: 0.5, lower: 0.1, upper: 1.1, degrees_of_freedom: 9}") {
-        /// 1 − α/k.
-        req level: f64,
-        /// h.
-        req half_width: f64,
-        /// d̄ − h.
-        req lower: f64,
-        /// d̄ + h.
-        req upper: f64,
-        /// The degrees of freedom.
-        req degrees_of_freedom: u32,
+        req level: f64 => "Its level: 1 − 0.05 / `error_rate.judged`, so that all verdicts hold together at 95 %.",
+        req half_width: f64 => "Its half-width.",
+        req lower: f64 => "Its lower end: above 0, the verdict is `higher`.",
+        req upper: f64 => "Its upper end: below 0, the verdict is `lower`.",
+        req degrees_of_freedom: u32 => "The degrees of freedom.",
     }
 }
 
@@ -428,6 +415,23 @@ impl Record for ValueEntry {
         let verdict_interval = fields.optional("verdict_interval");
         let claim = fields.required("claim");
         let claim_reason = fields.optional("claim_reason");
+        fields.describe_key("metric", "The metric, as in the results.");
+        fields.describe_key("labels", "Which row of the metric; empty for its only row.");
+        fields.describe_key("unit", "The unit, the results' base unit.");
+        fields.describe_key("base", "The base's side.");
+        fields.describe_key("other", "The other's side.");
+        fields.describe_key("over", "The span each side's value covers.");
+        fields.describe_key(
+            "difference",
+            "other − base. To report how large the change is, use its interval in `accuracy`.",
+        );
+        fields.describe_key("verdict", "`higher`, `lower`, `no_significant_difference` or `not_judged`. To say whether the value changed, use this: it reads `verdict_interval`, not the interval in `difference`.");
+        fields.describe_key("verdict_interval", "The interval the verdict read, wider than the difference's own when several values are judged at once; absent when it read none.");
+        fields.describe_key("claim", "`covered`: the error rate is shown to hold for this verdict; or `nominal`: it is what the method aims for.");
+        fields.describe_key(
+            "claim_reason",
+            "Why it is nominal: `steady_state_short_run_coverage` or `sequential_stopping`.",
+        );
         Some(Self {
             metric: metric?,
             labels: labels?,
@@ -452,14 +456,10 @@ record! {
     /// assert_eq!(c.higher + c.no_significant_difference, 3);
     /// ```
     pub struct WhatIfCounts ("the counts of verdicts", "{higher: 1, lower: 0, no_significant_difference: 0, not_judged: 0}") {
-        /// Values called higher.
-        req higher: u32,
-        /// Values called lower.
-        req lower: u32,
-        /// Values with no significant difference.
-        req no_significant_difference: u32,
-        /// Values not judged.
-        req not_judged: u32,
+        req higher: u32 => "Values called higher. The counts are of every entry of `values`; the text view says two values that read the same in words once, so it may count fewer.",
+        req lower: u32 => "Values called lower.",
+        req no_significant_difference: u32 => "Values with no significant difference.",
+        req not_judged: u32 => "Values not judged.",
     }
 }
 
@@ -471,22 +471,14 @@ record! {
     /// assert_eq!(r.covered + r.nominal, r.judged);
     /// ```
     pub struct WhatIfErrorRate ("the error rate", "{stated: 0.05, judged: 1}") {
-        /// The level for the whole what-if.
-        req stated: f64,
-        /// The values judged with an interval, k.
-        req judged: u32,
-        /// Of those, the values the claim covers.
-        req covered: u32,
-        /// Of those, the values judged at a nominal level.
-        req nominal: u32,
-        /// α/k; absent when no value was judged with an interval.
-        opt per_value: Option<f64>,
-        /// `bonferroni`.
-        req correction: String,
-        /// `one_comparison`.
-        req scope: String,
-        /// The assumptions, in words.
-        req assumes: Vec<String>,
+        req stated: f64 => "How often, at most, one or more of this what-if's `higher` and `lower` is wrong.",
+        req judged: u32 => "The values judged with an interval, over which `stated` is shared: with more values each verdict is stricter, so ask about few with `--metric`.",
+        req covered: u32 => "Of those, the values the claim covers.",
+        req nominal: u32 => "Of those, the values judged at a nominal level.",
+        opt per_value: Option<f64> => "The share of `stated` each value gets, `stated` / `judged`; absent when no value was judged with an interval.",
+        req correction: String => "`bonferroni`.",
+        req scope: String => "`one_comparison`: the rate holds for this comparison of two results. Over several what-ifs the rates add up: with m of them, at most m × `stated`.",
+        req assumes: Vec<String> => "The assumptions, in words.",
     }
 }
 
@@ -498,12 +490,9 @@ record! {
     /// assert_eq!(n.reason, "only_in_other");
     /// ```
     pub struct WhatIfNotCompared ("a row not compared", "{metric: utilization(press), labels: {}, reason: only_in_other}") {
-        /// The metric.
-        req metric: String,
-        /// The row's labels.
-        req labels: LabelMap,
-        /// `only_in_base` or `only_in_other`.
-        req reason: String,
+        req metric: String => "The metric.",
+        req labels: LabelMap => "The row's labels.",
+        req reason: String => "`only_in_base` or `only_in_other`.",
     }
 }
 
@@ -548,12 +537,9 @@ record! {
     /// assert!(i.lower < i.upper);
     /// ```
     pub struct ShareIntervalEntry ("a share's interval", "{lower: 0.12, upper: 0.54, level: 0.95}") {
-        /// Its lower bound.
-        req lower: f64,
-        /// Its upper bound.
-        req upper: f64,
-        /// 0.95.
-        req level: f64,
+        req lower: f64 => "Its lower bound.",
+        req upper: f64 => "Its upper bound.",
+        req level: f64 => "0.95.",
     }
 }
 
@@ -565,18 +551,12 @@ record! {
     /// assert_eq!(a.kind, "binomial");
     /// ```
     pub struct ShareAccuracy ("a share's accuracy", "{kind: binomial, method: clopper_pearson}") {
-        /// `binomial`, or `none`.
-        req kind: String,
-        /// `clopper_pearson`.
-        opt method: Option<String>,
-        /// The interval.
-        opt interval: Option<ShareIntervalEntry>,
-        /// Why there is none: `no_random_draws` or `undefined_in_run`.
-        opt reason: Option<String>,
-        /// In words.
-        opt detail: Option<String>,
-        /// `sequential`, when the side stopped on its precision: the level is nominal.
-        opt stopping: Option<String>,
+        req kind: String => "`binomial`, or `none`.",
+        opt method: Option<String> => "`clopper_pearson`.",
+        opt interval: Option<ShareIntervalEntry> => "The interval.",
+        opt reason: Option<String> => "Why there is none: `no_random_draws` or `undefined_in_run`.",
+        opt detail: Option<String> => "In words.",
+        opt stopping: Option<String> => "`sequential`, when the side stopped on its precision: the level is nominal.",
     }
 }
 
@@ -588,16 +568,11 @@ record! {
     /// assert_eq!(f64::from(s.reached) / f64::from(s.of), 0.3);
     /// ```
     pub struct TargetSide ("one run's share", "{reached: 6, of: 20, undefined: 0, value: 0.3}") {
-        /// Replications that reach it.
-        req reached: u32,
-        /// Replications in which the row is defined.
-        req of: u32,
-        /// Replications in which it is undefined, left out.
-        req undefined: u32,
-        /// The share, m/n; absent when no replication defines the row.
-        opt value: Option<f64>,
-        /// Its accuracy.
-        req accuracy: Vec<ShareAccuracy>,
+        req reached: u32 => "Replications that reach it.",
+        req of: u32 => "Replications in which the row is defined.",
+        req undefined: u32 => "Replications in which it is undefined, left out.",
+        opt value: Option<f64> => "The share, m/n; absent when no replication defines the row.",
+        req accuracy: Vec<ShareAccuracy> => "Its accuracy.",
     }
 }
 
@@ -610,22 +585,14 @@ record! {
     /// fn operator(target: &TargetEntry) -> &str { &target.operator }
     /// ```
     pub struct TargetEntry ("a target", "{target: delivered(sink) >= 450 parts, operator: at_least}") {
-        /// The text as given.
-        req target: String,
-        /// The metric.
-        req metric: String,
-        /// The row's labels.
-        req labels: LabelMap,
-        /// `at_least` or `at_most`.
-        req operator: String,
-        /// The value, in the row's base unit.
-        req value: f64,
-        /// The row's unit.
-        req unit: String,
-        /// The base run's share.
-        req base: TargetSide,
-        /// The other run's share, with `<OTHER>`.
-        opt other: Option<TargetSide>,
+        req target: String => "The text as given.",
+        req metric: String => "The metric.",
+        req labels: LabelMap => "The row's labels.",
+        req operator: String => "`at_least` or `at_most`.",
+        req value: f64 => "The value, in the row's base unit.",
+        req unit: String => "The row's unit.",
+        req base: TargetSide => "The base run's share.",
+        opt other: Option<TargetSide> => "The other run's share, with `<OTHER>`.",
     }
 }
 
@@ -721,6 +688,26 @@ impl Record for WhatIfDocument {
         let not_compared = fields.required("not_compared");
         let targets = fields.required("targets");
         let taktsim_version = fields.required("taktsim_version");
+        fields.describe_key("base", "The base run or experiment.");
+        fields.describe_key(
+            "other",
+            "The other one; absent when only targets were asked for.",
+        );
+        fields.describe_key(
+            "changes",
+            "What changed between the two models; absent without `other`.",
+        );
+        fields.describe_key("pairing", "How the two are paired; absent without `other`.");
+        fields.describe_key("streams", "What random numbers the two do not share.");
+        fields.describe_key(
+            "values",
+            "One entry per value compared, in the base result's row order.",
+        );
+        fields.describe_key("counts", "How many values have each verdict.");
+        fields.describe_key("error_rate", "The claim about a wrong `higher` or `lower`.");
+        fields.describe_key("not_compared", "Rows that only one of the two has.");
+        fields.describe_key("targets", "One per `--target`, in the order given.");
+        fields.describe_key("taktsim_version", "The version that compared them.");
         format?;
         Some(Self {
             base: base?,

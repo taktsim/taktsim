@@ -103,7 +103,7 @@
                 "type": "number"
               },
               "level": {
-                "description": "The interval's level, 1 − α/k.",
+                "description": "The interval's level: 1 less `error_rate.per_value`.",
                 "type": "number"
               },
               "lower": {
@@ -553,17 +553,17 @@
           "type": "string"
         },
         "judged": {
-          "description": "The values judged with an interval, k.",
+          "description": "The values judged with an interval, over which `stated` is shared: with more checks each verdict is stricter, so adding a check can change the others.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "per_value": {
-          "description": "α/k; absent when no value was judged with an interval.",
+          "description": "The share of `stated` each value gets, `stated` / `judged`; absent when no value was judged with an interval.",
           "type": "number"
         },
         "stated": {
-          "description": "The level for the whole comparison.",
+          "description": "How often a model that is right within its thresholds gets one `differs` or more, at most, over the whole comparison.",
           "type": "number"
         }
       },

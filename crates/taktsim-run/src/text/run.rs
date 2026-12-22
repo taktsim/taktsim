@@ -30,8 +30,6 @@ use crate::{Diagnostic, RunResponse};
 const STATE: &str = "state";
 /// The label of a lead time's statistic.
 const STATISTIC: &str = "statistic";
-/// What to run for an error bar.
-const SEEDS_HINT: &str = "--seed 1..20";
 /// The warning of a seed not used, which the answer says.
 const SEED_UNUSED: &str = "run.seed_unused";
 /// What the answer says of a model that draws no random numbers.
@@ -242,6 +240,7 @@ fn split_name(name: &str) -> (&str, Option<&str>) {
 ///     ended: Ended::Complete,
 ///     progress: None,
 ///     traces_kept_anyway: 0,
+///     more_seeds: vec!["--seed".to_owned(), "1..20".to_owned()],
 /// };
 /// let registry = taktsim_components::standard()?;
 /// let text = run(&response, &registry, Detail::Plain);
@@ -324,7 +323,7 @@ fn technical(
     for table in shift_tables(result, rows, Style::Technical) {
         section(&mut text, &table);
     }
-    let mut notes = notes(result, rows);
+    let mut notes = notes(result, rows, &response.more_seeds.join(" "));
     // The warnings the answer says, in their own words.
     for warning in response.warnings.iter().filter(|w| run_says(w)) {
         let message = words::without_references(&warning.message);
@@ -378,10 +377,11 @@ fn answer(response: &RunResponse, rows: &[Row<'_>]) -> String {
             made.join("; ")
         )
     };
+    let hint = response.more_seeds.join(" ");
     let sure = if made.is_empty() {
-        how_sure_of_all(result, exact)
+        how_sure_of_all(result, exact, &hint)
     } else {
-        how_sure(result, &answer_values(rows), exact)
+        how_sure(result, &answer_values(rows), exact, &hint)
     };
     if let Some(sure) = sure {
         text.push(' ');
@@ -512,7 +512,12 @@ fn window_phrase(window: Option<(SimDuration, SimDuration)>) -> String {
 /// How sure the answer is, in one sentence, from the answer's own values: the runs
 /// and the level of its `±`; a model that draws nothing; one run, and how to get an
 /// error bar; or the same value in every run.
-fn how_sure(result: &ResultDocument, values: &[&MetricValue], exact: bool) -> Option<String> {
+fn how_sure(
+    result: &ResultDocument,
+    values: &[&MetricValue],
+    exact: bool,
+    more_seeds: &str,
+) -> Option<String> {
     let statements = || values.iter().flat_map(|v| &v.accuracy);
     let sampling = statements().find_map(|statement| match &statement.kind {
         AccuracyKind::Sampling(interval)
@@ -545,7 +550,7 @@ fn how_sure(result: &ResultDocument, values: &[&MetricValue], exact: bool) -> Op
     let runs = result.runs.len();
     if runs == 1 {
         return Some(format!(
-            "This is one run: to see how much it varies, run more seeds, such as {SEEDS_HINT}."
+            "This is one run: to see how much it varies, run more seeds, such as {more_seeds}."
         ));
     }
     let same = statements().any(
@@ -556,12 +561,12 @@ fn how_sure(result: &ResultDocument, values: &[&MetricValue], exact: bool) -> Op
 
 /// How sure the values are, for a result whose answer has no value of its own: a model
 /// that draws nothing, or one run and how to see how much it varies.
-fn how_sure_of_all(result: &ResultDocument, exact: bool) -> Option<String> {
+fn how_sure_of_all(result: &ResultDocument, exact: bool, more_seeds: &str) -> Option<String> {
     if exact {
         Some(EXACT.to_owned())
     } else if result.runs.len() == 1 {
         Some(format!(
-            "To see how much it varies, run more seeds, such as {SEEDS_HINT}."
+            "To see how much it varies, run more seeds, such as {more_seeds}."
         ))
     } else {
         None
@@ -1634,7 +1639,7 @@ fn at_search_limit(result: &ResultDocument) -> bool {
 
 /// The accuracy statement of the details, once: what `±` means or how to get one,
 /// whether each target was reached, and what else limits a number.
-fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
+fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<String> {
     let runs = result.runs.len();
     let mut first = Vec::new();
     let mut same = Vec::new();
@@ -1666,7 +1671,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                     AccuracyKind::None { reason, .. } => match reason.as_str() {
                         "single_replication" => (
                             &mut first,
-                            format!("One run, so no error bar. For one: {SEEDS_HINT}"),
+                            format!("One run, so no error bar. For one: {more_seeds}"),
                         ),
                         "no_random_draws" => (
                             &mut first,
@@ -2058,6 +2063,7 @@ mod tests {
                 spent: Some(Spent::MaxRuns),
             }),
             traces_kept_anyway: 0,
+            more_seeds: vec!["--seed".to_owned(), "1..20".to_owned()],
         }
     }
 
@@ -2140,6 +2146,7 @@ mod tests {
             ended: Ended::Complete,
             progress: None,
             traces_kept_anyway: 0,
+            more_seeds: vec!["--seed".to_owned(), "1..20".to_owned()],
         }
     }
 

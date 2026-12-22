@@ -165,6 +165,32 @@ impl Record for PageRecord {
         let how = fields.optional("how");
         let message = fields.optional("message");
         let state = fields.optional("state");
+        fields.describe_key("index", "Its position in the trace, from 0.");
+        fields.describe_key(
+            "kind",
+            "`event`, `item_created`, `item_disposed`, `note` or `decision`.",
+        );
+        fields.describe_key("time", "The simulation time, from the run's start.");
+        fields.describe_key("component", "For an event, the component that receives it; for any other record, the one that wrote it.");
+        fields.describe_key("from", "For an event, the component that sent it. An event with an `item` says that the unit left `from` and is now in `component`. The trace has no record of a buffer's level: it is the units that such events brought to the buffer, less those they took from it.");
+        fields.describe_key(
+            "seq",
+            "For an event, its number in the order in which events were scheduled.",
+        );
+        fields.describe_key("item", "The unit it is about, by number.");
+        fields.describe_key("age", "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it without a limit.");
+        fields.describe_key(
+            "how",
+            "For `item_disposed`: `delivered`, `scrapped` or `consumed`.",
+        );
+        fields.describe_key(
+            "message",
+            "What an event or a note says, by name, such as `arrive`.",
+        );
+        fields.describe_key(
+            "state",
+            "The state `component` is in from now on, where the record states one.",
+        );
         Some(Self {
             index: index?,
             kind: kind?,
@@ -214,6 +240,11 @@ impl Record for Scanned {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let from = fields.required("from");
         let to = fields.required("to");
+        fields.describe_key("from", "The first index tested.");
+        fields.describe_key(
+            "to",
+            "The index after the last one tested, where the next page starts.",
+        );
         Some(Self {
             from: from?,
             to: to?,
@@ -302,6 +333,16 @@ impl Record for TracePage {
         let next_cursor = fields.optional("next_cursor");
         let scanned = fields.required("scanned");
         let trace_records = fields.required("trace_records");
+        fields.describe_key("run_id", "The run whose trace this is.");
+        fields.describe_key("filter", "The filter as read; absent without one.");
+        fields.describe_key("limit", "The most records the page could hold.");
+        fields.describe_key("records", "The matching records, in trace order.");
+        fields.describe_key(
+            "next_cursor",
+            "What to give `--cursor` for the next page; absent when the trace was read to its end.",
+        );
+        fields.describe_key("scanned", "The records this page tested, by index.");
+        fields.describe_key("trace_records", "How many records the whole trace has.");
         format?;
         Some(Self {
             run_id: run_id?,

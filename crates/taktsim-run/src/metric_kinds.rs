@@ -42,6 +42,8 @@ pub struct MetricKind {
     pub unit: String,
     /// Whether a checks file can name it, so that `compare` checks it (ADR-0036).
     pub comparable: bool,
+    /// Whether a model can name it in `observe` and `experiment.precision`.
+    pub observable: bool,
 }
 
 impl Encode for MetricKind {
@@ -52,15 +54,16 @@ impl Encode for MetricKind {
             .with("takes", &self.takes)
             .with("unit", &self.unit)
             .with("comparable", &self.comparable)
+            .with("observable", &self.observable)
     }
 }
 
 impl Record for MetricKind {
     const EXPECTED: &'static str = "a kind of metric";
-    const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true}";
+    const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true, observable: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("MetricKind");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it.",
+        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`.",
     );
     const OPEN: bool = true;
 
@@ -70,12 +73,14 @@ impl Record for MetricKind {
         let takes = fields.required("takes");
         let unit = fields.required("unit");
         let comparable = fields.required("comparable");
+        let observable = fields.required("observable");
         Some(Self {
             name: name?,
             forms: forms?,
             takes: takes?,
             unit: unit?,
             comparable: comparable?,
+            observable: observable?,
         })
     }
 }
@@ -99,6 +104,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         takes: vec![],
         unit: ITEMS.to_owned(),
         comparable: false,
+        observable: false,
     });
     let alive = MetricKind {
         name: ITEMS_ALIVE.to_owned(),
@@ -106,6 +112,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         takes: vec![],
         unit: ITEMS.to_owned(),
         comparable: false,
+        observable: false,
     };
     let kpis = registry.kpis().map(|(name, signature, kpi)| MetricKind {
         name: name.to_owned(),
@@ -116,6 +123,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
             .unwrap_or_default(),
         unit: kpi_unit(kpi).to_owned(),
         comparable: is_comparable(kpi),
+        observable: true,
     });
     counts.chain([alive]).chain(kpis).collect()
 }
@@ -160,6 +168,29 @@ mod tests {
         assert_eq!(forms("many", Arity::AtLeast(2)), ["many(<id>, <id>, …)"]);
         assert_eq!(forms("any", Arity::AtLeast(0)), ["any(<id>)", "any()"]);
         assert_eq!(forms("one", Arity::Exactly(1)), ["one(<id>)"]);
+    }
+
+    /// Issue #181, finding 18: a model that observes a kind loads exactly when `describe`
+    /// marks it observable.
+    #[test]
+    fn the_observable_kinds_are_what_a_model_may_observe() {
+        let registry = taktsim_components::standard().unwrap();
+        let loader = taktsim_model::Loader::new(registry.catalog());
+        for kind in metric_kinds(&registry) {
+            let id = match kind.takes.first().map_or("Sink", String::as_str) {
+                "Buffer" => "buffer",
+                "Inspection" => "check",
+                "Machine" => "cut",
+                "Source" => "source",
+                _ => "sink",
+            };
+            let named = kind.forms[0].replace("<id>", id);
+            let model = format!(
+                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\ncomponents:\n  - {{id: source, type: Source, interarrival: 1min}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, buffer, check, sink]]\nobserve: [\"{named}\"]\n"
+            );
+            let model = loader.load_str(&model, taktsim_model::Format::Yaml);
+            assert_eq!(model.is_ok(), kind.observable, "{named}: {model:?}");
+        }
     }
 
     /// Issue #133: the kinds `describe` marks comparable are those a checks file may
