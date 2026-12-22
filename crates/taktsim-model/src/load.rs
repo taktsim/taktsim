@@ -641,6 +641,7 @@ impl Run<'_> {
             experiment,
             control,
             shifts,
+            materials,
             parts: own,
             start,
             ..
@@ -658,6 +659,10 @@ impl Run<'_> {
         let shifts = shifts.unwrap_or_default();
         self.check_ids(&components);
         self.check_references(&components, &flow, &control, &shifts);
+        let (materials, products) = materials.unwrap_or_default();
+        for (place, path, kind) in crate::materials::check(&materials, &products) {
+            self.error(&place, path, kind);
+        }
         self.check_flow(&flow, &flow_places);
         self.parse_conditions(&mut flow);
         let env = self.environment(&components);
@@ -687,6 +692,8 @@ impl Run<'_> {
             observe,
             control,
             shifts,
+            materials,
+            products,
         };
         self.finish(document, included, &main_place)
     }
