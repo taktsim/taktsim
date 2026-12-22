@@ -186,9 +186,9 @@ Across the whole model the engine checks conservation at every event, per materi
 
 - Demand is either stochastic (Sources with arrival distributions) or an explicit order list: order id, product, quantity, release date, due date, priority.
 - Order lists are imported from CSV or Parquet first and through ERP and MES adapters later; they are validated against the products and BOMs in the model.
-- Every unit belongs to an order, so results report completion time, lateness and status per order.
+- Every unit released for the list belongs to an order, so results report completion time, lateness and status per order.
 
-*Amended by ADR-0050:* order lists, and with them lateness and on-time delivery, come in v0.3. *Amended by ADR-0056:* an order list is written in the model or read from a CSV file (Parquet, ERP and MES adapters are not placed in a version). A Source releases exactly the ordered units; scrap is not replaced. What an Assembly makes belongs to the order of its main part, and other parts, such as bolts, to none.
+*Amended by ADR-0050:* order lists, and with them lateness and on-time delivery, come in v0.3. *Amended by ADR-0056:* an order list is written in the model or read from a CSV file (Parquet, ERP and MES adapters are not placed in a version). A Source releases exactly the ordered units; scrap is not replaced. What an Assembly makes belongs to the orders of all the parts it took; units of a Source without orders, such as bolts, belong to none.
 
 Example (v0.1, from milestone M6: conditions, choice rules and dispatching):
 
