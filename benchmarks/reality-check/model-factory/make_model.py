@@ -119,7 +119,7 @@ def main():
                 fitted[place][kind(visit[2])].append(seconds(visit))
         for ops in jobs.values():
             moves += [
-                (o["complete"] - o["start"]).total_seconds() + 4
+                (o["complete"] - o["start"]).total_seconds()
                 for o in ops
                 if o["place"] == GRIP_OUT and o.get("ok") and "start" in o
             ]

@@ -238,7 +238,7 @@ const FACTORY_RUNS: [(&str, usize, usize); 4] = [
 /// Ten seeds keep the test short (five gave every run of `test-2` the same count of jobs,
 /// so no spread to judge by); the report's numbers come from 100. Every job of the
 /// order list gets a time, and on the runs the model was not fitted on, the median error
-/// against the log stays under four minutes (3.1 and 1.7 in the report).
+/// against the log stays under four minutes (3.2 and 1.6 in the report).
 #[test]
 #[allow(clippy::unwrap_used)] // Test.
 fn the_model_factory_is_compared_with_each_of_its_runs() {
