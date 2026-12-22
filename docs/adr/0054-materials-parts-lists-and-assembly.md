@@ -1,7 +1,8 @@
 # ADR-0054: Materials, parts lists and Assembly
 
 - Status: accepted (2026-12-22, PR #212), by review
-- Changed since by ADR-0055 (a Split: §2, §4 to §7); the text below is what holds now
+- Changed since by ADR-0055 (a Split: §2, §4 to §7) and ADR-0057 (§3, in a Line); the text below
+  is what holds now
 - Blocks: M23a. Split, and grouping pieces into loads, get their own record (M23b)
 - Amends: spec §4; ADR-0020 §8, §10; ADR-0022 §5; ADR-0023 §2; ADR-0025 §1, §2;
   ADR-0035 §4, §6; ADR-0036 §3; ADR-0039 §7; ADR-0047 §2;
@@ -82,6 +83,7 @@ the variant of the unit to be made) and OEE are a Machine's, with these rules of
   `consumed` at that moment.
 - **A returned unit** (`rework_to: asm`) gets another cycle and uses no parts. It goes before
   any new unit but one whose changeover has begun, which keeps its work place.
+- **In a Line** it takes its main part only as the Line advances (ADR-0057 §3).
 - **Without work** it is `idle` if every material of its list has a supplier that a Source
   reaches with no station on the way, otherwise `starved`.
 - It takes no dispatching rule, and `first_free` is the only choice rule to it. Both can come

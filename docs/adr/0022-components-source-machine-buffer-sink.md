@@ -4,7 +4,8 @@
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
   (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly),
-  ADR-0055 (§5, a Split), ADR-0056 (§7, orders); the text below is what holds now
+  ADR-0055 (§5, a Split), ADR-0056 (§7, orders), ADR-0057 (§4, §8, §10, a paced line); the
+  text below is what holds now
 - Full text, with the questions and the check table that tests cite:
   `git show c6c70f4:docs/adr/0022-components-source-machine-buffer-sink.md`
 
@@ -68,6 +69,7 @@ decides. A merge serves the oldest offer. ADR-0023 adds conditions, rules and lo
   `Decline`, and the `Withdraw` is sent again.
 - No deadlock: a waiting chain always ends at a component that can act.
 - A failed machine moves nothing, but takes a part it already promised to take.
+- The stations of a Line move their units only when the Line advances (ADR-0057 §3, §7).
 
 ### 5. States
 
@@ -133,7 +135,8 @@ taken only when its key is there, and `variant` only with two or more variants, 
 
 At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, 2 calendar messages,
 3 `CycleDone` and `SetupDone`, 4 `NextArrival`, 5 `Arrive`, `Return` and `Status`,
-6 `Accept`, 7 `Decline`, 8 `Offer`, `OfferOf` and `Withdraw`, 9 `Pick`.
+6 `Accept`, 7 `Decline`, 8 `Offer`, `OfferOf` and `Withdraw`, 9 `Pick`, 10 a Line's `TaktOver`.
+A Line's other messages go with 5 (ADR-0057 §7).
 
 ### 9. Trace
 
@@ -150,7 +153,7 @@ At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, 2 calendar messages
   while a unit is in its cycle.
 - Buffer: fill and reservations within `capacity`.
 - Sink: received = delivered.
-- All: §4's rule that nothing is left standing.
+- All: §4's rule that nothing is left standing; in a Line, at its advances (ADR-0057 §8).
 
 ### 11. Registry
 
