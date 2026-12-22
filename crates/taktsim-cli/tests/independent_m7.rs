@@ -2479,6 +2479,8 @@ fn schema_of_a_type_stands_alone() {
                 "priority",
                 "priority_mix",
                 "due_in",
+                // ADR-0054 §1.
+                "material",
             ],
             r#"{"id":"s","type":"Source","interarrival":"40s"}"#,
             r#"{"id":"s","type":"Source","speed":"40s"}"#,

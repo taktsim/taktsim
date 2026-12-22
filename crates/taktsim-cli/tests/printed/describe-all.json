@@ -104,6 +104,7 @@
             "comparison-summary",
             "what-if-summary",
             "describe",
+            "Assembly",
             "Buffer",
             "Inspection",
             "Machine",
@@ -1409,6 +1410,10 @@
                 "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
                 "type": "string"
               },
+              "label": {
+                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                "type": "string"
+              },
               "states": {
                 "description": "The states the code stands for.",
                 "items": {
@@ -1769,6 +1774,7 @@
       "name": "oee",
       "observable": true,
       "takes": [
+        "Assembly",
         "Inspection",
         "Machine"
       ],
@@ -1794,6 +1800,7 @@
       "name": "setup_share",
       "observable": true,
       "takes": [
+        "Assembly",
         "Machine"
       ],
       "unit": "share"
@@ -1806,6 +1813,7 @@
       "name": "setups",
       "observable": true,
       "takes": [
+        "Assembly",
         "Machine"
       ],
       "unit": "setups"
@@ -1818,6 +1826,7 @@
       "name": "state_shares",
       "observable": true,
       "takes": [
+        "Assembly",
         "Inspection",
         "Machine",
         "ShiftCalendar",
@@ -1845,6 +1854,7 @@
       "name": "utilization",
       "observable": true,
       "takes": [
+        "Assembly",
         "Inspection",
         "Machine"
       ],
@@ -1859,6 +1869,7 @@
       "name": "wip",
       "observable": true,
       "takes": [
+        "Assembly",
         "Buffer",
         "Inspection",
         "Machine"

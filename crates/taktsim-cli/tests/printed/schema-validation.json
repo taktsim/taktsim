@@ -94,6 +94,10 @@
                   "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
                   "type": "string"
                 },
+                "label": {
+                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                  "type": "string"
+                },
                 "states": {
                   "description": "The states the code stands for.",
                   "items": {

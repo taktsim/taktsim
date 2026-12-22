@@ -18,7 +18,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 21] = [
+const STEPS: [(Page, &str); 22] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Twenty runs and an error bar"),
@@ -43,6 +43,7 @@ const STEPS: [(Page, &str); 21] = [
     (Page::More, "Ask a run what happened inside it"),
     (Page::More, "See what is stored, and free the space"),
     (Page::More, "A line of 1,000 machines"),
+    (Page::More, "Join parts into a product"),
 ];
 
 #[test]
@@ -248,7 +249,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 16);
+    assert_eq!(models, 17);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -650,4 +651,25 @@ fn more_12_a_line_of_1000_machines() {
         words.extend(["--horizon".to_owned(), "1h".to_owned()]);
         words
     });
+}
+
+/// Explore more, step 13: the Assembly prints the lines shown, with fast bolts and slow
+/// ones; without bolts the model is refused; and a vehicle takes the bolts the page says.
+#[test]
+fn more_13_join_parts_into_a_product() {
+    let walk = walk(&Page::More.step(13));
+    let run = walk.ok(&["run", "frames.yaml", "--format", "json"]).json();
+    let consumed = run["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "consumed(join)")
+        .unwrap();
+    let of = |material: &str| {
+        let values = consumed["values"].as_array().unwrap();
+        let row = values.iter().find(|v| v["labels"]["material"] == material);
+        row.unwrap()["value"].as_f64().unwrap()
+    };
+    let bolts = of("bolt") / of("frame");
+    assert!((6.0..=8.0).contains(&bolts), "{bolts}");
 }
