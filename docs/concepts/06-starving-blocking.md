@@ -153,6 +153,79 @@ ways meet.
 The results count each material apart: `consumed(join)` has a row for frames and one for
 bolts, and so has the work in progress, `wip(join)`.
 
+## When one part becomes many
+
+Other stations do the opposite: a saw cuts a panel into boards, a kiln car is unloaded
+into bricks. From there on the line works on the pieces, so times that are easy to compare
+before the cut are not after it.
+
+```yaml
+format: "1.0"
+model: {name: panel-saw, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+components:
+  - {id: panels, type: Source, material: panel}
+  - {id: saw, type: Split, takes: panel, gives: [{material: board, qty: 8 parts}], cycle_time: 3min}
+  - {id: sand, type: Machine, cycle_time: 25s}
+  - {id: sink, type: Sink}
+flow:
+  - [panels, saw, sand, sink]
+```
+
+The saw takes 3 minutes and the sander 25 seconds, so the saw looks like the slow one. But
+eight boards take the sander 8 × 25 = 200 seconds, longer than the cut. And it gets
+worse: a cut panel occupies the saw until the sander has taken its last board. That is seven
+boards later, 7 × 25 = 175 seconds in which the saw is blocked. A panel then takes
+180 + 175 = 355 seconds, so the line makes 81 boards an hour, where the sander alone
+could make 144.
+
+A rack for eight boards between the two solves it: the saw puts all its boards down at once
+and starts the next panel. The line then makes about 143 boards an hour, and the sander is the
+bottleneck.
+
+> **In taktsim.** A `Split` names the material it `takes` and what one unit `gives`, with a
+> `qty` for each material. A yield that varies is a `qty_mix`: `[{qty: 8 parts, share: 95%},
+> {qty: 7 parts, share: 5%}]` gives seven boards from one panel in twenty. The pieces take
+> over the variant and the priority of the part they came from, and their lead time counts
+> from when that part entered the line.
+
+### Loads
+
+A kiln fires bricks by the car, not one by one. Such a [load](glossary.md#load) is a product
+like any other: its parts list says how many pieces it holds, an Assembly fills it, and a
+Split without `gives` empties it again.
+
+```yaml
+format: "1.0"
+model: {name: brick-kiln, seed: 1}
+experiment: {type: terminating, horizon: 12h}
+materials:
+  - {id: brick, unit: parts}
+products:
+  - {id: car-load, bom: [{material: brick, qty: 480 parts}]}
+components:
+  - {id: press, type: Source, material: brick, interarrival: 1min, batch: 40 parts}
+  - {id: load, type: Assembly, produces: car-load, cycle_time: 10min}
+  - {id: kiln, type: Machine, cycle_time: 5h, capacity: 30 parts}
+  - {id: unload, type: Split, takes: car-load, cycle_time: 8min}
+  - {id: sink, type: Sink}
+flow:
+  - [press, load, kiln, unload, sink]
+```
+
+Between `load` and `unload` a car counts as one part, so the kiln's `capacity` is 30 cars.
+A car leaves only when it is full: bricks that never fill one stay at `load`. A load is as
+old as its oldest brick, and all bricks unloaded from it take over that age and that
+brick's variant.
+
+taktsim needs a separate way for each material that comes to an Assembly, as above, so two
+materials cut from the same panel cannot be joined again further on. And a brick that is
+scrapped after the unloading does not count against the kiln's
+[quality](glossary.md#oee), only against the stations after the unloading.
+
 ## Rule of thumb
 
 <div class="ts-panel ts-rule">

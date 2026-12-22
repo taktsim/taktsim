@@ -939,3 +939,90 @@ taktsim validate frames.yaml --set components.bolts.material=frame   # refused: 
 Why: [When a station needs several parts](concepts/06-starving-blocking.md#when-a-station-needs-several-parts).
 
 **Look for:** Could you write the parts list of something you make? What would be missing?
+
+## 14. Cut a panel into boards
+
+You'll see a saw that cuts panels into boards, and why it has to wait for
+a station that is much faster than itself.
+
+In a new, empty folder, save this as `panels.yaml` (or copy
+`benchmarks/try-it/split/panels.yaml`). The station `saw` takes a panel and gives eight
+boards, seven from one panel in twenty, and two offcuts. The boards go on to be sanded, the
+offcuts into a bin.
+
+```yaml
+format: "1.0"
+model: {name: panel-saw, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: offcut, unit: parts}
+components:
+  - {id: panels, type: Source, material: panel, interarrival: {dist: exponential, mean: 5min}}
+  - id: saw
+    type: Split
+    takes: panel
+    gives:
+      - {material: board, qty_mix: [{qty: 8 parts, share: 95%}, {qty: 7 parts, share: 5%}]}
+      - {material: offcut, qty: 2 parts}
+    cycle_time: {dist: lognormal, mean: 3min, sigma: 0.2}
+  - {id: sand, type: Machine, cycle_time: 25s}
+  - {id: boards, type: Sink}
+  - {id: bin, type: Sink}
+flow:
+  - [panels, saw]
+  - {from: saw, when: "material == 'offcut'", to: bin}
+  - {from: saw, to: sand}
+  - [sand, boards]
+```
+
+```sh
+taktsim run panels.yaml --seed 1..20
+```
+
+```text
+In 8 h, panel-saw made 502 ± 15 parts, 62.8 ± 1.8 parts per hour at boards; 127 ± 4 parts, 15.9 ± 0.5 parts per hour at bin. That is the average of 20 runs, 95 % sure to within the ±.
+
+Taken apart                          saw 63 parts into board 500 · offcut 127
+…
+  saw     working 40 % · idle 22 % · stuck: next station full 38 %
+  sand    working 44 % · waiting for parts 56 %
+```
+
+Sanding takes 25 seconds and sawing 3 minutes, but every panel brings eight boards to
+sand. A cut panel occupies the saw until its last board has been taken, so the saw is
+`stuck` for more than a third of the time.
+
+Now sand a board in 15 seconds:
+
+```sh
+taktsim run panels.yaml --seed 1..20 --set components.sand.cycle_time=15s
+```
+
+```text
+In 8 h, panel-saw made 560 ± 20 parts, 70 ± 2 parts per hour at boards; 141 ± 5 parts, 17.6 ± 0.6 parts per hour at bin. That is the average of 20 runs, 95 % sure to within the ±.
+
+Taken apart                          saw 71 parts into board 560 · offcut 141
+…
+  saw     working 45 % · idle 30 % · stuck: next station full 26 %
+  sand    working 29 % · waiting for parts 71 %
+```
+
+Every edge into a station that cuts has to bring what it `takes`. If the source brings boards
+instead of panels, taktsim says so before it runs anything:
+
+```sh
+taktsim validate panels.yaml --set components.panels.material=board   # refused: exit code 1
+```
+
+```text
+  found: an edge from `panels` that brings `board` to `saw`
+```
+
+Pieces can also be grouped into a load, such as 480 bricks on a kiln car, and taken apart
+again. Why, and how: [When one part becomes
+many](concepts/06-starving-blocking.md#when-one-part-becomes-many).
+
+**Look for:** Would you have expected the saw to wait? Is there a cut like this in a line you
+know, and can you say how many pieces it gives?

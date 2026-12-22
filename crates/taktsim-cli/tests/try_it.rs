@@ -18,7 +18,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 22] = [
+const STEPS: [(Page, &str); 23] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Twenty runs and an error bar"),
@@ -44,6 +44,7 @@ const STEPS: [(Page, &str); 22] = [
     (Page::More, "See what is stored, and free the space"),
     (Page::More, "A line of 1,000 machines"),
     (Page::More, "Join parts into a product"),
+    (Page::More, "Cut a panel into boards"),
 ];
 
 #[test]
@@ -249,7 +250,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 17);
+    assert_eq!(models, 18);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -672,4 +673,24 @@ fn more_13_join_parts_into_a_product() {
     };
     let bolts = of("bolt") / of("frame");
     assert!((6.0..=8.0).contains(&bolts), "{bolts}");
+}
+
+#[test]
+fn more_14_cut_a_panel_into_boards() {
+    let walk = walk(&Page::More.step(14));
+    let run = walk.ok(&["run", "panels.yaml", "--format", "json"]).json();
+    let rows = |name: &str| {
+        let metrics = run["metrics"].as_array().unwrap();
+        let metric = metrics.iter().find(|m| m["name"] == name).unwrap();
+        metric["values"].as_array().unwrap()
+    };
+    let of = |material: &str| {
+        let row = rows("created(saw)")
+            .iter()
+            .find(|v| v["labels"]["material"] == material);
+        row.unwrap()["value"].as_f64().unwrap()
+    };
+    let panels = rows("consumed(saw)")[0]["value"].as_f64().unwrap();
+    assert!((7.0..=8.0).contains(&(of("board") / panels)));
+    assert!((of("offcut") - 2.0 * panels).abs() < 0.5);
 }

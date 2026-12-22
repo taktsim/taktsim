@@ -34,14 +34,14 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `held` | `held(<id>)` | `Source` | items | no |
 | `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |
 | `lead_time` | `lead_time(<id>)` | `Sink` | s | yes |
-| `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine` | share | yes |
+| `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes |
 | `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |
-| `setup_share` | `setup_share(<id>)` | `Assembly`, `Machine` | share | yes |
-| `setups` | `setups(<id>)` | `Assembly`, `Machine` | setups | no |
-| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Machine`, `ShiftCalendar`, `Source` | share | yes |
+| `setup_share` | `setup_share(<id>)` | `Assembly`, `Machine`, `Split` | share | yes |
+| `setups` | `setups(<id>)` | `Assembly`, `Machine`, `Split` | setups | no |
+| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes |
 | `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |
-| `utilization` | `utilization(<id>)` | `Assembly`, `Inspection`, `Machine` | share | no |
-| `wip` | `wip(<id>)`, `wip()` | `Assembly`, `Buffer`, `Inspection`, `Machine` | items | yes |
+| `utilization` | `utilization(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | no |
+| `wip` | `wip(<id>)`, `wip()` | `Assembly`, `Buffer`, `Inspection`, `Machine`, `Split` | items | yes |
 
 ## Commands
 
@@ -93,7 +93,7 @@ Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`,
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Machine`, `ShiftCalendar`, `Sink`, `Source` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:

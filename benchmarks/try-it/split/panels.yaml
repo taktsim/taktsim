@@ -1,0 +1,24 @@
+format: "1.0"
+model: {name: panel-saw, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: offcut, unit: parts}
+components:
+  - {id: panels, type: Source, material: panel, interarrival: {dist: exponential, mean: 5min}}
+  - id: saw
+    type: Split
+    takes: panel
+    gives:
+      - {material: board, qty_mix: [{qty: 8 parts, share: 95%}, {qty: 7 parts, share: 5%}]}
+      - {material: offcut, qty: 2 parts}
+    cycle_time: {dist: lognormal, mean: 3min, sigma: 0.2}
+  - {id: sand, type: Machine, cycle_time: 25s}
+  - {id: boards, type: Sink}
+  - {id: bin, type: Sink}
+flow:
+  - [panels, saw]
+  - {from: saw, when: "material == 'offcut'", to: bin}
+  - {from: saw, to: sand}
+  - [sand, boards]

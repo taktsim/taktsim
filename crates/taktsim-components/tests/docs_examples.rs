@@ -110,9 +110,38 @@ fn every_v0_1_model_on_a_concept_page_loads() {
             loaded += 1;
         }
     }
-    // Pages 1, 2, 4, 7, 8 and 11, and two each on pages 6 and 12; pages 9, 10 and 13 show something else. What a
+    // Pages 1, 2, 4, 7, 8 and 11, two on page 12 and four on page 6; pages 9, 10 and 13 show something else. What a
     // note on a page quotes is tested below.
-    assert_eq!((loaded, waiting), (10, 3));
+    assert_eq!((loaded, waiting), (12, 3));
+}
+
+/// Page 6's saw: 180 s for the cut and 175 s until the sander has taken the eighth board,
+/// so 81 panels are begun and taken apart in 8 h; with a rack for eight, the sander sets
+/// the pace.
+#[test]
+fn page_6_counts_what_a_cut_gives() {
+    let text =
+        std::fs::read_to_string(repo(&["docs", "concepts", "06-starving-blocking.md"])).unwrap();
+    let blocks = yaml_blocks(&text);
+    let of = |name: &str| {
+        let mut blocks = blocks.iter().map(|(_, block)| block);
+        blocks.find(|b| b.contains(name)).unwrap()
+    };
+    let cut = of("name: panel-saw");
+    let r = support::run(cut, 1);
+    assert_eq!(r.report.items.delivered.get(), 81 * 8);
+    let rack = cut
+        .replace(
+            "  - {id: sand,",
+            "  - {id: rack, type: Buffer, capacity: 8 parts}\n  - {id: sand,",
+        )
+        .replace("saw, sand,", "saw, rack, sand,");
+    let r = support::run(&rack, 1);
+    assert_eq!(r.report.items.delivered.get(), 1144);
+    // Whole cars leave the kiln, 480 bricks each.
+    let r = support::run(of("name: brick-kiln"), 1);
+    assert_eq!(r.report.items.delivered.get() % 480, 0);
+    assert!(r.report.items.delivered.get() > 20 * 480);
 }
 
 #[test]

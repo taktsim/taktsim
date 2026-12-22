@@ -204,6 +204,12 @@ $\text{WIP} = \text{throughput} \times \text{lead time}$, for long-run averages
 of almost any system.
 [Page 3](03-littles-law.md).
 
+### Load
+
+Pieces that go through a station together, such as the bricks on a kiln car. In a model, a
+product that an Assembly fills and a `Split` empties; in between it counts as one part.
+[Page 6](06-starving-blocking.md#loads).
+
 ### Lognormal distribution
 
 A common model for process times: always positive, with a long tail of slow
@@ -320,8 +326,11 @@ Where parts enter the line. [Page 1](01-production-line.md).
 
 ### Split
 
-An edge that shares parts out among its targets by fixed percentages, with one draw per
-part. A part whose target is full waits for it. [Page 9](09-longer-lines.md).
+Two things have this name. The component type `Split` is a station that makes one part into
+many, such as a panel into boards.
+[Page 6](06-starving-blocking.md#when-one-part-becomes-many).
+And `split` on an edge shares parts out among its targets by fixed percentages, with one draw
+per part. A part whose target is full waits for it. [Page 9](09-longer-lines.md).
 
 ### Standard deviation
 
@@ -393,4 +402,6 @@ The parts inside the line, started but not finished (WIP).
 
 ### Yield
 
-The share of parts that end up good. [Page 12](12-scrap-rework.md).
+The share of parts that end up good. [Page 12](12-scrap-rework.md). At a station that cuts
+one part into many, how many pieces it gives: `created` divided by `consumed` in the results.
+[Page 6](06-starving-blocking.md#when-one-part-becomes-many).
