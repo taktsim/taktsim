@@ -54,7 +54,7 @@
             "description": "The other's value, when it has one."
           },
           "path": {
-            "description": "What changed. In a component, a parameter or the experiment, `--set` takes the same path.",
+            "description": "What changed. `--set` takes the same path under `model`, `experiment` or a component, except its `id` and `type`.",
             "type": "string"
           },
           "what": {
