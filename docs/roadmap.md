@@ -541,9 +541,11 @@ Listed here; each is written by the ADR named, not by this plan:
 **A person sees the line they model, and watches it run.** That the viewer
 comes now is the owner's decision (2026-12-22; ADR-0050). `taktsim view
 model.yaml` opens the line in the browser, on this machine only. The owner's
-goal is "a really nice UI", so the look is judged by the owner early (M28),
-before most of the viewer is built. The viewer itself is specified in spec
-§14; its acceptance criteria are spec §11's row "v0.4 Viewer".
+goal is "a really nice UI". What is on the screen, what each click does and
+how it looks is in spec §14, "What the first viewer shows"; the owner agreed
+to that look on 2026-12-22, for one small line, and judges it again on two
+larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
+"v0.4 Viewer".
 
 Status: planned. It starts once 0.3.0 is published and "Before v0.4" below is
 done. The milestones continue v0.3's numbers and come one at a time, but for
@@ -554,7 +556,7 @@ next free number on.
 | Milestone | What a user can do after it | Size |
 | --- | --- | --- |
 | M27 | say which order goes first, and count only complete orders as on time | small |
-| M28 | open a prototype of one line, moving, and say whether it looks right | medium |
+| M28 | open a prototype of two larger lines, moving, and say whether the agreed look holds | medium |
 | M29 | nothing visible: the engine runs in a browser, with the same results | medium |
 | M30 | see any model as a drawing that follows the file while an agent edits it | large, two PRs |
 | M31 | play the run: pause, change the speed, jump to any moment | large, two PRs |
@@ -634,12 +636,13 @@ writes keeps its meaning.
 
 ### M28 — How it looks, and what draws it
 
-**Goal:** the owner sees early what the viewer will look like, and the drawing
-library is chosen by measurement.
-**Scope:** a throwaway prototype: one reference line in the isometric,
-glowing style of spec §14, with units moving from a recorded run, drawn with
-PixiJS and with three.js, and the reference load of 500 stations and 5,000
-moving units in both. The first symbols, both themes. How the layout is
+**Goal:** the look agreed on 2026-12-22 holds on more than one small line, and
+the drawing library is chosen by measurement.
+**Scope:** a throwaway prototype: the reference models `paced_line` and
+`three_level_assembly` in the look of spec §14, "What the first viewer
+shows", with units moving from a recorded run, drawn with PixiJS and with
+three.js, and the reference load of 500 stations and 5,000 moving units in
+both. The first symbols, both themes. How the layout is
 computed: the spec's default, ELK, has a licence (EPL-2.0) that is not on the
 project's list, so a layout of our own and a library under the MIT licence are
 tried first; ELK would need the owner's yes. So would a dependency that grows
@@ -718,8 +721,8 @@ finished.
 **Scope:** `taktsim view focus <component> --at <time>`, with which an agent
 points the person to a station at a moment (ADR-0019); the second half of the
 Claude Code plugin below, which opens the viewer in the browser pane of
-Claude Code Desktop; German and English complete; states told apart by pattern
-and icon; use by keyboard; lower quality before dropped frames.
+Claude Code Desktop; the presentation view (spec §14); German and English
+complete; states told apart by pattern and icon; use by keyboard; lower quality before dropped frames.
 **Depends on:** M31; the plugin's first half.
 **ADR:** amends 0019 for `view focus`.
 **Proves:** D7, D4 in full. **Size:** medium.
@@ -759,7 +762,9 @@ decision.
 - comparison views, and editing parameters in the viewer (v0.6); drawing or
   building a model in the viewer (not in v1, spec §1);
 - a free 3D view (not in v1, spec §1); the choice in M28 keeps it possible;
-- the plant and area levels, zooming through them, and result charts (v0.7);
+- the plant and area levels, zooming through them, and result charts (v0.7).
+  The strip of the run (spec §14) is not one of them: it is the bar to scrub
+  on, and part of the look the owner agreed to;
 - the detail level (parameters, simulated against observed values): with the
   fit it shows, in v0.5 (proposed);
 - a hosted viewer, accounts, or a viewer that several people share;
