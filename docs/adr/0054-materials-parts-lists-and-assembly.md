@@ -3,7 +3,7 @@
 - Status: proposed (accepted by review when its pull request merges)
 - Blocks: M23a. Split, and grouping pieces into loads, get their own record (M23b)
 - Amends: spec §4; ADR-0020 §8, §10; ADR-0022 §5; ADR-0023 §2; ADR-0025 §1, §2;
-  ADR-0035 §4, §6; ADR-0039 §7
+  ADR-0035 §4, §6; ADR-0036 §3; ADR-0039 §7; ADR-0047 §2
 
 ## Context
 
@@ -73,13 +73,13 @@ the variant of the unit to be made) and OEE are a Machine's, with these rules of
   stock is a Buffer in front.
 - **It starts** the moment all of this holds: every quantity for the variant of its oldest main
   part is there, a work place is free, it is up, in working time and set up for that variant,
-  and no returned unit waits. A changeover starts when only the setup is missing and no unit is
+  and no returned unit goes first. A changeover starts when only the setup is missing and no unit is
   in a cycle.
 - **At the start** it takes exactly those quantities, the oldest of each material, and creates
   the new unit, which occupies the work place until it leaves. The parts leave the model as
   `consumed` at that moment.
 - **A returned unit** (`rework_to: asm`) gets another cycle and uses no parts. It goes before
-  any new unit but one whose changeover has begun.
+  any new unit but one whose changeover has begun, which keeps its work place.
 - **Without work** it is `idle` if every material of its list has a supplier that a Source
   reaches with no station on the way, otherwise `starved`.
 - It takes no dispatching rule, and `first_free` is the only choice rule to it. Both can come
@@ -112,7 +112,8 @@ The rule can be relaxed later, not tightened.
 
 **What the rules do not promise:** that an Assembly gets each material. A condition may never
 hold, or a `first_free` edge may always find room elsewhere; then the Assembly stays `starved`, and
-so may what shares a supply with it. That is the model as written, and its state shares show it.
+so may what shares a supply with it or needs its product. That is the model as written, and its
+state shares show it.
 
 ### 5. Conservation per material
 
@@ -147,7 +148,7 @@ No metric is new.
   where two or more can be there; `consumed(<assembly>)` has one per line of its list. They are no
   target of a precision.
 - Every KPI of a Machine accepts an Assembly. `Assembled` moves the main part's release time
-  and its variant to the new unit. `compare` takes a row as `throughput(sink)[material=bolt]`, and
+  and its variant to the new unit. `compare` accepts a row, `throughput(sink)[material=bolt]`, and
   a diagram shows an Assembly's product.
 - For OEE, a cycle on a part is good once an Assembly uses that part: what an inspection finds
   later counts against the Assembly and the stations after it.
