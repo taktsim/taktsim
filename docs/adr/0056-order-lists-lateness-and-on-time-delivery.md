@@ -1,6 +1,6 @@
 # ADR-0056: Order lists, lateness and on-time delivery
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-22, PR #217), by review
 - Blocks: M24
 - Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0024 §3; ADR-0025 §2, §5;
   ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
