@@ -890,7 +890,7 @@ fn interrupted(dir: &Dir, args: &[&str]) -> support::Outcome {
     }
 }
 
-/// A list long enough to be interrupted in a debug build.
+/// A list long enough to be interrupted in a test build.
 #[cfg(unix)]
 const SLOW: [&str; 9] = [
     "run",

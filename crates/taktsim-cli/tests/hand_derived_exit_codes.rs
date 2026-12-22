@@ -254,15 +254,15 @@ fn precision_with_a_seed_list_names_that_first() {
 }
 
 /// A real SIGINT while long replications run: exit 4, `cancelled` (ADR-0025 §9). Each
-/// replication has about 260,000 parts, many seconds each, so the signal sent after
-/// one second always arrives while they run.
+/// replication has about 2.6 million parts, well over ten seconds of work, so the
+/// signal sent after one second arrives while they run.
 #[cfg(unix)]
 #[test]
 fn sigint_exits_4() {
     let dir = workdir("sigint");
     write_model(
         &dir,
-        "format: \"1.0\"\nmodel: {name: slow}\nexperiment: {type: terminating, horizon: 72h}\n\
+        "format: \"1.0\"\nmodel: {name: slow}\nexperiment: {type: terminating, horizon: 720h}\n\
          components:\n\
          - {id: source, type: Source, interarrival: {dist: exponential, mean: 1s}}\n\
          - {id: queue, type: Buffer, capacity: 1000 parts}\n\
