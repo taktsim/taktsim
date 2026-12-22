@@ -2,7 +2,8 @@
 
 - Status: proposed (accepted by review when its pull request merges)
 - Blocks: M23a. Split, and grouping pieces into loads, get their own record (M23b)
-- Amends: spec §4; ADR-0020 §8, §10; ADR-0022 §5; ADR-0023 §2; ADR-0025 §1, §2
+- Amends: spec §4; ADR-0020 §8, §10; ADR-0022 §5; ADR-0023 §2; ADR-0025 §1, §2;
+  ADR-0035 §4, §6; ADR-0039 §7
 
 ## Context
 
@@ -38,9 +39,9 @@ flow:
   another product, which another Assembly makes: lists of any depth. No product contains
   itself, at any depth.
 - `unit` is required, and only `parts` is accepted.
-- `qty` is 1 to 65,535 parts, as is the sum of a list. `qty_by_variant` gives a variant its own
-  number; there `0 parts` is allowed, and in `qty` if some variant takes more. The main part
-  is never 0.
+- A `bom` names each material once. `qty` is 1 to 65,535 parts, as is a list's sum for each
+  variant. `qty_by_variant` gives a variant that some Source declares its own number; there
+  `0 parts` is allowed, and in `qty` if some variant takes more. The main part is never 0.
 - Both sections are in the model file only, sorted by `id` in the normalized form, left out when
   absent, and in the system hash. The order inside a `bom` is kept. A catalog says whether it
   honours them, as with `shifts`.
@@ -57,7 +58,8 @@ variants, and `qty_by_variant` holds what differs.
 
 The **main part** is the first line of the parts list. The new unit takes the variant, priority
 and due date of the oldest main part used, and its lead time counts from that part's release.
-Its quality starts anew, as `unchecked` with no reworks.
+*Oldest* is always by arrival at the Assembly. What the other main parts carried is lost. Its
+quality starts anew, as `unchecked` with no reworks.
 
 Conditions can read `material`, in a model that has materials.
 
@@ -66,8 +68,8 @@ Conditions can read `material`, in a model that has materials.
 Its keys are a Machine's, plus `produces`. States, streams, failures, calendars, changeovers (by
 the variant of the unit to be made) and OEE are a Machine's, with these rules of its own:
 
-- **It keeps the parts for one unit beside its work places**: per material, as many as the
-  largest quantity in the list. A free place takes the oldest offer of that material. More
+- **It keeps the parts for one unit beside its work places**: of each material, the largest
+  quantity that any variant takes. A free place takes the oldest offer of that material. More
   stock is a Buffer in front.
 - **It starts** the moment all of this holds: every quantity for the variant of its oldest main
   part is there, a work place is free, it is up, in working time and set up for that variant,
@@ -76,10 +78,10 @@ the variant of the unit to be made) and OEE are a Machine's, with these rules of
 - **At the start** it takes exactly those quantities, the oldest of each material, and creates
   the new unit, which occupies the work place until it leaves. The parts leave the model as
   `consumed` at that moment.
-- **A returned unit** (`rework_to: asm`) gets another cycle, before any new one, and uses no
-  parts.
-- **Without work** it is `idle` if a Source reaches every one of its inputs with no station on
-  the way, otherwise `starved`.
+- **A returned unit** (`rework_to: asm`) gets another cycle and uses no parts. It goes before
+  any new unit but one whose changeover has begun.
+- **Without work** it is `idle` if every material of its list has a supplier that a Source
+  reaches with no station on the way, otherwise `starved`.
 - It takes no dispatching rule, and `first_free` is the only choice rule to it. Both can come
   later.
 
@@ -93,18 +95,24 @@ and taking any other condition as possibly true. Then:
    Only the Assembly's own product comes back by a return.
 3. **Separate supply:** with the Assembly and all Sinks taken out, no path over flow edges and
    every `rework_to`, in either direction, joins the suppliers of two of its materials.
+   Parallel Assemblies count as one and are taken out together: those that make one product and
+   are all the targets of every edge that enters any of them, each a `first_free` edge that is
+   the only one to leave its supplier. A part then waits only when all are full of it.
 
-**Why 3: no standstill.** Suppose doors and bodies share a paint station. A body waits in it for a
-place at the Assembly, which waits for a door, which waits for the paint station: nothing moves
-again. In general a wait goes down the flow (a unit without a place) or up it (a station without
-a unit). Without its ways back, which never wait, the flow has no cycle, so a circle of waits
-turns from down to up somewhere. Only an Assembly full of one material and short of another
-does that, and the rest of the circle joins the two supplies without passing it: the path
-that 3 rules out.
+**Why 3: no standstill.** If doors and bodies share a paint station, a body can wait in it for a
+place at the Assembly, which waits for a door, which waits for the paint station. In general a
+wait goes down the flow (a unit without a place) or up it (a station without a unit). Without its
+ways back, which never wait, the flow has no cycle, so a circle of waits turns from down to up
+somewhere. Only an Assembly full of one material and short of another does that, and the rest of
+the circle joins the two supplies without passing it: the path that 3 rules out.
 
-**The price:** a shared station is common on real floors, and the model then needs one per
-material, with its share of the time. A bought part used at two levels takes two Sources. The
-rule can be relaxed later, not tightened.
+**The price:** a station shared by two materials is common on real floors; the model then needs
+one per material, with its share of the time. A bought part used at two levels takes two Sources.
+The rule can be relaxed later, not tightened.
+
+**What the rules do not promise:** that an Assembly gets each material. A condition may never
+hold, or a `first_free` edge may always find room elsewhere; then the Assembly stays `starved`, and
+so may what shares a supply with it. That is the model as written, and its state shares show it.
 
 ### 5. Conservation per material
 
@@ -126,7 +134,7 @@ materials keeps every byte.
 | Tag | Message | Fields |
 | --- | --- | --- |
 | 33, 34 | `Arrive`, `Return` of a unit with a material | as tags 20 and 21, any quality, then material u16 |
-| 35 | `MaterialName`, a note at the start | id u16, name |
+| 35 | `MaterialName`, a note at the start: each Source for its material, each Assembly for its product | id u16 (its place among the ids of both sections, sorted), name |
 | 36 | `Assembled`, a note at each start of a new unit | item u64, main part u64, material u16 |
 
 An Assembly writes, in this order: the new item, tag 36, the parts consumed.
@@ -138,8 +146,9 @@ No metric is new.
 - `throughput(<sink>)`, `wip()` and `wip(<assembly>)` get a row per material, `{material: bolt}`,
   where two or more can be there; `consumed(<assembly>)` has one per line of its list. They are no
   target of a precision.
-- Every KPI of a Machine accepts an Assembly. `Assembled` moves the release time of the main part
-  to the new unit.
+- Every KPI of a Machine accepts an Assembly. `Assembled` moves the main part's release time
+  and its variant to the new unit. `compare` takes a row as `throughput(sink)[material=bolt]`, and
+  a diagram shows an Assembly's product.
 - For OEE, a cycle on a part is good once an Assembly uses that part: what an inspection finds
   later counts against the Assembly and the stations after it.
 
@@ -150,8 +159,7 @@ No metric is new.
 | §1 materials throughout or not at all | a default material | a forgotten key would be a wrong count, not an error |
 | §2 variants of one product | a product per variant, and an Assembly with several products | it needs a rule for what to make next, and every key `_by_variant` a twin for products |
 | §2 the first line is the main part | a key that names it | one more key for what almost always reads the same; it can be added |
-| §3 parts consumed at the start | consumed at the end | a part would be on hand and used up at once |
-| | the main part stays the same item | a carton of twelve bottles has no such item |
+| §3 a new item | the main part stays the same item | a carton of twelve bottles has no such item |
 | §4 refusing shared supply | letting it lock up and reporting it | results look fine until then, as ADR-0023 found for loops |
 | §5 the package checks | core checks per material | principle 7 |
 

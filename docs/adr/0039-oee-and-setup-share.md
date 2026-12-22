@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #114), by review; condensed 2026-12-21
 - Changed since by PRs #125 and #141 (details of §6, §8, §9 and §10), ADR-0041 (planned stops),
-  ADR-0047 (`factor` in brackets) and ADR-0053 (an Inspection's ideal time per variant); the
-  text below is what holds now
+  ADR-0047 (`factor` in brackets), ADR-0053 (an Inspection's ideal time per variant) and ADR-0054
+  (an Assembly, §7); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0039-oee-and-setup-share.md`
 
@@ -91,7 +91,7 @@ are target rows for `precision` and the default rows of a what-if.
   is one.
 - The trace gains a note, **tag 28, `Changeover`** (from u16, to u16, never equal), written
   before the `setup` note.
-- Both accept a Machine only.
+- Both accept a Machine or an Assembly (ADR-0054 §7).
 
 ### 8. How the fold learns it, in neutral words
 
@@ -112,9 +112,10 @@ expectation. An absent key moves no hash.
 The data kind **`reported`** (**K1**) is a value the plant computed over a span of `interval` that
 ends at its timestamp, or starts there with `stamped: start`.
 
-- A row belongs to the period whose window is exactly its span, whatever its timestamp. One
-  that matches no window is unused, `span_mismatch`; a period with mapped rows but none for its span is
-  undefined, `no_reported_value`, and one with no mapped row is `no_rows`; two rows for one span are an error, `compare.repeated_report`.
+- A row belongs to the period whose window is exactly its span, whatever its timestamp. One that
+  matches no window is unused, `span_mismatch`; a period with mapped rows but none for its span is
+  undefined, `no_reported_value`, and one with no mapped row is `no_rows`; two rows for one span
+  are an error, `compare.repeated_report`.
 - Units are `%` or `1`. `oee(weld)[factor=availability]` picks a factor; without it, `oee`.
 - `oee` and `setup_share` are comparable, `setups` is not.
 - `assumes` states the conventions the plant's figure must share: what planned time is, which
