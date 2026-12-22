@@ -747,11 +747,22 @@ fn a_misspelt_variant_keeps_what_it_has() {
         assert_eq!(told.as_deref(), wanted, "{new}");
     }
 
+    // With the error inside the entry, the fix may write what is missing there; the name
+    // comes to light after it. It takes nothing out.
+    for time in ["{}", "{dist: expo}", "{dist: 5}"] {
+        let with = format!("inspection_time: 20s, inspection_time_by_variant: {{redd: {time}}}");
+        let errors = load(&edited(&[(test, &with)])).unwrap_err();
+        let mut steps = errors.iter().filter_map(LoadError::fix).flatten();
+        assert!(steps.all(|step| step.value().is_some()), "{errors}");
+    }
+
     // Names that differ by a number or a letter are of different variants, and of two as
     // close as each other neither is the one meant.
     let cases = [
         ("v1: 60%, v2: 40%", "v3", None),
         ("type10: 60%, type20: 40%", "type30", None),
+        ("housing10: 60%, cover: 40%", "housng30", None),
+        ("panel2: 60%, cover: 40%", "panl2", Some("panel2")),
         ("a: 60%, b: 40%", "c", None),
         ("panel: 60%, pansl: 40%", "pansel", None),
         ("light: 60%, heavy: 40%", "hevy", Some("heavy")),
