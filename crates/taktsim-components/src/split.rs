@@ -272,6 +272,11 @@ pub(crate) struct GivenLine {
 }
 
 impl GivenLine {
+    /// Whether a unit of any of `variants` can give some.
+    pub(crate) fn gives_any(&self, variants: &BTreeSet<&str>) -> bool {
+        variants.iter().any(|v| self.amount.most(Some(v)) > 0)
+    }
+
     pub(crate) const fn material(&self) -> &ComponentRef {
         &self.material
     }

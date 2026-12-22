@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials: [{id: panel, unit: parts}, {id: board, unit: parts}]
+components:
+  - {id: panels, type: Source, material: panel}
+  - {id: cut, type: Split, takes: panel, gives: [{material: board, qty: 8 parts, qty_by_variant: {default: 0 parts}}], cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [panels, cut, sink]
+# expect: components[1].gives[0] @ 7:5 NotAllowed

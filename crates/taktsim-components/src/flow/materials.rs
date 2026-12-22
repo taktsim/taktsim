@@ -12,7 +12,8 @@ use taktsim_model::{
 };
 
 use super::{
-    Graph, Roles, StationFacts, add_names, entry_path, index_of, leaving_edges, not_allowed,
+    Graph, Roles, StationFacts, add_names, declared_variants, entry_path, index_of, leaving_edges,
+    not_allowed,
 };
 use crate::assembly::{Assembly, AssemblyPlan, LinePlan};
 use crate::inspection::Inspection;
@@ -321,8 +322,21 @@ fn check_split(
             ok = false;
         }
     }
-    for line in given {
+    let variants = declared_variants(document);
+    for (i, line) in given.iter().enumerate() {
         let material = line.material();
+        if !line.gives_any(&variants) {
+            let path = c.path().child(Segment::Key("gives".to_owned()));
+            not_allowed(
+                findings,
+                (c.place(), &path.child(Segment::Index(i))),
+                format!("0 parts of `{}` for every variant", material.id()),
+                "at least 1 part, for some variant that a Source declares; leave out a material \
+                 that no unit gives",
+                &format!("{{material: {}, qty: 1 parts}}", material.id()),
+            );
+            ok = false;
+        }
         if material.id() == takes.id() {
             let other = ids.iter().find(|id| **id != takes.id());
             not_allowed(
@@ -476,7 +490,7 @@ fn check_taken<'a>(
 }
 
 /// Where a reworked part passes a Split on its way back, what returns is a new piece,
-/// with no reworks: a limit on them or a rate for a retest would do nothing, and a rework
+/// with no reworks: a limit on them or a rate for a retest would start anew, and a rework
 /// rate of 100 % would never end (ADR-0055 §3).
 pub(super) fn check_reworks_past_a_split(
     document: &Document,
@@ -523,7 +537,7 @@ pub(super) fn check_reworks_past_a_split(
                 (
                     format!("`{}` {way}", keys.join(".")),
                     "neither `retest` nor `max_reworks` there: what comes back from a Split is a \
-                     new piece with no reworks, so they would do nothing. Leave it out",
+                     new piece with no reworks, so they would start anew with it. Leave it out",
                 )
             };
             let example = format!(
