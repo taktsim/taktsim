@@ -102,7 +102,8 @@ L2, ADR-0041 §5). The state is not judged while units are between two stations.
 
 **`stop_share(<line>)`** is the share of the line's planned time (the window less its `off`) in
 which a station held the line: it was down, in a planned stop that counts as a loss, or not
-finished when the takt was over. Time in which the line is `off` counts nowhere.
+finished when the takt was over. Time in which the line is `off` counts nowhere. A takt
+  that ends as a station goes down is over only after the repair (§7).
 
 - A total without labels, equal to `down` + `stopped` + `overrun` over planned time; and a row
   `{resource, station}` for each station, zeros included.

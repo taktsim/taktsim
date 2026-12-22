@@ -4,12 +4,13 @@
 use std::collections::BTreeMap;
 
 use taktsim_model::{
-    ClockRule, ComponentRef, Document, FieldPath, Findings, LoadErrorKind, Segment, WarmUp,
-    WorkRule,
+    ClockRule, ComponentParams, ComponentRef, Document, FieldPath, Findings, LoadErrorKind,
+    Segment, WarmUp, WorkRule,
 };
 
 use crate::calendar::{self, Plan, ShiftCalendar};
 use crate::flow::StationFacts;
+use crate::line::Line;
 use crate::run::{CalendarShifts, Roles, ShiftWindow};
 
 /// What a component that follows a calendar does when working time ends, and whether
@@ -194,6 +195,19 @@ fn loss_refusal(
     })
 }
 
+/// What a rule may name instead of a component of `type_name`.
+fn can_follow(type_name: &str, followers: &[&str]) -> String {
+    let more = if type_name == Line::TYPE {
+        "; a Line follows those of its stations"
+    } else {
+        ""
+    };
+    format!(
+        "a component that can follow a calendar: of type {}{more}",
+        followers.join(", ")
+    )
+}
+
 /// Checks one entry of `shifts`.
 fn check_rule<'a>(
     cx: &Context<'_>,
@@ -212,11 +226,7 @@ fn check_rule<'a>(
         if !roles.follows_calendar(type_name) {
             let kind = LoadErrorKind::NotAllowed {
                 found: format!("`{}`, a {type_name}", reference.id()),
-                allowed: format!(
-                    "a component that can follow a calendar: of type {}",
-                    followers.join(", ")
-                ),
-                // An id that can follow, as `applies_to` lists it.
+                allowed: can_follow(type_name, &followers),
                 example: types
                     .iter()
                     .find(|(_, t)| roles.follows_calendar(t))
