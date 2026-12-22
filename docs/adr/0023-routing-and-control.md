@@ -1,8 +1,8 @@
 # ADR-0023: Routing and control
 
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
-- Changed since by ADR-0035 (Inspection: §2, §3, §8, §13) and ADR-0037 (calendars: §5); the
-  text below is what holds now
+- Changed since by ADR-0035 (Inspection: §2, §3, §8, §13), ADR-0037 (calendars: §5) and
+  ADR-0053 (the loop rule and the lane's bound: §8, §12); the text below is what holds now
 - Full text, with the questions and disagreements:
   `git show c6c70f4:docs/adr/0023-routing-and-control.md`
 
@@ -97,12 +97,14 @@ A rule on a station ranks every part waiting for it. Lower wins; ties go to the 
 Finite places in a loop can lock up. So:
 
 - **L4. A return never waits.** A part sent back goes straight into a return lane at its
-  target, ahead of new parts. The lane is bounded by the sum of `capacity` in the loop.
+  target, ahead of new parts. Where all ways back of a loop go to one station and new parts
+  enter only there, the lane is bounded by C, the sum of `capacity` in the loop; elsewhere it
+  has no bound (ADR-0053 §3).
 - In a loop, a *gate* is a component whose every leaving edge can leave the loop (all its
-  targets are outside, or it is a `split` with a target outside). An Inspection's edges and
-  its `rework_to` count as one such edge.
-- Every cycle passes a gate. All edges back go to one station, the return target, and new
-  parts enter only there. `when` alone is no exit.
+  targets are outside, or it is a `split` with a target outside).
+- A *way back* is every `rework_to`, and each target inside the loop of a gate's `split`. With
+  the ways back left out, the flow has no cycle, and each goes to a station that takes
+  returns. `when` alone is no exit.
 - Anything else is refused with a fix. Each refusal can be relaxed later.
 
 ### 9. The decision record
@@ -130,8 +132,9 @@ shifts no other.
 
 ### 12. Runtime invariants
 
-The return lane stays within its bound; a free place and a waiting return never stand
-together unless the station is down or outside working time; §5's rule on standing offers.
+The return lane stays within its bound, where it has one; a free place and a waiting return
+never stand together unless the station is down or outside working time; §5's rule on
+standing offers.
 
 ### 13. What a type states for a rule
 

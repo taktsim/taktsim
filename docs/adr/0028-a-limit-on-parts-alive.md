@@ -1,8 +1,8 @@
 # ADR-0028: A limit on parts alive
 
 - Status: accepted (2026-12-05, PR #85), by review; condensed 2026-12-21
-- Changed since by ADR-0029 (checked runs reach the limit as fast as unchecked ones, §6); the
-  text below is what holds now
+- Changed since by ADR-0029 (checked runs reach the limit as fast as unchecked ones, §6) and
+  ADR-0053 (a component with more than half of all parts, §5); the text below is what holds now
 - Full text, with the measurements and tests:
   `git show c6c70f4:docs/adr/0028-a-limit-on-parts-alive.md`
 
@@ -49,6 +49,8 @@ Whoever wants a smaller bound caps a Buffer.
 
 - It names **the fullest component whose type gives an entry to hold fewer**, and that entry is
   the example, valid at the path. If none does, it names the fullest of all, without an example.
+  A component that holds more than half of all parts alive is named before any other, such as
+  a repair bench that is too slow (ADR-0053 §3).
 - A type gives that entry as `ComponentType::HOLD_FEWER`, none by default, and only if writing it
   lowers the items alive instead of moving them: a Buffer `capacity: 100 parts`, a Source
   `batch: 1 parts`, a Machine and a Sink none.
