@@ -383,9 +383,17 @@ impl Repairer<'_> {
         examples.retain(|c| self.names.keeps(tree, path, &c.value));
         // Without its entry a variant silently gets what the others have, and the name may
         // be a misspelt one that no rule has looked at yet.
-        if is_by_variant(path.segments()) {
-            fixes.retain(|fix| fix.iter().any(|edit| matches!(edit, Edit::Set(..))));
-        }
+        let entry = (1..=path.segments().len())
+            .map(|n| &path.segments()[..n])
+            .find(|segments| is_by_variant(segments));
+        fixes.retain(|fix| {
+            let writes = fix.iter().any(|edit| matches!(edit, Edit::Set(..)));
+            let takes_it = |edit: &Edit| {
+                let gone = edit.path().segments();
+                is_by_variant(gone) || entry.is_some_and(|entry| entry.starts_with(gone))
+            };
+            writes || !fix.iter().any(takes_it)
+        });
         let mut further = None;
         if let Some(text) = self.first_example(error, file, &mut examples, &mut fixes, &mut further)
         {
@@ -1593,8 +1601,7 @@ impl Names {
     /// case, or the only closest one. Short names, and names that differ in a number,
     /// such as `v3` and `v2`, are of two variants and not one of them misspelt.
     fn variant_meant(&self, name: &str) -> Option<&str> {
-        let letters =
-            |text: &str| -> String { text.chars().filter(|c| !c.is_ascii_digit()).collect() };
+        let digits = |text: &str| -> String { text.chars().filter(char::is_ascii_digit).collect() };
         let mut same = self.made.iter().filter(|v| v.eq_ignore_ascii_case(name));
         if let Some(variant) = same.next() {
             return same.next().is_none().then_some(variant);
@@ -1612,7 +1619,7 @@ impl Names {
         close.sort();
         match close[..] {
             [(least, _), (next, _), ..] if least == next => None,
-            [(_, variant), ..] => (letters(variant) != letters(name)).then_some(variant),
+            [(_, variant), ..] => (digits(variant) == digits(name)).then_some(variant),
             [] => None,
         }
     }
