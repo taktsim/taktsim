@@ -30,17 +30,16 @@ flow:
 A **way back** is a move that never waits, into a return lane. There are two:
 
 - every `rework_to`;
-- a target of a `split`, when the flow edges alone, without any `rework_to`, lead from it back
-  to the split, and every edge leaving that component can leave this loop of flow edges
-  (ADR-0023 §8's gate). A split that goes forward offers and waits like any edge, also inside a
-  larger rework loop.
+- a target of a gate's `split`, when the flow edges alone, without any `rework_to`, lead from it
+  back to the gate. A gate is what it was (ADR-0023 §8), judged on the loop over the flow edges
+  and every `rework_to`. A split that goes forward offers and waits like any edge.
 
 The rule:
 
 1. With the ways back left out, the flow has no cycle.
 2. Every way back goes to a station that takes returns.
-3. Within one loop of flow edges, all splits back go to one station, as before. So two splits
-   that close one cycle between them, where neither is plainly the way back, stay refused.
+3. Within one loop of flow edges, all splits back go to one station. So two splits that close
+   one cycle between them, where neither is plainly the way back, stay refused.
 
 A station that only a `rework_to` names counts as connected.
 
@@ -66,7 +65,7 @@ repaired units. No rule puts them first yet; one can be added to `control.dispat
 
 ### 3. The return lane may have no bound
 
-ADR-0023's bound C holds because new parts enter only at the one return target, and only while
+ADR-0023's bound C, summed over the loop of flow edges and every `rework_to`, holds because new parts enter only at the one return target, and only while
 its lane is empty. Where that is still so, C stays, checked at every event. Elsewhere the lane
 has **no bound**: a bench that is too slow gets a growing pile, as on a real floor, and the test
 goes on. It shows as a bench always `busy` and in `held(repair)`.
@@ -113,12 +112,12 @@ the same trace byte for byte.
 | --- | --- | --- |
 | §1 the rule as the argument needs it | also allowing "a station that only return visits pass" | one more concept to explain, and it still refuses a bench shared by two paths, or two tests in a row |
 | | every split target inside a rework loop as a way back | a split forward to a test would skip its places, and adding 1 % rework would remove blocking |
+| | gates judged on the flow edges alone | it refuses models that load today |
 | §2 no lane at the test | a second kind of lane, for units that come by flow | nothing locks up without it, and it would fix an order that a dispatching rule can state |
 | §3 no bound | holding new units back while the loop holds C | with one place each, the line would stop whenever two units need repair |
 | | a full bench that makes the test wait | the bench waits for the test and the test for the bench: the standstill |
 | | a `capacity` for the lane | it needs one of the two above; a key can be added |
 | §4 flat keys | one key `by_variant` with a set of keys per variant | Machine has the flat form, and one pattern is enough |
-| | rates per variant inside `retest` | nobody asked yet; adding them later breaks nothing |
 
 ## Hard to reverse
 
