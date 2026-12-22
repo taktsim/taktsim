@@ -2758,17 +2758,20 @@ fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<
             "no_variation_observed",
             "every value is the same; an interval of width zero would not be certainty",
         )),
-        _ => {
-            if let Ok(interval) =
-                ConfidenceInterval::from_values(&defined, ConfidenceLevel::DEFAULT)
-            {
-                out.push(Accuracy {
+        _ => out.push(
+            match ConfidenceInterval::from_values(&defined, ConfidenceLevel::DEFAULT) {
+                Ok(interval) => Accuracy {
                     kind: AccuracyKind::Sampling(SamplingInterval::from(&interval)),
                     target: None,
                     reached: None,
-                });
-            }
-        }
+                },
+                // A number without a word on its error is not a result (spec §2).
+                Err(error) => Accuracy::none(
+                    "no_interval",
+                    &format!("an interval could not be computed: {error}"),
+                ),
+            },
+        ),
     }
     let undefined = values.len() - defined.len();
     if undefined > 0 && !defined.is_empty() {
@@ -3347,7 +3350,36 @@ fn internal(error: &taktsim_stats::StatsError) -> Failure {
 
 #[cfg(test)]
 mod tests {
-    use super::{PeriodUndefined, fixed, secs, short};
+    use proptest::prelude::*;
+
+    use super::{PeriodUndefined, fixed, secs, short, side_accuracy};
+    use crate::result::AccuracyKind;
+
+    /// Values whose spread no number can hold have no interval; that is said.
+    #[test]
+    fn a_failed_interval_is_said() {
+        let values = [Some(f64::MAX), Some(-f64::MAX), Some(1.0)];
+        let accuracy = side_accuracy(&values, false, ("one", "one value"));
+        let [one] = accuracy.as_slice() else {
+            unreachable!("{accuracy:?}")
+        };
+        assert!(
+            matches!(&one.kind, AccuracyKind::None { reason, detail }
+                if reason == "no_interval" && detail.starts_with("an interval could not be computed: ")),
+            "{one:?}"
+        );
+    }
+
+    proptest! {
+        /// Principle 4: a number without an accuracy statement is not a result.
+        #[test]
+        fn a_side_always_says_something_of_its_error(
+            values in proptest::collection::vec(proptest::option::of(any::<f64>()), 0..6),
+            exact in any::<bool>(),
+        ) {
+            prop_assert!(!side_accuracy(&values, exact, ("one", "one value")).is_empty());
+        }
+    }
 
     #[test]
     fn an_undefined_period_keeps_its_word() {

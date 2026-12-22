@@ -272,7 +272,7 @@
                   "type": "string"
                 },
                 "measured": {
-                  "description": "The value the data give over it.",
+                  "description": "The value the data give over it: one value, so nothing can be said about its error.",
                   "type": "number"
                 },
                 "number": {
