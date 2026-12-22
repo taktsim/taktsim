@@ -5,33 +5,29 @@
 #
 # Everywhere but there: a login to a registry; a push (`docker push`, `buildx
 # build --push`, `type=registry`, `skopeo copy` to `docker://`, `crane`, `oras`,
-# the Docker actions); `packages: write` or `write-all`, with which any workflow
-# could push to GitHub's own registry; Quay's trusted publishing.
+# the usual actions), also with options in between or continued on the next line;
+# `packages: write` or `write-all`, with which any workflow could push to
+# GitHub's own registry; Quay's trusted publishing.
 #
 # There, only if all of these hold:
 # - its only trigger is `workflow_dispatch`; its top-level permissions are
-#   exactly `contents: read`; no top-level key but name, on, permissions,
-#   concurrency, env and jobs;
+#   exactly `contents: read`, its top-level env exactly VERSION and REPOSITORY;
+#   no top-level key but name, on, permissions, concurrency, env and jobs;
 # - no secret, no `packages:`, no YAML anchor or alias, no quoted key, no step or
 #   mapping in flow style; every action pinned by a full commit SHA;
-# - only the job `publish` logs in, pushes or has `id-token`, and it has
-#   `needs: [verify, check]`, `if: github.ref == 'refs/heads/main'`,
-#   `environment: quay`, an `ubuntu-*` runner, `id-token: write` as its only
-#   permission, and no other keys than name, timeout-minutes, env and steps;
-# - that job runs no action but actions/download-artifact, so no checkout and no
-#   cache, and no program but skopeo, curl, jq, sha256sum and cut (with echo,
-#   exit and the shell's own words), so nothing from the repository or the image
-#   runs beside the login;
-# - it pushes only with `skopeo copy --all --preserve-digests
-#   oci-archive:image.tar`, to quay.io/$REPOSITORY:$VERSION, after comparing the
-#   image's digest with the one `verify` built;
+# - the job `publish` is, word for word, the text at the end of this file
+#   (without comments; the action's SHA may change). So every change to what runs
+#   beside the login is made twice, and seen twice;
+# - no other job logs in, pushes or has `id-token`;
 # - the job `verify` runs `git merge-base --is-ancestor ... origin/main` and this
 #   guard.
 #
-# A line whose first word starts with `#` is a comment and is not read. Like
-# ci/release-guard.sh it matches text, so it is a second line of defence; the
-# first is that quay.io gives a login only to a job in the environment `quay`,
-# which waits for the owner's approval and accepts only `main`.
+# A line whose first word starts with `#` is a comment and is not read. Outside
+# the job `publish` it matches text, so it is a second line of defence. It misses
+# a command built from variables, an unlisted program or action, a script outside
+# ci/, a local action, and a registry's API called directly. The first line is
+# that quay.io gives a login only to a job in the environment `quay`, which waits
+# for the owner's approval and accepts only `main`.
 # Usage: ci/image-guard.sh [root]   (default: the repository)
 set -euo pipefail
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -41,18 +37,26 @@ file=$root/$name
 fail=0
 err() { echo "error: $1: $2" >&2; fail=1; }
 
-push='(docker|podman|buildah|skopeo|crane|oras|regctl)["'\'']?[[:space:]]+(image[[:space:]]+|manifest[[:space:]]+|auth[[:space:]]+)?(push|login)|--push([^a-z-]|$)|type=registry|push=true|push:[[:space:]]*true|skopeo[[:space:]]+(copy|sync).*docker://|(^|[^a-z])(crane|oras|regctl)[[:space:]]|docker/(login|build-push|bake)-action|imagetools[[:space:]]+create|federation/robot'
+tool='(^|[^A-Za-z0-9_.-])(docker|podman|buildah|skopeo|crane|oras|regctl)["'\'']?[[:space:]]'
+push="$tool([^|;]*[[:space:]\"'])?(push|login)([[:space:]\"']|\$)"
+push+="|$tool.*(copy|sync|create).*(docker://|(-t|--tag)[[:space:]=])|(^|[^A-Za-z0-9_.-])(crane|oras|regctl)[[:space:]]"
+push+='|--push([^a-z-]|$)|type=registry|push=true|push:[[:space:]]*true|docker/(login|build-push|bake)-action|redhat-actions/|federation/robot'
 grant='packages["'\'']?:[[:space:]]*["'\'']?write|write-all'
+
+# A file without comments and empty lines, with continued lines joined.
+code() { tr -d '\r' <"$1" | grep -vE '^[[:space:]]*(#|$)' | sed -E ':a; /\\$/ { N; s/\\\n[[:space:]]*/ /; ta }'; }
 
 read_file=0
 for f in "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml "$root"/ci/*.sh; do
   [ -f "$f" ] || continue
-  case "$(basename "$f")" in *-guard.sh | *-guard-test.sh) continue ;; esac
+  case "$(basename "$f")" in
+    release-guard.sh | release-guard-test.sh | image-guard.sh | image-guard-test.sh) continue ;;
+  esac
   [ "$f" != "$file" ] || continue
   read_file=$((read_file + 1))
   while IFS= read -r hit; do
-    err "${f#"$root"/}:$hit" "a way to publish an image (only $name may)"
-  done < <(grep -nE -- "$push|$grant" "$f" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
+    err "${f#"$root"/}: $hit" "a way to publish an image (only $name may)"
+  done < <(code "$f" | grep -E -- "$push|$grant" || true)
 done
 
 if [ ! -f "$file" ]; then
@@ -61,13 +65,10 @@ if [ ! -f "$file" ]; then
   exit 0
 fi
 
-# Without comments and empty lines.
-text=$(tr -d '\r' <"$file" | grep -vE '^[[:space:]]*(#|$)' | sed -E 's/[[:space:]]+#.*$//')
+text=$(code "$file" | sed -E 's/[[:space:]]+#.*$//')
 bad() { err "$name" "$1"; }
 # Fails with <message> if a line of <text> matches <regex>.
 none() { if grep -qE -- "$2" <<<"$1"; then bad "$3: $(grep -m1 -E -- "$2" <<<"$1" | sed 's/^ *//')"; fi; }
-# Fails unless <text> has exactly the line <line>.
-has() { grep -qxF -- "$2" <<<"$1" || bad "$3 lacks the line '$(sed 's/^ *//' <<<"$2")'"; }
 # The block below a key: the lines after <line>, up to one indented no deeper.
 block() {
   awk -v key="$2" '
@@ -89,7 +90,8 @@ top=$(grep -E '^[^ ]' <<<"$text" | sed 's/:.*//' | sort | tr '\n' ' ')
 [ "$(block "$text" 'on:' | grep -E '^  [^ ]')" = '  workflow_dispatch:' ] || bad "its only trigger must be workflow_dispatch"
 [ "$(block "$text" 'permissions:')" = '  contents: read' ] || bad "its top-level permissions must be exactly 'contents: read'"
 
-job=$(block "$text" '  publish:')
+[ "$(block "$text" 'env:')" = $'  VERSION: ${{ inputs.version }}\n  REPOSITORY: taktsim/taktsim' ] || bad "its top-level env must be exactly VERSION and REPOSITORY"
+
 verify=$(block "$text" '  verify:')
 # Everything but the job publish: the same rules as for any other file.
 rest=$(awk '/^  publish:$/ { off = 1; next } /^ ? ?[^ ]/ { off = 0 } !off' <<<"$text")
@@ -98,38 +100,50 @@ grep -qE '^ +(if ! )?git merge-base --is-ancestor [^#]*origin/main' <<<"$verify"
   bad "the job verify does not run 'git merge-base --is-ancestor ... origin/main'"
 grep -qE '^ +(- )?run: ci/image-guard\.sh$' <<<"$verify" || bad "the job verify does not run ci/image-guard.sh"
 
-keys=$(grep -E '^    [^ ]' <<<"$job" | sed 's/^ *//; s/:.*//' | sort | tr '\n' ' ')
-[ "$keys" = "env environment if name needs permissions runs-on steps timeout-minutes " ] || bad "the job publish has the keys '$keys'"
-has "$job" '    needs: [verify, check]' "the job publish"
-has "$job" "    if: github.ref == 'refs/heads/main'" "the job publish"
-has "$job" '    environment: quay' "the job publish"
-grep -qE '^    runs-on: ubuntu-[0-9]+\.[0-9]+$' <<<"$job" || bad "the job publish is not on a GitHub-hosted ubuntu runner"
-[ "$(block "$job" '    permissions:')" = '      id-token: write' ] || bad "the job publish may have only 'id-token: write'"
-none "$(grep 'uses:' <<<"$job" | grep -v ' actions/download-artifact@' || true)" '.' "the job publish uses another action than actions/download-artifact"
-
-# What the job publish runs: the first word of each line and of each part of a
-# pipe or a substitution.
-steps=$(block "$job" '    steps:')
-[ "$(grep -c 'run:' <<<"$steps")" -eq 1 ] || bad "the job publish must have exactly one 'run:'"
-script=$(block "$steps" '        run: |')
-[ -n "$script" ] || bad "the job publish's 'run:' is not a block ('run: |')"
-words=$(sed -E 's/\$\(/\n/g; s/(\|\||&&|\||;|`|<\(|>\()/\n/g' <<<"$script" |
-  sed -E 's/^[[:space:]]*//; s/^((if|then|else|elif|do|while|!)[[:space:]]+)+//; s/^[A-Za-z_]+=//; s/^"?\[.*/[/' |
-  awk 'NF { print $1 }' | sort -u)
-while IFS= read -r w; do
-  case "$w" in
-    skopeo | curl | jq | sha256sum | cut | echo | exit | fi | then | '[' | ')') ;;
-    *) bad "the job publish runs something other than skopeo, curl, jq, sha256sum and cut: '$w'" ;;
-  esac
-done <<<"$words"
-none "$script" '\\$' "a line of the job publish continued with a backslash"
-copies=$(grep -E 'skopeo[[:space:]]+(copy|sync|delete)' <<<"$script" | sed 's/^ *//' || true)
-[ "$copies" = 'skopeo copy --all --preserve-digests oci-archive:image.tar "docker://quay.io/$REPOSITORY:$VERSION"' ] ||
-  bad "the job publish must push once, the checked image: '$copies'"
-none "$(grep -oE 'https?://[^ "]*' <<<"$script" | grep -vx 'https://quay.io/oauth2/federation/robot/token' || true)" '.' "the job publish calls another address"
-none "$(grep -E 'skopeo login' <<<"$script" | grep -vE ' quay\.io <<<"\$login"$' || true)" '.' "a login to another registry than quay.io"
-has "$job" '      DIGEST: ${{ needs.verify.outputs.digest }}' "the job publish"
-grep -q '!= "${DIGEST#sha256:}"' <<<"$script" || bad "the job publish does not compare the image's digest with verify's"
+# The job publish, word for word.
+want=$(sed '1,/^# --- the job publish ---$/d' "$0")
+got=$(block "$text" '  publish:' | sed -E 's/@[0-9a-f]{40}$/@<sha>/')
+if [ "$got" != "$want" ]; then
+  bad "the job publish differs from the text at the end of ci/image-guard.sh:"
+  diff <(echo "$want") <(echo "$got") >&2 || true
+fi
 
 [ "$fail" -eq 0 ] || exit 1
 echo "image guard: only $name publishes an image, and it meets every condition ($((read_file + 1)) files read)"
+exit 0
+
+# --- the job publish ---
+    name: publish to quay.io (${{ inputs.version }})
+    needs: [verify, check]
+    if: github.ref == 'refs/heads/main'
+    environment: quay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    env:
+      ROBOT: taktsim+github
+      DIGEST: ${{ needs.verify.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@<sha>
+        with:
+          name: image
+      - name: copy the checked image to quay.io
+        shell: bash
+        run: |
+          if [ "$(skopeo inspect --raw oci-archive:image.tar | sha256sum | cut -d' ' -f1)" != "${DIGEST#sha256:}" ]; then
+            echo "::error::the image is not the one verify built"
+            exit 1
+          fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 -H 'Accept: application/vnd.oci.image.index.v1+json' "https://quay.io/v2/$REPOSITORY/manifests/$VERSION")
+          if [ "$code" != 404 ]; then
+            echo "::error::quay.io/$REPOSITORY:$VERSION is already published, or quay.io cannot say (HTTP $code)"
+            exit 1
+          fi
+          identity=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$identity"
+          login=$(curl -sSf -u "$ROBOT:$identity" https://quay.io/oauth2/federation/robot/token | jq -er .token)
+          echo "::add-mask::$login"
+          skopeo login --username "$ROBOT" --password-stdin quay.io <<<"$login"
+          skopeo copy --all --preserve-digests oci-archive:image.tar "docker://quay.io/$REPOSITORY:$VERSION"
+          skopeo logout quay.io
