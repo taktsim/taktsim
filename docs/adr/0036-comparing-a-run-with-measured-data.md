@@ -168,6 +168,8 @@ comparison** and k the number of values judged this way (Bonferroni). T is the t
 - **`not_judged`** when no interval exists: `no_spread`, `undefined_in_run`,
   `no_measured_value`. One exception: when every value on both sides is the same number, the
   verdict is `agrees` with accuracy `none`, `no_variation_observed`, not counted in k.
+- Each side always states its accuracy: where its own interval cannot be computed, `none`,
+  `no_interval`, with the cause.
 - A value the model holds constant, against shifts that vary, is judged on the plant's spread;
   one replication of a model that draws stays `no_spread` (ADR-0042 §4).
 

@@ -311,7 +311,7 @@ record! {
         req shift: String => "The name of its pattern entry.",
         req from: String => "Its start, with the local offset in force then.",
         req to: String => "Its end, with the local offset in force then.",
-        req measured: f64 => "The value the data give over it.",
+        req measured: f64 => "The value the data give over it: one value, so nothing can be said about its error.",
         opt simulated: Option<f64> => "The mean of its value across replications, or its exact value; absent if undefined in every replication.",
         req accuracy: Vec<Accuracy> => "What can be said about the error of `simulated`: its interval across replications.",
     }
