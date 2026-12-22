@@ -182,7 +182,7 @@ pub fn not_checked(reason: &str) -> &str {
         "no_spread" => "no spread to judge by: run more seeds, or compare more periods",
         "undefined_in_run" => "the model has no value in some runs",
         "no_measured_value" => "the data have no value in any period",
-        "readings_fall_short" => "the data stop too early",
+        "readings_fall_short" => "the data stop too early or start too late",
         "too_few_readings" => "too few readings",
         other => other,
     }

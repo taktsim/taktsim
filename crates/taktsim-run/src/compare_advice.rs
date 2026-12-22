@@ -184,9 +184,15 @@ pub(crate) fn next_step(
         TOO_FEW_READINGS => Some(step(&[MORE_PERIODS])),
         "no_spread" => {
             let exact = draws_nothing(e);
+            // Without a measured value, a spread alone would not decide it.
+            let unmeasured = e.measured.value.is_none();
             let mut needs = if exact { vec![] } else { vec![MORE_SEEDS] };
+            if unmeasured {
+                needs.push(MORE_READINGS);
+            }
             needs.push(MORE_PERIODS);
             Some(NextStep {
+                readings: unmeasured.then(|| wanted.clone()),
                 run_arguments: (!exact)
                     .then(|| seeds.arguments(more_than(e.simulated.values.len()))),
                 ..step(&needs)
@@ -981,6 +987,26 @@ mod tests {
         }
     }
 
+    /// One seed against a file cut in its only period: seeds alone would give
+    /// `readings_fall_short`, so the readings are named too.
+    #[test]
+    fn no_spread_without_a_measured_value_also_needs_readings() {
+        let wanted = CoverageWanted {
+            from: "2026-03-02T06:00:00+01:00".into(),
+            to: "2026-03-06T14:00:00+01:00".into(),
+        };
+        let mut e = entry(0.01, 0.03, "welch", &[0.5], &[]);
+        e.reason = Some("no_spread".into());
+        e.measured.value = None;
+        let found = next_step(&e, SeedsRun::List, &wanted, true).unwrap();
+        assert_eq!(found.needs, ["more_seeds", "more_readings", "more_periods"]);
+        assert_eq!(found.readings, Some(wanted.clone()));
+        e.measured.value = Some(0.4);
+        let found = next_step(&e, SeedsRun::List, &wanted, true).unwrap();
+        assert_eq!(found.needs, ["more_seeds", "more_periods"]);
+        assert_eq!(found.readings, None);
+    }
+
     /// The step of a value with too little data, or not judged, for each reason
     /// (ADR-0052 §2): the dates the data should cover, more periods where they cover
     /// them already, more seeds only for a model that draws, and nothing where no data
@@ -992,6 +1018,7 @@ mod tests {
             to: "2026-03-06T14:00:00+01:00".into(),
         };
         let mut e = entry(0.01, 0.03, "welch", &[0.5], &[0.4]);
+        e.measured.value = Some(0.4);
         let mut of = |reason: &str, incomplete: bool, exact: bool| {
             e.reason = Some(reason.into());
             e.simulated.accuracy = if exact {

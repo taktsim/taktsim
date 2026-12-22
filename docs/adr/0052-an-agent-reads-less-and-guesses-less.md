@@ -86,7 +86,7 @@ Settled when it was built (M21b):
 - `failed_because` holds `differs`, `not_judged`, `readings_fall_short` and
   `too_few_readings`, each once.
 - **`next_step`**, on a value that is `cannot_tell_yet` or `not_judged`, where data would
-  help: `needs` lists what would, any one of `more_seeds`, `more_periods` and
+  help: `needs` lists what would, of `more_seeds`, `more_periods` and
   `more_readings`; `seeds` how many, `seeds_are` whether that is `about` or `at_least`;
   `run_arguments` what `taktsim run` accepts for them; `readings` (`from`, `to`) the time
   the data should cover.
@@ -99,14 +99,17 @@ Settled when it was built (M21b):
   `readings_fall_short`.
 - `taktsim-comparison-summary/1` (`taktsim schema comparison-summary`) leaves out the
   `compare.not_shown_within` warnings, whose facts are in their value's fields, and the
-  `found`, `allowed` and `example` of the others.
+  `found`, `allowed` and `example` of the others. A warning's `coverage` stays whole, so its
+  lists of periods grow with the periods compared, not with the seeds.
 
 **What it costs.** A line that really stopped early reads "can't tell yet", not "doesn't
 match", until the file has a reading at the end of the shift. On a slow line, chance
 sets aside a complete shift now and then (3 of 200 measured, and up to 9 with rule 2 when
 only finished units are checked). A cut hidden by a
 long silence still misleads (12 of 200, for a slow line cut two hours early). Five daily
-totals sent as `events` are too few; as `interval_counts` they are judged.
+totals sent as `events` are too few; as `interval_counts` they are judged. With other
+periods left, a comparison can pass although one was left out: the warning says so. And as
+the whole file is tested at once, one signal that stops while another goes on is not seen.
 
 ### 3. An error's example works where it points
 
