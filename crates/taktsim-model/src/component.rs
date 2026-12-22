@@ -186,6 +186,18 @@ impl ComponentRef {
     }
 }
 
+impl ComponentRef {
+    /// A name of the form of an id; `what` says what it names, for the error.
+    pub(crate) fn read(node: &Node, cx: &mut Decoder, what: &'static str) -> Option<Self> {
+        let id = read_id(node, cx, what)?;
+        Some(Self {
+            id,
+            place: Place::new(cx.file().map(str::to_owned), node.start()),
+            path: cx.path().clone(),
+        })
+    }
+}
+
 impl PartialEq for ComponentRef {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
@@ -246,12 +258,7 @@ impl Decode for ComponentRef {
     }
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let id = read_id(node, cx, "component id")?;
-        Some(Self {
-            id,
-            place: Place::new(cx.file().map(str::to_owned), node.start()),
-            path: cx.path().clone(),
-        })
+        Self::read(node, cx, "component id")
     }
 }
 
@@ -558,6 +565,8 @@ pub struct Catalog {
     routing: RoutingWords,
     /// Whether the domain honours `shifts` (ADR-0037 §1).
     shifts: bool,
+    /// Whether the domain honours `materials` and `products` (ADR-0054 §1).
+    materials: bool,
 }
 
 /// A check over a whole document that a catalog's domain supplies
@@ -656,6 +665,7 @@ impl fmt::Debug for Catalog {
             .field("check", &self.check.is_some())
             .field("routing", &self.routing)
             .field("shifts", &self.shifts)
+            .field("materials", &self.materials)
             .finish_non_exhaustive()
     }
 }
@@ -866,6 +876,32 @@ impl Catalog {
     #[must_use]
     pub const fn shifts(&self) -> bool {
         self.shifts
+    }
+
+    /// Honours the `materials` and `products` sections (ADR-0054 §1); elsewhere both are
+    /// unknown keys and the model schema leaves them out.
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, Json, model_schema};
+    ///
+    /// let schema = model_schema(&Catalog::new().with_materials());
+    /// assert_ne!(schema["properties"]["products"], Json::Null);
+    /// assert_eq!(model_schema(&Catalog::new())["properties"]["products"], Json::Null);
+    /// ```
+    #[must_use]
+    pub const fn with_materials(mut self) -> Self {
+        self.materials = true;
+        self
+    }
+
+    /// Whether it honours `materials` and `products`.
+    ///
+    /// ```
+    /// assert!(!taktsim_model::Catalog::new().materials());
+    /// ```
+    #[must_use]
+    pub const fn materials(&self) -> bool {
+        self.materials
     }
 
     /// Runs the check of [`with_check`](Self::with_check), if there is one,

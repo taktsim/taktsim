@@ -93,6 +93,10 @@ pub struct Document {
     pub(crate) control: Control,
     /// The `shifts` section, empty when absent (ADR-0037 §1).
     pub(crate) shifts: Vec<crate::shifts::ShiftRule>,
+    /// The `materials` section, sorted by id, empty when absent (ADR-0054 §1).
+    pub(crate) materials: Vec<crate::materials::Material>,
+    /// The `products` section, sorted by id, empty when absent (ADR-0054 §1).
+    pub(crate) products: Vec<crate::materials::Product>,
 }
 
 impl Document {
@@ -184,6 +188,52 @@ impl Document {
         &self.shifts
     }
 
+    /// The `materials` section: read from the model file only, empty when it is absent,
+    /// sorted by id (ADR-0054 §1).
+    ///
+    /// ```
+    /// fn count(doc: &taktsim_model::Document) -> usize {
+    ///     doc.materials().len()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn materials(&self) -> &[crate::materials::Material] {
+        &self.materials
+    }
+
+    /// The `products` section: read from the model file only, empty when it is absent,
+    /// sorted by id (ADR-0054 §1).
+    ///
+    /// ```
+    /// fn count(doc: &taktsim_model::Document) -> usize {
+    ///     doc.products().len()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn products(&self) -> &[crate::materials::Product] {
+        &self.products
+    }
+
+    /// The ids of `materials` and `products` together, sorted: empty for a model without
+    /// either section.
+    ///
+    /// ```
+    /// fn has_materials(doc: &taktsim_model::Document) -> bool {
+    ///     !doc.material_ids().is_empty()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn material_ids(&self) -> Vec<&str> {
+        let mut ids: Vec<&str> = self
+            .materials
+            .iter()
+            .map(crate::materials::Material::id)
+            .chain(self.products.iter().map(crate::materials::Product::id))
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
     /// The normalized form, before canonicalization: every value typed and
     /// in canonical text, shorthands expanded, `include:` resolved, and
     /// absent or empty optional sections left out.
@@ -210,10 +260,20 @@ impl Document {
         } else {
             doc.with("control", &self.control)
         };
-        Ok(if self.shifts.is_empty() {
+        let doc = if self.shifts.is_empty() {
             doc
         } else {
             doc.with("shifts", &self.shifts)
+        };
+        let doc = if self.materials.is_empty() {
+            doc
+        } else {
+            doc.with("materials", &self.materials)
+        };
+        Ok(if self.products.is_empty() {
+            doc
+        } else {
+            doc.with("products", &self.products)
         })
     }
 }
@@ -1880,6 +1940,11 @@ pub(crate) struct MainFile {
     pub(crate) control: Option<Control>,
     /// The `shifts` section; `None` if it could not be read.
     pub(crate) shifts: Option<Vec<crate::shifts::ShiftRule>>,
+    /// The `materials` and `products` sections; `None` if either could not be read.
+    pub(crate) materials: Option<(
+        Vec<crate::materials::Material>,
+        Vec<crate::materials::Product>,
+    )>,
     /// `None` if `include:` could not be read: the files it names may hold
     /// the sections the checks across files would report as missing.
     pub(crate) includes: Option<Vec<IncludeSpec>>,
@@ -1926,11 +1991,24 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
     } else {
         Some(None)
     };
+    let materials = if catalog.materials() {
+        let materials = fields.optional::<crate::materials::Materials>("materials");
+        let products = fields.optional::<crate::materials::Products>("products");
+        materials.zip(products).map(|(materials, products)| {
+            (
+                materials.unwrap_or_default().0,
+                products.unwrap_or_default().0,
+            )
+        })
+    } else {
+        Some((Vec::new(), Vec::new()))
+    };
     Some(MainFile {
         model,
         experiment,
         control: control.map(Option::unwrap_or_default),
         shifts: shifts.map(|s| s.map(|s| s.0).unwrap_or_default()),
+        materials,
         includes: includes.map(|read| read.map(|i| i.0).unwrap_or_default()),
         parts,
         start: Location::new(1, 1),
