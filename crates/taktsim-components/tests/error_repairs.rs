@@ -305,6 +305,10 @@ fn lost(
 /// What is wrong with what `error`, one of `before`, offers for `document`, which has
 /// one mistake `only` or more.
 fn wrong(document: &Json, before: &LoadErrors, error: &LoadError, only: bool) -> Option<String> {
+    // Few enough steps to read.
+    if error.fix().is_some_and(|steps| steps.len() > 8) {
+        return Some("a fix of more than 8 steps".to_owned());
+    }
     let mut repaired = document.clone();
     let mut removed: Vec<Vec<Segment>> = Vec::new();
     if let Some(example) = error.example() {
@@ -517,6 +521,28 @@ fn an_offer_keeps_what_is_not_refused() {
     let told = offer(&shares, "components[0].variants").unwrap();
     assert!(told.contains("red") && told.contains("blue"), "{told}");
     assert!(!told.contains("basic"), "{told}");
+
+    // One variant left, which must be every part; never the variants of a rule's sample.
+    let one = r#"{"format": "1.0", "model": {"name": "m"},
+        "experiment": {"type": "terminating", "horizon": "1h"},
+        "components": [{"id": "source", "type": "Source", "variants": {"oak": "60%"}},
+            {"id": "cut", "type": "Machine", "cycle_time": "42s", "mtbf": {"dist": "exponential", "mean": "6h"}, "mttrs": "25min"},
+            {"id": "sink", "type": "Sink"}],
+        "flow": [["source", "cut", "sink"]]}"#;
+    let one = parse(one, Format::Json).unwrap().to_json();
+    let told = offer(&one, "components[0].variants").unwrap();
+    assert_eq!(told, "{oak: 100%}");
+    // Beside a rule's sample but for a misspelt key, whose content is not the sample's.
+    let errors = load(&one).unwrap_err();
+    for error in errors.iter() {
+        let fix = error.fix().unwrap_or_default();
+        assert!(fix.iter().all(|step| {
+            step.path().to_string() != "components[1].mttr"
+                || step
+                    .value()
+                    .is_some_and(|v| v.to_string().contains("25min"))
+        }));
+    }
 
     // A second edge that takes every part: the one with a condition stays as it is.
     let twice = edited(&[(

@@ -253,8 +253,9 @@ struct Names {
     /// Ids the flow uses and no component has.
     undeclared: Vec<String>,
     variants: Vec<String>,
-    /// The ids of `materials` and `products`.
+    /// The ids of `materials` and `products`: the first, and all.
     materials: Vec<String>,
+    listed: BTreeSet<String>,
     /// Ids used as a material or a product that neither section has.
     unlisted: Vec<String>,
 }
@@ -268,6 +269,15 @@ pub(crate) fn repair(errors: &mut [LoadError], subject: &Subject<'_>) {
         .map(|tree| count(tree).saturating_add(edges(tree)))
         .fold(0, usize::saturating_add);
     let baseline = (subject.load)(Trial::Baseline);
+    // Each unknown name is compared with every name allowed, in every load.
+    let compared = baseline.errors.iter().map(|error| {
+        if let LoadErrorKind::UnknownValue { allowed, .. } = error.kind() {
+            allowed.len()
+        } else {
+            0
+        }
+    });
+    let work = compared.fold(work, usize::saturating_add);
     let known = baseline
         .errors
         .iter()
@@ -1054,7 +1064,7 @@ impl Repairer<'_> {
             }
         }
         if let Some(Value::Map(shares)) = here.map(Node::value)
-            && are_shares(shares)
+            && (are_shares(shares) || is_lone_variant(segments, shares))
         {
             values.splice(0..0, made_whole(shares).iter().map(Candidate::of));
         }
@@ -1066,7 +1076,9 @@ impl Repairer<'_> {
         fixes.extend(swapped(tree, path));
         fixes.extend(last_share(here, path));
         for sample in &own {
-            fixes.extend(self.names.rewritten(here, path, &sample.value));
+            if flow_entry.as_ref() == Some(path) {
+                fixes.extend(self.names.rewritten(here, path, &sample.value));
+            }
             fixes.extend(borrowed(here, path, &sample.value));
             fixes.extend(dropped(error, here, &sample.value));
             fixes.extend(nudged(here, path, &sample.value));
@@ -1141,6 +1153,13 @@ fn are_shares(entries: &[Entry]) -> bool {
         && entries
             .iter()
             .all(|e| is_quantity(e.value()) && str_of(e.value()).is_some_and(|t| t.ends_with('%')))
+}
+
+/// Whether these are the `variants` of a Source with one share, which must be all of it.
+fn is_lone_variant(segments: &[Segment], entries: &[Entry]) -> bool {
+    matches!(segments.last(), Some(Segment::Key(key)) if key == "variants")
+        && entries.len() == 1
+        && entries.iter().all(|e| percent_of(e.value()).is_some())
 }
 
 /// The one thing in a list, if it holds no other.
@@ -1457,40 +1476,7 @@ impl Names {
             .filter_map(|(_, t)| t.as_ref())
             .flat_map(components)
         {
-            match child(component, "variants").map(Node::value) {
-                Some(Value::Map(shares)) => shares.iter().for_each(|share| add(share.key())),
-                Some(Value::List(names)) => names.iter().filter_map(str_of).for_each(&mut add),
-                Some(
-                    Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_),
-                )
-                | None => {}
-            }
-            if let Some(Value::List(runs)) = child(component, "sequence").map(Node::value) {
-                for run in runs {
-                    if let Some(name) = str_of(run).or_else(|| text_at(run, "variant")) {
-                        add(name);
-                    }
-                }
-            }
-            // Used, so declared somewhere, or meant to be.
-            if let Some(Value::Map(times)) =
-                child(component, "cycle_time_by_variant").map(Node::value)
-            {
-                for time in times {
-                    add(time.key());
-                }
-            }
-            if let Some(Value::List(changes)) = child(component, "setup")
-                .and_then(|setup| child(setup, "matrix"))
-                .map(Node::value)
-            {
-                let ends = changes
-                    .iter()
-                    .flat_map(|change| [text_at(change, "from"), text_at(change, "to")]);
-                ends.flatten()
-                    .filter(|name| *name != "default")
-                    .for_each(&mut add);
-            }
+            variants_named(component, &mut add);
             let Some(id) = text_at(component, "id") else {
                 continue;
             };
@@ -1498,6 +1484,12 @@ impl Names {
                 ids.push(id.to_owned());
             } else {
                 rest.push(id.to_owned());
+            }
+        }
+        for (_, tree) in subject.files {
+            let products = tree.as_ref().map(|tree| list_at(tree, "products"));
+            for product in products.into_iter().flatten() {
+                quantities_by_variant(product).for_each(&mut add);
             }
         }
         let declared: BTreeSet<String> = ids.iter().chain(&rest).cloned().collect();
@@ -1531,7 +1523,8 @@ impl Names {
         for tree in subject.files.iter().filter_map(|(_, t)| t.as_ref()) {
             materials_used(tree, &mut unlisted);
         }
-        unlisted.retain(|id| !materials.contains(id));
+        let listed: BTreeSet<String> = materials.iter().cloned().collect();
+        unlisted.retain(|id| !listed.contains(id));
         unlisted.truncate(NAMES);
         materials.truncate(NAMES);
         Self {
@@ -1540,6 +1533,7 @@ impl Names {
             undeclared,
             variants,
             materials,
+            listed,
             unlisted,
         }
     }
@@ -1582,14 +1576,16 @@ impl Names {
                 .filter(|name| {
                     self.declared.contains(*name)
                         || self.variants.contains(name)
-                        || self.materials.contains(name)
+                        || self.listed.contains(*name)
                 })
                 .all(|name| after.contains(name))
     }
 
-    /// The mapping at `path` made into `sample`, key by key, such as an edge's `to` into a
-    /// `split`: what it lacks set, then what `sample` has no place for removed. `None` if
-    /// a value they share differs, or if a component that goes is not named again.
+    /// The edge at `path` made into `sample`, key by key, such as its `to` into a `split`:
+    /// what it lacks set, then what `sample` has no place for removed. `None` if a value
+    /// they share differs, or if a component that goes is not named again. Only for edges:
+    /// they have a handful of keys, each a rule's own, and the rule built `sample` from this
+    /// one.
     fn rewritten(&self, here: Option<&Node>, path: &FieldPath, sample: &Node) -> Option<Vec<Edit>> {
         let (Value::Map(old), Value::Map(new)) = (here?.value(), sample.value()) else {
             return None;
@@ -2258,11 +2254,10 @@ fn in_flow(root: &Node, out: &mut Vec<String>) {
     out.retain(|id| seen.insert(id.clone()));
 }
 
-/// The ids a file uses for materials and products, each once: what is made and used up by
-/// its components, and what its parts lists name.
-fn materials_used(root: &Node, out: &mut Vec<String>) {
-    let lists = |entry: &Node, key: &str| match child(entry, key).map(Node::value) {
-        Some(Value::List(lines)) => lines.clone(),
+/// The entries of the list at `key` of a mapping, none if it is no list.
+fn list_at<'n>(entry: &'n Node, key: &str) -> &'n [Node] {
+    match child(entry, key).map(Node::value) {
+        Some(Value::List(items)) => items,
         Some(
             Value::Null
             | Value::Bool(_)
@@ -2271,14 +2266,73 @@ fn materials_used(root: &Node, out: &mut Vec<String>) {
             | Value::Str(_)
             | Value::Map(_),
         )
-        | None => Vec::new(),
-    };
-    let products = lists(root, "products");
+        | None => &[],
+    }
+}
+
+/// The lines of what a Split gives, or of a product's parts list.
+fn lines_of(entry: &Node) -> impl Iterator<Item = &Node> {
+    list_at(entry, "gives").iter().chain(list_at(entry, "bom"))
+}
+
+/// Gives `add` each variant a component names: those a Source makes, and those with a time,
+/// a changeover or a quantity of their own, declared somewhere or meant to be.
+fn variants_named(component: &Node, add: &mut impl FnMut(&str)) {
+    match child(component, "variants").map(Node::value) {
+        Some(Value::Map(shares)) => shares.iter().for_each(|share| add(share.key())),
+        Some(Value::List(names)) => names.iter().filter_map(str_of).for_each(&mut *add),
+        Some(Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_))
+        | None => {}
+    }
+    if let Some(Value::List(runs)) = child(component, "sequence").map(Node::value) {
+        for run in runs {
+            if let Some(name) = str_of(run).or_else(|| text_at(run, "variant")) {
+                add(name);
+            }
+        }
+    }
+    if let Some(Value::Map(times)) = child(component, "cycle_time_by_variant").map(Node::value) {
+        for time in times {
+            add(time.key());
+        }
+    }
+    quantities_by_variant(component).for_each(&mut *add);
+    if let Some(Value::List(changes)) = child(component, "setup")
+        .and_then(|setup| child(setup, "matrix"))
+        .map(Node::value)
+    {
+        let ends = changes
+            .iter()
+            .flat_map(|change| [text_at(change, "from"), text_at(change, "to")]);
+        ends.flatten()
+            .filter(|name| *name != "default")
+            .for_each(&mut *add);
+    }
+}
+
+/// The variants that the lines of `entry` give a quantity of their own.
+fn quantities_by_variant(entry: &Node) -> impl Iterator<Item = &str> {
+    lines_of(entry)
+        .filter_map(|line| match child(line, "qty_by_variant")?.value() {
+            Value::Map(quantities) => Some(quantities),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Str(_)
+            | Value::List(_) => None,
+        })
+        .flatten()
+        .map(Entry::key)
+}
+
+/// The ids a file uses for materials and products, each once: what is made and used up by
+/// its components, and what its parts lists name.
+fn materials_used(root: &Node, out: &mut Vec<String>) {
     let mut seen = BTreeSet::new();
-    for entry in components(root).iter().chain(&products) {
+    for entry in components(root).iter().chain(list_at(root, "products")) {
         let own = ["material", "takes", "produces"].map(|key| text_at(entry, key));
-        let lines = [lists(entry, "gives"), lists(entry, "bom")].concat();
-        let listed = lines.iter().map(|line| text_at(line, "material"));
+        let listed = lines_of(entry).map(|line| text_at(line, "material"));
         for id in own.into_iter().chain(listed).flatten() {
             if seen.insert(id.to_owned()) {
                 out.push(id.to_owned());
