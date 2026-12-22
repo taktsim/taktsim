@@ -3,7 +3,7 @@
 //! so the size does not grow with the seeds. Each is made from the full document and
 //! computes nothing.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 use taktsim_units::SimDuration;
@@ -49,6 +49,10 @@ pub const COMPARISON_SUMMARY_FORMAT: &str = "taktsim-comparison-summary/1";
 format_word!(ResultSummaryFormat, RESULT_SUMMARY_FORMAT);
 format_word!(WhatIfSummaryFormat, WHAT_IF_SUMMARY_FORMAT);
 format_word!(ComparisonSummaryFormat, COMPARISON_SUMMARY_FORMAT);
+
+/// The orders a summary names at most: those furthest from being on time in every run
+/// (ADR-0056 §5).
+const NAMED_ORDERS: usize = 20;
 
 /// The levels of a summary with a line per entry: its keys, and the entries of each
 /// list. A value stands on one line.
@@ -359,8 +363,10 @@ pub struct ResultSummary {
     pub provenance: SummaryProvenance,
     /// The run, when there is only one.
     pub runs: Option<Vec<SummaryRun>>,
-    /// Every value of the result.
+    /// Every value of the result, but for most rows of single orders.
     pub metrics: Vec<SummaryMetric>,
+    /// How many orders not on time in every run `metrics` does not name, if any.
+    pub more_late_orders: Option<u32>,
     /// What the model declares that the result does not hold.
     pub unreported: Vec<Unreported>,
     /// The warm-up left out, for a steady-state experiment.
@@ -377,6 +383,9 @@ impl ResultSummary {
     /// ```
     #[must_use]
     pub fn of(result: &ResultDocument) -> Self {
+        let late = late_orders(result);
+        let named = &late[..late.len().min(NAMED_ORDERS)];
+        let more = late.len() - named.len();
         Self {
             complete: result.complete,
             stop_reason: result.stop_reason.clone(),
@@ -391,7 +400,9 @@ impl ResultSummary {
                 }]),
                 _ => None,
             },
-            metrics: metrics_of(result),
+            metrics: metrics_of(result, named),
+            // An order list holds at most 65,535 orders.
+            more_late_orders: (more > 0).then(|| u32::try_from(more).unwrap_or(u32::MAX)),
             unreported: result.unreported.clone(),
             warm_up: result.warm_up.as_ref().map(Into::into),
         }
@@ -410,17 +421,33 @@ impl ResultSummary {
     }
 }
 
+/// The order a value is about, if it is about one.
+fn order_of(value: &MetricValue) -> Option<&str> {
+    value.labels.as_ref()?.get(ORDER).map(String::as_str)
+}
+
+/// The orders not on time in every run, the worst first: on time in the fewest runs, then
+/// the latest on average, then in the order of the list.
+fn late_orders(result: &ResultDocument) -> Vec<&str> {
+    let rows = |name: &'static str| {
+        let of = result.metrics.iter().filter(move |m| m.name == name);
+        of.flat_map(|metric| &metric.values)
+            .filter_map(|value| Some((order_of(value)?, value.value.as_f64()?)))
+    };
+    let lateness: BTreeMap<&str, f64> = rows(LATENESS).collect();
+    let by = |order: &str| lateness.get(order).copied().unwrap_or_default();
+    let mut late: Vec<(&str, f64)> = rows(ON_TIME).filter(|(_, share)| *share < 1.0).collect();
+    late.sort_by(|a, b| {
+        let share = a.1.total_cmp(&b.1);
+        share.then_with(|| by(b.0).total_cmp(&by(a.0)))
+    });
+    late.into_iter().map(|(order, _)| order).collect()
+}
+
 /// The metrics of a summary: all but most rows of single orders, since a list can hold
-/// thousands (ADR-0056 §5). It names the orders not on time in every run, with their share
-/// on time and their lateness.
-fn metrics_of(result: &ResultDocument) -> Vec<SummaryMetric> {
-    let order = |value: &MetricValue| value.labels.as_ref()?.get(ORDER).cloned();
-    let on_time = result.metrics.iter().filter(|m| m.name == ON_TIME);
-    let late: BTreeSet<String> = on_time
-        .flat_map(|metric| &metric.values)
-        .filter(|value| value.value.as_f64().is_some_and(|share| share < 1.0))
-        .filter_map(order)
-        .collect();
+/// thousands (ADR-0056 §5). The orders in `named` keep their share on time and their
+/// lateness.
+fn metrics_of(result: &ResultDocument, named: &[&str]) -> Vec<SummaryMetric> {
     result
         .metrics
         .iter()
@@ -429,7 +456,7 @@ fn metrics_of(result: &ResultDocument) -> Vec<SummaryMetric> {
             let kept = metric
                 .values
                 .iter()
-                .filter(|value| order(value).is_none_or(|order| told && late.contains(&order)));
+                .filter(|value| order_of(value).is_none_or(|order| told && named.contains(&order)));
             SummaryMetric {
                 values: kept.map(Into::into).collect(),
                 name: metric.name.clone(),
@@ -451,6 +478,7 @@ impl Encode for ResultSummary {
             .with("provenance", &self.provenance)
             .with_optional("runs", self.runs.as_ref())
             .with("metrics", &self.metrics)
+            .with_optional("more_late_orders", self.more_late_orders.as_ref())
             .with("unreported", &self.unreported)
             .with_optional("warm_up", self.warm_up.as_ref())
     }
@@ -460,7 +488,7 @@ impl Record for ResultSummary {
     const EXPECTED: &'static str = "a result's summary";
     const EXAMPLE: &'static str = "{format: taktsim-result-summary/1, complete: true}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, the sentences that explain an accuracy statement, and the orders that went well: a row for one order is only in `on_time()` and `lateness()`, and only for an order that was not on time in every run. Readers use `complete` to decide and ignore unknown keys.",
+        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, the sentences that explain an accuracy statement, and the orders that went well: a row for one order is only in `on_time()` and `lateness()`, and only for the 20 orders furthest from being on time in every run: those late in the most runs, and of these the latest on average. `more_late_orders` counts the others that were not on time in every run. Readers use `complete` to decide and ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -476,6 +504,11 @@ impl Record for ResultSummary {
             "The run, when there is only one. The id of one run of several: `runs[].run_id` with `--format json`; for a list of seeds also `run` with that one `--seed`, which returns the stored run (not for a model with `experiment.precision`, where one seed starts another experiment).",
         );
         let metrics = fields.required("metrics");
+        let more_late_orders = fields.optional("more_late_orders");
+        fields.describe_key(
+            "more_late_orders",
+            "How many more orders were not on time in every run than the 20 that `on_time()` and `lateness()` name here; absent if they name all. `--format json` has a row for every order.",
+        );
         let unreported = fields.required("unreported");
         let warm_up = fields.optional("warm_up");
         format?;
@@ -486,6 +519,7 @@ impl Record for ResultSummary {
             provenance: provenance?,
             runs: runs?,
             metrics: metrics?,
+            more_late_orders: more_late_orders?,
             unreported: unreported?,
             warm_up: warm_up?,
         })

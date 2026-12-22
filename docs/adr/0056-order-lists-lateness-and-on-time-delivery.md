@@ -110,8 +110,10 @@ An order scrapped entirely is never complete.
   `order_lead_time()` say so too while an order whose release date has come is not complete.
 - **A new accuracy kind, `binomial`**, on the rows of `on_time()` per order over two runs or more: the
   Clopper–Pearson interval in `share_interval`, in the words of `what-if` (ADR-0038 §9).
-- **`json-summary` names only the orders not on time in every run**, with their rows of `on_time()`
-  and `lateness()`: a list can hold thousands (amends ADR-0052 §1).
+- **`json-summary` names only the 20 worst of the orders not on time in every run**, with their rows
+  of `on_time()` and `lateness()`: late in the most runs, then the latest on average, then in the
+  order of the list. `more_late_orders` counts the others, and is absent if there are none (amends
+  ADR-0052 §1). It named all of them until 2026-12-22: 19 MB for 65,535 orders, mostly late (#219).
 - All are observables, and `what-if` takes them with `--metric` and as targets: `on_time()` is the
   share over the list, and an order's row is asked for by name, `on_time()[order=W10-1]`. **`on_time()` and
   `order_status()` are outside the 5 % claim** of ADR-0038 §5: `nominal` where the
