@@ -2089,3 +2089,61 @@ fn a_run_that_delivered_nothing_keeps_its_trace() {
     assert_eq!(alone.traces_kept_anyway, 1);
     assert!(trace_file(&store, &run_ids(&alone)[0]).is_file());
 }
+
+/// Issue #181: a run folder that lost its result blocked its seed ("Directory not
+/// empty"). The run is computed again and completes the folder; a folder with
+/// anything a run does not write is left alone.
+#[test]
+fn a_run_folder_without_its_result_does_not_block_its_seed() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_seeds(&drawing_model(""), &[7], &store);
+    let [id] = run_ids(&first).try_into().unwrap();
+    let folder = store.root().join("runs").join(id.as_str());
+    let result = folder.join("result.json");
+    std::fs::remove_file(&result).unwrap();
+    let again = run_seeds(&drawing_model(""), &[7], &store);
+    assert_eq!(again.text, first.text);
+    assert!(!again.reused && result.is_file() && trace_file(&store, &id).is_file());
+    assert_eq!(listing(&store.root().join("tmp")).len(), 0);
+
+    std::fs::remove_file(&result).unwrap();
+    std::fs::write(folder.join("notes.txt"), "mine").unwrap();
+    let request = RunRequest {
+        seeds: &[7],
+        ..RunRequest::new()
+    };
+    let failure = run_text(&drawing_model(""), &request, &store).unwrap_err();
+    assert_eq!(types(&failure), ["store.write"]);
+    assert!(folder.join("notes.txt").is_file());
+}
+
+/// Several callers may find the same run folder without its result at once. Each gets the
+/// result, and none deletes what another has stored.
+#[test]
+fn many_callers_at_once_complete_a_folder_without_its_result() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let first = run_seeds(&drawing_model(""), &[7], &store);
+    let [id] = run_ids(&first).try_into().unwrap();
+    let result = store
+        .root()
+        .join("runs")
+        .join(id.as_str())
+        .join("result.json");
+    for round in 0..20 {
+        std::fs::remove_file(&result).unwrap();
+        let start = std::sync::Barrier::new(6);
+        std::thread::scope(|scope| {
+            for _ in 0..6 {
+                scope.spawn(|| {
+                    start.wait();
+                    let response = run_seeds(&drawing_model(""), &[7], &store);
+                    assert_eq!(response.text, first.text, "round {round}");
+                });
+            }
+        });
+        assert!(result.is_file(), "round {round}");
+        assert_eq!(listing(&store.root().join("tmp")).len(), 0);
+    }
+}

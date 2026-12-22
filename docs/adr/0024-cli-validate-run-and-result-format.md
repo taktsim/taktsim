@@ -181,7 +181,9 @@ stated seed. The end marker keeps core's words; only the result maps them.
   `tmp/` an interrupted first write left. Any other directory without `store.json` is
   `store.not_a_store`, exit 7, and nothing is written. An unknown `store_format` is exit 7.
 - **Atomic:** everything is written in `tmp/`, closed, then renamed into place. If another
-  process did the same run meanwhile, the temporary one is dropped.
+  process did the same run meanwhile, the temporary one is dropped. A run folder with a model
+  or a trace but no result, because someone deleted it, is completed, the result last; one
+  that holds anything else is `store.write`, exit 7.
 - **Reuse:** a stored result is returned as the bytes in the file, without running, also with
   `--max-events` (exit 0). One that does not compute to the id it is filed under, states other
   hashes than its model's, names another trace, or holds more than its one run is

@@ -646,14 +646,26 @@ impl Store {
     }
 
     /// Renames `temp` into place as the run `id`, or says that it is there already:
-    /// a stored run is never overwritten.
+    /// a stored run is never overwritten. A folder that lost its result would block its
+    /// seed (issue #181), so it is completed.
     pub(crate) fn commit(&self, temp: &TempRun, id: &RunId) -> Result<Commit, Failure> {
         let target = self.run_dir(id);
-        match fs::rename(&temp.dir, &target) {
-            Ok(()) => Ok(Commit::Stored),
-            Err(_) if target.join(RESULT_FILE).is_file() => Ok(Commit::AlreadyThere),
-            Err(e) => Err(io_failure("store.write", &target, &e)),
+        let Err(error) = fs::rename(&temp.dir, &target) else {
+            return Ok(Commit::Stored);
+        };
+        let there = || target.join(RESULT_FILE).is_file();
+        if there() {
+            return Ok(Commit::AlreadyThere);
         }
+        if is_leftover(&target) {
+            complete(temp, &target)?;
+            return Ok(Commit::Stored);
+        }
+        // Another process may have completed it since the first look.
+        if there() {
+            return Ok(Commit::AlreadyThere);
+        }
+        Err(io_failure("store.write", &target, &error))
     }
 
     /// Puts `trace`, a trace that compared equal to the stored run `id`'s, in place if
@@ -671,6 +683,38 @@ impl Store {
             Err(e) => Err(io_failure("store.write", &target, &e)),
         }
     }
+}
+
+/// Whether the run folder `dir` holds nothing but a run's model and trace: its result was
+/// deleted.
+fn is_leftover(dir: &Path) -> bool {
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.into_iter().all(|entry| {
+            entry.is_ok_and(|entry| {
+                entry.file_name() == MODEL_FILE || entry.file_name() == TRACE_FILE
+            })
+        })
+    })
+}
+
+/// Moves the files of `temp` into the run folder `target`, which lacks its result, the
+/// result last: until then the folder reads as "run it again". Nothing is deleted, and
+/// other processes that do the same at the same time move files of the same bytes.
+fn complete(temp: &TempRun, target: &Path) -> Result<(), Failure> {
+    for name in [TRACE_FILE, MODEL_FILE, RESULT_FILE] {
+        let (from, to) = (temp.file(name), target.join(name));
+        // `--no-traces` has no trace.
+        if !from.is_file() {
+            continue;
+        }
+        match fs::rename(&from, &to) {
+            Ok(()) => {}
+            // Open in another process, where that keeps it from being replaced.
+            Err(_) if to.is_file() => {}
+            Err(e) => return Err(io_failure("store.write", &to, &e)),
+        }
+    }
+    Ok(())
 }
 
 /// A stored result: its value, and its bytes as they are in the store. A reader
