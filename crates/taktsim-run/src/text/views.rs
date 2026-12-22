@@ -109,7 +109,7 @@ pub fn trace_page(page: &TracePage) -> String {
 }
 
 /// A size for a person, in whole KiB, MiB or GiB below 10,000 of the unit.
-fn size_text(bytes: u64) -> String {
+pub(crate) fn size_text(bytes: u64) -> String {
     let mut value = bytes;
     for unit in ["bytes", "KiB", "MiB", "GiB"] {
         if value < 10_000 {

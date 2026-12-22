@@ -349,7 +349,7 @@
         },
         {
           "allowed": [],
-          "help": "The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer. No byte of a result depends on it",
+          "help": "The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer, or if with `--no-traces` their temporary files would take more than 4 GiB. No byte of a result depends on it",
           "name": "--threads",
           "positional": false,
           "repeatable": false,
@@ -522,6 +522,7 @@
       "warning_types": [
         "model.unused_calendar",
         "run.flag_unused",
+        "run.large_traces",
         "run.seed_unused",
         "run.no_signal_handler"
       ],

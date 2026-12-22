@@ -167,7 +167,7 @@ Run a model and keep the run in the run store.
 | `--max-events` | integer | no |  |  | The most events to process; a run stopped by it is partial and exits 3 |
 | `--max-runs` | integer | no |  |  | The most replications of an experiment; required with `experiment.precision` and for more than 1000 seeds |
 | `--max-seconds` | integer | no |  |  | The most wall-clock seconds of an experiment; required with `experiment.precision` and for more than 1000 seeds. Only how many replications count depends on it |
-| `--threads` | integer | no |  |  | The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer. No byte of a result depends on it |
+| `--threads` | integer | no |  |  | The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer, or if with `--no-traces` their temporary files would take more than 4 GiB. No byte of a result depends on it |
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication |
 | `--no-reuse` | boolean | no |  |  | Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back |
 | `--no-traces` | boolean | no |  |  | Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays |
@@ -188,7 +188,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `run.flag_unused`, `run.seed_unused`, `run.no_signal_handler`.
+Warnings: `model.unused_calendar`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
 
 ```sh
 taktsim run line.yaml --seed 1..10 --format json-summary

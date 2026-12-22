@@ -12,6 +12,7 @@ mod parse_error;
 mod render;
 mod signal;
 
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::Write;
 use std::num::NonZeroU32;
@@ -507,13 +508,21 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         no_traces: args.no_traces,
         cancel,
     };
+    // Said while the run goes on, so that a person can still stop it (ADR-0033 §7).
+    let early = RefCell::new(Vec::new());
+    let say = |warning: &Diagnostic| {
+        write_stderr(&render::line(warning, format));
+        early.borrow_mut().push(warning.clone());
+    };
+    let source = ModelSource::Path(&args.model);
     let response =
-        match taktsim_run::run(&registry, ModelSource::Path(&args.model), &request, &store) {
+        match taktsim_run::run_with_early_warnings(&registry, source, &request, &store, &say) {
             Ok(response) => response,
             Err(failure) => return fail(&failure, format),
         };
+    let early = early.into_inner();
     // As text, a warning the view says is not printed again (ADR-0049 §5).
-    for warning in &response.warnings {
+    for warning in response.warnings.iter().filter(|w| !early.contains(w)) {
         let said = match format {
             Format::Text => taktsim_run::text::run_says(warning),
             Format::Json => false,

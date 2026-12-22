@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-06, PR #105), by review; condensed 2026-12-21
 - Changed since by PR #108 (details of §6 and §7), ADR-0035, ADR-0037, ADR-0039 and ADR-0041
   (message and state names), ADR-0047 (exit codes), ADR-0053 (§5, the dotted arrow) and
-  issue #181 (§6, the id over one run; from v0.3 also §5, §6 and §7: calendars and times per
+  issues #137 (§7, disk space) and #181 (§6, the id over one run; from v0.3 also §5, §6 and §7: calendars and times per
   variant in the diagram, the store's place, selection, dry run, what is missing); the text
   below is what holds now
 - Full text, with the measurements and tests: `git show c6c70f4:docs/adr/0033-reading-a-run.md`
@@ -100,6 +100,13 @@ flag.
   nothing and ended with parts inside keeps its trace, because its result needs it.
 - The result names a trace file either way, so `store show` warns when the store lacks it
   (`store.traces_missing`), and `run` says so in the progress line `run.traces_missing`.
+- The metrics are read from the trace, so a run without traces still writes one to `tmp/` and
+  deletes it once it is folded, before the run waits to be committed. At most 4 GiB of them exist
+  at once (ADR-0025 §8), or one trace if it alone is larger.
+- A call that keeps its traces says `run.large_traces` once, when they may take 1 GiB or more in
+  the store. No model states its trace's size beforehand, so the first run a call computes gives
+  it, and the warning comes before the others start (for one run, after it). It names
+  `--no-traces`, or a fixed warm-up where W1 refuses that. It stops nothing.
 - `--no-reuse` gives a trace back after comparing the run. Nothing else does, and
   `trace query` names that command.
 
@@ -128,6 +135,7 @@ snapshot of every reference model's page and diagram.
 | §6 `exists: false` | exit 1 for a store that is not there | a script that lists before the first run would break |
 | §6 a selection | a filter language | two flags cover what users met; more can come |
 | §7 `--no-traces` | removing traces afterwards | the disk fills during the run |
+| §7 | asking the system how much disk is free | needs a new dependency; the warning comes early enough to act on |
 | §7 W1 | extra files that keep the folds | a store format before anyone needs it; it can still come |
 
 ## Hard to reverse

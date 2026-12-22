@@ -15,6 +15,7 @@ pub mod words;
 
 pub use compare::{comparison, comparison_says};
 pub use run::{run, run_says};
+pub(crate) use views::size_text;
 pub use views::{removal, store_listing, trace_page, validation};
 pub use what_if::{what_if, what_if_says};
 

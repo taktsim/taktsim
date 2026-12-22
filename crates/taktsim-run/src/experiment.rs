@@ -26,6 +26,7 @@ use crate::result::{
     ResultDocument, Scalar, ShiftEntry, WarmUpReport,
 };
 use crate::store::{Store, StoredResult, TRACE_FILE};
+use crate::trace_space::{Asked, TraceSpace};
 use crate::warm_up::{self, PILOT, Rule};
 use crate::{One, Ready, RunRequest, RunResponse, Worked};
 
@@ -1218,6 +1219,7 @@ struct Work<'r, D: Domain> {
     model: &'r Model,
     seeds: SeedList<'r>,
     request: &'r RunRequest<'r>,
+    space: &'r TraceSpace<'r>,
     store: &'r Store,
     cores: NonZeroUsize,
 }
@@ -1255,13 +1257,14 @@ impl<'r, D: Domain> Work<'r, D> {
 
     /// Starts replications while the window allows, waits for one, polls the signal
     /// and the clock, until the sequencer has decided and nothing runs. At most
-    /// `at_once` seeds run past the decision point, so waste is bounded.
+    /// `at_once` seeds run past the decision point, so waste is bounded. `later` runs
+    /// follow in the experiment's next phase.
     fn drive(
         &self,
         scope: &rayon::Scope<'r>,
         coordinator: &mut Coordinator<'r>,
         deadline: Option<Instant>,
-        at_once: Option<NonZeroUsize>,
+        (at_once, later): (Option<NonZeroUsize>, u32),
     ) -> Result<AtOnce, Failure> {
         let (sender, receiver) = mpsc::channel::<(u32, Report)>();
         // Unknown until the first replication that runs has gone alone (ADR-0010),
@@ -1338,12 +1341,21 @@ impl<'r, D: Domain> Work<'r, D> {
                 Ok((index, Report::Done(worked))) => {
                     running -= 1;
                     if let (None, Ok(Worked::Ready(ready))) = (at_once, &worked) {
-                        at_once = Some(memory::parallel(
+                        let by_memory = memory::parallel(
                             self.cores,
                             self.request.threads,
                             self.request.max_memory_mib,
                             ready.memory,
-                        ));
+                        );
+                        let trace = ready.trace_bytes();
+                        at_once = Some(if self.request.no_traces {
+                            by_memory.min(self.space.at_once(trace))
+                        } else {
+                            // This run, those after it, and the next phase's.
+                            let runs = u64::from(self.seeds.len() - index) + u64::from(later);
+                            self.space.check(trace, runs);
+                            by_memory
+                        });
                     }
                     coordinator.finished(index, worked.map(Arrived::Worked))?;
                 }
@@ -1375,6 +1387,8 @@ impl<'r, D: Domain> Work<'r, D> {
 struct Phase<'r> {
     deadline: Option<Instant>,
     at_once: Option<NonZeroUsize>,
+    /// The most runs of the phase after it.
+    later: u32,
     rewindow: Option<&'r Rewindow<'r>>,
 }
 
@@ -1384,6 +1398,7 @@ impl Phase<'_> {
         Self {
             deadline,
             at_once: None,
+            later: 0,
             rewindow: None,
         }
     }
@@ -1394,7 +1409,7 @@ impl Phase<'_> {
 fn replicate<'r, D: Domain>(
     (registry, model, store): (&Registry<D>, &'r Model, &'r Store),
     seeds: SeedList<'_>,
-    request: &RunRequest<'_>,
+    Asked { request, space }: Asked<'_>,
     plan: &'r RowPlan,
     phase: Phase<'r>,
 ) -> Result<Replications, Failure> {
@@ -1436,11 +1451,17 @@ fn replicate<'r, D: Domain>(
         model,
         seeds,
         request,
+        space,
         store,
         cores,
     };
     let driven = pool.in_place_scope(|scope| {
-        let driven = work.drive(scope, &mut coordinator, phase.deadline, phase.at_once);
+        let driven = work.drive(
+            scope,
+            &mut coordinator,
+            phase.deadline,
+            (phase.at_once, phase.later),
+        );
         if driven.is_err() {
             // Nothing more is needed: cut every worker, so the scope ends soon.
             coordinator.cut(0);
@@ -1525,9 +1546,10 @@ pub(crate) fn run_experiment<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
     seeds: SeedList<'_>,
-    request: &RunRequest<'_>,
+    asked: Asked<'_>,
     store: &Store,
 ) -> Result<RunResponse, Failure> {
+    let request = asked.request;
     let document = model.document();
     let plan = RowPlan::of(registry, document);
     let deadline = request
@@ -1544,7 +1566,7 @@ pub(crate) fn run_experiment<D: Domain>(
             in_pilot,
         },
         warm_up,
-    ) = steady_state(registry, model, seeds, request, store, &plan, deadline)?;
+    ) = steady_state(registry, model, seeds, asked, store, &plan, deadline)?;
     // A pilot cut early is a list of its own seeds, whatever the experiment asked.
     let sequential = seeds.sequential() && !in_pilot;
     if let Stop::Failed(_) = stop {
@@ -1639,7 +1661,7 @@ fn steady_state<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
     seeds: SeedList<'_>,
-    request: &RunRequest<'_>,
+    asked: Asked<'_>,
     store: &Store,
     plan: &RowPlan,
     deadline: Option<Instant>,
@@ -1647,11 +1669,11 @@ fn steady_state<D: Domain>(
     let parts = (registry, model, store);
     let interval = match Rule::of(model.document()) {
         None => {
-            let replications = replicate(parts, seeds, request, plan, Phase::only(deadline))?;
+            let replications = replicate(parts, seeds, asked, plan, Phase::only(deadline))?;
             return Ok((replications, None));
         }
         Some(Rule::Fixed(_)) => {
-            let replications = replicate(parts, seeds, request, plan, Phase::only(deadline))?;
+            let replications = replicate(parts, seeds, asked, plan, Phase::only(deadline))?;
             // Equal windows, so every run states the same warm-up as the first.
             let warm_up = replications
                 .counted
@@ -1673,9 +1695,12 @@ fn steady_state<D: Domain>(
     let pilot = replicate(
         parts,
         SeedList::List(&pilot_seeds),
-        request,
+        asked,
         plan,
-        Phase::only(deadline),
+        Phase {
+            later: seeds.len(),
+            ..Phase::only(deadline)
+        },
     )?;
     if pilot.stop != Stop::SeedsFinished {
         // The experiment ended inside its pilot (the clock, a signal, an event limit, a
@@ -1707,9 +1732,10 @@ fn steady_state<D: Domain>(
     let phase = Phase {
         deadline,
         at_once: pilot.at_once.window,
+        later: 0,
         rewindow: Some(&rewindow),
     };
-    let replications = replicate(parts, seeds, request, plan, phase)?;
+    let replications = replicate(parts, seeds, asked, plan, phase)?;
     // The pilot's replications ran too: the most at once is over both phases.
     let replications = Replications {
         at_once: AtOnce {
