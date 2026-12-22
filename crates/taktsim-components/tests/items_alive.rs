@@ -333,6 +333,43 @@ fn the_fullest_component_is_named_even_beside_a_buffer() {
     );
 }
 
+/// A bench that cannot keep up, beside a Buffer that is full and innocent (ADR-0053
+/// §3): the bench holds more than half of all parts, its type gives no entry to hold
+/// fewer, and it is named, without an example.
+///
+/// A part every 2 s is tested in 1 s and sent to a bench of 1,000 h; the bench's first
+/// repair ends after the run, so it holds every part but the one just created. `early`
+/// sends a part a second into `buf`, 100 places before a Machine of 1,000 h: one in the
+/// Machine, 100 in `buf` and one waiting in `early`, 102 for ever.
+#[test]
+fn a_bench_that_holds_most_parts_is_named_before_a_buffer() {
+    let model = load(&document(
+        "2000000s",
+        "  - {id: source, type: Source, interarrival: 2s}\n  \
+         - {id: test, type: Inspection, inspection_time: 1s, rework_rate: 100%, rework_to: repair, max_reworks: 1}\n  \
+         - {id: repair, type: Machine, cycle_time: 1000h}\n  \
+         - {id: early, type: Source, interarrival: 1s}\n  \
+         - {id: buf, type: Buffer, capacity: 100 parts}\n  \
+         - {id: slow, type: Machine, cycle_time: 1000h}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, test, sink]\n  - [repair, test]\n  - [early, buf, slow, sink]",
+    ));
+    let failure = registry()
+        .prepare(&model, RunOptions::new().seed(1).without_checks())
+        .unwrap()
+        .run(&mut NoTrace)
+        .unwrap_err();
+    let (path, component, held, example, by, time, items) = too_many(&failure).unwrap();
+    assert_eq!(
+        (path.as_str(), component.as_str()),
+        ("components[2]", "repair")
+    );
+    // 102 beside the bench's line, and the part just created.
+    assert_eq!((held, items), (MAX_ITEMS_ALIVE - 102, MAX_ITEMS_ALIVE + 1));
+    assert_eq!((example, by.as_str()), (None, "source"));
+    assert_eq!(time, format!("{}s", 2 * (MAX_ITEMS_ALIVE - 101)));
+}
+
 /// Sets the caller's cancel flag while recording the `at`-th event.
 struct CancelAt<'a> {
     flag: &'a AtomicBool,

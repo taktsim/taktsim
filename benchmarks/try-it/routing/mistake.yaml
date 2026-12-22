@@ -15,5 +15,5 @@ flow:
   - {from: cut, to: [weld-1, weld-2], choose: shortest_queue}
   - {from: [weld-1, weld-2], to: qc}
   - {from: qc, to: paint, when: "variant == 'premium'"}
-  - {from: qc, split: {weld-1: 5%, pack: 95%}}
+  - {from: qc, to: [cut, pack]}
   - [paint, pack, sink]

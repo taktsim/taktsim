@@ -2,6 +2,8 @@
 //! scrap (spec §4, ADR-0035). Its behaviour is a Machine's, with the outcome step at
 //! the end of each inspection.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use taktsim_core::random::Stream;
 use taktsim_core::{Component, ComponentError, ComponentId, Context, ItemId, Violation};
 use taktsim_model::{
@@ -10,10 +12,15 @@ use taktsim_model::{
 };
 use taktsim_units::{Count, Ratio, SimDuration};
 
-use crate::flow::{Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact};
-use crate::machine::{MachineBehaviour, Station, mean_of};
-use crate::message::{FlowMessage, InspectionDecision, ItemAttrs};
-use crate::params::{IdealDuration, InspectionTime, Mtbf, Mttr, Units, draws, ideal_within_mean};
+use crate::flow::{
+    Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
+};
+use crate::machine::{MachineBehaviour, Station, mean_of, means_of};
+use crate::message::{FlowMessage, InspectionDecision, ItemAttrs, VariantId};
+use crate::params::{
+    ByVariant, IdealDuration, IdealInspectionTimes, Ideals, InspectionTime, Mtbf, Mttr, Units,
+    VariantKey, draws,
+};
 use crate::quality::{Outcome, OutcomeBounds, QualityState, SHARE_TOLERANCE};
 use crate::run::{BuildError, ComponentType, Creation, TimeRoles, Wiring};
 use crate::state::MachineState;
@@ -48,6 +55,63 @@ impl Decode for Chance {
             "description",
             &"The chance that an inspection ends so, from 0% to 100%, written with its unit.",
         )
+    }
+}
+
+/// The key `inspection_time_by_variant` (ADR-0053 §4).
+#[derive(Debug, Clone)]
+struct InspectionTimes;
+
+impl VariantKey for InspectionTimes {
+    type Written = InspectionTime;
+    type Value = Distribution;
+    const EXPECTED: &'static str =
+        "a mapping from variant to duration or distribution, such as `{premium: 60s}`";
+    const EXAMPLE: &'static str = "{premium: 60s}";
+    const DESCRIPTION: &'static str = "The time one inspection of a variant takes, instead of \
+        `inspection_time`, from the same stream. Each is a variant some Source declares, and \
+        not a constant 0s.";
+
+    fn value(written: InspectionTime) -> Distribution {
+        written.0
+    }
+}
+
+/// The key `scrap_rate_by_variant` (ADR-0053 §4).
+#[derive(Debug, Clone)]
+struct ScrapRates;
+
+impl VariantKey for ScrapRates {
+    type Written = Chance;
+    type Value = Ratio;
+    const EXPECTED: &'static str =
+        "a mapping from variant to a percentage, such as `{premium: 4%}`";
+    const EXAMPLE: &'static str = "{premium: 4%}";
+    const DESCRIPTION: &'static str = "The scrap rate of a variant, instead of `scrap_rate`, \
+        which must be written too: a variant not listed takes it. Each is a variant some Source \
+        declares. With the variant's rework rate at most 100% together.";
+
+    fn value(written: Chance) -> Ratio {
+        written.0
+    }
+}
+
+/// The key `rework_rate_by_variant` (ADR-0053 §4).
+#[derive(Debug, Clone)]
+struct ReworkRates;
+
+impl VariantKey for ReworkRates {
+    type Written = Chance;
+    type Value = Ratio;
+    const EXPECTED: &'static str =
+        "a mapping from variant to a percentage, such as `{premium: 8%}`";
+    const EXAMPLE: &'static str = "{premium: 8%}";
+    const DESCRIPTION: &'static str = "The rework rate of a variant, instead of `rework_rate`, \
+        which must be written too: a variant not listed takes it. Each is a variant some Source \
+        declares. With the variant's scrap rate at most 100% together.";
+
+    fn value(written: Chance) -> Ratio {
+        written.0
     }
 }
 
@@ -147,8 +211,9 @@ impl Encode for Retest {
 }
 
 /// `type: Inspection`: `inspection_time`, required; `scrap_rate`; `rework_rate` and
-/// `rework_to`, both or neither; `retest` and `max_reworks`, with rework; and, as a
-/// Machine's, `capacity`, `mtbf` and `mttr` (ADR-0035).
+/// `rework_to`, both or neither; `retest` and `max_reworks`, with rework; the time and
+/// the two rates per variant (ADR-0053 §4); and, as a Machine's, `capacity`, `mtbf` and
+/// `mttr` (ADR-0035).
 ///
 /// ```
 /// use taktsim_components::Inspection;
@@ -172,8 +237,12 @@ impl Encode for Retest {
 pub struct Inspection {
     /// `inspection_time`.
     time: Distribution,
+    /// `inspection_time_by_variant`.
+    times: Option<ByVariant<InspectionTimes>>,
     scrap_rate: Option<Ratio>,
+    scrap_rates: Option<ByVariant<ScrapRates>>,
     rework_rate: Option<Ratio>,
+    rework_rates: Option<ByVariant<ReworkRates>>,
     rework_to: Option<ComponentRef>,
     retest: Option<Retest>,
     max_reworks: Option<MaxReworks>,
@@ -181,6 +250,7 @@ pub struct Inspection {
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
     ideal_inspection_time: Option<SimDuration>,
+    ideal_inspection_times: Option<ByVariant<IdealInspectionTimes>>,
 }
 
 impl Inspection {
@@ -189,7 +259,128 @@ impl Inspection {
     fn bounds(&self) -> (OutcomeBounds, Option<OutcomeBounds>) {
         bounds_of(self.scrap_rate, self.rework_rate, self.retest)
     }
+
+    /// The first rates of each variant with a rate of its own, scrap then rework: the
+    /// general one where it has none (ADR-0053 §4).
+    fn rates_by_variant(&self) -> Vec<(&str, Ratio, Ratio)> {
+        let zero = Ratio::default();
+        let scrapped = self.scrap_rates.iter().flat_map(ByVariant::names);
+        let reworked = self.rework_rates.iter().flat_map(ByVariant::names);
+        let names: BTreeSet<&str> = scrapped.chain(reworked).map(ComponentRef::id).collect();
+        names
+            .into_iter()
+            .map(|name| {
+                let scrap = self.scrap_rates.as_ref().and_then(|rates| rates.of(name));
+                let rework = self.rework_rates.as_ref().and_then(|rates| rates.of(name));
+                (
+                    name,
+                    scrap.copied().or(self.scrap_rate).unwrap_or(zero),
+                    rework.copied().or(self.rework_rate).unwrap_or(zero),
+                )
+            })
+            .collect()
+    }
+
+    /// The variants its times and rates name.
+    pub(crate) fn variants_named(&self) -> impl Iterator<Item = &ComponentRef> {
+        let timed = self.times.iter().flat_map(ByVariant::names);
+        let scrapped = self.scrap_rates.iter().flat_map(ByVariant::names);
+        let reworked = self.rework_rates.iter().flat_map(ByVariant::names);
+        timed.chain(scrapped).chain(reworked)
+    }
+
+    /// The variants its `ideal_inspection_time_by_variant` names.
+    pub(crate) fn variants_ideal(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.ideal_inspection_times
+            .iter()
+            .flat_map(ByVariant::names)
+    }
+
+    /// Its mean and ideal times.
+    fn ideals(&self) -> Ideals<'_> {
+        Ideals {
+            keys: ("ideal_inspection_time", "ideal_inspection_time_by_variant"),
+            mean: mean_of(&self.time),
+            means: means_of(self.times.as_ref()),
+            ideal: self.ideal_inspection_time,
+            own: self
+                .ideal_inspection_times
+                .iter()
+                .flat_map(|times| times.0.iter())
+                .map(|(name, time)| (name.id(), *time))
+                .collect(),
+        }
+    }
+
+    /// The general rates sum to at most 100 %, and a rework rate of 100 % ends
+    /// somewhere. Reports the first that does not.
+    fn general_ends(&self, fields: &mut Fields<'_, '_>) -> bool {
+        let zero = Ratio::default();
+        let (scrap, rework) = (
+            self.scrap_rate.unwrap_or(zero),
+            self.rework_rate.unwrap_or(zero),
+        );
+        if scrap.as_percent() + rework.as_percent() > 100.0 + SHARE_TOLERANCE
+            && let Some(node) = fields.node()
+        {
+            fields.decoder().not_allowed(
+                node,
+                format!("`scrap_rate: {scrap}` and `rework_rate: {rework}`"),
+                "a scrap rate and a rework rate of at most 100% together; the rest pass",
+                EXAMPLE,
+            );
+            return false;
+        }
+        // A rework rate of 100 % sends a part round for ever unless something ends it.
+        if self.max_reworks.is_none() {
+            let (first, retest) = self.bounds();
+            let reworks = |b: OutcomeBounds| b.certain() == Some(Outcome::Rework);
+            if retest.is_some_and(reworks) {
+                endless(fields, &["retest", "rework_rate"]);
+                return false;
+            }
+            if retest.is_none() && reworks(first) {
+                endless(fields, &["rework_rate"]);
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Each variant's rates sum to at most 100 %, and a rework rate of 100 % ends
+    /// somewhere, as the general ones do. Reports the first variant that breaks one.
+    fn variants_end(&self, fields: &mut Fields<'_, '_>) -> bool {
+        for (name, scrap, rework) in self.rates_by_variant() {
+            if scrap.as_percent() + rework.as_percent() > 100.0 + SHARE_TOLERANCE
+                && let Some(node) = fields.node()
+            {
+                fields.decoder().not_allowed(
+                    node,
+                    format!(
+                        "a scrap rate of {scrap} and a rework rate of {rework} for the variant \
+                         `{name}`"
+                    ),
+                    "a scrap rate and a rework rate of at most 100% together for each variant, \
+                     which takes the general rate where it has none of its own; the rest pass",
+                    VARIANT_EXAMPLE,
+                );
+                return false;
+            }
+            let certain = OutcomeBounds::from_rates(scrap, rework).certain();
+            if self.max_reworks.is_none()
+                && self.retest.is_none()
+                && certain == Some(Outcome::Rework)
+            {
+                endless(fields, &["rework_rate_by_variant", name]);
+                return false;
+            }
+        }
+        true
+    }
 }
+
+/// The example of a whole entry with a rate per variant.
+const VARIANT_EXAMPLE: &str = "{id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, scrap_rate_by_variant: {premium: 4%}}";
 
 /// The bounds of the first rates, an absent one 0 %, and of `retest`'s.
 fn bounds_of(
@@ -208,18 +399,21 @@ fn bounds_of(
     (first, retest)
 }
 
-/// Whether some bounds leave the outcome uncertain, so an inspection draws: the same
-/// test the run makes before each draw (ADR-0035 §5).
-fn draws_outcome(first: OutcomeBounds, retest: Option<OutcomeBounds>) -> bool {
-    first.certain().is_none() || retest.is_some_and(|r| r.certain().is_none())
+/// Whether some of `bounds` leave the outcome uncertain, so an inspection draws: the
+/// same test the run makes before each draw (ADR-0035 §5).
+fn draws_outcome(bounds: impl IntoIterator<Item = OutcomeBounds>) -> bool {
+    bounds.into_iter().any(|b| b.certain().is_none())
 }
 
 impl Encode for Inspection {
     fn encode(&self) -> Json {
         Json::object([])
             .with("inspection_time", &self.time)
+            .with_optional("inspection_time_by_variant", self.times.as_ref())
             .with_optional("scrap_rate", self.scrap_rate.as_ref())
+            .with_optional("scrap_rate_by_variant", self.scrap_rates.as_ref())
             .with_optional("rework_rate", self.rework_rate.as_ref())
+            .with_optional("rework_rate_by_variant", self.rework_rates.as_ref())
             .with_optional("rework_to", self.rework_to.as_ref())
             .with_optional("retest", self.retest.as_ref())
             .with_optional("max_reworks", self.max_reworks.as_ref())
@@ -227,6 +421,10 @@ impl Encode for Inspection {
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
             .with_optional("ideal_inspection_time", self.ideal_inspection_time.as_ref())
+            .with_optional(
+                "ideal_inspection_time_by_variant",
+                self.ideal_inspection_times.as_ref(),
+            )
     }
 }
 
@@ -265,8 +463,37 @@ fn rework_keys_alone(fields: &mut Fields<'_, '_>) -> bool {
     ok
 }
 
+/// A rate per variant stands beside the general one, which the others take (ADR-0053
+/// §4). Reports, at the entry, each that stands alone. False if it reported.
+fn general_rates_written(fields: &mut Fields<'_, '_>) -> bool {
+    let mut ok = true;
+    for (key, general, example) in [
+        ("scrap_rate_by_variant", "scrap_rate", VARIANT_EXAMPLE),
+        (
+            "rework_rate_by_variant",
+            "rework_rate",
+            "{id: qc, type: Inspection, inspection_time: 40s, rework_rate: 5%, \
+             rework_rate_by_variant: {premium: 8%}, rework_to: weld}",
+        ),
+    ] {
+        if fields.entry(key).is_some()
+            && fields.entry(general).is_none()
+            && let Some(node) = fields.node()
+        {
+            fields.decoder().not_allowed(
+                node,
+                format!("`{key}` without `{general}`"),
+                format!("`{general}` beside `{key}`, `0%` included: a variant not listed takes it"),
+                example,
+            );
+            ok = false;
+        }
+    }
+    ok
+}
+
 /// Reports, at `path` under the entry, a rework rate of 100 % that nothing ends.
-fn endless(fields: &mut Fields<'_, '_>, path: &[&'static str]) {
+fn endless(fields: &mut Fields<'_, '_>, path: &[&str]) {
     let mut node = fields.entry(path[0]).map(taktsim_model::Entry::value);
     for key in &path[1..] {
         node = node.and_then(|n| match n.value() {
@@ -312,8 +539,11 @@ impl ComponentParams for Inspection {
 
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let inspection_time = fields.required::<InspectionTime>("inspection_time");
+        let times = fields.optional::<ByVariant<InspectionTimes>>("inspection_time_by_variant");
         let scrap_rate = fields.optional::<Chance>("scrap_rate");
+        let scrap_rates = fields.optional::<ByVariant<ScrapRates>>("scrap_rate_by_variant");
         let rework_rate = fields.optional::<Chance>("rework_rate");
+        let rework_rates = fields.optional::<ByVariant<ReworkRates>>("rework_rate_by_variant");
         let rework_to = fields.optional::<ComponentRef>("rework_to");
         let retest = fields.optional::<Retest>("retest");
         let max_reworks = fields.optional::<MaxReworks>("max_reworks");
@@ -321,6 +551,10 @@ impl ComponentParams for Inspection {
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
         let ideal = fields.optional::<IdealDuration>("ideal_inspection_time");
+        let ideals =
+            fields.optional::<ByVariant<IdealInspectionTimes>>("ideal_inspection_time_by_variant");
+        fields.needs("scrap_rate_by_variant", &["scrap_rate"]);
+        fields.needs("rework_rate_by_variant", &["rework_rate"]);
         fields.needs("rework_rate", &["rework_to"]);
         fields.needs("rework_to", &["rework_rate"]);
         fields.needs("retest", &["rework_rate"]);
@@ -361,10 +595,14 @@ impl ComponentParams for Inspection {
         if !has_rework && !rework_keys_alone(fields) {
             ok = false;
         }
+        ok &= general_rates_written(fields);
         let inspection = Self {
             time: inspection_time?.0,
+            times: times?,
             scrap_rate: scrap_rate?.map(|c| c.0),
+            scrap_rates: scrap_rates?,
             rework_rate: rework_rate?.map(|c| c.0),
+            rework_rates: rework_rates?,
             rework_to: rework_to?,
             retest: retest?,
             max_reworks: max_reworks?,
@@ -372,44 +610,13 @@ impl ComponentParams for Inspection {
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
             ideal_inspection_time: ideal?.map(|t| t.0),
+            ideal_inspection_times: ideals?,
         };
-        if let Some(ideal) = inspection.ideal_inspection_time {
-            let mean = mean_of(&inspection.time);
-            ok &= ideal_within_mean(fields, ("ideal_inspection_time", None), ideal, mean);
-        }
+        ok &= inspection.ideals().within_means(fields);
         if !ok {
             return None;
         }
-        let zero = Ratio::default();
-        let (scrap, rework) = (
-            inspection.scrap_rate.unwrap_or(zero),
-            inspection.rework_rate.unwrap_or(zero),
-        );
-        if scrap.as_percent() + rework.as_percent() > 100.0 + SHARE_TOLERANCE
-            && let Some(node) = fields.node()
-        {
-            fields.decoder().not_allowed(
-                node,
-                format!("`scrap_rate: {scrap}` and `rework_rate: {rework}`"),
-                "a scrap rate and a rework rate of at most 100% together; the rest pass",
-                EXAMPLE,
-            );
-            return None;
-        }
-        // A rework rate of 100 % sends a part round for ever unless something ends it.
-        if inspection.max_reworks.is_none() {
-            let (first, retest) = inspection.bounds();
-            let reworks = |b: OutcomeBounds| b.certain() == Some(Outcome::Rework);
-            if retest.is_some_and(reworks) {
-                endless(fields, &["retest", "rework_rate"]);
-                return None;
-            }
-            if retest.is_none() && reworks(first) {
-                endless(fields, &["rework_rate"]);
-                return None;
-            }
-        }
-        Some(inspection)
+        (inspection.general_ends(fields) && inspection.variants_end(fields)).then_some(inspection)
     }
 
     fn references(&self) -> Vec<&ComponentRef> {
@@ -442,8 +649,11 @@ impl ComponentType<Flow> for Inspection {
     };
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",
+        "inspection_time_by_variant",
         "scrap_rate",
+        "scrap_rate_by_variant",
         "rework_rate",
+        "rework_rate_by_variant",
         "rework_to",
         "retest",
         "max_reworks",
@@ -461,8 +671,11 @@ impl ComponentType<Flow> for Inspection {
     fn draws_random(&self) -> bool {
         let Self {
             time,
+            times,
             scrap_rate,
+            scrap_rates: _,
             rework_rate,
+            rework_rates: _,
             rework_to: _,
             retest,
             max_reworks: _,
@@ -470,26 +683,26 @@ impl ComponentType<Flow> for Inspection {
             mtbf,
             mttr,
             ideal_inspection_time: _,
+            ideal_inspection_times: _,
         } = self;
-        // `bounds_of` destructures `retest` without `..`.
+        // `bounds_of` destructures `retest` without `..`, and `rates_by_variant` reads
+        // the two rates per variant.
         let (first, retest) = bounds_of(*scrap_rate, *rework_rate, *retest);
+        let own = self
+            .rates_by_variant()
+            .into_iter()
+            .map(|(_, scrap, rework)| OutcomeBounds::from_rates(scrap, rework));
         draws(time)
+            || times
+                .as_ref()
+                .is_some_and(|times| times.0.iter().any(|(_, time)| draws(time)))
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
-            || draws_outcome(first, retest)
+            || draws_outcome(own.chain([first]).chain(retest))
     }
 
     fn ideal_time(&self) -> Option<IdealTime> {
-        Some(IdealTime {
-            times: MeanTimes {
-                default: self
-                    .ideal_inspection_time
-                    .unwrap_or_else(|| mean_of(&self.time)),
-                by_variant: std::collections::BTreeMap::new(),
-            },
-            default_stated: self.ideal_inspection_time.is_some(),
-            stated: std::collections::BTreeSet::new(),
-        })
+        Some(self.ideals().ideal_time())
     }
 
     fn facts(&self) -> StationFacts {
@@ -501,7 +714,10 @@ impl ComponentType<Flow> for Inspection {
             takes_rule: true,
             mean_time: Some(MeanTimes {
                 default: mean_of(&self.time),
-                by_variant: std::collections::BTreeMap::new(),
+                by_variant: means_of(self.times.as_ref())
+                    .into_iter()
+                    .map(|(name, mean)| (name.to_owned(), mean))
+                    .collect(),
             }),
             setup: Some(SetupMeans::default()),
             takes_returns: true,
@@ -526,8 +742,17 @@ impl ComponentType<Flow> for Inspection {
             },
             wiring,
         )?;
+        behaviour.time_by_variant(self.times.as_ref(), wiring)?;
+        let mut by_variant = BTreeMap::new();
+        for (name, scrap, rework) in self.rates_by_variant() {
+            by_variant.insert(
+                variant_id(wiring.shared(), name, wiring.path())?,
+                OutcomeBounds::from_rates(scrap, rework),
+            );
+        }
         behaviour.inspector = Some(Box::new(Inspector {
             first,
+            by_variant,
             retest,
             max_reworks: self.max_reworks.map(|m| m.0),
             rework_to: self.rework_to.as_ref().map(|r| r.id().to_owned()),
@@ -544,6 +769,8 @@ impl ComponentType<Flow> for Inspection {
 /// An Inspection's outcome step at run time (ADR-0035 §3).
 pub(crate) struct Inspector {
     first: OutcomeBounds,
+    /// The first rates of a variant with its own (ADR-0053 §4).
+    by_variant: BTreeMap<VariantId, OutcomeBounds>,
     retest: Option<OutcomeBounds>,
     max_reworks: Option<u16>,
     rework_to: Option<String>,
@@ -568,7 +795,8 @@ impl Inspector {
         if let Some(name) = &self.rework_to {
             self.target = Some(ctx.lookup(name)?);
         }
-        if draws_outcome(self.first, self.retest) {
+        let own = self.by_variant.values().copied();
+        if draws_outcome(own.chain([self.first]).chain(self.retest)) {
             self.stream = Some(ctx.stream("outcome")?);
         }
         Ok(())
@@ -588,12 +816,11 @@ impl Inspector {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<Outcome, ComponentError> {
         let reworks = attrs.quality.reworks();
+        let first = self.by_variant.get(&attrs.variant).unwrap_or(&self.first);
         let (bounds, retest) = match (attrs.quality.state(), self.retest) {
             (QualityState::Rework, Some(retest)) => (retest, true),
             (QualityState::Rework, None)
-            | (QualityState::Unchecked | QualityState::Passed, Some(_) | None) => {
-                (self.first, false)
-            }
+            | (QualityState::Unchecked | QualityState::Passed, Some(_) | None) => (*first, false),
         };
         let (drawn, draw) = if let Some(certain) = bounds.certain() {
             (certain, None)

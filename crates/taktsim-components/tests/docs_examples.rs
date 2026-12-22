@@ -110,9 +110,9 @@ fn every_v0_1_model_on_a_concept_page_loads() {
             loaded += 1;
         }
     }
-    // Pages 1, 2, 4, 6, 7, 8, 11 and 12; pages 9, 10 and 13 show something else. What a
+    // Pages 1, 2, 4, 6, 7, 8 and 11, and two on page 12; pages 9, 10 and 13 show something else. What a
     // note on a page quotes is tested below.
-    assert_eq!((loaded, waiting), (8, 3));
+    assert_eq!((loaded, waiting), (9, 3));
 }
 
 #[test]

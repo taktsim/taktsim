@@ -1,12 +1,16 @@
 //! Value types of the factory vocabulary shared by several component types,
 //! with the rules each adds to its base type (ADR-0022, "The vocabulary").
 
+use std::fmt::Debug;
+
 use taktsim_model::expr::ComponentId;
 use taktsim_model::{
     ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json, LoadErrorKind, Location,
     Node, Schemas, Segment, Value,
 };
 use taktsim_units::{Count, SimDuration};
+
+use crate::flow::{IdealTime, MeanTimes};
 
 /// The most parts of a batch, the highest capacity of a machine, and the most
 /// places an on-demand Source reaches through buffers alone: a batch is created
@@ -268,79 +272,206 @@ impl Decode for IdealDuration {
     }
 }
 
-/// `ideal_cycle_time_by_variant`: a mapping from variant to an ideal time, sorted by
-/// name, as `cycle_time_by_variant` is (ADR-0039 §9).
-#[derive(Debug, Clone)]
-pub(crate) struct IdealTimes(pub(crate) Vec<(ComponentRef, SimDuration)>);
+/// A key `<name>_by_variant`: what its entries are, and what an error and the schema
+/// say of it.
+pub(crate) trait VariantKey: Debug + Clone {
+    /// An entry's value as written, with its rule.
+    type Written: Decode;
+    /// The value kept.
+    type Value: Encode + Debug + Clone;
+    /// What an error says was expected.
+    const EXPECTED: &'static str;
+    /// A valid mapping.
+    const EXAMPLE: &'static str;
+    /// The schema's description.
+    const DESCRIPTION: &'static str;
 
-impl Decode for IdealTimes {
-    const EXPECTED: &'static str =
-        "a mapping from variant to a duration above zero, such as `{premium: 55s}`";
-    const EXAMPLE: &'static str = "{premium: 55s}";
+    /// The value of what was written.
+    fn value(written: Self::Written) -> Self::Value;
+}
+
+/// The mapping of a [`VariantKey`]: each variant with its value, sorted by name
+/// (ADR-0023 §6, ADR-0053 §4).
+#[derive(Debug, Clone)]
+pub(crate) struct ByVariant<K: VariantKey>(pub(crate) Vec<(ComponentRef, K::Value)>);
+
+impl<K: VariantKey> ByVariant<K> {
+    /// The value of `variant`, if it is listed.
+    pub(crate) fn of(&self, variant: &str) -> Option<&K::Value> {
+        self.0
+            .iter()
+            .find(|(name, _)| name.id() == variant)
+            .map(|(_, value)| value)
+    }
+
+    /// The variants it lists.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.0.iter().map(|(name, _)| name)
+    }
+}
+
+impl<K: VariantKey> Decode for ByVariant<K> {
+    const EXPECTED: &'static str = K::EXPECTED;
+    const EXAMPLE: &'static str = K::EXAMPLE;
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
         let Value::Map(entries) = node.value() else {
             cx.wrong_type::<Self>(node);
             return None;
         };
-        let mut times = Vec::with_capacity(entries.len());
+        let mut values = Vec::with_capacity(entries.len());
         let mut ok = true;
         for entry in entries {
             let read = cx.within(Segment::Key(entry.key().to_owned()), |cx| {
-                let time = IdealDuration::decode(entry.value(), cx);
+                let value = K::Written::decode(entry.value(), cx);
                 if !is_variant_name(entry.key()) {
                     let kind = LoadErrorKind::NotAllowed {
                         found: entry.key().to_owned(),
                         allowed: VARIANT_NAME_RULE.to_owned(),
-                        example: Self::EXAMPLE.to_owned(),
+                        example: K::EXAMPLE.to_owned(),
                     };
                     cx.error(entry.key_start(), kind);
                     return None;
                 }
-                Some((ComponentRef::from_key(entry, cx)?, time?.0))
+                Some((ComponentRef::from_key(entry, cx)?, K::value(value?)))
             });
             match read {
-                Some(time) => times.push(time),
+                Some(value) => values.push(value),
                 None => ok = false,
             }
         }
-        times.sort_by(|a, b| a.0.id().cmp(b.0.id()));
-        ok.then_some(Self(times))
+        values.sort_by(|a, b| a.0.id().cmp(b.0.id()));
+        ok.then_some(Self(values))
     }
 
     fn schema(schemas: &mut Schemas) -> Json {
         Json::object([
             ("type", Json::from("object")),
             ("propertyNames", schemas.of::<ComponentRef>()),
-            ("additionalProperties", schemas.of::<IdealDuration>()),
-            (
-                "description",
-                Json::from(
-                    "The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each \
-                     is a variant some Source declares; a variant not listed takes \
-                     `ideal_cycle_time`, or else its own mean cycle time. Not above the \
-                     variant's mean cycle time.",
-                ),
-            ),
+            ("additionalProperties", schemas.of::<K::Written>()),
+            ("description", Json::from(K::DESCRIPTION)),
         ])
     }
 }
 
-impl Encode for IdealTimes {
+impl<K: VariantKey> Encode for ByVariant<K> {
     fn encode(&self) -> Json {
         Json::Object(
             self.0
                 .iter()
-                .map(|(name, time)| (name.id().to_owned(), time.encode()))
+                .map(|(name, value)| (name.id().to_owned(), value.encode()))
                 .collect(),
         )
+    }
+}
+
+/// The key `ideal_cycle_time_by_variant` (ADR-0039 §9).
+#[derive(Debug, Clone)]
+pub(crate) struct IdealCycleTimes;
+
+impl VariantKey for IdealCycleTimes {
+    type Written = IdealDuration;
+    type Value = SimDuration;
+    const EXPECTED: &'static str =
+        "a mapping from variant to a duration above zero, such as `{premium: 55s}`";
+    const EXAMPLE: &'static str = "{premium: 55s}";
+    const DESCRIPTION: &'static str = "The ideal time of one unit of a variant, instead of \
+        `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes \
+        `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle \
+        time.";
+
+    fn value(written: IdealDuration) -> SimDuration {
+        written.0
+    }
+}
+
+/// The key `ideal_inspection_time_by_variant` (ADR-0053 §4).
+#[derive(Debug, Clone)]
+pub(crate) struct IdealInspectionTimes;
+
+impl VariantKey for IdealInspectionTimes {
+    type Written = IdealDuration;
+    type Value = SimDuration;
+    const EXPECTED: &'static str =
+        "a mapping from variant to a duration above zero, such as `{premium: 55s}`";
+    const EXAMPLE: &'static str = "{premium: 55s}";
+    const DESCRIPTION: &'static str = "The ideal time of one inspection of a variant, instead of \
+        `ideal_inspection_time`. Each is a variant some Source declares; a variant not listed \
+        takes `ideal_inspection_time`, or else its own mean inspection time. Not above the \
+        variant's mean inspection time.";
+
+    fn value(written: IdealDuration) -> SimDuration {
+        written.0
+    }
+}
+
+/// The mean and ideal times of a station, from which its performance is measured
+/// (ADR-0039 §3): the same rules for a Machine and an Inspection.
+pub(crate) struct Ideals<'a> {
+    /// The keys of the two ideal times: in general, and per variant.
+    pub(crate) keys: (&'static str, &'static str),
+    /// The mean time of a unit.
+    pub(crate) mean: SimDuration,
+    /// The mean time of each variant with a time of its own.
+    pub(crate) means: Vec<(&'a str, SimDuration)>,
+    /// The ideal time, if stated.
+    pub(crate) ideal: Option<SimDuration>,
+    /// The ideal times stated per variant.
+    pub(crate) own: Vec<(&'a str, SimDuration)>,
+}
+
+impl Ideals<'_> {
+    /// Each ideal time is at most the mean time of each variant it applies to
+    /// (ADR-0039 §9): the general one to the general mean and to each variant with its
+    /// own time and no ideal entry, an entry to its variant's. Reports the others.
+    pub(crate) fn within_means(&self, fields: &mut Fields<'_, '_>) -> bool {
+        let mut ok = true;
+        if let Some(ideal) = self.ideal {
+            let mean = self
+                .means
+                .iter()
+                .filter(|(name, _)| !self.own.iter().any(|(listed, _)| listed == name))
+                .map(|(_, mean)| *mean)
+                .fold(self.mean, SimDuration::min);
+            ok &= ideal_within_mean(fields, (self.keys.0, None), ideal, mean);
+        }
+        for (name, ideal) in &self.own {
+            let own = self.means.iter().find(|(timed, _)| timed == name);
+            let mean = own.map_or(self.mean, |(_, mean)| *mean);
+            ok &= ideal_within_mean(fields, (self.keys.1, Some(name)), *ideal, mean);
+        }
+        ok
+    }
+
+    /// What performance is measured against, per variant.
+    pub(crate) fn ideal_time(&self) -> IdealTime {
+        let own = self
+            .means
+            .iter()
+            .map(|(name, mean)| ((*name).to_owned(), self.ideal.unwrap_or(*mean)));
+        let stated = self
+            .own
+            .iter()
+            .map(|(name, time)| ((*name).to_owned(), *time));
+        IdealTime {
+            times: MeanTimes {
+                default: self.ideal.unwrap_or(self.mean),
+                by_variant: own.chain(stated).collect(),
+            },
+            default_stated: self.ideal.is_some(),
+            stated: self
+                .own
+                .iter()
+                .map(|(name, _)| (*name).to_owned())
+                .collect(),
+        }
     }
 }
 
 /// Refuses an ideal time above the mean time it applies to, since performance would
 /// exceed 100 % in expectation (ADR-0039 §9): reported at `key` of the component, or
 /// at its entry `variant`. Whether it was within the mean.
-pub(crate) fn ideal_within_mean(
+fn ideal_within_mean(
     fields: &mut Fields<'_, '_>,
     (key, variant): (&str, Option<&str>),
     ideal: SimDuration,

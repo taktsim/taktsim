@@ -396,10 +396,10 @@ fn rework_to_must_lead_back() {
     assert_eq!(error.kind().example().as_deref(), Some("weld"));
 }
 
-/// `rework_to` is the loop's return target: a split back into the same loop must go to
-/// the same station, and every rework goes there into its lane.
+/// Every rework goes to its `rework_to`, and a split back into the same loop to its own
+/// target, the same station or another (ADR-0053 §1): both into the lane.
 #[test]
-fn rework_to_is_the_return_target() {
+fn a_rework_and_a_split_go_back_each_to_its_own_station() {
     let model = |back: &str| {
         document(
             "4h",
@@ -413,19 +413,18 @@ fn rework_to_is_the_return_target() {
             ),
         )
     };
-    let errors = try_load(&model("cut")).unwrap_err();
-    let error = errors.iter().next().unwrap();
-    assert_eq!(error.path().to_string(), "components[3].rework_to");
-    assert_eq!(error.kind().example().as_deref(), Some("cut"));
-    let r = run(&model("weld"), 4);
-    checked(&r);
-    let returns = r
-        .events()
-        .into_iter()
-        .filter(|e| matches!(e.message, FlowMessage::Return(_)))
-        .collect::<Vec<_>>();
-    assert!(returns.len() > 10, "{}", returns.len());
-    assert!(returns.iter().all(|e| e.to == "weld"), "{returns:?}");
+    for (back, targets) in [("weld", vec!["weld"]), ("cut", vec!["cut", "weld"])] {
+        let r = run(&model(back), 4);
+        checked(&r);
+        let returns = r
+            .events()
+            .into_iter()
+            .filter(|e| matches!(e.message, FlowMessage::Return(_)))
+            .collect::<Vec<_>>();
+        assert!(returns.len() > 10, "{}", returns.len());
+        let to: BTreeSet<&str> = returns.iter().map(|e| e.to.as_str()).collect();
+        assert_eq!(to.into_iter().collect::<Vec<_>>(), targets);
+    }
 }
 
 /// The outcome bounds when the rates fill 100 %: rework takes what rounding leaves.

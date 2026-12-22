@@ -6,7 +6,7 @@ mod support;
 
 use std::path::Path;
 
-use support::{document, load, model_files, registry, try_load, with_example};
+use support::{document, load, model_files, registry, with_example};
 use taktsim_components::{
     BuildError, ComponentType, Creation, Flow, FlowMessage, FlowShared, Ports, StationFacts, Wiring,
 };
@@ -61,7 +61,7 @@ fn every_loop_error_of_the_corpus_is_fixed_by_its_example() {
         })
         .collect();
     paths.push(data.join("malformed").join("flow-loop.yaml"));
-    assert_eq!(paths.len(), 8);
+    assert_eq!(paths.len(), 7);
     let mut checked = 0;
     for path in &paths {
         let text = std::fs::read_to_string(path).unwrap();
@@ -81,7 +81,7 @@ fn every_loop_error_of_the_corpus_is_fixed_by_its_example() {
             }
         }
     }
-    assert_eq!(checked, 8);
+    assert_eq!(checked, 7);
 }
 
 const ISSUE_71: &str = "format: \"1.0\"
@@ -105,42 +105,19 @@ flow:
   - [paint, pack, sink]
 ";
 
-/// Two welders feeding `qc`, and rework back to one of them: the way back moves to
-/// `cut`, where every new part passes, which no change to the feeding edge could do.
+/// Two welders feeding `qc`, and rework back to one of them: new parts enter the loop
+/// beside its return target, which loads since ADR-0053, as the way back to `cut` does.
 #[test]
-fn the_issue_71_model_is_told_to_send_its_rework_to_cut() {
-    let registry = registry();
-    let loader = Loader::new(registry.catalog());
-    let error = loop_error(&loader, ISSUE_71);
-    assert_eq!(error.path().to_string(), "flow[4].split[\"weld-1\"]");
-    assert_eq!(error.kind().example().as_deref(), Some("cut"));
-    let found = error.kind().found().unwrap();
-    assert_eq!(
-        found,
-        "new parts entering the loop of `weld-1` and `qc` at `qc` (`weld-2` -> `qc`, flow[2]), \
-         rather than at its return target `weld-1`"
-    );
-    let allowed = error.kind().allowed().unwrap();
-    assert!(
-        allowed.ends_with(
-            "Every new part passes `cut`: send the way back to `cut` instead of `weld-1`"
-        ),
-        "{allowed}"
-    );
-    let after = fixed(&loader, ISSUE_71, &error);
-    assert!(
-        after.contains("  - {from: qc, split: {cut: 5%, pack: 95%}}\n"),
-        "{after}"
-    );
+fn the_issue_71_model_loads_with_its_rework_to_a_welder() {
+    load(ISSUE_71);
+    load(&ISSUE_71.replace("{weld-1: 5%, pack: 95%}", "{cut: 5%, pack: 95%}"));
 }
 
-/// Parts from a second Source enter beside the return target: no station before the
-/// loop sees every new part, so the feeding edge goes to the return target.
+/// New parts may enter a loop at any station of it (ADR-0053): from a second Source,
+/// on an edge that feeds the return target too, first free or by a split.
 #[test]
-fn an_edge_entering_beside_the_target_is_sent_to_it() {
-    let registry = registry();
-    let loader = Loader::new(registry.catalog());
-    let yaml = document(
+fn new_parts_may_enter_a_loop_beside_its_return_target() {
+    let two_sources = document(
         "1h",
         "  - {id: source, type: Source, interarrival: 1min}\n  \
          - {id: other, type: Source, interarrival: 1min}\n  \
@@ -148,101 +125,24 @@ fn an_edge_entering_beside_the_target_is_sent_to_it() {
          - {id: qc, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}",
         "  - [source, weld, qc]\n  - [other, qc]\n  - {from: qc, split: {weld: 5%, sink: 95%}}",
     );
-    let error = loop_error(&loader, &yaml);
-    assert_eq!(error.path().to_string(), "flow[1][1]");
-    assert_eq!(error.kind().example().as_deref(), Some("weld"));
-    assert_eq!(
-        error.kind().found().unwrap(),
-        "an edge from `other` entering the loop of `weld` and `qc` at `qc`, rather than at its \
-         return target `weld`"
-    );
-    assert!(
-        error
-            .kind()
-            .allowed()
-            .unwrap()
-            .ends_with("send this edge to `weld` instead of `qc`")
-    );
-    fixed(&loader, &yaml, &error);
-}
-
-/// An edge that feeds the return target and a later station of the loop: the later
-/// one is left out, so all its parts enter at the return target.
-#[test]
-fn an_entry_on_an_edge_to_the_target_is_left_out() {
-    let registry = registry();
-    let loader = Loader::new(registry.catalog());
-    let components = "  - {id: source, type: Source, interarrival: 1min}\n  \
-                      - {id: other, type: Source, interarrival: 1min}\n  \
-                      - {id: p, type: Machine, cycle_time: 1min}\n  \
-                      - {id: m, type: Machine, cycle_time: 1min}\n  \
-                      - {id: x, type: Machine, cycle_time: 1min}\n  \
-                      - {id: q, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}";
-    let yaml = document(
+    load(&two_sources);
+    let one_edge = document(
         "1h",
-        components,
+        "  - {id: source, type: Source, interarrival: 1min}\n  \
+         - {id: other, type: Source, interarrival: 1min}\n  \
+         - {id: p, type: Machine, cycle_time: 1min}\n  \
+         - {id: m, type: Machine, cycle_time: 1min}\n  \
+         - {id: x, type: Machine, cycle_time: 1min}\n  \
+         - {id: q, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}",
         "  - [source, m]\n  - [other, p]\n  \
          - {from: p, to: [m, q, x], choose: shortest_queue}\n  \
          - [m, q]\n  - {from: q, split: {m: 5%, sink: 95%}}\n  - [x, sink]",
     );
-    // `choose` keeps two targets once `q` is left out.
-    let error = loop_error(&loader, &yaml);
-    assert_eq!(error.path().to_string(), "flow[2].to");
-    assert_eq!(error.kind().example().as_deref(), Some("[m, x]"));
-    assert!(
-        error
-            .kind()
-            .allowed()
-            .unwrap()
-            .ends_with("leave `q` out of this edge, which goes to `m` already"),
-        "{error}"
-    );
-    fixed(&loader, &yaml, &error);
-    // In a split, the share moves to the return target.
-    let split = yaml.replace(
+    load(&one_edge);
+    load(&one_edge.replace(
         "{from: p, to: [m, q, x], choose: shortest_queue}",
         "{from: p, split: {m: 40%, q: 30%, x: 30%}}",
-    );
-    let error = loop_error(&loader, &split);
-    assert_eq!(error.path().to_string(), "flow[2].split");
-    assert_eq!(error.kind().example().as_deref(), Some("{m: 70%, x: 30%}"));
-    fixed(&loader, &split, &error);
-}
-
-/// When neither fix holds, the error still names the components and says so.
-#[test]
-fn an_entry_no_one_change_fixes_says_so() {
-    let registry = registry();
-    let loader = Loader::new(registry.catalog());
-    let yaml = document(
-        "1h",
-        "  - {id: source, type: Source, interarrival: 1min}\n  \
-         - {id: other, type: Source, interarrival: 1min}\n  \
-         - {id: weld-1, type: Machine, cycle_time: 1min}\n  \
-         - {id: weld-2, type: Machine, cycle_time: 1min}\n  \
-         - {id: qc, type: Machine, cycle_time: 1min}\n  - {id: sink, type: Sink}",
-        "  - [source, weld-1]\n  - [other, weld-2]\n  - {from: [weld-1, weld-2], to: qc}\n  \
-         - {from: qc, split: {weld-1: 5%, sink: 95%}}",
-    );
-    let error = loop_error(&loader, &yaml);
-    assert_eq!(error.path().to_string(), "flow[2].to");
-    assert_eq!(error.kind().example().as_deref(), Some("weld-1"));
-    assert!(
-        error
-            .kind()
-            .found()
-            .unwrap()
-            .starts_with("an edge from `weld-2` entering the loop"),
-        "{error}"
-    );
-    assert!(
-        error
-            .kind()
-            .allowed()
-            .unwrap()
-            .contains("No one change found does it"),
-        "{error}"
-    );
+    ));
 }
 
 /// A loop with no component that ends a path anywhere: the example is a Sink to add.
@@ -493,14 +393,6 @@ fn a_loop_member_without_places_is_offered_a_machine_of_its_id() {
     fixed(&loader, &yaml, &error);
 }
 
-/// The fixes ADR-0023 §8 names load: the example of the issue, and the rework loop
-/// with a `when` before its split.
-#[test]
-fn the_fixes_the_rule_names_load() {
-    load(&ISSUE_71.replace("{weld-1: 5%, pack: 95%}", "{cut: 5%, pack: 95%}"));
-    assert!(try_load(ISSUE_71).is_err());
-}
-
 /// An edge that leaves the loop already is not blamed for it: the edge that keeps
 /// the loop closed is, and its fix is no split it already is.
 #[test]
@@ -590,8 +482,6 @@ fn kind_of(error: &LoadError) -> &'static str {
         "no exit"
     } else if found.starts_with("a way back from") {
         "two return targets"
-    } else if found.starts_with("new parts entering") || found.starts_with("an edge from") {
-        "entered beside"
     } else if found.starts_with("a loop returning to") {
         "return target"
     } else {
@@ -640,7 +530,7 @@ fn gate_edges(gate: usize, back: usize, kind: u8) -> Vec<String> {
 /// A line of machines `m0`..: each leaves by one first-free edge to later machines
 /// or the Sink, but the gate, which goes back to `m<back>` as `kind` says
 /// ([`gate_edges`]). `m<back>` may be a Buffer, and a second Source may feed any
-/// machine, which can enter the loop beside its return target.
+/// machine, also one in the middle of the loop.
 fn line(
     targets: &[u16],
     (gate, back, kind): (usize, usize, u8),
@@ -704,8 +594,8 @@ proptest::proptest! {
     /// Each loop error's example, unless it says no one change was found, leaves no
     /// error of its kind at its entry; the only error, but a loop without an exit, it
     /// makes the model load. The
-    /// gate breaks every loop rule in turn: no exit, two return targets, a Buffer as
-    /// return target, and new parts entering beside it.
+    /// gate breaks every loop rule in turn: no exit, two return targets and a Buffer as
+    /// return target; new parts may enter beside it, which is no error.
     #[test]
     fn a_loop_error_is_fixed_by_its_example(
         targets in proptest::collection::vec(0_u16..u16::MAX, 2..7),
