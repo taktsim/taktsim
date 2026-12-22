@@ -8,7 +8,7 @@
     {
       "example": "taktsim schema Machine",
       "name": "schema",
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `what-if-summary` or `describe`"
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`"
     },
     {
       "example": "taktsim validate line.yaml --format json",
@@ -26,7 +26,7 @@
       "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check that it is their line"
     },
     {
-      "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json",
+      "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary",
       "name": "compare",
       "purpose": "Compare a stored run or experiment with measured data, check by check"
     },

@@ -22,8 +22,8 @@ pub(crate) struct Cli {
     pub(crate) command: Command,
     /// How to print the result: `text` is for people and may change in any release;
     /// `json` is one document on stdout and JSON Lines on stderr, what scripts read;
-    /// `json-summary` is a short part of that document for `run` and `what-if`, the same
-    /// document for the other commands, and on stderr only what the document does not say.
+    /// `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the
+    /// same document for the other commands, and on stderr only what the document does not say.
     #[arg(
         long,
         global = true,
@@ -44,7 +44,7 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `what-if-summary` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]

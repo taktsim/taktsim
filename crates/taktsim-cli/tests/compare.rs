@@ -5,8 +5,13 @@
 
 mod support;
 
+#[path = "../../taktsim-model/tests/support/schema_checker.rs"]
+mod schema_checker;
+
+use schema_checker::Checker;
 use support::pages::{Page, read, walk};
 use support::{Dir, parse, repo};
+use taktsim_model::Json;
 
 /// A file of the measured week, `benchmarks/try-it/measured-week/`.
 fn try_it(name: &str) -> String {
@@ -227,7 +232,7 @@ fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
         (&json.stdout, &json.stderr, json.code)
     );
     let document = json.json();
-    assert_eq!(document["format"], "taktsim-comparison/1");
+    assert_eq!(document["format"], "taktsim-comparison/2");
     assert_eq!(document["passed"], true);
     let warnings = json.lines();
     assert_ne!(warnings.len(), 0);
@@ -240,9 +245,9 @@ fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
 /// The four sample lines of the measured week, saved as `week.csv` (the header and
 /// three readings within the first three minutes of Monday): the view says once, after
 /// the answer, that the data cover only part of the time compared, with the facts; the
-/// JSON gives them as fields of a `compare.beyond_readings` warning, also on stderr; the
-/// verdicts are those the file gave before (ADR-0051). The whole week says nothing of
-/// the kind.
+/// JSON gives them as fields of a `compare.beyond_readings` warning, also on stderr
+/// (ADR-0051); and the one shift with readings is left out, so no value says that the
+/// model is wrong (ADR-0052 §2). The whole week says nothing of the kind.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
 fn four_lines_of_the_week_say_how_little_they_cover() {
@@ -256,10 +261,10 @@ fn four_lines_of_the_week_say_how_little_they_cover() {
     let text = dir.taktsim(&args);
     assert_eq!(text.code, 5, "{}", text.stderr);
     assert_eq!(text.stderr, "");
-    let statement = "The data cover only part of the time compared: their readings run from 2026-03-02 06:00 to 06:02, the comparison from 2026-03-02 06:00 to 2026-03-06 14:00. 4 of the 5 periods have no readings and are left out. Of the 8 h left, 7 h 58 min come after the last reading, with no parts counted at sink and weld's state kept as last read.";
+    let statement = "The data cover only part of the time compared: their readings run from 2026-03-02 06:00 to 06:02, the comparison from 2026-03-02 06:00 to 2026-03-06 14:00. 4 of the 5 periods have no readings and are left out. Of the 8 h left, 7 h 58 min come after the last reading. That is more than twice the longest time between two readings, 1 min 28 s, so 1 period more is left out.";
     assert!(
         text.stdout.starts_with(&format!(
-            "The model does not match the data on 3 of 7 values, and 1 could not be checked.\n\n{statement}\n\nDoesn't match\n"
+            "1 of 7 values could not be checked, and the data are too few to check 6, so the comparison does not pass.\n\n{statement}\n\nCouldn't check\n"
         )),
         "{}",
         text.stdout
@@ -270,10 +275,17 @@ fn four_lines_of_the_week_say_how_little_they_cover() {
     let json = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
     assert_eq!(json.code, 5);
     let document = json.json();
-    // The verdicts are the file's, as before: the statement changes no verdict.
     assert_eq!(
         document["counts"],
-        parse(r#"{"agrees": 3, "agrees_not_shown": 1, "differs": 3, "not_judged": 1}"#)
+        parse(r#"{"agrees": 0, "cannot_tell_yet": 6, "differs": 0, "not_judged": 1}"#)
+    );
+    assert_eq!(
+        document["failed_because"],
+        parse(r#"["not_judged", "readings_fall_short"]"#)
+    );
+    assert_eq!(
+        document["against"]["observations"]["readings"],
+        Json::Integer(0)
     );
     let warnings = document["warnings"].as_array().unwrap();
     let beyond: Vec<_> = warnings
@@ -295,6 +307,7 @@ fn four_lines_of_the_week_say_how_little_they_cover() {
             "longest_between": 87.662385568,
             "periods_compared": 5,
             "periods_without_readings": [1, 2, 3, 4],
+            "periods_left_out": [0],
             "checks_affected": [
                 {"index": 0, "metric": "throughput(sink)",
                  "data": {"entity": "Line 1", "signal": "good", "kind": "events"}},
@@ -366,14 +379,14 @@ fn without(csv: &str, from: &str, to: &str) -> String {
     kept
 }
 
-/// A blind spot of the rule, pinned as it is, not as intended: readings sparse
-/// everywhere (ADR-0051 §7). Two rows, the first state at Monday 06:00 and the last good
-/// part on Friday at 13:59, reach across the time compared, so nothing is said, and the
-/// comparison answers with full confidence. Whether a value has enough readings behind
-/// it is the open question of what a period with almost nothing behind it reads as; when
-/// it is decided, this test changes with it.
+/// Readings sparse everywhere, which reach across the time compared, so that no warning
+/// is given (ADR-0051 §7): two rows, the first state at Monday 06:00 and the last good
+/// part on Friday at 13:59. They answered with full confidence; now they are too few
+/// (ADR-0052 §2, rule 2): each value keeps its gap, without an interval, and counts
+/// towards no error rate.
 #[test]
-fn blind_spot_two_readings_far_apart_say_nothing() {
+#[allow(clippy::unwrap_used)] // A test.
+fn two_readings_far_apart_are_too_few() {
     let (document, said) = week_as(
         "timestamp,entity,signal,value,unit\n\
          2026-03-02T06:00:00+01:00,Weld,state,3,1\n\
@@ -382,21 +395,51 @@ fn blind_spot_two_readings_far_apart_say_nothing() {
     assert!(!said);
     assert_eq!(
         document["counts"],
-        parse(r#"{"agrees": 3, "agrees_not_shown": 1, "differs": 3, "not_judged": 1}"#)
+        parse(r#"{"agrees": 0, "cannot_tell_yet": 6, "differs": 0, "not_judged": 1}"#)
     );
     assert_eq!(document["passed"], false);
+    assert_eq!(
+        document["failed_because"],
+        parse(r#"["not_judged", "too_few_readings"]"#)
+    );
+    assert_eq!(document["error_rate"]["judged"], Json::Integer(0));
+    assert_eq!(
+        document["against"]["observations"]["readings"],
+        Json::Integer(2)
+    );
+    let few: Vec<&Json> = document["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["reason"] == "too_few_readings")
+        .collect();
+    assert_eq!(few.len(), 6);
+    for value in few {
+        assert_ne!(value["gap"]["value"], Json::Null, "{value}");
+        assert_eq!(value["gap"]["half_width"], Json::Null, "{value}");
+        assert_eq!(
+            value["next_step"]["needs"],
+            parse(r#"["more_readings", "more_periods"]"#)
+        );
+    }
 }
 
-/// A blind spot, pinned as it is (ADR-0051 §7): one state row at 06:00 on each of the
-/// five days. After the last reading come 8 h, equal to the longest gap between two
-/// readings, so nothing is said.
+/// One state row at 06:00 on each of the five days: after the last reading come 8 h,
+/// equal to the longest gap between two readings, so no warning is given (ADR-0051 §7);
+/// five readings are too few all the same (ADR-0052 §2, rule 2).
 #[test]
-fn blind_spot_one_reading_a_day_says_nothing() {
+fn one_reading_a_day_is_too_few() {
     let csv: String = std::iter::once("timestamp,entity,signal,value,unit\n".to_owned())
         .chain((2..=6).map(|day| format!("2026-03-0{day}T06:00:00+01:00,Weld,state,1,1\n")))
         .collect();
-    let (_, said) = week_as(&csv);
+    let (document, said) = week_as(&csv);
     assert!(!said);
+    assert_eq!(document["counts"]["differs"], Json::Integer(0));
+    assert_eq!(document["counts"]["agrees"], Json::Integer(0));
+    assert_eq!(
+        document["against"]["observations"]["readings"],
+        Json::Integer(5)
+    );
 }
 
 /// A blind spot, pinned as it is (ADR-0051 §7): a breakdown of 4 h 30 min without a row
@@ -422,6 +465,223 @@ fn blind_spot_a_long_breakdown_hides_a_cut() {
     let both = without(&breakdown, "2026-03-06T11:00", "9999");
     let (_, said) = week_as(&both);
     assert!(!said);
+}
+
+/// Keeps only `keys` of an object; a key it lacks is no matter.
+#[allow(clippy::panic)] // Test helper.
+fn keep(value: &mut Json, keys: &[&str]) {
+    let Json::Object(map) = value else {
+        panic!("not an object: {value}");
+    };
+    map.retain(|key, _| keys.contains(&key.as_str()));
+}
+
+/// The entry at `key`, to change, if there is one.
+#[allow(clippy::panic)] // Test helper.
+fn at<'a>(value: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+    let Json::Object(map) = value else {
+        panic!("not an object: {value}");
+    };
+    map.get_mut(key)
+}
+
+/// The part of a `compare` document its summary is, written out from ADR-0052 §1 and
+/// not from the code.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn part_of_a_comparison(full: &Json) -> Json {
+    let mut part = full.clone();
+    keep(
+        &mut part,
+        &[
+            "format",
+            "passed",
+            "failed_because",
+            "compared",
+            "against",
+            "checks",
+            "counts",
+            "error_rate",
+            "warnings",
+        ],
+    );
+    *at(&mut part, "format").unwrap() = Json::from("taktsim-comparison-summary/1");
+    let compared = at(&mut part, "compared").unwrap();
+    keep(
+        compared,
+        &[
+            "id",
+            "complete",
+            "stop_reason",
+            "replications",
+            "provenance",
+        ],
+    );
+    keep(at(compared, "provenance").unwrap(), &["model_hash"]);
+    let observations = at(at(&mut part, "against").unwrap(), "observations").unwrap();
+    keep(observations, &["rows", "used", "unused", "readings"]);
+    keep(at(&mut part, "error_rate").unwrap(), &["stated", "judged"]);
+    if let Some(Json::Array(values)) = at(&mut part, "checks") {
+        for value in values {
+            keep(
+                value,
+                &[
+                    "metric",
+                    "data",
+                    "row",
+                    "unit",
+                    "simulated",
+                    "measured",
+                    "gap",
+                    "threshold",
+                    "verdict",
+                    "reason",
+                    "gap_beyond_threshold",
+                    "next_step",
+                ],
+            );
+            for side in ["simulated", "measured"] {
+                keep(at(value, side).unwrap(), &["value"]);
+            }
+            if let Some(gap) = at(value, "gap") {
+                keep(gap, &["value", "lower", "upper"]);
+            }
+        }
+    }
+    // A value not shown within says so itself, with its next step.
+    let mut left = false;
+    if let Some(Json::Array(warnings)) = at(&mut part, "warnings") {
+        warnings.retain(|w| w["type"] != "compare.not_shown_within");
+        for warning in &mut *warnings {
+            keep(
+                warning,
+                &["kind", "type", "path", "message", "coverage", "check"],
+            );
+        }
+        left = !warnings.is_empty();
+    }
+    if !left {
+        keep(
+            &mut part,
+            &[
+                "format",
+                "passed",
+                "failed_because",
+                "compared",
+                "against",
+                "checks",
+                "counts",
+                "error_rate",
+            ],
+        );
+    }
+    part
+}
+
+/// C13 and C14 for `compare`: its summary is the stated part of its document, for the
+/// whole week, a file that stops early and one with too few readings; it has the same
+/// exit code, its size does not grow with the seeds, and stderr repeats nothing.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn a_comparisons_summary_is_the_stated_part_of_its_document() {
+    let dir = folder();
+    let schema = dir.taktsim(&["schema", "comparison-summary"]).json();
+    let checker = Checker { root: &schema };
+    let week = try_it("week.csv");
+    let four: Vec<&str> = week.lines().take(4).collect();
+    let few: Vec<&str> = week.lines().step_by(4000).collect();
+    let files = [
+        week.clone(),
+        format!("{}\n", four.join("\n")),
+        format!("{}\n", few.join("\n")),
+        without(&week, "2026-03-06T11:00", "9999"),
+    ];
+    let ids = [experiment(&dir, "1..10"), experiment(&dir, "1..60")];
+    for csv in &files {
+        dir.write("week.csv", csv);
+        let mut sizes = Vec::new();
+        for id in &ids {
+            let args = ["compare", id, "week.csv", "--checks", "line.checks.yaml"];
+            let full = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+            let short = dir.taktsim(&[&args[..], &["--format", "json-summary"]].concat());
+            assert_eq!((full.code, short.code), (5, 5), "{}", short.stderr);
+            assert_eq!(short.stderr, "");
+            let summary = short.json();
+            assert_eq!(summary, part_of_a_comparison(&full.json()));
+            assert!(checker.valid(&schema, &summary), "{summary}");
+            assert!(short.stdout.len() < 15_000, "{}", short.stdout.len());
+            let longest = short.stdout.lines().map(str::len).max().unwrap();
+            assert!(longest < 2_500, "{longest}");
+            sizes.push(short.stdout.len());
+        }
+        // The verdicts, and so the advice, may differ with six times the seeds.
+        assert!(sizes[0].abs_diff(sizes[1]) < 1_000, "{sizes:?}");
+    }
+}
+
+/// C16 for the advice of `compare`: each value's `next_step.run_arguments`, followed as
+/// it stands, is accepted by `run`, gives a new experiment with the seeds it names, and
+/// `compare` takes it.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn every_advice_on_more_seeds_is_accepted_when_followed() {
+    let dir = folder();
+    let set = [
+        "--set",
+        "components.weld.cycle_time={dist: normal, mean: 55s, sd: 5s}",
+    ];
+    // Wider thresholds: three seeds are too few to show one value within, and a fourth
+    // would do.
+    let checks = try_it("line.checks.yaml").replace("relative: 5%", "relative: 10%");
+    let checks = checks.replace("absolute: 5%", "absolute: 8%");
+    dir.write("wider.checks.yaml", &checks);
+    // Down to one seed, which has no spread.
+    let mut followed = std::collections::BTreeSet::new();
+    for seeds in ["1..10", "1..3", "1..2", "1"] {
+        let ran = dir.taktsim(
+            &[
+                &["run", "line.yaml", "--seed", seeds, "--format", "json"][..],
+                &set,
+            ]
+            .concat(),
+        );
+        let id = ran.json()["experiment_id"].as_str().unwrap().to_owned();
+        let compared = |checks: &str| {
+            let args = ["compare", &id, "week.csv", "--checks", checks];
+            dir.taktsim(&[&args[..], &["--format", "json-summary"]].concat())
+                .json()
+        };
+        let documents = [compared("line.checks.yaml"), compared("wider.checks.yaml")];
+        for value in documents
+            .iter()
+            .flat_map(|d| d["checks"].as_array().unwrap())
+        {
+            let step = &value["next_step"];
+            let wants = value["verdict"] == "cannot_tell_yet" || value["verdict"] == "not_judged";
+            assert_eq!(step.as_object().is_some(), wants, "{value}");
+            if let Some(arguments) = step["run_arguments"].as_array() {
+                let arguments: Vec<String> = arguments
+                    .iter()
+                    .map(|a| a.as_str().unwrap().to_owned())
+                    .collect();
+                followed.insert(arguments);
+            }
+        }
+    }
+    assert!(followed.len() > 1, "{followed:?}");
+    for arguments in &followed {
+        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        let ran = dir.taktsim(
+            &[
+                &["run", "line.yaml", "--format", "json"][..],
+                &set,
+                &arguments,
+            ]
+            .concat(),
+        );
+        assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
+        let count: usize = arguments[1].strip_prefix("1..").unwrap().parse().unwrap();
+        assert_eq!(ran.json()["runs"].as_array().unwrap().len(), count);
+    }
 }
 
 /// One row of B2: the files changed, the arguments after `compare`, and what is
@@ -838,6 +1098,19 @@ fn seed_advice_on_a_precision_model_is_a_step_run_accepts() {
             "{example}"
         );
     }
+    // The same as fields, one string an argument.
+    let fields: Vec<String> = compared.json()["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|value| value["next_step"]["seeds"] != Json::Null)
+        .map(|value| {
+            let arguments = value["next_step"]["run_arguments"].as_array().unwrap();
+            let arguments: Vec<&str> = arguments.iter().filter_map(Json::as_str).collect();
+            arguments.join(" ")
+        })
+        .collect();
+    assert_eq!(fields, examples);
     // The fewest seeds advised, followed as printed.
     let fewest = examples
         .iter()

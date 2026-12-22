@@ -1,0 +1,684 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The short form of a comparison with measured data: a part of `taktsim-comparison/2` with the same keys and values. Left out: the values per run, period and shift, each side's accuracy, how each interval was formed, the rows not used, the assumptions, and the warnings of values whose `reason` is `not_shown_within`. Readers use `passed` to decide and ignore unknown keys.",
+  "properties": {
+    "against": {
+      "properties": {
+        "observations": {
+          "description": "The observation file.",
+          "properties": {
+            "readings": {
+              "description": "For the checks of events and held values: their readings in the periods compared, not left out. Fewer than 10 are too few to judge them.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rows": {
+              "description": "The file's data rows.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unused": {
+              "description": "Rows not used; the full document says why, in `unused`.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "used": {
+              "description": "Rows read into a measured value.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "used",
+            "unused"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "observations"
+      ],
+      "type": "object"
+    },
+    "checks": {
+      "description": "One entry per value asked for, in the checks file's order, and within a check by code.",
+      "items": {
+        "properties": {
+          "data": {
+            "description": "The data it was compared with.",
+            "properties": {
+              "entity": {
+                "description": "The entity, as in the data.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                "type": "string"
+              },
+              "signal": {
+                "description": "The signal, as in the data.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "entity",
+              "signal",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "gap": {
+            "description": "The gap and its interval; absent when a side has no value.",
+            "properties": {
+              "lower": {
+                "description": "The interval's lower end: above 0, the model is higher than the data.",
+                "type": "number"
+              },
+              "upper": {
+                "description": "The interval's upper end: below 0, the model is lower than the data.",
+                "type": "number"
+              },
+              "value": {
+                "description": "Simulated minus measured, in the value's unit.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "type": "object"
+          },
+          "gap_beyond_threshold": {
+            "description": "Whether the gap itself is larger than the threshold; absent without a gap.",
+            "type": "boolean"
+          },
+          "measured": {
+            "description": "The measured side.",
+            "properties": {
+              "value": {
+                "description": "The value; absent where undefined. The full document has its accuracy.",
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "metric": {
+            "description": "The metric, as in the result.",
+            "type": "string"
+          },
+          "next_step": {
+            "description": "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
+            "properties": {
+              "needs": {
+                "description": "What would help, any one of them: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`. An open word.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "readings": {
+                "description": "For `more_readings`: the time compared, which the data should cover.",
+                "properties": {
+                  "from": {
+                    "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                    "type": "string"
+                  },
+                  "to": {
+                    "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              },
+              "run_arguments": {
+                "description": "For `more_seeds`: arguments that `taktsim run` accepts for this model, in place of the `--seed` it was run with. More than 1,000 seeds need a budget of runs and of seconds; the seconds are a suggestion, an hour.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "seeds": {
+                "description": "How many seeds could show the value within its threshold, if the gap and the spreads stay where they are.",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "seeds_are": {
+                "description": "How good `seeds` is: `about`, or `at_least` where only a lower bound is known.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "needs"
+            ],
+            "type": "object"
+          },
+          "reason": {
+            "description": "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+            "type": "string"
+          },
+          "row": {
+            "description": "Which row of the metric.",
+            "properties": {
+              "code": {
+                "description": "A state code: the lowest, when several stand for the same states.",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "codes": {
+                "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "factor": {
+                "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                "type": "string"
+              },
+              "states": {
+                "description": "The states the code stands for.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "statistic": {
+                "description": "A lead time's statistic.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "simulated": {
+            "description": "The simulated side.",
+            "properties": {
+              "value": {
+                "description": "The value; absent where undefined. The full document has its accuracy.",
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "threshold": {
+            "description": "The threshold.",
+            "properties": {
+              "absolute": {
+                "description": "In the metric's unit.",
+                "type": "number"
+              },
+              "relative": {
+                "description": "A share of the measured value, as a fraction.",
+                "type": "number"
+              },
+              "value": {
+                "description": "The threshold in the metric's unit; absent for a relative one without a measured value.",
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "unit": {
+            "description": "The unit of the values, the result's base unit.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "`agrees`, `differs`, `cannot_tell_yet` or `not_judged`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "data",
+          "row",
+          "unit",
+          "simulated",
+          "measured",
+          "threshold",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "compared": {
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "provenance": {
+          "properties": {
+            "model_hash": {
+              "description": "The hash of the model that ran: another version of it has another.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "model_hash"
+          ],
+          "type": "object"
+        },
+        "replications": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stop_reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "complete",
+        "stop_reason",
+        "replications",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "counts": {
+      "properties": {
+        "agrees": {
+          "description": "Values shown within their threshold.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cannot_tell_yet": {
+          "description": "Values the data are too few to decide.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "differs": {
+          "description": "Values that differ.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "not_judged": {
+          "description": "Values not judged.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "agrees",
+        "cannot_tell_yet",
+        "differs",
+        "not_judged"
+      ],
+      "type": "object"
+    },
+    "error_rate": {
+      "properties": {
+        "judged": {
+          "description": "The values judged with an interval, over which that level is shared.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stated": {
+          "description": "How often a correct model gets one `differs` or more, at most, under the assumptions in the full document.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "stated",
+        "judged"
+      ],
+      "type": "object"
+    },
+    "failed_because": {
+      "description": "What made the comparison fail, each once: `differs`, `not_judged`, `readings_fall_short`, `too_few_readings`. An open word.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": "taktsim-comparison-summary/1"
+    },
+    "passed": {
+      "description": "True exactly when `failed_because` is empty; the exit code is then 0, otherwise 5.",
+      "type": "boolean"
+    },
+    "warnings": {
+      "description": "The other warnings, without `found`, `allowed` and `example`; absent when there is none.",
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "passed",
+    "failed_because",
+    "compared",
+    "against",
+    "checks",
+    "counts",
+    "error_rate"
+  ],
+  "title": "taktsim-comparison-summary/1",
+  "type": "object",
+  "$defs": {
+    "Diagnostic": {
+      "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
+      "properties": {
+        "allowed": {
+          "type": "string"
+        },
+        "check": {
+          "description": "For a warning of `compare` about one value: its check, its row and its data.",
+          "properties": {
+            "data": {
+              "description": "Its data, as in the comparison's `checks`.",
+              "properties": {
+                "entity": {
+                  "description": "The entity, as in the data.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                  "type": "string"
+                },
+                "signal": {
+                  "description": "The signal, as in the data.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entity",
+                "signal",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "index": {
+              "description": "The place of its check in the checks file's checks, from 0.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "metric": {
+              "description": "Its metric, as in the comparison's `checks`.",
+              "type": "string"
+            },
+            "row": {
+              "description": "Its row, as in the comparison's `checks`; without keys when the warning is about every row of the check.",
+              "properties": {
+                "code": {
+                  "description": "A state code: the lowest, when several stand for the same states.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "codes": {
+                  "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                  "items": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "factor": {
+                  "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                  "type": "string"
+                },
+                "states": {
+                  "description": "The states the code stands for.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "statistic": {
+                  "description": "A lead time's statistic.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "index",
+            "metric",
+            "row",
+            "data"
+          ],
+          "type": "object"
+        },
+        "column": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coverage": {
+          "description": "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
+          "properties": {
+            "after_last": {
+              "description": "Seconds of compared time after the last reading.",
+              "type": "number"
+            },
+            "before_first": {
+              "description": "Seconds of compared time before the first reading.",
+              "type": "number"
+            },
+            "checks_affected": {
+              "description": "The checks whose compared time reaches before the first or after the last reading, in the order of the checks file.",
+              "items": {
+                "properties": {
+                  "data": {
+                    "description": "The data it reads: entity, signal and kind.",
+                    "properties": {
+                      "entity": {
+                        "description": "The entity, as in the data.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                        "type": "string"
+                      },
+                      "signal": {
+                        "description": "The signal, as in the data.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "entity",
+                      "signal",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "index": {
+                    "description": "Its place in the checks file's checks, from 0.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "metric": {
+                    "description": "Its metric, as the checks file names it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "metric",
+                  "data"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "first": {
+              "description": "The instant of the first reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "last": {
+              "description": "The instant of the last reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "longest_between": {
+              "description": "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
+              "type": "number"
+            },
+            "periods_compared": {
+              "description": "How many periods (or shifts) are compared: the length of the comparison's periods.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periods_left_out": {
+              "description": "The numbers of the periods (or shifts) left out of the checks of events and held values, because `before_first` or `after_last` is more than twice `longest_between` and lies in them (`readings_fall_short`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "periods_without_readings": {
+              "description": "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "readings": {
+              "description": "How many rows were read: rows with a plausible value of an entity and signal that some check names, wherever they lie in time.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "time_compared": {
+              "description": "Seconds of compared time: the windows of the checks whose data are events or held values, in the periods where their values are defined, each moment counted once.",
+              "type": "number"
+            },
+            "wanted": {
+              "description": "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
+              "properties": {
+                "from": {
+                  "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                },
+                "to": {
+                  "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "readings",
+            "first",
+            "last",
+            "time_compared",
+            "before_first",
+            "after_last",
+            "longest_between",
+            "periods_compared",
+            "periods_without_readings",
+            "periods_left_out",
+            "checks_affected",
+            "wanted"
+          ],
+          "type": "object"
+        },
+        "example": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "found": {
+          "type": "string"
+        },
+        "items_alive": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "error",
+            "warning",
+            "progress"
+          ]
+        },
+        "line": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "recent": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "store": {
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/$defs/Duration"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "type",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    }
+  }
+}

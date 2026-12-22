@@ -93,6 +93,24 @@ impl Edges {
     pub(crate) const fn fall_short(&self) -> bool {
         self.before_first > self.longest_between || self.after_last > self.longest_between
     }
+
+    /// Whether the file starts so late that a period it starts in is left out: more than
+    /// twice the longest silence lies before the first reading (ADR-0052 §2, rule 1).
+    pub(crate) const fn starts_late(&self) -> bool {
+        self.before_first > 2 * self.longest_between
+    }
+
+    /// Whether the file stops so early that a period it stops in is left out: more than
+    /// twice the longest silence lies after the last reading (ADR-0052 §2, rule 1).
+    pub(crate) const fn stops_early(&self) -> bool {
+        self.after_last > 2 * self.longest_between
+    }
+
+    /// Whether the window `(a, b)` reaches past the end of the readings that rule 1
+    /// found short.
+    pub(crate) const fn cuts(&self, (a, b): (i128, i128)) -> bool {
+        (self.starts_late() && a < self.first) || (self.stops_early() && b > self.last)
+    }
 }
 
 #[cfg(test)]
@@ -146,6 +164,31 @@ mod tests {
         assert!(Edges::of(&[0, 30, 60], &compared).unwrap().fall_short());
         // At 40, 70, 100: 40 before the first, longer than 30.
         assert!(Edges::of(&[40, 70, 100], &compared).unwrap().fall_short());
+    }
+
+    #[test]
+    fn a_window_is_cut_only_past_an_edge_twice_the_longest_silence() {
+        let compared = Compared::of([(0, 100), (200, 300)]);
+        // Silences of 10 and 90 + 10; 80 after the last: short of nothing.
+        let edges = Edges::of(&[0, 10, 210, 220], &compared).unwrap();
+        assert!(!edges.starts_late() && !edges.stops_early());
+        assert!(!edges.cuts((200, 300)));
+        // Silences of 20 at most, but 41 after the last: the second window is cut.
+        let readings: Vec<i128> = (0..=100)
+            .step_by(20)
+            .chain((200..=259).step_by(20))
+            .collect();
+        let edges = Edges::of(&readings, &compared).unwrap();
+        assert_eq!((edges.longest_between, edges.after_last), (20, 60));
+        assert!(edges.stops_early() && !edges.starts_late());
+        assert!(edges.cuts((200, 300)) && !edges.cuts((0, 100)));
+        // Exactly twice is not more than twice.
+        let edges = Edges::of(&[0, 20, 40, 60], &Compared::of([(0, 100)])).unwrap();
+        assert!(edges.fall_short() && !edges.stops_early());
+        assert!(!edges.cuts((0, 100)));
+        // Before the first reading.
+        let edges = Edges::of(&[70, 90, 100], &Compared::of([(0, 100)])).unwrap();
+        assert!(edges.starts_late() && edges.cuts((0, 100)));
     }
 
     /// The compared time as a set of whole instants `t` with `a <= t < b` for a span:

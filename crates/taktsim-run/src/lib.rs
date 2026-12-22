@@ -90,10 +90,10 @@ pub use admin::{
 pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
 pub use comparison::{
-    Against, COMPARISON_FORMAT, CheckEntry, ChecksFileHash, Compared, ComparisonDocument, Counts,
-    Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, NotCompared,
-    ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry, Undefined,
-    UnusedGroup, comparison_schema, observations_schema,
+    Against, COMPARISON_FORMAT, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument,
+    Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, NextStep,
+    NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry,
+    Undefined, UnusedGroup, comparison_schema, observations_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render, render_with};
@@ -114,11 +114,13 @@ pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
 pub use store::Store;
 pub use summary::{
-    RESULT_SUMMARY_FORMAT, ResultSummary, SummaryAccuracy, SummaryCompared, SummaryComparison,
-    SummaryDifference, SummaryErrorRate, SummaryInterval, SummaryMetric, SummaryMser5,
-    SummaryPairing, SummaryProvenance, SummaryRun, SummaryShare, SummaryShareAccuracy, SummarySide,
-    SummaryTarget, SummaryValue, SummaryVerdictInterval, SummaryWarmUp, WHAT_IF_SUMMARY_FORMAT,
-    WhatIfSummary, document_says, result_summary_schema, what_if_summary_schema,
+    COMPARISON_SUMMARY_FORMAT, ComparisonSummary, RESULT_SUMMARY_FORMAT, ResultSummary,
+    SummaryAccuracy, SummaryAgainst, SummaryCheck, SummaryCompareRate, SummaryCompared,
+    SummaryComparison, SummaryDifference, SummaryErrorRate, SummaryGap, SummaryInterval,
+    SummaryMetric, SummaryMser5, SummaryObservations, SummaryPairing, SummaryProvenance,
+    SummaryRun, SummaryShare, SummaryShareAccuracy, SummarySide, SummaryTarget, SummaryValue,
+    SummaryVerdictInterval, SummaryWarmUp, WHAT_IF_SUMMARY_FORMAT, WhatIfSummary,
+    comparison_summary_schema, document_says, result_summary_schema, what_if_summary_schema,
 };
 pub use what_if::{
     MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,

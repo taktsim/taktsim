@@ -1,22 +1,26 @@
 //! The words of a comparison where a reader needs more than the verdict: what its
 //! periods are called (issue #138), and, beside a value
-//! that agrees but is not shown within its threshold, the gap's interval with its ends
+//! that is not shown within its threshold, the gap's interval with its ends
 //! (issue #135) and whether more seeds could show the value within, and how many
 //! (issue #139), in flags the compared model accepts (issue #181, finding 14).
 //! Words only: the verdicts stay ADR-0036's.
 
 use taktsim_stats::{ConfidenceLevel, Method, StudentT, welch_df};
 
-use crate::compare::{fixed, short};
+use crate::compare::{
+    FEWEST_READINGS, NOT_SHOWN_WITHIN, READINGS_FALL_SHORT, TOO_FEW_READINGS, fixed, short,
+};
 use taktsim_model::Document;
 
-use crate::comparison::{CheckEntry, ComparisonDocument};
+use crate::comparison::{CheckEntry, ComparisonDocument, CoverageWanted, NextStep};
+use crate::result::AccuracyKind;
+use crate::seeds::{MAX_SEEDS, MAX_SHORT_LIST};
 
 /// The most seeds the advice names, as a multiple of those run; past it, seeds would
 /// barely narrow the interval and the advice says so.
 const MOST_SEEDS_FACTOR: usize = 100;
 
-/// The clause after "agrees, but": what these data cannot show, the gap's interval at
+/// Why a value cannot be told yet: what these data cannot show, the gap's interval at
 /// its level with its ends and on which side of zero it lies, and the largest gap that
 /// would not show. `threshold` is the threshold in words.
 pub(crate) fn not_shown(e: &CheckEntry, threshold: &str) -> String {
@@ -61,9 +65,10 @@ pub(crate) enum SeedsRun {
     Precision,
 }
 
-/// The flag that takes a model's precision target away: every advice that names seeds
-/// for such a model ends with it.
-const WITHOUT_TARGET: &str = "--set experiment.precision={}";
+/// The flag and its value that take a model's precision target away: every advice that
+/// names seeds for such a model ends with them.
+const SET: &str = "--set";
+const WITHOUT_TARGET: &str = "experiment.precision={}";
 
 impl SeedsRun {
     /// How `run` takes seeds for the model `document`, as ADR-0025 §4's table decides:
@@ -77,25 +82,40 @@ impl SeedsRun {
         }
     }
 
-    /// How the result compared in `document` took seeds, from the advice its warnings
-    /// carry, which [`SeedsRun::of_model`] decided: a comparison's text view has the
-    /// document, not the model. When no warning names seeds, no advice does.
+    /// How the result compared in `document` took seeds, from the arguments its values'
+    /// next steps carry, which [`SeedsRun::of_model`] decided: a comparison's text view
+    /// has the document, not the model. When none names seeds, no advice does.
     pub(crate) fn of_document(document: &ComparisonDocument) -> Self {
-        let named = document.warnings.iter().any(|w| {
-            w.type_name == "compare.not_shown_within"
-                && w.example
-                    .as_deref()
-                    .is_some_and(|e| e.contains(WITHOUT_TARGET))
-        });
-        if named { Self::Precision } else { Self::List }
+        let without_target = document
+            .checks
+            .iter()
+            .filter_map(|e| e.next_step.as_ref()?.run_arguments.as_ref())
+            .any(|arguments| arguments.iter().any(|a| a == SET));
+        if without_target {
+            Self::Precision
+        } else {
+            Self::List
+        }
+    }
+
+    /// The arguments that run `seeds` seeds, from 1, one string each.
+    pub(crate) fn arguments(self, seeds: usize) -> Vec<String> {
+        let mut arguments = vec!["--seed".to_owned(), format!("1..{seeds}")];
+        // `run` takes a list this long only with both budgets (ADR-0025 §4).
+        if seeds as u64 > MAX_SHORT_LIST {
+            arguments.extend(["--max-runs".to_owned(), seeds.to_string()]);
+            arguments.extend(["--max-seconds".to_owned(), LONG_LIST_SECONDS.to_string()]);
+        }
+        match self {
+            Self::List => {}
+            Self::Precision => arguments.extend([SET.to_owned(), WITHOUT_TARGET.to_owned()]),
+        }
+        arguments
     }
 
     /// The flags that run `seeds` seeds, from 1.
     pub(crate) fn flags(self, seeds: usize) -> String {
-        match self {
-            Self::List => format!("--seed 1..{seeds}"),
-            Self::Precision => format!("--seed 1..{seeds} {WITHOUT_TARGET}"),
-        }
+        self.arguments(seeds).join(" ")
     }
 
     /// What the advice adds after the flags are named: why the precision target goes.
@@ -109,14 +129,116 @@ impl SeedsRun {
     }
 }
 
-/// What more data would do for a value that agrees but is not shown within its
-/// threshold: the end of the warning's message, and its example.
+/// What would help, as [`NextStep`]'s words.
+const MORE_SEEDS: &str = "more_seeds";
+const MORE_PERIODS: &str = "more_periods";
+const MORE_READINGS: &str = "more_readings";
+
+/// The fewest seeds an advice names that only wants a spread.
+const SOME_SEEDS: usize = 10;
+
+/// The time a list of more than [`MAX_SHORT_LIST`] seeds is advised to take at most: an
+/// hour, for the reader to change.
+const LONG_LIST_SECONDS: u32 = 3_600;
+
+/// The most seeds `run` accepts, [`MAX_SEEDS`]: no advice names more.
+fn most_accepted() -> usize {
+    usize::try_from(MAX_SEEDS).unwrap_or(usize::MAX)
+}
+
+/// Seeds for a spread, or a narrower one: [`SOME_SEEDS`], or twice those run.
+fn more_than(run: usize) -> usize {
+    SOME_SEEDS.max(run.saturating_mul(2)).min(most_accepted())
+}
+
+/// A step that names only what would help.
+fn step(needs: &[&str]) -> NextStep {
+    NextStep {
+        needs: needs.iter().map(|&need| need.to_owned()).collect(),
+        seeds: None,
+        seeds_are: None,
+        run_arguments: None,
+        readings: None,
+    }
+}
+
+/// The next step of `e`, as fields (ADR-0052 §1, §2): the advice of a value that is not
+/// shown within its threshold; for one with too little data, the time the data should
+/// cover, or more periods when they cover it already (`incomplete` says they do not); and
+/// for one not judged, what would give it a value or a spread. `None` where no data would
+/// help.
+pub(crate) fn next_step(
+    e: &CheckEntry,
+    seeds: SeedsRun,
+    wanted: &CoverageWanted,
+    incomplete: bool,
+) -> Option<NextStep> {
+    let readings = |needs: &[&str]| NextStep {
+        readings: Some(wanted.clone()),
+        ..step(needs)
+    };
+    match e.reason.as_deref()? {
+        NOT_SHOWN_WITHIN => Some(more_data(e, seeds).step),
+        READINGS_FALL_SHORT | "no_measured_value" => Some(readings(&[MORE_READINGS])),
+        TOO_FEW_READINGS if incomplete => Some(readings(&[MORE_READINGS, MORE_PERIODS])),
+        TOO_FEW_READINGS => Some(step(&[MORE_PERIODS])),
+        "no_spread" => {
+            let exact = draws_nothing(e);
+            let mut needs = if exact { vec![] } else { vec![MORE_SEEDS] };
+            needs.push(MORE_PERIODS);
+            Some(NextStep {
+                run_arguments: (!exact)
+                    .then(|| seeds.arguments(more_than(e.simulated.values.len()))),
+                ..step(&needs)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Why a value with too little data cannot be told yet, and what would decide it: the
+/// line of `--details`.
+pub(crate) fn too_little(e: &CheckEntry, readings: Option<u64>) -> String {
+    let why = if e.reason.as_deref() == Some(TOO_FEW_READINGS) {
+        format!(
+            "the periods compared hold {} readings, fewer than the {FEWEST_READINGS} needed",
+            readings.unwrap_or_default()
+        )
+    } else {
+        "the data stop or start in the middle of every period they have".to_owned()
+    };
+    let step = e.next_step.as_ref();
+    let data = step
+        .and_then(|s| s.readings.as_ref())
+        .map(|r| format!("data from {} to {}", r.from, r.to));
+    let periods = step
+        .is_some_and(|s| s.needs.iter().any(|need| need == MORE_PERIODS))
+        .then(|| "more periods".to_owned());
+    let wanted: Vec<String> = data.into_iter().chain(periods).collect();
+    if wanted.is_empty() {
+        why
+    } else {
+        format!("{why}; {} would decide it", wanted.join(", or "))
+    }
+}
+
+/// Whether the model draws no random numbers for `e`, so that seeds change nothing.
+fn draws_nothing(e: &CheckEntry) -> bool {
+    e.simulated.accuracy.iter().any(
+        |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if reason == "no_random_draws"),
+    )
+}
+
+/// What more data would do for a value that is not shown within its threshold: the end
+/// of the warning's message, its example, and the same as fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Advice {
     /// The end of the message, after the clause of [`not_shown`].
     pub(crate) text: String,
     /// The diagnostic's example.
     pub(crate) example: String,
+    /// The advice as fields.
+    pub(crate) step: NextStep,
 }
 
 /// How the gap's standard error and degrees of freedom follow the number of seeds n'
@@ -210,9 +332,17 @@ impl Form {
 /// would be shown within at the first n' with `|gap| + h' ≤ threshold`. The seeds
 /// it names are flags that `run` accepts for the model `run` ran (`seeds`).
 pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
+    let run = e.simulated.values.len();
     let generic = Advice {
         text: format!("run more seeds or compare more periods{}", seeds.why()),
-        example: format!("more seeds ({}) or more periods", seeds.flags(30)),
+        example: format!(
+            "more seeds ({}) or more periods",
+            seeds.flags(more_than(run))
+        ),
+        step: NextStep {
+            run_arguments: Some(seeds.arguments(more_than(run))),
+            ..step(&[MORE_SEEDS, MORE_PERIODS])
+        },
     };
     let Some(gap) = &e.gap else {
         return generic;
@@ -220,15 +350,26 @@ pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
     let Some(half) = gap.half_width.filter(|h| *h > 0.0) else {
         return generic;
     };
-    let room = e.threshold.value - gap.value.abs();
+    let Some(threshold) = e.threshold.value else {
+        return generic;
+    };
+    let room = threshold - gap.value.abs();
     if room <= 0.0 {
+        // A model that draws nothing gives the same answer for every seed.
+        let (words, needs): (_, &[&str]) =
+            if gap.method.as_deref().and_then(method_of) == Some(Method::MeasuredOnly) {
+                ("more periods", &[MORE_PERIODS])
+            } else {
+                ("more seeds or more periods", &[MORE_SEEDS, MORE_PERIODS])
+            };
         return Advice {
             text: format!(
-                "more data would not show it within: the gap itself, {} {}, is beyond the threshold, so more seeds or periods could rather show that it differs",
+                "more data would not show it within: the gap itself, {} {}, is beyond the threshold, so {words} could rather show that it differs",
                 short(gap.value.abs()),
                 e.unit
             ),
-            example: "more seeds or more periods, to show whether it differs".to_owned(),
+            example: format!("{words}, to show whether it differs"),
+            step: step(needs),
         };
     }
     let (Some(method), Some(level)) = (
@@ -277,7 +418,11 @@ pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
                     "run more seeds: one replication gives the model no spread of its own{}",
                     seeds.why()
                 ),
-                example: seeds.flags(10),
+                example: seeds.flags(SOME_SEEDS),
+                step: NextStep {
+                    run_arguments: Some(seeds.arguments(SOME_SEEDS)),
+                    ..step(&[MORE_SEEDS])
+                },
             };
         }
     };
@@ -303,6 +448,7 @@ fn periods(why: &str) -> Advice {
     Advice {
         text: format!("more seeds would not show it within{why}; compare more periods"),
         example: "more periods".to_owned(),
+        step: step(&[MORE_PERIODS]),
     }
 }
 
@@ -315,10 +461,15 @@ fn advise(
     level: ConfidenceLevel,
     run: SeedsRun,
 ) -> Option<Advice> {
-    let most = n.max(1).saturating_mul(MOST_SEEDS_FACTOR);
+    let factor = n.max(1).saturating_mul(MOST_SEEDS_FACTOR);
+    let most = factor.min(most_accepted());
     for seeds in n + 1..=most {
         if form.half_width(seeds, n, level)? <= room {
-            let words = if form.exact() { "about" } else { "at least" };
+            let (words, are) = if form.exact() {
+                ("about", "about")
+            } else {
+                ("at least", "at_least")
+            };
             return Some(Advice {
                 text: format!(
                     "{words} {seeds} seeds ({}) could show it within, if the gap and the spreads stay where they are{}",
@@ -326,6 +477,12 @@ fn advise(
                     run.why()
                 ),
                 example: run.flags(seeds),
+                step: NextStep {
+                    seeds: Some(seeds as u64),
+                    seeds_are: Some(are.to_owned()),
+                    run_arguments: Some(run.arguments(seeds)),
+                    ..step(&[MORE_SEEDS])
+                },
             });
         }
     }
@@ -335,9 +492,11 @@ fn advise(
             form.stays()
         )));
     }
-    Some(periods(&format!(
-        ": it would take more than {MOST_SEEDS_FACTOR} times those run"
-    )))
+    Some(periods(&if most < factor {
+        format!(": it would take more than {most}, the most one run accepts")
+    } else {
+        format!(": it would take more than {MOST_SEEDS_FACTOR} times those run")
+    }))
 }
 
 /// A count as whole degrees of freedom; past `u32::MAX`, `u32::MAX`, which the t
@@ -380,12 +539,18 @@ fn count(n: usize) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
     use taktsim_stats::ConfidenceLevel;
 
-    use super::{Advice, Form, SeedsRun, advise, more_data, not_shown};
-    use crate::comparison::{
-        CheckEntry, DataEntry, Gap, RowEntry, ShiftValue, SideEntry, ThresholdEntry,
+    use super::{
+        Advice, Form, MORE_PERIODS, MORE_SEEDS, SeedsRun, advise, more_data, more_than, next_step,
+        not_shown, step, too_little,
     };
+    use crate::comparison::{
+        CheckEntry, CoverageWanted, DataEntry, Gap, NextStep, RowEntry, ShiftValue, SideEntry,
+        ThresholdEntry,
+    };
+    use crate::result::Accuracy;
 
     fn entry(gap: f64, half: f64, method: &str, simulated: &[f64], measured: &[f64]) -> CheckEntry {
         let side = |values: &[f64]| SideEntry {
@@ -414,6 +579,8 @@ mod tests {
             measured: side(measured),
             gap: Some(Gap {
                 value: gap,
+                lower: Some(gap - half),
+                upper: Some(gap + half),
                 half_width: Some(half),
                 level: Some(0.99),
                 degrees_of_freedom: Some(9),
@@ -423,12 +590,14 @@ mod tests {
             threshold: ThresholdEntry {
                 relative: None,
                 absolute: Some(0.05),
-                value: 0.05,
+                value: Some(0.05),
             },
-            verdict: "agrees".into(),
-            shown_within_threshold: Some(false),
+            over: None,
+            verdict: "cannot_tell_yet".into(),
+            gap_beyond_threshold: Some(gap.abs() > 0.05),
+            next_step: None,
             differs_beyond: Some(0.05 + half),
-            reason: None,
+            reason: Some("not_shown_within".into()),
             per_shift: None,
         }
     }
@@ -510,6 +679,7 @@ mod tests {
             Some(Advice {
                 text: "more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods".into(),
                 example: "more periods".into(),
+                step: step(&["more_periods"]),
             })
         );
     }
@@ -535,6 +705,12 @@ mod tests {
             Some(Advice {
                 text: "about 31 seeds (--seed 1..31) could show it within, if the gap and the spreads stay where they are".into(),
                 example: "--seed 1..31".into(),
+                step: NextStep {
+                    seeds: Some(31),
+                    seeds_are: Some("about".into()),
+                    run_arguments: Some(vec!["--seed".into(), "1..31".into()]),
+                    ..step(&["more_seeds"])
+                },
             })
         );
     }
@@ -654,6 +830,16 @@ mod tests {
             Some(Advice {
                 text: "about 31 seeds (--seed 1..31 --set experiment.precision={}) could show it within, if the gap and the spreads stay where they are; a list of seeds runs without the model's experiment.precision, which --set experiment.precision={} takes away".into(),
                 example: "--seed 1..31 --set experiment.precision={}".into(),
+                step: NextStep {
+                    seeds: Some(31),
+                    seeds_are: Some("about".into()),
+                    run_arguments: Some(
+                        ["--seed", "1..31", "--set", "experiment.precision={}"]
+                            .map(str::to_owned)
+                            .to_vec()
+                    ),
+                    ..step(&["more_seeds"])
+                },
             })
         );
         // Each advice that names seeds names them so; advice for periods is the same.
@@ -671,11 +857,11 @@ mod tests {
         );
         assert_eq!(
             more_data(&generic, SeedsRun::Precision).example,
-            "more seeds (--seed 1..30 --set experiment.precision={}) or more periods"
+            "more seeds (--seed 1..10 --set experiment.precision={}) or more periods"
         );
         assert_eq!(
             more_data(&generic, SeedsRun::List).example,
-            "more seeds (--seed 1..30) or more periods"
+            "more seeds (--seed 1..10) or more periods"
         );
         let sims: Vec<f64> = (0..30).map(f64::from).collect();
         let periods = entry(0.02, 0.05, "prediction_from_simulated", &sims, &[1.0]);
@@ -736,5 +922,139 @@ mod tests {
                 .text
                 .contains("the model draws nothing here, so seeds change nothing")
         );
+    }
+
+    /// No advice names more seeds than `run` accepts: 100 times 2,000 would be.
+    #[test]
+    fn no_advice_past_the_most_seeds_a_run_accepts() {
+        let form = Form::SimulatedOnly { sx2: 1.0 };
+        let advice = advise(form, 2_000, 0.005, level_99(), SeedsRun::List).unwrap();
+        assert_eq!(advice.step, step(&[MORE_PERIODS]));
+        assert!(
+            advice
+                .text
+                .contains("it would take more than 100000, the most one run accepts"),
+            "{}",
+            advice.text
+        );
+        assert_eq!(more_than(80_000), 100_000);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+
+        /// C16 (ADR-0052): whatever the spreads and the room, a list of seeds the advice
+        /// names is one `run` accepts, and longer than the one run.
+        #[test]
+        fn a_list_of_seeds_advised_is_accepted(
+            n in 2_usize..40,
+            sx2 in 0.01_f64..10.0,
+            b in 0.0_f64..1.0,
+            room in 0.001_f64..5.0,
+            which in 0_u8..4,
+        ) {
+            let form = match which {
+                0 => Form::Welch { sx2, b, p: 5 },
+                1 => Form::Prediction { sx2, floor: b > 0.5 },
+                2 => Form::SimulatedOnly { sx2 },
+                _ => Form::Bound { v: sx2 },
+            };
+            let advice = advise(form, n, room, level_99(), SeedsRun::List).unwrap();
+            prop_assert_eq!(
+                advice.step.seeds.is_some(),
+                advice.step.needs == [MORE_SEEDS]
+            );
+            if let Some(arguments) = advice.step.run_arguments {
+                let after = |flag: &str| {
+                    let place = arguments.iter().position(|a| a == flag)?;
+                    Some(arguments[place + 1].as_str())
+                };
+                let list: crate::SeedSpec = after("--seed").unwrap().parse().unwrap();
+                let budget = crate::Budget {
+                    max_runs: after("--max-runs").map(|n| n.parse().unwrap()),
+                    max_seconds: after("--max-seconds").map(|n| n.parse().unwrap()),
+                };
+                let seeds = crate::expand_seeds(&[list], budget).unwrap();
+                prop_assert!(seeds.len() > n);
+                prop_assert_eq!(Some(seeds.len() as u64), advice.step.seeds);
+            }
+        }
+    }
+
+    /// The step of a value with too little data, or not judged, for each reason
+    /// (ADR-0052 §2): the dates the data should cover, more periods where they cover
+    /// them already, more seeds only for a model that draws, and nothing where no data
+    /// would help.
+    #[test]
+    fn each_reason_has_its_step() {
+        let wanted = CoverageWanted {
+            from: "2026-03-02T06:00:00+01:00".into(),
+            to: "2026-03-06T14:00:00+01:00".into(),
+        };
+        let mut e = entry(0.01, 0.03, "welch", &[0.5], &[0.4]);
+        let mut of = |reason: &str, incomplete: bool, exact: bool| {
+            e.reason = Some(reason.into());
+            e.simulated.accuracy = if exact {
+                vec![Accuracy::none("no_random_draws", "…")]
+            } else {
+                vec![]
+            };
+            let found = next_step(&e, SeedsRun::List, &wanted, incomplete);
+            e.next_step.clone_from(&found);
+            (found, too_little(&e, Some(4)))
+        };
+        let (cut, text) = of("readings_fall_short", true, false);
+        assert_eq!(
+            cut,
+            Some(NextStep {
+                readings: Some(wanted.clone()),
+                ..step(&["more_readings"])
+            })
+        );
+        assert!(
+            text.ends_with(
+                "; data from 2026-03-02T06:00:00+01:00 to 2026-03-06T14:00:00+01:00 would decide it"
+            ),
+            "{text}"
+        );
+        let (few, text) = of("too_few_readings", true, false);
+        let few = few.unwrap();
+        assert_eq!(few.needs, ["more_readings", "more_periods"]);
+        assert_eq!(few.readings, Some(wanted.clone()));
+        assert!(
+            text.ends_with(", or more periods would decide it"),
+            "{text}"
+        );
+        let (covered, text) = of("too_few_readings", false, false);
+        assert_eq!(covered, Some(step(&["more_periods"])));
+        assert_eq!(
+            text,
+            "the periods compared hold 4 readings, fewer than the 10 needed; more periods would decide it"
+        );
+        assert_eq!(
+            of("no_spread", false, true).0,
+            Some(step(&["more_periods"]))
+        );
+        let seeds = of("no_spread", false, false).0.unwrap();
+        assert_eq!(seeds.needs, ["more_seeds", "more_periods"]);
+        assert_eq!(seeds.run_arguments.unwrap(), ["--seed", "1..10"]);
+        assert_eq!(
+            of("no_measured_value", false, false).0.unwrap().readings,
+            Some(wanted.clone())
+        );
+        assert_eq!(of("undefined_in_run", false, false).0, None);
+    }
+
+    /// A gap beyond the threshold names no seeds, and for a model that draws nothing
+    /// only periods: every seed would give the same answer.
+    #[test]
+    fn a_gap_beyond_the_threshold_names_what_could_show_it() {
+        let e = entry(0.08, 0.05, "welch", &[1.0, 2.0], &[1.0, 2.0]);
+        assert_eq!(
+            more_data(&e, SeedsRun::List).step,
+            step(&["more_seeds", "more_periods"])
+        );
+        let e = entry(0.08, 0.05, "measured_only", &[1.0], &[1.0, 2.0]);
+        assert_eq!(more_data(&e, SeedsRun::List).step, step(&["more_periods"]));
     }
 }

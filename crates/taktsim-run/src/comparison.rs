@@ -1,4 +1,4 @@
-//! The comparison document, `taktsim-comparison/1` (ADR-0036 §8): an open record,
+//! The comparison document, `taktsim-comparison/2` (ADR-0036 §8): an open record,
 //! keys sorted, no time of day, host or path.
 
 use taktsim_adapters::csv::Column;
@@ -9,14 +9,14 @@ use taktsim_stats::{ConfidenceLevel, StatsError};
 use taktsim_units::SimDuration;
 
 use crate::diagnostic::Diagnostic;
-use crate::result::{Accuracy, Provenance, format_word};
+use crate::result::{Accuracy, Over, Provenance, format_word};
 
 /// The format of a [`ComparisonDocument`].
 ///
 /// ```
-/// assert_eq!(taktsim_run::COMPARISON_FORMAT, "taktsim-comparison/1");
+/// assert_eq!(taktsim_run::COMPARISON_FORMAT, "taktsim-comparison/2");
 /// ```
-pub const COMPARISON_FORMAT: &str = "taktsim-comparison/1";
+pub const COMPARISON_FORMAT: &str = "taktsim-comparison/2";
 
 format_word!(ComparisonFormat, COMPARISON_FORMAT);
 
@@ -145,6 +145,17 @@ impl Record for SideEntry {
         let accuracy = fields.required("accuracy");
         let undefined = fields.optional("undefined");
         let ignored = fields.optional("ignored");
+        fields.describe_key(
+            "value",
+            "The mean of the defined values, or the exact value; absent if none is defined.",
+        );
+        fields.describe_key("values", "One per run (simulated) or per compared period (measured), `null` where undefined; over calendar shifts, the measured side is one value, their mean.");
+        fields.describe_key("accuracy", "What can be said about the value's error.");
+        fields.describe_key(
+            "undefined",
+            "The measured side: each period without a value, with the reason.",
+        );
+        fields.describe_key("ignored", "The measured shares of a check with ignored codes: the seconds left out in each compared period.");
         Some(Self {
             value: value?,
             values: values?.into_iter().map(|m| m.0).collect(),
@@ -163,12 +174,8 @@ record! {
     /// assert_eq!(undefined.reason, "no_rows");
     /// ```
     pub struct Undefined ("an undefined period", "{period: 3, reason: no_rows}") {
-        /// The period's number, from 0.
-        req period: u32,
-        /// `no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`,
-        /// `counter_decreased`, `no_reported_value`, `unknown_at_start` or `all_ignored`;
-        /// an open word.
-        req reason: String,
+        req period: u32 => "The period's number, from 0.",
+        req reason: String => "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored` or `readings_fall_short`; an open word.",
     }
 }
 
@@ -176,26 +183,18 @@ record! {
     /// The gap between the two sides and its interval (ADR-0036 §7).
     ///
     /// ```
-    /// let gap = taktsim_run::Gap { value: -5.3, half_width: Some(7.3), level: Some(0.95), degrees_of_freedom: Some(42), method: Some("welch".into()), spread_ratio: None };
+    /// let gap = taktsim_run::Gap { value: -5.3, half_width: Some(7.3), level: Some(0.95), degrees_of_freedom: Some(42), method: Some("welch".into()), spread_ratio: None, lower: Some(-12.6), upper: Some(2.0) };
     /// assert!(gap.value.abs() < gap.half_width.unwrap());
     /// ```
     pub struct Gap ("the gap of a compared value", "{value: -5.3}") {
-        /// Simulated minus measured.
-        req value: f64,
-        /// The interval's half-width, at `level`.
-        opt half_width: Option<f64>,
-        /// The interval's level, 1 − α/k.
-        opt level: Option<f64>,
-        /// Its degrees of freedom.
-        opt degrees_of_freedom: Option<u32>,
-        /// `welch`, `prediction_from_simulated`, `prediction_from_measured`,
-        /// `measured_only`, `simulated_only` or, over calendar shifts,
-        /// `prediction_both_spreads` (ADR-0042 §2).
-        opt method: Option<String>,
-        /// Over two or more calendar shifts: the plant's shift-to-shift spread over the
-        /// model's, each around the model's shift levels (ADR-0042 §3); absent when the
-        /// model's shifts do not vary within a run.
-        opt spread_ratio: Option<f64>,
+        req value: f64 => "Simulated minus measured.",
+        opt lower: Option<f64> => "The interval's lower end, `value` minus `half_width`: above 0, the model is higher than the data.",
+        opt upper: Option<f64> => "The interval's upper end, `value` plus `half_width`: below 0, the model is lower than the data.",
+        opt half_width: Option<f64> => "The interval's half-width, at `level`.",
+        opt level: Option<f64> => "The interval's level, 1 − α/k.",
+        opt degrees_of_freedom: Option<u32> => "Its degrees of freedom.",
+        opt method: Option<String> => "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only` or, over calendar shifts, `prediction_both_spreads`.",
+        opt spread_ratio: Option<f64> => "Over two or more calendar shifts: the plant's shift-to-shift spread over the model's, each around the model's shift levels; absent when the model's shifts do not vary within a run.",
     }
 }
 
@@ -203,16 +202,13 @@ record! {
     /// A threshold as declared, and its value in the metric's unit.
     ///
     /// ```
-    /// let threshold = taktsim_run::ThresholdEntry { relative: Some(0.03), absolute: None, value: 0.0005 };
+    /// let threshold = taktsim_run::ThresholdEntry { relative: Some(0.03), absolute: None, value: Some(0.0005) };
     /// assert_eq!(threshold.relative, Some(0.03));
     /// ```
     pub struct ThresholdEntry ("a threshold", "{relative: 0.03, value: 0.0005}") {
-        /// A share of the measured value, as a fraction.
-        opt relative: Option<f64>,
-        /// In the metric's unit.
-        opt absolute: Option<f64>,
-        /// In the metric's unit.
-        req value: f64,
+        opt relative: Option<f64> => "A share of the measured value, as a fraction.",
+        opt absolute: Option<f64> => "In the metric's unit.",
+        opt value: Option<f64> => "The threshold in the metric's unit; absent for a relative one without a measured value.",
     }
 }
 
@@ -224,12 +220,9 @@ record! {
     /// assert_eq!(data.kind, "events");
     /// ```
     pub struct DataEntry ("the data of a check", "{entity: \"Line 1\", signal: good, kind: events}") {
-        /// The entity, as in the data.
-        req entity: String,
-        /// The signal, as in the data.
-        req signal: String,
-        /// `events`, `interval_counts`, `counter` or `held`.
-        req kind: String,
+        req entity: String => "The entity, as in the data.",
+        req signal: String => "The signal, as in the data.",
+        req kind: String => "`events`, `interval_counts`, `counter`, `held` or `reported`.",
     }
 }
 
@@ -241,18 +234,11 @@ record! {
     /// assert_eq!(row.code, Some(6));
     /// ```
     pub struct RowEntry ("the row of a metric", "{code: 2, states: [idle, starved]}") {
-        /// A lead time's statistic.
-        opt statistic: Option<String>,
-        /// An OEE check's factor: `availability`, `performance`, `quality` or `oee`
-        /// (ADR-0039 §10).
-        opt factor: Option<String>,
-        /// A state code: the lowest, when several stand for the same states.
-        opt code: Option<u64>,
-        /// When several codes stand for the same states and are read as one row: all of
-        /// them, in numeric order (ADR-0046); absent for a row of one code.
-        opt codes: Option<Vec<u64>>,
-        /// The states the code stands for.
-        opt states: Option<Vec<String>>,
+        opt statistic: Option<String> => "A lead time's statistic.",
+        opt factor: Option<String> => "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+        opt code: Option<u64> => "A state code: the lowest, when several stand for the same states.",
+        opt codes: Option<Vec<u64>> => "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+        opt states: Option<Vec<String>> => "The states the code stands for.",
     }
 }
 
@@ -271,43 +257,33 @@ record! {
     ///     simulated: side.clone(),
     ///     measured: side,
     ///     gap: None,
-    ///     threshold: ThresholdEntry { relative: Some(0.03), absolute: None, value: 0.0 },
+    ///     threshold: ThresholdEntry { relative: Some(0.03), absolute: None, value: None },
     ///     verdict: "not_judged".into(),
-    ///     shown_within_threshold: None,
+    ///     over: None,
+    ///     gap_beyond_threshold: None,
     ///     differs_beyond: None,
     ///     reason: Some("no_measured_value".into()),
+    ///     next_step: None,
     ///     per_shift: None,
     /// };
     /// assert_eq!(entry.verdict, "not_judged");
     /// ```
     pub struct CheckEntry ("a compared value", "{metric: throughput(sink), verdict: agrees}") {
-        /// The metric, as in the result.
-        req metric: String,
-        /// The data it was compared with.
-        req data: DataEntry,
-        /// Which row of the metric.
-        req row: RowEntry,
-        /// The unit of the values, the result's base unit.
-        req unit: String,
-        /// The simulated side.
-        req simulated: SideEntry,
-        /// The measured side.
-        req measured: SideEntry,
-        /// The gap and its interval; `None` when neither side has a value.
-        opt gap: Option<Gap>,
-        /// The threshold.
-        req threshold: ThresholdEntry,
-        /// `agrees`, `differs` or `not_judged`.
-        req verdict: String,
-        /// Whether the whole interval lies within the threshold.
-        opt shown_within_threshold: Option<bool>,
-        /// For an agreement not shown within: how large a gap could have hidden.
-        opt differs_beyond: Option<f64>,
-        /// Why a value was not judged.
-        opt reason: Option<String>,
-        /// With calendar periods, each compared shift with a defined measured value:
-        /// shown, not judged; the verdict rests on the mean over them (ADR-0037 §10).
-        opt per_shift: Option<Vec<ShiftValue>>,
+        req metric: String => "The metric, as in the result.",
+        req data: DataEntry => "The data it was compared with.",
+        req row: RowEntry => "Which row of the metric.",
+        req unit: String => "The unit of the values, the result's base unit.",
+        req simulated: SideEntry => "The simulated side.",
+        req measured: SideEntry => "The measured side.",
+        opt gap: Option<Gap> => "The gap and its interval; absent when a side has no value. Without an interval, only `value` is there.",
+        req threshold: ThresholdEntry => "The threshold.",
+        opt over: Option<Over> => "The window of each compared period, from the period's start; absent with calendar shifts, where it is the shift.",
+        req verdict: String => "`agrees`: shown within the threshold. `differs`: the gap is beyond the threshold by more than chance explains. `cannot_tell_yet`: the data are too few to say, for the `reason`. `not_judged`: no interval could be formed, for the `reason`.",
+        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+        opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap. True beside `cannot_tell_yet`, more data could show that the value differs, not that it agrees.",
+        opt differs_beyond: Option<f64> => "For `not_shown_within`: how large a gap these data could not show.",
+        opt next_step: Option<NextStep> => "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
+        opt per_shift: Option<Vec<ShiftValue>> => "With calendar periods, each compared shift with a defined measured value: shown, not judged; the verdict rests on the mean over them.",
     }
 }
 
@@ -330,22 +306,13 @@ record! {
     /// assert_eq!(late.shift, "late");
     /// ```
     pub struct ShiftValue ("one compared shift of a value", "{number: 1, shift: late, measured: 0.021}") {
-        /// Its number in the run, as in the result's `shifts`.
-        req number: u32,
-        /// The name of its pattern entry.
-        req shift: String,
-        /// Its start, with the local offset in force then.
-        req from: String,
-        /// Its end, with the local offset in force then.
-        req to: String,
-        /// The value the data give over it.
-        req measured: f64,
-        /// The mean of its value across replications, or its exact value; `None` if
-        /// undefined in every replication.
-        opt simulated: Option<f64>,
-        /// What can be said about the simulated mean's error (ADR-0024 §4): its interval
-        /// across replications.
-        req accuracy: Vec<Accuracy>,
+        req number: u32 => "Its number in the run, as in the result's `shifts`.",
+        req shift: String => "The name of its pattern entry.",
+        req from: String => "Its start, with the local offset in force then.",
+        req to: String => "Its end, with the local offset in force then.",
+        req measured: f64 => "The value the data give over it.",
+        opt simulated: Option<f64> => "The mean of its value across replications, or its exact value; absent if undefined in every replication.",
+        req accuracy: Vec<Accuracy> => "What can be said about the error of `simulated`: its interval across replications.",
     }
 }
 
@@ -358,20 +325,13 @@ record! {
     /// fn replications(compared: &Compared) -> u32 { compared.replications }
     /// ```
     pub struct Compared ("what was compared", "{id: exp-…}") {
-        /// The id as given.
-        req id: String,
-        /// The stored document's `complete`.
-        req complete: bool,
-        /// The stored document's `stop_reason`.
-        req stop_reason: String,
-        /// The counted replications, 1 for one run.
-        req replications: u32,
-        /// The model's `experiment.start`.
-        req start: String,
-        /// The model's horizon.
-        req horizon: SimDuration,
-        /// The stored result's provenance, copied whole.
-        req provenance: Provenance,
+        req id: String => "The id as given.",
+        req complete: bool => "The stored document's `complete`.",
+        req stop_reason: String => "The stored document's `stop_reason`.",
+        req replications: u32 => "The counted replications, 1 for one run.",
+        req start: String => "The model's `experiment.start`.",
+        req horizon: SimDuration => "The model's horizon.",
+        req provenance: Provenance => "The stored result's provenance, copied whole.",
     }
 }
 
@@ -379,20 +339,16 @@ record! {
     /// The observation file a run was compared with.
     ///
     /// ```
-    /// let o = taktsim_run::ObservationsSummary { rows: 3, used: 2, unused: 1, sha256: "0".repeat(64), source_offsets: vec!["+01:00".into()] };
+    /// let o = taktsim_run::ObservationsSummary { rows: 3, used: 2, unused: 1, readings: Some(2), sha256: "0".repeat(64), source_offsets: vec!["+01:00".into()] };
     /// assert_eq!(o.rows, o.used + o.unused);
     /// ```
     pub struct ObservationsSummary ("the observations compared with", "{rows: 3, used: 2, unused: 1}") {
-        /// Its data rows.
-        req rows: u64,
-        /// Rows read into a measured value.
-        req used: u64,
-        /// Rows not used, each counted under one reason in `unused`.
-        req unused: u64,
-        /// The file's SHA-256.
-        req sha256: String,
-        /// The UTC offsets its timestamps were written in.
-        req source_offsets: Vec<String>,
+        req rows: u64 => "Its data rows.",
+        req used: u64 => "Rows read into a measured value.",
+        req unused: u64 => "Rows not used, each counted under one reason in `unused`.",
+        opt readings: Option<u64> => "For the checks of events and held values: their readings in the periods compared, not left out. Fewer than 10 are too few to judge them.",
+        req sha256: String => "The file's SHA-256.",
+        req source_offsets: Vec<String> => "The UTC offsets its timestamps were written in.",
     }
 }
 
@@ -405,8 +361,7 @@ record! {
     /// fn rows(against: &Against) -> u64 { against.observations.rows }
     /// ```
     pub struct Against ("what was compared with", "{observations: {rows: 3}}") {
-        /// The observation file.
-        req observations: ObservationsSummary,
+        req observations: ObservationsSummary => "The observation file.",
     }
 }
 
@@ -418,8 +373,7 @@ record! {
     /// assert_eq!(file.sha256.len(), 64);
     /// ```
     pub struct ChecksFileHash ("the checks file", "{sha256: …}") {
-        /// Its SHA-256.
-        req sha256: String,
+        req sha256: String => "Its SHA-256.",
     }
 }
 
@@ -431,16 +385,11 @@ record! {
     /// assert_eq!(p.index, 0);
     /// ```
     pub struct PeriodEntry ("a compared period", "{index: 0}") {
-        /// Its number, from 0; with calendar periods, the shift's number in the run.
-        req index: u32,
-        /// Its start, in the start's offset; a shift's in the offset in force then.
-        req from: String,
-        /// Its end, in the start's offset; a shift's in the offset in force then.
-        req to: String,
-        /// The data rows in it.
-        req rows: u64,
-        /// With calendar periods, the name of the shift's pattern entry (ADR-0037 §10).
-        opt shift: Option<String>,
+        req index: u32 => "Its number, from 0; with calendar periods, the shift's number in the run.",
+        req from: String => "Its start, in the start's offset; a shift's in the offset in force then.",
+        req to: String => "Its end, in the start's offset; a shift's in the offset in force then.",
+        req rows: u64 => "The data rows in it.",
+        opt shift: Option<String> => "With calendar periods, the name of the shift's pattern entry.",
     }
 }
 
@@ -452,16 +401,11 @@ record! {
     /// assert_eq!(Some(rate.stated / f64::from(rate.judged)), rate.per_value);
     /// ```
     pub struct ErrorRate ("the error rate", "{stated: 0.05}") {
-        /// The level for the whole comparison.
-        req stated: f64,
-        /// The values judged with an interval, k.
-        req judged: u32,
-        /// α/k; absent when no value was judged with an interval (ADR-0047 §3).
-        opt per_value: Option<f64>,
-        /// `bonferroni`.
-        req correction: String,
-        /// The assumptions, in words.
-        req assumes: Vec<String>,
+        req stated: f64 => "The level for the whole comparison.",
+        req judged: u32 => "The values judged with an interval, k.",
+        opt per_value: Option<f64> => "α/k; absent when no value was judged with an interval.",
+        req correction: String => "`bonferroni`.",
+        req assumes: Vec<String> => "The assumptions, in words.",
     }
 }
 
@@ -479,21 +423,64 @@ pub(crate) fn per_value(k: u32) -> Result<Option<f64>, StatsError> {
 }
 
 record! {
-    /// How many values agree, differ and were not judged.
+    /// How many values have each verdict; together, all of them.
     ///
     /// ```
-    /// let counts = taktsim_run::Counts { agrees: 7, agrees_not_shown: 2, differs: 1, not_judged: 0 };
-    /// assert!(counts.agrees_not_shown <= counts.agrees);
+    /// let counts = taktsim_run::Counts { agrees: 5, cannot_tell_yet: 2, differs: 1, not_judged: 0 };
+    /// assert_eq!(counts.agrees + counts.cannot_tell_yet + counts.differs + counts.not_judged, 8);
     /// ```
-    pub struct Counts ("the counts of verdicts", "{agrees: 1, agrees_not_shown: 0, differs: 0, not_judged: 0}") {
-        /// Values that agree.
-        req agrees: u32,
-        /// Of those, values not shown within their threshold.
-        req agrees_not_shown: u32,
-        /// Values that differ.
-        req differs: u32,
-        /// Values not judged.
-        req not_judged: u32,
+    pub struct Counts ("the counts of verdicts", "{agrees: 1, cannot_tell_yet: 0, differs: 0, not_judged: 0}") {
+        req agrees: u32 => "Values shown within their threshold.",
+        req cannot_tell_yet: u32 => "Values the data are too few to decide.",
+        req differs: u32 => "Values that differ.",
+        req not_judged: u32 => "Values not judged.",
+    }
+}
+
+record! {
+    /// What would help to decide a value: more seeds, more periods or more readings, as
+    /// fields a program can act on (ADR-0052).
+    ///
+    /// ```
+    /// use taktsim_run::NextStep;
+    ///
+    /// let step = NextStep {
+    ///     needs: vec!["more_seeds".into()],
+    ///     seeds: Some(18),
+    ///     seeds_are: Some("about".into()),
+    ///     run_arguments: Some(vec!["--seed".into(), "1..18".into()]),
+    ///     readings: None,
+    /// };
+    /// assert_eq!(step.needs, ["more_seeds"]);
+    /// ```
+    pub struct NextStep ("what would help to decide a value", "{needs: [more_seeds], seeds: 18, seeds_are: about, run_arguments: [\"--seed\", \"1..18\"]}") {
+        req needs: Vec<String> => "What would help, any one of them: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`. An open word.",
+        opt seeds: Option<u64> => "How many seeds could show the value within its threshold, if the gap and the spreads stay where they are.",
+        opt seeds_are: Option<String> => "How good `seeds` is: `about`, or `at_least` where only a lower bound is known.",
+        opt run_arguments: Option<Vec<String>> => "For `more_seeds`: arguments that `taktsim run` accepts for this model, in place of the `--seed` it was run with. More than 1,000 seeds need a budget of runs and of seconds; the seconds are a suggestion, an hour.",
+        opt readings: Option<CoverageWanted> => "For `more_readings`: the time compared, which the data should cover.",
+    }
+}
+
+record! {
+    /// The value a warning is about: its check and its row.
+    ///
+    /// ```
+    /// use taktsim_run::{CheckRef, DataEntry, RowEntry};
+    ///
+    /// let of = CheckRef {
+    ///     index: 1,
+    ///     metric: "lead_time(sink)".into(),
+    ///     row: RowEntry { statistic: Some("p90".into()), factor: None, code: None, codes: None, states: None },
+    ///     data: DataEntry { entity: "Line 1".into(), signal: "lead_time".into(), kind: "events".into() },
+    /// };
+    /// assert_eq!(of.row.statistic.as_deref(), Some("p90"));
+    /// ```
+    pub struct CheckRef ("the value a warning is about", "{index: 1, metric: lead_time(sink), row: {statistic: p90}}") {
+        req index: u64 => "The place of its check in the checks file's checks, from 0.",
+        req metric: String => "Its metric, as in the comparison's `checks`.",
+        req row: RowEntry => "Its row, as in the comparison's `checks`; without keys when the warning is about every row of the check.",
+        req data: DataEntry => "Its data, as in the comparison's `checks`.",
     }
 }
 
@@ -505,12 +492,9 @@ record! {
     /// assert_eq!(n.reason, "no_code");
     /// ```
     pub struct NotCompared ("a row not compared", "{metric: state_shares(weld), reason: no_code, state: setup}") {
-        /// The metric.
-        req metric: String,
-        /// `no_code`.
-        req reason: String,
-        /// The state named by no code.
-        req state: String,
+        req metric: String => "The metric.",
+        req reason: String => "`no_code`.",
+        req state: String => "The state named by no code.",
     }
 }
 
@@ -522,22 +506,14 @@ record! {
     /// assert!(g.first_row <= g.last_row);
     /// ```
     pub struct UnusedGroup ("a group of unused rows", "{reason: unmapped, entity: M3, signal: temperature, count: 2, first_row: 4, last_row: 9}") {
-        /// Why its rows were not used; an open word.
-        req reason: String,
-        /// Their entity.
-        req entity: String,
-        /// Their signal.
-        req signal: String,
-        /// How many.
-        req count: u64,
-        /// The first row's line.
-        req first_row: u64,
-        /// The last row's line.
-        req last_row: u64,
-        /// For `ignored_code`: the code.
-        opt code: Option<u64>,
-        /// For `ignored_code`: its label.
-        opt label: Option<String>,
+        req reason: String => "Why its rows were not used; an open word.",
+        req entity: String => "Their entity.",
+        req signal: String => "Their signal.",
+        req count: u64 => "How many.",
+        req first_row: u64 => "The first row's line.",
+        req last_row: u64 => "The last row's line.",
+        opt code: Option<u64> => "For `ignored_code`: the code.",
+        opt label: Option<String> => "For `ignored_code`: its label.",
     }
 }
 
@@ -562,6 +538,7 @@ record! {
     ///     longest_between: 87.0,
     ///     periods_compared: 5,
     ///     periods_without_readings: vec![1, 2, 3, 4],
+    ///     periods_left_out: vec![0],
     ///     checks_affected: vec![],
     ///     wanted: CoverageWanted {
     ///         from: "2026-03-02T06:00:00+01:00".into(),
@@ -581,7 +558,8 @@ record! {
         req longest_between: f64 => "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
         req periods_compared: u32 => "How many periods (or shifts) are compared: the length of the comparison's periods.",
         req periods_without_readings: Vec<u32> => "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
-        req checks_affected: Vec<CoverageCheck> => "The checks whose values read compared time before the first or after the last reading, in the order of the checks file.",
+        req periods_left_out: Vec<u32> => "The numbers of the periods (or shifts) left out of the checks of events and held values, because `before_first` or `after_last` is more than twice `longest_between` and lies in them (`readings_fall_short`).",
+        req checks_affected: Vec<CoverageCheck> => "The checks whose compared time reaches before the first or after the last reading, in the order of the checks file.",
         req wanted: CoverageWanted => "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
     }
 }
@@ -629,6 +607,9 @@ impl Eq for Coverage {}
 impl Eq for CoverageCheck {}
 impl Eq for CoverageWanted {}
 impl Eq for DataEntry {}
+impl Eq for RowEntry {}
+impl Eq for CheckRef {}
+impl Eq for NextStep {}
 
 /// The comparison of a stored run or experiment with measured data (ADR-0036 §8).
 /// `passed` is the only field a reader uses to decide.
@@ -640,8 +621,11 @@ impl Eq for DataEntry {}
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComparisonDocument {
-    /// True exactly when no value differs and every value was judged.
+    /// True exactly when `failed_because` is empty.
     pub passed: bool,
+    /// What made it fail, each once: `differs`, `not_judged`, `readings_fall_short`,
+    /// `too_few_readings`.
+    pub failed_because: Vec<String>,
     /// What was compared.
     pub compared: Compared,
     /// What it was compared with.
@@ -688,6 +672,7 @@ impl Encode for ComparisonDocument {
         Json::object([])
             .with("format", &COMPARISON_FORMAT)
             .with("passed", &self.passed)
+            .with("failed_because", &self.failed_because)
             .with("compared", &self.compared)
             .with("against", &self.against)
             .with("checks_file", &self.checks_file)
@@ -707,7 +692,7 @@ impl Encode for ComparisonDocument {
 
 impl Record for ComparisonDocument {
     const EXPECTED: &'static str = "a comparison";
-    const EXAMPLE: &'static str = "{format: taktsim-comparison/1, passed: true}";
+    const EXAMPLE: &'static str = "{format: taktsim-comparison/2, passed: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("Comparison");
     const DESCRIPTION: Option<&'static str> = Some(
         "The comparison of a stored run or experiment with measured data. `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
@@ -717,20 +702,41 @@ impl Record for ComparisonDocument {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let format = fields.required::<ComparisonFormat>("format");
         let passed = fields.required("passed");
+        fields.describe_key(
+            "passed",
+            "True exactly when `failed_because` is empty; the exit code is then 0, otherwise 5.",
+        );
+        let failed_because = fields.required("failed_because");
+        fields.describe_key("failed_because", "What made the comparison fail, each once: `differs` and `not_judged`, a value has that verdict; `readings_fall_short` and `too_few_readings`, a value cannot be told yet for that reason. An open word; empty when it passed.");
         let compared = fields.required("compared");
         let against = fields.required("against");
         let checks_file = fields.required("checks_file");
         let periods = fields.required("periods");
+        fields.describe_key(
+            "periods",
+            "Every compared period or shift, with its number of data rows.",
+        );
         let error_rate = fields.required("error_rate");
         let checks = fields.required("checks");
+        fields.describe_key("checks", "One entry per value asked for, in the checks file's order, and within a check by code.");
         let counts = fields.required("counts");
         let not_compared = fields.required("not_compared");
+        fields.describe_key(
+            "not_compared",
+            "States of a compared component that no code of the checks file names.",
+        );
         let unused = fields.required("unused");
+        fields.describe_key("unused", "Every data row not used, in groups with one reason; `rows` of the observations is `used` plus these counts.");
         let taktsim_version = fields.required("taktsim_version");
         let warnings = fields.optional::<Vec<Diagnostic>>("warnings");
+        fields.describe_key(
+            "warnings",
+            "The comparison's warnings, as on stderr; absent when there is none.",
+        );
         format?;
         Some(Self {
             passed: passed?,
+            failed_because: failed_because?,
             compared: compared?,
             against: against?,
             checks_file: checks_file?,
@@ -750,7 +756,7 @@ impl Record for ComparisonDocument {
 ///
 /// ```
 /// let schema = taktsim_run::comparison_schema();
-/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-comparison/1");
+/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-comparison/2");
 /// ```
 #[must_use]
 pub fn comparison_schema() -> Json {

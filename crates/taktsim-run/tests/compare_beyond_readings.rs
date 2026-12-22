@@ -171,7 +171,7 @@ fn a_weekend_stop_inside_one_period_is_said_only_at_the_files_end() {
     );
     // Said once, after the answer, in plain words.
     let text = text::comparison(&document, Detail::Plain);
-    let statement = "\n\nThe data cover only part of the time compared: their readings run from 2026-03-02 06:15 to 2026-03-06 21:45, the comparison from 2026-03-02 06:00 to 2026-03-09 06:00. Of the 168 h compared, 15 min come before the first reading and 56 h 15 min after the last, with no parts counted at sink.\n\n";
+    let statement = "\n\nThe data cover only part of the time compared: their readings run from 2026-03-02 06:15 to 2026-03-06 21:45, the comparison from 2026-03-02 06:00 to 2026-03-09 06:00. Of the 168 h compared, 15 min come before the first reading and 56 h 15 min after the last. That is more than twice the longest time between two readings, 8 h 30 min, so the period is left out.\n\n";
     assert!(text.contains(statement), "{text}");
     assert_eq!(text.matches("cover only part").count(), 1);
 }
@@ -207,7 +207,7 @@ fn nights_off_on_a_calendar_are_no_silence() {
     );
     let text = text::comparison(&document, Detail::Plain);
     assert!(
-        text.contains(" Of the 32 h compared, 15 min come before the first reading and 10 h 15 min after the last, with no parts counted at sink.\n"),
+        text.contains(" Of the 32 h compared, 15 min come before the first reading and 10 h 15 min after the last. That is more than twice the longest time between two readings, 30 min, so 1 of the 2 shifts is left out.\n"),
         "{text}"
     );
 }
@@ -278,8 +278,7 @@ fn only_events_and_held_values_read_beyond_the_readings() {
     assert_eq!(coverage.after_last, 8.0 * 3600.0 - 60.0);
     assert_eq!(coverage.checks_affected[0].data.kind, "held");
     assert!(
-        text::comparison(&document, Detail::Plain)
-            .contains(", with weld's state kept as last read.\n"),
+        text::comparison(&document, Detail::Plain).contains(", so the period is left out.\n"),
         "{}",
         text::comparison(&document, Detail::Plain)
     );
@@ -346,7 +345,7 @@ fn kinds_that_need_their_readings_do_not_count_as_read_beyond() {
     assert_eq!(affected, ["lead_time(sink)"]);
     let text = text::comparison(&document, Detail::Plain);
     assert!(
-        text.contains("their only reading is at 2026-03-02 14:00; the comparison runs from 2026-03-02 06:00 to 14:00. Of the 8 h compared, 8 h come before it, with no parts timed at sink.\n"),
+        text.contains("their only reading is at 2026-03-02 14:00; the comparison runs from 2026-03-02 06:00 to 14:00. Of the 8 h compared, 8 h come before it, so the period is left out for the values read from single events and states.\n"),
         "{text}"
     );
 }

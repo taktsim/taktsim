@@ -86,7 +86,7 @@ fn every_example_in_describe_runs() {
     dir.write(
         "line.checks.yaml",
         "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\n\
-         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 50%}}]\n",
+         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 8h, stamped: end}, threshold: {relative: 50%}}]\n",
     );
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
     // `what-if`'s second experiment.

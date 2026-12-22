@@ -6,7 +6,10 @@
 use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 use taktsim_units::SimDuration;
 
-use crate::comparison::record;
+use crate::comparison::{
+    CheckEntry, Compared, ComparisonDocument, Counts, DataEntry, Gap, NextStep, RowEntry,
+    ThresholdEntry, record,
+};
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
 use crate::result::{
@@ -33,8 +36,16 @@ pub const RESULT_SUMMARY_FORMAT: &str = "taktsim-result-summary/1";
 /// ```
 pub const WHAT_IF_SUMMARY_FORMAT: &str = "taktsim-what-if-summary/1";
 
+/// The format of a [`ComparisonSummary`].
+///
+/// ```
+/// assert_eq!(taktsim_run::COMPARISON_SUMMARY_FORMAT, "taktsim-comparison-summary/1");
+/// ```
+pub const COMPARISON_SUMMARY_FORMAT: &str = "taktsim-comparison-summary/1";
+
 format_word!(ResultSummaryFormat, RESULT_SUMMARY_FORMAT);
 format_word!(WhatIfSummaryFormat, WHAT_IF_SUMMARY_FORMAT);
+format_word!(ComparisonSummaryFormat, COMPARISON_SUMMARY_FORMAT);
 
 /// The levels of a summary with a line per entry: its keys, and the entries of each
 /// list. A value stands on one line.
@@ -481,6 +492,20 @@ impl From<&WhatIfRun> for SummaryCompared {
     }
 }
 
+impl From<&Compared> for SummaryCompared {
+    fn from(full: &Compared) -> Self {
+        Self {
+            id: full.id.clone(),
+            complete: full.complete,
+            stop_reason: full.stop_reason.clone(),
+            replications: full.replications,
+            provenance: SummaryProvenance {
+                model_hash: full.provenance.model_hash.to_string(),
+            },
+        }
+    }
+}
+
 record! {
     /// Whether the two results are paired by seed, without the seeds.
     ///
@@ -517,7 +542,7 @@ record! {
     /// ```
     pub struct SummarySide ("one side's value", "{value: 0.5}") {
         /// The value; absent where undefined.
-        opt value: Option<f64> => "The value; absent where undefined. Its own accuracy is in that result's summary.",
+        opt value: Option<f64> => "The value; absent where undefined. The full document has its accuracy.",
     }
 }
 
@@ -854,6 +879,291 @@ impl Record for WhatIfSummary {
 #[must_use]
 pub fn what_if_summary_schema() -> Json {
     record_schema::<WhatIfSummary>().with("title", &WHAT_IF_SUMMARY_FORMAT)
+}
+
+record! {
+    /// How much of the data a comparison used.
+    ///
+    /// ```
+    /// let o = taktsim_run::SummaryObservations { rows: 3, used: 2, unused: 1, readings: Some(2) };
+    /// assert_eq!(o.rows, o.used + o.unused);
+    /// ```
+    pub struct SummaryObservations ("how much of the data was used", "{rows: 3, used: 2, unused: 1}") {
+        /// Its data rows.
+        req rows: u64 => "The file's data rows.",
+        /// Rows read into a measured value.
+        req used: u64 => "Rows read into a measured value.",
+        /// Rows not used.
+        req unused: u64 => "Rows not used; the full document says why, in `unused`.",
+        /// The readings of events and held values.
+        opt readings: Option<u64> => "For the checks of events and held values: their readings in the periods compared, not left out. Fewer than 10 are too few to judge them.",
+    }
+}
+
+record! {
+    /// The data a comparison read.
+    ///
+    /// ```
+    /// fn rows(against: &taktsim_run::SummaryAgainst) -> u64 { against.observations.rows }
+    /// ```
+    pub struct SummaryAgainst ("what was compared with", "{observations: {rows: 3, used: 2, unused: 1}}") {
+        /// The observation file.
+        req observations: SummaryObservations => "The observation file.",
+    }
+}
+
+record! {
+    /// The gap of a compared value, with the ends of its interval.
+    ///
+    /// ```
+    /// let gap = taktsim_run::SummaryGap { value: 0.02, lower: Some(0.01), upper: Some(0.03) };
+    /// assert!(gap.lower > Some(0.0));
+    /// ```
+    pub struct SummaryGap ("a gap", "{value: 0.02, lower: 0.01, upper: 0.03}") {
+        /// Simulated minus measured.
+        req value: f64 => "Simulated minus measured, in the value's unit.",
+        /// The interval's lower end.
+        opt lower: Option<f64> => "The interval's lower end: above 0, the model is higher than the data.",
+        /// The interval's upper end.
+        opt upper: Option<f64> => "The interval's upper end: below 0, the model is lower than the data.",
+    }
+}
+
+impl From<&Gap> for SummaryGap {
+    fn from(full: &Gap) -> Self {
+        Self {
+            value: full.value,
+            lower: full.lower,
+            upper: full.upper,
+        }
+    }
+}
+
+record! {
+    /// One value of a comparison with measured data.
+    ///
+    /// ```
+    /// fn verdict(value: &taktsim_run::SummaryCheck) -> &str { &value.verdict }
+    /// ```
+    pub struct SummaryCheck ("a compared value", "{metric: throughput(sink), verdict: agrees}") {
+        /// The metric.
+        req metric: String => "The metric, as in the result.",
+        /// The data it was compared with.
+        req data: DataEntry => "The data it was compared with.",
+        /// Which row of the metric.
+        req row: RowEntry => "Which row of the metric.",
+        /// The unit.
+        req unit: String => "The unit of the values, the result's base unit.",
+        /// The simulated side.
+        req simulated: SummarySide => "The simulated side.",
+        /// The measured side.
+        req measured: SummarySide => "The measured side.",
+        /// The gap.
+        opt gap: Option<SummaryGap> => "The gap and its interval; absent when a side has no value.",
+        /// The threshold.
+        req threshold: ThresholdEntry => "The threshold.",
+        /// The verdict.
+        req verdict: String => "`agrees`, `differs`, `cannot_tell_yet` or `not_judged`.",
+        /// Why it cannot be told or was not judged.
+        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+        /// Whether the gap itself is larger than the threshold.
+        opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap.",
+        /// What would help.
+        opt next_step: Option<NextStep> => "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
+    }
+}
+
+impl From<&CheckEntry> for SummaryCheck {
+    fn from(full: &CheckEntry) -> Self {
+        Self {
+            metric: full.metric.clone(),
+            data: full.data.clone(),
+            row: full.row.clone(),
+            unit: full.unit.clone(),
+            simulated: SummarySide {
+                value: full.simulated.value,
+            },
+            measured: SummarySide {
+                value: full.measured.value,
+            },
+            gap: full.gap.as_ref().map(Into::into),
+            threshold: full.threshold.clone(),
+            verdict: full.verdict.clone(),
+            reason: full.reason.clone(),
+            gap_beyond_threshold: full.gap_beyond_threshold,
+            next_step: full.next_step.clone(),
+        }
+    }
+}
+
+record! {
+    /// How often a comparison's `differs` may be wrong, without its assumptions.
+    ///
+    /// ```
+    /// let rate = taktsim_run::SummaryCompareRate { stated: 0.05, judged: 7 };
+    /// assert_eq!(rate.judged, 7);
+    /// ```
+    pub struct SummaryCompareRate ("the error rate", "{stated: 0.05, judged: 7}") {
+        /// The level for the whole comparison.
+        req stated: f64 => "How often a correct model gets one `differs` or more, at most, under the assumptions in the full document.",
+        /// The values judged with an interval.
+        req judged: u32 => "The values judged with an interval, over which that level is shared.",
+    }
+}
+
+/// What `compare --format json-summary` prints: the part of a [`ComparisonDocument`] an
+/// agent reads to decide its next step.
+///
+/// ```
+/// use taktsim_run::{ComparisonDocument, ComparisonSummary};
+///
+/// fn short(document: &ComparisonDocument) -> String { ComparisonSummary::of(document).to_text() }
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct ComparisonSummary {
+    /// Whether the comparison passed.
+    pub passed: bool,
+    /// What made it fail.
+    pub failed_because: Vec<String>,
+    /// The stored run or experiment.
+    pub compared: SummaryCompared,
+    /// The data.
+    pub against: SummaryAgainst,
+    /// Every value compared.
+    pub checks: Vec<SummaryCheck>,
+    /// The counts of verdicts.
+    pub counts: Counts,
+    /// How often a `differs` may be wrong.
+    pub error_rate: SummaryCompareRate,
+    /// The warnings but `compare.not_shown_within`, whose facts are in its value.
+    pub warnings: Vec<Diagnostic>,
+}
+
+impl ComparisonSummary {
+    /// The summary of `document`.
+    ///
+    /// ```
+    /// use taktsim_run::{ComparisonDocument, ComparisonSummary};
+    ///
+    /// fn passed(document: &ComparisonDocument) -> bool { ComparisonSummary::of(document).passed }
+    /// ```
+    #[must_use]
+    pub fn of(document: &ComparisonDocument) -> Self {
+        let observations = &document.against.observations;
+        Self {
+            passed: document.passed,
+            failed_because: document.failed_because.clone(),
+            compared: (&document.compared).into(),
+            against: SummaryAgainst {
+                observations: SummaryObservations {
+                    rows: observations.rows,
+                    used: observations.used,
+                    unused: observations.unused,
+                    readings: observations.readings,
+                },
+            },
+            checks: document.checks.iter().map(Into::into).collect(),
+            counts: document.counts.clone(),
+            error_rate: SummaryCompareRate {
+                stated: document.error_rate.stated,
+                judged: document.error_rate.judged,
+            },
+            warnings: document
+                .warnings
+                .iter()
+                .filter(|w| w.type_name != "compare.not_shown_within")
+                .map(|w| Diagnostic {
+                    found: None,
+                    allowed: None,
+                    example: None,
+                    ..w.clone()
+                })
+                .collect(),
+        }
+    }
+
+    /// The summary as printed: keys sorted, a line per value, `\n` line ends.
+    ///
+    /// ```
+    /// use taktsim_run::ComparisonSummary;
+    ///
+    /// fn print(summary: &ComparisonSummary) -> String { summary.to_text() }
+    /// ```
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        text_of(self)
+    }
+}
+
+impl Encode for ComparisonSummary {
+    fn encode(&self) -> Json {
+        Json::object([])
+            .with("format", &COMPARISON_SUMMARY_FORMAT)
+            .with("passed", &self.passed)
+            .with("failed_because", &self.failed_because)
+            .with("compared", &self.compared)
+            .with("against", &self.against)
+            .with("checks", &self.checks)
+            .with("counts", &self.counts)
+            .with("error_rate", &self.error_rate)
+            .with_optional(
+                "warnings",
+                (!self.warnings.is_empty()).then_some(&self.warnings),
+            )
+    }
+}
+
+impl Record for ComparisonSummary {
+    const EXPECTED: &'static str = "a comparison's summary";
+    const EXAMPLE: &'static str = "{format: taktsim-comparison-summary/1, passed: true}";
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The short form of a comparison with measured data: a part of `taktsim-comparison/2` with the same keys and values. Left out: the values per run, period and shift, each side's accuracy, how each interval was formed, the rows not used, the assumptions, and the warnings of values whose `reason` is `not_shown_within`. Readers use `passed` to decide and ignore unknown keys.",
+    );
+    const OPEN: bool = true;
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let format = fields.required::<ComparisonSummaryFormat>("format");
+        let passed = fields.required("passed");
+        fields.describe_key(
+            "passed",
+            "True exactly when `failed_because` is empty; the exit code is then 0, otherwise 5.",
+        );
+        let failed_because = fields.required("failed_because");
+        fields.describe_key("failed_because", "What made the comparison fail, each once: `differs`, `not_judged`, `readings_fall_short`, `too_few_readings`. An open word.");
+        let compared = fields.required("compared");
+        let against = fields.required("against");
+        let checks = fields.required("checks");
+        fields.describe_key("checks", "One entry per value asked for, in the checks file's order, and within a check by code.");
+        let counts = fields.required("counts");
+        let error_rate = fields.required("error_rate");
+        let warnings = fields.optional::<Vec<Diagnostic>>("warnings");
+        fields.describe_key(
+            "warnings",
+            "The other warnings, without `found`, `allowed` and `example`; absent when there is none.",
+        );
+        format?;
+        Some(Self {
+            passed: passed?,
+            failed_because: failed_because?,
+            compared: compared?,
+            against: against?,
+            checks: checks?,
+            counts: counts?,
+            error_rate: error_rate?,
+            warnings: warnings?.unwrap_or_default(),
+        })
+    }
+}
+
+/// The JSON Schema of a [`ComparisonSummary`].
+///
+/// ```
+/// let schema = taktsim_run::comparison_summary_schema();
+/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-comparison-summary/1");
+/// ```
+#[must_use]
+pub fn comparison_summary_schema() -> Json {
+    record_schema::<ComparisonSummary>().with("title", &COMPARISON_SUMMARY_FORMAT)
 }
 
 /// Whether the full document already says what `warning` says, so that `--format

@@ -84,15 +84,14 @@ pub fn metric(kind: &str, row: Option<&str>) -> Option<String> {
 }
 
 /// What a comparison says of one value, in words for a person (ADR-0049 §4). Each maps
-/// exactly to the comparison document's words: the counts of its `counts`, and the
-/// `verdict` and `shown_within_threshold` of each value.
+/// exactly to the comparison document's `verdict` (ADR-0052 §2).
 ///
 /// ```
 /// use taktsim_run::text::words::Verdict;
 ///
-/// assert_eq!(Verdict::of("agrees", Some(false)), Verdict::CannotTellYet);
-/// assert_eq!(Verdict::of("agrees", Some(false)).as_str(), "can't tell yet");
-/// assert_eq!(Verdict::of("differs", Some(false)), Verdict::DoesNotMatch);
+/// assert_eq!(Verdict::of("cannot_tell_yet"), Verdict::CannotTellYet);
+/// assert_eq!(Verdict::of("cannot_tell_yet").as_str(), "can't tell yet");
+/// assert_eq!(Verdict::of("differs"), Verdict::DoesNotMatch);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
@@ -100,10 +99,10 @@ pub enum Verdict {
     DoesNotMatch,
     /// `not_judged`: no interval could be formed.
     CouldNotCheck,
-    /// `agrees` with `shown_within_threshold: false` (`counts.agrees_not_shown`): the
-    /// data are too few to show the gap within the threshold, or beyond it.
+    /// `cannot_tell_yet`: the data are too few to show the gap within the threshold, or
+    /// beyond it.
     CannotTellYet,
-    /// `agrees` otherwise: the data show the gap within the threshold.
+    /// `agrees`: the data show the gap within the threshold.
     Matches,
 }
 
@@ -116,22 +115,21 @@ impl Verdict {
         Self::Matches,
     ];
 
-    /// The verdict for a value whose document says `verdict` and
-    /// `shown_within_threshold`. An unknown verdict word is [`Verdict::CouldNotCheck`],
-    /// as the document counts it.
+    /// The verdict for a value whose document says `verdict`. An unknown word is
+    /// [`Verdict::CouldNotCheck`], as the document counts it.
     ///
     /// ```
     /// use taktsim_run::text::words::Verdict;
     ///
-    /// assert_eq!(Verdict::of("agrees", Some(true)), Verdict::Matches);
-    /// assert_eq!(Verdict::of("not_judged", None), Verdict::CouldNotCheck);
+    /// assert_eq!(Verdict::of("agrees"), Verdict::Matches);
+    /// assert_eq!(Verdict::of("not_judged"), Verdict::CouldNotCheck);
     /// ```
     #[must_use]
-    pub fn of(verdict: &str, shown_within_threshold: Option<bool>) -> Self {
-        match (verdict, shown_within_threshold) {
-            ("differs", _) => Self::DoesNotMatch,
-            ("agrees", Some(false)) => Self::CannotTellYet,
-            ("agrees", Some(true) | None) => Self::Matches,
+    pub fn of(verdict: &str) -> Self {
+        match verdict {
+            "differs" => Self::DoesNotMatch,
+            "cannot_tell_yet" => Self::CannotTellYet,
+            "agrees" => Self::Matches,
             _ => Self::CouldNotCheck,
         }
     }
@@ -170,8 +168,8 @@ impl Verdict {
     }
 }
 
-/// Why a comparison could not check a value, in plain words, from the document's
-/// `reason`. An unknown reason is its own word.
+/// Why a comparison could not check a value, or has too little data for it, in plain
+/// words, from the document's `reason`. An unknown reason is its own word.
 ///
 /// ```
 /// use taktsim_run::text::words::not_checked;
@@ -184,6 +182,8 @@ pub fn not_checked(reason: &str) -> &str {
         "no_spread" => "no spread to judge by: run more seeds, or compare more periods",
         "undefined_in_run" => "the model has no value in some runs",
         "no_measured_value" => "the data have no value in any period",
+        "readings_fall_short" => "the data stop too early",
+        "too_few_readings" => "too few readings",
         other => other,
     }
 }
@@ -298,21 +298,18 @@ fn is_reference(inside: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Each verdict maps to exactly one pair of the document's words, and the counts
-    /// follow (ADR-0049 §4).
+    /// Each verdict maps to exactly one of the document's words (ADR-0049 §4).
     #[test]
     fn the_verdict_words_map_to_the_documents() {
         let cases = [
-            ("agrees", Some(true), Verdict::Matches),
-            ("agrees", None, Verdict::Matches),
-            ("agrees", Some(false), Verdict::CannotTellYet),
-            ("differs", Some(false), Verdict::DoesNotMatch),
-            ("differs", None, Verdict::DoesNotMatch),
-            ("not_judged", None, Verdict::CouldNotCheck),
-            ("unknown", None, Verdict::CouldNotCheck),
+            ("agrees", Verdict::Matches),
+            ("cannot_tell_yet", Verdict::CannotTellYet),
+            ("differs", Verdict::DoesNotMatch),
+            ("not_judged", Verdict::CouldNotCheck),
+            ("unknown", Verdict::CouldNotCheck),
         ];
-        for (word, shown, verdict) in cases {
-            assert_eq!(Verdict::of(word, shown), verdict, "{word} {shown:?}");
+        for (word, verdict) in cases {
+            assert_eq!(Verdict::of(word), verdict, "{word}");
         }
         let words: Vec<&str> = Verdict::ALL.iter().map(|v| v.as_str()).collect();
         assert_eq!(

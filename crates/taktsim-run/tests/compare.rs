@@ -378,10 +378,13 @@ fn a_state_under_two_codes_with_different_states_is_refused() {
 fn zero_codes_are_one_line_per_check() {
     // Neither machine is ever down (no failures) nor blocked (each keeps up); both are
     // busy all hour in the data, which has a row in the hour for each.
-    let csv = "2026-03-02T05:50:00Z,Cut,state,1,1\n\
-               2026-03-02T05:50:00Z,Weld,state,1,1\n\
-               2026-03-02T06:30:00Z,Cut,state,1,1\n\
-               2026-03-02T06:30:00Z,Weld,state,1,1\n";
+    let mut csv = String::new();
+    for time in ["05:50", "06:10", "06:20", "06:30", "06:40", "06:50"] {
+        for entity in ["Cut", "Weld"] {
+            let _ = writeln!(csv, "2026-03-02T{time}:00Z,{entity},state,1,1");
+        }
+    }
+    let csv = csv.as_str();
     let states = "{\"1\": busy, \"2\": idle, \"3\": down, \"4\": blocked}";
     let entry = |id: &str, entity: &str, states: &str| {
         format!(
@@ -751,6 +754,17 @@ proptest! {
         prop_assert_eq!(o.rows, rows.len() as u64);
         prop_assert_eq!(o.rows, o.used + o.unused);
         prop_assert_eq!(o.unused, listed);
+        // ADR-0052 §2: the counts are of every value, what fails is said, and no
+        // value of fewer than ten readings is decided.
+        let c = &document.counts;
+        let all = c.agrees + c.cannot_tell_yet + c.differs + c.not_judged;
+        prop_assert_eq!(all as usize, document.checks.len());
+        prop_assert_eq!(document.passed, document.failed_because.is_empty());
+        let decided = document.checks.iter().any(|e| {
+            matches!(e.verdict.as_str(), "agrees" | "differs")
+                || e.reason.as_deref() == Some("not_shown_within")
+        });
+        prop_assert!(!decided || o.readings >= Some(10), "{:?}", o.readings);
         for group in &document.unused {
             for line in [group.first_row, group.last_row] {
                 let (entity, signal) = keys[usize::try_from(line).unwrap() - 2];
@@ -1143,7 +1157,9 @@ fn errors_for_a_wrong_kind_of_data_agree() {
 
 #[test]
 fn absolute_thresholds_read_in_the_metrics_unit() {
-    let csv = "2026-03-02T06:30:00Z,Line,good,10,parts\n2026-03-02T06:40:00Z,Line,lead_time,90,s\n";
+    // Counts of 0 at both ends of the hour: the data cover it.
+    let csv = "2026-03-02T06:00:00Z,Line,good,0,parts\n2026-03-02T06:30:00Z,Line,good,10,parts\n\
+               2026-03-02T06:40:00Z,Line,lead_time,90,s\n2026-03-02T07:00:00Z,Line,good,0,parts\n";
     let document = comparison(
         csv,
         &checks(
@@ -1152,13 +1168,13 @@ fn absolute_thresholds_read_in_the_metrics_unit() {
              - {metric: \"lead_time(sink)[statistic=p90]\", data: {entity: Line, signal: lead_time, kind: events}, threshold: {absolute: 1.5min}}\n",
         ),
     );
-    let thresholds: Vec<(Option<f64>, f64)> = document
+    let thresholds: Vec<(Option<f64>, Option<f64>)> = document
         .checks
         .iter()
         .map(|c| (c.threshold.absolute, c.threshold.value))
         .collect();
-    assert!(close(Some(thresholds[0].1), 6.0 / 3600.0), "{thresholds:?}");
-    assert!(close(Some(thresholds[1].1), 90.0), "{thresholds:?}");
+    assert!(close(thresholds[0].1, 6.0 / 3600.0), "{thresholds:?}");
+    assert!(close(thresholds[1].1, 90.0), "{thresholds:?}");
     assert_eq!(document.checks[1].row.statistic.as_deref(), Some("p90"));
     assert!(close(document.checks[1].measured.values[0], 90.0));
 }
@@ -1401,7 +1417,12 @@ fn compare_judges_a_share_with_stops() {
                2026-03-02T09:00:00Z,Cut,state,5,1\n\
                2026-03-02T09:30:00Z,Cut,state,1,1\n\
                2026-03-02T14:00:00Z,Cut,state,9,1\n\
-               2026-03-02T14:40:00Z,Cut,state,1,1\n";
+               2026-03-02T14:40:00Z,Cut,state,1,1\n\
+               2026-03-02T16:00:00Z,Cut,state,1,1\n\
+               2026-03-02T17:00:00Z,Cut,state,1,1\n\
+               2026-03-02T18:00:00Z,Cut,state,1,1\n\
+               2026-03-02T19:00:00Z,Cut,state,1,1\n\
+               2026-03-02T20:00:00Z,Cut,state,1,1\n";
     let entry = "  - {metric: state_shares(cut), data: {entity: Cut, signal: state, kind: held}, \
         states: {\"1\": busy, \"5\": stopped, \"9\": \"off\"}, threshold: {absolute: 2%}}\n";
     let stored_id = StoredId::Experiment(response.result.experiment_id.clone().unwrap());
@@ -1428,7 +1449,13 @@ fn compare_judges_a_share_with_stops() {
             .copied()
             .unwrap();
         assert_ne!(reason, Some("no_spread"), "{verdicts:?}");
-        assert!(matches!(verdict, "agrees" | "differs"), "{verdicts:?}");
+        assert!(
+            matches!(
+                (verdict, reason),
+                ("agrees" | "differs", None) | ("cannot_tell_yet", Some("not_shown_within"))
+            ),
+            "{verdicts:?}"
+        );
     }
 }
 
@@ -1534,6 +1561,21 @@ fn judged_on_the_plant(
     );
 }
 
+/// Two shifts' counts: 10 + 5 in early, 7 between the two, 4 + 20 in late; the counts of 0
+/// give both shifts together the ten readings a verdict needs.
+const TWO_SHIFTS_BY_HAND: &str = "2026-03-02T06:30:00Z,Line,good,10,parts
+2026-03-02T06:40:00Z,Line,good,0,parts
+2026-03-02T06:50:00Z,Line,good,0,parts
+2026-03-02T07:00:00Z,Line,good,0,parts
+2026-03-02T07:59:00Z,Line,good,5,parts
+2026-03-02T08:00:00Z,Line,good,7,parts
+2026-03-02T09:00:00Z,Line,good,4,parts
+2026-03-02T09:20:00Z,Line,good,0,parts
+2026-03-02T09:40:00Z,Line,good,0,parts
+2026-03-02T10:00:00Z,Line,good,20,parts
+2026-03-02T10:20:00Z,Line,good,0,parts
+";
+
 /// Each shift is a window `[from, to)`: early's throughput is (10 + 5) parts / 2 h,
 /// late's (4 + 20) / 2 h, and the measured value is one, their mean (ADR-0037 §10).
 /// The simulated value is the mean of the same shifts' values in the run; a model
@@ -1542,14 +1584,9 @@ fn judged_on_the_plant(
 /// before). Each shift is shown with its own values.
 #[test]
 fn compare_shifts_by_hand() {
-    let csv = "2026-03-02T06:30:00Z,Line,good,10,parts\n\
-               2026-03-02T07:59:00Z,Line,good,5,parts\n\
-               2026-03-02T08:00:00Z,Line,good,7,parts\n\
-               2026-03-02T09:00:00Z,Line,good,4,parts\n\
-               2026-03-02T10:00:00Z,Line,good,20,parts\n";
     let (document, result) = compared_with(
         CALENDAR,
-        csv,
+        TWO_SHIFTS_BY_HAND,
         &checks("periods: {calendar: plan}\n", THROUGHPUT),
     );
     let check = &document.checks[0];
@@ -1604,14 +1641,14 @@ fn compare_shifts_by_hand() {
                 Some("early"),
                 shifts[0].from.as_str(),
                 shifts[0].to.as_str(),
-                2
+                5
             ),
             (
                 1,
                 Some("late"),
                 shifts[1].from.as_str(),
                 shifts[1].to.as_str(),
-                2
+                5
             )
         ]
     );
@@ -1689,7 +1726,7 @@ fn outside_shifts_rows_are_unused() {
     // Only late has rows: early is undefined, and the mean is late's alone.
     let document = compared_with(
         CALENDAR,
-        "2026-03-02T09:30:00Z,Line,good,6,parts\n",
+        "2026-03-02T09:00:00Z,Line,good,0,parts\n2026-03-02T09:30:00Z,Line,good,6,parts\n2026-03-02T11:00:00Z,Line,good,0,parts\n",
         &checks("periods: {calendar: plan}\n", THROUGHPUT),
     )
     .0;

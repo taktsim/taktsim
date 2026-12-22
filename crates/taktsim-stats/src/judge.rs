@@ -337,7 +337,8 @@ impl GapInterval {
 /// use taktsim_stats::Verdict;
 ///
 /// assert_eq!(Verdict::Differs.as_str(), "differs");
-/// assert_eq!(Verdict::Agrees { shown_within_threshold: false }.as_str(), "agrees");
+/// assert_eq!(Verdict::Agrees { shown_within_threshold: true }.as_str(), "agrees");
+/// assert_eq!(Verdict::Agrees { shown_within_threshold: false }.as_str(), "cannot_tell_yet");
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -354,7 +355,8 @@ pub enum Verdict {
 }
 
 impl Verdict {
-    /// The verdict's word in the comparison document.
+    /// The verdict's word in the comparison document: `agrees` only when it is shown
+    /// (ADR-0052 §2).
     ///
     /// ```
     /// use taktsim_stats::{NotJudged, Verdict};
@@ -364,7 +366,12 @@ impl Verdict {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Agrees { .. } => "agrees",
+            Self::Agrees {
+                shown_within_threshold: true,
+            } => "agrees",
+            Self::Agrees {
+                shown_within_threshold: false,
+            } => "cannot_tell_yet",
             Self::Differs => "differs",
             Self::NotJudged(_) => "not_judged",
         }

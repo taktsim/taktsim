@@ -400,7 +400,7 @@
           "base": {
             "properties": {
               "value": {
-                "description": "The value; absent where undefined. Its own accuracy is in that result's summary.",
+                "description": "The value; absent where undefined. The full document has its accuracy.",
                 "type": "number"
               }
             },
@@ -506,7 +506,7 @@
           "other": {
             "properties": {
               "value": {
-                "description": "The value; absent where undefined. Its own accuracy is in that result's summary.",
+                "description": "The value; absent where undefined. The full document has its accuracy.",
                 "type": "number"
               }
             },
