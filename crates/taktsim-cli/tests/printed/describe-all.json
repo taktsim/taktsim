@@ -107,6 +107,7 @@
             "Assembly",
             "Buffer",
             "Inspection",
+            "Line",
             "Machine",
             "ShiftCalendar",
             "Sink",
@@ -1919,10 +1920,23 @@
       "takes": [
         "Assembly",
         "Inspection",
+        "Line",
         "Machine",
         "ShiftCalendar",
         "Source",
         "Split"
+      ],
+      "unit": "share"
+    },
+    {
+      "comparable": false,
+      "forms": [
+        "stop_share(<id>)"
+      ],
+      "name": "stop_share",
+      "observable": true,
+      "takes": [
+        "Line"
       ],
       "unit": "share"
     },

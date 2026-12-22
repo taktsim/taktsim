@@ -189,6 +189,7 @@ impl GroupFold {
             | Fact::Outcome { .. }
             | Fact::Finished { .. }
             | Fact::Change { .. }
+            | Fact::HeldUp { .. }
             | Fact::Class { .. } => {}
         }
     }

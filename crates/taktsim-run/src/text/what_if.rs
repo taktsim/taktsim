@@ -32,8 +32,8 @@ const NOT_JUDGED: &str = "what_if.not_judged";
 const WINDOWS_DIFFER: &str = "what_if.windows_differ";
 const FLOOR_NOT_APPLIED: &str = "what_if.floor_not_applied";
 /// The labels a value's words already say: its place, its state, its statistic, its
-/// OEE factor.
-const SAID_LABELS: [&str; 4] = ["resource", "state", "statistic", "factor"];
+/// OEE factor, its station.
+const SAID_LABELS: [&str; 5] = ["resource", "state", "statistic", "factor", "station"];
 /// A changed value longer than this is said to have changed; `--details` shows it.
 const LONG_VALUE: usize = 40;
 /// The fix of a value with too few pairs of runs to judge it.
@@ -474,7 +474,12 @@ fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
         // read as one when their numbers are the same.
         "utilization" => Some(words::state("busy").to_owned()),
         "held" => Some("parts held".to_owned()),
-        kind => words::metric(kind, label("statistic").or_else(|| label("factor"))),
+        kind => words::metric(
+            kind,
+            label("statistic")
+                .or_else(|| label("factor"))
+                .or_else(|| label("station")),
+        ),
     };
     let Some(what) = what else {
         let named = format!("{metric}{}", labels_text(all));

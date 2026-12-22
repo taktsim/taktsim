@@ -29,9 +29,14 @@ pub fn state(word: &str) -> &str {
         "waiting" => "releasing parts",
         "working" => "working time",
         "break" => "on a break",
+        "overrun" => "waiting for a late station",
         other => other,
     }
 }
+
+/// What a station of a line is while it is `blocked`: its finished unit waits until all of
+/// them can move on (ADR-0057 §3).
+pub(super) const WAITS_FOR_ITS_LINE: &str = "waiting for the line to move";
 
 /// The plain words for a lead time's statistic: `mean` is the average, `p90` the time
 /// 90 % of parts are within. An unknown statistic is its own word.
@@ -77,6 +82,8 @@ pub fn metric(kind: &str, row: Option<&str>) -> Option<String> {
         }
         ("wip", _) => "parts inside".to_owned(),
         ("setup_share", _) => "changing over".to_owned(),
+        ("stop_share", None) => "line stopped".to_owned(),
+        ("stop_share", Some(station)) => format!("line stopped by {station}"),
         ("oee", None | Some("oee")) => "OEE".to_owned(),
         ("oee", Some(factor)) => factor.to_owned(),
         _ => return None,
@@ -381,10 +388,13 @@ mod tests {
             "waiting",
             "working",
             "break",
+            "overrun",
         ] {
             assert_ne!(state(word), word, "{word}");
         }
-        assert_eq!(state("idle"), "idle");
+        for word in ["idle", "running", "empty"] {
+            assert_eq!(state(word), word);
+        }
         assert_eq!(statistic("p50"), "median");
         assert_eq!(statistic("p95"), "95 % of parts within");
         assert_eq!(statistic("pxx"), "pxx");
@@ -393,6 +403,11 @@ mod tests {
             Some("time from start to finish, 90 % of parts within")
         );
         assert_eq!(metric("oee", None).as_deref(), Some("OEE"));
+        assert_eq!(metric("stop_share", None).as_deref(), Some("line stopped"));
+        assert_eq!(
+            metric("stop_share", Some("doors")).as_deref(),
+            Some("line stopped by doors")
+        );
     }
 
     #[test]

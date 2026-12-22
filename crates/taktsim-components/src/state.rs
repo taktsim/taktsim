@@ -407,3 +407,119 @@ impl CalendarState {
         }
     }
 }
+
+/// What a Line is doing (ADR-0057 §5): worked out from what its stations report.
+///
+/// ```
+/// use taktsim_components::LineState;
+///
+/// assert_eq!(LineState::Overrun.code(), 2);
+/// assert_eq!(LineState::from_code(6), Some(LineState::Stopped));
+/// assert_eq!(LineState::from_code(7), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LineState {
+    /// No unit is on the line.
+    Empty,
+    /// The takt is not over.
+    Running,
+    /// The takt is over and a station is not finished.
+    Overrun,
+    /// Every station is finished and the component behind has no room.
+    Blocked,
+    /// A station is down.
+    Down,
+    /// A station is outside its working time, but for a planned stop that counts as a
+    /// loss.
+    Off,
+    /// A station is in a planned stop that counts as a loss.
+    Stopped,
+}
+
+impl LineState {
+    /// Every state, in the order of its `state_shares` rows.
+    ///
+    /// ```
+    /// use taktsim_components::LineState;
+    ///
+    /// assert_eq!(LineState::ALL[0], LineState::Running);
+    /// assert_eq!(LineState::ALL[6], LineState::Off);
+    /// ```
+    pub const ALL: [Self; 7] = [
+        Self::Running,
+        Self::Overrun,
+        Self::Blocked,
+        Self::Empty,
+        Self::Down,
+        Self::Stopped,
+        Self::Off,
+    ];
+
+    /// The name of each state, in that order; a line lists only those it can enter.
+    pub(crate) const NAMES: [&'static str; 7] = [
+        Self::Running.as_str(),
+        Self::Overrun.as_str(),
+        Self::Blocked.as_str(),
+        Self::Empty.as_str(),
+        Self::Down.as_str(),
+        Self::Stopped.as_str(),
+        Self::Off.as_str(),
+    ];
+
+    /// The state's code in the trace.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::LineState::Empty.code(), 0);
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Empty => 0,
+            Self::Running => 1,
+            Self::Overrun => 2,
+            Self::Blocked => 3,
+            Self::Down => 4,
+            Self::Off => 5,
+            Self::Stopped => 6,
+        }
+    }
+
+    /// The state with `code`, if there is one.
+    ///
+    /// ```
+    /// use taktsim_components::LineState;
+    ///
+    /// assert_eq!(LineState::from_code(1), Some(LineState::Running));
+    /// ```
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Empty),
+            1 => Some(Self::Running),
+            2 => Some(Self::Overrun),
+            3 => Some(Self::Blocked),
+            4 => Some(Self::Down),
+            5 => Some(Self::Off),
+            6 => Some(Self::Stopped),
+            _ => None,
+        }
+    }
+
+    /// The state's name.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::LineState::Overrun.as_str(), "overrun");
+    /// ```
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::Running => "running",
+            Self::Overrun => "overrun",
+            Self::Blocked => "blocked",
+            Self::Down => "down",
+            Self::Off => "off",
+            Self::Stopped => "stopped",
+        }
+    }
+}

@@ -2005,6 +2005,20 @@ const NEITHER: &[&str] = &[
     "components/flow-machine-not-left.yaml: model.not_allowed",
     "components/flow-sink-not-entered.yaml: model.not_allowed",
     "components/flow-source-not-left.yaml: model.not_allowed",
+    // A shorter line, or another flow around it: which stations it has is the modeller's.
+    "components/line-entered-in-the-middle.yaml: model.not_allowed",
+    "components/line-main-part-of-another-supplier.yaml: model.not_allowed",
+    "components/line-main-part-of-two.yaml: model.not_allowed",
+    "components/line-none-possible.yaml: model.not_allowed",
+    "components/line-one-station.yaml: model.too_few",
+    "components/line-return-to-the-middle.yaml: model.not_allowed",
+    "components/line-station-of-two-places.yaml: model.not_allowed",
+    "components/line-station-twice.yaml: model.not_allowed",
+    "components/line-stations-in-two-lines.yaml: model.not_allowed",
+    "components/line-that-branches.yaml: model.not_allowed",
+    "components/line-that-sends-back.yaml: model.not_allowed",
+    "components/line-that-skips-a-station.yaml: model.not_allowed",
+    "components/line-with-a-buffer.yaml: model.not_allowed",
     // No Source declares a variant to name.
     "components/machine-matrix-default-only.yaml: model.not_allowed",
     // Another id would be free, but the parts lists and stations name this one.

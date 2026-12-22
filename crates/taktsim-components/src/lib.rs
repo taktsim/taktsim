@@ -3,7 +3,7 @@
 //! change in any release before 1.0.
 //!
 //! Production components built on the engine's primitives: Source, Machine,
-//! Assembly, Buffer, Sink and Inspection, the protocol between them, routing and control, and
+//! Assembly, Buffer, Sink, Inspection and Line, the protocol between them, routing and control, and
 //! one way to run a model (ADR-0022, ADR-0023, ADR-0035, roadmap M5, M6, M17). The engine knows nothing about
 //! machines; this crate is the first domain package, and later ones copy its shape.
 //!
@@ -61,6 +61,7 @@ mod dispatch;
 mod flow;
 mod inspection;
 mod kept;
+mod line;
 mod machine;
 mod message;
 mod ordered;
@@ -84,11 +85,12 @@ pub use flow::{
     standard_schema,
 };
 pub use inspection::Inspection;
+pub use line::Line;
 pub use machine::{Machine, Setup};
 pub use message::{
     CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision,
-    ItemAttrs, MachineStateNote, MaterialId, OfferedUnit, RouteCandidate, RouteDecision, RouteRule,
-    ShiftRef, SourceStateNote, TargetStatus, VariantId,
+    ItemAttrs, MachineStateNote, MaterialId, OfferedUnit, Rest, RouteCandidate, RouteDecision,
+    RouteRule, ShiftRef, SourceStateNote, StationReport, StationUnit, TargetStatus, VariantId,
 };
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
@@ -99,4 +101,4 @@ pub use run::{
 pub use sink::Sink;
 pub use source::Source;
 pub use split::Split;
-pub use state::{CalendarState, MachineState, SourceState};
+pub use state::{CalendarState, LineState, MachineState, SourceState};

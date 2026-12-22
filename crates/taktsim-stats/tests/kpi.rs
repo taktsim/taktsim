@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 use taktsim_stats::{
-    Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceSpec, StatsError, TimeWeightedAccumulator,
-    Window,
+    Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceSpec, StateRoles, StatsError,
+    TimeWeightedAccumulator, Window,
 };
 use taktsim_units::{SimDuration, SimTime};
 
@@ -233,6 +233,7 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Consumed { time, .. }
         | Fact::Finished { time, .. }
         | Fact::Assembled { time, .. }
+        | Fact::HeldUp { time, .. }
         | Fact::Change { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
@@ -693,7 +694,7 @@ fn item_of(fact: &Fact) -> u64 {
         | Fact::Finished { item, .. }
         | Fact::Assembled { item, .. }
         | Fact::Class { item, .. } => *item,
-        Fact::State { .. } | Fact::Change { .. } => 0,
+        Fact::State { .. } | Fact::Change { .. } | Fact::HeldUp { .. } => 0,
     }
 }
 
@@ -727,6 +728,7 @@ proptest! {
                 | Fact::Finished { .. }
                 | Fact::Assembled { .. }
                 | Fact::Change { .. }
+                | Fact::HeldUp { .. }
                 | Fact::Class { .. } => {}
             }
             fold.push(*fact).unwrap();
@@ -1059,4 +1061,63 @@ fn windows_out_of_order_are_refused() {
         .map(|w| (w.start(), w.end()))
         .collect();
     assert_eq!(ends, [(t(10), t(20)), (t(20), t(30)), (t(40), t(40))]);
+}
+
+/// Place 0 is held up by 1 from 2 to 6 s and by 2 from 4 to 9 s, and off from 10 to 20 s
+/// of 20 s: 7 s of 10 planned, of which 4 and 5 by each. From 5 s on, which begins amid
+/// both, 4 of 5, 1 and 4; the same as a window of its own.
+#[test]
+fn held_up_time_is_counted_once_in_the_total_and_for_each_member() {
+    let places = [
+        PlaceSpec {
+            roles: StateRoles {
+                off: Some(1),
+                ..StateRoles::NONE
+            },
+            ..PlaceSpec::new(2, Creation::Never, 0)
+        },
+        PlaceSpec::new(0, Creation::Never, 0),
+        PlaceSpec::new(0, Creation::Never, 0),
+    ];
+    let held_up = |seconds, by, begins| Fact::HeldUp {
+        time: t(seconds),
+        resource: 0,
+        by,
+        begins,
+    };
+    let facts = [
+        state(0, 0, 0),
+        held_up(2, 1, true),
+        held_up(4, 2, true),
+        held_up(6, 1, false),
+        held_up(9, 2, false),
+        state(10, 1, 0),
+    ];
+    let shares = |report: &KpiReport| {
+        let place = report.place(0).unwrap();
+        [None, Some(1), Some(2)].map(|by| place.held_up_share(report, by).unwrap())
+    };
+    let fold = |start| {
+        let mut fold = KpiFold::new(&places, t(start));
+        if start == 0 {
+            fold = fold.with_windows(&[(t(5), t(20))]).unwrap();
+        }
+        for fact in facts {
+            fold.push(fact).unwrap();
+        }
+        fold
+    };
+    let whole = fold(0).finish(t(20)).unwrap();
+    assert_eq!(shares(&whole), [0.7, 0.4, 0.5]);
+    assert_eq!(shares(&whole.windows()[0]), [0.8, 0.2, 0.8]);
+    assert_eq!(shares(&fold(5).finish(t(20)).unwrap()), [0.8, 0.2, 0.8]);
+    // Without planned time there is no share.
+    let off = fold(10).finish(t(20)).unwrap();
+    assert_eq!(off.place(0).unwrap().held_up_share(&off, None), None);
+    // A member that is no place.
+    let refused = fold(0).push(held_up(10, 3, true));
+    assert!(matches!(
+        refused,
+        Err(StatsError::UnknownPlace { place: 3, .. })
+    ));
 }

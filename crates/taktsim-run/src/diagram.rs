@@ -188,8 +188,8 @@ fn flow_yaml(value: &Json, out: &mut String) {
 }
 
 /// What a component follows besides its own keys: its station's dispatch rule, and
-/// its calendar (ADR-0037 §12).
-fn rule_lines(document: &Document, id: &str) -> Vec<String> {
+/// its calendar (ADR-0037 §12), and the line it is a station of (ADR-0057).
+fn rule_lines<D: Domain>(document: &Document, id: &str) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some((_, rule)) = document
         .control()
@@ -206,7 +206,36 @@ fn rule_lines(document: &Document, id: &str) -> Vec<String> {
     {
         lines.push(format!("calendar: {}", rule.calendar().id()));
     }
+    // A station says which line it is in, as it says which calendar it follows.
+    for line in document.components() {
+        if D::members(document, line).iter().any(|member| member == id) {
+            lines.push(format!("line: {}", line.id()));
+        }
+    }
     lines
+}
+
+/// The ways a parameter gives, such as `rework_to`, beside the edges of `flow`.
+fn parameter_ways<D: Domain>(
+    document: &Document,
+    node: impl Fn(&str) -> String,
+    text: &mut String,
+) {
+    for component in document.components() {
+        // What a Line is made of says so itself (`rule_lines`).
+        let members = D::members(document, component);
+        for to in component.references() {
+            if members.iter().any(|member| member == to.id()) {
+                continue;
+            }
+            let label = match to.path().segments().last() {
+                Some(Segment::Key(key)) => key.as_str(),
+                Some(Segment::Index(_)) | None => "",
+            };
+            let (a, b) = (node(component.id()), node(to.id()));
+            let _ = writeln!(text, "    {a} -.->|\"{}\"| {b}", mermaid_escape(label));
+        }
+    }
 }
 
 /// The diagram of `model` under `registry`'s types.
@@ -242,7 +271,7 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
                 lines.push(line);
             }
         }
-        lines.extend(rule_lines(document, component.id()));
+        lines.extend(rule_lines::<D>(document, component.id()));
         let label = lines
             .iter()
             .map(|l| mermaid_escape(l))
@@ -298,17 +327,7 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
             }
         }
     }
-    // A way a parameter gives, such as `rework_to`, beside the edges of `flow`.
-    for component in document.components() {
-        for to in component.references() {
-            let label = match to.path().segments().last() {
-                Some(Segment::Key(key)) => key.as_str(),
-                Some(Segment::Index(_)) | None => "",
-            };
-            let (a, b) = (node(component.id()), node(to.id()));
-            let _ = writeln!(text, "    {a} -.->|\"{}\"| {b}", mermaid_escape(label));
-        }
-    }
+    parameter_ways::<D>(document, node, &mut text);
     Ok(text)
 }
 

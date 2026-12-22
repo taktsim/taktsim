@@ -16,8 +16,9 @@ use crate::buffer::Buffer;
 use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
+use crate::line::{Line, PacePlan};
 use crate::machine::Machine;
-use crate::message::{FlowMessage, MaterialId, VariantId};
+use crate::message::{FlowMessage, ItemAttrs, MaterialId, VariantId};
 use crate::params::MAX_UNITS;
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
@@ -29,6 +30,7 @@ use crate::split::{Split, SplitPlan};
 pub(crate) use self::orders::{Release, plans};
 
 mod fixes;
+mod lines;
 mod materials;
 mod orders;
 
@@ -313,6 +315,8 @@ pub struct FlowShared {
     splits: BTreeMap<String, SplitPlan>,
     /// What each Source with `releases: orders` releases (ADR-0056 §2).
     releases: BTreeMap<String, Vec<Release>>,
+    /// Where each station of a Line stands in it (ADR-0057).
+    paces: BTreeMap<String, PacePlan>,
 }
 
 impl FlowShared {
@@ -382,6 +386,11 @@ impl FlowShared {
     /// The orders the Source `id` releases, in the order it does.
     pub(crate) fn releases(&self, id: &str) -> &[Release] {
         self.releases.get(id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Where the station `id` stands in its Line, if it is in one.
+    pub(crate) fn pace(&self, id: &str) -> Option<&PacePlan> {
+        self.paces.get(id)
     }
 
     /// What the Split `id` takes and gives.
@@ -2014,6 +2023,7 @@ impl Domain for Flow {
             materials::check_reworks_past_a_split(document, &graph, findings);
             materials::check_supply(document, roles, &facts, env.as_ref(), &returns, findings);
         }
+        lines::check(document, &graph, &facts, findings);
     }
 
     fn prepare(document: &Document, roles: &Roles) -> Result<FlowShared, BuildError> {
@@ -2114,6 +2124,7 @@ impl Domain for Flow {
             assemblies,
             splits,
             releases: orders::plans(document),
+            paces: lines::plans(document),
         })
     }
 
@@ -2165,6 +2176,14 @@ impl Domain for Flow {
         crate::shifts::loss_stops(document, component)
     }
 
+    /// The stations of a Line.
+    fn members(document: &Document, component: &Entry) -> Vec<String> {
+        let _ = document;
+        component.params::<Line>().map_or_else(Vec::new, |line| {
+            line.stations().iter().map(|s| s.id().to_owned()).collect()
+        })
+    }
+
     /// A calendar without planned stops is never in `planned_stop`, and a follower
     /// whose calendar has no stop that counts as a loss is never `stopped` (ADR-0041
     /// §5, §8).
@@ -2191,18 +2210,7 @@ impl Domain for Flow {
     /// offers, decisions and condition texts move no unit and state no state.
     fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
         match message {
-            FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => {
-                facts(MessageFact::Class {
-                    dimension: VARIANT,
-                    value: attrs.variant.get(),
-                });
-                if let Some(material) = attrs.material {
-                    facts(MessageFact::Class {
-                        dimension: MATERIAL,
-                        value: material.get(),
-                    });
-                }
-            }
+            FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => read_classes(attrs, facts),
             FlowMessage::MaterialName { id, name } => facts(MessageFact::ClassName {
                 dimension: MATERIAL,
                 value: id.get(),
@@ -2254,6 +2262,11 @@ impl Domain for Flow {
                 item: record.item.as_u64(),
             }),
             FlowMessage::CalendarState(note) => facts(resting(note.state().as_str())),
+            FlowMessage::LineState(state) => facts(resting(state.as_str())),
+            FlowMessage::LineStop { station, begins } => facts(MessageFact::HeldUp {
+                by: u32::try_from(station.index()).unwrap_or(u32::MAX),
+                begins: *begins,
+            }),
             FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
                 item: item.as_u64(),
             }),
@@ -2283,7 +2296,11 @@ impl Domain for Flow {
             | FlowMessage::StopBegins
             | FlowMessage::StopEnds
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. } => {}
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::StationReport(_)
+            | FlowMessage::TaktOver
+            | FlowMessage::ExitOpen { .. }
+            | FlowMessage::Advance => {}
         }
     }
 
@@ -2324,6 +2341,12 @@ impl Domain for Flow {
         "pieces",
         "order_name",
         "released",
+        "station_report",
+        "takt_over",
+        "exit_open",
+        "advance",
+        "line_state",
+        "line_stop",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2365,6 +2388,12 @@ impl Domain for Flow {
             FlowMessage::Pieces { .. } => "pieces",
             FlowMessage::OrderName { .. } => "order_name",
             FlowMessage::Released { .. } => "released",
+            FlowMessage::StationReport(_) => "station_report",
+            FlowMessage::TaktOver => "takt_over",
+            FlowMessage::ExitOpen { .. } => "exit_open",
+            FlowMessage::Advance => "advance",
+            FlowMessage::LineState(_) => "line_state",
+            FlowMessage::LineStop { .. } => "line_stop",
         }
     }
 }
@@ -2611,8 +2640,22 @@ fn status_subscribers(
     subscribers
 }
 
+/// The variant and the material of a unit that arrives.
+fn read_classes(attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
+    facts(MessageFact::Class {
+        dimension: VARIANT,
+        value: attrs.variant.get(),
+    });
+    if let Some(material) = attrs.material {
+        facts(MessageFact::Class {
+            dimension: MATERIAL,
+            value: material.get(),
+        });
+    }
+}
+
 /// The standard catalog of production components: Source, Machine, Assembly, Buffer, Sink,
-/// Inspection and `ShiftCalendar`, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
+/// Inspection, `ShiftCalendar` and Line, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
 /// # Errors
@@ -2624,14 +2667,18 @@ fn status_subscribers(
 /// let registry = taktsim_components::standard()?;
 /// assert_eq!(
 ///     registry.catalog().types().collect::<Vec<_>>(),
-///     ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]
+///     [
+///         "Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink",
+///         "Source", "Split",
+///     ]
 /// );
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
 ///     [
 ///         "completion", "held", "inspected", "lateness", "lead_time", "oee", "on_time",
 ///         "order_lead_time", "order_scrapped", "order_status", "outcome_shares",
-///         "setup_share", "setups", "state_shares", "throughput", "utilization", "wip",
+///         "setup_share", "setups", "state_shares", "stop_share", "throughput", "utilization",
+///         "wip",
 ///     ]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
@@ -2649,9 +2696,11 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         "Split",
     ]);
     let held = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Source"]);
+    let stop_share = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Line"]);
     let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting([
         "Assembly",
         "Inspection",
+        "Line",
         "Machine",
         "ShiftCalendar",
         "Source",
@@ -2681,6 +2730,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with::<Sink>()?
         .with::<Inspection>()?
         .with::<ShiftCalendar>()?
+        .with::<Line>()?
         .with_kpi("throughput", throughput, Kpi::Deliveries)?
         .with_kpi("lead_time", lead_time, Kpi::Transit)?
         .with_kpi("wip", wip, Kpi::Occupancy)?
@@ -2692,6 +2742,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with_kpi("oee", stations(), Kpi::Oee)?
         .with_kpi("setup_share", change_over(), Kpi::ChangeoverShare)?
         .with_kpi("setups", change_over(), Kpi::Changeovers)?
+        .with_kpi("stop_share", stop_share, Kpi::HeldUpShare)?
         .with_kpi("order_status", of_orders(Type::Number), Kpi::GroupStatuses)?
         .with_kpi("on_time", of_orders(Type::Number), Kpi::GroupsOnTime)?
         .with_kpi("lateness", seconds(), Kpi::GroupLateness)?

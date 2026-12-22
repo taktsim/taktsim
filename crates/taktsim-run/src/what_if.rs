@@ -630,7 +630,7 @@ impl<'a> Run<'a> {
         };
         let labels = row.value.labels.as_ref();
         match kpi {
-            Kpi::Deliveries | Kpi::Outcomes => labels.is_none(),
+            Kpi::Deliveries | Kpi::Outcomes | Kpi::HeldUpShare => labels.is_none(),
             Kpi::Occupancy
             | Kpi::AwaitingRelease
             | Kpi::StateShares

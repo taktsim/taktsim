@@ -2692,6 +2692,7 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
             | Kpi::Outcomes
             | Kpi::OutcomeShares
             | Kpi::Changeovers
+            | Kpi::HeldUpShare
             | Kpi::GroupStatuses
             | Kpi::GroupsOnTime
             | Kpi::GroupLateness

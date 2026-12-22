@@ -1,0 +1,22 @@
+# Final assembly of a car on eight stations that work to one takt of 60 seconds (ADR-0057).
+# All cars move on together: a breakdown, or work that takes longer than the takt, at any
+# station stops them all.
+format: "1.0"
+model: {name: paced-line, seed: 42}
+experiment: {type: terminating, horizon: 8h}
+
+components:
+  - {id: bodies, type: Source}
+  - {id: trim, type: Machine, cycle_time: 52s}
+  - {id: wiring, type: Machine, cycle_time: {dist: triangular, min: 42s, mode: 50s, max: 64s}}
+  - {id: cockpit, type: Machine, cycle_time: 55s, mtbf: {dist: exponential, mean: 6h}, mttr: {dist: exponential, mean: 5min}}
+  - {id: marriage, type: Machine, cycle_time: 56s, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: glass, type: Machine, cycle_time: 48s, mtbf: {dist: exponential, mean: 8h}, mttr: {dist: exponential, mean: 4min}}
+  - {id: seats, type: Machine, cycle_time: 50s}
+  - {id: doors, type: Machine, cycle_time: {dist: triangular, min: 40s, mode: 48s, max: 70s}}
+  - {id: fluids, type: Machine, cycle_time: 54s, mtbf: {dist: exponential, mean: 5h}, mttr: {dist: exponential, mean: 3min}}
+  - {id: final, type: Line, stations: [trim, wiring, cockpit, marriage, glass, seats, doors, fluids], takt: 60s}
+  - {id: finished, type: Sink}
+
+flow:
+  - [bodies, trim, wiring, cockpit, marriage, glass, seats, doors, fluids, finished]

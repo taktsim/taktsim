@@ -148,7 +148,7 @@ fn refs(value: &Json, out: &mut Vec<String>) {
 /// let model = taktsim_components::standard_schema()?;
 /// let names = taktsim_run::schema_names(&model);
 /// assert_eq!(names[..16], taktsim_run::SCHEMA_NAMES);
-/// assert_eq!(names[16..], ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
+/// assert_eq!(names[16..], ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
 #[must_use]

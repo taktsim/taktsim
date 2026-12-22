@@ -191,6 +191,14 @@ pub trait Domain: 'static {
         None
     }
 
+    /// The components that `component` is made of, by id, in its own order, such as the
+    /// stations of a line: what can hold it up (ADR-0057 §6). By default none.
+    #[must_use]
+    fn members(document: &Document, component: &Entry) -> Vec<String> {
+        let _ = (document, component);
+        Vec::new()
+    }
+
     /// The states of `component` that no run of `document` can enter, by name, beyond
     /// `off` for a component on no calendar, which every domain drops: a `state_shares`
     /// row lists only the states a run can reach (ADR-0041 §5, §8). By default none.
@@ -422,6 +430,14 @@ pub enum MessageFact<'a> {
         /// The group.
         group: u32,
     },
+    /// The resource begins, or ceases, to be held up by one of its members
+    /// ([`Domain::members`]), such as a line by a station (ADR-0057 §6).
+    HeldUp {
+        /// The member: a component, by its place in the document.
+        by: u32,
+        /// Whether it begins (`true`) or ceases.
+        begins: bool,
+    },
 }
 
 /// Which of a type's [`STATES`](ComponentType::STATES) count for OEE and setup share
@@ -534,6 +550,9 @@ pub enum Kpi {
     GroupLeadTime,
     /// The items of groups that were scrapped, in all and per group.
     GroupLosses,
+    /// The share of planned time in which one of its members held it up, in all and per
+    /// member (ADR-0057 §6).
+    HeldUpShare,
 }
 
 /// A group of items that a model asks for, such as an order (ADR-0056): what a result
@@ -1498,7 +1517,8 @@ impl<D: Domain> Registry<D> {
     ///     [
     ///         "completion", "held", "inspected", "lateness", "lead_time", "oee", "on_time",
     ///         "order_lead_time", "order_scrapped", "order_status", "outcome_shares",
-    ///         "setup_share", "setups", "state_shares", "throughput", "utilization", "wip",
+    ///         "setup_share", "setups", "state_shares", "stop_share", "throughput",
+    ///         "utilization", "wip",
     ///     ]
     /// );
     /// assert!(registry.kpis().any(|(_, _, kpi)| kpi == Kpi::Transit));
@@ -1564,7 +1584,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]

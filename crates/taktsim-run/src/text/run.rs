@@ -44,12 +44,15 @@ const LEAD_TIME_WORDS: [(&str, &str); 3] =
 /// The order the plain view lists a resource's states in: what it does, what it waits
 /// for, what stops it, and the time it is not planned to work. A state not here comes
 /// after, in the order its type declares.
-const STATE_ORDER: [&str; 11] = [
+const STATE_ORDER: [&str; 14] = [
     "busy",
     "working",
+    "running",
     "idle",
+    "empty",
     "break",
     "starved",
+    "overrun",
     "blocked",
     "down",
     "setup",
@@ -127,6 +130,8 @@ enum Section {
     SetupShare,
     /// Said by `SetupShare`.
     Setups,
+    /// How long each Line was stopped, and by which station (ADR-0057 §6).
+    HeldUp,
     /// What a Split gave, beside what it consumed; what a Source or an Assembly created
     /// is not said.
     Created,
@@ -157,6 +162,7 @@ const fn section_of(word: Word) -> Section {
         Word::Kpi(Kpi::Oee) => Section::Oee,
         Word::Kpi(Kpi::ChangeoverShare) => Section::SetupShare,
         Word::Kpi(Kpi::Changeovers) => Section::Setups,
+        Word::Kpi(Kpi::HeldUpShare) => Section::HeldUp,
         Word::Kpi(
             Kpi::GroupStatuses
             | Kpi::GroupsOnTime
@@ -295,7 +301,7 @@ pub fn run<D: Domain>(response: &RunResponse, registry: &Registry<D>, detail: De
     section(&mut text, &orders.late());
     let facts = facts(&rows, &stated, result.warm_up.as_ref(), Style::Plain);
     section(&mut text, &aligned(&facts));
-    section(&mut text, &time_spent(&groups));
+    section(&mut text, &time_spent(&groups, &paced(&rows)));
     section(&mut text, &oee_table(&rows, Style::Plain));
     for table in shift_tables(result, &rows, Style::Plain) {
         section(&mut text, &table);
@@ -704,6 +710,7 @@ fn facts(
     occupancy(rows, stated, &mut lines, style);
     utilization(rows, stated, &mut lines, style);
     setups(rows, &mut lines, style);
+    held_up(rows, &mut lines, style);
     variants(rows, &mut lines, style);
     others(rows, &mut lines, style);
     lines
@@ -990,6 +997,42 @@ fn setups(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
             Style::Plain | Style::Answer => "Changing over",
         };
         lines.push((label.to_owned(), parts.join(" · ")));
+    }
+}
+
+/// `final 12 % of planned time: doors 9 % · trim 4 %`: each Line that a station stopped,
+/// and the stations that did, the one that did it longest first (ADR-0057 §6).
+fn held_up(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
+    for row in in_section(rows, Section::HeldUp) {
+        let Some(total) = whole(row.metric).filter(|v| nonzero(v)) else {
+            continue;
+        };
+        let mut stations: Vec<(&str, &MetricValue)> = row
+            .metric
+            .values
+            .iter()
+            .filter_map(|v| Some((label(v, "station")?, v)))
+            .filter(|(_, v)| nonzero(v))
+            .collect();
+        let share = |v: &MetricValue| v.value.as_f64().unwrap_or(0.0);
+        stations.sort_by(|(_, a), (_, b)| share(b).total_cmp(&share(a)));
+        let stations: Vec<String> = stations
+            .iter()
+            .map(|(station, v)| format!("{station} {}", share_text(v, style)))
+            .collect();
+        let label = match style {
+            Style::Technical => "Stop share",
+            Style::Plain | Style::Answer => "Line stopped",
+        };
+        lines.push((
+            label.to_owned(),
+            format!(
+                "{} {} of planned time: {}",
+                row.place().unwrap_or(""),
+                share_text(total, style),
+                stations.join(" · ")
+            ),
+        ));
     }
 }
 
@@ -1293,11 +1336,21 @@ fn nonzero(value: &MetricValue) -> bool {
     value.value.as_f64().is_none_or(|x| x != 0.0) || half_width(value).is_some()
 }
 
+/// The stations of the Lines, whose finished units wait until all can move on.
+fn paced<'a>(rows: &[Row<'a>]) -> Vec<&'a str> {
+    in_section(rows, Section::HeldUp)
+        .iter()
+        .flat_map(|row| &row.metric.values)
+        .filter_map(|value| label(value, "station"))
+        .collect()
+}
+
 /// Where each resource's time went, in the shared words, a line per resource:
 /// `cut  working 61 % · idle 35 % · stuck: next station full 4 %`. A state no one was
-/// in is left out; of a type with two states, such as a creator that releases parts
+/// in is left out; a station of `paced` is
+/// blocked until its line moves; of a type with two states, such as a creator that releases parts
 /// or is held, only the second is said.
-fn time_spent(groups: &[Group<'_>]) -> String {
+fn time_spent(groups: &[Group<'_>], paced: &[&str]) -> String {
     let mut lines: Vec<(String, String)> = Vec::new();
     for group in groups {
         let states: Vec<&str> = if group.is_table() {
@@ -1315,9 +1368,14 @@ fn time_spent(groups: &[Group<'_>]) -> String {
             let parts: Vec<String> = states
                 .iter()
                 .filter_map(|state| {
-                    Group::value(values, state)
-                        .filter(|v| nonzero(v))
-                        .map(|v| format!("{} {}", words::state(state), share_text(v, Style::Plain)))
+                    Group::value(values, state).filter(|v| nonzero(v)).map(|v| {
+                        let word = if *state == "blocked" && paced.contains(resource) {
+                            words::WAITS_FOR_ITS_LINE
+                        } else {
+                            words::state(state)
+                        };
+                        format!("{word} {}", share_text(v, Style::Plain))
+                    })
                 })
                 .collect();
             if !parts.is_empty() {
@@ -1596,6 +1654,7 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::Oee
             | Section::SetupShare
             | Section::Setups
+            | Section::HeldUp
             | Section::Orders
             | Section::Elsewhere
             | Section::Other => plain_name(row),
@@ -1756,6 +1815,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
             | Section::Oee
             | Section::SetupShare
             | Section::Setups
+            | Section::HeldUp
             | Section::Orders
             | Section::Elsewhere
             | Section::Other => row.metric.name.clone(),

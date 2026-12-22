@@ -1,0 +1,20 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: body, unit: parts}
+  - {id: wheel, unit: parts}
+products:
+  - {id: car, bom: [{material: body, qty: 2 parts}, {material: wheel, qty: 4 parts}]}
+components:
+  - {id: bodies, type: Source, material: body}
+  - {id: stock, type: Source, material: wheel}
+  - {id: trim, type: Machine, cycle_time: 50s}
+  - {id: wheels, type: Assembly, produces: car, cycle_time: 40s}
+  - {id: final, type: Machine, cycle_time: 50s}
+  - {id: line, type: Line, stations: [trim, wheels, final], takt: 60s}
+  - {id: end, type: Sink}
+flow:
+  - [bodies, trim, wheels, final, end]
+  - [stock, wheels]
+# expect: components[5] @ 15:5 NotAllowed

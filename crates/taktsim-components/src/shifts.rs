@@ -357,6 +357,22 @@ pub(crate) fn unreachable_states(
             vec!["planned_stop"]
         };
     }
+    // A Line follows no calendar itself: its stations' take it along (ADR-0057 §5).
+    if let Some(line) = component.params::<crate::line::Line>() {
+        let calendars: Vec<&ShiftCalendar> = line
+            .stations()
+            .iter()
+            .filter_map(|station| calendar_of(document, station.id()))
+            .collect();
+        let mut never = Vec::new();
+        if !calendars.iter().any(|c| c.has_loss_stops()) {
+            never.push("stopped");
+        }
+        if calendars.is_empty() {
+            never.push("off");
+        }
+        return never;
+    }
     if calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops) {
         Vec::new()
     } else {

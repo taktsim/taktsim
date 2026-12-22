@@ -31,6 +31,9 @@ pub(crate) struct Place {
     /// Whether a component that decides outcomes can be reached from it along the
     /// flow (ADR-0039 §4).
     judged_later: bool,
+    /// The components it is made of, by id and position: what can hold it up (ADR-0057
+    /// §6).
+    members: Vec<(String, u32)>,
 }
 
 /// The components of a model, in document order: a record's ids are positions here;
@@ -72,6 +75,7 @@ impl Places {
                     roles: roles.time_roles(entry.type_name()),
                     ideal: registry.ideal_time(entry),
                     judged_later: judged.contains(entry.id()),
+                    members: members::<D>(document, entry),
                 })
                 .collect(),
             D::calendars(document),
@@ -94,6 +98,11 @@ impl Places {
             .find(|(dimension, _)| *dimension == "variant")
             .map_or(&[][..], |(_, names)| names.as_slice());
         variants.is_empty() || variants.iter().any(|name| !ideal.stated_for(name))
+    }
+
+    /// The components that the one at `index` is made of, by id and position.
+    pub(crate) fn members(&self, index: usize) -> &[(String, u32)] {
+        self.0.get(index).map_or(&[], |place| &place.members)
     }
 
     /// The orders by name, in the order of their list.
@@ -182,6 +191,18 @@ impl Places {
     fn dimensions(&self) -> Vec<&'static str> {
         self.2.iter().map(|(dimension, _)| *dimension).collect()
     }
+}
+
+/// The components that `entry` is made of, by id and position in `document`.
+fn members<D: Domain>(document: &Document, entry: &taktsim_model::Component) -> Vec<(String, u32)> {
+    D::members(document, entry)
+        .into_iter()
+        .filter_map(|id| {
+            let mut components = document.components().iter();
+            let position = components.position(|c| c.id() == id)?;
+            Some((id, u32::try_from(position).ok()?))
+        })
+        .collect()
 }
 
 /// The components from which one of `deciders` can be reached along the flow, through
@@ -350,6 +371,34 @@ impl<'a> Bridge<'a> {
         result
     }
 
+    /// The state `name` that `resource` is in from now on, by its position in what its type
+    /// declares.
+    fn state(
+        &mut self,
+        (name, in_progress): (&str, u32),
+        time: SimTime,
+        resource: ComponentId,
+    ) -> Result<(), BridgeError> {
+        let at = self.places.0.get(resource.index());
+        let state = at.and_then(|at| at.states.iter().position(|known| *known == name));
+        let Some(state) = state else {
+            return Err(BridgeError::UndeclaredState {
+                kind: "state",
+                place: resource.index(),
+                type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
+                name: name.to_owned(),
+                time,
+                declared: at.map_or_else(String::new, |at| at.states.join(", ")),
+            });
+        };
+        self.fact(Fact::State {
+            time,
+            resource: place(resource),
+            state: u16::try_from(state).unwrap_or(u16::MAX),
+            in_progress,
+        })
+    }
+
     fn message_fact(
         &mut self,
         fact: MessageFact<'_>,
@@ -359,24 +408,7 @@ impl<'a> Bridge<'a> {
     ) -> Result<(), BridgeError> {
         match fact {
             MessageFact::State { name, in_progress } => {
-                let at = self.places.0.get(resource.index());
-                let state = at.and_then(|at| at.states.iter().position(|known| *known == name));
-                let Some(state) = state else {
-                    return Err(BridgeError::UndeclaredState {
-                        kind: "state",
-                        place: resource.index(),
-                        type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
-                        name: name.to_owned(),
-                        time,
-                        declared: at.map_or_else(String::new, |at| at.states.join(", ")),
-                    });
-                };
-                self.fact(Fact::State {
-                    time,
-                    resource: place(resource),
-                    state: u16::try_from(state).unwrap_or(u16::MAX),
-                    in_progress,
-                })?;
+                self.state((name, in_progress), time, resource)?;
             }
             MessageFact::Class { dimension, value } => {
                 let dimension = self.dimension(dimension);
@@ -453,6 +485,12 @@ impl<'a> Bridge<'a> {
                     to,
                 })?;
             }
+            MessageFact::HeldUp { by, begins } => self.fact(Fact::HeldUp {
+                time,
+                resource: place(resource),
+                by,
+                begins,
+            })?,
         }
         Ok(())
     }

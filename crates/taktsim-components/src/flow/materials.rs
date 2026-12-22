@@ -155,6 +155,25 @@ impl<'a> Supply<'a> {
     }
 }
 
+/// What comes over each edge that enters an Assembly, in a model with materials.
+pub(super) fn brought_to_assemblies<'a>(
+    document: &'a Document,
+    facts: &'a Facts<'a>,
+) -> BTreeMap<(&'a str, &'a str), Vec<&'a str>> {
+    let made = assemblies(document);
+    if made.is_empty() {
+        return BTreeMap::new();
+    }
+    let env = super::env_of_conditions(document, facts);
+    let supply = Supply::new(document, facts, env.as_ref());
+    supply
+        .flow
+        .into_iter()
+        .filter(|((_, to), _)| made.contains_key(to))
+        .map(|(edge, materials)| (edge, materials.into_iter().collect()))
+        .collect()
+}
+
 /// The product with this id.
 fn product<'a>(document: &'a Document, id: &str) -> Option<&'a Product> {
     document.products().iter().find(|p| p.id() == id)
