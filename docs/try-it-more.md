@@ -854,3 +854,87 @@ taktsim run big.yaml --no-traces
 the slowest on paper (44 s), or one that also breaks down? ([Longer
 lines](concepts/09-longer-lines.md) and [Unreliable
 machines](concepts/08-unreliable-machines.md).)
+
+## 13. Join parts into a product
+
+You'll see a station that joins a frame and some bolts into a vehicle, and what happens
+when the bolts come too slowly.
+
+In a new, empty folder, save this as `frames.yaml` (or copy
+`benchmarks/try-it/assembly/frames.yaml`). It names two materials and a product with its
+parts list, its `bom` (bill of materials): one frame, and 6 bolts, or 8 for a heavy
+vehicle. Each source says which material it brings, and the station `join` which product
+it makes.
+
+```yaml
+format: "1.0"
+model: {name: frame-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: frame, unit: parts}
+  - {id: bolt, unit: parts}
+products:
+  - id: vehicle
+    bom:
+      - {material: frame, qty: 1 parts}
+      - {material: bolt, qty: 6 parts, qty_by_variant: {heavy: 8 parts}}
+components:
+  - {id: frames, type: Source, material: frame, interarrival: {dist: exponential, mean: 4min}, variants: {light: 70%, heavy: 30%}}
+  - {id: bolts, type: Source, material: bolt, interarrival: 30s}
+  - {id: join, type: Assembly, produces: vehicle, cycle_time: {dist: lognormal, mean: 3min, sigma: 0.2}}
+  - {id: sink, type: Sink}
+flow:
+  - [frames, join, sink]
+  - [bolts, join]
+```
+
+```sh
+taktsim run frames.yaml --seed 1..20
+```
+
+```text
+In 8 h, frame-line made 105 ± 4 parts, 13.1 ± 0.4 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+
+Consumed                   join 800 parts: bolt 690 · frame 105
+…
+Parts per hour by variant  heavy 3.8 · light 9.3
+…
+  join    working 66 % · idle 34 %
+```
+
+`join` starts once a frame and all its bolts are there. The vehicle takes over the
+frame's variant, since the frame is the first line of the parts list; that is how the
+result knows heavy vehicles from light ones. `Consumed` is what `join` used up, by
+material.
+
+Now let a bolt arrive every 45 seconds instead of every 30:
+
+```sh
+taktsim run frames.yaml --seed 1..20 --set components.bolts.interarrival=45s
+```
+
+```text
+In 8 h, frame-line made 88.1 ± 1.9 parts, 11.0 ± 0.2 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+…
+  frames  stuck: next station full 24 %
+…
+  join    working 55 % · idle 45 %
+```
+
+A vehicle takes 6.6 bolts on average, so 80 bolts an hour are enough for 12 vehicles, and
+frames now wait for bolts.
+
+Every material on the parts list has to come from somewhere. If the second source brings
+frames too, nothing brings bolts, and taktsim says so before it runs anything:
+
+```sh
+taktsim validate frames.yaml --set components.bolts.material=frame   # refused: exit code 1
+```
+
+```text
+  found: no edge entering `join` that brings `bolt`
+```
+
+Why: [When a station needs several parts](concepts/06-starving-blocking.md#when-a-station-needs-several-parts).
+
+**Look for:** Could you write the parts list of something you make? What would be missing?

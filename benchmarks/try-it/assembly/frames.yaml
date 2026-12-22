@@ -1,0 +1,19 @@
+format: "1.0"
+model: {name: frame-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: frame, unit: parts}
+  - {id: bolt, unit: parts}
+products:
+  - id: vehicle
+    bom:
+      - {material: frame, qty: 1 parts}
+      - {material: bolt, qty: 6 parts, qty_by_variant: {heavy: 8 parts}}
+components:
+  - {id: frames, type: Source, material: frame, interarrival: {dist: exponential, mean: 4min}, variants: {light: 70%, heavy: 30%}}
+  - {id: bolts, type: Source, material: bolt, interarrival: 30s}
+  - {id: join, type: Assembly, produces: vehicle, cycle_time: {dist: lognormal, mean: 3min, sigma: 0.2}}
+  - {id: sink, type: Sink}
+flow:
+  - [frames, join, sink]
+  - [bolts, join]
