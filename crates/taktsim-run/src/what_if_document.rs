@@ -81,7 +81,7 @@ impl Record for ChangeEntry {
         let other = fields.optional::<AnyJson>("other");
         let only_in = fields.optional("only_in");
         let what = fields.optional("what");
-        fields.describe_key("path", "What changed. In a component, a parameter or the experiment, `--set` takes the same path.");
+        fields.describe_key("path", "What changed. `--set` takes the same path under `model`, `experiment` or a component, except its `id` and `type`.");
         fields.describe_key("base", "The base's value, when it has one.");
         fields.describe_key("other", "The other's value, when it has one.");
         fields.describe_key(
