@@ -714,6 +714,25 @@ fn a_misspelt_variant_keeps_what_it_has() {
                 "set components[5].inspection_time_by_variant.red 5s; remove components[5].inspection_time_by_variant.redd",
             ),
         ),
+        // The value is refused before the name is looked at: still no removal.
+        (
+            test,
+            "inspection_time: 20s, inspection_time_by_variant: {redd: 5}",
+            "components[5].inspection_time_by_variant.redd".to_owned(),
+            None,
+        ),
+        (
+            "scrap_rate: 2%",
+            "scrap_rate: 2%, scrap_rate_by_variant: {redd: 5}",
+            "components[5].scrap_rate_by_variant.redd".to_owned(),
+            None,
+        ),
+        (
+            machine,
+            "cycle_time_by_variant: {\"blu e\": 45s}",
+            "components[1].cycle_time_by_variant[\"blu e\"]".to_owned(),
+            None,
+        ),
         // As a value: the one meant, not the first there is.
         (
             "{from: blue, to: red, time: 1min}",
@@ -726,6 +745,30 @@ fn a_misspelt_variant_keeps_what_it_has() {
         let document = edited(&[(old, new)]);
         let told = offer(&document, &path).map(|told| told.replace('"', ""));
         assert_eq!(told.as_deref(), wanted, "{new}");
+    }
+
+    // Names that differ by a number or a letter are of different variants, and of two as
+    // close as each other neither is the one meant.
+    let cases = [
+        ("v1: 60%, v2: 40%", "v3", None),
+        ("type10: 60%, type20: 40%", "type30", None),
+        ("a: 60%, b: 40%", "c", None),
+        ("panel: 60%, pansl: 40%", "pansel", None),
+        ("light: 60%, heavy: 40%", "hevy", Some("heavy")),
+        ("light: 60%, V2: 40%", "v2", Some("V2")),
+    ];
+    for (shares, name, meant) in cases {
+        let document = format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{type: terminating, horizon: 1h}}\n\
+             components:\n  - {{id: source, type: Source, variants: {{{shares}}}}}\n\
+             \x20 - {{id: cut, type: Machine, cycle_time: 40s, cycle_time_by_variant: {{{name}: 50s}}}}\n\
+             \x20 - {{id: sink, type: Sink}}\nflow: [[source, cut, sink]]\n"
+        );
+        let document = parse(&document, Format::Yaml).unwrap().to_json();
+        let map = "components[1].cycle_time_by_variant";
+        let told = offer(&document, &format!("{map}.{name}")).map(|told| told.replace('"', ""));
+        let wanted = meant.map(|meant| format!("set {map}.{meant} 50s; remove {map}.{name}"));
+        assert_eq!(told, wanted, "{shares}, {name}");
     }
 }
 

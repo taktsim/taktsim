@@ -21,7 +21,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{
-    Ambiguity, FieldPath, FixAction, FixStep, LoadError, LoadErrorKind, Remedy, Segment, suggest,
+    Ambiguity, FieldPath, FixAction, FixStep, LoadError, LoadErrorKind, Remedy, Segment,
+    edit_distance, suggest,
 };
 use crate::overrides::{Applied, Override, OverrideProblem, path_text};
 use crate::syntax::{self, Entry, Format, Node, Value};
@@ -253,6 +254,8 @@ struct Names {
     /// Ids the flow uses and no component has.
     undeclared: Vec<String>,
     variants: Vec<String>,
+    /// All variants that Sources and orders name.
+    made: BTreeSet<String>,
     /// The ids of `materials` and `products`: the first, and all.
     materials: Vec<String>,
     listed: BTreeSet<String>,
@@ -378,6 +381,11 @@ impl Repairer<'_> {
         }
         let (mut examples, mut fixes) = self.candidates(error, tree);
         examples.retain(|c| self.names.keeps(tree, path, &c.value));
+        // Without its entry a variant silently gets what the others have, and the name may
+        // be a misspelt one that no rule has looked at yet.
+        if is_by_variant(path.segments()) {
+            fixes.retain(|fix| fix.iter().any(|edit| matches!(edit, Edit::Set(..))));
+        }
         let mut further = None;
         if let Some(text) = self.first_example(error, file, &mut examples, &mut fixes, &mut further)
         {
@@ -411,10 +419,11 @@ impl Repairer<'_> {
             (close.path().clone(), (*field).to_owned())
         } else {
             // Without a close name, whether to correct or to declare it is the modeller's.
-            match undeclared_variant(error)? {
-                Undeclared::Meant(variant) => (path.clone(), variant),
-                Undeclared::NoneClose => return Some((None, Vec::new())),
-            }
+            let name = undeclared_variant(error)?;
+            let Some(meant) = self.names.variant_meant(name) else {
+                return Some((None, Vec::new()));
+            };
+            (path.clone(), meant.to_owned())
         };
         let to = parent(&from).child(Segment::Key(meant.clone()));
         Some(renamed(tree, &from, &meant).map_or((None, Vec::new()), |fix| (Some(to), fix)))
@@ -1217,39 +1226,28 @@ fn is_material_id(segments: &[Segment]) -> bool {
         if (section == "materials" || section == "products") && key == "id")
 }
 
-/// A variant's name that no Source declares.
-enum Undeclared {
-    /// It is close to this one, which is declared.
-    Meant(String),
-    /// It is close to none.
-    NoneClose,
+/// Whether a path is that of what one variant has of its own, such as its time in
+/// `cycle_time_by_variant`: its last key is the variant's name.
+fn is_by_variant(segments: &[Segment]) -> bool {
+    matches!(segments, [.., Segment::Key(map), Segment::Key(_)] if map.ends_with("_by_variant"))
 }
 
-/// Whether `error` is about a variant that no Source declares and that has something of its
-/// own, such as a time in `cycle_time_by_variant`; and the declared one it is close to.
-/// To take the entry out would load, and silently give a misspelt variant the time of the
-/// others.
-fn undeclared_variant(error: &LoadError) -> Option<Undeclared> {
-    let [.., Segment::Key(map), Segment::Key(name)] = error.path().segments() else {
+/// The variant `error` is about, if no Source declares it and it has something of its own.
+fn undeclared_variant(error: &LoadError) -> Option<&str> {
+    let segments = error.path().segments();
+    let Some(Segment::Key(name)) = segments.last().filter(|_| is_by_variant(segments)) else {
         return None;
     };
-    if !map.ends_with("_by_variant") {
-        return None;
-    }
-    let meant = if let LoadErrorKind::UnknownValue {
-        found, suggestion, ..
-    } = error.kind()
-    {
-        (found == name).then(|| suggestion.clone())
+    let is_it = if let LoadErrorKind::UnknownValue { found, .. } = error.kind() {
+        found == name
     } else if let LoadErrorKind::NotAllowed { example, .. } = error.kind() {
         // Another rule refuses the value there, and its example is one, not a name.
-        let is_name = Candidate::read(example)
-            .is_some_and(|c| str_of(&c.value).is_some() && !is_quantity(&c.value));
-        is_name.then(|| suggest(name, [example.as_str()]))
+        Candidate::read(example)
+            .is_some_and(|c| str_of(&c.value).is_some() && !is_quantity(&c.value))
     } else {
-        None
+        false
     };
-    meant.map(|close| close.map_or(Undeclared::NoneClose, Undeclared::Meant))
+    is_it.then_some(name)
 }
 
 /// Whether one of `names` is `id`, ignoring case.
@@ -1531,6 +1529,19 @@ impl Names {
                 quantities_by_variant(product).for_each(&mut add);
             }
         }
+        let mut made = BTreeSet::new();
+        for tree in subject.files.iter().filter_map(|(_, t)| t.as_ref()) {
+            let mut add = |name: &str| {
+                made.insert(name.to_owned());
+            };
+            for component in components(tree) {
+                variants_made(component, &mut add);
+            }
+            let orders = list_at(tree, "orders").iter();
+            orders
+                .filter_map(|order| text_at(order, "variant"))
+                .for_each(add);
+        }
         let declared: BTreeSet<String> = ids.iter().chain(&rest).cloned().collect();
         let mut undeclared = Vec::new();
         for tree in subject.files.iter().filter_map(|(_, t)| t.as_ref()) {
@@ -1571,9 +1582,38 @@ impl Names {
             declared,
             undeclared,
             variants,
+            made,
             materials,
             listed,
             unlisted,
+        }
+    }
+
+    /// The variant that is meant by `name`, which none has: the one it differs from by
+    /// case, or the only closest one. Short names, and names that differ in a number,
+    /// such as `v3` and `v2`, are of two variants and not one of them misspelt.
+    fn variant_meant(&self, name: &str) -> Option<&str> {
+        let letters =
+            |text: &str| -> String { text.chars().filter(|c| !c.is_ascii_digit()).collect() };
+        let mut same = self.made.iter().filter(|v| v.eq_ignore_ascii_case(name));
+        if let Some(variant) = same.next() {
+            return same.next().is_none().then_some(variant);
+        }
+        let length = name.chars().count();
+        if length < 4 {
+            return None;
+        }
+        let mut close: Vec<(usize, &String)> = self
+            .made
+            .iter()
+            .map(|variant| (edit_distance(name, variant), variant))
+            .filter(|(distance, _)| *distance <= length / 3)
+            .collect();
+        close.sort();
+        match close[..] {
+            [(least, _), (next, _), ..] if least == next => None,
+            [(_, variant), ..] => (letters(variant) != letters(name)).then_some(variant),
+            [] => None,
         }
     }
 
@@ -2314,9 +2354,8 @@ fn lines_of(entry: &Node) -> impl Iterator<Item = &Node> {
     list_at(entry, "gives").iter().chain(list_at(entry, "bom"))
 }
 
-/// Gives `add` each variant a component names: those a Source makes, and those with a time,
-/// a changeover or a quantity of their own, declared somewhere or meant to be.
-fn variants_named(component: &Node, add: &mut impl FnMut(&str)) {
+/// Gives `add` each variant a Source makes.
+fn variants_made(component: &Node, add: &mut impl FnMut(&str)) {
     match child(component, "variants").map(Node::value) {
         Some(Value::Map(shares)) => shares.iter().for_each(|share| add(share.key())),
         Some(Value::List(names)) => names.iter().filter_map(str_of).for_each(&mut *add),
@@ -2330,6 +2369,12 @@ fn variants_named(component: &Node, add: &mut impl FnMut(&str)) {
             }
         }
     }
+}
+
+/// Gives `add` each variant a component names: those a Source makes, and those with a time,
+/// a changeover or a quantity of their own, declared somewhere or meant to be.
+fn variants_named(component: &Node, add: &mut impl FnMut(&str)) {
+    variants_made(component, add);
     if let Some(Value::Map(times)) = child(component, "cycle_time_by_variant").map(Node::value) {
         for time in times {
             add(time.key());
