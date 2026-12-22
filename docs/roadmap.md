@@ -18,9 +18,8 @@ how each went is in [`docs/releasing.md`](releasing.md). Every milestone of
 v0.1 and v0.2 is done.
 
 **Next is v0.3 Lines** (ADR-0050): which kinds of line a model can describe.
-What had to come before it is done ("Before v0.3" below). So the next step is
-**M21**, an agent reads less and guesses less, designed in ADR-0052, in three
-pull requests: M21a, M21b, M21c. Then M22 to M26.
+What had to come before it is done ("Before v0.3" below). M21 to
+M25 are done, so the next step is **M26**, the release.
 
 Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
 v0.3" below).
@@ -55,7 +54,7 @@ dates, and stations that act together. Its acceptance criteria are spec
 §11's row "v0.3 Lines"; `calibrate` comes after it (v0.4), so each item is
 checked with `compare`, hand-computed reference cases and public data.
 
-Status: planned; M21 is designed. The owner decided the cut below on
+Status: under way; M21 to M25 are done. The owner decided the cut below on
 2026-12-21 (PR #187): the order, the agent interface as M21, and what a
 value with almost no data reads as. Each milestone's ADR is written when the
 milestone starts, from 0052 on. The milestones continue v0.2's numbers, one
@@ -133,8 +132,8 @@ The criteria of the agent interface, which the owner placed in v0.3 on
 
 ### M21 — An agent reads less and guesses less
 
-Status: M21a (2026-12-22, PR #204) and M21b (2026-12-22, PR #207) done; M21c is
-next. Designed in
+Status: done. M21a (2026-12-22, PR #204), M21b (2026-12-22, PR #207) and M21c
+(2026-12-22, PR #206 and PR #220). Designed in
 ADR-0052 (PR #193, 2026-12-21). Part of v0.3, as its first milestone (owner,
 2026-12-21).
 
