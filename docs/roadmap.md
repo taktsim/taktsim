@@ -400,8 +400,8 @@ is it noise?
 
 ### M25 — Stations that act together: a paced line, and a changeover made together
 
-Status: M25a done (2026-12-22, PR #224; designed in ADR-0057, PR #222); M25b designed in
-ADR-0058 (PR #225). Third in ADR-0050's order, fourth here (owner, 2026-12-21; see "The order" above).
+Status: M25a done (2026-12-22, PR #224; designed in ADR-0057, PR #222); M25b done
+(2026-12-22; designed in ADR-0058, PR #225). Third in ADR-0050's order, fourth here (owner, 2026-12-21; see "The order" above).
 
 **After it:** a car line where every station works to one takt, and a
 breakdown at one station stops them all, is modelled with real work times;
@@ -466,7 +466,8 @@ reconcile; the least settled design in v0.3.
 **Try it:** a paced line of eight stations with a takt of 60 s and real
 work times: `taktsim run line.yaml --seed 1..20` gives cars per hour and
 the station that stopped the line most, and a what-if how far a shorter
-takt helps (Explore more, step 16).
+takt helps (Explore more, step 16); and a line that changes over as one, with larger
+lots against a quicker changeover (step 17).
 
 ### M26 — v0.3 release
 

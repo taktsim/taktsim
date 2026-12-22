@@ -119,8 +119,8 @@ measurements, and see where it gets stuck on the way to a model that matches.
 
 [Explore more](try-it-more.md) has the rest, such as parts sent different ways,
 scrap and rework, parts joined into a product, a panel cut into boards, a line of 499
-machines, a week of orders with the ones that finish late, and a car line whose stations
-all move on together.
+machines, a week of orders with the ones that finish late, a car line whose stations
+all move on together, and a line that changes over as one.
 
 ## What it does not do yet
 
