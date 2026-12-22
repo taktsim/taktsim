@@ -523,6 +523,16 @@ fn only_periods(entry: &CheckEntry) -> bool {
             .is_some_and(|step| step.needs == ["more_periods"])
 }
 
+/// What does not match between the data and the check of `entry`, if that is why it has no
+/// measured value.
+fn mismatch(entry: &CheckEntry) -> Option<&str> {
+    let needs = &entry.next_step.as_ref()?.needs;
+    needs
+        .iter()
+        .map(String::as_str)
+        .find(|need| need.starts_with("matching_"))
+}
+
 /// The cells of a value's row: where, what, the model's value, the measured value,
 /// and a remark: why it was not checked, or, for a value that cannot tell yet, which
 /// data are too few, or that its gap is at or over the threshold. On a row that does not match, the two values
@@ -534,6 +544,9 @@ fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
         // Every seed gives the same answer there.
         Verdict::CouldNotCheck if only_periods(entry) => {
             "no spread to judge by: compare more periods".to_owned()
+        }
+        Verdict::CouldNotCheck if let Some(need) = mismatch(entry) => {
+            words::not_checked(need).to_owned()
         }
         Verdict::CouldNotCheck => {
             words::not_checked(entry.reason.as_deref().unwrap_or("no interval")).to_owned()

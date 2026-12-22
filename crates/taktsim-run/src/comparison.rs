@@ -455,7 +455,7 @@ record! {
     /// assert_eq!(step.needs, ["more_seeds"]);
     /// ```
     pub struct NextStep ("what would help to decide a value", "{needs: [more_seeds], seeds: 18, seeds_are: about, run_arguments: [\"--seed\", \"1..18\"]}") {
-        req needs: Vec<String> => "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`. An open word.",
+        req needs: Vec<String> => "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken. An open word.",
         opt seeds: Option<u64> => "How many seeds could show the value within its threshold, if the gap and the spreads stay where they are.",
         opt seeds_are: Option<String> => "How good `seeds` is: `about`, or `at_least` where only a lower bound is known.",
         opt run_arguments: Option<Vec<String>> => "For `more_seeds`: arguments that `taktsim run` accepts for this model, in place of the `--seed` it was run with. More than 1,000 seeds need a budget of runs and of seconds; the seconds are a suggestion, an hour.",

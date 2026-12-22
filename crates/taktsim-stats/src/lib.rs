@@ -82,7 +82,7 @@ pub use kpi::{
     Creation, Fact, Ideal, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpec, StateRoles,
 };
 pub use level::{ConfidenceLevel, Probability};
-pub use over_shifts::{ShiftSpread, Shifts, basis_over_shifts, judge_over_shifts};
+pub use over_shifts::{BothSpreads, ShiftSpread, Shifts, basis_over_shifts, judge_over_shifts};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};
 pub use series::LevelSeries;
 pub use share::{ShareInterval, beta_quantile, clopper_pearson, regularized_incomplete_beta};

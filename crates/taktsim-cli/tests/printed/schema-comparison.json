@@ -205,7 +205,7 @@
             "description": "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
             "properties": {
               "needs": {
-                "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`. An open word.",
+                "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken. An open word.",
                 "items": {
                   "type": "string"
                 },

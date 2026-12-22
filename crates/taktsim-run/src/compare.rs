@@ -203,6 +203,7 @@ pub fn compare<D: Domain>(
             original: original.as_deref(),
             readings,
             incomplete: coverage.is_some() || !measure.no_rows.is_empty(),
+            misplaced: &rows.misplaced(&frame),
         },
         &stored.result,
         &frame,
@@ -1330,6 +1331,29 @@ impl Rows {
         } else {
             Err(Failure::new(FailureClass::Invalid, lines))
         }
+    }
+
+    /// For each check, what is wrong when none of its rows lies in the time the run
+    /// covers: the data do not have its entity and signal, or they are of another time.
+    fn misplaced(&self, frame: &Frame) -> Vec<Option<&'static str>> {
+        let end = frame.start + frame.horizon;
+        (0..self.series.len())
+            .map(|c| {
+                let rows = self.all.iter().zip(&self.named_by);
+                let rows: Vec<&Row> = rows
+                    .filter(|(_, checks)| checks.contains(&c))
+                    .map(|(row, _)| row)
+                    .collect();
+                if rows.is_empty() {
+                    return Some(compare_advice::MATCHING_ENTITY);
+                }
+                // Rows on both sides of the run can hold what it needs; and the time of an
+                // ambiguous one is not known.
+                let before = rows.iter().all(|r| !r.ambiguous && r.t < frame.start);
+                let after = rows.iter().all(|r| !r.ambiguous && r.t > end);
+                (before || after).then_some(compare_advice::MATCHING_START)
+            })
+            .collect()
     }
 
     /// Two rows of one entity and signal that report the same span contradict each
@@ -3052,6 +3076,8 @@ struct Data<'a> {
     readings: Option<u64>,
     /// Whether some of the time compared has no readings: data over it could help.
     incomplete: bool,
+    /// As [`Rows::misplaced`].
+    misplaced: &'a [Option<&'static str>],
 }
 
 /// What the next step of a value is made from.
@@ -3133,6 +3159,7 @@ fn judge_all(
     // Each assumption once, with the values it covers, in order of first use.
     let mut assumed: Vec<(String, Vec<String>)> = Vec::new();
     for (value, rule) in values.into_iter().zip(rules) {
+        let of_check = value.check;
         let check = &checks.list[value.check];
         places.push(check.index);
         let threshold = match check.threshold {
@@ -3174,6 +3201,14 @@ fn judge_all(
         );
         entry.next_step =
             compare_advice::next_step(&entry, steps.seeds, &steps.wanted, data.incomplete);
+        // Too few readings are some all the same: a state set before the run counts in it.
+        if entry.reason.as_deref() != Some(TOO_FEW_READINGS)
+            && let Some(need) = data.misplaced.get(of_check).copied().flatten()
+        {
+            entry.next_step = entry
+                .next_step
+                .map(|step| compare_advice::misplaced(step, need));
+        }
         entries.push(entry);
     }
     Ok(Judged {

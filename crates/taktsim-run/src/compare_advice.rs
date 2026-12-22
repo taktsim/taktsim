@@ -5,7 +5,9 @@
 //! (issue #139), in flags the compared model accepts (issue #181, finding 14).
 //! Words only: the verdicts stay ADR-0036's.
 
-use taktsim_stats::{ConfidenceLevel, Method, StudentT, welch_df};
+use std::ops::RangeInclusive;
+
+use taktsim_stats::{BothSpreads, ConfidenceLevel, Method, StudentT, welch_df};
 
 use crate::compare::{
     FEWEST_READINGS, NOT_SHOWN_WITHIN, READINGS_FALL_SHORT, TOO_FEW_READINGS, fixed, short,
@@ -139,6 +141,10 @@ pub(crate) fn some_more_seeds(document: &Document, draws: bool) -> Vec<String> {
 const MORE_SEEDS: &str = "more_seeds";
 const MORE_PERIODS: &str = "more_periods";
 const MORE_READINGS: &str = "more_readings";
+/// The data have no row of the check's entity and signal.
+pub(crate) const MATCHING_ENTITY: &str = "matching_entity";
+/// All the check's rows lie outside the time the run covers.
+pub(crate) const MATCHING_START: &str = "matching_start";
 
 /// The fewest seeds an advice names that only wants a spread.
 const SOME_SEEDS: usize = 10;
@@ -151,6 +157,16 @@ const LONG_LIST_SECONDS: u32 = 3_600;
 fn most_accepted() -> usize {
     usize::try_from(MAX_SEEDS).unwrap_or(usize::MAX)
 }
+
+/// The fewest seeds an advice names after `run`: a quarter more. One seed more hardly
+/// narrows an interval, whose spreads change a little with every run, so the same advice
+/// would come back each time it is followed (issue #181).
+const fn next_count(run: usize) -> usize {
+    run + run.div_ceil(4)
+}
+
+/// A number of seeds past which an interval no longer changes.
+const WITHOUT_END: usize = 1_000_000_000;
 
 /// Seeds for a spread, or a narrower one: [`SOME_SEEDS`], or twice those run.
 fn more_than(run: usize) -> usize {
@@ -205,6 +221,25 @@ pub(crate) fn next_step(
             })
         }
         _ => None,
+    }
+}
+
+/// `step` for a value whose check has no data it could read, and `need` says why: more
+/// readings or periods would not help (issue #181).
+pub(crate) fn misplaced(step: NextStep, need: &str) -> NextStep {
+    if !step.needs.iter().any(|n| n == MORE_READINGS) {
+        return step;
+    }
+    let mut needs: Vec<String> = step
+        .needs
+        .into_iter()
+        .filter(|n| n != MORE_READINGS && n != MORE_PERIODS)
+        .collect();
+    needs.insert(0, need.to_owned());
+    NextStep {
+        needs,
+        readings: None,
+        ..step
     }
 }
 
@@ -267,28 +302,24 @@ enum Form {
     Prediction { sx2: f64, floor: bool },
     /// Simulated values against an exact measured one: `s_x²/n'`, n' − 1.
     SimulatedOnly { sx2: f64 },
-    /// Over calendar shifts, where the document gives the whole variance `v` but not
-    /// its parts: the seeds' part is at most v/(n + 1), so with n' seeds the variance
-    /// is at least `v − v/(n + 1) · (1 − n/n')`, and t at df = ∞ is the smallest t
-    /// there is. The half-width is a lower bound, so "at least" and "would not" hold
-    /// whatever the degrees of freedom become (ADR-0043 may change them).
-    Bound { v: f64 },
+    /// Over calendar shifts: both spreads, read back from the document, and never
+    /// narrower than the prediction with `sx2` (ADR-0042 §2).
+    BothSpreads { spreads: BothSpreads, sx2: f64 },
 }
 
 impl Form {
     /// Whether [`Form::half_width`] is the half-width itself, not a lower bound.
     const fn exact(self) -> bool {
         match self {
-            Self::Welch { .. } | Self::SimulatedOnly { .. } => true,
+            Self::Welch { .. } | Self::SimulatedOnly { .. } | Self::BothSpreads { .. } => true,
             Self::Prediction { floor, .. } => !floor,
-            Self::Bound { .. } => false,
         }
     }
 
-    /// The half-width with `seeds` seeds, `n` run, at `level`: the t quantile at the
+    /// The half-width with `seeds` seeds at `level`: the t quantile at the
     /// degrees of freedom those seeds give, times the standard error. `None` if a t
     /// distribution cannot be formed.
-    fn half_width(self, seeds: usize, n: usize, level: ConfidenceLevel) -> Option<f64> {
+    fn half_width(self, seeds: usize, level: ConfidenceLevel) -> Option<f64> {
         let m = count(seeds);
         let (se2, df) = match self {
             Self::Welch { sx2, b, p } => {
@@ -298,7 +329,14 @@ impl Form {
             }
             Self::Prediction { sx2, .. } => (sx2 * (1.0 + 1.0 / m), whole(seeds - 1)),
             Self::SimulatedOnly { sx2 } => (sx2 / m, whole(seeds - 1)),
-            Self::Bound { v } => (v - v / (count(n) + 1.0) * (1.0 - count(n) / m), u32::MAX),
+            Self::BothSpreads { spreads, sx2 } => {
+                let floor = Self::Prediction { sx2, floor: true }.half_width(seeds, level)?;
+                let Some((se, df)) = spreads.with(seeds) else {
+                    return Some(floor);
+                };
+                let t = StudentT::new(df).ok()?.critical_value(level);
+                return Some(floor.max(t * se));
+            }
         };
         let t = StudentT::new(df).ok()?.critical_value(level);
         Some(t * se2.max(0.0).sqrt())
@@ -306,13 +344,13 @@ impl Form {
 
     /// The half-width as the seeds grow without end: Welch's `t(p − 1)·√b`, a
     /// prediction's `t(∞)·s_x`, none for simulated values against an exact one, and
-    /// the bound's `t(∞)·√(v − v/(n + 1))`.
-    fn limit(self, n: usize, level: ConfidenceLevel) -> Option<f64> {
+    /// with both spreads the half-width at [`WITHOUT_END`] seeds.
+    fn limit(self, level: ConfidenceLevel) -> Option<f64> {
         let (se2, df) = match self {
             Self::Welch { b, p, .. } => (b, whole(p - 1)),
             Self::Prediction { sx2, .. } => (sx2, u32::MAX),
             Self::SimulatedOnly { .. } => return Some(0.0),
-            Self::Bound { v } => (v - v / (count(n) + 1.0), u32::MAX),
+            Self::BothSpreads { .. } => return self.half_width(WITHOUT_END, level),
         };
         let t = StudentT::new(df).ok()?.critical_value(level);
         Some(t * se2.max(0.0).sqrt())
@@ -321,7 +359,7 @@ impl Form {
     /// Why the interval stays wide however many seeds run.
     const fn stays(self) -> &'static str {
         match self {
-            Self::Welch { .. } | Self::Bound { .. } | Self::SimulatedOnly { .. } => {
+            Self::Welch { .. } | Self::BothSpreads { .. } | Self::SimulatedOnly { .. } => {
                 "the rest of the interval comes from the spread over the periods compared"
             }
             Self::Prediction { floor: false, .. } => {
@@ -338,7 +376,8 @@ impl Form {
 /// Whether more seeds could show `e` within its threshold, and how many, if the gap
 /// and the spreads stayed where they are.
 ///
-/// For each seed count n' past those run, up to [`MOST_SEEDS_FACTOR`] times them, the
+/// For each seed count n' from a quarter more than those run ([`next_count`]) up to
+/// [`MOST_SEEDS_FACTOR`] times them, the
 /// half-width is formed as `judge` would form it (`gap.method`): the standard error
 /// with n' seeds and the t quantile at the degrees of freedom n' gives. The value
 /// would be shown within at the first n' with `|gap| + h' ≤ threshold`. The seeds
@@ -359,21 +398,19 @@ pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
     let Some(gap) = &e.gap else {
         return generic;
     };
-    let Some(half) = gap.half_width.filter(|h| *h > 0.0) else {
+    if gap.half_width.is_none_or(|h| h <= 0.0) {
         return generic;
-    };
+    }
     let Some(threshold) = e.threshold.value else {
         return generic;
     };
     let room = threshold - gap.value.abs();
     if room <= 0.0 {
-        // A model that draws nothing gives the same answer for every seed.
-        let (words, needs): (_, &[&str]) =
-            if gap.method.as_deref().and_then(method_of) == Some(Method::MeasuredOnly) {
-                ("more periods", &[MORE_PERIODS])
-            } else {
-                ("more seeds or more periods", &[MORE_SEEDS, MORE_PERIODS])
-            };
+        let (words, needs): (_, &[&str]) = if seeds_could_show_a_difference(e, -room) {
+            ("more seeds or more periods", &[MORE_SEEDS, MORE_PERIODS])
+        } else {
+            ("more periods", &[MORE_PERIODS])
+        };
         return Advice {
             text: format!(
                 "more data would not show it within: the gap itself, {} {}, is beyond the threshold, so {words} could rather show that it differs",
@@ -390,37 +427,7 @@ pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
     ) else {
         return generic;
     };
-    let simulated: Vec<f64> = e.simulated.values.iter().flatten().copied().collect();
-    let measured: Vec<f64> = e.measured.values.iter().flatten().copied().collect();
-    let form = match method {
-        Method::Welch => match (variance(&simulated), variance(&measured)) {
-            (Some(sx2), Some(sy2)) => Form::Welch {
-                sx2,
-                b: sy2 / count(measured.len()),
-                p: measured.len(),
-            },
-            _ => return generic,
-        },
-        Method::PredictionFromSimulated => match variance(&simulated) {
-            Some(sx2) => Form::Prediction {
-                sx2,
-                floor: e.per_shift.as_ref().is_some_and(|shifts| shifts.len() >= 2),
-            },
-            None => return generic,
-        },
-        Method::SimulatedOnly => match variance(&simulated) {
-            Some(sx2) => Form::SimulatedOnly { sx2 },
-            None => return generic,
-        },
-        // n counts the replications with a value; the judgement uses those with a value
-        // in every compared shift, which is all of them unless a shift lacks one.
-        Method::PredictionBothSpreads => {
-            let Some(t) = gap.degrees_of_freedom.and_then(|df| StudentT::new(df).ok()) else {
-                return generic;
-            };
-            let se = half / t.critical_value(level);
-            Form::Bound { v: se * se }
-        }
+    match method {
         Method::MeasuredOnly => {
             return periods(": the model draws nothing here, so seeds change nothing");
         }
@@ -437,8 +444,90 @@ pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
                 },
             };
         }
+        Method::Welch
+        | Method::PredictionFromSimulated
+        | Method::SimulatedOnly
+        | Method::PredictionBothSpreads => {}
+    }
+    let n = e.simulated.values.iter().flatten().count();
+    form_of(e, method, level)
+        .and_then(|form| advise(form, n, room, level, seeds))
+        .unwrap_or(generic)
+}
+
+/// Whether a run accepts so many more seeds that they could show that `e` differs, whose
+/// gap is `over` more than the threshold, if the gap and the spreads stayed where they
+/// are. `true` where that cannot be worked out.
+fn seeds_could_show_a_difference(e: &CheckEntry, over: f64) -> bool {
+    let Some(gap) = &e.gap else { return true };
+    let Some(method) = gap.method.as_deref().and_then(method_of) else {
+        return true;
     };
-    advise(form, simulated.len(), room, level, seeds).unwrap_or(generic)
+    if method == Method::MeasuredOnly {
+        // A model that draws nothing gives the same answer for every seed.
+        return false;
+    }
+    let Some(level) = gap.level.and_then(|l| ConfidenceLevel::new(l).ok()) else {
+        return true;
+    };
+    let Some(form) = form_of(e, method, level) else {
+        return true;
+    };
+    let n = e.simulated.values.iter().flatten().count();
+    seeds_to_try(n).any(|seeds| form.half_width(seeds, level).is_none_or(|h| h < over))
+}
+
+/// The seed counts an advice considers after `n`: from a quarter more up to
+/// [`MOST_SEEDS_FACTOR`] times as many, or to the most one run accepts.
+fn seeds_to_try(n: usize) -> RangeInclusive<usize> {
+    let most = n
+        .max(1)
+        .saturating_mul(MOST_SEEDS_FACTOR)
+        .min(most_accepted());
+    next_count(n).min(most).max(n + 1)..=most
+}
+
+/// The form of the interval of `e`, judged by `method` at `level`; `None` where it does
+/// not follow the seeds, or cannot be read from the document.
+fn form_of(e: &CheckEntry, method: Method, level: ConfidenceLevel) -> Option<Form> {
+    let simulated: Vec<f64> = e.simulated.values.iter().flatten().copied().collect();
+    let measured: Vec<f64> = e.measured.values.iter().flatten().copied().collect();
+    match method {
+        Method::Welch => Some(Form::Welch {
+            sx2: variance(&simulated)?,
+            b: variance(&measured)? / count(measured.len()),
+            p: measured.len(),
+        }),
+        Method::PredictionFromSimulated => Some(Form::Prediction {
+            sx2: variance(&simulated)?,
+            floor: e.per_shift.as_ref().is_some_and(|shifts| shifts.len() >= 2),
+        }),
+        Method::SimulatedOnly => Some(Form::SimulatedOnly {
+            sx2: variance(&simulated)?,
+        }),
+        // The document's values hold the replications with a value in every compared
+        // shift, as the judgement does.
+        Method::PredictionBothSpreads => both_spreads(e, &simulated, level),
+        Method::MeasuredOnly | Method::PredictionFromMeasured => None,
+    }
+}
+
+/// The spreads over the calendar shifts of `e`, whose replications gave `simulated`, read
+/// back from its interval at `level` and the values of each shift.
+fn both_spreads(e: &CheckEntry, simulated: &[f64], level: ConfidenceLevel) -> Option<Form> {
+    let gap = e.gap.as_ref()?;
+    let t = StudentT::new(gap.degrees_of_freedom?).ok()?;
+    let standard_error = gap.half_width? / t.critical_value(level);
+    let gaps: Vec<f64> = e
+        .per_shift
+        .as_ref()?
+        .iter()
+        .map(|shift| shift.simulated.map(|x| shift.measured - x))
+        .collect::<Option<_>>()?;
+    Some(Form::BothSpreads {
+        spreads: BothSpreads::behind(standard_error, simulated, &gaps)?,
+        sx2: variance(simulated)?,
+    })
 }
 
 /// The method named `word` in the document.
@@ -475,8 +564,8 @@ fn advise(
 ) -> Option<Advice> {
     let factor = n.max(1).saturating_mul(MOST_SEEDS_FACTOR);
     let most = factor.min(most_accepted());
-    for seeds in n + 1..=most {
-        if form.half_width(seeds, n, level)? <= room {
+    for seeds in seeds_to_try(n) {
+        if form.half_width(seeds, level)? <= room {
             let (words, are) = if form.exact() {
                 ("about", "about")
             } else {
@@ -498,9 +587,9 @@ fn advise(
             });
         }
     }
-    if form.limit(n, level)? > room {
+    if form.limit(level)? > room {
         return Some(periods(&format!(
-            ", even {MOST_SEEDS_FACTOR} times those run: {}",
+            ", even {MOST_SEEDS_FACTOR} times those run, if the gap and the spreads stay where they are: {}",
             form.stays()
         )));
     }
@@ -552,11 +641,11 @@ fn count(n: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use taktsim_stats::ConfidenceLevel;
+    use taktsim_stats::{BothSpreads, ConfidenceLevel, StudentT};
 
     use super::{
         Advice, Form, MORE_PERIODS, MORE_SEEDS, SeedsRun, advise, more_data, more_than, next_step,
-        not_shown, step, too_little,
+        not_shown, seeds_to_try, step, too_little,
     };
     use crate::comparison::{
         CheckEntry, CoverageWanted, DataEntry, Gap, NextStep, RowEntry, ShiftValue, SideEntry,
@@ -645,7 +734,7 @@ mod tests {
         assert_eq!(advice.example, "more periods");
         assert_eq!(
             advice.text,
-            "more seeds would not show it within, even 100 times those run: with one measured period, the rest of the interval is the model's own spread from run to run; compare more periods"
+            "more seeds would not show it within, even 100 times those run, if the gap and the spreads stay where they are: with one measured period, the rest of the interval is the model's own spread from run to run; compare more periods"
         );
     }
 
@@ -669,6 +758,31 @@ mod tests {
         );
     }
 
+    /// Issue #181: with a gap over the threshold, more seeds are advised only if they
+    /// could show that it differs. Two measured periods far apart keep the interval wide;
+    /// two close ones leave it to the seeds.
+    #[test]
+    fn seeds_that_cannot_show_a_difference_are_not_advised() {
+        let sims: Vec<f64> = (0..10).map(|i| f64::from(i % 2)).collect();
+        for (measured, needs) in [
+            ([0.0, 5.0], &["more_periods"][..]),
+            ([1.0, 1.000_001], &["more_seeds", "more_periods"]),
+        ] {
+            let e = entry(0.2, 0.9, "welch", &sims, &measured);
+            let advice = more_data(&e, SeedsRun::List);
+            assert_eq!(advice.step.needs, needs);
+            assert_eq!(advice.text.contains("seeds"), needs.len() == 2);
+        }
+    }
+
+    /// Near the most seeds one run accepts, all that are left are looked at.
+    #[test]
+    fn the_last_seeds_a_run_accepts_are_considered() {
+        assert_eq!(seeds_to_try(8), 10..=800);
+        assert_eq!(seeds_to_try(95_000), 100_000..=100_000);
+        assert!(seeds_to_try(100_000).is_empty());
+    }
+
     /// The review of #145, case (a): Welch with 10 seeds and 5 periods, equal parts
     /// (`s_x²/n = s_y²/p = 1`), room 3.5 at 99 %. Holding t would say "about 38 seeds",
     /// but the degrees of freedom fall toward p − 1 = 4 as the seeds grow, and the
@@ -682,15 +796,15 @@ mod tests {
         };
         let level = level_99();
         // At 38 seeds, a = 10/38: Welch–Satterthwaite gives 6, t(6) = 3.707, h = 4.17.
-        let at_38 = welch.half_width(38, 10, level).unwrap();
+        let at_38 = welch.half_width(38, level).unwrap();
         assert!((at_38 - 4.17).abs() < 0.01, "{at_38}");
         // With many seeds: t(4) = 4.604 times √b = 1.
-        let limit = welch.limit(10, level).unwrap();
+        let limit = welch.limit(level).unwrap();
         assert!((limit - 4.604).abs() < 0.001, "{limit}");
         assert_eq!(
             advise(welch, 10, 3.5, level, SeedsRun::List),
             Some(Advice {
-                text: "more seeds would not show it within, even 100 times those run: the rest of the interval comes from the spread over the periods compared; compare more periods".into(),
+                text: "more seeds would not show it within, even 100 times those run, if the gap and the spreads stay where they are: the rest of the interval comes from the spread over the periods compared; compare more periods".into(),
                 example: "more periods".into(),
                 step: step(&["more_periods"]),
             })
@@ -709,8 +823,8 @@ mod tests {
             floor: false,
         };
         let level = level_99();
-        let at_30 = prediction.half_width(30, 10, level).unwrap();
-        let at_31 = prediction.half_width(31, 10, level).unwrap();
+        let at_30 = prediction.half_width(30, level).unwrap();
+        let at_31 = prediction.half_width(31, level).unwrap();
         assert!((at_30 - 2.8020).abs() < 1e-4 && at_30 > 2.8, "{at_30}");
         assert!((at_31 - 2.7940).abs() < 1e-4 && at_31 <= 2.8, "{at_31}");
         assert_eq!(
@@ -791,41 +905,106 @@ mod tests {
         );
         assert_eq!(
             more_data(&e, SeedsRun::List).text,
-            "more seeds would not show it within, even 100 times those run: over the shifts compared, the rest of the interval is the spread of the model's mean over them from run to run; compare more periods"
+            "more seeds would not show it within, even 100 times those run, if the gap and the spreads stay where they are: over the shifts compared, the rest of the interval is the spread of the model's mean over them from run to run; compare more periods"
         );
     }
 
-    /// Over calendar shifts, a lower bound: t at df = ∞, and the seeds' part of the
-    /// variance at most v/(n + 1). With v = 1 and n = 30 it tends to
-    /// 2.5758 · √(30/31) = 2.534 at 99 %.
-    #[test]
-    fn over_shifts_the_advice_is_a_bound() {
-        let bound = Form::Bound { v: 1.0 };
-        let level = level_99();
-        let limit = bound.limit(30, level).unwrap();
-        assert!((limit - 2.534).abs() < 0.001, "{limit}");
-        assert!(
-            advise(bound, 30, 2.0, level, SeedsRun::List)
-                .unwrap()
-                .text
-                .contains("would not show it within, even 100 times those run")
-        );
-        let advice = advise(bound, 30, 2.55, level, SeedsRun::List).unwrap();
-        let seeds: usize = advice
-            .example
-            .strip_prefix("--seed 1..")
+    /// A value over the shifts whose gaps are `gaps`, judged with both spreads: `model` is
+    /// the model's variance within a run, per shift.
+    fn over_shifts(simulated: &[f64], gaps: &[f64], model: f64, threshold: f64) -> CheckEntry {
+        let inflate = 1.0 + 1.0 / super::count(simulated.len());
+        let extra = super::variance(gaps).unwrap() - inflate * model;
+        let c = extra / super::count(gaps.len());
+        let se = (inflate * super::variance(simulated).unwrap() + c).sqrt();
+        let (_, df) = BothSpreads::behind(se, simulated, gaps)
             .unwrap()
-            .parse()
+            .with(simulated.len())
             .unwrap();
-        // By hand: 1 − (1 − 30/m)/31 ≤ (2.55/2.5758)², so m ≥ 78.6.
-        assert_eq!(seeds, 79);
-        assert!(
-            advice.text.starts_with("at least 79 seeds"),
-            "{}",
-            advice.text
+        let t = StudentT::new(df).unwrap().critical_value(level_99());
+        let mut e = entry(0.0, t * se, "prediction_both_spreads", simulated, &[1.0]);
+        e.gap.as_mut().unwrap().degrees_of_freedom = Some(df);
+        e.threshold.value = Some(threshold);
+        e.per_shift = Some(
+            gaps.iter()
+                .zip(0..)
+                .map(|(gap, number)| ShiftValue {
+                    number,
+                    shift: "day".into(),
+                    from: "2026-03-23T06:00:00+01:00".into(),
+                    to: "2026-03-23T14:00:00+01:00".into(),
+                    measured: 1.0 + gap,
+                    simulated: Some(1.0),
+                    accuracy: vec![],
+                })
+                .collect(),
         );
-        assert!(bound.half_width(seeds, 30, level).unwrap() <= 2.55);
-        assert!(bound.half_width(seeds - 1, 30, level).unwrap() > 2.55);
+        e
+    }
+
+    /// `n` values with a mean of 1 and a sample variance of `sx2`.
+    fn spread(n: usize, sx2: f64) -> Vec<f64> {
+        let step = (sx2 * (super::count(n) - 1.0) / super::count(n)).sqrt();
+        (0..n)
+            .map(|i| if i % 2 == 0 { 1.0 + step } else { 1.0 - step })
+            .collect()
+    }
+
+    /// Issue #181: over calendar shifts the advice was "at least 61 seeds", then "at least
+    /// 62", without end, though the measured shifts were what kept the interval wide.
+    /// Followed, it now ends: within, or with more periods. With the same spreads that
+    /// takes one step at most, as the measured shifts scatter less around the means of more
+    /// runs; a few, if they happen to scatter as before.
+    #[test]
+    fn the_advice_over_shifts_ends_when_it_is_followed() {
+        let gaps = [0.3, -0.2, 0.1, -0.4, 0.2, 0.1, -0.1, 0.3, -0.3, 0.0];
+        let model = 0.01;
+        let mut ends = Vec::new();
+        for (percent, settles) in (40..130_u32).flat_map(|p| [(p, true), (p, false)]) {
+            let threshold = f64::from(percent) / 100.0;
+            let mut n = 10;
+            let mut rounds = 0;
+            let end = loop {
+                let less = if settles {
+                    (0.1 - 1.0 / super::count(n)) * model
+                } else {
+                    0.0
+                };
+                let scale = (1.0 - less / super::variance(&gaps).unwrap()).sqrt();
+                let gaps = gaps.map(|gap| gap * scale);
+                let e = over_shifts(&spread(n, 0.04), &gaps, model, threshold);
+                if e.gap.as_ref().unwrap().half_width.unwrap() <= threshold {
+                    break "within";
+                }
+                let step = more_data(&e, SeedsRun::List).step;
+                let Some(seeds) = step.seeds else {
+                    assert_eq!(step.needs, [MORE_PERIODS]);
+                    break "periods";
+                };
+                assert_eq!(step.seeds_are.as_deref(), Some("about"));
+                let seeds = usize::try_from(seeds).unwrap();
+                assert!(seeds >= n + n.div_ceil(4), "{seeds} after {n}");
+                n = seeds;
+                rounds += 1;
+            };
+            let most = if settles { 1 } else { 5 };
+            assert!(rounds <= most, "threshold {threshold}: {rounds} rounds");
+            ends.push((end, rounds));
+        }
+        for wanted in [("within", 0), ("within", 1), ("periods", 0)] {
+            assert!(ends.contains(&wanted), "{wanted:?} in {ends:?}");
+        }
+    }
+
+    /// Without each shift's values there is nothing to read the spreads from.
+    #[test]
+    fn both_spreads_without_the_shifts_give_the_general_advice() {
+        let mut e = over_shifts(&spread(10, 0.04), &[0.5, -0.5, 0.2], 0.01, 0.1);
+        e.per_shift = None;
+        assert!(
+            more_data(&e, SeedsRun::List)
+                .text
+                .starts_with("run more seeds or compare more periods")
+        );
     }
 
     /// Issue #181, finding 14: on a model with `experiment.precision`, `run` refuses a
@@ -953,6 +1132,35 @@ mod tests {
         assert_eq!(more_than(80_000), 100_000);
     }
 
+    /// A small list gets no advice of one seed more, which changes next to nothing.
+    #[test]
+    fn an_advice_names_a_quarter_more_seeds_at_least() {
+        let form = Form::SimulatedOnly { sx2: 1.0 };
+        let level = level_99();
+        let room = form.half_width(61, level).unwrap();
+        let advice = advise(form, 60, room, level, SeedsRun::List).unwrap();
+        assert_eq!(advice.step.seeds, Some(75));
+    }
+
+    /// Where a check has no data at all, more of them would not help (issue #181).
+    #[test]
+    fn data_that_do_not_match_replace_the_readings() {
+        let step = NextStep {
+            readings: Some(CoverageWanted {
+                from: "2026-03-02T06:00:00+01:00".into(),
+                to: "2026-03-06T14:00:00+01:00".into(),
+            }),
+            ..step(&["more_seeds", "more_readings", "more_periods"])
+        };
+        let named = super::misplaced(step, super::MATCHING_ENTITY);
+        assert_eq!(named, super::step(&["matching_entity", "more_seeds"]));
+        let seeds = super::step(&["more_seeds"]);
+        assert_eq!(
+            super::misplaced(seeds.clone(), super::MATCHING_ENTITY),
+            seeds
+        );
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
 
@@ -970,7 +1178,13 @@ mod tests {
                 0 => Form::Welch { sx2, b, p: 5 },
                 1 => Form::Prediction { sx2, floor: b > 0.5 },
                 2 => Form::SimulatedOnly { sx2 },
-                _ => Form::Bound { v: sx2 },
+                _ => {
+                    let runs = spread(n, sx2);
+                    let gaps = [3.0, -3.0, 3.0, -3.0];
+                    let se = ((1.0 + 1.0 / super::count(n)) * sx2 + b + 0.1).sqrt();
+                    let spreads = BothSpreads::behind(se, &runs, &gaps).unwrap();
+                    Form::BothSpreads { spreads, sx2 }
+                }
             };
             let advice = advise(form, n, room, level_99(), SeedsRun::List).unwrap();
             prop_assert_eq!(
@@ -1083,7 +1297,7 @@ mod tests {
     /// only periods: every seed would give the same answer.
     #[test]
     fn a_gap_beyond_the_threshold_names_what_could_show_it() {
-        let e = entry(0.08, 0.05, "welch", &[1.0, 2.0], &[1.0, 2.0]);
+        let e = entry(0.08, 0.05, "welch", &[1.0, 1.1], &[1.0, 1.000_1]);
         assert_eq!(
             more_data(&e, SeedsRun::List).step,
             step(&["more_seeds", "more_periods"])

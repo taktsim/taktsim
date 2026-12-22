@@ -352,6 +352,128 @@ pub fn basis_over_shifts(simulated: Shifts<'_>, measured: &[f64]) -> Basis {
     }
 }
 
+/// The spreads behind an interval of [`Method::PredictionBothSpreads`] (ADR-0042 §2),
+/// which say how it would narrow with more replications, if they stayed as they are.
+///
+/// ```
+/// use taktsim_stats::{BothSpreads, Probability, Shifts, judge_over_shifts};
+///
+/// let runs = vec![vec![1.0, 2.0, 1.4], vec![2.0, 1.0, 1.5], vec![1.6, 1.4, 1.9]];
+/// let plant = [0.0, 4.0, 1.0];
+/// let j = judge_over_shifts(Shifts::Replications(&runs), &plant, 0.0, Probability::new(0.05)?, 1)?;
+/// let interval = j.interval().unwrap();
+///
+/// // Read back from the interval, each replication's mean and each shift's gap.
+/// let means: Vec<f64> = runs.iter().map(|r| r.iter().sum::<f64>() / 3.0).collect();
+/// let gaps: Vec<f64> = (0..3)
+///     .map(|j| plant[j] - runs.iter().map(|r| r[j]).sum::<f64>() / 3.0)
+///     .collect();
+/// let spreads = BothSpreads::behind(interval.standard_error(), &means, &gaps).unwrap();
+/// let (now, degrees) = spreads.with(3).unwrap();
+/// assert!((now - interval.standard_error()).abs() < 1e-12);
+/// assert_eq!(degrees, interval.degrees_of_freedom());
+/// // The plant's own spread is left, however many run.
+/// assert!(spreads.with(1_000_000).unwrap().0 > 1.0);
+/// # Ok::<(), taktsim_stats::StatsError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BothSpreads {
+    /// `s²_x̄`.
+    means: f64,
+    /// `s²_r`.
+    interaction: f64,
+    /// `s²_e`, around the means of `replications` of them.
+    measured: f64,
+    replications: usize,
+    columns: usize,
+}
+
+impl BothSpreads {
+    /// The spreads behind an interval with this `standard_error`, given each
+    /// replication's mean over the compared shifts and, per shift in time order, the
+    /// measured value less the model's mean. `None` where they give no such interval.
+    ///
+    /// ```
+    /// use taktsim_stats::BothSpreads;
+    ///
+    /// // One shift has no spread.
+    /// assert_eq!(BothSpreads::behind(1.0, &[1.0, 2.0], &[0.5]), None);
+    /// ```
+    #[must_use]
+    // Counts of replications and columns, far below 2⁵³: exact as f64.
+    #[allow(clippy::cast_precision_loss)]
+    pub fn behind(standard_error: f64, means: &[f64], gaps: &[f64]) -> Option<Self> {
+        if means.len() < 2 || gaps.len() < 2 {
+            return None;
+        }
+        let used = if gaps.len() > SINGLE_SHIFTS_UP_TO {
+            batch_means(gaps, &batches(gaps.len()))
+        } else {
+            gaps.to_vec()
+        };
+        let (n, columns) = (means.len(), used.len());
+        let inflate = 1.0 + 1.0 / n as f64;
+        let (means, measured) = (variance(means), variance(&used));
+        let c = standard_error * standard_error - inflate * means;
+        let spreads = Self {
+            means,
+            interaction: ((measured - c * columns as f64) / inflate).max(0.0),
+            measured,
+            replications: n,
+            columns,
+        };
+        spreads.with(n).map(|_| spreads)
+    }
+
+    /// The standard error and the degrees of freedom with `replications` of them;
+    /// `None` if the plant would then vary no more than the model, so that another
+    /// method judges.
+    ///
+    /// ```
+    /// use taktsim_stats::BothSpreads;
+    ///
+    /// let spreads = BothSpreads::behind(1.2, &[1.0, 1.9], &[0.0, 2.0]).unwrap();
+    /// assert!(spreads.with(20).unwrap().0 < spreads.with(2).unwrap().0);
+    /// ```
+    #[must_use]
+    // Counts of replications and columns, far below 2⁵³: exact as f64.
+    #[allow(clippy::cast_precision_loss)]
+    pub fn with(self, replications: usize) -> Option<(f64, u32)> {
+        let columns = self.columns as f64;
+        let df = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
+        let n = replications as f64;
+        let inflate = 1.0 + 1.0 / n;
+        // `s²_e` holds the model's own spread around its means, s²_r/n, which more
+        // replications take away. With as many as ran, the difference is exactly zero.
+        let fewer = 1.0 / self.replications as f64 - 1.0 / n;
+        let measured = self.measured - fewer * self.interaction;
+        let c = (measured - inflate * self.interaction) / columns;
+        if c.is_nan() || c <= 0.0 {
+            return None;
+        }
+        let a = inflate * self.means;
+        let se2 = a + c;
+        let terms = [
+            (a, n - 1.0),
+            (measured / columns, columns - 1.0),
+            (
+                inflate * self.interaction / columns,
+                (n - 1.0) * (columns - 1.0),
+            ),
+        ];
+        let denominator: f64 = terms.iter().map(|(v, df)| v * v / df).sum();
+        // Satterthwaite's ν, but never below columns − 1 (ADR-0043): when c is a small
+        // difference of two large mean squares, ν alone falls to 1 or 2 and the interval
+        // grows many times wider than the plant's spread warrants.
+        let degrees = if denominator > 0.0 {
+            whole_df(se2 * se2 / denominator).max(df(self.columns - 1))
+        } else {
+            df(replications.saturating_sub(1))
+        };
+        Some((se2.sqrt(), degrees))
+    }
+}
+
 /// ADR-0037 §10's sides: each replication's mean over J, or the exact mean, against
 /// ȳ, one value.
 struct Old {
@@ -672,37 +794,22 @@ impl Table {
         if self.n < 2 {
             return Rule::Old;
         }
-        let n = self.n as f64;
-        let inflate = 1.0 + 1.0 / n;
-        let c = (used.measured - inflate * used.interaction) / columns;
-        if c.is_nan() || c <= 0.0 {
+        let spreads = BothSpreads {
+            means: self.sxb2,
+            interaction: used.interaction,
+            measured: used.measured,
+            replications: self.n,
+            columns: used.count,
+        };
+        let Some((standard_error, degrees)) = spreads.with(self.n) else {
             let same = basis(self.old.side(), self.old.measured()) == Basis::SameEverywhere;
             return if self.sxb2 == 0.0 && !same {
                 Rule::NoSpread
             } else {
                 Rule::Old
             };
-        }
-        let a = inflate * self.sxb2;
-        let se2 = a + c;
-        let terms = [
-            (a, n - 1.0),
-            (used.measured / columns, columns - 1.0),
-            (
-                inflate * used.interaction / columns,
-                (n - 1.0) * (columns - 1.0),
-            ),
-        ];
-        let denominator: f64 = terms.iter().map(|(v, df)| v * v / df).sum();
-        // Satterthwaite's ν, but never below columns − 1 (ADR-0043): when c is a small
-        // difference of two large mean squares, ν alone falls to 1 or 2 and the interval
-        // grows many times wider than the plant's spread warrants.
-        let degrees = if denominator > 0.0 {
-            whole_df(se2 * se2 / denominator).max(df(used.count - 1))
-        } else {
-            df(self.n - 1)
         };
-        Rule::Interval(Method::PredictionBothSpreads, se2.sqrt(), degrees)
+        Rule::Interval(Method::PredictionBothSpreads, standard_error, degrees)
     }
 
     /// The spreads and the warning's tests at α/(2k) each (ADR-0042 §3).

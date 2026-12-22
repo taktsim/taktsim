@@ -219,7 +219,8 @@ impl Verdict {
 }
 
 /// Why a comparison could not check a value, or has too little data for it, in plain
-/// words, from the document's `reason`. An unknown reason is its own word.
+/// words, from the document's `reason`, or from its `next_step.needs` where that says more
+/// (`matching_entity`, `matching_start`). An unknown reason is its own word.
 ///
 /// ```
 /// use taktsim_run::text::words::not_checked;
@@ -234,6 +235,8 @@ pub fn not_checked(reason: &str) -> &str {
         "no_measured_value" => "the data have no value in any period",
         "readings_fall_short" => "the data stop too early or start too late",
         "too_few_readings" => "too few readings",
+        "matching_entity" => "the data have no row of its entity and signal",
+        "matching_start" => "the data are of another time than the run",
         other => other,
     }
 }
