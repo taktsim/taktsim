@@ -2145,6 +2145,10 @@ fn made_whole(shares: &[Entry]) -> Vec<Node> {
             splits.push(with(all));
         }
     }
+    // An empty `split` has no names to share among.
+    if shares.is_empty() {
+        return splits;
+    }
     let (each, over) = (100 / shares.len(), 100 % shares.len());
     if each > 0 {
         let even = (0..shares.len()).map(|i| format!("{}%", each + usize::from(i < over)));
