@@ -67,7 +67,7 @@ measurements.
 | [0050](0050-a-version-for-lines.md) | A version for lines, and the versions after it renumbered | accepted | v0.3 Lines |
 | [0051](0051-compare-says-when-the-readings-fall-short.md) | `compare` says when the readings fall short of the time compared | accepted | Try it feedback |
 | [0052](0052-an-agent-reads-less-and-guesses-less.md) | An agent reads less and guesses less | accepted | M21 |
-| [0053](0053-repair-beside-the-line-and-rates-per-variant.md) | Repair beside the line, and inspection per variant | proposed | M22 |
+| [0053](0053-repair-beside-the-line-and-rates-per-variant.md) | Repair beside the line, and inspection per variant | accepted | M22 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
