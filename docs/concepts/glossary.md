@@ -376,6 +376,13 @@ a workstation, an operator. [Page 1](01-production-line.md).
 An experiment about a line's long-run behaviour; it needs a warm-up to be
 discarded. [Page 13](13-trustworthy-results.md).
 
+### Stop share
+
+The share of its planned time in which a [line that moves to a takt](#takt-time) stood
+because of a station: the station was broken down or in a planned stop, or its work took
+longer than the takt. Two stations can stop the line at once; the time then counts for both.
+[Page 10](10-takt-pull.md).
+
 ### Takt time
 
 The pace demand sets: $\text{available time} / \text{demand}$. Every station's effective

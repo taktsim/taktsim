@@ -44,6 +44,23 @@ its failures does not: at an effective 48.4 s
 ([page 9](09-longer-lines.md)), it cannot meet this demand however the line
 is run. This page therefore uses line B without failures.
 
+## A line that moves to the takt
+
+On a car line the takt is more than a target. All cars move one station on at the same
+moment, once per takt, and a station that is late or broken down stops them all. That has
+two consequences:
+
+- A station's spare time is lost. With a takt of 60 s, a station that needs 50 s waits 10 s
+  for every car, and cannot use them to catch up after a stop.
+- Every station's failures count for the whole line. If each of eight stations is up 99 % of
+  the time, the line is up only $0.99^8$ ≈ 92 % of it.
+
+> **In taktsim.** A `Line` names such [stations](glossary.md#station) and their takt:
+> `{id: final, type: Line, stations: [trim, doors, glass], takt: 60s}`. The takt stands still
+> while a station is down, as a conveyor does, and lost time is not caught up. The result
+> says how much of the time the line stood, and which stations stopped it
+> ([stop share](glossary.md#stop-share)).
+
 ## Push and pull
 
 Apart from the examples with random arrivals on

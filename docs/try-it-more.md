@@ -1120,3 +1120,81 @@ To ask about one order, name it: `--metric "lateness()[order=W10-02]"`. A run wi
 
 **Look for:** Could you plan with this list of late orders, and what is missing in it that
 you would want to know on a Monday morning?
+
+## 16. A line where all stations move together
+
+You'll see which station stops a car line most, and how far a shorter takt helps.
+
+On the final line of a car plant all cars move one station on at the same moment, once per
+takt: here every 60 seconds. If one station breaks down, or its work takes longer than the
+takt, the whole line waits. In a new, empty folder, save this as `line.yaml` (or copy
+`benchmarks/try-it/paced-line/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: final-assembly, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: bodies, type: Source}
+  - {id: trim, type: Machine, cycle_time: 52s}
+  - {id: wiring, type: Machine, cycle_time: {dist: triangular, min: 42s, mode: 50s, max: 64s}}
+  - {id: cockpit, type: Machine, cycle_time: 55s, mtbf: {dist: exponential, mean: 6h}, mttr: {dist: exponential, mean: 5min}}
+  - {id: marriage, type: Machine, cycle_time: 53s, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: exponential, mean: 6min}}
+  - {id: glass, type: Machine, cycle_time: 48s, mtbf: {dist: exponential, mean: 8h}, mttr: {dist: exponential, mean: 4min}}
+  - {id: seats, type: Machine, cycle_time: 50s}
+  - {id: doors, type: Machine, cycle_time: {dist: triangular, min: 40s, mode: 48s, max: 70s}}
+  - {id: fluids, type: Machine, cycle_time: 54s, mtbf: {dist: exponential, mean: 5h}, mttr: {dist: exponential, mean: 3min}}
+  - {id: final, type: Line, stations: [trim, wiring, cockpit, marriage, glass, seats, doors, fluids], takt: 60s}
+  - {id: finished, type: Sink}
+flow:
+  - [bodies, trim, wiring, cockpit, marriage, glass, seats, doors, fluids, finished]
+```
+
+Each station has its real work time, which is shorter than the takt. The entry of
+`type: Line` names the stations in the order of the flow, and their takt.
+
+```sh
+taktsim run line.yaml --seed 1..20
+```
+
+```text
+In 8 h, final-assembly made 433 ± 9 parts, 54.2 ± 1.1 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+…
+Line stopped               final 8 % of planned time: marriage 4 % · cockpit 1 % · glass 1 % · fluids <1 % · doors <1 % · wiring <1 %
+
+Where the time went
+  trim      working 80 % · waiting for the line to move 20 %
+…
+  final     running 92 % · waiting for a late station <1 % · broken down 7 %
+…
+```
+
+One car a minute would be 60 an hour. The line makes 54, mostly because a breakdown at any
+station stops all eight; `marriage`, where the body meets the drive train, stops it most.
+Would a takt of 55 seconds make more cars? And one of 52?
+
+```sh
+taktsim run line.yaml --seed 1..20 --set "components.final.takt=55s"
+taktsim what-if <first-id> <second-id> --metric "throughput(finished)"
+taktsim run line.yaml --seed 1..20 --set "components.final.takt=52s"
+taktsim what-if <second-id> <third-id> --metric "throughput(finished)"
+```
+
+```text
+Higher with the change: finished parts per hour, 54.2 → 57.4, by 3.20 ± 0.08.
+…
+Line stopped               final 16 % of planned time: cockpit 6 % · marriage 5 % · doors 5 % · fluids 4 % · wiring 3 % · glass 1 %
+…
+Higher with the change: finished parts per hour, 57.36 → 57.41, by 0.05 ± 0.03.
+…
+```
+
+At 55 seconds the line makes three cars an hour more. A takt of 52 seconds adds almost
+nothing to that: `cockpit` needs 55 seconds for its work, so the line waits for it at every car. To go
+faster, some of its work has to move to a station with time to spare, such as `glass`.
+
+Two stations can hold the line at the same time, and that time counts for both, so the
+stations can add up to more than the line's own share.
+
+**Look for:** Does the list of stations that stopped the line tell you what you would work on
+first, and does your line behave like this one when a station is late?

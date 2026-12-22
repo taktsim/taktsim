@@ -18,7 +18,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 24] = [
+const STEPS: [(Page, &str); 25] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Twenty runs and an error bar"),
@@ -46,6 +46,7 @@ const STEPS: [(Page, &str); 24] = [
     (Page::More, "Join parts into a product"),
     (Page::More, "Cut a panel into boards"),
     (Page::More, "A week of orders"),
+    (Page::More, "A line where all stations move together"),
 ];
 
 #[test]
@@ -257,7 +258,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 19);
+    assert_eq!(models, 20);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -733,4 +734,32 @@ fn more_15_a_week_of_orders() {
         let order = format!("W10-{number:02}");
         assert!(details.stdout.contains(&order), "{order}");
     }
+}
+
+/// Explore more, step 16: the station the page says stops the line most does, and
+/// below the longest work time a shorter takt gives almost nothing.
+#[test]
+fn more_16_a_line_where_all_stations_move_together() {
+    let walk = walk(&Page::More.step(16));
+    let value = |id: &str, name: &str, station: Option<&str>| {
+        let shown = walk.ok(&["store", "show", id, "--format", "json"]).json();
+        let metrics = shown["metrics"].as_array().unwrap();
+        let metric = metrics.iter().find(|m| m["name"] == name).unwrap();
+        let values = metric["values"].as_array().unwrap();
+        let row = values
+            .iter()
+            .find(|v| v["labels"]["station"].as_str() == station);
+        row.unwrap()["value"].as_f64().unwrap()
+    };
+    let ids = &walk.experiments;
+    let stopped = |station| value(&ids[0], "stop_share(final)", station);
+    for other in [
+        "trim", "wiring", "cockpit", "glass", "seats", "doors", "fluids",
+    ] {
+        assert!(stopped(Some("marriage")) > stopped(Some(other)), "{other}");
+    }
+    assert!(stopped(Some("marriage")) < stopped(None));
+    let made = |run: usize| value(&ids[run], "throughput(finished)", None) * 3600.0;
+    assert!(made(1) - made(0) > 3.0);
+    assert!((made(2) - made(1)).abs() < 0.2);
 }
