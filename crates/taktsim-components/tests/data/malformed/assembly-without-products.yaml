@@ -1,0 +1,10 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: a, type: Assembly, produces: vehicle, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, a, sink]
+# expect: components[1].produces @ 6:39 NotAllowed

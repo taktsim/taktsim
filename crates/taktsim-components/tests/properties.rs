@@ -871,7 +871,9 @@ impl RoutedBooks {
             | FlowMessage::StopBegins
             | FlowMessage::StopEnds
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. } => {}
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::MaterialName { .. }
+            | FlowMessage::Assembled { .. } => {}
         }
     }
 

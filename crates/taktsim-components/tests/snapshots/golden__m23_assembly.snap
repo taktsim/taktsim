@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-components/tests/golden.rs
+expression: golden.snapshot()
+---
+case: m23_assembly
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: 516b3068b71485279ffd3c1af417238af00b6e51ad3b8ba43e0e07ef66a12dc4
+system hash: 68678be543a3077580ed0c74d51ca175cc0f1bc9ecc0e34a89a3f7b349359b61
+seed: 54
+components: frames, bolts, doors, asm, buf, marry, qc, sink
+records: 4438 (2256 events) in 3 chunks
+stream sha256: d1ecc435c10324d06122a9b3ce39f7396316b14b6509585043aa8b351e03b30e
+end: 2h (horizon)
+---
+0s note by frames VariantName { id: VariantId(1), name: "heavy" }
+0s note by frames VariantName { id: VariantId(2), name: "light" }
+0s note by frames MaterialName { id: MaterialId(3), name: "frame" }
+0s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by bolts VariantName { id: VariantId(0), name: "default" }
+0s note by bolts MaterialName { id: MaterialId(1), name: "bolt" }
+0s note by bolts SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by doors VariantName { id: VariantId(0), name: "default" }
+0s note by doors MaterialName { id: MaterialId(2), name: "door" }
+0s note by doors SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by asm MaterialName { id: MaterialId(0), name: "body" }
+0s note by asm MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by marry MaterialName { id: MaterialId(4), name: "vehicle" }
+0s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s event #2 doors -> marry Offer
+0s event #4 marry -> doors Accept
+0s item 0 created by doors
+0s event #5 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 0
+0s event #6 doors -> marry Offer
+0s event #7 marry -> doors Accept
+0s item 1 created by doors
+0s event #8 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 1
+0s event #9 doors -> marry Offer
+241.109082889s event #0 frames -> frames NextArrival
+241.109082889s item 2 created by frames
+241.109082889s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+241.109082889s event #10 frames -> asm Offer
+241.109082889s event #11 asm -> frames Accept
+241.109082889s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+241.109082889s event #12 frames -> asm Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(3) }), item 2
+285.85177135s event #13 frames -> frames NextArrival
+285.85177135s item 3 created by frames
+285.85177135s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+285.85177135s event #14 frames -> asm Offer
+5min event #1 bolts -> bolts NextArrival
+5min item 4 created by bolts
+5min item 5 created by bolts
+5min item 6 created by bolts
+5min item 7 created by bolts
+5min item 8 created by bolts
+5min item 9 created by bolts
+5min item 10 created by bolts
+5min item 11 created by bolts
+5min item 12 created by bolts
+5min item 13 created by bolts
+5min item 14 created by bolts
+5min item 15 created by bolts
+5min item 16 created by bolts
+5min item 17 created by bolts
+5min item 18 created by bolts
+5min item 19 created by bolts
+5min item 20 created by bolts
+5min item 21 created by bolts
+5min item 22 created by bolts
+5min item 23 created by bolts
+5min item 24 created by bolts
+5min item 25 created by bolts
+5min item 26 created by bolts
+5min item 27 created by bolts
+5min item 28 created by bolts
+5min item 29 created by bolts
+5min item 30 created by bolts
+5min item 31 created by bolts
+5min item 32 created by bolts
+5min item 33 created by bolts
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 30 })
+5min event #15 bolts -> asm Offer
+5min event #16 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 29 })
+5min event #17 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 4
+5min event #18 bolts -> asm Offer
+5min event #19 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 28 })
+5min event #20 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 5
+5min event #21 bolts -> asm Offer
+5min event #22 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 27 })
+5min event #23 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 6
+5min event #24 bolts -> asm Offer
+5min event #25 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 26 })
+5min event #26 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 7
+5min event #27 bolts -> asm Offer
+5min event #28 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 25 })
+5min event #29 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 8
+5min event #30 bolts -> asm Offer
+5min event #31 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 24 })
+5min event #32 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 9
+5min item 34 created by asm
+5min note by asm Assembled { item: ItemId(34), main: ItemId(2), material: MaterialId(0) }
+5min item 2 consumed by asm
+5min item 4 consumed by asm
+5min item 5 consumed by asm
+5min item 6 consumed by asm
+5min item 7 consumed by asm
+5min item 8 consumed by asm
+5min item 9 consumed by asm
+5min note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+5min event #35 asm -> frames Accept
+5min note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+5min event #36 frames -> asm Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(3) }), item 3
+5min event #33 bolts -> asm Offer
+5min event #38 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 23 })
+5min event #39 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 10
+5min event #40 bolts -> asm Offer
+5min event #41 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 22 })
+5min event #42 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 11
+5min event #43 bolts -> asm Offer
+5min event #44 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 21 })
+5min event #45 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 12
+5min event #46 bolts -> asm Offer
+5min event #47 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 20 })
+5min event #48 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 13
+5min event #49 bolts -> asm Offer
+5min event #50 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 19 })
+5min event #51 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 14
+5min event #52 bolts -> asm Offer
+5min event #53 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 18 })
+5min event #54 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 15
+5min event #55 bolts -> asm Offer
+5min event #56 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 17 })
+5min event #57 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 16
+5min event #58 bolts -> asm Offer
+5min event #59 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 16 })
+5min event #60 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 17
+5min event #61 bolts -> asm Offer
+5min event #62 asm -> bolts Accept
+5min note by bolts SourceState(SourceStateNote { state: Blocked, held: 15 })
+5min event #63 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 18
+5min event #64 bolts -> asm Offer
+412.781167615s event #34 asm -> asm CycleDone { item: ItemId(34) }
+412.781167615s note by asm Changeover { from: VariantId(2), to: VariantId(1) }
+412.781167615s note by asm MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
+412.781167615s event #66 asm -> buf Offer
+412.781167615s event #67 buf -> asm Accept
+412.781167615s event #68 asm -> buf Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(0) }), item 34
+412.781167615s event #69 buf -> marry Offer
+412.781167615s event #70 marry -> buf Accept
+412.781167615s event #71 buf -> marry Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(0) }), item 34
+412.781167615s item 35 created by marry
+412.781167615s note by marry Assembled { item: ItemId(35), main: ItemId(34), material: MaterialId(4) }
+412.781167615s item 34 consumed by marry
+412.781167615s item 0 consumed by marry
+412.781167615s item 1 consumed by marry
+412.781167615s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+412.781167615s event #73 marry -> doors Accept
+412.781167615s item 36 created by doors
+412.781167615s event #74 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 36
+412.781167615s event #75 doors -> marry Offer
+412.781167615s event #76 marry -> doors Accept
+412.781167615s item 37 created by doors
+412.781167615s event #77 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 37
+412.781167615s event #78 doors -> marry Offer
+442.781167615s event #65 asm -> asm SetupDone
+442.781167615s item 38 created by asm
+442.781167615s note by asm Assembled { item: ItemId(38), main: ItemId(3), material: MaterialId(0) }
+442.781167615s item 3 consumed by asm
+442.781167615s item 10 consumed by asm
+442.781167615s item 11 consumed by asm
+442.781167615s item 12 consumed by asm
+442.781167615s item 13 consumed by asm
+442.781167615s item 14 consumed by asm
+442.781167615s item 15 consumed by asm
+442.781167615s item 16 consumed by asm
+442.781167615s item 17 consumed by asm
+442.781167615s item 18 consumed by asm
+442.781167615s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+442.781167615s event #80 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 14 })
+442.781167615s event #81 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 19
+442.781167615s event #82 bolts -> asm Offer
+442.781167615s event #83 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 13 })
+442.781167615s event #84 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 20
+442.781167615s event #85 bolts -> asm Offer
+442.781167615s event #86 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 12 })
+442.781167615s event #87 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 21
+442.781167615s event #88 bolts -> asm Offer
+442.781167615s event #89 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 11 })
+442.781167615s event #90 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 22
+442.781167615s event #91 bolts -> asm Offer
+442.781167615s event #92 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 10 })
+442.781167615s event #93 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 23
+442.781167615s event #94 bolts -> asm Offer
+442.781167615s event #95 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 9 })
+442.781167615s event #96 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 24
+442.781167615s event #97 bolts -> asm Offer
+442.781167615s event #98 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 8 })
+442.781167615s event #99 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 25
+442.781167615s event #100 bolts -> asm Offer
+442.781167615s event #101 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 7 })
+442.781167615s event #102 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 26
+442.781167615s event #103 bolts -> asm Offer
+442.781167615s event #104 asm -> bolts Accept
+442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 6 })
+442.781167615s event #105 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27
+442.781167615s event #106 bolts -> asm Offer
+462.45644377s event #37 frames -> frames NextArrival
+462.45644377s item 39 created by frames
+462.45644377s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+462.45644377s event #107 frames -> asm Offer
+462.45644377s event #108 asm -> frames Accept
+462.45644377s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+462.45644377s event #109 frames -> asm Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(3) }), item 39
+482.781167615s event #72 marry -> marry CycleDone { item: ItemId(35) }
+482.781167615s note by marry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+482.781167615s event #111 marry -> qc Offer
+482.781167615s event #112 qc -> marry Accept
+482.781167615s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+482.781167615s event #113 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 35
+482.781167615s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+487.320506264s event #110 frames -> frames NextArrival
+487.320506264s item 40 created by frames
+487.320506264s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+487.320506264s event #115 frames -> asm Offer
+502.781167615s event #114 qc -> qc CycleDone { item: ItemId(35) }
+502.781167615s decision by qc InspectionDecision(InspectionDecision { item: ItemId(35), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.18 }, draw: Some(0.6031454520260652) })
+502.781167615s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+502.781167615s event #116 qc -> sink Offer
+502.781167615s event #117 sink -> qc Accept
+502.781167615s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+502.781167615s event #118 qc -> sink Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(4) }), item 35
+502.781167615s item 35 delivered by sink
+595.878207585s event #79 asm -> asm CycleDone { item: ItemId(38) }
+595.878207585s note by asm Changeover { from: VariantId(1), to: VariantId(2) }
+595.878207585s note by asm MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
+595.878207585s event #120 asm -> buf Offer
+595.878207585s event #121 buf -> asm Accept
+595.878207585s event #122 asm -> buf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 38
+595.878207585s event #123 buf -> marry Offer
+595.878207585s event #124 marry -> buf Accept
+595.878207585s event #125 buf -> marry Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 38
+595.878207585s item 41 created by marry
+595.878207585s note by marry Assembled { item: ItemId(41), main: ItemId(38), material: MaterialId(4) }
+595.878207585s item 38 consumed by marry
+595.878207585s item 36 consumed by marry
+595.878207585s item 37 consumed by marry
+595.878207585s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+595.878207585s event #127 marry -> doors Accept
+595.878207585s item 42 created by doors
+595.878207585s event #128 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 42
+595.878207585s event #129 doors -> marry Offer
+595.878207585s event #130 marry -> doors Accept
+595.878207585s item 43 created by doors
+595.878207585s event #131 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 43
+595.878207585s event #132 doors -> marry Offer
+625.878207585s event #119 asm -> asm SetupDone
+625.878207585s item 44 created by asm
+625.878207585s note by asm Assembled { item: ItemId(44), main: ItemId(39), material: MaterialId(0) }
+625.878207585s item 39 consumed by asm
+625.878207585s item 19 consumed by asm
+625.878207585s item 20 consumed by asm
+625.878207585s item 21 consumed by asm
+625.878207585s item 22 consumed by asm
+625.878207585s item 23 consumed by asm
+625.878207585s item 24 consumed by asm
+625.878207585s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+625.878207585s event #134 asm -> frames Accept
+625.878207585s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+625.878207585s event #136 frames -> asm Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(3) }), item 40
+625.878207585s event #135 asm -> bolts Accept
+625.878207585s note by bolts SourceState(SourceStateNote { state: Blocked, held: 5 })
+625.878207585s event #138 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 28
+625.878207585s event #139 bolts -> asm Offer
+625.878207585s event #140 asm -> bolts Accept
+625.878207585s note by bolts SourceState(SourceStateNote { state: Blocked, held: 4 })
+625.878207585s event #141 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 29
+625.878207585s event #142 bolts -> asm Offer
+625.878207585s event #143 asm -> bolts Accept
+625.878207585s note by bolts SourceState(SourceStateNote { state: Blocked, held: 3 })
+625.878207585s event #144 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 30
+625.878207585s event #145 bolts -> asm Offer
+625.878207585s event #146 asm -> bolts Accept
+625.878207585s note by bolts SourceState(SourceStateNote { state: Blocked, held: 2 })
+625.878207585s event #147 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 31
+625.878207585s event #148 bolts -> asm Offer
+625.878207585s event #149 asm -> bolts Accept
+625.878207585s note by bolts SourceState(SourceStateNote { state: Blocked, held: 1 })
+625.878207585s event #150 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 32
+625.878207585s event #151 bolts -> asm Offer
+625.878207585s event #152 asm -> bolts Accept
+625.878207585s note by bolts SourceState(SourceStateNote { state: Waiting, held: 0 })
+625.878207585s event #153 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 33
+665.878207585s event #126 marry -> marry CycleDone { item: ItemId(41) }
+665.878207585s note by marry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+665.878207585s event #155 marry -> qc Offer
+665.878207585s event #156 qc -> marry Accept
+665.878207585s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+665.878207585s event #157 marry -> qc Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(4) }), item 41
+665.878207585s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+678.211100594s event #137 frames -> frames NextArrival
+678.211100594s item 45 created by frames
+678.211100594s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+678.211100594s event #159 frames -> asm Offer
+685.878207585s event #158 qc -> qc CycleDone { item: ItemId(41) }
+685.878207585s decision by qc InspectionDecision(InspectionDecision { item: ItemId(41), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.18 }, draw: Some(0.7742646266050529) })
+685.878207585s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+685.878207585s event #160 qc -> sink Offer
+685.878207585s event #161 sink -> qc Accept
+685.878207585s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+685.878207585s event #162 qc -> sink Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(4) }), item 41
+685.878207585s item 41 delivered by sink
+758.667806167s event #133 asm -> asm CycleDone { item: ItemId(44) }
+758.667806167s note by asm Changeover { from: VariantId(2), to: VariantId(1) }
+758.667806167s note by asm MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
+758.667806167s event #164 asm -> buf Offer
+758.667806167s event #165 buf -> asm Accept
+758.667806167s event #166 asm -> buf Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(0) }), item 44
+758.667806167s event #167 buf -> marry Offer
+758.667806167s event #168 marry -> buf Accept
+758.667806167s event #169 buf -> marry Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(0) }), item 44
+758.667806167s item 46 created by marry
+758.667806167s note by marry Assembled { item: ItemId(46), main: ItemId(44), material: MaterialId(4) }
+758.667806167s item 44 consumed by marry
+758.667806167s item 42 consumed by marry
+758.667806167s item 43 consumed by marry
+758.667806167s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+758.667806167s event #171 marry -> doors Accept
+758.667806167s item 47 created by doors
+758.667806167s event #172 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 47
+758.667806167s event #173 doors -> marry Offer
+758.667806167s event #174 marry -> doors Accept
+758.667806167s item 48 created by doors
+758.667806167s event #175 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 48
+758.667806167s event #176 doors -> marry Offer
+788.667806167s event #163 asm -> asm SetupDone
+788.667806167s item 49 created by asm
+788.667806167s note by asm Assembled { item: ItemId(49), main: ItemId(40), material: MaterialId(0) }
+788.667806167s item 40 consumed by asm
+788.667806167s item 25 consumed by asm
+788.667806167s item 26 consumed by asm
+788.667806167s item 27 consumed by asm
+788.667806167s item 28 consumed by asm
+788.667806167s item 29 consumed by asm
+788.667806167s item 30 consumed by asm
+788.667806167s item 31 consumed by asm
+788.667806167s item 32 consumed by asm
+788.667806167s item 33 consumed by asm
+788.667806167s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+788.667806167s event #178 asm -> frames Accept
+788.667806167s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+788.667806167s event #179 frames -> asm Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(3) }), item 45
+828.667806167s event #170 marry -> marry CycleDone { item: ItemId(46) }
+828.667806167s note by marry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+828.667806167s event #181 marry -> qc Offer
+828.667806167s event #182 qc -> marry Accept
+828.667806167s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+828.667806167s event #183 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 46
+828.667806167s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+844.88501003s event #180 frames -> frames NextArrival
+844.88501003s item 50 created by frames
+844.88501003s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+844.88501003s event #185 frames -> asm Offer
+848.667806167s event #184 qc -> qc CycleDone { item: ItemId(46) }
+848.667806167s decision by qc InspectionDecision(InspectionDecision { item: ItemId(46), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.18 }, draw: Some(0.4435126377695443) })
+848.667806167s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+848.667806167s event #186 qc -> sink Offer
+848.667806167s event #187 sink -> qc Accept
+848.667806167s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+848.667806167s event #188 qc -> sink Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(4) }), item 46
+848.667806167s item 46 delivered by sink
+894.271645441s event #177 asm -> asm CycleDone { item: ItemId(49) }
+894.271645441s note by asm MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+894.271645441s event #189 asm -> buf Offer
+894.271645441s event #190 buf -> asm Accept
+894.271645441s note by asm MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+894.271645441s event #191 asm -> buf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 49
+894.271645441s event #192 buf -> marry Offer
+894.271645441s event #193 marry -> buf Accept
+894.271645441s event #194 buf -> marry Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(0) }), item 49
+894.271645441s item 51 created by marry
+894.271645441s note by marry Assembled { item: ItemId(51), main: ItemId(49), material: MaterialId(4) }
+894.271645441s item 49 consumed by marry
+894.271645441s item 47 consumed by marry
+894.271645441s item 48 consumed by marry
+894.271645441s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+894.271645441s event #196 marry -> doors Accept
+894.271645441s item 52 created by doors
+894.271645441s event #197 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 52
+894.271645441s event #198 doors -> marry Offer
+894.271645441s event #199 marry -> doors Accept
+894.271645441s item 53 created by doors
+894.271645441s event #200 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 53
+... 3938 records not shown ...
+6988.516625276s item 561 created by marry
+6988.516625276s note by marry Assembled { item: ItemId(561), main: ItemId(560), material: MaterialId(4) }
+6988.516625276s item 560 consumed by marry
+6988.516625276s item 557 consumed by marry
+6988.516625276s item 558 consumed by marry
+6988.516625276s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+6988.516625276s event #2215 marry -> doors Accept
+6988.516625276s item 562 created by doors
+6988.516625276s event #2216 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 562
+6988.516625276s event #2217 doors -> marry Offer
+6988.516625276s event #2218 marry -> doors Accept
+6988.516625276s item 563 created by doors
+6988.516625276s event #2219 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 563
+6988.516625276s event #2220 doors -> marry Offer
+7034.774391108s event #2160 asm -> asm CycleDone { item: ItemId(559) }
+7034.774391108s note by asm MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7034.774391108s event #2221 asm -> buf Offer
+7034.774391108s event #2222 buf -> asm Accept
+7034.774391108s note by asm MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+7034.774391108s event #2223 asm -> buf Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(0) }), item 559
+7034.774391108s event #2224 buf -> marry Offer
+7034.774391108s event #2225 marry -> buf Accept
+7034.774391108s event #2226 buf -> marry Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(0) }), item 559
+7058.516625276s event #2214 marry -> marry CycleDone { item: ItemId(561) }
+7058.516625276s note by marry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7058.516625276s event #2227 marry -> qc Offer
+7058.516625276s event #2228 qc -> marry Accept
+7058.516625276s item 564 created by marry
+7058.516625276s note by marry Assembled { item: ItemId(564), main: ItemId(559), material: MaterialId(4) }
+7058.516625276s item 559 consumed by marry
+7058.516625276s item 562 consumed by marry
+7058.516625276s item 563 consumed by marry
+7058.516625276s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7058.516625276s event #2229 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 561
+7058.516625276s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7058.516625276s event #2231 marry -> doors Accept
+7058.516625276s item 565 created by doors
+7058.516625276s event #2233 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 565
+7058.516625276s event #2234 doors -> marry Offer
+7058.516625276s event #2235 marry -> doors Accept
+7058.516625276s item 566 created by doors
+7058.516625276s event #2236 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 566
+7058.516625276s event #2237 doors -> marry Offer
+7078.516625276s event #2232 qc -> qc CycleDone { item: ItemId(561) }
+7078.516625276s decision by qc InspectionDecision(InspectionDecision { item: ItemId(561), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.18 }, draw: Some(0.8828385433816076) })
+7078.516625276s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7078.516625276s event #2238 qc -> sink Offer
+7078.516625276s event #2239 sink -> qc Accept
+7078.516625276s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+7078.516625276s event #2240 qc -> sink Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(4) }), item 561
+7078.516625276s item 561 delivered by sink
+7128.516625276s event #2230 marry -> marry CycleDone { item: ItemId(564) }
+7128.516625276s note by marry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7128.516625276s event #2241 marry -> qc Offer
+7128.516625276s event #2242 qc -> marry Accept
+7128.516625276s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+7128.516625276s event #2243 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 564
+7128.516625276s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7144.461967733s event #2164 frames -> frames NextArrival
+7144.461967733s item 567 created by frames
+7144.461967733s note by frames SourceState(SourceStateNote { state: Blocked, held: 1 })
+7144.461967733s event #2245 frames -> asm Offer
+7144.461967733s event #2246 asm -> frames Accept
+7144.461967733s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
+7144.461967733s event #2247 frames -> asm Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(3) }), item 567
+7144.461967733s note by asm Changeover { from: VariantId(2), to: VariantId(1) }
+7144.461967733s note by asm MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(1)) })
+7148.516625276s event #2244 qc -> qc CycleDone { item: ItemId(564) }
+7148.516625276s decision by qc InspectionDecision(InspectionDecision { item: ItemId(564), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.18 }, draw: Some(0.5822518211231035) })
+7148.516625276s note by qc MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+7148.516625276s event #2250 qc -> sink Offer
+7148.516625276s event #2251 sink -> qc Accept
+7148.516625276s note by qc MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+7148.516625276s event #2252 qc -> sink Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(4) }), item 564
+7148.516625276s item 564 delivered by sink
+7174.461967733s event #2249 asm -> asm SetupDone
+7174.461967733s item 568 created by asm
+7174.461967733s note by asm Assembled { item: ItemId(568), main: ItemId(567), material: MaterialId(0) }
+7174.461967733s item 567 consumed by asm
+7174.461967733s item 542 consumed by asm
+7174.461967733s item 543 consumed by asm
+7174.461967733s item 544 consumed by asm
+7174.461967733s item 545 consumed by asm
+7174.461967733s item 546 consumed by asm
+7174.461967733s item 547 consumed by asm
+7174.461967733s item 548 consumed by asm
+7174.461967733s item 549 consumed by asm
+7174.461967733s item 550 consumed by asm
+7174.461967733s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+7174.461967733s event #2254 asm -> bolts Accept
+7174.461967733s note by bolts SourceState(SourceStateNote { state: Blocked, held: 2 })
+7174.461967733s event #2255 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 551
+7174.461967733s event #2256 bolts -> asm Offer
+7174.461967733s event #2257 asm -> bolts Accept
+7174.461967733s note by bolts SourceState(SourceStateNote { state: Blocked, held: 1 })
+7174.461967733s event #2258 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 552
+7174.461967733s event #2259 bolts -> asm Offer
+7174.461967733s event #2260 asm -> bolts Accept
+7174.461967733s note by bolts SourceState(SourceStateNote { state: Waiting, held: 0 })
+7174.461967733s event #2261 bolts -> asm Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 553

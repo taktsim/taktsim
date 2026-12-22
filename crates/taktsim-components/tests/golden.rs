@@ -5,7 +5,10 @@
 
 mod support;
 
-use support::{check_inspections, check_records, document, load, registry, run_model, t};
+use support::{
+    check_inspections, check_materials, check_records, document, load, registry, run_model, t,
+    with_lists,
+};
 use taktsim_components::FlowMessage;
 use taktsim_core::EngineConfig;
 use taktsim_trace::golden::{self, Case};
@@ -438,4 +441,38 @@ fn m22_repair_bench() {
     let r = run_model(&load(&yaml), 53);
     assert!(check_inspections(&r) > 100);
     assert!(r.outcomes("test")[1] > 3 && r.outcomes("final")[1] > 0);
+}
+
+/// Two Assemblies in a row with everything an Assembly can do (ADR-0054): a supply on
+/// demand, one of single parts and one in batches, a quantity per variant, changeovers,
+/// failures, room for two, one product as a part of the other, scrap and rework.
+#[test]
+fn m23_assembly() {
+    let yaml = with_lists(
+        &document(
+            "2h",
+            "  - {id: frames, type: Source, material: frame, interarrival: {dist: exponential, mean: 100s}, variants: {light: 70%, heavy: 30%}}\n  \
+             - {id: bolts, type: Source, material: bolt, interarrival: 5min, batch: 30 parts}\n  \
+             - {id: doors, type: Source, material: door}\n  \
+             - {id: asm, type: Assembly, produces: body, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.2}, capacity: 2 parts, setup: {per_variant: 30s}}\n  \
+             - {id: buf, type: Buffer, capacity: 3 parts}\n  \
+             - {id: marry, type: Assembly, produces: vehicle, cycle_time: 70s, mtbf: {dist: exponential, mean: 30min}, mttr: 3min}\n  \
+             - {id: qc, type: Inspection, inspection_time: 20s, scrap_rate: 3%, rework_rate: 15%, rework_to: marry}\n  \
+             - {id: sink, type: Sink}",
+            "  - [frames, asm, buf, marry, qc, sink]\n  - [bolts, asm]\n  - [doors, marry]",
+        ),
+        "materials:\n  \
+         - {id: frame, unit: parts}\n  \
+         - {id: bolt, unit: parts}\n  \
+         - {id: door, unit: parts}\n\
+         products:\n  \
+         - {id: body, bom: [{material: frame, qty: 1 parts}, {material: bolt, qty: 6 parts, qty_by_variant: {heavy: 9 parts}}]}\n  \
+         - {id: vehicle, bom: [{material: body, qty: 1 parts}, {material: door, qty: 2 parts}]}",
+    );
+    case("m23_assembly", 54, "2h", &yaml);
+    let model = load(&yaml);
+    let r = run_model(&model, 54);
+    let made = check_materials(&r, &model);
+    assert!(made["body"] > 40 && made["vehicle"] > 40, "{made:?}");
+    assert!(check_inspections(&r) > 40);
 }

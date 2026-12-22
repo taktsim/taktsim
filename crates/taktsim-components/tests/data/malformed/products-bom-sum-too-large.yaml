@@ -1,0 +1,17 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: frame, unit: parts}
+  - {id: bolt, unit: parts}
+products:
+  - {id: vehicle, bom: [{material: frame, qty: 1 parts}, {material: bolt, qty: 6 parts, qty_by_variant: {heavy: 65535 parts}}]}
+components:
+  - {id: frames, type: Source, material: frame, variants: {light: 70%, heavy: 30%}}
+  - {id: bolts, type: Source, material: bolt}
+  - {id: asm, type: Assembly, produces: vehicle, cycle_time: 3min}
+  - {id: sink, type: Sink}
+flow:
+  - [frames, asm, sink]
+  - [bolts, asm]
+# expect: products[0].bom @ 8:24 NotAllowed

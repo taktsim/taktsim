@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{
-    Component, ComponentError, Context, Delivery, Disposal, ItemId, Ledger, Violation,
+    Component, ComponentError, ComponentId, Context, Delivery, Disposal, ItemId, Ledger, Violation,
 };
 use taktsim_model::{
     ComponentParams, ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json,
@@ -13,6 +13,7 @@ use taktsim_model::{
 };
 use taktsim_units::{Count, SimDuration, SimTime};
 
+use crate::assembly::Assembler;
 use crate::clock::{self, Timer};
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
@@ -311,6 +312,99 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// Reads a Machine's keys, for a Machine and an Assembly; `both` is an entry of the
+    /// type with `mtbf` and `mttr`.
+    pub(crate) fn read(fields: &mut Fields<'_, '_>, both: &'static str) -> Option<Self> {
+        let cycle_time = fields.required::<CycleTime>("cycle_time");
+        let cycle_time_by_variant =
+            fields.optional::<ByVariant<CycleTimes>>("cycle_time_by_variant");
+        let mtbf = fields.optional::<Mtbf>("mtbf");
+        let mttr = fields.optional::<Mttr>("mttr");
+        let setup = fields.optional::<SetupEntry>("setup");
+        let capacity = fields.optional::<Units>("capacity");
+        let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
+        let ideal_by_variant =
+            fields.optional::<ByVariant<IdealCycleTimes>>("ideal_cycle_time_by_variant");
+        fields.needs("mtbf", &["mttr"]);
+        fields.needs("mttr", &["mtbf"]);
+        let lone = match (fields.entry("mtbf"), fields.entry("mttr")) {
+            (Some(_), None) => Some("mtbf"),
+            (None, Some(_)) => Some("mttr"),
+            (Some(_), Some(_)) | (None, None) => None,
+        };
+        // Reported at the component, whose entry the example is: no value of
+        // the lone key alone would be valid.
+        if let Some(key) = lone
+            && let Some(node) = fields.node()
+        {
+            fields.decoder().not_allowed(
+                node,
+                format!("`{key}` alone"),
+                "`mtbf` and `mttr` together, or neither",
+                both,
+            );
+            return None;
+        }
+        let machine = Self {
+            cycle_time: cycle_time?.0,
+            cycle_time_by_variant: cycle_time_by_variant?,
+            mtbf: mtbf?.map(|m| m.0),
+            mttr: mttr?.map(|m| m.0),
+            setup: setup?.map(|s| s.0),
+            capacity: capacity?.map(|c| c.0),
+            ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
+            ideal_cycle_time_by_variant: ideal_by_variant?,
+        };
+        machine.ideals().within_means(fields).then_some(machine)
+    }
+
+    /// The behaviour its keys describe.
+    pub(crate) fn behaviour(
+        &self,
+        wiring: &Wiring<'_, FlowShared>,
+    ) -> Result<MachineBehaviour, BuildError> {
+        let path = wiring.path();
+        let sampler = |d: &Distribution| sampler(d, path);
+        let mut behaviour = MachineBehaviour::new(
+            &Station {
+                capacity: self.capacity.map_or(1, Count::get),
+                cycle_time: &self.cycle_time,
+                purpose: "cycle_time",
+                mtbf: self.mtbf.as_ref(),
+                mttr: self.mttr.as_ref(),
+            },
+            wiring,
+        )?;
+        if let Some(setup) = &self.setup {
+            behaviour.per_variant = setup.per_variant.as_ref().map(sampler).transpose()?;
+            for change in setup.changes() {
+                let pair = (
+                    variant_id(wiring.shared(), change.from.id(), path)?,
+                    variant_id(wiring.shared(), change.to.id(), path)?,
+                );
+                let time = if change.time == Distribution::Constant(SimDuration::ZERO) {
+                    None
+                } else {
+                    Some(sampler(&change.time)?)
+                };
+                behaviour.matrix.insert(pair, time);
+            }
+        }
+        behaviour.has_setup = self.setup.is_some();
+        behaviour.time_by_variant(self.cycle_time_by_variant.as_ref(), wiring)?;
+        Ok(behaviour)
+    }
+
+    /// The variants its keys name that some Source must declare: of its changeovers and
+    /// of its own times.
+    pub(crate) fn variants_named(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.setup
+            .iter()
+            .flat_map(Setup::changes)
+            .flat_map(|change| [&change.from, &change.to])
+            .chain(self.variants_timed())
+    }
+
     /// The variants its `ideal_cycle_time_by_variant` names.
     pub(crate) fn variants_ideal(&self) -> impl Iterator<Item = &ComponentRef> {
         self.ideal_cycle_time_by_variant
@@ -334,13 +428,8 @@ impl Machine {
         }
     }
 
-    /// The setup, if the machine has one.
-    pub(crate) const fn setup(&self) -> Option<&Setup> {
-        self.setup.as_ref()
-    }
-
     /// The variants its `cycle_time_by_variant` names.
-    pub(crate) fn variants_timed(&self) -> impl Iterator<Item = &ComponentRef> {
+    fn variants_timed(&self) -> impl Iterator<Item = &ComponentRef> {
         self.cycle_time_by_variant.iter().flat_map(ByVariant::names)
     }
 }
@@ -404,48 +493,11 @@ impl ComponentParams for Machine {
     const EXAMPLE: &'static str = "{id: cut, type: Machine, cycle_time: 42s}";
 
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let cycle_time = fields.required::<CycleTime>("cycle_time");
-        let cycle_time_by_variant =
-            fields.optional::<ByVariant<CycleTimes>>("cycle_time_by_variant");
-        let mtbf = fields.optional::<Mtbf>("mtbf");
-        let mttr = fields.optional::<Mttr>("mttr");
-        let setup = fields.optional::<SetupEntry>("setup");
-        let capacity = fields.optional::<Units>("capacity");
-        let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
-        let ideal_by_variant =
-            fields.optional::<ByVariant<IdealCycleTimes>>("ideal_cycle_time_by_variant");
-        fields.needs("mtbf", &["mttr"]);
-        fields.needs("mttr", &["mtbf"]);
-        let lone = match (fields.entry("mtbf"), fields.entry("mttr")) {
-            (Some(_), None) => Some("mtbf"),
-            (None, Some(_)) => Some("mttr"),
-            (Some(_), Some(_)) | (None, None) => None,
-        };
-        // Reported at the Machine, whose entry the example is: no value of
-        // the lone key alone would be valid.
-        if let Some(key) = lone
-            && let Some(node) = fields.node()
-        {
-            fields.decoder().not_allowed(
-                node,
-                format!("`{key}` alone"),
-                "`mtbf` and `mttr` together, or neither",
-                "{id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, \
-                 mttr: 12min}",
-            );
-            return None;
-        }
-        let machine = Self {
-            cycle_time: cycle_time?.0,
-            cycle_time_by_variant: cycle_time_by_variant?,
-            mtbf: mtbf?.map(|m| m.0),
-            mttr: mttr?.map(|m| m.0),
-            setup: setup?.map(|s| s.0),
-            capacity: capacity?.map(|c| c.0),
-            ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
-            ideal_cycle_time_by_variant: ideal_by_variant?,
-        };
-        machine.ideals().within_means(fields).then_some(machine)
+        Self::read(
+            fields,
+            "{id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, \
+             mttr: 12min}",
+        )
     }
 }
 
@@ -533,36 +585,7 @@ impl ComponentType<Flow> for Machine {
         &self,
         wiring: &Wiring<'_, FlowShared>,
     ) -> Result<Box<dyn Component<FlowMessage>>, BuildError> {
-        let path = wiring.path();
-        let sampler = |d: &Distribution| sampler(d, path);
-        let mut behaviour = MachineBehaviour::new(
-            &Station {
-                capacity: self.capacity.map_or(1, Count::get),
-                cycle_time: &self.cycle_time,
-                purpose: "cycle_time",
-                mtbf: self.mtbf.as_ref(),
-                mttr: self.mttr.as_ref(),
-            },
-            wiring,
-        )?;
-        if let Some(setup) = &self.setup {
-            behaviour.per_variant = setup.per_variant.as_ref().map(sampler).transpose()?;
-            for change in setup.changes() {
-                let pair = (
-                    variant_id(wiring.shared(), change.from.id(), path)?,
-                    variant_id(wiring.shared(), change.to.id(), path)?,
-                );
-                let time = if change.time == Distribution::Constant(SimDuration::ZERO) {
-                    None
-                } else {
-                    Some(sampler(&change.time)?)
-                };
-                behaviour.matrix.insert(pair, time);
-            }
-        }
-        behaviour.has_setup = self.setup.is_some();
-        behaviour.time_by_variant(self.cycle_time_by_variant.as_ref(), wiring)?;
-        Ok(Box::new(behaviour))
+        Ok(Box::new(self.behaviour(wiring)?))
     }
 }
 
@@ -732,6 +755,8 @@ pub(crate) struct MachineBehaviour {
     ledger: Ledger,
     /// An Inspection's outcome step; `None` for a Machine.
     pub(crate) inspector: Option<Box<Inspector>>,
+    /// An Assembly's parts and their suppliers; `None` for a Machine.
+    pub(crate) assembler: Option<Box<Assembler>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
     /// Outside working time, its calendar not working: what it had when working time
@@ -853,6 +878,7 @@ impl MachineBehaviour {
             bad_transition: None,
             ledger: Ledger::new(),
             inspector: None,
+            assembler: None,
         })
     }
 
@@ -982,10 +1008,122 @@ impl MachineBehaviour {
         }
     }
 
-    /// Places taken: by units and by reservations.
+    /// Places taken: by units, by reservations, and by the unit an Assembly's changeover
+    /// has begun for.
     fn taken(&self) -> u64 {
         (self.waiting.len() + self.cycles.len() + self.finished.len()) as u64
             + self.inlet.reserved()
+            + u64::from(self.claimed())
+    }
+
+    /// Whether an Assembly has begun a changeover for a new unit it has not started.
+    fn claimed(&self) -> bool {
+        self.assembler.as_deref().is_some_and(Assembler::claimed)
+    }
+
+    /// Reservations of any place, a work place or one beside it for parts.
+    fn promised(&self) -> u64 {
+        self.inlet.reserved() + self.assembler.as_deref().map_or(0, Assembler::reserved)
+    }
+
+    /// Whether a unit of `variant` must wait for a changeover, which begins now if no
+    /// unit is in a cycle.
+    fn changes_over(
+        &mut self,
+        variant: VariantId,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<bool, ComponentError> {
+        let change = self
+            .ready_for
+            .filter(|ready| *ready != variant)
+            .and_then(|ready| match self.matrix.get(&(ready, variant)) {
+                Some(time) => time.as_ref(),
+                None => self.per_variant.as_ref(),
+            });
+        let Some(time) = change else {
+            return Ok(false);
+        };
+        if !self.cycles.is_empty() {
+            return Ok(true);
+        }
+        let Some(stream) = self.setup_stream.as_mut() else {
+            return Err(ComponentError::Unexpected {
+                state: "a changeover without a setup stream",
+                event: "start".to_owned(),
+            });
+        };
+        let after = clock::draw(time, stream)?;
+        if let Some(from) = self.ready_for {
+            ctx.note(&FlowMessage::Changeover { from, to: variant });
+        }
+        self.changeover = Some(Changeover {
+            to: variant,
+            timer: Timer::start(after, FlowMessage::SetupDone, &self.clock_end, ctx)?,
+        });
+        Ok(true)
+    }
+
+    /// Starts the cycle of `item`.
+    fn begin_cycle(
+        &mut self,
+        item: ItemId,
+        attrs: ItemAttrs,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        self.ready_for = Some(attrs.variant);
+        let Some(stream) = self.cycle_stream.as_mut() else {
+            return Err(ComponentError::Unexpected {
+                state: "a cycle before the machine started",
+                event: "start".to_owned(),
+            });
+        };
+        let distribution = self
+            .cycle_times
+            .get(&attrs.variant)
+            .unwrap_or(&self.cycle_time);
+        let after = clock::draw(distribution, stream)?;
+        let timer = Timer::start(after, FlowMessage::CycleDone { item }, &self.clock_end, ctx)?;
+        self.cycles
+            .insert(item, (attrs, timer, self.started), &mut self.ledger);
+        self.started += 1;
+        Ok(())
+    }
+
+    /// Starts every new unit an Assembly can start: a work place is free, no unit that
+    /// came back goes first, and every quantity is there. One that needs a changeover
+    /// keeps its work place while that runs (ADR-0054 §3).
+    fn start_new_units(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        while self.changeover.is_none()
+            && self.waiting.is_empty()
+            && self.lane.is_empty()
+            && self.taken() < self.capacity
+        {
+            let Some(variant) = self.assembler.as_deref().and_then(Assembler::ready) else {
+                break;
+            };
+            if self.changes_over(variant, ctx)? {
+                if self.changeover.is_some()
+                    && let Some(assembler) = &mut self.assembler
+                {
+                    assembler.claim();
+                }
+                break;
+            }
+            self.assemble(ctx)?;
+        }
+        Ok(())
+    }
+
+    /// Makes one new unit of an Assembly from its parts and starts its cycle.
+    fn assemble(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let Some(assembler) = &mut self.assembler else {
+            return Ok(());
+        };
+        let (item, attrs) = assembler.assemble(&mut self.ledger, ctx)?;
+        self.begin_cycle(item, attrs, ctx)
     }
 
     /// Starts every unit that can start: in arrival order, and a unit whose
@@ -996,48 +1134,11 @@ impl MachineBehaviour {
             let Some(&(item, attrs)) = self.waiting.front() else {
                 break;
             };
-            let variant = attrs.variant;
-            let change = self
-                .ready_for
-                .filter(|ready| *ready != variant)
-                .and_then(|ready| match self.matrix.get(&(ready, variant)) {
-                    Some(time) => time.as_ref(),
-                    None => self.per_variant.as_ref(),
-                });
-            if let Some(time) = change {
-                if !self.cycles.is_empty() {
-                    break;
-                }
-                let Some(stream) = self.setup_stream.as_mut() else {
-                    return Err(ComponentError::Unexpected {
-                        state: "a changeover without a setup stream",
-                        event: "start".to_owned(),
-                    });
-                };
-                let after = clock::draw(time, stream)?;
-                if let Some(from) = self.ready_for {
-                    ctx.note(&FlowMessage::Changeover { from, to: variant });
-                }
-                self.changeover = Some(Changeover {
-                    to: variant,
-                    timer: Timer::start(after, FlowMessage::SetupDone, &self.clock_end, ctx)?,
-                });
+            if self.changes_over(attrs.variant, ctx)? {
                 break;
             }
-            self.ready_for = Some(variant);
             self.waiting.pop_front(&mut self.ledger);
-            let Some(stream) = self.cycle_stream.as_mut() else {
-                return Err(ComponentError::Unexpected {
-                    state: "a cycle before the machine started",
-                    event: "start".to_owned(),
-                });
-            };
-            let distribution = self.cycle_times.get(&variant).unwrap_or(&self.cycle_time);
-            let after = clock::draw(distribution, stream)?;
-            let timer = Timer::start(after, FlowMessage::CycleDone { item }, &self.clock_end, ctx)?;
-            self.cycles
-                .insert(item, (attrs, timer, self.started), &mut self.ledger);
-            self.started += 1;
+            self.begin_cycle(item, attrs, ctx)?;
         }
         Ok(())
     }
@@ -1057,6 +1158,10 @@ impl MachineBehaviour {
             // made or without a handshake: no offer stands (ADR-0037 §5).
             self.outlet.withdraw(ctx)?;
         } else if !self.down {
+            // The unit an Assembly has changed over for kept its place, so it goes first.
+            if self.claimed() && self.changeover.is_none() {
+                self.assemble(ctx)?;
+            }
             // The lane fills free places first, before any offer (ADR-0023 §8).
             while self.taken() < self.capacity {
                 let Some(unit) = self.lane.pop_front(&mut self.ledger) else {
@@ -1065,6 +1170,10 @@ impl MachineBehaviour {
                 self.waiting.push_back(unit, &mut self.ledger);
             }
             self.start_units(ctx)?;
+            self.start_new_units(ctx)?;
+            if let Some(assembler) = &mut self.assembler {
+                assembler.accept(ctx)?;
+            }
             let free = self.capacity.saturating_sub(self.taken());
             if self.inlet.has_rule() {
                 let follows = self.committed_variant();
@@ -1239,6 +1348,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         if let Some(inspector) = &mut self.inspector {
             inspector.start(ctx)?;
         }
+        if let Some(assembler) = &mut self.assembler {
+            assembler.start(ctx)?;
+        }
         self.write_note(ctx);
         Ok(())
     }
@@ -1252,35 +1364,7 @@ impl Component<FlowMessage> for MachineBehaviour {
         match d.message {
             FlowMessage::Failure => self.fail(ctx)?,
             FlowMessage::Repaired => self.repaired(ctx)?,
-            FlowMessage::CycleDone { item } => {
-                let Some((mut attrs, _, _)) = self.cycles.remove(item, &mut self.ledger) else {
-                    return Err(self.unexpected(d.message));
-                };
-                let outcome = match self.inspector.as_deref_mut() {
-                    Some(inspector) => inspector.decide(*item, &mut attrs, ctx)?,
-                    None => Outcome::Pass,
-                };
-                if outcome != Outcome::Pass {
-                    self.leave_at_once(*item, attrs, outcome, ctx)?;
-                    return self.settle(picking, ctx);
-                }
-                let route = self.outlet.route(attrs)?;
-                let part = Part {
-                    item: *item,
-                    attrs,
-                    since: ctx.now(),
-                    route,
-                };
-                self.finished.push_back(part, &mut self.ledger);
-                if let Some((position, to)) = self.outlet.returns_to(route) {
-                    // A way back into a loop never waits. A finished unit still
-                    // passes through `blocked`, for zero time (ADR-0022 §5).
-                    self.write_leaving_note(ctx);
-                    self.finished.pop_back(&mut self.ledger);
-                    self.outlet.leaving(route, position, *item, ctx);
-                    ctx.transfer(*item, to, FlowMessage::Return(attrs))?;
-                }
-            }
+            FlowMessage::CycleDone { item } => self.cycle_done(*item, d.message, ctx)?,
             FlowMessage::SetupDone => {
                 let Some(changeover) = self.changeover.take() else {
                     return Err(self.unexpected(d.message));
@@ -1291,7 +1375,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             // Working time ends at `OffBegins` or `StopBegins`; between `off` and
             // `stopped` nothing under way changes (ADR-0041 §4).
             FlowMessage::OffBegins | FlowMessage::StopBegins => {
-                let (started, promised) = (self.started, self.inlet.reserved());
+                let (started, promised) = (self.started, self.promised());
                 self.closed
                     .get_or_insert_with(|| Closed::at(started, promised))
                     .stopped = matches!(d.message, FlowMessage::StopBegins);
@@ -1301,13 +1385,19 @@ impl Component<FlowMessage> for MachineBehaviour {
                 // Rank once more, since it moved nothing while off.
                 self.outlet.repaired();
             }
-            FlowMessage::Offer => self.inlet.offered(d.from),
-            FlowMessage::OfferOf(unit) => self.inlet.offered_unit(d.from, **unit),
-            FlowMessage::Withdraw => self.inlet.withdrawn(d.from),
-            FlowMessage::Decline => self.inlet.declined(d.from, ctx.now())?,
+            FlowMessage::Offer => self.inlet_for(d.from, d.message)?.offered(d.from),
+            FlowMessage::OfferOf(unit) => {
+                self.inlet_for(d.from, d.message)?
+                    .offered_unit(d.from, **unit);
+            }
+            FlowMessage::Withdraw => self.inlet_for(d.from, d.message)?.withdrawn(d.from),
+            FlowMessage::Decline => {
+                self.inlet_for(d.from, d.message)?
+                    .declined(d.from, ctx.now())?;
+            }
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
             FlowMessage::Arrive(attrs) => {
-                self.inlet.release("Arrive")?;
+                self.inlet_for(d.from, d.message)?.release("Arrive")?;
                 if let Some(closed) = &mut self.closed {
                     closed.landed += 1;
                 }
@@ -1316,7 +1406,12 @@ impl Component<FlowMessage> for MachineBehaviour {
                 };
                 self.inlet.confirm_pick(d.from, item, *attrs, ctx);
                 ctx.receive(item)?;
-                self.waiting.push_back((item, *attrs), &mut self.ledger);
+                match &mut self.assembler {
+                    Some(assembler) => {
+                        assembler.stage(d.from, item, *attrs, &mut self.ledger)?;
+                    }
+                    None => self.waiting.push_back((item, *attrs), &mut self.ledger),
+                }
             }
             FlowMessage::Return(attrs) => {
                 let Some(item) = d.item else {
@@ -1349,7 +1444,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::ShiftName { .. }
             | FlowMessage::Changeover { .. }
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::MaterialName { .. }
+            | FlowMessage::Assembled { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }
@@ -1366,6 +1463,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         }
         for (item, _) in self.lane.iter() {
             visit(*item);
+        }
+        if let Some(assembler) = &self.assembler {
+            assembler.held_items(visit);
         }
     }
 
@@ -1418,6 +1518,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             }
             inspector.check_invariants()?;
         }
+        if let Some(assembler) = &self.assembler {
+            assembler.check_places()?;
+        }
         if let Some(bound) = self.lane_bound
             && self.lane.len() as u64 > bound
         {
@@ -1447,6 +1550,9 @@ impl Component<FlowMessage> for MachineBehaviour {
                 });
             }
             self.outlet.check_standing_offers()?;
+            if let Some(assembler) = &self.assembler {
+                self.check_new_units(assembler)?;
+            }
             if !self.waiting.is_empty() && self.cycles.is_empty() && self.changeover.is_none() {
                 return Err(Violation {
                     invariant: "unless down, a unit waits to start only behind a cycle or a changeover",
@@ -1472,14 +1578,14 @@ impl MachineBehaviour {
                     ),
                 });
             }
-            if self.inlet.reserved() + closed.landed > closed.promised {
+            if self.promised() + closed.landed > closed.promised {
                 return Err(Violation {
                     invariant: "outside working time, no Accept is sent and a part lands only on a place promised before",
                     detail: format!(
                         "{} promised when working time ended, {} landed since, {} reserved",
                         closed.promised,
                         closed.landed,
-                        self.inlet.reserved()
+                        self.promised()
                     ),
                 });
             }
@@ -1501,6 +1607,43 @@ impl MachineBehaviour {
                 invariant: "while off or stopped, no cycle or changeover timer runs",
                 detail: format!("{} units in a cycle", self.cycles.len()),
             });
+        }
+        Ok(())
+    }
+
+    /// A cycle or an inspection is done: the unit takes its outcome, then its way out or
+    /// back.
+    fn cycle_done(
+        &mut self,
+        item: ItemId,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let Some((mut attrs, _, _)) = self.cycles.remove(&item, &mut self.ledger) else {
+            return Err(self.unexpected(message));
+        };
+        let outcome = match self.inspector.as_deref_mut() {
+            Some(inspector) => inspector.decide(item, &mut attrs, ctx)?,
+            None => Outcome::Pass,
+        };
+        if outcome != Outcome::Pass {
+            return self.leave_at_once(item, attrs, outcome, ctx);
+        }
+        let route = self.outlet.route(attrs)?;
+        let part = Part {
+            item,
+            attrs,
+            since: ctx.now(),
+            route,
+        };
+        self.finished.push_back(part, &mut self.ledger);
+        if let Some((position, to)) = self.outlet.returns_to(route) {
+            // A way back into a loop never waits. A finished unit still
+            // passes through `blocked`, for zero time (ADR-0022 §5).
+            self.write_leaving_note(ctx);
+            self.finished.pop_back(&mut self.ledger);
+            self.outlet.leaving(route, position, item, ctx);
+            ctx.transfer(item, to, FlowMessage::Return(attrs))?;
         }
         Ok(())
     }
@@ -1569,6 +1712,52 @@ impl MachineBehaviour {
         self.finished.remove(at, &mut self.ledger)
     }
 
+    /// Where the offers of `from` wait: an Assembly has an inlet for each material.
+    fn inlet_for(
+        &mut self,
+        from: ComponentId,
+        message: &FlowMessage,
+    ) -> Result<&mut Inlet, ComponentError> {
+        if self.assembler.is_none() {
+            return Ok(&mut self.inlet);
+        }
+        let state = self.state().as_str();
+        self.assembler
+            .as_deref_mut()
+            .and_then(|assembler| assembler.inlet_of(from))
+            .ok_or_else(|| ComponentError::Unexpected {
+                state,
+                event: format!("{message:?} from a component that supplies no material"),
+            })
+    }
+
+    /// Up and in working time, an Assembly leaves nothing it can do: no free place
+    /// beside a waiting offer, and no unit that could start (ADR-0054 §3).
+    fn check_new_units(&self, assembler: &Assembler) -> Result<(), Violation> {
+        assembler.check_offers()?;
+        if self.changeover.is_some() {
+            return Ok(());
+        }
+        if assembler.claimed() {
+            return Err(Violation {
+                invariant: "unless down, a new unit starts the moment its changeover ends",
+                detail: "claimed, and no changeover".to_owned(),
+            });
+        }
+        // Units in their cycle may stand in the way of a changeover, and so of a unit that
+        // came back and goes first.
+        let could_start = assembler.ready().is_some_and(|variant| {
+            self.waiting.is_empty() && (self.cycles.is_empty() || self.ready_for == Some(variant))
+        });
+        if could_start && self.taken() < self.capacity {
+            return Err(Violation {
+                invariant: "unless down, a unit that could start never waits",
+                detail: format!("{} places taken, capacity {}", self.taken(), self.capacity),
+            });
+        }
+        Ok(())
+    }
+
     fn unexpected(&self, message: &FlowMessage) -> ComponentError {
         ComponentError::Unexpected {
             state: self.state().as_str(),
@@ -1579,8 +1768,6 @@ impl MachineBehaviour {
 
 #[cfg(test)]
 mod tests {
-    use taktsim_core::ComponentId;
-
     use super::*;
 
     fn machine(capacity: u64) -> MachineBehaviour {
@@ -1616,6 +1803,7 @@ mod tests {
             bad_transition: None,
             ledger: Ledger::new(),
             inspector: None,
+            assembler: None,
             follow: None,
             closed: None,
             timers: Timers::Running,

@@ -449,7 +449,9 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::StopBegins
             | FlowMessage::StopEnds
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. }) => return Err(unexpected(message)),
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::MaterialName { .. }
+            | FlowMessage::Assembled { .. }) => return Err(unexpected(message)),
         }
         self.settle(ctx)
     }

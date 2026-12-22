@@ -34,7 +34,7 @@ impl TakerPlan {
     pub(crate) fn key(&self, attrs: ItemAttrs, since: SimTime, follows: Option<VariantId>) -> u64 {
         match self.rule {
             DispatchRule::Fifo => since.as_nanos(),
-            DispatchRule::EarliestDueDate => attrs.due.map_or(u64::MAX, SimTime::as_nanos),
+            DispatchRule::EarliestDueDate => attrs.due().map_or(u64::MAX, SimTime::as_nanos),
             DispatchRule::ShortestProcessingTime => self
                 .times
                 .get(&attrs.variant)
@@ -85,7 +85,7 @@ mod tests {
 
     fn unit(variant: u16, priority: u8, due: Option<u64>) -> ItemAttrs {
         let mut attrs = ItemAttrs::new(VariantId::new(variant), priority);
-        attrs.due = due.map(SimTime::from_nanos);
+        attrs.set_due(due.map(SimTime::from_nanos));
         attrs
     }
 

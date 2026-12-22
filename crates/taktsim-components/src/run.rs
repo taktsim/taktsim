@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use taktsim_core::random::DistributionError;
 use taktsim_core::{
     Component as Behaviour, ComponentId, Engine, EngineConfig, EngineError, ItemCounts, RunError,
-    RunLimits, RunOutcome, RunSummary, TraceRecord, TraceSink,
+    RunLimits, RunOutcome, RunSummary, TraceRecord, TraceSink, Violation,
 };
 use taktsim_model::expr::{EnvError, ExprError, Signature};
 use taktsim_model::{
@@ -74,6 +74,10 @@ pub trait Domain: 'static {
     /// not, `shifts` is an unknown key and absent from its schema.
     const SHIFTS: bool = false;
 
+    /// Whether this domain honours the `materials` and `products` sections (ADR-0054
+    /// §1). Where it does not, they are unknown keys and absent from its schema.
+    const MATERIALS: bool = false;
+
     /// The package's name, in every run's provenance and run id (ADR-0024 §6):
     /// the name before the `/` in its message format.
     const PACKAGE: &'static str;
@@ -123,6 +127,23 @@ pub trait Domain: 'static {
         Vec::new()
     }
 
+    /// The dimensions in which not every class can be at every component, such as a
+    /// material: what gets a row per class where (ADR-0054 §7). By default none.
+    #[must_use]
+    fn classes_at(document: &Document, roles: &Roles<Self::Facts>) -> Vec<ClassesAt> {
+        let _ = (document, roles);
+        Vec::new()
+    }
+
+    /// A check of its own on every record of a run, for what the engine cannot know,
+    /// such as conservation per material (ADR-0054 §5). It runs with the checks of
+    /// [`RunOptions`]. By default none.
+    #[must_use]
+    fn audit(document: &Document) -> Option<Box<dyn Audit<Self::Message>>> {
+        let _ = document;
+        None
+    }
+
     /// The shifts of each calendar of `document` that meet its run, for the result's
     /// `shifts` block (ADR-0037 §8). By default none: a domain without calendars has
     /// no shifts.
@@ -166,6 +187,80 @@ pub trait Domain: 'static {
         let _ = (document, component);
         Vec::new()
     }
+}
+
+/// Which classes of one dimension can be at each component ([`Domain::classes_at`]).
+///
+/// ```
+/// use taktsim_components::{ClassesAt, PlaceClasses};
+///
+/// let there = ClassesAt {
+///     dimension: "material",
+///     places: vec![PlaceClasses { present: vec![0, 1], consumed: vec![0] }],
+/// };
+/// assert_eq!(there.places.len(), 1);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassesAt {
+    /// The dimension.
+    pub dimension: &'static str,
+    /// The classes at each component, in document order.
+    pub places: Vec<PlaceClasses>,
+}
+
+/// The classes of one dimension at one component, sorted by id.
+///
+/// ```
+/// assert!(taktsim_components::PlaceClasses::default().present.is_empty());
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PlaceClasses {
+    /// Those an item there can be of.
+    pub present: Vec<u16>,
+    /// Those it consumes into what it makes.
+    pub consumed: Vec<u16>,
+}
+
+/// A domain's own check on the records of a run ([`Domain::audit`]). It reads what the
+/// trace states, not what a component holds, so it is a second account of the run.
+///
+/// ```
+/// use taktsim_components::Audit;
+/// use taktsim_core::{ComponentId, TraceRecord, Violation};
+///
+/// /// No component writes a decision.
+/// struct NoDecisions;
+///
+/// impl<M> Audit<M> for NoDecisions {
+///     fn record(&mut self, record: &TraceRecord<'_, M>) -> Result<(), (ComponentId, Violation)> {
+///         match record {
+///             TraceRecord::Decision { by, .. } => Err((
+///                 *by,
+///                 Violation { invariant: "no decisions", detail: String::new() },
+///             )),
+///             _ => Ok(()),
+///         }
+///     }
+///
+///     fn event_ended(&mut self) -> Result<(), (ComponentId, Violation)> {
+///         Ok(())
+///     }
+/// }
+/// ```
+pub trait Audit<M>: Send {
+    /// Reads one record.
+    ///
+    /// # Errors
+    ///
+    /// What the record breaks, and at which component.
+    fn record(&mut self, record: &TraceRecord<'_, M>) -> Result<(), (ComponentId, Violation)>;
+
+    /// An event has ended: its records are all there.
+    ///
+    /// # Errors
+    ///
+    /// What does not hold after it, and at which component.
+    fn event_ended(&mut self) -> Result<(), (ComponentId, Violation)>;
 }
 
 /// The shifts of one calendar that meet a run (ADR-0037 §8), in the domain's neutral
@@ -268,6 +363,19 @@ pub enum MessageFact<'a> {
         name: &'static str,
         /// The item it was decided for.
         item: u64,
+    },
+    /// The resource made `item` from other items: `main` is the one whose release time
+    /// and classes it takes over, all but `dimension`, in which it is `value` (ADR-0054
+    /// §7).
+    Assembled {
+        /// The new item.
+        item: u64,
+        /// The item it takes over from.
+        main: u64,
+        /// The dimension in which it differs, such as `material`.
+        dimension: &'static str,
+        /// Its class there.
+        value: u16,
     },
     /// The resource ended a cycle of `item`: one per finished cycle, never for a
     /// paused cycle's cancelled timer (ADR-0039 §8).
@@ -1207,10 +1315,15 @@ impl<D: Domain> Registry<D> {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            catalog: if D::SHIFTS {
-                Catalog::new().with_routing(D::ROUTING).with_shifts()
-            } else {
-                Catalog::new().with_routing(D::ROUTING)
+            catalog: {
+                let mut catalog = Catalog::new().with_routing(D::ROUTING);
+                if D::SHIFTS {
+                    catalog = catalog.with_shifts();
+                }
+                if D::MATERIALS {
+                    catalog = catalog.with_materials();
+                }
+                catalog
             },
             builders: BTreeMap::new(),
             drawing: BTreeMap::new(),
@@ -1600,6 +1713,7 @@ impl<D: Domain> Registry<D> {
             until: SimTime::from_nanos(document.experiment().horizon().as_nanos()),
             max_events: options.max_events,
             cancel: options.cancel,
+            audit: options.checks.then(|| D::audit(document)).flatten(),
         })
     }
 }
@@ -1832,6 +1946,8 @@ pub struct Prepared<'a, D: Domain> {
     until: SimTime,
     max_events: Option<u64>,
     cancel: Option<&'a AtomicBool>,
+    /// The domain's own check, unless checks are off.
+    audit: Option<Box<dyn Audit<D::Message>>>,
 }
 
 impl<D: Domain> fmt::Debug for Prepared<'_, D> {
@@ -1857,6 +1973,7 @@ impl<D: Domain> Prepared<'_, D> {
     fn drive(&mut self, trace: &mut dyn TraceSink<D::Message>) -> Result<RunSummary, RunFailure> {
         let halt = AtomicBool::new(false);
         let mut watch = Watch::new(trace, self.paths.len(), &halt, self.cancel);
+        watch.audit = self.audit.take();
         let mut events: u64 = 0;
         loop {
             watch.pass_cancel_on();
@@ -1876,6 +1993,11 @@ impl<D: Domain> Prepared<'_, D> {
                 .run(limits, &mut watch)
                 .map_err(|e| RunFailure::Run(Box::new(e)))?;
             events += summary.events;
+            // A step ends between two events.
+            watch.audit_event();
+            if let Some(broken) = watch.broken.take() {
+                return Err(self.broken(broken));
+            }
             if watch.most > TIMERS_PER_INSTANT {
                 return Err(self.clock_stopped(&watch));
             }
@@ -1897,6 +2019,25 @@ impl<D: Domain> Prepared<'_, D> {
                 }
             }
         }
+    }
+
+    /// The failure of a run that broke what the domain checks, as for an invariant of a
+    /// component.
+    fn broken(
+        &self,
+        Broken {
+            by,
+            time,
+            violation,
+        }: Broken,
+    ) -> RunFailure {
+        let names = &self.header.components;
+        RunFailure::Run(Box::new(RunError::Invariant {
+            component: names.get(by.index()).cloned().unwrap_or_default(),
+            time,
+            violation,
+            recent: Vec::new(),
+        }))
     }
 
     /// The failure of a run whose clock stopped moving, naming the component
@@ -2143,8 +2284,16 @@ struct Past {
     time: SimTime,
 }
 
+/// What the domain's check found broken, where and when.
+struct Broken {
+    by: ComponentId,
+    time: SimTime,
+    violation: Violation,
+}
+
 /// Passes every record on, counts what each component addresses to itself at
-/// the current instant, and counts the items alive (ADR-0028).
+/// the current instant, counts the items alive (ADR-0028), and has the domain check
+/// what it can (ADR-0054 §5).
 struct Watch<'t, M> {
     inner: &'t mut dyn TraceSink<M>,
     /// The instant of the last event.
@@ -2169,6 +2318,9 @@ struct Watch<'t, M> {
     stop: &'t AtomicBool,
     /// The caller's cancel flag.
     cancel: Option<&'t AtomicBool>,
+    /// The domain's check, until something is broken.
+    audit: Option<Box<dyn Audit<M>>>,
+    broken: Option<Broken>,
 }
 
 impl<'t, M> Watch<'t, M> {
@@ -2191,6 +2343,28 @@ impl<'t, M> Watch<'t, M> {
             past: None,
             stop,
             cancel,
+            audit: None,
+            broken: None,
+        }
+    }
+
+    /// Keeps what the domain's check found first, and stops the run.
+    fn audited(&mut self, found: Result<(), (ComponentId, Violation)>) {
+        if let Err((by, violation)) = found {
+            self.broken = Some(Broken {
+                by,
+                time: self.instant,
+                violation,
+            });
+            self.audit = None;
+            self.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// The records of the last event are all there.
+    fn audit_event(&mut self) {
+        if let Some(found) = self.audit.as_mut().map(|audit| audit.event_ended()) {
+            self.audited(found);
         }
     }
 
@@ -2249,6 +2423,9 @@ enum Change {
 
 impl<M> TraceSink<M> for Watch<'_, M> {
     fn record(&mut self, record: &TraceRecord<'_, M>) {
+        if matches!(record, TraceRecord::Event { .. }) {
+            self.audit_event();
+        }
         match record {
             TraceRecord::Event {
                 time,
@@ -2279,6 +2456,9 @@ impl<M> TraceSink<M> for Watch<'_, M> {
                 self.hold(by.index(), Change::Fewer);
             }
             TraceRecord::Note { .. } | TraceRecord::Decision { .. } => {}
+        }
+        if let Some(found) = self.audit.as_mut().map(|audit| audit.record(record)) {
+            self.audited(found);
         }
         self.inner.record(record);
         // After the sink, so a flag set while it records stops the run before the
@@ -2429,6 +2609,15 @@ pub enum BuildError {
         /// The variants the model declares, sorted.
         declared: Vec<String>,
     },
+    /// A product that `products` does not hold. A check at load time finds every such
+    /// name first.
+    #[error("{path}: no product `{name}` in this model; declare it in `products`")]
+    UnknownProduct {
+        /// The entry.
+        path: FieldPath,
+        /// The name.
+        name: String,
+    },
     /// A condition that does not type-check. A check at load time finds every
     /// such condition first.
     #[error("{path}: in `{text}`: {source}")]
@@ -2483,6 +2672,7 @@ impl BuildError {
             | Self::WrongParameters { path, .. }
             | Self::Distribution { path, .. }
             | Self::UnknownVariant { path, .. }
+            | Self::UnknownProduct { path, .. }
             | Self::Condition { path, .. }
             | Self::Engine { path, .. } => path,
             Self::Conditions { .. } => return None,
@@ -2510,7 +2700,9 @@ impl BuildError {
             Self::WrongParameters { type_name, .. } => Some(format!(
                 "parameters of `{type_name}` read by another catalog"
             )),
-            Self::UnknownVariant { name, .. } => Some(name.clone()),
+            Self::UnknownVariant { name, .. } | Self::UnknownProduct { name, .. } => {
+                Some(name.clone())
+            }
             Self::Condition { text, source, .. } => Some(format!("`{text}`: {source}")),
             Self::Distribution { source, .. } => Some(source.to_string()),
             Self::Conditions { source } => Some(source.to_string()),
@@ -2550,6 +2742,7 @@ impl BuildError {
                 "a variant a Source of the model declares: {}",
                 declared.join(", ")
             )),
+            Self::UnknownProduct { .. } => Some("a product of the section `products`".to_owned()),
             Self::Distribution { .. } => Some("a distribution that can be sampled".to_owned()),
             Self::Condition { .. } => Some(
                 "a boolean condition over the unit's `variant` and `priority`, with no \
@@ -2590,6 +2783,10 @@ impl BuildError {
                     .first()
                     .cloned()
                     .unwrap_or_else(|| format!("variants: {{{name}: 100%}}")),
+            ),
+            Self::UnknownProduct { .. } => Some(
+                "products: [{id: frame-assembly, bom: [{material: frame, qty: 1 parts}]}]"
+                    .to_owned(),
             ),
             Self::Distribution { .. } => {
                 Some("{dist: lognormal, mean: 42s, sigma: 0.08}".to_owned())

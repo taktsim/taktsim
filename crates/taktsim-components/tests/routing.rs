@@ -298,7 +298,7 @@ fn due_dates_and_priorities_are_one_per_batch() {
     let attrs: Vec<_> = arrivals
         .iter()
         .filter_map(arrive_attrs)
-        .map(|attrs| (attrs.priority, attrs.due.unwrap()))
+        .map(|attrs| (attrs.priority, attrs.due().unwrap()))
         .collect();
     let mut priorities = std::collections::BTreeSet::new();
     for batch in attrs.chunks(3) {
@@ -317,7 +317,7 @@ fn due_dates_and_priorities_are_one_per_batch() {
     );
     let r = run(&yaml, 13);
     let first = &r.arrivals("sink")[0];
-    assert!(matches!(first.message, FlowMessage::Arrive(attrs) if attrs.due == Some(first.time)));
+    assert!(matches!(first.message, FlowMessage::Arrive(attrs) if attrs.due() == Some(first.time)));
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn a_due_date_past_the_end_of_time_is_no_due_date() {
     assert!(
         arrivals
             .iter()
-            .all(|e| matches!(e.message, FlowMessage::Arrive(attrs) if attrs.due.is_none())),
+            .all(|e| matches!(e.message, FlowMessage::Arrive(attrs) if attrs.due().is_none())),
         "{arrivals:?}"
     );
 }
@@ -376,8 +376,8 @@ fn a_due_date_drawn_past_the_end_of_time_is_no_due_date_and_keeps_its_draw() {
             .sample(&mut stream)
             .ok()
             .and_then(|after| e.time.checked_add(after).ok());
-        assert_eq!(attrs.due, expected, "{e:?}");
-        match attrs.due {
+        assert_eq!(attrs.due(), expected, "{e:?}");
+        match attrs.due() {
             Some(_) => dated += 1,
             None => undated += 1,
         }

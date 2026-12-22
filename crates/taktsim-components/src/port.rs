@@ -1173,7 +1173,7 @@ impl Inlet {
                 .enumerate()
                 .map(|(place, offer)| {
                     let mut attrs = ItemAttrs::new(offer.unit.variant, offer.unit.priority);
-                    attrs.due = offer.unit.due;
+                    attrs.set_due(offer.unit.due);
                     let key = rule.plan.key(attrs, offer.unit.since, follows);
                     (key, offer.unit.since, place)
                 })
@@ -1441,6 +1441,7 @@ mod tests {
             has_when: false,
             has_split: false,
             variants: Arc::new(Vec::new()),
+            materials: Arc::new(Vec::new()),
         };
         let mut outlet = Outlet::with_unoffered_target();
         outlet.routed = Some(Box::new(Routed::new(Arc::new(table), None)));
@@ -1501,6 +1502,7 @@ mod tests {
             has_when: false,
             has_split: false,
             variants: Arc::new(Vec::new()),
+            materials: Arc::new(Vec::new()),
         };
         let target = |index| Target {
             id: ComponentId::from_index(index),

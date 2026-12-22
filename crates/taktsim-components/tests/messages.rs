@@ -3,9 +3,9 @@
 
 use taktsim_components::{
     CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage,
-    InspectionDecision, ItemAttrs, MachineState, MachineStateNote, OfferedUnit, Outcome,
-    OutcomeBounds, Quality, QualityState, RouteCandidate, RouteDecision, RouteRule, ShiftRef,
-    SourceState, SourceStateNote, TargetStatus, VariantId,
+    InspectionDecision, ItemAttrs, MachineState, MachineStateNote, MaterialId, OfferedUnit,
+    Outcome, OutcomeBounds, Quality, QualityState, RouteCandidate, RouteDecision, RouteRule,
+    ShiftRef, SourceState, SourceStateNote, TargetStatus, VariantId,
 };
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
@@ -308,7 +308,7 @@ fn messages_round_trip() {
     let bytes = encode_message(&note).unwrap();
     assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), note);
     let mut due = attrs();
-    due.due = Some(SimTime::from_nanos(5));
+    due.set_due(Some(SimTime::from_nanos(5)));
     let part = FlowMessage::Arrive(due);
     let bytes = encode_message(&part).unwrap();
     assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), part);
@@ -513,7 +513,12 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[33], "FlowMessage tag");
+    reject(&[37], "FlowMessage tag");
+    // The last instant of the clock is no due date (ADR-0023 §7).
+    reject(
+        &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
+        "due date at the end of the clock",
+    );
     reject(&[9, 8, 0, 0, 0, 0, 0, 0, 0], "machine state");
     reject(&[10, 4, 0, 0, 0, 0], "source state");
     // A machine off with units in a cycle or a setup variant (ADR-0037 §6).
@@ -707,6 +712,8 @@ fn priorities_keep_their_order() {
                         | FlowMessage::Changeover { .. }
                         | FlowMessage::PlannedStopEdge { .. }
                         | FlowMessage::PlannedStopName { .. }
+                        | FlowMessage::MaterialName { .. }
+                        | FlowMessage::Assembled { .. }
                 )
         })
         .map(|(m, p, tag)| (m, *p, *tag))
@@ -803,8 +810,45 @@ fn tags_29_to_32_round_trip() {
         begins: true,
     };
     assert_eq!(encode_message(&begins).unwrap(), [31, 0, 0, 0, 0, 1]);
-    let e = decode_message::<FlowMessage>(&[33]).unwrap_err();
-    assert!(e.to_string().contains("0 to 32"), "{e}");
+}
+
+/// Tags 33 to 36 (ADR-0054 §6): an arrival and a return as tags 20 and 21, then
+/// material u16; a material's name id u16 and text; and a new unit's item u64, main
+/// part u64 and material u16.
+#[test]
+fn tags_33_to_36_round_trip() {
+    let mut attrs = ItemAttrs::new(VariantId::new(258), 5);
+    attrs.material = Some(MaterialId::new(772));
+    let carried = [2, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3];
+    let with_tag = |tag: u8| [&[tag][..], &carried].concat();
+    for (message, bytes) in [
+        (FlowMessage::Arrive(attrs), with_tag(33)),
+        (FlowMessage::Return(attrs), with_tag(34)),
+        (
+            FlowMessage::MaterialName {
+                id: MaterialId::new(1),
+                name: "a".to_owned(),
+            },
+            vec![35, 1, 0, 1, 0, b'a'],
+        ),
+        (
+            FlowMessage::Assembled {
+                item: ItemId::from_raw(3),
+                main: ItemId::from_raw(2),
+                material: MaterialId::new(1),
+            },
+            vec![36, 3, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+        ),
+    ] {
+        assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
+        assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
+        // Any prefix is refused.
+        for cut in 1..bytes.len() {
+            assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
+        }
+    }
+    let e = decode_message::<FlowMessage>(&[37]).unwrap_err();
+    assert!(e.to_string().contains("0 to 36"), "{e}");
 }
 
 /// An edge's begins flag is 0 or 1 (ADR-0041 §7).

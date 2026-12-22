@@ -228,6 +228,68 @@ pub(crate) fn is_variant_name(name: &str) -> bool {
     name.len() <= MAX_NAME && ComponentId::new(name).is_some()
 }
 
+/// The id of a material or a product in a value position, with its place for the check
+/// against the two sections (ADR-0054 §1).
+#[derive(Debug, Clone)]
+pub(crate) struct MaterialRef(pub(crate) ComponentRef);
+
+impl Decode for MaterialRef {
+    const EXPECTED: &'static str = "the id of a material or a product, such as `bolt`";
+    const EXAMPLE: &'static str = "bolt";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let name = text(node, cx, Self::EXAMPLE)?;
+        if !is_variant_name(&name) {
+            cx.not_allowed(
+                node,
+                name,
+                "a name like a component id, such as `bolt`, of at most 255 bytes",
+                Self::EXAMPLE,
+            );
+            return None;
+        }
+        ComponentRef::decode(node, cx).map(Self)
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        schemas.of::<ComponentRef>().with(
+            "description",
+            &"What its parts are: an id of `materials` or `products`. Required in a model with \
+              one of these sections, refused without.",
+        )
+    }
+}
+
+/// The id of a product in a value position (ADR-0054 §3).
+#[derive(Debug, Clone)]
+pub(crate) struct ProductRef(pub(crate) ComponentRef);
+
+impl Decode for ProductRef {
+    const EXPECTED: &'static str = "the id of a product, such as `frame-assembly`";
+    const EXAMPLE: &'static str = "frame-assembly";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let name = text(node, cx, Self::EXAMPLE)?;
+        if !is_variant_name(&name) {
+            cx.not_allowed(
+                node,
+                name,
+                "a name like a component id, such as `frame-assembly`, of at most 255 bytes",
+                Self::EXAMPLE,
+            );
+            return None;
+        }
+        ComponentRef::decode(node, cx).map(Self)
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        schemas.of::<ComponentRef>().with(
+            "description",
+            &"The product it makes, an id of `products`: its parts list says what one unit takes.",
+        )
+    }
+}
+
 /// Whether sampling `distribution` draws from a stream. A constant returns before
 /// touching it (ADR-0024 §5).
 pub(crate) const fn draws(distribution: &Distribution) -> bool {

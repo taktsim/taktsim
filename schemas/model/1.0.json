@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A taktsim model of the standard production catalog: Buffer, Inspection, Machine, ShiftCalendar, Sink, Source. Generated from the Rust types; do not edit.",
+  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Machine, ShiftCalendar, Sink, Source. Generated from the Rust types; do not edit.",
   "if": {
     "not": {
       "required": [
@@ -38,6 +38,9 @@
       },
       "type": "array"
     },
+    "materials": {
+      "$ref": "#/$defs/Materials"
+    },
     "model": {
       "$ref": "#/$defs/Model"
     },
@@ -47,6 +50,9 @@
         "$ref": "#/$defs/Observable"
       },
       "type": "array"
+    },
+    "products": {
+      "$ref": "#/$defs/Products"
     },
     "shifts": {
       "$ref": "#/$defs/Shifts"
@@ -74,6 +80,38 @@
   "title": "taktsim model, format 1.0",
   "type": "object",
   "$defs": {
+    "BomLine": {
+      "additionalProperties": false,
+      "description": "A material, or another product, and how many of it one unit takes.",
+      "properties": {
+        "material": {
+          "description": "The id of a material or a product, of the form of a component id.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(-[A-Za-z0-9_]+)*$",
+          "type": "string"
+        },
+        "qty": {
+          "$ref": "#/$defs/Count",
+          "description": "How many one unit takes, from 1 to 65535 parts. `0 parts` is allowed where another variant takes some, but not for the first material of the list."
+        },
+        "qty_by_variant": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Count",
+            "description": "How many one unit takes, from 1 to 65535 parts. `0 parts` is allowed where another variant takes some, but not for the first material of the list."
+          },
+          "description": "How many a unit of a variant takes, instead of `qty`. Each is a variant some Source declares.",
+          "propertyNames": {
+            "$ref": "#/$defs/ComponentId"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "material",
+        "qty"
+      ],
+      "type": "object"
+    },
     "ChoiceRule": {
       "description": "How a part chooses among the targets of an edge, the list being the preference. Default first_free.",
       "enum": [
@@ -86,6 +124,146 @@
     "Component": {
       "description": "A component: `id`, `type` and the parameters of that type.",
       "oneOf": [
+        {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "mtbf"
+                ]
+              },
+              "then": {
+                "required": [
+                  "mttr"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "mttr"
+                ]
+              },
+              "then": {
+                "required": [
+                  "mtbf"
+                ]
+              }
+            }
+          ],
+          "properties": {
+            "capacity": {
+              "$ref": "#/$defs/Count",
+              "description": "From 1 to 65535 parts."
+            },
+            "cycle_time": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
+            },
+            "cycle_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Distribution",
+                "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
+              },
+              "description": "The time one unit of a variant takes, instead of `cycle_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
+            },
+            "id": {
+              "$ref": "#/$defs/ComponentId"
+            },
+            "ideal_cycle_time": {
+              "$ref": "#/$defs/Duration",
+              "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+            },
+            "ideal_cycle_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Duration",
+                "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+              },
+              "description": "The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
+            },
+            "mtbf": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The up time from the end of a repair (or time zero) to the next failure, in calendar time: it counts all the time the machine is up, whatever it does, so a failure can strike while it works, waits, is blocked or changes over, and it never counts the time it is down. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`."
+            },
+            "mttr": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`."
+            },
+            "produces": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "The product it makes, an id of `products`: its parts list says what one unit takes."
+            },
+            "setup": {
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "per_variant"
+                  ]
+                },
+                {
+                  "required": [
+                    "matrix"
+                  ]
+                }
+              ],
+              "description": "Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired.",
+              "properties": {
+                "matrix": {
+                  "description": "The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "A variant name, declared by some Source."
+                      },
+                      "time": {
+                        "$ref": "#/$defs/Distribution"
+                      },
+                      "to": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "A variant name, declared by some Source."
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "time"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "per_variant": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The changeover time of any change of variant the `matrix` does not list."
+                }
+              },
+              "type": "object"
+            },
+            "type": {
+              "const": "Assembly"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "produces",
+            "cycle_time"
+          ],
+          "type": "object"
+        },
         {
           "additionalProperties": false,
           "properties": {
@@ -557,6 +735,10 @@
             "interarrival": {
               "$ref": "#/$defs/Distribution",
               "description": "The time between batches, counted from the last part of the batch leaving. Absent: the Source makes a part whenever the next component takes one. A bare duration is a constant."
+            },
+            "material": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "What its parts are: an id of `materials` or `products`. Required in a model with one of these sections, refused without."
             },
             "priority": {
               "description": "The priority of its parts in a buffer with the `priority` discipline: higher goes first, default 0.",
@@ -1140,6 +1322,36 @@
       },
       "type": "object"
     },
+    "Material": {
+      "additionalProperties": false,
+      "description": "Something the line buys. A Source names it in `material`.",
+      "properties": {
+        "id": {
+          "description": "The id of a material or a product, of the form of a component id.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(-[A-Za-z0-9_]+)*$",
+          "type": "string"
+        },
+        "unit": {
+          "description": "What it is counted in.",
+          "enum": [
+            "parts"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "unit"
+      ],
+      "type": "object"
+    },
+    "Materials": {
+      "description": "What the line buys. In a model with `materials` or `products`, every Source names its `material`. An id is unique across both.",
+      "items": {
+        "$ref": "#/$defs/Material"
+      },
+      "type": "array"
+    },
     "Model": {
       "additionalProperties": false,
       "description": "The model's name and defaults.",
@@ -1288,6 +1500,46 @@
         "duration"
       ],
       "type": "object"
+    },
+    "Product": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "properties": {
+            "bom": {
+              "minItems": 1
+            }
+          }
+        }
+      ],
+      "description": "Something the line makes: an Assembly names it in `produces`. Its parts list (`bom`) may name another product, which another Assembly makes.",
+      "properties": {
+        "bom": {
+          "description": "The parts list of one unit, each material once, at most 65535 parts in all. The first line is the main part: the new unit takes over its variant, priority, due date and release time.",
+          "items": {
+            "$ref": "#/$defs/BomLine"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "The id of a material or a product, of the form of a component id.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(-[A-Za-z0-9_]+)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "bom"
+      ],
+      "type": "object"
+    },
+    "Products": {
+      "description": "What the line makes, each with its parts list.",
+      "items": {
+        "$ref": "#/$defs/Product"
+      },
+      "type": "array"
     },
     "Ratio": {
       "description": "A percentage.",

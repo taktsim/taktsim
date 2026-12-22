@@ -7,16 +7,18 @@ use taktsim_core::{
     Component, ComponentError, ComponentId, Context, Delivery, ItemId, Ledger, Violation,
 };
 use taktsim_model::{
-    ComponentParams, Decode, Decoder, Distribution, Encode, Fields, Json, LoadErrorKind, Location,
-    Node, Record, Schemas, Segment, Value,
+    ComponentParams, ComponentRef, Decode, Decoder, Distribution, Encode, Fields, Json,
+    LoadErrorKind, Location, Node, Record, Schemas, Segment, Value,
 };
 use taktsim_units::{Count, Ratio, SimTime};
 
 use crate::clock::{self, Timer};
 use crate::flow::{Flow, FlowShared, StationFacts, variant_id};
 use crate::kept::KeptQueue;
-use crate::message::{FlowMessage, ItemAttrs, OfferedUnit, SourceStateNote, VariantId};
-use crate::params::{Interarrival, MAX_NAME, Units, VARIANT_NAME_RULE, draws, is_variant_name};
+use crate::message::{FlowMessage, ItemAttrs, MaterialId, OfferedUnit, SourceStateNote, VariantId};
+use crate::params::{
+    Interarrival, MAX_NAME, MaterialRef, Units, VARIANT_NAME_RULE, draws, is_variant_name,
+};
 use crate::port::Outlet;
 use crate::quality::SHARE_TOLERANCE;
 use crate::route::{Part, Route, split_target};
@@ -340,7 +342,8 @@ impl Encode for DueIn {
 /// `due_in`, which needs `interarrival`, gives their due date from creation; a
 /// date past the end of the clock is no due date. `sequence`, instead of
 /// `variants` and without `batch`, gives the order its variants are released in,
-/// repeating from the first entry, with nothing drawn (ADR-0034).
+/// repeating from the first entry, with nothing drawn (ADR-0034). `material` says what
+/// its parts are, in a model with `materials` or `products` (ADR-0054 §1).
 ///
 /// ```
 /// use taktsim_components::Source;
@@ -382,9 +385,15 @@ pub struct Source {
     priority: Option<Priority>,
     priority_mix: Option<PriorityMix>,
     due_in: Option<DueIn>,
+    material: Option<ComponentRef>,
 }
 
 impl Source {
+    /// What its parts are, as written; `None` in a model without materials.
+    pub(crate) const fn material(&self) -> Option<&ComponentRef> {
+        self.material.as_ref()
+    }
+
     /// Whether it makes parts on demand: no `interarrival`.
     ///
     /// ```
@@ -448,6 +457,7 @@ impl Encode for Source {
             .with_optional("priority", self.priority.as_ref())
             .with_optional("priority_mix", self.priority_mix.as_ref())
             .with_optional("due_in", self.due_in.as_ref())
+            .with_optional("material", self.material.as_ref())
     }
 }
 
@@ -464,6 +474,7 @@ impl ComponentParams for Source {
         let priority = fields.optional("priority");
         let priority_mix = fields.optional("priority_mix");
         let due_in = fields.optional("due_in");
+        let material = fields.optional::<MaterialRef>("material");
         fields.needs("batch", &["interarrival"]);
         fields.needs("due_in", &["interarrival"]);
         // Two keys that no value of either alone could fix: reported at the
@@ -547,6 +558,7 @@ impl ComponentParams for Source {
             priority: priority?,
             priority_mix: priority_mix?,
             due_in: due_in?,
+            material: material?.map(|m| m.0),
         })
     }
 }
@@ -558,7 +570,8 @@ impl ComponentType<Flow> for Source {
     /// A part is released when it leaves: ADR-0022 §7.
     const CREATION: Creation = Creation::HeldUntilFirstMove;
     const HOLD_FEWER: Option<&'static str> = Some("batch: 1 parts");
-    const SUMMARY: &'static [&'static str] = &["interarrival", "variants", "sequence", "batch"];
+    const SUMMARY: &'static [&'static str] =
+        &["material", "interarrival", "variants", "sequence", "batch"];
 
     /// It does no work.
     fn places(&self) -> u32 {
@@ -575,6 +588,7 @@ impl ComponentType<Flow> for Source {
             priority: _,
             priority_mix,
             due_in,
+            material: _,
         } = self;
         interarrival.as_ref().is_some_and(draws)
             || variants.as_ref().is_some_and(|mix| mix.shares.len() >= 2)
@@ -656,6 +670,7 @@ impl ComponentType<Flow> for Source {
             mix,
             sequence,
             names,
+            material: shared.source_material(wiring.id()),
             priority: self.priority.map_or(0, |p| p.0),
             priorities,
             priority_shares,
@@ -715,6 +730,8 @@ struct SourceBehaviour {
     /// With `sequence`: where it is in the order (ADR-0034 §5).
     sequence: Option<Cursor>,
     names: Vec<(VariantId, String)>,
+    /// What its parts are, with its name; `None` in a model without materials.
+    material: Option<(MaterialId, String)>,
     priority: u8,
     /// With `priority_mix`: the priorities and their cumulative fractions, sorted by
     /// priority.
@@ -783,7 +800,9 @@ impl SourceBehaviour {
             }
             None => self.priority,
         };
-        Ok(ItemAttrs::new(variant, priority))
+        let mut attrs = ItemAttrs::new(variant, priority);
+        attrs.material = self.material.as_ref().map(|(id, _)| *id);
+        Ok(attrs)
     }
 
     /// A batch's due date: its creation plus one draw. A date past the end of the
@@ -947,6 +966,12 @@ impl Component<FlowMessage> for SourceBehaviour {
                 name: name.clone(),
             });
         }
+        if let Some((id, name)) = &self.material {
+            ctx.note(&FlowMessage::MaterialName {
+                id: *id,
+                name: name.clone(),
+            });
+        }
         self.next_interval(ctx)?;
         if self.interarrival.is_none() && self.outlet.is_routed() {
             self.draw_next(ctx.now())?;
@@ -964,7 +989,7 @@ impl Component<FlowMessage> for SourceBehaviour {
                 self.interval = Timer::Never;
                 let now = ctx.now();
                 let mut attrs = self.next_attrs()?;
-                attrs.due = self.next_due(now)?;
+                attrs.set_due(self.next_due(now)?);
                 for _ in 0..self.batch {
                     let item = ctx.create_item();
                     self.created += 1;
@@ -1051,7 +1076,9 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::ShiftName { .. }
             | FlowMessage::Changeover { .. }
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. }) => {
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::MaterialName { .. }
+            | FlowMessage::Assembled { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),
@@ -1127,10 +1154,9 @@ impl Component<FlowMessage> for SourceBehaviour {
             });
         }
         if let Some(first) = self.held.front()
-            && self
-                .held
-                .iter()
-                .any(|p| p.attrs.priority != first.attrs.priority || p.attrs.due != first.attrs.due)
+            && self.held.iter().any(|p| {
+                p.attrs.priority != first.attrs.priority || p.attrs.due() != first.attrs.due()
+            })
         {
             return Err(Violation {
                 invariant: "a batch has one priority and one due date",
@@ -1161,6 +1187,7 @@ mod tests {
             mix: vec![(VariantId::new(0), 1.0)],
             sequence: None,
             names: Vec::new(),
+            material: None,
             priority: 0,
             priorities: Vec::new(),
             priority_shares: Vec::new(),

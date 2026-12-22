@@ -2287,7 +2287,7 @@ fn variant_ids_index_the_sorted_names_and_attributes_travel() {
                 other => panic!("an Arrive from {other}"),
             };
             assert_eq!((attrs.variant.get(), attrs.priority), expected);
-            assert_eq!(attrs.due, None);
+            assert_eq!(attrs.due(), None);
         }
     }
 }
@@ -4610,7 +4610,9 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::StopBegins
             | FlowMessage::StopEnds
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. } => {
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::MaterialName { .. }
+            | FlowMessage::Assembled { .. } => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

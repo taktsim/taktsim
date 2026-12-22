@@ -1,0 +1,25 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: frame, unit: parts}
+  - {id: bolt, unit: parts}
+products:
+  - id: vehicle
+    bom:
+      - {material: frame, qty: 1 parts}
+      - {material: bolt, qty: 6 parts, qty_by_variant: {heavy: 8 parts}}
+components:
+  - {id: frames, type: Source, material: frame, variants: {light: 70%, heavy: 30%}}
+  - {id: bolts, type: Source, material: bolt}
+  - {id: asm, type: Assembly, produces: vehicle, cycle_time: 3min}
+  - {id: wash, type: Machine, cycle_time: 5s}
+  - {id: check, type: Inspection, inspection_time: 5s, rework_rate: 5%, rework_to: wash}
+  - {id: look, type: Inspection, inspection_time: 5s, rework_rate: 5%, rework_to: wash}
+  - {id: sink, type: Sink}
+flow:
+  - [frames, check, asm, sink]
+  - [bolts, look, asm]
+  - {from: wash, to: check, when: "material == 'frame'"}
+  - [wash, look]
+# expect: flow[0] @ 21:14 NotAllowed

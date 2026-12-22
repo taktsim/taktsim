@@ -971,7 +971,7 @@ fn earliest_due_date_takes_the_earliest_and_no_date_last() {
         assert_eq!(*from, s3);
         let created = if k == 0 { 50 } else { 100 * k };
         assert_eq!(
-            attrs.due.map(taktsim_units::SimTime::as_nanos),
+            attrs.due().map(taktsim_units::SimTime::as_nanos),
             Some((created + 3600) * S)
         );
     }
@@ -1716,7 +1716,7 @@ fn spec_example_dispatch_records_rank_best_first() {
                 Some(arrived.2)
             );
             assert_eq!(
-                arrived.3.due.map(taktsim_units::SimTime::as_nanos),
+                arrived.3.due().map(taktsim_units::SimTime::as_nanos),
                 Some(d.candidates[0].key)
             );
         }
