@@ -118,6 +118,75 @@ fn all_pieces_of_a_unit_hold_one_place() {
     assert_eq!(taken, [0, 0, 120, 210]);
 }
 
+/// A rule that reads the queue counts a cut panel once, however many boards wait there.
+/// `cut-1` is done with a panel after 5 s and then holds its boards for good, `cut-2` holds
+/// panels: they take turns, from 10 s on, the first where both have as many.
+#[test]
+fn the_pieces_of_a_unit_count_as_one_in_a_queue() {
+    let yaml = with_lists(
+        &document(
+            "55s",
+            "  - {id: panels, type: Source, material: panel, interarrival: 10s}\n  \
+             - {id: cut-1, type: Split, takes: panel, gives: [{material: board, qty: 4 parts}], \
+             cycle_time: 5s, capacity: 3 parts}\n  \
+             - {id: cut-2, type: Split, takes: panel, gives: [{material: board, qty: 4 parts}], \
+             cycle_time: 1000s, capacity: 3 parts}\n  \
+             - {id: sand, type: Machine, cycle_time: 1000s}\n  \
+             - {id: sink, type: Sink}",
+            "  - {from: panels, to: [cut-1, cut-2], choose: shortest_queue}\n  \
+             - [cut-1, sand, sink]\n  - [cut-2, sink]",
+        ),
+        PANELS,
+    );
+    let (r, _) = checked(&yaml, 1);
+    let taken = |id: &str| -> Vec<u64> {
+        let arrivals = r.arrivals(id);
+        let times = arrivals.iter().map(|e| e.time.as_nanos());
+        times.map(|t| t / 1_000_000_000).collect()
+    };
+    assert_eq!(taken("cut-1"), [10, 30, 50]);
+    assert_eq!(taken("cut-2"), [20, 40]);
+}
+
+/// A Split whose own edge sends some of its pieces back: they leave it too, so its place
+/// is free. A panel becomes a board, and a board two panels, of which 30 % go round again.
+#[test]
+fn a_split_sends_pieces_back_itself() {
+    let yaml = with_lists(
+        &document(
+            "8h",
+            "  - {id: panels, type: Source, material: panel}\n  \
+             - {id: wash, type: Machine, cycle_time: 5s}\n  \
+             - {id: cut, type: Split, takes: panel, gives: [{material: board, qty: 1 parts}], \
+             cycle_time: 5s}\n  \
+             - {id: trim, type: Split, takes: board, gives: [{material: panel, qty: 2 parts}], \
+             cycle_time: 10s}\n  \
+             - {id: sink, type: Sink}",
+            "  - [panels, wash, cut, trim]\n  - {from: trim, split: {wash: 30%, sink: 70%}}",
+        ),
+        PANELS,
+    );
+    let (r, _) = checked(&yaml, 1);
+    // `trim` takes a board every 10 s all the time: no place is lost to pieces sent back.
+    assert!(r.arrivals("trim").len() > 2_800);
+    let back = |m: &FlowMessage| matches!(m, FlowMessage::Return(_));
+    assert!(r.times("wash", back).len() > 1_000);
+}
+
+/// A sampled yield is all this line draws, so a result has to say that a seed matters.
+#[test]
+fn a_mix_draws_random_numbers() {
+    let yaml = |amount: &str| {
+        let cut = format!("gives: [{{material: board, {amount}}}], cycle_time: 60s");
+        load(&panels("1h", "", &cut, "", "  - [cut, sink]"))
+    };
+    let draws = |amount: &str| support::registry().draws_random(yaml(amount).document());
+    assert!(!draws("qty: 2 parts"));
+    assert!(draws(
+        "qty_mix: [{qty: 2 parts, share: 50%}, {qty: 1 parts, share: 50%}]"
+    ));
+}
+
 /// Boards and frames each go their own way, in the order of the list, and a variant with
 /// its own number gives that many.
 #[test]
