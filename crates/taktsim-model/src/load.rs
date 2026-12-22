@@ -1083,21 +1083,26 @@ impl Run<'_> {
             );
         // A chain's inner ids belong to two edges: report each place once.
         let mut unknown: Vec<crate::component::ComponentRef> = Vec::new();
+        let mut reported = BTreeSet::new();
         for r in references {
             if declared.contains(r.id()) {
                 continue;
             }
-            let reported = unknown
-                .iter()
-                .any(|u| u.place() == r.place() && u.path() == r.path());
-            if !reported {
+            let at = r.place().location();
+            let file = r.place().file().map(str::to_owned);
+            if reported.insert((file, at.line(), at.column(), r.path().clone())) {
                 unknown.push(r.clone());
             }
         }
         for r in unknown {
             let kind = LoadErrorKind::UnknownComponent {
                 id: r.id().to_owned(),
-                suggestion: suggest(r.id(), known.iter().copied()),
+                // Compared with every id: not again in each trial of a repair.
+                suggestion: self
+                    .given
+                    .is_none()
+                    .then(|| suggest(r.id(), known.iter().copied()))
+                    .flatten(),
                 declared: known.first().map(|id| (*id).to_owned()),
             };
             self.error(r.place(), r.path().clone(), kind);
