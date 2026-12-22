@@ -637,7 +637,8 @@ the drawing library is chosen by measurement.
 `three_level_assembly` in the look of spec §14, "What the first viewer
 shows", with units moving from a recorded run, drawn with PixiJS and with
 three.js, and the reference load of 500 stations and 5,000 moving units in
-both. The first symbols, both themes. How the layout is
+both, with the load on the graphics chip measured beside the time per frame.
+The first symbols, both themes. How the layout is
 computed: the spec's default, ELK, has a licence (EPL-2.0) that is not on the
 project's list, so a layout of our own and a library under the MIT licence are
 tried first; ELK would need the owner's yes. So would a dependency that grows
