@@ -1,9 +1,10 @@
-# ADR-0050: A version for lines, and the versions after it renumbered
+# ADR-0050: A version for lines, then one for the viewer, and the versions after them renumbered
 
 - Status: accepted (2026-12-20, PR #179), Decisions 1 to 3 by the owner, 4 and 5 by review;
   condensed 2026-12-21
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
-  interface first); the text below is what holds now
+  interface first) and on 2026-12-22 (PR #NNN: v0.4 Viewer, before Calibrate); the text below
+  is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -23,14 +24,22 @@ had a model refused for the same reason: a repair place beside the line.
 
 ## Decisions
 
-### 1. One new version, v0.3 Lines, directly after v0.2
+### 1. Two new versions after v0.2: v0.3 Lines, then v0.4 Viewer
 
-v0.3 Lines is new. Calibrate moves from v0.3 to v0.4, Optimize from v0.4 to v0.5, Plant from
-v0.5 to v0.6. They keep their names, scope and criteria. v0.2 and v1.0 are unchanged.
+Both are new. Calibrate, Optimize and Plant, which were v0.3 to v0.5 and from 2026-12-20 v0.4
+to v0.6, are v0.5, v0.6 and v0.7. They keep their names, scope and criteria. v0.2 and v1.0 are
+unchanged.
 
 Lines comes before Calibrate because fitting a model that cannot describe its line fits the
 wrong thing. The price: `calibrate` comes one version later, and what v0.3 adds can be checked
 only with `compare`, hand-computed reference cases and public data.
+
+The viewer comes before Calibrate because the owner wants to see the line first (2026-12-22).
+Until then it was due "no later than" Optimize, whose playback builds on it. Its scope and
+criteria are the ones it had: the WebAssembly engine build, line and station levels, state glow
+and live reload. Playback with scrubbing, the comparison views and parameter editing stay with
+Optimize. The price: fitting a model to data comes another version later, and until then a
+person fits by hand with `compare`; and the reference laptop (ADR-0010) is needed for v0.4.
 
 ### 2. Nothing is added to v0.2
 
@@ -53,15 +62,15 @@ interface (M21), then items 1 and 2, then item 4 (M24), then item 3 (M25). Order
 all seven kinds of line and need item 2's products. Stations that act together help four and
 are the least settled design, so last they cannot hold up the rest.
 
-**v0.4 Calibrate** gains several kinds of stop on one station, told apart in results; a start
+**v0.5 Calibrate** gains several kinds of stop on one station, told apart in results; a start
 from a stated fill; dated calendar exceptions for part of a day.
 
-**v0.5 Optimize** gains what an operator is needed for, and whether one task may need several
+**v0.6 Optimize** gains what an operator is needed for, and whether one task may need several
 (the Operator's ADR settles both); and shared things in limited number (pallets, fixtures,
 kiln cars and racks, jigs, a shared cleaning unit): a counted resource that a station must
 hold while it works, possibly across several steps, and that returns.
 
-**v0.6 Plant** gains a process time that follows a buffer's fill or the calendar; and its tool
+**v0.7 Plant** gains a process time that follows a buffer's fill or the calendar; and its tool
 change after a stated number of cycles also covers consumables refilled at the machine.
 
 **Stays unplaced**, "when a line being modelled needs it": BatchProcess, Conveyor, Store with
@@ -93,10 +102,11 @@ how a component is built. Left open on purpose, for the ADR of each item:
 
 ### 5. How the renumbering is written
 
-Every mention of v0.3, v0.4 or v0.5 as a taktsim version names the new number, changed in
+Every mention of Calibrate's, Optimize's or Plant's version names the new number, changed in
 place, so that a reader of one file alone gets the right version. Words that are quoted stay
 as they were said: the owner's of 2026-12-07 in ADR-0041, and the "(v0.4)" that ADR-0049
-quotes. Commit messages and pull requests before 2026-12-20 keep the old numbers.
+quotes. Commit messages, pull requests and releases keep the numbers of their day: before
+2026-12-20 Calibrate is v0.3 there, and v0.4 until this change of 2026-12-22.
 
 ## Owner's answers (2026-12-20)
 
@@ -104,6 +114,9 @@ quotes. Commit messages and pull requests before 2026-12-20 keep the old numbers
 2. The content of Lines, and what the later versions gain: as in Decision 3.
 3. `CONTRIBUTING.md` says that "pull requests by invitation" is reviewed again at v0.3. Left
    as it is, so that review comes with Lines.
+
+On 2026-12-22, asked whether to swap the viewer and Calibrate so that the line can be seen
+first: yes.
 
 ## Hard to reverse
 
@@ -113,4 +126,5 @@ Nothing technical: no format, hash, interface or error name changes.
 | --- | --- |
 | The version numbers | about thirty documents, until 0.3.0 is published; then only the numbers not yet published can move |
 | Lines before Calibrate | free until v0.3 starts; then what is built stays |
+| The viewer before Calibrate | free until v0.4 starts; then what is built stays |
 | The content of each version | an edit of the spec and the roadmap; the owner decides |

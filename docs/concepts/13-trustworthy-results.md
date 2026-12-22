@@ -138,7 +138,7 @@ above. If the interval does not contain 0, the difference is clear. Page
 at hand. The difference's own interval is sharper: it can show a clear
 difference even where the two intervals overlap. taktsim's `what-if` does
 this when two runs are compared (spec §6, common random numbers); many
-designs at once come with v0.5.
+designs at once come with v0.6.
 
 ## Warm-up
 

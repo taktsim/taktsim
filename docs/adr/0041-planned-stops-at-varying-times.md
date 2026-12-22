@@ -17,7 +17,7 @@ loss and the unscheduled hour as planned downtime, so a model must say which is 
 
 The owner decided the scope (2026-12-07): "A planned stop per shift with a random start
 and/or duration, as part of the shift calendar. […] Full maintenance (by machine counters,
-crews, spare parts)" stays in the Plant version, now v0.6.
+crews, spare parts)" stays in the Plant version, now v0.7.
 
 ## The vocabulary
 
@@ -205,4 +205,4 @@ calendar's whole `pattern`.
 
 All can be added without changing a model: stops per group of followers, breaks as a loss,
 unbounded starts, a count per shift, a KPI per stop name. Maintenance by operating hours is
-v0.6. Time off known only afterwards, a dated fact, is a separate thing.
+v0.7. Time off known only afterwards, a dated fact, is a separate thing.

@@ -64,7 +64,7 @@ measurements.
 | [0047](0047-v0.2s-formats-made-consistent-before-release.md) | v0.2's formats made consistent before release | accepted | v0.2 release |
 | [0048](0048-prebuilt-downloads-of-the-program.md) | Prebuilt downloads of the program | accepted | v0.2 release |
 | [0049](0049-text-output-for-people.md) | Text output for people | accepted | M19a |
-| [0050](0050-a-version-for-lines.md) | A version for lines, and the versions after it renumbered | accepted | v0.3 Lines |
+| [0050](0050-a-version-for-lines.md) | A version for lines, then one for the viewer, and the versions after them renumbered | accepted | v0.3 Lines |
 | [0051](0051-compare-says-when-the-readings-fall-short.md) | `compare` says when the readings fall short of the time compared | accepted | Try it feedback |
 | [0052](0052-an-agent-reads-less-and-guesses-less.md) | An agent reads less and guesses less | accepted | M21 |
 | [0053](0053-repair-beside-the-line-and-rates-per-variant.md) | Repair beside the line, and inspection per variant | accepted | M22 |
@@ -78,10 +78,10 @@ measurements.
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
 or the viewer, which left v0.2 on 2026-12-05; roadmap, "Later tiers"),
-viewer rendering stack (with the viewer), optimizers (v0.4), benchmark
-data (v0.4), parameter library
-(v0.4). (The three numbers amended by ADR-0050: Calibrate, v0.3 until
-2026-12-20, is v0.4.)
+viewer rendering stack (with the viewer, v0.4), optimizers (v0.5), benchmark
+data (v0.5), parameter library
+(v0.5). (The three numbers amended by ADR-0050: Calibrate, v0.3 until
+2026-12-20 and v0.4 until 2026-12-22, is v0.5.)
 
 ## Template
 
