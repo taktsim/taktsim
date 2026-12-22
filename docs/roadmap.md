@@ -112,7 +112,7 @@ From spec §11's row "v0.3 Lines" (ADR-0050, Decision 4).
 | C4 | An Assembly starts exactly when every input of its parts list is present in the required quantity, consumes exactly those quantities and emits one product unit per cycle | M23a |
 | C5 | A Split's outputs per consumed input match the declared or sampled yield | M23b |
 | C6 | Per-material conservation holds on a reference model with a three-level parts list, scrap and rework, and on one that groups pieces into loads and back | M23a (parts list), M23b (loads) |
-| C7 | Exactly the units of an order list are released, none before its order's release date, and every unit belongs to an order | M24 |
+| C7 | Exactly the units of an order list are released, none before its order's release date, and every unit released for it belongs to an order | M24 |
 | C8 | Completion time, lateness and status per order, the share of orders completed by their due date, and mean and maximum lateness match hand-computed reference cases | M24 |
 | C9 | On a paced line every unit of the group advances at the same instant, a unit leaves its station exactly when the line advances, and the line does not advance while one of its stations is `down` or `stopped`, nor while its exit is blocked or its stations are off on a calendar | M25a |
 | C10 | A group of stations that changes over together makes one changeover per change of variant, and none of its stations works a unit of the new variant before that changeover has ended | M25b |

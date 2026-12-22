@@ -72,7 +72,8 @@ together with the items alive and with whether a wait that never ends is pending
 | `Horizon` | any | `horizon` | `true` | 0 |
 | `Idle`, with a wait past the end of the clock | any | `horizon` | `true` | 0 |
 | `Idle`, without one | 0 | `drained` | `true` | 0 |
-| `Idle`, without one | above 0 | error `run.stalled` | | 2 |
+| `Idle`, without one, a list of orders given out in full (ADR-0056 §2) | above 0 | `orders_released` | `true` | 0 |
+| `Idle`, without one, otherwise | above 0 | error `run.stalled` | | 2 |
 | `EventLimit` | any | `event_limit` | `false` | 3 |
 | `Cancelled` | any | `cancelled` | `false` | 4 |
 | `RunFailure::ClockStopped` | any | error `run.clock_stopped` | | 2 |

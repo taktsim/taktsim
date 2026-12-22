@@ -2,7 +2,8 @@
 
 - Status: proposed (accepted by review when its pull request merges)
 - Blocks: M24
-- Amends: spec §4; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0025 §2, §5; ADR-0036 §3
+- Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0024 §3; ADR-0025 §2, §5;
+  ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
 
 ## Context
 
@@ -26,50 +27,54 @@ or `orders: {from: orders/week-10.csv}`, whose first line is
 
 ### 1. The section
 
-- An order has an `id` (form of a component id, unique ignoring case), `quantity` (1 to
-  4,294,967,295 parts), `release` and `due`, and may have `variant` and `priority` (0 to 255,
-  absent 0). `product` is required in a model with materials and refused in one without. At most
-  65,535 orders. `due` is not before `release`.
-- **Dates are local** and read as a calendar's are (ADR-0037 §3): `"2026-03-03T14:00"`, or a day,
+- An order has an `id` (as a component's, but it may begin with a digit; unique ignoring case),
+  `quantity` (1 to 4,294,967,295 parts), `release` and `due`, and may have `variant` (absent:
+  `default`) and `priority` (0 to 255, absent 0). `product` is required in a model with materials
+  and refused in one without. At most 65,535 orders. `due` is not before `release`.
+- **Dates are local**, read as a calendar's are (ADR-0037 §3): `"2026-03-03T14:00"`, or a day,
   which as a release is its start and as a due date its end. So `experiment.start` is required.
-  Both may lie outside the run: a list may hold a backlog and next week.
-- **From a file:** `from` follows the path rules of `include:`, with an optional `sha256`. The file
-  is CSV (RFC 4180, UTF-8, commas) with the keys as its header, in any order; an optional column
-  may be missing and an empty cell is an absent key. A bare whole number in `quantity` counts
-  parts. An unknown column is an error, and errors name the order and the file's line.
-- The normalized form holds the list, not the file name. Its order is kept. It is in the
-  model hash and **not in the system hash**: the same line works another list next week.
-- An experiment with orders is `terminating`.
+  Both may lie outside the run.
+- **From a file:** `from` follows the path rules of `include:` but ends in `.csv`, with an optional
+  `sha256`. The file is CSV (RFC 4180, UTF-8, commas), read without a new dependency. Its header has
+  the keys, in any order; an optional column may be missing, and an empty cell is an absent key. A
+  whole number in `quantity` counts parts. An unknown column is an error; errors name the line.
+- The normalized form holds the list, in its order, not the file name. It is in the model hash and
+  **not in the system hash**: the same line works another list next week.
+- The experiment is `terminating`. `--set` does not reach `orders`.
 
 ### 2. Release
 
 `releases: orders` makes a Source take its parts from the list, in place of `interarrival`, `batch`,
-`variants`, `sequence`, `priority`, `priority_mix` and `due_in`. Every such Source needs the
+`sequence`, `priority`, `priority_mix` and `due_in`. Every such Source needs the
 section, and the section needs one.
 
-- **Which Source:** without materials there is one. With materials, a product is made from its main
-  part (ADR-0054 §2), so the loader goes down the main parts from the order's `product` to the first
-  material that such a Source gives. Each gives another material, and each product passed has an
-  Assembly. An order may also name that material itself, and must where a Split comes between: 100
-  panels, not 800 boards.
+- **Which Source:** without materials there is one. With materials, the loader goes down the main
+  parts (ADR-0054 §2) from the order's `product` to the first material that such a Source gives. Each
+  gives another material, and each product passed has an Assembly. An order may also name that
+  material, and must where a Split comes between: 100 panels, not 800 boards.
+- **Which variants:** those its orders name, or those of `variants: [light, heavy]`, here a plain
+  list. With it, an order may name no other, and the stations' times by variant still load in a week
+  without a heavy one.
 - **How many:** the quantity times the main part's quantity of each list passed, for the order's
-  variant. 40 cartons of 12 are 480 bottles.
+  variant. 40 cartons of 12 are 480 bottles. At most 4,294,967,295 per order.
 - **When:** no unit before its order's release date. From then the Source offers one unit at a time,
   created when the next station takes it, off only by its calendar. Orders go by release date, then
-  by their place in the list; one is given out in full before the next begins. So the planner's list
-  is the plan, and priority and due date act where a station's rule reads them.
-- Each unit carries its order's variant, priority and due date. A due date before the start of the
-  run counts as the start. Nothing is drawn.
+  by their place in the list, each given out in full before the next begins.
+- Each unit, and the offer of it, carries its order's variant, priority and due date. A station reads
+  a due date before the start of the run as the start; the results use the dates as written. Nothing
+  is drawn.
+- **How the run ends:** with the list given out, nothing left to happen, and units still in the line
+  (bolts, or a carton that never fills), `stop_reason` is `orders_released` and `complete` is `true`.
+  It is not the error `run.stalled` (ADR-0024 §3).
 
 ### 3. Which order a unit belongs to
 
-A unit released belongs to its order. As with variant and due date, what an Assembly makes belongs
-to the order of its oldest main part, and pieces to the order of the unit they came from. Other
-parts, such as bolts, belong to none. No station reads an order, so only the trace carries it.
+A unit released belongs to its order; a unit of another Source, such as a bolt, to none. What an
+Assembly makes belongs to the orders of **all** the parts it took, and pieces to those of the unit
+they came from. So a carton with bottles of two orders belongs to both, and neither is complete
+before it has left. No station reads an order; only the trace carries it.
 
-**Known limit:** where one unit takes several main parts and some are scrapped on the way, a carton
-can hold bottles of two orders. It counts for the older one, and the last order of the list may
-never fill its last carton: it stays open.
+**Known limit:** after scrap the last carton of the list may never fill. Its orders stay open.
 
 ### 4. When an order is complete
 
@@ -77,34 +82,35 @@ never fill its last carton: it stays open.
 delivered.** The completion time is when the last one left.
 
 **Scrap is not replaced.** Exactly the ordered quantity is released (spec §11), so an order with
-scrap completes short, and the result says how many units it lost. Whoever plans for scrap orders
-more.
+scrap completes short, and the result says how many units it lost.
 
-An order that is not complete is **open**.
+An order that is not complete is **open**, also one scrapped entirely.
 
 ### 5. Results
 
-All are over the whole system. With seeds, each row is over the runs, as every metric is.
-
 | Metric | Unit | Rows |
 | --- | --- | --- |
-| `on_time()` | `share` | of the orders due by the end of the run, those complete by their due date; then one row per such order, `{order: W10-1}`: 1 or 0 in one run, the share of runs over several |
+| `order_status()` | `orders` | the number of orders `{status: on_time}`, `late` (complete after the due date), `open` (due by the end, not complete) and `not_due` (due later) |
+| `on_time()` | `share` | on time ÷ the orders due by the end; then a row per such order, `{order: W10-1}`: 1 or 0 in one run, the share of runs over several |
 | `lateness()` | `s` | completion − due, negative if early: `{statistic: mean}` and `{statistic: max}` over the orders due by the end, then per such order |
-| `completion()` | `s` | from the start of the run: `{statistic: max}`, when the whole list is done, then per order |
-| `order_lead_time()` | `s` | release date to completion: `{statistic: mean}`, `{statistic: max}` over complete orders, then per order |
-| `order_scrapped()` | `items` | units of orders that were scrapped, then per order that lost any |
+| `completion()` | `s` | from the start of the run: `{statistic: max}`, when the whole list is done, undefined while an order is open; then per complete order |
+| `order_lead_time()` | `s` | release date to completion: `{statistic: mean}`, `{statistic: max}` over complete orders, then per complete order |
+| `order_scrapped()` | `items` | units of orders that were scrapped, then per order that lost any (a unit of two orders counts for each) |
 
-- **An order due later than the end is not judged**, complete or not. Counting only the
-  complete ones would flatter the share.
-- **An order due by the end and still open is not on time**, and its lateness counts up to the end.
-  The rows it is in say so: `censored`, with its units not yet out in `units_inside`, since the
-  true lateness is larger.
-- **A new accuracy kind, `proportion`** (`lower`, `upper`, `reached`, `of`, `level`), on the rows of
-  `on_time()` per order over two runs or more: the Clopper–Pearson interval that `what-if` uses for
-  a share of runs (ADR-0038 §9). A t interval around 19 of 20 would pass 100 %.
-- They are observables, and `what-if` compares them and takes them as targets, one order included.
-  They take no precision, are not in the blocks per shift, and `compare` refuses them for now:
-  measured order dates need a data kind of their own.
+- **An order due after the end is not judged**, complete or not: counting only the complete ones
+  would flatter the share.
+- **The status of one order** follows from its rows: none in `on_time()` is `not_due`; 1 is on time; 0
+  is late with a row in `completion()`, open without.
+- **An open order counts as not on time, and its lateness up to the end.** Its rows say `censored`,
+  since the truth is larger, with its units in the line and not yet released in `units_inside`. The
+  mean and maximum of `order_lead_time()` say so too while a released order is open.
+- **A new accuracy kind, `binomial`**, on the rows of `on_time()` per order over two runs or more: the
+  Clopper–Pearson interval, in the words of `what-if` (ADR-0038 §9). A t interval around 19 of 20
+  would pass 100 %.
+- All are observables, and `what-if` takes them with `--metric` and as targets. **`on_time()` is
+  outside the 5 % claim** of ADR-0038 §5, since its values are often only 0 and 1: `nominal` where the
+  runs are paired, `not_judged` where not, since wrong calls then reached 27 %.
+- They take no precision, are not in the blocks per shift, and `compare` refuses them for now.
 
 ### 6. Trace and checks
 
@@ -121,12 +127,12 @@ unit released by such a Source has an order.
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| §1 one section, inline or from CSV | only a file | a small example, and an agent's change of one order, need no second file |
 | §1 not in the system hash | in it, as `control` is | a calibrated line would lose its certificate every Monday |
 | §2 a key of Source | a component `OrderSource` | the same thing twice: states, calendar, routes |
 | §2 the list's own sequence | by priority or due date | sorting the list says it, and a rule can come as a key |
 | §2 deriving the units to release | `quantity` counts what the Source gives | an order for 40 cartons would have to say 480 bottles |
-| §4 short orders complete | releasing a replacement for a scrapped unit | "exactly the units of the list"; when and by whom it is reordered is a policy of its own, and can be a key |
+| §3 a unit of several orders | the order of the oldest main part, as for the variant | an order whose last bottles went into another's carton would stay open for ever |
+| §4 short orders complete | releasing a replacement for a scrapped unit | "exactly the units of the list"; reordering is a policy of its own, and can be a key |
 | §5 rows of metrics | a block `orders` in the document | `what-if`, targets and intervals would each need it built again |
 
 ## Hard to reverse
@@ -136,6 +142,6 @@ unit released by such a Source has an order.
 | `orders`, its keys, `from`, the CSV header, `releases: orders`; a day as a due date is its end | a model format migration |
 | Not in the system hash | every calibration certificate, from v0.4 |
 | The release sequence; units per order; what "complete" means | every result with orders |
-| The metric names, their rows, who counts in them; `proportion` | a result format change |
+| The metric names, their rows, who counts in them; `binomial`; `orders_released` | a result format change |
 | Tags 38 and 39 | a new message format |
 | The load rules | relaxing is free, tightening breaks models |

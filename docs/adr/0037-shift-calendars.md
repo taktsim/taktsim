@@ -107,7 +107,7 @@ calendar keeps every byte of its trace, hashes, run ids and results
 
 - The result gains `shifts`, present exactly when the model has a calendar: one entry per
   shift occurrence, with its number (from 0, counted from time zero), local date, window,
-  `whole`, and every metric of the run folded over that window.
+  `whole`, and every metric of the run, but those of orders (ADR-0056 §5), folded over that window.
 - A window is half-open, `[from, to)`, breaks included. `whole` is `false` when the run's
   window cuts it. A shift wholly inside the warm-up is not listed.
 - Work outside every shift is in the run's metrics only.
