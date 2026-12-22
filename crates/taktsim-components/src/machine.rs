@@ -530,6 +530,16 @@ impl Machine {
         })
     }
 
+    /// A time to offer for the variant `name` that has none: `like`, or its ideal time if
+    /// that is longer than the mean of `like`, since no ideal time may be.
+    pub(crate) fn time_offered(&self, name: &str, like: Distribution) -> Distribution {
+        self.ideals()
+            .own
+            .iter()
+            .find(|(own, ideal)| *own == name && *ideal > mean_of(&like))
+            .map_or(like, |(_, ideal)| Distribution::Constant(*ideal))
+    }
+
     /// Its mean and ideal times.
     fn ideals(&self) -> Ideals<'_> {
         Ideals {
