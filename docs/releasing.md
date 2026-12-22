@@ -225,51 +225,34 @@ between: the tag takes everything on `main` up to its commit, and
 
 ## The container image
 
-The workflow `publish-image.yml` publishes the image `quay.io/taktsim/taktsim:<version>`,
-for Linux on x86-64 and ARM64, from the Linux programs of a release (ADR-0059). As with the
-crates, only you start it, nothing is published before you approve it, and no token or
-password is stored anywhere.
+The workflow `publish-image.yml` publishes the image `ghcr.io/taktsim/taktsim:<version>`,
+for Linux on x86-64 and ARM64, from the Linux programs of a release (ADR-0059). You
+start it, it publishes nothing before you approve it, and no token or password is stored
+anywhere.
 
-### Once: the environment `quay`, then quay.io
+**This protects less than the crates' approval.** GitHub's registry takes an image from any
+workflow of this repository, so whoever can push a branch, the agents and the bot
+included, could publish one with a workflow of their own, without asking you (ADR-0059
+§5, your decision). If an image appears that you did not approve, delete it on the
+[package's page](https://github.com/orgs/taktsim/packages) and find out who pushed it.
 
-**First, on GitHub: Settings → Environments → New environment**, named `quay`:
+### Once: the environment `ghcr`
+
+On GitHub, **Settings → Environments → New environment**, named `ghcr`:
 
 1. **Required reviewers**: you. Leave **Prevent self-review** unticked.
 2. Untick **Allow administrators to bypass configured protection rules**.
 3. **Deployment branches and tags → Selected branches and tags → Add rule**: **Ref type:
    Branch**, name `main`. No tag.
-4. Click **Save protection rules**, open the page again, and check all three.
-
-Do this before quay.io: once quay.io trusts the environment, these rules are the only thing
-that stops a publishing job from running without asking you.
-
-**Then, on [quay.io](https://quay.io), which is Red Hat's; public images are free there:**
-
-1. Sign in; it asks you to make a Red Hat account if you have none. Turn on two-factor
-   authentication for it.
-2. **Create New Organization**, named `taktsim`. If the name is taken, stop and say so: it
-   is in the workflow and on the install page.
-3. In the organization, **Create New Repository**: `taktsim`, **Public**, empty.
-4. **Robot Accounts → Create Robot Account**, named `github`. Its full name is
-   `taktsim+github`.
-5. In the repository's **Settings → User and Robot Permissions**, give `taktsim+github`
-   the role **Write**. Give it nothing else.
-6. Back under **Robot Accounts**, in the menu (⋮) of `taktsim+github`, **Set robot
-   federation**, then **+**:
-   - Issuer URL: `https://token.actions.githubusercontent.com`
-   - Subject: `repo:taktsim@347963090/taktsim@1433543363:environment:quay`
-
-   Compare the part before `:environment` with GitHub's: in the repository,
-   **Settings → Actions → OIDC**, **Default subject claim prefix**. If it differs, use
-   GitHub's. **The end, `:environment:quay`, is what protects the image**: with it, only a
-   job you approved can log in. Never enter a subject that ends in a branch.
+4. Click **Save protection rules**, open the page again, and check all three. Without them
+   the publishing job runs without asking you.
 
 ### For each version
 
 It works for any version from 0.3.0 whose release is published, also later, as long as
 GitHub keeps the files of its release run: 90 days.
 
-1. Look at **Settings → Environments → quay** again: you are the required reviewer, admins
+1. Look at **Settings → Environments → ghcr** again: you are the required reviewer, admins
    cannot bypass it, and only the branch `main` is allowed.
 2. **Actions → publish-image → Run workflow**, in your browser. **Use workflow from**:
    **Branch: main**, not the tag. **version**: `0.3.0`, without `v`.
@@ -277,13 +260,18 @@ GitHub keeps the files of its release run: 90 days.
    release run tested, and run every reference model in it on both architectures. Then
    `publish` waits.
 4. Before you approve, check on the run's page that you started it, just now, and that it
-   runs on `main`. Then **Review deployments → quay → Approve and deploy**. If anything
+   runs on `main`. Then **Review deployments → ghcr → Approve and deploy**. If anything
    differs, or `publish` did not wait for you, click **Reject** or **Cancel workflow**.
-5. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
+5. **The first time only:** if the job `confirm` fails and says that the image is not
+   public, open the [package's page](https://github.com/orgs/taktsim/packages), **Package
+   settings → Change visibility → Public**, and then **Re-run failed jobs** on the run's
+   page. If GitHub does not offer **Public**, allow it first in the organization's
+   **Settings → Packages**. A public package cannot be made private again.
+6. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
    Docker](install.md#with-docker) once: no machine of ours checks that part.
 
 A published version is never replaced: the workflow refuses a version that has an image.
-If an image is bad, delete its tag on quay.io, and publish the fix as the next version.
+If an image is bad, delete that version on the package's page, and publish the fix as the next version.
 
 ## Once, after 0.1.0: trusted publishing, then no token
 
