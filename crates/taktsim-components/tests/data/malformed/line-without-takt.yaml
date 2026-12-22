@@ -10,4 +10,4 @@ components:
   - {id: end, type: Sink}
 flow:
   - [src, a, b, c, end]
-# expect: components[4].takt @ 9:5 MissingField
+# expect: components[4] @ 9:5 NotAllowed

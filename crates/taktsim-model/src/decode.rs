@@ -690,6 +690,35 @@ impl<'n> Fields<'n, '_> {
         }
     }
 
+    /// States in the schema that at least one key of `keys` must be present. Reading
+    /// checks nothing, as for [`needs`](Self::needs).
+    ///
+    /// ```
+    /// use taktsim_model::{Fields, Record};
+    ///
+    /// struct Times;
+    ///
+    /// impl Record for Times {
+    ///     const EXPECTED: &'static str = "`takt`, `setup` or both";
+    ///     const EXAMPLE: &'static str = "{takt: 60s}";
+    ///
+    ///     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+    ///         fields.needs_one_of(&["takt", "setup"]);
+    ///         Some(Self)
+    ///     }
+    /// }
+    /// ```
+    pub fn needs_one_of(&mut self, keys: &[&'static str]) {
+        if let Mode::Describe { rules, .. } = &mut self.mode {
+            let required =
+                |key: &&str| Json::object([("required", Json::Array(vec![Json::from(*key)]))]);
+            rules.push(Json::object([(
+                "anyOf",
+                Json::Array(keys.iter().map(required).collect()),
+            )]));
+        }
+    }
+
     /// States in the schema a rule the mapping must satisfy, such as one between
     /// keys that [`needs`](Self::needs) cannot say. Reading checks nothing: the caller
     /// reports the error where it stands, with its own message.

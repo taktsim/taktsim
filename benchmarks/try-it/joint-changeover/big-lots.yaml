@@ -1,0 +1,14 @@
+format: "1.0"
+model: {name: board-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: panels, type: Source, sequence: [{variant: control, count: 120 parts}, {variant: sensor, count: 80 parts}]}
+  - {id: printer, type: Machine, cycle_time: 24s}
+  - {id: gap, type: Buffer, capacity: 4 parts}
+  - {id: placer, type: Machine, cycle_time: 32s, mtbf: {dist: exponential, mean: 2h}, mttr: {dist: exponential, mean: 5min}}
+  - {id: conveyor, type: Buffer, capacity: 6 parts}
+  - {id: oven, type: Machine, cycle_time: 5min, capacity: 12 parts}
+  - {id: smt, type: Line, stations: [printer, gap, placer, conveyor, oven], setup: {per_variant: 15min}}
+  - {id: finished, type: Sink}
+flow:
+  - [panels, printer, gap, placer, conveyor, oven, finished]

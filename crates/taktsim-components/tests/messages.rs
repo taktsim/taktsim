@@ -3,8 +3,8 @@
 
 use taktsim_components::{
     CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage,
-    InspectionDecision, ItemAttrs, LineState, MachineState, MachineStateNote, MaterialId,
-    OfferedUnit, Outcome, OutcomeBounds, Quality, QualityState, Rest, RouteCandidate,
+    InspectionDecision, ItemAttrs, JointSetup, LineState, MachineState, MachineStateNote,
+    MaterialId, OfferedUnit, Outcome, OutcomeBounds, Quality, QualityState, Rest, RouteCandidate,
     RouteDecision, RouteRule, ShiftRef, SourceState, SourceStateNote, StationReport, StationUnit,
     TargetStatus, VariantId,
 };
@@ -14,7 +14,7 @@ use taktsim_trace::{
     DecodeError, Decoder, Encoder, Header, ModelHash, SystemHash, TraceMessage, TraceReader,
     TraceWriter, decode_message, encode_message,
 };
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 fn attrs() -> ItemAttrs {
     ItemAttrs::new(VariantId::new(3), 9)
@@ -514,7 +514,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[46], "FlowMessage tag");
+    reject(&[50], "FlowMessage tag");
     // The last instant of the clock is no due date (ADR-0023 §7).
     reject(
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
@@ -724,6 +724,10 @@ fn priorities_keep_their_order() {
                         | FlowMessage::Advance
                         | FlowMessage::LineState(_)
                         | FlowMessage::LineStop { .. }
+                        | FlowMessage::SetupWanted { .. }
+                        | FlowMessage::SetupTogether(_)
+                        | FlowMessage::SetupOver
+                        | FlowMessage::StartWork
                 )
         })
         .map(|(m, p, tag)| (m, *p, *tag))
@@ -883,14 +887,14 @@ fn tags_33_to_39_round_trip() {
             assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
         }
     }
-    let e = decode_message::<FlowMessage>(&[46]).unwrap_err();
-    assert!(e.to_string().contains("0 to 45"), "{e}");
+    let e = decode_message::<FlowMessage>(&[50]).unwrap_err();
+    assert!(e.to_string().contains("0 to 49"), "{e}");
 }
 
-/// ADR-0057 §7: what a Line and its stations say, by bytes and priority. The decision to
+/// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to
 /// advance comes after an offer is accepted or declined and before a pick.
 #[test]
-fn tags_40_to_45_round_trip() {
+fn tags_40_to_49_round_trip() {
     let report = |unit, down, rest, entry| {
         FlowMessage::StationReport(StationReport {
             unit,
@@ -928,6 +932,25 @@ fn tags_40_to_45_round_trip() {
             9,
             vec![45, 2, 1, 0, 0, 1],
         ),
+        (
+            FlowMessage::SetupWanted {
+                from: VariantId::new(1),
+                to: VariantId::new(258),
+            },
+            5,
+            vec![46, 1, 0, 2, 1],
+        ),
+        (
+            FlowMessage::SetupTogether(JointSetup {
+                from: VariantId::new(1),
+                to: VariantId::new(0),
+                duration: SimDuration::from_nanos(515),
+            }),
+            5,
+            vec![47, 1, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0],
+        ),
+        (FlowMessage::SetupOver, 5, vec![48]),
+        (FlowMessage::StartWork, 5, vec![49]),
     ] {
         assert_eq!(message.priority(), priority, "{message:?}");
         assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
@@ -941,7 +964,10 @@ fn tags_40_to_45_round_trip() {
         &[40, 0, 1, 0, 0, 0][..],
         &[40, 1, 0, 0, 3, 0],
         &[42, 2],
-        &[44, 7],
+        &[44, 8],
+        // A changeover from a variant to itself.
+        &[46, 1, 0, 1, 0],
+        &[47, 1, 0, 1, 0, 9, 0, 0, 0, 0, 0, 0, 0],
         &[45, 2, 1, 0, 0, 2],
     ] {
         assert!(decode_message::<FlowMessage>(bytes).is_err(), "{bytes:?}");

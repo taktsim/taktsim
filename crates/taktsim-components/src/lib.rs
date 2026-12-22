@@ -89,8 +89,9 @@ pub use line::Line;
 pub use machine::{Machine, Setup};
 pub use message::{
     CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision,
-    ItemAttrs, MachineStateNote, MaterialId, OfferedUnit, Rest, RouteCandidate, RouteDecision,
-    RouteRule, ShiftRef, SourceStateNote, StationReport, StationUnit, TargetStatus, VariantId,
+    ItemAttrs, JointSetup, MachineStateNote, MaterialId, OfferedUnit, Rest, RouteCandidate,
+    RouteDecision, RouteRule, ShiftRef, SourceStateNote, StationReport, StationUnit, TargetStatus,
+    VariantId,
 };
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{

@@ -1,6 +1,8 @@
 //! A Line: stations that work to one takt and pass their units on together (spec §4,
 //! ADR-0057). Every time here is worked out by hand.
 
+#[path = "line/joint.rs"]
+mod joint;
 mod support;
 
 use std::fmt::Write as _;

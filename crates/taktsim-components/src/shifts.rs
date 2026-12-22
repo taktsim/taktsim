@@ -369,17 +369,30 @@ pub(crate) fn unreachable_states(
     }
     // A Line follows no calendar itself: its stations' take it along (ADR-0057 §5).
     if let Some(line) = component.params::<crate::line::Line>() {
-        let calendars: Vec<&ShiftCalendar> = line
-            .stations()
-            .iter()
-            .filter_map(|station| calendar_of(document, station.id()))
-            .collect();
+        let on = |id: &str| calendar_of(document, id);
+        let ids = || line.stations().iter().map(ComponentRef::id);
         let mut never = Vec::new();
-        if !calendars.iter().any(|c| c.has_loss_stops()) {
-            never.push("stopped");
+        if line.setup().is_none() {
+            never.push("setup");
         }
-        if calendars.is_empty() {
-            never.push("off");
+        if line.is_paced() {
+            if !ids().filter_map(on).any(ShiftCalendar::has_loss_stops) {
+                never.push("stopped");
+            }
+            if ids().find_map(on).is_none() {
+                never.push("off");
+            }
+        } else {
+            // A breakdown or a stop is its station's alone, and the line is off only when
+            // all that work in it are (ADR-0058 §5).
+            never.extend(["overrun", "blocked", "down", "stopped"]);
+            let holds_only = |id: &str| {
+                let entry = document.components().iter().find(|c| c.id() == id);
+                entry.is_some_and(|c| c.params::<crate::buffer::Buffer>().is_some())
+            };
+            if ids().any(|id| !holds_only(id) && on(id).is_none()) {
+                never.push("off");
+            }
         }
         return never;
     }

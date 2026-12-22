@@ -411,9 +411,15 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("line-none-possible.yaml", "the components"),
     ("line-out-of-order.yaml", "the flow"),
     ("line-return-to-the-middle.yaml", "the flow"),
+    ("line-setup-beside-a-setup.yaml", "the components"),
+    ("line-setup-from-a-buffer.yaml", "the components"),
+    ("line-setup-of-an-unknown-variant.yaml", "the components"),
+    ("line-setup-over-a-source.yaml", "the components"),
+    ("line-setups-without-setup.yaml", "the components"),
     ("line-station-of-two-places.yaml", "the components"),
     ("line-station-twice.yaml", "two entries compared"),
     ("line-stations-in-two-lines.yaml", "two entries compared"),
+    ("line-stop-share-without-takt.yaml", "the components"),
     ("line-takt-zero.yaml", "the quantity's value"),
     ("line-that-branches.yaml", "the flow"),
     ("line-that-sends-back.yaml", "the flow"),
@@ -526,7 +532,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (289, 103));
+    assert_eq!((files, rejected), (296, 104));
 }
 
 #[test]

@@ -92,6 +92,23 @@ flow:
   - [engines, marriage]
 "#;
 
+/// A line that changes over as one, with a belt and a test in it.
+const JOINT: &str = r#"
+format: "1.0"
+model: {name: boards, seed: 7}
+experiment: {type: terminating, horizon: 8h, precision: {"setup_share(smt)": 5%}}
+observe: ["setups(smt)"]
+components:
+  - {id: boards, type: Source, variants: {small: 70%, large: 30%}}
+  - {id: printer, type: Machine, cycle_time: 20s, capacity: 2 parts}
+  - {id: belt, type: Buffer, capacity: 5 parts}
+  - {id: test, type: Inspection, inspection_time: 10s, scrap_rate: 1%}
+  - {id: smt, type: Line, stations: [printer, belt, test], setup: {per_variant: 40min, matrix: [{from: large, to: small, time: 30min}]}}
+  - {id: done, type: Sink}
+flow:
+  - [boards, printer, belt, test, done]
+"#;
+
 fn load(document: &Json) -> Result<(), LoadErrors> {
     Loader::new(registry().catalog())
         .load_str(&document.to_string(), Format::Json)
@@ -111,6 +128,11 @@ fn materials() -> Json {
 #[allow(clippy::unwrap_used)] // Test helper: the model is above.
 fn line() -> Json {
     parse(LINE, Format::Yaml).unwrap().to_json()
+}
+
+#[allow(clippy::unwrap_used)] // Test helper: the model is above.
+fn joint() -> Json {
+    parse(JOINT, Format::Yaml).unwrap().to_json()
 }
 
 /// The path of every value below the document.
@@ -454,6 +476,7 @@ fn the_model_itself_loads() {
     load(&model()).unwrap();
     load(&materials()).unwrap();
     load(&line()).unwrap();
+    load(&joint()).unwrap();
 }
 
 /// Each value of the model, broken in each way.
@@ -469,10 +492,11 @@ fn what_an_error_offers_works_with_materials() {
     every_value_broken(&materials(), 60);
 }
 
-/// The same with a paced line.
+/// The same with a paced line, and one that changes over as one.
 #[test]
 fn what_an_error_offers_works_with_a_line() {
     every_value_broken(&line(), 60);
+    every_value_broken(&joint(), 60);
 }
 
 /// Checks each offer for each value of `document` broken in each way, and that at least

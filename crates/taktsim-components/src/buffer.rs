@@ -13,7 +13,10 @@ use taktsim_units::{Count, SimTime};
 use crate::dispatch::MAX_LISTED;
 use crate::flow::{Flow, FlowShared, StationFacts, StatusFact};
 use crate::kept::{Entry, KeptMap};
-use crate::message::{DispatchCandidate, DispatchDecision, FlowMessage, ItemAttrs};
+use crate::line::InLine;
+use crate::message::{
+    DispatchCandidate, DispatchDecision, FlowMessage, ItemAttrs, Rest, StationUnit,
+};
 use crate::params::Places;
 use crate::port::{Asking, Inlet, Outlet, TargetView};
 use crate::route::Part;
@@ -201,6 +204,7 @@ impl ComponentType<Flow> for Buffer {
             parts: KeptMap::default(),
             entered: 0,
             ledger: Ledger::new(),
+            line: InLine::of(shared, wiring.id()),
         }))
     }
 }
@@ -219,6 +223,8 @@ struct BufferBehaviour {
     entered: u64,
     /// What `parts` took in and let go of, for the engine's check (ADR-0029).
     ledger: Ledger,
+    /// What it tells its Line, inside one that changes over together (ADR-0058 §2).
+    line: Option<Box<InLine>>,
 }
 
 impl Entry<(u16, u64)> for (Part, u64) {
@@ -259,6 +265,14 @@ impl BufferBehaviour {
             self.outlet.withdraw(ctx)?;
         } else {
             self.outlet.offer(ctx)?;
+        }
+        if let Some(line) = &mut self.line {
+            let unit = if self.parts.is_empty() {
+                StationUnit::None
+            } else {
+                StationUnit::Unfinished
+            };
+            line.report((unit, false, Rest::Working), false, ctx)?;
         }
         if self.inlet.is_plain() {
             return Ok(());
@@ -378,6 +392,9 @@ fn best_unit<'a>(
 impl Component<FlowMessage> for BufferBehaviour {
     fn start(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.outlet.connect(&self.downstream, ctx)?;
+        if let Some(line) = &mut self.line {
+            line.connect(ctx)?;
+        }
         self.inlet.connect(ctx)
     }
 
@@ -460,7 +477,11 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. }) => return Err(unexpected(message)),
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork) => return Err(unexpected(message)),
         }
         self.settle(ctx)
     }
@@ -527,6 +548,7 @@ mod tests {
             parts: KeptMap::default(),
             entered: 0,
             ledger: Ledger::new(),
+            line: None,
         }
     }
 

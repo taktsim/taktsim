@@ -2012,6 +2012,8 @@ const NEITHER: &[&str] = &[
     "components/line-none-possible.yaml: model.not_allowed",
     "components/line-one-station.yaml: model.too_few",
     "components/line-return-to-the-middle.yaml: model.not_allowed",
+    "components/line-setup-from-a-buffer.yaml: model.not_allowed",
+    "components/line-setup-over-a-source.yaml: model.not_allowed",
     "components/line-station-of-two-places.yaml: model.not_allowed",
     "components/line-station-twice.yaml: model.not_allowed",
     "components/line-stations-in-two-lines.yaml: model.not_allowed",

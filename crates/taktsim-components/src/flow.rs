@@ -16,7 +16,7 @@ use crate::buffer::Buffer;
 use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
-use crate::line::{Line, PacePlan};
+use crate::line::{Line, LinePlace};
 use crate::machine::Machine;
 use crate::message::{FlowMessage, ItemAttrs, MaterialId, VariantId};
 use crate::params::MAX_UNITS;
@@ -316,7 +316,7 @@ pub struct FlowShared {
     /// What each Source with `releases: orders` releases (ADR-0056 §2).
     releases: BTreeMap<String, Vec<Release>>,
     /// Where each station of a Line stands in it (ADR-0057).
-    paces: BTreeMap<String, PacePlan>,
+    members: BTreeMap<String, LinePlace>,
 }
 
 impl FlowShared {
@@ -389,8 +389,8 @@ impl FlowShared {
     }
 
     /// Where the station `id` stands in its Line, if it is in one.
-    pub(crate) fn pace(&self, id: &str) -> Option<&PacePlan> {
-        self.paces.get(id)
+    pub(crate) fn member(&self, id: &str) -> Option<&LinePlace> {
+        self.members.get(id)
     }
 
     /// What the Split `id` takes and gives.
@@ -1011,11 +1011,19 @@ fn facts_of<'a>(
     document: &'a Document,
     roles: &Roles,
 ) -> BTreeMap<&'a str, (&'a str, StationFacts)> {
-    document
+    let mut facts: BTreeMap<_, _> = document
         .components()
         .iter()
         .map(|c| (c.id(), (c.type_name(), roles.facts(c))))
-        .collect()
+        .collect();
+    // The first station of a Line that changes over together ranks by the line's times
+    // (ADR-0058 §1).
+    for (station, setup) in lines::first_stations(document) {
+        if let Some((_, stated)) = facts.get_mut(station) {
+            stated.setup = Some(setup.means());
+        }
+    }
+    facts
 }
 
 /// A rule on a type lacking a fact: found, with the fix.
@@ -1933,7 +1941,7 @@ fn unknown_variants<'a>(
     }
 }
 
-/// Matrix names, a machine's times per variant and the quantities of a parts list and
+/// Matrix names, also of a Line, a machine's times per variant and the quantities of a parts list and
 /// of what a Split gives are declared by some Source, and the model's names fit a `VariantId`.
 fn check_variants(document: &Document, findings: &mut Findings) {
     let declared = declared_variants(document);
@@ -1967,6 +1975,8 @@ fn check_variants(document: &Document, findings: &mut Findings) {
                 inspection.variants_named().collect(),
                 inspection.variants_ideal().collect(),
             )
+        } else if let Some(setup) = component.params::<Line>().and_then(Line::setup) {
+            (setup.variants_named().collect(), Vec::new())
         } else {
             continue;
         };
@@ -2124,7 +2134,7 @@ impl Domain for Flow {
             assemblies,
             splits,
             releases: orders::plans(document),
-            paces: lines::plans(document),
+            members: lines::plans(document),
         })
     }
 
@@ -2182,6 +2192,12 @@ impl Domain for Flow {
         component.params::<Line>().map_or_else(Vec::new, |line| {
             line.stations().iter().map(|s| s.id().to_owned()).collect()
         })
+    }
+
+    /// A Line is held up only on a takt, and changes over only with a `setup` (ADR-0058
+    /// §5).
+    fn needs_key(component: &Entry, kpi: Kpi) -> Option<&'static str> {
+        lines::needs_key(component.params::<Line>()?, kpi)
     }
 
     /// A calendar without planned stops is never in `planned_stop`, and a follower
@@ -2300,7 +2316,11 @@ impl Domain for Flow {
             | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::ExitOpen { .. }
-            | FlowMessage::Advance => {}
+            | FlowMessage::Advance
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork => {}
         }
     }
 
@@ -2347,6 +2367,10 @@ impl Domain for Flow {
         "advance",
         "line_state",
         "line_stop",
+        "setup_wanted",
+        "setup_together",
+        "setup_over",
+        "start_work",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2394,6 +2418,10 @@ impl Domain for Flow {
             FlowMessage::Advance => "advance",
             FlowMessage::LineState(_) => "line_state",
             FlowMessage::LineStop { .. } => "line_stop",
+            FlowMessage::SetupWanted { .. } => "setup_wanted",
+            FlowMessage::SetupTogether(_) => "setup_together",
+            FlowMessage::SetupOver => "setup_over",
+            FlowMessage::StartWork => "start_work",
         }
     }
 }
@@ -2715,7 +2743,8 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         ])
     };
     let change_over = || {
-        Signature::new(Arity::Exactly(1), Type::Number).accepting(["Assembly", "Machine", "Split"])
+        Signature::new(Arity::Exactly(1), Type::Number)
+            .accepting(["Assembly", "Line", "Machine", "Split"])
     };
     let inspected = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);

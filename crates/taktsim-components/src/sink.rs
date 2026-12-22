@@ -143,7 +143,11 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. }) => return Err(unexpected(message)),
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork) => return Err(unexpected(message)),
         }
         Ok(())
     }

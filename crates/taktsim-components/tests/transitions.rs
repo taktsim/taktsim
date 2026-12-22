@@ -166,7 +166,11 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::ExitOpen { .. }
         | FlowMessage::Advance
         | FlowMessage::LineState(_)
-        | FlowMessage::LineStop { .. } => down,
+        | FlowMessage::LineStop { .. }
+        | FlowMessage::SetupWanted { .. }
+        | FlowMessage::SetupTogether(_)
+        | FlowMessage::SetupOver
+        | FlowMessage::StartWork => down,
     }
 }
 

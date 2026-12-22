@@ -415,7 +415,7 @@ impl CalendarState {
 ///
 /// assert_eq!(LineState::Overrun.code(), 2);
 /// assert_eq!(LineState::from_code(6), Some(LineState::Stopped));
-/// assert_eq!(LineState::from_code(7), None);
+/// assert_eq!(LineState::from_code(8), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LineState {
@@ -434,6 +434,8 @@ pub enum LineState {
     Off,
     /// A station is in a planned stop that counts as a loss.
     Stopped,
+    /// Its stations change over together (ADR-0058 §5).
+    Setup,
 }
 
 impl LineState {
@@ -443,24 +445,26 @@ impl LineState {
     /// use taktsim_components::LineState;
     ///
     /// assert_eq!(LineState::ALL[0], LineState::Running);
-    /// assert_eq!(LineState::ALL[6], LineState::Off);
+    /// assert_eq!(LineState::ALL[7], LineState::Off);
     /// ```
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Running,
         Self::Overrun,
         Self::Blocked,
         Self::Empty,
+        Self::Setup,
         Self::Down,
         Self::Stopped,
         Self::Off,
     ];
 
     /// The name of each state, in that order; a line lists only those it can enter.
-    pub(crate) const NAMES: [&'static str; 7] = [
+    pub(crate) const NAMES: [&'static str; 8] = [
         Self::Running.as_str(),
         Self::Overrun.as_str(),
         Self::Blocked.as_str(),
         Self::Empty.as_str(),
+        Self::Setup.as_str(),
         Self::Down.as_str(),
         Self::Stopped.as_str(),
         Self::Off.as_str(),
@@ -481,6 +485,7 @@ impl LineState {
             Self::Down => 4,
             Self::Off => 5,
             Self::Stopped => 6,
+            Self::Setup => 7,
         }
     }
 
@@ -501,6 +506,7 @@ impl LineState {
             4 => Some(Self::Down),
             5 => Some(Self::Off),
             6 => Some(Self::Stopped),
+            7 => Some(Self::Setup),
             _ => None,
         }
     }
@@ -520,6 +526,7 @@ impl LineState {
             Self::Down => "down",
             Self::Off => "off",
             Self::Stopped => "stopped",
+            Self::Setup => "setup",
         }
     }
 }

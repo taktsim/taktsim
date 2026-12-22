@@ -42,8 +42,8 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `order_scrapped` | `order_scrapped()` | any | items | no |
 | `order_status` | `order_status()` | any | orders | no |
 | `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |
-| `setup_share` | `setup_share(<id>)` | `Assembly`, `Machine`, `Split` | share | yes |
-| `setups` | `setups(<id>)` | `Assembly`, `Machine`, `Split` | setups | no |
+| `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes |
+| `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |
 | `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes |
 | `stop_share` | `stop_share(<id>)` | `Line` | share | no |
 | `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |

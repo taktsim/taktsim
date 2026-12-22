@@ -4622,7 +4622,11 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. } => {
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupTogether(_)
+            | FlowMessage::SetupOver
+            | FlowMessage::StartWork => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

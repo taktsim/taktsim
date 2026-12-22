@@ -20,8 +20,10 @@ use crate::flow::{
 };
 use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
-use crate::line::Pace;
-use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, Rest, StationUnit, VariantId};
+use crate::line::{InLine, Pace};
+use crate::message::{
+    FlowMessage, ItemAttrs, JointSetup, MachineStateNote, Rest, StationUnit, VariantId,
+};
 use crate::params::{
     ByVariant, CycleTime, IdealCycleTimes, IdealDuration, Ideals, Mtbf, Mttr, PerVariant, Units,
     VariantKey, VariantRef, draws,
@@ -187,7 +189,7 @@ pub struct Setup {
 
 impl Setup {
     /// Whether any of its times is drawn.
-    fn draws_random(&self) -> bool {
+    pub(crate) fn draws_random(&self) -> bool {
         let Self {
             per_variant,
             matrix,
@@ -208,6 +210,78 @@ impl Setup {
     /// The listed changes, sorted by `(from, to)`.
     pub(crate) fn changes(&self) -> &[Change] {
         self.matrix.as_ref().map_or(&[], |m| m.0.as_slice())
+    }
+
+    /// The variants its matrix names.
+    pub(crate) fn variants_named(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.changes()
+            .iter()
+            .flat_map(|change| [&change.from, &change.to])
+    }
+
+    /// The mean time of each change.
+    pub(crate) fn means(&self) -> SetupMeans {
+        SetupMeans {
+            per_variant: self.per_variant.as_ref().map(mean_of),
+            matrix: self
+                .changes()
+                .iter()
+                .map(|c| {
+                    (
+                        (c.from.id().to_owned(), c.to.id().to_owned()),
+                        mean_of(&c.time),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// Its times at run time.
+    pub(crate) fn times(&self, wiring: &Wiring<'_, FlowShared>) -> Result<SetupTimes, BuildError> {
+        let path = wiring.path();
+        let per_variant = self
+            .per_variant
+            .as_ref()
+            .map(|time| sampler(time, path))
+            .transpose()?;
+        let mut matrix = BTreeMap::new();
+        for change in self.changes() {
+            let pair = (
+                variant_id(wiring.shared(), change.from.id(), path)?,
+                variant_id(wiring.shared(), change.to.id(), path)?,
+            );
+            let time = if change.time == Distribution::Constant(SimDuration::ZERO) {
+                None
+            } else {
+                Some(sampler(&change.time, path)?)
+            };
+            matrix.insert(pair, time);
+        }
+        Ok(SetupTimes {
+            per_variant,
+            matrix,
+        })
+    }
+}
+
+/// A [`Setup`] at run time.
+#[derive(Debug, Default)]
+pub(crate) struct SetupTimes {
+    per_variant: Option<DurationDistribution>,
+    /// Listed changes; `None` for a `0s` entry, which is no changeover.
+    matrix: BTreeMap<(VariantId, VariantId), Option<DurationDistribution>>,
+}
+
+impl SetupTimes {
+    /// The time of the change from `from` to `to`; `None` if it needs no changeover.
+    pub(crate) fn change(&self, from: VariantId, to: VariantId) -> Option<&DurationDistribution> {
+        if from == to {
+            return None;
+        }
+        match self.matrix.get(&(from, to)) {
+            Some(time) => time.as_ref(),
+            None => self.per_variant.as_ref(),
+        }
     }
 }
 
@@ -243,7 +317,7 @@ impl Record for Setup {
 
 /// `setup` as a value, for the schema's rule that at least one key is there.
 #[derive(Debug, Clone)]
-struct SetupEntry(Setup);
+pub(crate) struct SetupEntry(pub(crate) Setup);
 
 impl Decode for SetupEntry {
     const EXPECTED: &'static str = <Setup as Record>::EXPECTED;
@@ -365,8 +439,6 @@ impl Machine {
         &self,
         wiring: &Wiring<'_, FlowShared>,
     ) -> Result<MachineBehaviour, BuildError> {
-        let path = wiring.path();
-        let sampler = |d: &Distribution| sampler(d, path);
         let mut behaviour = MachineBehaviour::new(
             &Station {
                 capacity: self.capacity.map_or(1, Count::get),
@@ -378,19 +450,7 @@ impl Machine {
             wiring,
         )?;
         if let Some(setup) = &self.setup {
-            behaviour.per_variant = setup.per_variant.as_ref().map(sampler).transpose()?;
-            for change in setup.changes() {
-                let pair = (
-                    variant_id(wiring.shared(), change.from.id(), path)?,
-                    variant_id(wiring.shared(), change.to.id(), path)?,
-                );
-                let time = if change.time == Distribution::Constant(SimDuration::ZERO) {
-                    None
-                } else {
-                    Some(sampler(&change.time)?)
-                };
-                behaviour.matrix.insert(pair, time);
-            }
+            behaviour.setup_times = setup.times(wiring)?;
         }
         behaviour.has_setup = self.setup.is_some();
         behaviour.time_by_variant(self.cycle_time_by_variant.as_ref(), wiring)?;
@@ -402,13 +462,17 @@ impl Machine {
         self.capacity
     }
 
+    /// Its `setup`, if written.
+    pub(crate) const fn setup(&self) -> Option<&Setup> {
+        self.setup.as_ref()
+    }
+
     /// The variants its keys name that some Source must declare: of its changeovers and
     /// of its own times.
     pub(crate) fn variants_named(&self) -> impl Iterator<Item = &ComponentRef> {
         self.setup
             .iter()
-            .flat_map(Setup::changes)
-            .flat_map(|change| [&change.from, &change.to])
+            .flat_map(Setup::variants_named)
             .chain(self.variants_timed())
     }
 
@@ -567,19 +631,7 @@ impl ComponentType<Flow> for Machine {
             setup: Some(
                 self.setup
                     .as_ref()
-                    .map_or_else(SetupMeans::default, |setup| SetupMeans {
-                        per_variant: setup.per_variant.as_ref().map(mean_of),
-                        matrix: setup
-                            .changes()
-                            .iter()
-                            .map(|c| {
-                                (
-                                    (c.from.id().to_owned(), c.to.id().to_owned()),
-                                    mean_of(&c.time),
-                                )
-                            })
-                            .collect(),
-                    }),
+                    .map_or_else(SetupMeans::default, Setup::means),
             ),
             takes_returns: true,
             rework_to: None,
@@ -714,9 +766,9 @@ pub(crate) struct MachineBehaviour {
     cycle_times: BTreeMap<VariantId, DurationDistribution>,
     cycle_stream: Option<Stream>,
     failures: Option<FailureProcess>,
-    per_variant: Option<DurationDistribution>,
-    /// Listed changes; `None` for a `0s` entry, which is no changeover.
-    matrix: BTreeMap<(VariantId, VariantId), Option<DurationDistribution>>,
+    /// When a new variant needs a changeover: its own, or at the first station of a Line
+    /// that changes over together, the line's.
+    setup_times: SetupTimes,
     setup_stream: Option<Stream>,
     has_setup: bool,
     /// When empty it is `idle`, not `starved`: a Source reaches it through
@@ -766,7 +818,9 @@ pub(crate) struct MachineBehaviour {
     pub(crate) assembler: Option<Box<Assembler>>,
     /// What a Split makes of a unit, and its pieces here; `None` for a Machine.
     pub(crate) splitter: Option<Box<Splitter>>,
-    /// When it may let go of a unit and take one, as a station of a Line.
+    /// What it tells its Line, as a station of one, and what it changes over with it.
+    line: Option<Box<InLine>>,
+    /// When it may let go of a unit and take one, as a station of a Line with a takt.
     pace: Option<Box<Pace>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
@@ -864,8 +918,10 @@ impl MachineBehaviour {
             cycle_times: BTreeMap::new(),
             cycle_stream: None,
             failures,
-            per_variant: None,
-            matrix: BTreeMap::new(),
+            setup_times: match shared.member(wiring.id()).and_then(|m| m.setup.as_ref()) {
+                Some(setup) => setup.times(wiring)?,
+                None => SetupTimes::default(),
+            },
             setup_stream: None,
             has_setup: false,
             source_near: shared.is_idle_when_empty(wiring.id()),
@@ -891,6 +947,7 @@ impl MachineBehaviour {
             inspector: None,
             assembler: None,
             splitter: None,
+            line: InLine::of(shared, wiring.id()),
             pace: Pace::of(shared, wiring.id()),
         })
     }
@@ -1012,13 +1069,25 @@ impl MachineBehaviour {
             MachineState::Setup
         } else if !self.cycles.is_empty() {
             MachineState::Busy
-        } else if !self.finished.is_empty() {
+        } else if !self.finished.is_empty() || self.waits_for_the_line() {
             MachineState::Blocked
         } else if self.source_near {
             MachineState::Idle
         } else {
             MachineState::Starved
         }
+    }
+
+    /// Whether its next unit waits for its Line to run empty and change over (ADR-0058
+    /// §3).
+    fn waits_for_the_line(&self) -> bool {
+        self.line.as_deref().is_some_and(InLine::waits)
+    }
+
+    /// Whether finished units are in the way of a changeover, as at a station of a Line
+    /// that changes over together.
+    fn waits_for_the_finished(&self) -> bool {
+        self.line.as_deref().is_some_and(InLine::is_joint) && !self.finished.is_empty()
     }
 
     /// Finished units: those whose pieces have not all left count as one each (ADR-0055
@@ -1077,7 +1146,7 @@ impl MachineBehaviour {
 
     /// Tells its Line what this event changed.
     fn report_to_line(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        if self.pace.is_none() {
+        if self.line.is_none() {
             return Ok(());
         }
         let rest = match self.closed {
@@ -1092,8 +1161,8 @@ impl MachineBehaviour {
                 .assembler
                 .as_deref()
                 .is_some_and(Assembler::main_offered);
-        match &mut self.pace {
-            Some(pace) => pace.report(here, waits, ctx),
+        match &mut self.line {
+            Some(line) => line.report(here, waits, ctx),
             None => Ok(()),
         }
     }
@@ -1176,23 +1245,27 @@ impl MachineBehaviour {
     }
 
     /// Whether a unit of `variant` must wait for a changeover, which begins now if no
-    /// unit is in a cycle.
+    /// unit is in a cycle. At the first station of a Line that changes over together, the
+    /// line begins it once it has run empty: asked for when nothing here is in its way
+    /// (ADR-0058 §3).
     fn changes_over(
         &mut self,
         variant: VariantId,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<bool, ComponentError> {
-        let change = self
+        let Some((from, time)) = self
             .ready_for
-            .filter(|ready| *ready != variant)
-            .and_then(|ready| match self.matrix.get(&(ready, variant)) {
-                Some(time) => time.as_ref(),
-                None => self.per_variant.as_ref(),
-            });
-        let Some(time) = change else {
+            .and_then(|from| Some((from, self.setup_times.change(from, variant)?)))
+        else {
             return Ok(false);
         };
         if !self.cycles.is_empty() {
+            return Ok(true);
+        }
+        if let Some(line) = self.line.as_deref_mut().filter(|line| line.is_joint()) {
+            if self.finished.is_empty() {
+                line.want(from, variant, ctx)?;
+            }
             return Ok(true);
         }
         let Some(stream) = self.setup_stream.as_mut() else {
@@ -1202,14 +1275,62 @@ impl MachineBehaviour {
             });
         };
         let after = clock::draw(time, stream)?;
-        if let Some(from) = self.ready_for {
-            ctx.note(&FlowMessage::Changeover { from, to: variant });
-        }
+        self.begin_changeover((from, variant), after, ctx)?;
+        Ok(true)
+    }
+
+    fn begin_changeover(
+        &mut self,
+        (from, to): (VariantId, VariantId),
+        after: Option<SimDuration>,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        ctx.note(&FlowMessage::Changeover { from, to });
         self.changeover = Some(Changeover {
-            to: variant,
+            to,
             timer: Timer::start(after, FlowMessage::SetupDone, &self.clock_end, ctx)?,
         });
-        Ok(true)
+        Ok(())
+    }
+
+    /// Whether no unit may start: a changeover runs, or its Line's is still to come or to
+    /// end.
+    fn changing(&self) -> bool {
+        self.changeover.is_some() || self.waits_for_the_line()
+    }
+
+    /// Its changeover is over: the unit it was for may start, or it tells its Line.
+    fn setup_done(
+        &mut self,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let Some(changeover) = self.changeover.take() else {
+            return Err(self.unexpected(message));
+        };
+        self.ready_for = Some(changeover.to);
+        match self.line.as_deref().filter(|line| line.is_joint()) {
+            Some(line) => line.send(FlowMessage::SetupOver, ctx),
+            None => Ok(()),
+        }
+    }
+
+    /// Its Line, now empty, says to change over.
+    fn change_together(
+        &mut self,
+        change: JointSetup,
+        message: &FlowMessage,
+    ) -> Result<(), ComponentError> {
+        let empty = self.cycles.is_empty()
+            && self.finished.is_empty()
+            && (self.waits_for_the_line() || self.unit_in_line() == StationUnit::None);
+        match self.line.as_deref_mut() {
+            Some(line) if empty && self.changeover.is_none() && line.is_joint() => {
+                line.asked = Some(change);
+                Ok(())
+            }
+            Some(_) | None => Err(self.unexpected(message)),
+        }
     }
 
     /// Starts the cycle of `item`.
@@ -1245,7 +1366,7 @@ impl MachineBehaviour {
         &mut self,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        while self.changeover.is_none()
+        while !self.changing()
             && self.waiting.is_empty()
             // In a Line the main part here came in first: what is back waits for the next
             // advance.
@@ -1256,7 +1377,7 @@ impl MachineBehaviour {
                 break;
             };
             if self.changes_over(variant, ctx)? {
-                if self.changeover.is_some()
+                if self.changing()
                     && let Some(assembler) = &mut self.assembler
                 {
                     assembler.claim();
@@ -1281,7 +1402,7 @@ impl MachineBehaviour {
     /// change costs time waits at the front until no unit is in a cycle, then
     /// the changeover runs, without waiting for finished units to leave.
     fn start_units(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        while self.changeover.is_none() {
+        while !self.changing() {
             let Some(&(item, attrs)) = self.waiting.front() else {
                 break;
             };
@@ -1312,8 +1433,11 @@ impl MachineBehaviour {
             // made or without a handshake: no offer stands (ADR-0037 §5).
             self.outlet.withdraw(ctx)?;
         } else if !self.down {
+            if let Some(change) = self.line.as_deref_mut().and_then(|line| line.asked.take()) {
+                self.begin_changeover((change.from, change.to), Some(change.duration), ctx)?;
+            }
             // The unit an Assembly has changed over for kept its place, so it goes first.
-            if self.claimed() && self.changeover.is_none() {
+            if self.claimed() && !self.changing() {
                 self.assemble(ctx)?;
             }
             // The lane fills free places first, before any offer (ADR-0023 §8).
@@ -1370,6 +1494,7 @@ impl MachineBehaviour {
             .back()
             .map(|(_, attrs)| attrs.variant)
             .or_else(|| self.changeover.as_ref().map(|c| c.to))
+            .or_else(|| self.line.as_deref().and_then(InLine::wanted))
             .or(self.ready_for)
     }
 
@@ -1466,6 +1591,10 @@ impl MachineBehaviour {
         if let Some(before) = self.noted
             && before.state != state
             && !before.state.successors().contains(&state)
+            && !self
+                .line
+                .as_deref()
+                .is_some_and(|line| line.allows(before.state, state))
         {
             self.bad_transition.get_or_insert((before.state, state));
         }
@@ -1501,6 +1630,9 @@ impl Component<FlowMessage> for MachineBehaviour {
     fn start(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.outlet.connect(&self.downstream, ctx)?;
         self.inlet.connect(ctx)?;
+        if let Some(line) = &mut self.line {
+            line.connect(ctx)?;
+        }
         if let Some(pace) = &mut self.pace {
             pace.connect(ctx)?;
         }
@@ -1535,12 +1667,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             FlowMessage::Failure => self.fail(ctx)?,
             FlowMessage::Repaired => self.repaired(ctx)?,
             FlowMessage::CycleDone { item } => self.cycle_done(*item, d.message, ctx)?,
-            FlowMessage::SetupDone => {
-                let Some(changeover) = self.changeover.take() else {
-                    return Err(self.unexpected(d.message));
-                };
-                self.ready_for = Some(changeover.to);
-            }
+            FlowMessage::SetupDone => self.setup_done(d.message, ctx)?,
             FlowMessage::Pick => self.inlet.pick_came(),
             // Working time ends at `OffBegins` or `StopBegins`; between `off` and
             // `stopped` nothing under way changes (ADR-0041 §4).
@@ -1593,6 +1720,11 @@ impl Component<FlowMessage> for MachineBehaviour {
             }
             FlowMessage::Advance => self.advance(d.message, ctx)?,
             FlowMessage::ExitOpen { open } => self.exit_open(*open, d.message, ctx)?,
+            FlowMessage::SetupTogether(change) => self.change_together(*change, d.message)?,
+            FlowMessage::StartWork => match self.line.as_deref_mut() {
+                Some(line) if line.waits() && self.changeover.is_none() => line.start_work(),
+                Some(_) | None => return Err(self.unexpected(d.message)),
+            },
             message @ (FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)
@@ -1615,7 +1747,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::LineState(_)
-            | FlowMessage::LineStop { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::LineStop { .. }
+            | FlowMessage::SetupWanted { .. }
+            | FlowMessage::SetupOver) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }
@@ -1662,7 +1796,7 @@ impl Component<FlowMessage> for MachineBehaviour {
                 detail: format!("{} from what it holds", self.state().as_str()),
             });
         }
-        if self.changeover.is_some() && !self.cycles.is_empty() {
+        if self.changing() && !self.cycles.is_empty() {
             return Err(Violation {
                 invariant: "no changeover runs while a unit is in its cycle",
                 detail: format!("{} units in a cycle", self.cycles.len()),
@@ -1728,7 +1862,11 @@ impl Component<FlowMessage> for MachineBehaviour {
             if let Some(assembler) = &self.assembler {
                 self.check_new_units(assembler)?;
             }
-            if !self.waiting.is_empty() && self.cycles.is_empty() && self.changeover.is_none() {
+            if !self.waiting.is_empty()
+                && self.cycles.is_empty()
+                && !self.changing()
+                && !self.waits_for_the_finished()
+            {
                 return Err(Violation {
                     invariant: "unless down, a unit waits to start only behind a cycle or a changeover",
                     detail: format!("{} waiting", self.waiting.len()),
@@ -1985,7 +2123,7 @@ impl MachineBehaviour {
     /// beside a waiting offer, and no unit that could start (ADR-0054 §3).
     fn check_new_units(&self, assembler: &Assembler) -> Result<(), Violation> {
         assembler.check_offers(self.main_parts())?;
-        if self.changeover.is_some() {
+        if self.changing() {
             return Ok(());
         }
         if assembler.claimed() {
@@ -1997,7 +2135,9 @@ impl MachineBehaviour {
         // Units in their cycle may stand in the way of a changeover, and so of a unit that
         // came back and goes first.
         let could_start = assembler.ready().is_some_and(|variant| {
-            self.waiting.is_empty() && (self.cycles.is_empty() || self.ready_for == Some(variant))
+            self.waiting.is_empty()
+                && (self.ready_for == Some(variant)
+                    || (self.cycles.is_empty() && !self.waits_for_the_finished()))
         });
         if could_start && self.taken() < self.capacity {
             return Err(Violation {
@@ -2028,8 +2168,7 @@ mod tests {
             cycle_times: BTreeMap::new(),
             cycle_stream: None,
             failures: None,
-            per_variant: None,
-            matrix: BTreeMap::new(),
+            setup_times: SetupTimes::default(),
             setup_stream: None,
             has_setup: false,
             source_near: true,
@@ -2055,6 +2194,7 @@ mod tests {
             inspector: None,
             assembler: None,
             splitter: None,
+            line: None,
             pace: None,
             follow: None,
             closed: None,

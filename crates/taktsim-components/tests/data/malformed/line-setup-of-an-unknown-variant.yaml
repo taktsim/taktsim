@@ -1,0 +1,13 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: src, type: Source, variants: {plain: 80%, rush: 20%}}
+  - {id: a, type: Machine, cycle_time: 50s}
+  - {id: b, type: Machine, cycle_time: 50s}
+  - {id: c, type: Machine, cycle_time: 50s}
+  - {id: line, type: Line, stations: [a, b, c], setup: {matrix: [{from: plain, to: rash, time: 20min}]}}
+  - {id: end, type: Sink}
+flow:
+  - [src, a, b, c, end]
+# expect: components[4].setup.matrix[0].to @ 9:84 NotAllowed

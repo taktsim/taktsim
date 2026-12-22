@@ -2,14 +2,14 @@
 
 use taktsim_components::{
     CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain, Flow,
-    FlowMessage, InspectionDecision, ItemAttrs, Kpi, LineState, MachineState, MachineStateNote,
-    MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, Rest, RouteDecision,
-    RouteRule, ShiftRef, Sink, Source, SourceState, SourceStateNote, StationReport, StationUnit,
-    TargetStatus, VariantId, standard,
+    FlowMessage, InspectionDecision, ItemAttrs, JointSetup, Kpi, LineState, MachineState,
+    MachineStateNote, MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, Rest,
+    RouteDecision, RouteRule, ShiftRef, Sink, Source, SourceState, SourceStateNote, StationReport,
+    StationUnit, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 /// An inspection that scrapped item 5.
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -163,6 +163,17 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             station: ComponentId::from_index(2),
             begins: true,
         },
+        FlowMessage::SetupWanted {
+            from: VariantId::new(1),
+            to: VariantId::new(4),
+        },
+        FlowMessage::SetupTogether(JointSetup {
+            from: VariantId::new(1),
+            to: VariantId::new(4),
+            duration: SimDuration::from_nanos(9),
+        }),
+        FlowMessage::SetupOver,
+        FlowMessage::StartWork,
     ];
     messages
         .into_iter()
@@ -200,7 +211,11 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::StationReport(_)
                 | FlowMessage::TaktOver
                 | FlowMessage::ExitOpen { .. }
-                | FlowMessage::Advance => vec![],
+                | FlowMessage::Advance
+                | FlowMessage::SetupWanted { .. }
+                | FlowMessage::SetupTogether(_)
+                | FlowMessage::SetupOver
+                | FlowMessage::StartWork => vec![],
                 FlowMessage::LineState(_) => {
                     vec!["State { name: \"overrun\", in_progress: 0 }".to_owned()]
                 }
@@ -398,12 +413,12 @@ fn the_standard_kpis_of_adr_0025() {
             (
                 "setup_share",
                 Kpi::ChangeoverShare,
-                words(&["Assembly", "Machine", "Split"])
+                words(&["Assembly", "Line", "Machine", "Split"])
             ),
             (
                 "setups",
                 Kpi::Changeovers,
-                words(&["Assembly", "Machine", "Split"])
+                words(&["Assembly", "Line", "Machine", "Split"])
             ),
             (
                 "state_shares",

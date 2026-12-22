@@ -513,12 +513,78 @@
         },
         {
           "additionalProperties": false,
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "takt"
+                  ]
+                },
+                {
+                  "required": [
+                    "setup"
+                  ]
+                }
+              ]
+            }
+          ],
           "properties": {
             "id": {
               "$ref": "#/$defs/ComponentId"
             },
+            "setup": {
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "per_variant"
+                  ]
+                },
+                {
+                  "required": [
+                    "matrix"
+                  ]
+                }
+              ],
+              "description": "A changeover all stations make together. Before the first unit of another variant is worked, the line runs empty; then every Machine and Assembly of it changes over from the same instant, for one time drawn for the line: the `matrix` entry for that change, otherwise `per_variant`, otherwise none. The first unit costs none. The stations have no `setup` of their own. A failure pauses that station's changeover, and work starts when the last is done.",
+              "properties": {
+                "matrix": {
+                  "description": "The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "A variant name, declared by some Source."
+                      },
+                      "time": {
+                        "$ref": "#/$defs/Distribution"
+                      },
+                      "to": {
+                        "$ref": "#/$defs/ComponentId",
+                        "description": "A variant name, declared by some Source."
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "time"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "per_variant": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The changeover time of any change of variant the `matrix` does not list."
+                }
+              },
+              "type": "object"
+            },
             "stations": {
-              "description": "Its stations, at least two, in the order of the flow: Machines and Assemblies with room for one unit, each with one edge to the next. They pass their units on together.",
+              "description": "Its stations, at least two, in the order of the flow, each with one edge to the next: Machines and Assemblies with room for one unit, which pass their units on together. In a line without a `takt`, of any `capacity`, and Buffers and Inspections behind the first.",
               "items": {
                 "$ref": "#/$defs/ComponentId"
               },
@@ -536,8 +602,7 @@
           "required": [
             "id",
             "type",
-            "stations",
-            "takt"
+            "stations"
           ],
           "type": "object"
         },

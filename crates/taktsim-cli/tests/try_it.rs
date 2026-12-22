@@ -18,7 +18,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 25] = [
+const STEPS: [(Page, &str); 26] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Twenty runs and an error bar"),
@@ -47,6 +47,7 @@ const STEPS: [(Page, &str); 25] = [
     (Page::More, "Cut a panel into boards"),
     (Page::More, "A week of orders"),
     (Page::More, "A line where all stations move together"),
+    (Page::More, "A line that changes over as one"),
 ];
 
 #[test]
@@ -258,7 +259,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 20);
+    assert_eq!(models, 22);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -762,4 +763,33 @@ fn more_16_a_line_where_all_stations_move_together() {
     let made = |run: usize| value(&ids[run], "throughput(finished)", None) * 3600.0;
     assert!(made(1) - made(0) > 3.0);
     assert!((made(2) - made(1)).abs() < 0.2);
+}
+
+/// Explore more, step 17: the larger lots are the line with two counts changed, and give
+/// more than the quicker changeover, which gives more than the line as it is.
+#[test]
+fn more_17_a_line_that_changes_over_as_one() {
+    let line = file("joint-changeover", "line.yaml");
+    let lots = changed(
+        &changed(&line, "count: 60 parts", "count: 120 parts"),
+        "count: 40 parts",
+        "count: 80 parts",
+    );
+    assert_eq!(file("joint-changeover", "big-lots.yaml"), lots);
+    let walk = walk(&Page::More.step(17));
+    let made: Vec<f64> = walk
+        .experiments
+        .iter()
+        .map(|id| {
+            let shown = walk.ok(&["store", "show", id, "--format", "json"]).json();
+            let metrics = shown["metrics"].as_array().unwrap();
+            let name = "throughput(finished)";
+            let metric = metrics.iter().find(|m| m["name"] == name).unwrap();
+            metric["values"][0]["value"].as_f64().unwrap() * 3600.0
+        })
+        .collect();
+    assert!(
+        made[0] + 5.0 < made[2] && made[2] + 2.0 < made[1],
+        "{made:?}"
+    );
 }

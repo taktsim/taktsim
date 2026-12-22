@@ -130,3 +130,46 @@ fn a_diagram_shows_the_line_and_its_stations() {
     }
     assert!(!text.contains("-.->"), "{text}");
 }
+
+/// Without a takt the Line has no `stop_share`, and with a `setup` its share and count
+/// (ADR-0058): the first unit of the second variant finds the line empty at 40 s, and it
+/// changes over until 100 s; the same again from 140 to 200 s, and from 240 s to the end, three
+/// changeovers begun.
+#[test]
+fn a_line_that_changes_over_has_setups_and_no_stops() {
+    let yaml = "\
+format: \"1.0\"
+model: {name: joint}
+experiment: {type: terminating, horizon: 250s}
+components:
+  - {id: source, type: Source, sequence: [red, blue]}
+  - {id: a, type: Machine, cycle_time: 10s}
+  - {id: b, type: Machine, cycle_time: 30s}
+  - {id: both, type: Line, stations: [a, b], setup: {per_variant: 60s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, a, b, sink]
+";
+    let dir = TempDir::new();
+    let response = stored(yaml, &dir.store());
+    let metrics = &response.result.metrics;
+    assert!(metrics.iter().all(|m| !m.name.starts_with("stop_share")));
+    let value = |name: &str| {
+        let metric = metrics.iter().find(|m| m.name == name).unwrap();
+        metric.values[0].value.as_f64().unwrap()
+    };
+    for (station, state) in [("both", "running"), ("a", "busy")] {
+        assert!((value(&format!("setup_share({station})")) - 130.0 / 250.0).abs() < 1e-12);
+        let metric = format!("state_shares({station})");
+        let shares = metrics.iter().find(|m| m.name == metric).unwrap();
+        let found = shares.values.iter().any(|v| {
+            v.labels.as_ref().unwrap()["state"] == state && v.value.as_f64().unwrap() > 0.0
+        });
+        assert!(found, "{metric}");
+    }
+    assert!((value("setups(both)") - 3.0).abs() < 1e-12);
+    let registry = taktsim_components::standard().unwrap();
+    let text = text_of(&response, &registry, Detail::Plain);
+    let row = "both  running 48 % · changing over 52 %";
+    assert!(text.lines().any(|l| l.trim() == row), "{text}");
+}
