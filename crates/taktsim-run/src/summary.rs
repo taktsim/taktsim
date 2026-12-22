@@ -3,7 +3,7 @@
 //! so the size does not grow with the seeds. Each is made from the full document and
 //! computes nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 use taktsim_units::SimDuration;
@@ -50,8 +50,8 @@ format_word!(ResultSummaryFormat, RESULT_SUMMARY_FORMAT);
 format_word!(WhatIfSummaryFormat, WHAT_IF_SUMMARY_FORMAT);
 format_word!(ComparisonSummaryFormat, COMPARISON_SUMMARY_FORMAT);
 
-/// The orders a summary names at most: those furthest from being on time in every run
-/// (ADR-0056 §5).
+/// The orders a summary names at most: of a run, those furthest from being on time in
+/// every run (ADR-0056 §5); of a what-if, the first that differ (ADR-0052 §1).
 const NAMED_ORDERS: usize = 20;
 
 /// The levels of a summary with a line per entry: its keys, and the entries of each
@@ -828,6 +828,44 @@ impl From<&TargetEntry> for SummaryTarget {
     }
 }
 
+/// The path of a change of the order list.
+const ORDERS: &str = "orders";
+
+/// Leaves in a change of the order list only the orders that differ, matched by id, and of
+/// those the first [`NAMED_ORDERS`]: in the order of the base's list, then of the other's.
+/// Returns how many more differ.
+fn shorten_orders(change: &mut ChangeEntry) -> usize {
+    let id = |order: &Json| order["id"].as_str().map(str::to_owned);
+    let orders = |list: &Option<Json>| -> Vec<(String, Json)> {
+        let list = list.as_ref().and_then(Json::as_array).unwrap_or_default();
+        let named = list.iter().filter_map(|o| Some((id(o)?, o.clone())));
+        named.collect()
+    };
+    let (base, other) = (orders(&change.base), orders(&change.other));
+    let in_base: BTreeMap<&String, &Json> = base.iter().map(|(id, order)| (id, order)).collect();
+    let in_other: BTreeMap<&String, &Json> = other.iter().map(|(id, order)| (id, order)).collect();
+
+    let changed = base.iter().filter(|(id, o)| in_other.get(id) != Some(&o));
+    let added = other.iter().filter(|(id, _)| !in_base.contains_key(id));
+    let differ: Vec<&String> = changed.chain(added).map(|(id, _)| id).collect();
+    let named: BTreeSet<&String> = differ.iter().take(NAMED_ORDERS).copied().collect();
+
+    let base_shared = base.iter().filter(|(id, _)| in_other.contains_key(id));
+    let other_shared = other.iter().filter(|(id, _)| in_base.contains_key(id));
+    if !base_shared
+        .map(|(id, _)| id)
+        .eq(other_shared.map(|(id, _)| id))
+    {
+        change.what = Some("order".to_owned());
+    }
+    for list in [&mut change.base, &mut change.other] {
+        if let Some(Json::Array(list)) = list {
+            list.retain(|order| id(order).is_some_and(|id| named.contains(&id)));
+        }
+    }
+    differ.len() - named.len()
+}
+
 /// What `what-if --format json-summary` prints: the part of a [`WhatIfDocument`] an
 /// agent reads to decide its next step.
 ///
@@ -842,8 +880,11 @@ pub struct WhatIfSummary {
     pub base: SummaryCompared,
     /// The other result; absent without `<OTHER>`.
     pub other: Option<SummaryCompared>,
-    /// What changed between the two models; absent without `<OTHER>`.
+    /// What changed between the two models, of two order lists at most 20 orders that
+    /// differ; absent without `<OTHER>`.
     pub changes: Option<Vec<ChangeEntry>>,
+    /// How many orders that differ `changes` does not name, if any.
+    pub more_changed_orders: Option<u32>,
     /// Whether the two are paired; absent without `<OTHER>`.
     pub pairing: Option<SummaryPairing>,
     /// Every value compared.
@@ -868,10 +909,19 @@ impl WhatIfSummary {
     /// ```
     #[must_use]
     pub fn of(document: &WhatIfDocument) -> Self {
+        let mut changes = document.changes.clone();
+        let more = changes
+            .iter_mut()
+            .flatten()
+            .filter(|change| change.path == ORDERS)
+            .map(shorten_orders)
+            .sum::<usize>();
         Self {
             base: (&document.base).into(),
             other: document.other.as_ref().map(Into::into),
-            changes: document.changes.clone(),
+            changes,
+            // Two order lists hold at most 65,535 orders each.
+            more_changed_orders: (more > 0).then(|| u32::try_from(more).unwrap_or(u32::MAX)),
             pairing: document.pairing.as_ref().map(Into::into),
             values: document.values.iter().map(Into::into).collect(),
             counts: document.counts.clone(),
@@ -906,6 +956,7 @@ impl Encode for WhatIfSummary {
             .with("base", &self.base)
             .with_optional("other", self.other.as_ref())
             .with_optional("changes", self.changes.as_ref())
+            .with_optional("more_changed_orders", self.more_changed_orders.as_ref())
             .with_optional("pairing", self.pairing.as_ref())
             .with("values", &self.values)
             .with("counts", &self.counts)
@@ -919,7 +970,7 @@ impl Record for WhatIfSummary {
     const EXPECTED: &'static str = "a what-if's summary";
     const EXAMPLE: &'static str = "{format: taktsim-what-if-summary/1}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The short form of a what-if: a part of `taktsim-what-if/1` with the same keys and values. Left out: the seeds, each run's own values, each side's own accuracy, and the sentences that explain a statement. Nothing passes or fails. Readers ignore unknown keys.",
+        "The short form of a what-if: a part of `taktsim-what-if/1` with the same keys and values. Left out: the seeds, each run's own values, each side's own accuracy, the sentences that explain a statement, and of two order lists that differ the orders both have alike and those past the first 20 that differ. Nothing passes or fails. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -928,6 +979,15 @@ impl Record for WhatIfSummary {
         let base = fields.required("base");
         let other = fields.optional("other");
         let changes = fields.optional("changes");
+        let more_changed_orders = fields.optional("more_changed_orders");
+        fields.describe_key(
+            "changes",
+            "What changed between the two models; absent without a second result. Under `orders`, `base` and `other` hold not the whole lists but the orders that differ: changed, or in one list only. They name at most 20, in the order of the base's list, then the other's. `what: order` there says that the orders both lists have stand in another sequence.",
+        );
+        fields.describe_key(
+            "more_changed_orders",
+            "How many more orders differ than the 20 that `changes` names; absent if it names all. `--format json` has both lists whole.",
+        );
         let pairing = fields.optional("pairing");
         let values = fields.required("values");
         let counts = fields.required("counts");
@@ -939,6 +999,7 @@ impl Record for WhatIfSummary {
             base: base?,
             other: other?,
             changes: changes?,
+            more_changed_orders: more_changed_orders?,
             pairing: pairing?,
             values: values?,
             counts: counts?,
