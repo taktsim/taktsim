@@ -128,19 +128,34 @@ fn part_of_a_result(full: &Json) -> Json {
     part
 }
 
-/// Of the rows about one order, keeps those of `on_time()` and `lateness()` for the orders
-/// not on time in every run (ADR-0056 §5).
+/// Of the rows about one order, keeps those of `on_time()` and `lateness()` for the 20
+/// worst orders not on time in every run, and counts the others (ADR-0056 §5).
 #[allow(clippy::unwrap_used)] // Test helper.
 fn only_the_late_orders(part: &mut Json) {
     let order = |value: &Json| Some(value["labels"]["order"].as_str()?.to_owned());
-    let metrics = part["metrics"].as_array().unwrap();
-    let late: Vec<String> = metrics
-        .iter()
-        .filter(|metric| metric["name"] == "on_time()")
-        .flat_map(|metric| metric["values"].as_array().unwrap())
-        .filter(|value| value["value"].as_f64().unwrap() < 1.0)
-        .filter_map(order)
-        .collect();
+    let rows = |name: &str| -> Vec<(String, f64)> {
+        let metrics = part["metrics"].as_array().unwrap();
+        let of = metrics.iter().filter(|metric| metric["name"] == name);
+        of.flat_map(|metric| metric["values"].as_array().unwrap())
+            .filter_map(|value| Some((order(value)?, value["value"].as_f64().unwrap())))
+            .collect()
+    };
+    let lateness = rows("lateness()");
+    let by = |name: &str| lateness.iter().find(|(o, _)| o == name).unwrap().1;
+    let mut late = rows("on_time()");
+    late.retain(|(_, share)| *share < 1.0);
+    // Stable, so orders as bad as each other stay in the order of the list.
+    late.sort_by(|a, b| {
+        b.1.total_cmp(&a.1)
+            .reverse()
+            .then(by(&b.0).total_cmp(&by(&a.0)))
+    });
+    let more = u32::try_from(late.len().saturating_sub(20)).unwrap();
+    late.truncate(20);
+    let late: Vec<String> = late.into_iter().map(|(name, _)| name).collect();
+    if let (Json::Object(map), 1..) = (&mut *part, more) {
+        map.insert("more_late_orders".to_owned(), Json::from(more));
+    }
     let Json::Array(metrics) = at(part, "metrics") else {
         return;
     };
@@ -219,6 +234,57 @@ fn experiment_id(outcome: &Outcome) -> String {
     outcome.json()["experiment_id"].as_str().unwrap().to_owned()
 }
 
+/// A line that gets further behind an order a minute, due in the reverse of the list.
+fn many_orders(count: u32) -> String {
+    let orders: String = (0..count)
+        .map(|i| {
+            let due = 6 * 60 + 15 + count - i;
+            format!(
+                "\x20 - {{id: o{i}, quantity: 2 parts, release: \"2026-03-02\", \
+                 due: \"2026-03-02T{:02}:{:02}\"}}\n",
+                due / 60,
+                due % 60
+            )
+        })
+        .collect();
+    format!(
+        "format: \"1.0\"\nmodel: {{name: many-orders, seed: 1}}\n\
+         experiment: {{type: terminating, start: \"2026-03-02T06:00:00Z\", horizon: 3h}}\n\
+         orders:\n{orders}components:\n\
+         \x20 - {{id: source, type: Source, releases: orders}}\n\
+         \x20 - {{id: weld, type: Machine, cycle_time: 1min}}\n\
+         \x20 - {{id: sink, type: Sink}}\n\
+         flow: [[source, weld, sink]]\n"
+    )
+}
+
+/// A long list of late orders: the summary names the worst and counts the rest, and its
+/// size does not follow the list.
+#[test]
+fn a_summary_names_the_twenty_worst_orders_and_counts_the_others() {
+    let summary = |count| {
+        let dir = Dir::new();
+        dir.write("m.yaml", &many_orders(count));
+        both(&dir, &["run", "m.yaml"], 0).1
+    };
+    let short = summary(60);
+    let json = short.json();
+    let metrics = json["metrics"].as_array().unwrap();
+    let named: Vec<&str> = metrics
+        .iter()
+        .filter(|metric| metric["name"] == "lateness()")
+        .flat_map(|metric| metric["values"].as_array().unwrap())
+        .filter_map(|value| value["labels"]["order"].as_str())
+        .collect();
+    // Order i is done after 2 (i + 1) minutes and due after 75 - i: late from o25 on, and
+    // the later in the list, the later it is.
+    let worst: Vec<String> = (40..60).map(|i| format!("o{i}")).collect();
+    assert_eq!(named, worst);
+    assert_eq!(json["more_late_orders"].as_f64(), Some(15.0));
+    let longer = summary(80).stdout.len();
+    assert!(longer < short.stdout.len() + 200, "{longer}");
+}
+
 /// C13 for `run`, over the kinds of result: a list, one run, nothing drawn, a budget
 /// spent, a target reached, a run cut short, a detected warm-up, shifts and rework.
 #[test]
@@ -231,7 +297,14 @@ fn a_runs_summary_is_the_stated_part_of_its_document() {
         "cycle_time: 10min",
         "cycle_time: {dist: exponential, mean: 10min}",
     );
-    let cases: [(&str, &[&str], i32); 12] = [
+    let long = many_orders(60);
+    let long_drawn = long.replace(
+        "cycle_time: 1min",
+        "cycle_time: {dist: exponential, mean: 1min}",
+    );
+    let cases: [(&str, &[&str], i32); 14] = [
+        (&long, &[], 0),
+        (&long_drawn, &["--seed", "1..6"], 0),
         (ORDERED, &[], 0),
         (&ordered, &["--seed", "1..6"], 0),
         (support::LINE, &["--seed", "1..4"], 0),
