@@ -1,6 +1,6 @@
 # ADR-0055: Split, and pieces grouped into loads
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-22, PR #215), by review
 - Blocks: M23b
 - Amends: spec §4; ADR-0022 §5; ADR-0023 §8; ADR-0025 §1, §2; ADR-0035 §3, §4; ADR-0039 §4, §7;
   ADR-0053 §3; ADR-0054 §4 to §7
