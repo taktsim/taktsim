@@ -8,12 +8,14 @@
 mod compare;
 pub mod numbers;
 mod orders;
+mod progress;
 mod run;
 mod views;
 mod what_if;
 pub mod words;
 
 pub use compare::{comparison, comparison_says};
+pub use progress::{run_ended, run_store};
 pub use run::{run, run_says};
 pub(crate) use views::size_text;
 pub use views::{removal, store_listing, trace_page, validation};

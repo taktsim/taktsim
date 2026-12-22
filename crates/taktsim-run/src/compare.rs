@@ -31,6 +31,7 @@ use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
+use crate::text::numbers;
 use crate::{ModelSource, check_filed_under, stored_model, stored_run_differs};
 
 /// The most errors one stage reports, as the CSV reader collects (ADR-0017).
@@ -2601,27 +2602,12 @@ fn shift_assumption(method: Method, m: usize) -> Option<String> {
 
 /// `v` to six decimals, a rounding error below them as `0.000000`, not `-0.000000`.
 pub(crate) fn fixed(v: f64) -> String {
-    let text = format!("{v:.6}");
-    if text
-        .trim_start_matches('-')
-        .bytes()
-        .all(|b| b == b'0' || b == b'.')
-    {
-        text.trim_start_matches('-').to_owned()
-    } else {
-        text
-    }
+    numbers::fixed(v, 6)
 }
 
 /// `v` to six decimals without trailing zeros: `0.000742`, `47.95207`, `5`.
 pub(crate) fn short(v: f64) -> String {
-    let text = format!("{v:.6}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".to_owned()
-    } else {
-        text.to_owned()
-    }
+    numbers::trimmed(v, 6)
 }
 
 /// A threshold in words: `5 % (0.000742 items/s)` or `0.05 share`.

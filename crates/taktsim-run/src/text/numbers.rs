@@ -76,6 +76,17 @@ pub(crate) fn fixed(x: f64, decimals: i32) -> String {
     }
 }
 
+/// `x` with up to `decimals` places and no trailing zeros: `95`, `0.1`, and `0`, not `-0`.
+#[must_use]
+pub(crate) fn trimmed(x: f64, decimals: u8) -> String {
+    let text = fixed(x, i32::from(decimals));
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    }
+}
+
 /// A number without an error bar: whole from 100, one decimal from 1, otherwise one
 /// significant digit, two if that digit would be a 1 (`0.9`, `0.012`).
 ///
@@ -369,6 +380,20 @@ pub(crate) fn duration_places(time: SimDuration, places: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trailing_zeros_and_a_minus_before_zero_are_left_out() {
+        for (x, decimals, said) in [
+            (99.375, 4, "99.375"),
+            (95.0, 4, "95"),
+            (100.0, 0, "100"),
+            (47.952_07, 6, "47.95207"),
+            (-1e-17, 6, "0"),
+            (-0.5, 6, "-0.5"),
+        ] {
+            assert_eq!(trimmed(x, decimals), said);
+        }
+    }
 
     fn secs(x: f64) -> SimDuration {
         SimDuration::from_secs_f64(x).unwrap()

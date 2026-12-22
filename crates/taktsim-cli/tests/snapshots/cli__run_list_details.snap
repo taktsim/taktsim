@@ -45,4 +45,4 @@ Experiment id: <experiment id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim
 progress[run.threads]: 1 replications ran at once
-progress[run.ended]: 3 of 3 replications counted; complete
+progress[run.ended]: 3 of 3 runs counted; complete

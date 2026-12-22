@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use taktsim_model::Encode;
-use taktsim_run::{Diagnostic, Ended, FailureClass, Progress, RunResponse, Spent};
+use taktsim_run::{Diagnostic, Ended, FailureClass};
 
 use crate::args::Format;
 
@@ -29,34 +29,6 @@ pub(crate) const fn exit_for_result(ended: Ended) -> u8 {
     }
 }
 
-/// How a command ended, for a person; `spent` names the budget that ended it.
-const fn ended_text(ended: Ended, spent: Option<Spent>) -> &'static str {
-    match ended {
-        Ended::Complete => "complete",
-        Ended::BudgetExhausted => match spent {
-            Some(Spent::MaxRuns) => "--max-runs ended it before every target was reached",
-            Some(Spent::MaxSeconds) => "--max-seconds ended it",
-            None => "a budget ended it",
-        },
-        Ended::EventLimit => "a replication reached --max-events",
-        Ended::Cancelled => "interrupted; only finished replications count",
-    }
-}
-
-/// The `run.ended` line: how many replications count of how many could have, and how
-/// it ended (ADR-0025 §5). `runs` is the document's, for one run.
-pub(crate) fn ended_line(runs: usize, ended: Ended, progress: Option<Progress>) -> String {
-    match progress {
-        Some(progress) => format!(
-            "{} of {} replications counted; {}",
-            progress.counted,
-            progress.planned,
-            ended_text(ended, progress.spent)
-        ),
-        None => format!("{runs} replications counted; {}", ended_text(ended, None)),
-    }
-}
-
 /// A line of stderr in `format`.
 pub(crate) fn line(diagnostic: &Diagnostic, format: Format) -> String {
     match format {
@@ -66,27 +38,6 @@ pub(crate) fn line(diagnostic: &Diagnostic, format: Format) -> String {
             text
         }
         Format::Text => diagnostic_text(diagnostic),
-    }
-}
-
-/// Where the runs of `response` went or came from, for its `run.store` line: how many of
-/// them were reused, and that nothing is kept of a run that did not reach its end (issue
-/// #181, findings 29 and 31).
-pub(crate) fn store_line(response: &RunResponse, store: &str) -> String {
-    let counted = response.runs_kept;
-    match response.runs_reused {
-        _ if counted == 0 => format!(
-            "ran, and nothing is kept in the store {store}: only a run that reaches its end is stored"
-        ),
-        0 => format!("ran in the store {store}"),
-        reused if reused == counted && response.reused => format!("reused in the store {store}"),
-        reused if reused == counted => format!(
-            "reused {reused} of the runs in the store {store}; nothing is kept of the others, which did not reach their end"
-        ),
-        reused => format!(
-            "reused {reused} of {counted} runs and ran {} in the store {store}",
-            counted - reused
-        ),
     }
 }
 
@@ -185,36 +136,5 @@ mod tests {
         assert!(json.starts_with('{') && json.ends_with("}\n"));
         d.line = None;
         assert!(line(&d, Format::Text).contains("at: m.yaml\n"));
-    }
-
-    #[test]
-    fn how_a_command_ended_in_words() {
-        assert_eq!(ended_text(Ended::Complete, None), "complete");
-        assert_eq!(
-            ended_text(Ended::Cancelled, None),
-            "interrupted; only finished replications count"
-        );
-        assert_eq!(
-            ended_text(Ended::BudgetExhausted, Some(Spent::MaxSeconds)),
-            "--max-seconds ended it"
-        );
-        assert_eq!(
-            ended_text(Ended::BudgetExhausted, None),
-            "a budget ended it"
-        );
-        let progress = Progress {
-            counted: 14,
-            planned: 100,
-            at_once: None,
-            spent: Some(Spent::MaxRuns),
-        };
-        assert_eq!(
-            ended_line(14, Ended::BudgetExhausted, Some(progress)),
-            "14 of 100 replications counted; --max-runs ended it before every target was reached"
-        );
-        assert_eq!(
-            ended_line(1, Ended::EventLimit, None),
-            "1 replications counted; a replication reached --max-events"
-        );
     }
 }

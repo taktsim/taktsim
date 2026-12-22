@@ -564,7 +564,7 @@ fn run(args: &RunArgs, format: Format) -> u8 {
 fn write_progress(response: &taktsim_run::RunResponse, store: &Store, format: Format) {
     let mut progress = Diagnostic::progress(
         "run.store",
-        render::store_line(response, &store.root().display().to_string()),
+        taktsim_run::text::run_store(response, &store.root().display().to_string()),
     );
     progress.store = Some(store.root().display().to_string());
     progress.reused = Some(response.reused);
@@ -594,14 +594,7 @@ fn write_progress(response: &taktsim_run::RunResponse, store: &Store, format: Fo
         write_stderr(&render::line(&threads, format));
     }
     if response.progress.is_some() || response.ended != Ended::Complete {
-        let ended = Diagnostic::progress(
-            "run.ended",
-            render::ended_line(
-                response.result.runs.len(),
-                response.ended,
-                response.progress,
-            ),
-        );
+        let ended = Diagnostic::progress("run.ended", taktsim_run::text::run_ended(response));
         write_stderr(&render::line(&ended, format));
     }
 }

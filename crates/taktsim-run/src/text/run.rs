@@ -10,6 +10,7 @@
 //! words and the states its types declare, so no component id or type is named here; a
 //! metric this view has no place for is still printed, as it is named.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use taktsim_components::{Domain, Kpi, Registry};
@@ -18,7 +19,7 @@ use taktsim_units::{Ratio, SimDuration};
 use super::Detail;
 use super::numbers::{
     duration, duration_plain, duration_rounded, number, number_plain, percent, percent_rounded,
-    rounded,
+    rounded, trimmed,
 };
 use super::orders::Orders;
 use super::words;
@@ -580,7 +581,7 @@ fn how_sure(
         | AccuracyKind::Unknown { .. } => None,
     });
     if let Some(interval) = sampling {
-        let level = trimmed(interval.level * 100.0);
+        let level = trimmed(interval.level * 100.0, 6);
         let about = if interval.stopping.is_some() {
             "about "
         } else {
@@ -636,27 +637,10 @@ fn summary(response: &RunResponse) -> String {
     format!(
         "{} · {runs} · {} · {} · {}\n",
         response.model_name,
-        seeds_text(&result.provenance.seeds),
+        words::seeds(&result.provenance.seeds),
         window_text(result),
         words::ended(response.ended, spent)
     )
-}
-
-/// The seeds, as a person would type them.
-fn seeds_text(seeds: &[u64]) -> String {
-    let contiguous = seeds
-        .windows(2)
-        .all(|pair| pair[0].checked_add(1) == Some(pair[1]));
-    match seeds {
-        [] => "no random numbers".to_owned(),
-        [one] => format!("seed {one}"),
-        [first, .., last] if contiguous => format!("seeds {first}..{last}"),
-        few if few.len() <= 6 => {
-            let list: Vec<String> = few.iter().map(u64::to_string).collect();
-            format!("seeds {}", list.join(", "))
-        }
-        [first, .., last] => format!("{} seeds from {first} to {last}", seeds.len()),
-    }
 }
 
 /// The window the numbers are over: the first metric's, or from zero to where the
@@ -1479,11 +1463,7 @@ impl Group<'_> {
 }
 
 /// A column of a shift table: a metric, one of its rows by its labels, and its head.
-type Column<'a> = (
-    &'a Metric,
-    Option<&'a std::collections::BTreeMap<String, String>>,
-    String,
-);
+type Column<'a> = (&'a Metric, Option<&'a BTreeMap<String, String>>, String);
 
 /// One table per calendar (ADR-0037 §8): a row per shift, with its number, name and
 /// local date, and the values of the observables the model declares, or the
@@ -1507,7 +1487,7 @@ fn shift_tables(result: &ResultDocument, rows: &[Row<'_>], style: Style) -> Vec<
         declared
     };
     // The columns: a metric and one of its rows, by the labels the run gave it.
-    let columns_of: Vec<Column<'_>> = metrics
+    let mut columns_of: Vec<Column<'_>> = metrics
         .iter()
         .flat_map(|metric| {
             metric
@@ -1516,6 +1496,7 @@ fn shift_tables(result: &ResultDocument, rows: &[Row<'_>], style: Style) -> Vec<
                 .map(move |value| (*metric, value.labels.as_ref(), head(metric, value, style)))
         })
         .collect();
+    tell_apart(&mut columns_of);
     let mut calendars: Vec<&str> = Vec::new();
     for shift in shifts {
         if !calendars.contains(&shift.calendar.as_str()) {
@@ -1562,35 +1543,61 @@ fn shift_tables(result: &ResultDocument, rows: &[Row<'_>], style: Style) -> Vec<
         .collect()
 }
 
-/// The head of a shift table's column: the metric's name and its labels in the
-/// details; in plain words, the place and what the value is, `sink parts per hour`,
-/// `weld working`.
-fn head(metric: &Metric, value: &MetricValue, style: Style) -> String {
-    let words_of: Vec<&str> = value
-        .labels
-        .iter()
+/// Gives columns that plain words name alike their technical names, so that no two have
+/// the same heading.
+fn tell_apart(columns: &mut [Column<'_>]) {
+    let heads: Vec<String> = columns.iter().map(|(_, _, head)| head.clone()).collect();
+    for (metric, labels, head) in columns {
+        if heads.iter().filter(|other| *other == head).count() > 1 {
+            *head = technical_head(metric, *labels);
+        }
+    }
+}
+
+/// The metric's name and its labels, but for the resource, which the name holds.
+fn technical_head(metric: &Metric, labels: Option<&BTreeMap<String, String>>) -> String {
+    let words_of: Vec<&str> = labels
+        .into_iter()
         .flatten()
         .filter(|(key, _)| key.as_str() != "resource")
         .map(|(_, word)| word.as_str())
         .collect();
-    let technical = if words_of.is_empty() {
+    if words_of.is_empty() {
         metric.name.clone()
     } else {
         format!("{} {}", metric.name, words_of.join(" "))
-    };
+    }
+}
+
+/// The head of a shift table's column: the metric's name and its labels in the
+/// details; in plain words, the place and what the value is, `sink parts per hour`,
+/// `weld working`, and the variant or material of its row, `sink parts per hour, red`.
+fn head(metric: &Metric, value: &MetricValue, style: Style) -> String {
+    let labels = value.labels.as_ref();
     if style == Style::Technical {
-        return technical;
+        return technical_head(metric, labels);
     }
     let (word, place) = split_name(&metric.name);
+    let (said, more): (Vec<_>, Vec<_>) = labels
+        .into_iter()
+        .flatten()
+        .filter(|(key, _)| key.as_str() != "resource")
+        .partition(|(key, _)| words::SAID_LABELS.contains(&key.as_str()));
     let what = match label(value, STATE) {
         Some(state) => Some(words::state(state).to_owned()),
-        None => words::metric(word, words_of.first().copied()),
+        None => words::metric(word, said.first().map(|(_, word)| word.as_str())),
     };
-    match (what, place.filter(|p| !p.is_empty())) {
-        (Some(what), Some(place)) => format!("{place} {what}"),
-        (Some(what), None) => what,
-        (None, _) => technical,
+    let Some(what) = what else {
+        return technical_head(metric, labels);
+    };
+    let mut head = match place.filter(|p| !p.is_empty()) {
+        Some(place) => format!("{place} {what}"),
+        None => what,
+    };
+    for (_, word) in more {
+        let _ = write!(head, ", {word}");
     }
+    head
 }
 
 /// A cell of a shift table: the value as `style` prints it; in plain words a rate
@@ -1703,7 +1710,7 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                     push_new(&mut caveats, note);
                 }
                 if let Some(relative) = statement.target.and_then(|t| t.relative) {
-                    let target = trimmed(relative * 100.0);
+                    let target = trimmed(relative * 100.0, 6);
                     let outcome = match statement.reached {
                         Some(true) => {
                             format!("was reached with {}", words::count(runs, "run", "runs"))
@@ -1904,7 +1911,7 @@ fn push_new(list: &mut Vec<String>, note: String) {
 
 /// What `±` means.
 fn sampling_note(interval: &SamplingInterval) -> String {
-    let level = trimmed(interval.level * 100.0);
+    let level = trimmed(interval.level * 100.0, 6);
     let runs = interval.replications;
     if interval.stopping.is_some() {
         format!(
@@ -1918,7 +1925,7 @@ fn sampling_note(interval: &SamplingInterval) -> String {
 
 /// What the range after a share of the runs is.
 fn binomial_note(level: f64, runs: usize) -> String {
-    let level = trimmed(level * 100.0);
+    let level = trimmed(level * 100.0, 6);
     format!("A range after a share is its {level} % confidence interval over {runs} runs.")
 }
 
@@ -1931,7 +1938,7 @@ fn target_note(
     runs: usize,
 ) -> String {
     let name = labelled_value(&metric.name, value);
-    let target = trimmed(relative * 100.0);
+    let target = trimmed(relative * 100.0, 6);
     let runs = words::count(runs, "run", "runs");
     let outcome = match reached {
         Some(true) => format!("reached with {runs}"),
@@ -2086,12 +2093,6 @@ fn scalar_text(value: &MetricValue) -> String {
     }
 }
 
-/// `x` with up to six decimals and no trailing zeros: `95`, `0.1`.
-fn trimmed(x: f64) -> String {
-    let text = format!("{x:.6}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use taktsim_model::{Format, decode_str};
@@ -2100,6 +2101,29 @@ mod tests {
     use crate::experiment::{Ended, Progress, Spent};
     use crate::result::Mser5Report;
     use crate::result::ResultDocument;
+
+    /// Two metrics whose plain words are the same get their technical names.
+    #[test]
+    fn columns_with_the_same_words_are_named_technically() {
+        let metric = |name: &str| Metric {
+            name: name.to_owned(),
+            unit: "items/s".to_owned(),
+            over: Over::At {
+                at: SimDuration::ZERO,
+            },
+            observables: vec![],
+            values: vec![],
+        };
+        let (a, b, c) = (metric("a"), metric("b"), metric("c"));
+        let labels = BTreeMap::from([("variant".to_owned(), "red".to_owned())]);
+        let mut columns = [
+            (&a, None, "parts".to_owned()),
+            (&b, Some(&labels), "parts".to_owned()),
+            (&c, None, "time".to_owned()),
+        ];
+        tell_apart(&mut columns);
+        assert_eq!(columns.map(|(_, _, head)| head), ["a", "b red", "time"]);
+    }
 
     fn secs(x: f64) -> SimDuration {
         SimDuration::from_secs_f64(x).unwrap()
@@ -2173,19 +2197,6 @@ mod tests {
         assert_eq!(
             warm_up_plain(&mser5(1, None, 1036.8)),
             "not found: the run is too short to show it"
-        );
-    }
-
-    #[test]
-    fn seeds_are_said_as_a_person_types_them() {
-        assert_eq!(seeds_text(&[]), "no random numbers");
-        assert_eq!(seeds_text(&[7]), "seed 7");
-        assert_eq!(seeds_text(&[1, 2, 3]), "seeds 1..3");
-        assert_eq!(seeds_text(&[1, 5, 9]), "seeds 1, 5, 9");
-        assert_eq!(seeds_text(&[1, 3, 5, 7, 9, 11, 13]), "7 seeds from 1 to 13");
-        assert_eq!(
-            seeds_text(&[u64::MAX - 1, u64::MAX]),
-            format!("seeds {}..{}", u64::MAX - 1, u64::MAX)
         );
     }
 

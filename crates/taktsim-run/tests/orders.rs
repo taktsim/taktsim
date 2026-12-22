@@ -872,3 +872,27 @@ fn a_model_with_many_orders_runs_fewer_at_once() {
     assert_eq!(at_once(1), cores.min(2));
     assert_eq!(at_once(600), 1);
 }
+
+/// The columns of a shift table can be told apart: a row per variant names its variant
+/// (they all said "dispatch parts per hour" up to 0.3.0).
+#[test]
+fn no_two_columns_of_a_shift_table_have_the_same_heading() {
+    let dir = TempDir::new();
+    let yaml = include_str!("../../../benchmarks/models/order_week.yaml");
+    let response = run_text(yaml, &RunRequest::new(), &dir.store()).unwrap();
+    for detail in [Detail::Plain, Detail::Full] {
+        let text = text::run(&response, &standard().unwrap(), detail);
+        let mut lines = text.lines().skip_while(|l| !l.starts_with("Shifts of"));
+        let heads: Vec<&str> = lines
+            .nth(1)
+            .unwrap()
+            .split("  ")
+            .map(str::trim)
+            .filter(|head| !head.is_empty())
+            .collect();
+        assert_eq!(heads.len(), 7, "{heads:?}");
+        assert_eq!(heads.iter().collect::<BTreeSet<_>>().len(), 7, "{heads:?}");
+    }
+    let plain = text::run(&response, &standard().unwrap(), Detail::Plain);
+    assert!(plain.contains("dispatch parts per hour, still"), "{plain}");
+}
