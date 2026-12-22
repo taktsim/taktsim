@@ -10,7 +10,7 @@ use taktsim_model::{
     Segment,
 };
 
-use super::{Roles, StationFacts, entry_path, index_of, leaving_edges, not_allowed};
+use super::{Roles, StationFacts, add_names, entry_path, index_of, leaving_edges, not_allowed};
 use crate::assembly::{Assembly, AssemblyPlan, LinePlan};
 use crate::message::MaterialId;
 use crate::params::MaterialRef;
@@ -135,8 +135,8 @@ fn product<'a>(document: &'a Document, id: &str) -> Option<&'a Product> {
 }
 
 /// A component that gives out `material`, for an example: the first Source or Assembly
-/// that does, or the material's own name for one to be added.
-fn giver_of<'a>(document: &'a Document, material: &'a str) -> &'a str {
+/// that does.
+fn giver_of<'a>(document: &'a Document, material: &str) -> Option<&'a str> {
     let gives = |c: &Entry| {
         c.params::<Source>()
             .and_then(Source::material)
@@ -144,7 +144,31 @@ fn giver_of<'a>(document: &'a Document, material: &'a str) -> &'a str {
             .is_some_and(|given| given.id() == material)
     };
     let mut components = document.components().iter();
-    components.find(|c| gives(c)).map_or(material, |c| c.id())
+    components.find(|c| gives(c)).map(Entry::id)
+}
+
+/// The variants a unit of `material` can have: those of the Sources that give it, and of
+/// the main part of a product that an Assembly makes (ADR-0054 §2).
+fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a str> {
+    let made = assemblies(document);
+    let mut names = BTreeSet::new();
+    let mut next = Some(material);
+    // No product contains itself, so this ends.
+    while let Some(material) = next {
+        for source in document
+            .components()
+            .iter()
+            .filter_map(|c| c.params::<Source>())
+            .filter(|s| s.material().is_some_and(|given| given.id() == material))
+        {
+            add_names(&mut names, source);
+        }
+        next = product(document, material)
+            .filter(|p| made.values().any(|m| *m == p.id()))
+            .and_then(|p| p.bom().first())
+            .map(|line| line.material().id());
+    }
+    names
 }
 
 /// Each edge that enters `id`, with the reference to what it comes from.
@@ -362,8 +386,9 @@ fn check_brought<'a>(
             ),
         };
         ok = false;
-        let main = takes.first().copied().unwrap_or_default();
-        let example = format!("[{}, {}]", giver_of(document, main), c.id());
+        // The first line that something gives, so that the example names what is there.
+        let giver = takes.iter().find_map(|m| giver_of(document, m));
+        let example = format!("[{}, {}]", giver.unwrap_or(from.id()), c.id());
         not_allowed(
             findings,
             (from.place(), &entry_path(from)),
@@ -430,7 +455,10 @@ fn check_lines_supplied(
                 c.id(),
                 product.id()
             ),
-            &format!("[{}, {}]", giver_of(document, material), c.id()),
+            &giver_of(document, material).map_or_else(
+                || format!("{{id: {material}-source, type: Source, material: {material}}}"),
+                |giver| format!("[{giver}, {}]", c.id()),
+            ),
         );
     }
     ok
@@ -574,7 +602,10 @@ fn check_separate(
              share a station or a buffer, one can fill it while the Assembly waits for the other, \
              and nothing moves again. Give each its own, with its share of the time, and a \
              material used at two places a Source for each",
-            &format!("[{}, {id}]", giver_of(document, material)),
+            &format!(
+                "[{}, {id}]",
+                giver_of(document, material).unwrap_or(material)
+            ),
         );
         return;
     }
@@ -647,6 +678,12 @@ pub(super) fn plans<'a>(
             continue;
         };
         let mut lines = Vec::with_capacity(product.bom().len());
+        // Those a new unit can have: more parts than any of them takes are never kept.
+        let of_units = product
+            .bom()
+            .first()
+            .map(|main| variants_of(document, main.material().id()))
+            .unwrap_or_default();
         for line in product.bom() {
             let material = line.material().id();
             let Some(number) = material_id(materials, material) else {
@@ -672,7 +709,7 @@ pub(super) fn plans<'a>(
                         Some((crate::message::VariantId::new(id), count.get()))
                     })
                     .collect(),
-                places: variants
+                places: of_units
                     .iter()
                     .map(|variant| line.qty_of(variant).get())
                     .max()

@@ -364,6 +364,9 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("assembly-dispatch-rule.yaml", "the components"),
     ("assembly-edge-that-brings-nothing.yaml", "the flow"),
     ("assembly-line-without-supplier.yaml", "the flow"),
+    ("assembly-pair-not-the-only-way.yaml", "the flow"),
+    ("assembly-pair-with-a-condition.yaml", "the flow"),
+    ("assembly-pair-with-a-split.yaml", "the flow"),
     ("assembly-part-on-a-way-back.yaml", "the flow"),
     ("assembly-part-sent-back.yaml", "the flow"),
     ("assembly-produces-a-material.yaml", "the products"),
@@ -430,7 +433,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (218, 92));
+    assert_eq!((files, rejected), (221, 92));
 }
 
 #[test]

@@ -69,7 +69,7 @@ Its keys are a Machine's, plus `produces`. States, streams, failures, calendars,
 the variant of the unit to be made) and OEE are a Machine's, with these rules of its own:
 
 - **It keeps the parts for one unit beside its work places**: of each material, the largest
-  quantity that any variant takes. A free place takes the oldest offer of that material. More
+  quantity that any variant its main part can have takes. A free place takes the oldest offer of that material. More
   stock is a Buffer in front.
 - **It starts** the moment all of this holds: every quantity for the variant of its oldest main
   part is there, a work place is free, it is up, in working time and set up for that variant,

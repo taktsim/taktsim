@@ -167,6 +167,127 @@ fn a_returned_unit_takes_no_parts_and_goes_first() {
     assert_eq!(r.report.items.consumed.get(), 6 * 7);
 }
 
+/// The work place set up for a new unit stays its own while a returned unit comes back.
+///
+/// Light 1 is made 0-10 and fails at 40; from 10 to 70 `asm` is set up for heavy 1, which
+/// is made 70-80, so light 1 waits. It needs its own setup, 80-140, and is made 140-150;
+/// heavy 1, back since 110, is set up until 210 and made until 220. Each takes 30 s more
+/// at the test.
+#[test]
+fn a_changeover_that_has_begun_keeps_its_work_place() {
+    let setup = "cycle_time: 10s, setup: {per_variant: 1min}";
+    let yaml = frames("255s", setup, "sequence: [light, heavy]", "")
+        .replace(
+            "  - {id: sink, type: Sink}",
+            "  - {id: test, type: Inspection, inspection_time: 30s, rework_rate: 100%, \
+             rework_to: asm, retest: {scrap_rate: 0%, rework_rate: 0%}}\n  - {id: sink, type: Sink}",
+        )
+        .replace("asm, sink]", "asm, test, sink]");
+    let r = checked(&yaml, 1);
+    assert_eq!(delivered(&r), seconds([180, 250]));
+}
+
+/// It keeps the parts for the largest unit it can be asked for: every main part is `x`,
+/// which takes one bolt, so the 100 of the other variants are never kept.
+#[test]
+fn only_quantities_a_main_part_can_ask_for_are_kept() {
+    let yaml = with_lists(
+        &document(
+            "10min",
+            "  - {id: sa, type: Source, material: a, sequence: [x]}\n  \
+             - {id: sb, type: Source, material: b}\n  \
+             - {id: asm, type: Assembly, produces: p, cycle_time: 20s}\n  \
+             - {id: sink, type: Sink}",
+            "  - [sa, asm, sink]\n  - [sb, asm]",
+        ),
+        "materials:\n  - {id: a, unit: parts}\n  - {id: b, unit: parts}\nproducts:\n  \
+         - {id: p, bom: [{material: a, qty: 1 parts}, \
+         {material: b, qty: 100 parts, qty_by_variant: {x: 1 parts}}]}",
+    );
+    let r = checked(&yaml, 1);
+    assert_eq!(r.report.items.consumed.get(), 2 * 31);
+    // One of each beside the unit in work, and what the two Sources hold ready.
+    assert!(r.report.items.held.get() <= 5, "{:?}", r.report.items);
+}
+
+/// A station that both materials pass sends each its own way: behind an edge whose
+/// condition surely holds for `a`, the next edge brings only `b`.
+#[test]
+fn an_edge_that_surely_takes_a_material_ends_its_way() {
+    let yaml = with_lists(
+        &document(
+            "1h",
+            "  - {id: sa, type: Source, material: a, interarrival: 1min}\n  \
+             - {id: sb, type: Source, material: b, interarrival: 1min}\n  \
+             - {id: wash, type: Machine, cycle_time: 5s}\n  \
+             - {id: asm-1, type: Assembly, produces: p, cycle_time: 20s}\n  \
+             - {id: asm-2, type: Assembly, produces: q, cycle_time: 20s}\n  \
+             - {id: sink, type: Sink}",
+            "  - {from: [sa, sb], to: wash}\n  \
+             - {from: wash, to: asm-1, when: \"material == 'a'\"}\n  \
+             - {from: wash, to: asm-2}\n  - {from: [asm-1, asm-2], to: sink}",
+        ),
+        "materials:\n  - {id: a, unit: parts}\n  - {id: b, unit: parts}\nproducts:\n  \
+         - {id: p, bom: [{material: a, qty: 2 parts}]}\n  \
+         - {id: q, bom: [{material: b, qty: 3 parts}]}",
+    );
+    let r = checked(&yaml, 1);
+    assert!(delivered(&r).len() >= 45);
+}
+
+/// Bottles go into cartons of one or six, and cartons come back past the Assembly to the
+/// label they share with the bottles: by a rework, or by a gate's split. The bottles kept
+/// for a big carton become several small ones, which may all come back at once, so that
+/// lane has no bound (ADR-0053 §3).
+#[test]
+fn cartons_come_back_past_the_assembly_that_packs_them() {
+    let lists = "materials: [{id: bottle, unit: parts}]\nproducts:\n  - {id: carton, bom: \
+                 [{material: bottle, qty: 1 parts, qty_by_variant: {big: 6 parts}}]}";
+    let few = format!("sequence: [big{}]", ", small".repeat(13));
+    let slow = "{big: 1h}";
+    let some = "variants: {big: 5%, small: 95%}";
+    let varying = "{big: {dist: exponential, mean: 5min}}";
+    let rework = |rate: &str| {
+        (
+            format!(
+                "\n  - {{id: qc, type: Inspection, inspection_time: 1s, rework_rate: {rate}, \
+                 rework_to: label, retest: {{scrap_rate: 0%, rework_rate: 0%}}}}"
+            ),
+            "  - {from: label, to: qc}\n  - [pack, qc, sink]",
+        )
+    };
+    let split = (
+        String::new(),
+        "  - {from: label, to: sink}\n  - {from: pack, split: {label: 98%, sink: 2%}}",
+    );
+    for (variants, big, (more, back)) in [
+        (few.as_str(), slow, rework("100%")),
+        (some, varying, rework("50%")),
+        (some, varying, split),
+    ] {
+        let yaml = with_lists(
+            &document(
+                "12h",
+                &format!(
+                    "  - {{id: bottles, type: Source, material: bottle, {variants}}}\n  \
+                     - {{id: label, type: Machine, cycle_time: 1min}}\n  \
+                     - {{id: pack, type: Assembly, produces: carton, cycle_time: 1s, \
+                     cycle_time_by_variant: {big}}}\n  - {{id: sink, type: Sink}}{more}"
+                ),
+                &format!(
+                    "  - [bottles, label]\n  \
+                     - {{from: label, to: pack, when: \"material == 'bottle'\"}}\n{back}"
+                ),
+            ),
+            lists,
+        );
+        for seed in 1..=3 {
+            let r = checked(&yaml, seed);
+            assert!(delivered(&r).len() > 20, "{}", delivered(&r).len());
+        }
+    }
+}
+
 /// Two Assemblies of one product with one supply: each start takes its own parts, and
 /// both work all the time.
 #[test]

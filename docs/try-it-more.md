@@ -905,7 +905,8 @@ Parts per hour by variant  heavy 3.8 · light 9.3
 `join` starts once a frame and all its bolts are there. The vehicle takes over the
 frame's variant, since the frame is the first line of the parts list; that is how the
 result knows heavy vehicles from light ones. `Consumed` is what `join` used up, by
-material.
+material. Each number is an average rounded by its own ±, so the parts need not add up to
+the sum exactly.
 
 Now let a bolt arrive every 45 seconds instead of every 30:
 
