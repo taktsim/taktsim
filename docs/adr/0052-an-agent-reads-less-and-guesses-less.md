@@ -116,7 +116,7 @@ the whole file is tested at once, one signal that stops while another goes on is
 
 ### 3. An error's example works where it points
 
-Writing `example` at `path` removes the error and causes no new one beside it. The loader
+Writing `example` at `path` removes the error and causes no new one. The loader
 builds it from the model at hand: its ids, variants and limits. Where no value there can
 help, such as an entry to delete, the error has `fix` instead of `example`: a list of
 `{action: set | remove, path, value}`, applied in order. Where nothing valid or safe
@@ -125,23 +125,17 @@ says why.
 
 What M21c settled:
 
-- **The loader tries.** It writes each candidate into the model as read, loads it again
-  and keeps the first that works. The number of trials is limited by counts, never by
-  time, so the same file gives the same errors everywhere. In a model with hundreds of
-  errors the first have an example or a fix, and the rest neither.
-- **An example is the value alone** (`14d`, no longer `warm_up: 14d`), in YAML, since it
-  is written at `path`.
-- **What the modeller wrote stays.** One value may give way to another; an entry, a name
-  or a list item goes only by a step that says `remove`. No component takes another id,
-  and where either of two parts could go, the error has neither.
-- **A misspelt key has a fix**: set the right key with the content there, then remove the
-  wrong one; it is never only removed. An error inside that content comes to light with
-  it and is not the fix's. A fix is also given where a value at `path` would do, if it
-  names the one key to change.
-- **It is a value that loads, not advice**: for an unknown id with none close, the first
-  component that can stand there. For one with a close id, that one or its removal.
-- **Neither**: a file that is not readable YAML; two `--set` of one path; a component no
-  edge enters or leaves; two keys that exclude each other.
+- **The loader tries** each candidate on the model as read and keeps the first that works.
+  Counts limit the trials, never time, so the same file gives the same errors everywhere;
+  of hundreds of errors only the first get an example or a fix.
+- **An example is the value alone**, in YAML (`14d`, no longer `warm_up: 14d`). It is one
+  that loads, not advice.
+- **What the modeller wrote stays.** One value may give way to another, and a parameter in
+  the wrong shape to one in the right shape; all else goes only by a step that says
+  `remove`. A misspelt key keeps its content under the right name.
+- **"No new one"** means none the change causes, as far as the loader can check while
+  other errors stand. Once a parameter is right or a key has its
+  name, errors that were there but could not be checked before may come to light.
 - **Names.** In Rust `LoadError::example()` and `LoadError::fix()`, with `FixStep` and
   `FixAction`; `LoadErrorKind::example()` stays, as the rule's own sample, untried. In
   the error line `fix`, a list of `FixLine`; a removal has no `value`.

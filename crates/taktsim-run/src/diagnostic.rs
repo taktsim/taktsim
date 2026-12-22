@@ -418,7 +418,7 @@ impl Record for Diagnostic {
         let fix = fields.optional("fix");
         fields.describe_key(
             "example",
-            "For a model's errors, a value in YAML, as in a model file (in a JSON file, text such as 42s needs quotes): written at `path`, it removes the error and causes no new one.",
+            "For a model's errors, a value in YAML, as in a model file (in a JSON file, text such as 42s needs quotes): written at `path`, it removes the error and causes no new one, though errors that could not be checked before may come to light.",
         );
         fields.describe_key(
             "fix",

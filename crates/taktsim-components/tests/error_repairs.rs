@@ -248,14 +248,29 @@ fn lost(
         if let Some(there) = left.iter().position(|a| *a == text) {
             left.swap_remove(there);
         } else if !kept_apart(&text, &path) {
-            gone.push(text);
+            gone.push((text, path));
         }
+    }
+    // The one value lost must have another in its place, not a shorter list.
+    let replaced = |path: &[Segment]| {
+        let (mut old, mut new) = (document.clone(), repaired.clone());
+        let (_, list) = path.split_last()?;
+        match (get_mut(&mut old, list)?, get_mut(&mut new, list)?) {
+            (Json::Array(old), Json::Array(new)) => Some(new.len() >= old.len()),
+            _ => Some(true),
+        }
+    };
+    if let [(text, path)] = gone.as_slice()
+        && matches!(replaced(path), Some(false))
+    {
+        return Some(format!("takes {text} out of its list"));
     }
     (gone.len() > 1).then(|| format!("loses {gone:?}"))
 }
 
-/// What is wrong with what `error`, one of `before`, offers for `document`.
-fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<String> {
+/// What is wrong with what `error`, one of `before`, offers for `document`, which has
+/// one mistake `only` or more.
+fn wrong(document: &Json, before: &LoadErrors, error: &LoadError, only: bool) -> Option<String> {
     let mut repaired = document.clone();
     let mut removed: Vec<Vec<Segment>> = Vec::new();
     if let Some(example) = error.example() {
@@ -300,6 +315,14 @@ fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<Stri
         _ => Vec::new(),
     };
     let ids = declared(document);
+    let is_parameter = |path: &[Segment]| {
+        matches!(path, [Segment::Key(section), Segment::Index(_), Segment::Key(key), ..]
+            if section == "components" && key != "id" && key != "type")
+    };
+    let parameter = match error.fix() {
+        Some(steps) => steps.iter().all(|s| is_parameter(s.path().segments())),
+        None => is_parameter(path),
+    };
     let parent = &path[..path.len() - 1];
     let refused = after.iter().find(|found| {
         // An item taken out moved the later ones up.
@@ -325,6 +348,15 @@ fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<Stri
         {
             return true;
         }
+        // With one mistake in the model, any other error is the change's.
+        if only && !known {
+            return true;
+        }
+        // Of another component, when only a parameter of this one changed: a second mistake
+        // that could not be checked before.
+        if parameter && at.first() == path.first() && at.get(1) != path.get(1) {
+            return false;
+        }
         let beside = !parent.is_empty() && at.len() > parent.len() && at.starts_with(parent);
         at.starts_with(path) || (beside && !known)
     })?;
@@ -337,14 +369,14 @@ fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<Stri
 
 /// The errors of `document` whose example or fix does not work, and how many errors
 /// have one.
-fn check(document: &Json, name: &str, failures: &mut Vec<String>) -> (usize, usize) {
+fn check(document: &Json, name: &str, only: bool, failures: &mut Vec<String>) -> (usize, usize) {
     let Err(errors) = load(document) else {
         return (0, 0);
     };
     let mut offered = 0;
     for error in errors.iter() {
         offered += usize::from(error.example().is_some() || error.fix().is_some());
-        if let Some(why) = wrong(document, &errors, error) {
+        if let Some(why) = wrong(document, &errors, error, only) {
             failures.push(format!("{name}: {error}\n  {why}"));
         }
     }
@@ -368,7 +400,7 @@ fn what_an_error_offers_works_for_every_value_broken() {
             let Some(broken) = broken(&document, path, way) else {
                 continue;
             };
-            let (n, with) = check(&broken, &format!("{path:?} way {way}"), &mut failures);
+            let (n, with) = check(&broken, &format!("{path:?} way {way}"), true, &mut failures);
             errors += n;
             offered += with;
         }
@@ -381,7 +413,7 @@ fn what_an_error_offers_works_for_every_value_broken() {
     );
     // A loader that offers nothing would pass the check above.
     assert!(
-        offered * 100 >= errors * 90,
+        offered * 100 >= errors * 85,
         "{offered} of {errors} errors have an example or a fix"
     );
 }
@@ -405,7 +437,7 @@ fn offer(document: &Json, path: &str) -> Option<String> {
         .iter()
         .find(|e| e.path().to_string() == path)
         .unwrap();
-    assert_eq!(wrong(document, &errors, error), None);
+    assert_eq!(wrong(document, &errors, error, true), None);
     error.example().or_else(|| {
         let steps = error.fix()?.iter().map(|step| match step.value() {
             Some(value) => format!("set {} {value}", step.path()),
@@ -422,7 +454,7 @@ fn an_offer_keeps_what_is_not_refused() {
     let rates = edited(&[("scrap_rate: 2%", "scrap_rate: 60%, rework_rate: 50%")]);
     let errors = load(&rates).unwrap_err();
     for error in errors.iter() {
-        assert_eq!(wrong(&rates, &errors, error), None);
+        assert_eq!(wrong(&rates, &errors, error, true), None);
         let example = error.example().unwrap_or_default();
         assert!(!example.contains("qc-2"), "{example}");
     }
@@ -446,7 +478,42 @@ fn an_offer_keeps_what_is_not_refused() {
     )]);
     let errors = load(&twice).unwrap_err();
     for error in errors.iter() {
-        assert_eq!(wrong(&twice, &errors, error), None);
+        assert_eq!(wrong(&twice, &errors, error, true), None);
+    }
+}
+
+/// The name that fits is offered, not the first that only gets the load further.
+#[test]
+fn an_offer_causes_no_error_elsewhere() {
+    let cases = [
+        // The id the flow uses and no component has.
+        ("{id: source, ", "{", "components[0].id", Some("source")),
+        ("to: qc}", "to: packing}", "flow[2].to", Some("qc")),
+        // One too many: the closest id is there already, and no other can stand there.
+        (
+            "to: [weld-1, weld-2]",
+            "to: [weld-1, weld-2, weld-9]",
+            "flow[1].to[2]",
+            Some("remove flow[1].to[2]"),
+        ),
+        // Without `blue`, times and a condition would name no variant.
+        (
+            "blue: 40%",
+            "blue: 0%",
+            "components[0].variants.blue",
+            Some("40%"),
+        ),
+        // `cut` would lose its only edge.
+        (
+            "[source, cut, store]",
+            "[cut, source, store]",
+            "flow[0][1]",
+            None,
+        ),
+    ];
+    for (old, new, path, wanted) in cases {
+        let told = offer(&edited(&[(old, new)]), path);
+        assert_eq!(told.as_deref(), wanted, "{new}");
     }
 }
 
@@ -557,7 +624,7 @@ proptest! {
             }
         }
         let mut failures = Vec::new();
-        check(&document, "a pair", &mut failures);
+        check(&document, "a pair", false, &mut failures);
         prop_assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }

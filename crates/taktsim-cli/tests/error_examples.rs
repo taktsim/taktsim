@@ -1994,15 +1994,25 @@ const NEITHER: &[&str] = &[
     // Two keys that exclude each other: which stays is the modeller's.
     "components/source-sequence-with-batch.yaml: model.not_allowed",
     "components/source-sequence-with-variants.yaml: model.not_allowed",
+    // Another id would be free, but no edge would name the component then.
+    "model/component-case-clash.yaml: model.case_clash",
+    "model/component-duplicate-id.yaml: model.duplicate_id",
+    // A made-up component, which the flow does not name.
+    "model/component-not-map.yaml: model.wrong_type",
     // `rework_to` names no component of the model, so a `rework_rate` beside it is
     // refused as well.
     "model/component-reference-unknown.yaml: model.not_allowed",
     // `mtbf` without `mttr`, and `mtbf` is refused as well.
     "model/component-several-errors.yaml: model.not_allowed",
-    // A mapping of components: a made-up list would take their place.
+    // A made-up list of components would not fit the flow.
+    "model/components-empty.yaml: model.too_few",
+    "model/components-missing.yaml: model.missing_field",
     "model/components-not-list.yaml: model.wrong_type",
     // No model there, and a whole one would be made up.
     "model/empty.yaml: model.empty",
+    // As above: the component would have no edge.
+    "model/include-case-clash-across-files.yaml: model.case_clash",
+    "model/include-duplicate-id-across-files.yaml: model.duplicate_id",
     // No other file to include is known.
     "model/include-extension.yaml: model.include_path",
     "model/include-missing-file.yaml: model.io",
