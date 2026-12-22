@@ -2063,7 +2063,7 @@ fn check_times_of_variants<'a>(
                     .child(Segment::Key("cycle_time_by_variant".to_owned())),
             ),
             format!(
-                "no time for {}, which a Source before `{}` makes, and no `cycle_time`",
+                "no time for {}, which can reach `{}`, and no `cycle_time`",
                 untimed
                     .iter()
                     .map(|name| format!("`{name}`"))
@@ -2071,7 +2071,7 @@ fn check_times_of_variants<'a>(
                     .join(", "),
                 machine.id()
             ),
-            "a time for every variant of the Sources before it, or a `cycle_time` for the others",
+            "a time for every variant that can reach it, or a `cycle_time` for the others",
             &whole.to_string(),
         );
     }
@@ -2108,11 +2108,12 @@ impl Domain for Flow {
         check_variants(document, findings);
         crate::shifts::check(document, roles, &facts, findings);
         let named = materials::check_names(document, findings);
+        // Only a flow that holds says what reaches an Assembly.
+        let holds = named && findings.is_empty();
         if named {
             check_times_of_variants(document, &graph, &facts, findings);
         }
-        // Only a flow that holds says what reaches an Assembly.
-        if named && findings.is_empty() {
+        if holds {
             let env = env_of_conditions(document, &facts);
             let returns = gate_returns(document, &loops(document, &graph, &facts));
             materials::check_reworks_past_a_split(document, &graph, findings);

@@ -442,6 +442,80 @@ fn a_machine_times_only_the_variants_that_reach_it() {
     }
 }
 
+/// A Source that takes its parts from the list of orders makes the variants they name, or
+/// `default` for one that names none.
+#[test]
+fn a_machine_times_the_variants_of_the_orders() {
+    let yaml = |second: &str, times: &str| {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: week}}\n\
+             experiment: {{type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}}\n\
+             orders:\n\
+             - {{id: A, variant: light, quantity: 3 parts, release: \"2026-03-02\", due: \"2026-03-03\"}}\n\
+             - {{id: B{second}, quantity: 2 parts, release: \"2026-03-02\", due: \"2026-03-03\"}}\n\
+             components:\n\
+             - {{id: source, type: Source, releases: orders}}\n\
+             - {{id: m, type: Machine, cycle_time_by_variant: {times}}}\n\
+             - {{id: sink, type: Sink}}\nflow: [[source, m, sink]]\n"
+        )
+    };
+    load(&yaml(", variant: heavy", "{light: 1min, heavy: 2min}"));
+    for (second, missing) in [(", variant: heavy", "`heavy`"), ("", "`default`")] {
+        let errors = try_load(&yaml(second, "{light: 1min}")).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors}");
+        let error = errors.first();
+        assert!(error.kind().found().unwrap().contains(missing), "{error}");
+        load(&yaml(second, &error.example().unwrap()));
+    }
+}
+
+/// A variant without a time is reported as that, not as an ideal time above another
+/// variant's mean; and an error in the materials is reported beside it.
+#[test]
+fn a_missing_time_hides_no_other_error() {
+    let yaml = |machine: &str| {
+        document(
+            "1h",
+            &format!(
+                "  - {{id: source, type: Source, variants: {{a: 50%, b: 50%}}}}\n  \
+                 - {{id: m, type: Machine{machine}}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [source, m, sink]",
+        )
+    };
+    let ideal = ", ideal_cycle_time_by_variant: {b: 50s}";
+    let errors =
+        try_load(&yaml(&format!(", cycle_time_by_variant: {{a: 5s}}{ideal}"))).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors}");
+    let error = errors.first();
+    assert_eq!(
+        error.path().to_string(),
+        "components[1].cycle_time_by_variant"
+    );
+    load(&yaml(&format!(
+        ", cycle_time_by_variant: {{a: 5s, b: 1min}}{ideal}"
+    )));
+
+    // Two materials come to `join` on one edge, and `mix` has no time for `blue`.
+    let mixed = with_lists(
+        &document(
+            "1h",
+            "  - {id: frames, type: Source, material: frame, variants: {red: 50%, blue: 50%}}\n  \
+             - {id: bolts, type: Source, material: bolt}\n  \
+             - {id: mix, type: Machine, cycle_time_by_variant: {red: 1s, default: 1s}}\n  \
+             - {id: join, type: Assembly, produces: vehicle, cycle_time: 1min}\n  \
+             - {id: sink, type: Sink}",
+            "  - [frames, mix, join, sink]\n  - [bolts, mix]",
+        ),
+        "materials: [{id: frame, unit: parts}, {id: bolt, unit: parts}]\n\
+         products: [{id: vehicle, bom: [{material: frame, qty: 1 parts}, \
+         {material: bolt, qty: 2 parts}]}]",
+    );
+    let errors = try_load(&mixed).unwrap_err();
+    assert!(errors.len() > 1, "{errors}");
+}
+
 /// A station of a domain's own, stating no facts: it passes a plain edge and may be
 /// given no rule.
 #[derive(Debug)]

@@ -633,8 +633,15 @@ impl ComponentType<Flow> for Split {
     const STATION: bool = true;
     const STATES: &'static [&'static str] = &MachineState::NAMES;
     const FOLLOWS_CALENDAR: bool = true;
-    const SUMMARY: &'static [&'static str] =
-        &["takes", "cycle_time", "capacity", "mtbf", "mttr", "setup"];
+    const SUMMARY: &'static [&'static str] = &[
+        "takes",
+        "cycle_time",
+        "cycle_time_by_variant",
+        "capacity",
+        "mtbf",
+        "mttr",
+        "setup",
+    ];
     const TIME_ROLES: TimeRoles = <Machine as ComponentType<Flow>>::TIME_ROLES;
     /// A piece takes over the release time of its unit (ADR-0055 §2).
     const CREATION: Creation = Creation::InSystem;
