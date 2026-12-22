@@ -323,4 +323,17 @@ pub enum StatsError {
         /// How many it declares.
         outcomes: u16,
     },
+    /// A group the fold was not told about (ADR-0056 §3).
+    #[error(
+        "item {item} is of group {group}, and this fold has {groups} groups; allowed: a \
+         position below {groups}; example: 0"
+    )]
+    UnknownGroup {
+        /// The item.
+        item: u64,
+        /// The group found.
+        group: u32,
+        /// How many there are.
+        groups: usize,
+    },
 }

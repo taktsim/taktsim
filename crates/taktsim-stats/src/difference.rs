@@ -89,6 +89,9 @@ pub enum NoInterval {
     UndefinedInRun,
     /// Both sides draw nothing: the difference is exact.
     NoRandomDraws,
+    /// A share of a few yes-or-no answers per run, such as orders on time, over runs that
+    /// are not paired: a t interval is then wrong too often (ADR-0056 §5).
+    UnpairedShare,
 }
 
 impl NoInterval {
@@ -109,6 +112,7 @@ impl NoInterval {
             Self::SingleReplication => "single_replication",
             Self::UndefinedInRun => "undefined_in_run",
             Self::NoRandomDraws => "no_random_draws",
+            Self::UnpairedShare => "unpaired_share",
         }
     }
 }
@@ -171,6 +175,31 @@ impl Difference {
     #[must_use]
     pub const fn method(&self) -> DifferenceMethod {
         self.method
+    }
+
+    /// The same difference of a share of a few yes-or-no answers per run, such as orders
+    /// on time: without its interval if its runs are not paired (ADR-0056 §5).
+    ///
+    /// ```
+    /// use taktsim_stats::{NoInterval, Side, paired_difference, welch_difference};
+    ///
+    /// let (base, other) = ([0.5, 1.0, 1.0], [0.0, 0.5, 0.5]);
+    /// let d = welch_difference(Side::Values(&base), Side::Values(&other))?.of_shares();
+    /// assert_eq!(d.no_interval(), Some(NoInterval::UnpairedShare));
+    /// let paired = paired_difference(&[Some(0.5), Some(1.0)], &[Some(0.0), Some(1.0)])?;
+    /// assert_eq!(paired.of_shares().no_interval(), None);
+    /// # Ok::<(), taktsim_stats::StatsError>(())
+    /// ```
+    #[must_use]
+    pub fn of_shares(self) -> Self {
+        let paired = self.method == DifferenceMethod::Paired;
+        match self.spread {
+            Spread::Interval { .. } if !paired => Self {
+                spread: Spread::None(NoInterval::UnpairedShare),
+                ..self
+            },
+            Spread::Interval { .. } | Spread::None(_) => self,
+        }
     }
 
     /// Why there is no interval, if there is none.
