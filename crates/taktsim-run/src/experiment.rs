@@ -1594,7 +1594,9 @@ pub(crate) fn run_experiment<D: Domain>(
         (ended, stop_reason),
         warm_up,
     )?;
-    let reused = counted.iter().all(|one| one.reused);
+    // Not if another run was begun and cut short: that one was not.
+    let cut_short = matches!(stop, Stop::EventLimit(_) | Stop::Cancelled);
+    let reused = !cut_short && counted.iter().all(|one| one.reused);
     let runs_reused = counted.iter().filter(|one| one.reused).count();
     let determined = !in_pilot
         && match stop {

@@ -135,7 +135,7 @@ pub(crate) struct StoreRemoveArgs {
     #[arg(value_name = "ID", required_unless_present_any = ["loose", "model_hash"])]
     pub(crate) ids: Vec<StoredId>,
     /// Also every run that belongs to no experiment: single runs, and what an experiment
-    /// cut short left. Not while another command runs into this store: its runs belong to
+    /// cut short left. A run that does not read stays: remove it by its id. Not while another command runs into this store: its runs belong to
     /// no experiment until it ends.
     #[arg(long)]
     pub(crate) loose: bool,

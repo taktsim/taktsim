@@ -1198,7 +1198,7 @@
         },
         {
           "allowed": [],
-          "help": "Also every run that belongs to no experiment: single runs, and what an experiment cut short left. Not while another command runs into this store: its runs belong to no experiment until it ends",
+          "help": "Also every run that belongs to no experiment: single runs, and what an experiment cut short left. A run that does not read stays: remove it by its id. Not while another command runs into this store: its runs belong to no experiment until it ends",
           "name": "--loose",
           "positional": false,
           "repeatable": false,

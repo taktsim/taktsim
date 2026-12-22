@@ -149,7 +149,7 @@ M21a builds §1 for `describe`, `run` and `what-if`; M21b builds §2 and the sum
 findings of #181 are settled in those pull requests; one that settles a public name or
 field adds it to this record.
 
-Settled by the second part of M21c, each an addition:
+Settled by the second part of M21c:
 
 - `taktsim-validation/1` has `warnings`; the first is `model.unused_calendar` (ADR-0037 §1),
   which `run` gives too.
@@ -158,7 +158,8 @@ Settled by the second part of M21c, each an addition:
 - `run.store` has `runs_reused` and `runs_kept`: how many of the runs counted came from the
   store, and how many it holds, 0 for a run a limit cut short.
 - An id from an empty store has no example, and `allowed` says that the store holds none.
-- In Rust `show_stored` returns a `ShowResponse`, the document's text and its warnings.
+- In Rust `show_stored` returns a `ShowResponse`, the document's text and its warnings;
+  this one breaks callers, the others are additions.
 
 Order lists (M24) come before
 stations that act together (M25): ADR-0050 has the note.
@@ -185,8 +186,9 @@ stations that act together (M25): ADR-0050 has the note.
 | `fix`, and what `example` promises | agents that repair models by it break |
 
 0.3.0 breaks, for its changelog: `describe`'s output, the comparison document, some
-verdicts and exit codes, and the Rust types of the comparison and of a diagnostic. No model, trace, run id or stored result
-changes.
+verdicts and exit codes, and in Rust `show_stored` and the types of a comparison, a
+diagnostic, a run's response, a validation report, a store listing and a removal. No
+model, trace, run id or stored result changes.
 
 ## Acceptance criteria (spec §11, v0.3 Lines)
 

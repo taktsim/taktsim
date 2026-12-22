@@ -412,7 +412,13 @@ fn model_warnings(document: &Document) -> Vec<Diagnostic> {
         .filter(|(_, c)| unused.iter().any(|calendar| calendar.id() == c.id()))
         .map(|(index, calendar)| {
             let id = calendar.id();
-            Diagnostic::warning(
+            // The path in its own file, as an error's is.
+            let place = calendar.place();
+            let index = document.components()[..index]
+                .iter()
+                .filter(|c| c.place().file() == place.file())
+                .count();
+            let mut line = Diagnostic::warning(
                 "model.unused_calendar",
                 format!(
                     "no component follows the calendar `{id}`: no entry of `shifts` names it, so it stops nothing and only gives shifts to report by"
@@ -422,7 +428,11 @@ fn model_warnings(document: &Document) -> Vec<Diagnostic> {
             .found(id.to_string())
             .allowed(format!(
                 "a calendar that an entry of `shifts` names with the components that follow it, as in `shifts: [{{calendar: {id}, applies_to: […]}}]`"
-            ))
+            ));
+            line.file = place.file().map(str::to_owned);
+            line.line = u64::try_from(place.location().line()).ok();
+            line.column = u64::try_from(place.location().column()).ok();
+            line
         })
         .collect()
 }

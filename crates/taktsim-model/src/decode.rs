@@ -690,8 +690,8 @@ impl<'n> Fields<'n, '_> {
         }
     }
 
-    /// States in the schema that at least one key of `keys` must be present. Reading
-    /// checks nothing, as for [`needs`](Self::needs).
+    /// States in the schema that at least one key of `keys` must be present, a mapping not
+    /// empty. Reading checks nothing, as for [`needs`](Self::needs).
     ///
     /// ```
     /// use taktsim_model::{Fields, Record};
@@ -709,14 +709,17 @@ impl<'n> Fields<'n, '_> {
     /// }
     /// ```
     pub fn needs_one_of(&mut self, keys: &[&'static str]) {
-        if let Mode::Describe { rules, .. } = &mut self.mode {
-            let required =
-                |key: &&str| Json::object([("required", Json::Array(vec![Json::from(*key)]))]);
-            rules.push(Json::object([(
-                "anyOf",
-                Json::Array(keys.iter().map(required).collect()),
-            )]));
-        }
+        let filled = || Json::object([("minProperties", Json::from(1))]);
+        let one = |key: &&'static str| {
+            Json::object([
+                ("required", Json::Array(vec![Json::from(*key)])),
+                ("properties", Json::object([(*key, filled())])),
+            ])
+        };
+        self.rule(Json::object([(
+            "anyOf",
+            Json::Array(keys.iter().map(one).collect()),
+        )]));
     }
 
     /// States in the schema a rule the mapping must satisfy, such as one between
