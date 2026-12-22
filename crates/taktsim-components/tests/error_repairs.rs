@@ -13,7 +13,7 @@ use taktsim_model::{
     FixAction, Format, Json, LoadError, LoadErrorKind, LoadErrors, Loader, Segment, parse,
 };
 
-/// Every component type, and most optional parts.
+/// The component types of a line of one kind of part, and most optional parts.
 const MODEL: &str = r#"
 format: "1.0"
 model: {name: line, seed: 7}
@@ -40,6 +40,35 @@ shifts:
   - {calendar: day, applies_to: [cut, weld-1], work: pause, repairs: pause, failures: pause}
 "#;
 
+/// Materials: parts joined, cut and sent to a bench beside the line.
+const MATERIALS: &str = r#"
+format: "1.0"
+model: {name: panels, seed: 7}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: panel, unit: parts}
+  - {id: board, unit: parts}
+  - {id: strip, unit: parts}
+  - {id: bolt, unit: parts}
+products:
+  - {id: shelf, bom: [{material: board, qty: 1 parts}, {material: bolt, qty: 4 parts}]}
+components:
+  - {id: panels, type: Source, material: panel, interarrival: 10min}
+  - {id: saw, type: Split, takes: panel, gives: [{material: board, qty_mix: [{qty: 8 parts, share: 95%}, {qty: 7 parts, share: 5%}]}, {material: strip, qty: 2 parts}], cycle_time: 2min}
+  - {id: bolts, type: Source, material: bolt}
+  - {id: asm, type: Assembly, produces: shelf, cycle_time: 1min}
+  - {id: look, type: Inspection, inspection_time: 10s, rework_rate: 5%, rework_to: bench}
+  - {id: bench, type: Machine, cycle_time: 5min}
+  - {id: done, type: Sink}
+  - {id: strips, type: Sink}
+flow:
+  - [panels, saw]
+  - {from: saw, to: asm, when: "material == 'board'"}
+  - {from: saw, to: strips}
+  - [bolts, asm, look, done]
+  - [bench, look]
+"#;
+
 fn load(document: &Json) -> Result<(), LoadErrors> {
     Loader::new(registry().catalog())
         .load_str(&document.to_string(), Format::Json)
@@ -49,6 +78,11 @@ fn load(document: &Json) -> Result<(), LoadErrors> {
 #[allow(clippy::unwrap_used)] // Test helper: the model is above.
 fn model() -> Json {
     parse(MODEL, Format::Yaml).unwrap().to_json()
+}
+
+#[allow(clippy::unwrap_used)] // Test helper: the model is above.
+fn materials() -> Json {
+    parse(MATERIALS, Format::Yaml).unwrap().to_json()
 }
 
 /// The path of every value below the document.
@@ -386,18 +420,31 @@ fn check(document: &Json, name: &str, only: bool, failures: &mut Vec<String>) ->
 #[test]
 fn the_model_itself_loads() {
     load(&model()).unwrap();
+    load(&materials()).unwrap();
 }
 
 /// Each value of the model, broken in each way.
 #[test]
 fn what_an_error_offers_works_for_every_value_broken() {
-    let document = model();
+    every_value_broken(&model(), 85);
+}
+
+/// The same with materials, an Assembly, a Split and a repair bench. Fewer have an
+/// offer: which way brings a material is the modeller's.
+#[test]
+fn what_an_error_offers_works_with_materials() {
+    every_value_broken(&materials(), 60);
+}
+
+/// Checks each offer for each value of `document` broken in each way, and that at least
+/// `percent` of the errors have one.
+fn every_value_broken(document: &Json, percent: usize) {
     let mut paths = Vec::new();
-    places(&document, &[], &mut paths);
+    places(document, &[], &mut paths);
     let (mut failures, mut errors, mut offered) = (Vec::new(), 0, 0);
     for path in &paths {
         for way in 0..WAYS {
-            let Some(broken) = broken(&document, path, way) else {
+            let Some(broken) = broken(document, path, way) else {
                 continue;
             };
             let (n, with) = check(&broken, &format!("{path:?} way {way}"), true, &mut failures);
@@ -413,7 +460,7 @@ fn what_an_error_offers_works_for_every_value_broken() {
     );
     // A loader that offers nothing would pass the check above.
     assert!(
-        offered * 100 >= errors * 85,
+        offered * 100 >= errors * percent,
         "{offered} of {errors} errors have an example or a fix"
     );
 }
@@ -615,16 +662,32 @@ proptest! {
         second in any::<prop::sample::Index>(),
         ways in (0..WAYS, 0..WAYS),
     ) {
-        let mut document = model();
-        for (choice, way) in [(first, ways.0), (second, ways.1)] {
-            let mut paths = Vec::new();
-            places(&document, &[], &mut paths);
-            if let Some(changed) = broken(&document, choice.get(&paths), way) {
-                document = changed;
-            }
-        }
-        let mut failures = Vec::new();
-        check(&document, "a pair", false, &mut failures);
+        let failures = both_broken(model(), [(first, ways.0), (second, ways.1)]);
         prop_assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
+
+    /// The same with materials.
+    #[test]
+    fn what_an_error_offers_works_beside_another_error_with_materials(
+        first in any::<prop::sample::Index>(),
+        second in any::<prop::sample::Index>(),
+        ways in (0..WAYS, 0..WAYS),
+    ) {
+        let failures = both_broken(materials(), [(first, ways.0), (second, ways.1)]);
+        prop_assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}
+
+/// What is wrong with the offers for `document` with two of its values broken.
+fn both_broken(mut document: Json, changes: [(prop::sample::Index, usize); 2]) -> Vec<String> {
+    for (choice, way) in changes {
+        let mut paths = Vec::new();
+        places(&document, &[], &mut paths);
+        if let Some(changed) = broken(&document, choice.get(&paths), way) {
+            document = changed;
+        }
+    }
+    let mut failures = Vec::new();
+    check(&document, "a pair", false, &mut failures);
+    failures
 }
