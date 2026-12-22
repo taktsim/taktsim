@@ -104,7 +104,7 @@ With it, a tag `v*` can only come from you.
 
    Look at that commit with `git show --stat <sha>`: it is the release pull
    request's last one. Then check that its CI run on `main` is green: pull
-   requests do not run the macOS and Windows tests, so this run is the only
+   requests do not run the Windows tests, so this run is the only
    one that did.
 
    ```sh
@@ -112,7 +112,7 @@ With it, a tag `v*` can only come from you.
    ```
 
    It must say `completed success`, and on its page the jobs `test` and `readme`
-   for Windows and macOS must have run. If it is still running, wait; if it
+   for Windows must have run. If it is still running, wait; if it
    failed, do not tag: the issue "CI failed on main" says what went wrong. Then
    tag it:
 
@@ -126,7 +126,7 @@ With it, a tag `v*` can only come from you.
    at the tag.
 3. **Wait for the release rehearsal.** The tag starts the workflow `release`
    (**Actions → release**). When it is green, a draft release with the
-   changelog, the benchmark report and, from 0.2.0, the four downloads of the
+   changelog, the benchmark report and, from 0.2.0, the downloads of the
    program and `SHA256SUMS` appears under **Releases**. Check it:
    [What to check on the draft](#what-to-check-on-the-draft).
 4. **Start the publishing workflow, yourself, in your browser.** First check
@@ -188,11 +188,10 @@ Only you and others with write access see a draft. Before you publish it (step
    version as the notes: one heading `## 0.3.0`, and no earlier version below it.
    (A final release after a pre-release tag, such as `v1.0.0` after
    `v1.0.0-rc.1`, lists only the commits since the pre-release.)
-2. **The files** (under **Assets**): exactly these six, with the tag's version
-   in each archive's name (ADR-0048):
+2. **The files** (under **Assets**): exactly these five (0.2.0 and 0.2.1
+   have a sixth, for macOS), with the tag's version in each archive's name (ADR-0048):
    - `benchmark-report.md`
    - `SHA256SUMS`
-   - `taktsim-0.3.0-aarch64-apple-darwin.tar.gz`
    - `taktsim-0.3.0-aarch64-unknown-linux-gnu.tar.gz`
    - `taktsim-0.3.0-x86_64-pc-windows-msvc.zip`
    - `taktsim-0.3.0-x86_64-unknown-linux-gnu.tar.gz`
@@ -201,14 +200,14 @@ Only you and others with write access see a draft. Before you publish it (step
 3. **The benchmark report's "Downloads" section:** one line per archive, each
    with **25 of 25** reference models (or as many as `benchmarks/models/` holds)
    giving the golden hashes, and what each needs: glibc 2.28 at most on Linux,
-   no Visual C++ runtime on Windows, macOS 11 on the Mac. The SHA-256 on each
+   no Visual C++ runtime on Windows. The SHA-256 on each
    line is the one in `SHA256SUMS`.
 4. **One download, by hand** (a few minutes; recommended for 0.2.0, the first
    release with downloads): download the archive for your own computer and
    `SHA256SUMS`, and follow [Install](install.md) from step 2: the check says
    `OK`, the first-run steps work as written, and `taktsim --version` prints
    `taktsim 0.3.0`. This is the one thing CI cannot check: GitHub's runners do
-   not put the download mark on files, so the macOS and Windows warnings appear
+   not put the download mark on files, so the Windows warning appears
    only on a real computer.
 
 If anything is wrong, publish nothing: delete the draft (**Delete** on its

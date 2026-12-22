@@ -3,11 +3,12 @@
 - Status: accepted (2026-10-25); amended 2026-10-25: tier 2 dropped;
   amended 2026-12-05: the physical reference machine comes with the viewer;
   amended by ADR-0048: what "a single static binary" means;
-  amended 2026-12-21: macOS and Windows tests run on `main`, not on pull requests
+  amended 2026-12-21: Windows tests run on `main`, not on pull requests;
+  amended 2026-12-22: macOS is no longer a target (owner)
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
-- Spec: §7 Tooling baseline (Linux, macOS, Windows), §9 Performance and
+- Spec: §7 Tooling baseline (Linux, Windows), §9 Performance and
   Model size, §14 reference load ("five-year-old laptop with integrated
   graphics")
 
@@ -40,10 +41,10 @@ tested.
 
 | Tier | Targets | What CI does |
 | --- | --- | --- |
-| 1 | `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` | full test suite, cross-platform golden-trace hash comparison, release binaries and Python wheels (on a pull request, the two Linux targets only: amended 2026-12-21) |
-| — | `x86_64-apple-darwin` (Intel Macs), `aarch64-pc-windows-msvc` (Windows on ARM), musl Linux x86-64 | not supported and not built (amended 2026-10-25); added back as tier 1 when a user needs one |
+| 1 | `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | full test suite, cross-platform golden-trace hash comparison, release binaries and Python wheels (on a pull request, the two Linux targets only: amended 2026-12-21) |
+| — | `aarch64-apple-darwin` and `x86_64-apple-darwin` (Macs), `aarch64-pc-windows-msvc` (Windows on ARM), musl Linux x86-64 | not supported and not built (amended 2026-10-25 and 2026-12-22); added back as tier 1 when a user needs one |
 
-Minimum OS versions: Windows 10, macOS 11, Linux with glibc ≥ 2.28
+Minimum OS versions: Windows 10, Linux with glibc ≥ 2.28
 (`manylinux_2_28`: RHEL 8, Debian 10, Ubuntu 20.04 and later). 32-bit
 targets are not supported.
 
@@ -67,7 +68,7 @@ targets, which covers both CPU architectures.
   binary per target. *Amended by ADR-0048:* a single program per target
   that needs only the operating system: the C runtime linked in on
   Windows; on Linux, glibc linked dynamically, 2.28 or newer (built in
-  the manylinux_2_28 container); on macOS, the system's libraries.
+  the manylinux_2_28 container).
 
 ### Reference hardware
 
@@ -106,7 +107,7 @@ targets, which covers both CPU architectures.
   so some targets from spec §9 may need to be revised downward in
   ADR-0007 at v0.2. That is the intended outcome: the numbers then
   describe what users get.
-- Four tier-1 targets lengthen CI. ARM64 Linux runners are free for public
+- Three tier-1 targets lengthen CI. ARM64 Linux runners are free for public
   repositories on GitHub; Windows is the slowest runner and sets the CI
   time.
 - Someone has to own a physical reference laptop by v0.2.
@@ -129,7 +130,7 @@ rare in companies, and musl only matters for very small containers; none of
 the expected users needs them yet. The three CI jobs are removed. A target
 comes back as tier 1, with a must-pass CI job and wheels, as soon as a user
 needs it. Cross-architecture determinism stays covered: x86-64 (Linux,
-Windows) against ARM64 (Linux, macOS).
+Windows) against ARM64 (Linux).
 
 ## Amendment (2026-12-05)
 
@@ -146,18 +147,37 @@ that brings the viewer".
 
 ## Amendment (2026-12-21)
 
-The owner took the macOS and Windows tests off pull requests. A pull request
-waited a median of 15.5 minutes, most often for the Windows tests, and GitHub
-cancelled macOS jobs that got no machine within 15 minutes (issue #191).
+The owner took the Windows tests, and the macOS ones there were then, off pull
+requests. A pull request waited a median of 15.5 minutes, most often for the
+Windows tests (issue #191).
 
 - **On `main`**, the tests, the hash comparison and the README timing (A8) run
-  on all four targets, for every push that can affect them.
+  on all three targets, for every push that can affect them.
 - **On a pull request**, they run on the two Linux targets. So x86-64 is still
-  compared with ARM64 before a merge. The label `all-targets` runs all four.
+  compared with ARM64 before a merge. The label `all-targets` runs all three.
 - **A failure on `main`** opens an issue. A run whose jobs only never got a
   machine is re-run, up to three times.
 - **A release** is tagged only on a commit whose run on `main` is green, and the
-  release rehearsal still builds and checks the program on all four targets.
+  release rehearsal still builds and checks the program on all three targets.
 
-What this costs: a fault that shows only on Windows or macOS is found after the
+What this costs: a fault that shows only on Windows is found after the
 merge, not before it. Reversing it is a change to `ci/ci-targets.sh`.
+
+## Amendment (2026-12-22)
+
+The owner dropped macOS. GitHub cancels a job that waits 15 minutes for a macOS
+machine, which failed runs on `main` and held up releases although nothing was
+wrong with taktsim. 0.2.1 is the last release with a macOS download.
+
+- **No job runs on macOS**, in CI or in a release, and no wheel will be built
+  for it.
+- **A Mac user** can build the program with `cargo install`. Nothing in the code
+  is removed or made to fail there, but nobody tests it: that it builds, and that
+  it gives the same traces, is likely and not proven.
+- **What the tests lose:** a third operating system, with a math library and a
+  compiler back end of its own. ARM64 is still compared with x86-64, on Linux.
+
+A user who needs macOS brings it back as tier 1, as any other target: its lines
+in `ci/ci-targets.sh`, `release.yml` and the `ci/release-binary*.sh` scripts, and
+its two required checks. The macOS problems since then have to be fixed first,
+and the wait for machines returns with it.

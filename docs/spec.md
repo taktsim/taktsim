@@ -365,7 +365,7 @@ Line coverage ≥ 90 % overall and 100 % branch coverage in `simcode-core` (init
 
 - `rustfmt`, `clippy` pedantic, `cargo-deny` for licenses, duplicate crates and advisories; `ruff` and `pyright` strict for the Python package; TypeScript in strict mode with ESLint (default) for the viewer.
 - `#![deny(missing_docs)]` in every crate and a doc test for every public item (`cargo test --doc`).
-- CI on Linux, macOS and Windows (macOS and Windows on `main`, not on every pull request: ADR-0010, amendment of 2026-12-21); Python wheels built and tested for the three latest Python versions.
+- CI on Linux and Windows (Windows on `main`, not on every pull request: ADR-0010, amendment of 2026-12-21; no macOS: owner, 2026-12-22, ADR-0010); Python wheels built and tested for the three latest Python versions.
 
 ## 8. Data adapters and standards
 
@@ -437,7 +437,7 @@ simcode/
 
 **Tooling**
 
-- Shared `Cargo.lock`; workspace-level lint configuration so every crate runs the same `clippy` rules. Python wheels built with maturin as abi3 wheels for Linux, macOS and Windows (default).
+- Shared `Cargo.lock`; workspace-level lint configuration so every crate runs the same `clippy` rules. Python wheels built with maturin as abi3 wheels for Linux and Windows (default).
 - Conventional Commits; changelog generated from them (default: `git-cliff`). A commit that touches `simcode-core` must reference a test.
 - CI pipeline order: rustfmt → clippy → cargo-deny → unit and property tests → analytical and golden tests → schema and stub freshness → coverage gate → Python binding tests → WebAssembly build → viewer type check and tests → mutation (core only) → engine and frame-time benchmarks → docs build. Every step is a required check on `main`.
 - Releases are cut by tag: crates to crates.io, wheels to PyPI with trusted publishing, docs deployed (default: mdBook plus rustdoc), benchmark report attached to the GitHub release. For v0.1 (ADR-0031, question 1, as amended by ADR-0032): the tag runs the rehearsal and drafts the GitHub release with the changelog and the benchmark report; the owner starts the publishing workflow on the tag and approves it, which publishes the crates from GitHub (the first version with a token kept as a secret of the `crates-io` environment, later versions by trusted publishing), and then publishes the draft; no wheels; the docs deploy from `main` and docs.rs. *Amended by ADR-0048:* from v0.2 the draft release also holds the prebuilt `taktsim` program for each tier-1 target, as `taktsim-<version>-<target>.tar.gz` (`.zip` for Windows), and their `SHA256SUMS`; the rehearsal proves on each target's runner that the program in the archive gives the golden traces' hashes; the programs are not signed yet (owner, 2026-12-08).

@@ -12,7 +12,7 @@
 # per tier-1 target (ADR-0048), and proves on each target's runner that the
 # archive unpacks and the program in it gives the golden traces' hashes.
 # Everything lands in the run's artifacts; on a pushed tag, the report, the
-# changelog, the four archives and their SHA256SUMS also go on a *draft* GitHub
+# changelog, the three archives and their SHA256SUMS also go on a *draft* GitHub
 # release, which only people with write access see until someone publishes it
 # by hand.
 #
@@ -262,7 +262,6 @@ jobs:
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
           - { target: x86_64-pc-windows-msvc, os: windows-2025 }
-          - { target: aarch64-apple-darwin, os: macos-15 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,8 +301,6 @@ jobs:
             rustup_init_sha256: 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
           - target: x86_64-pc-windows-msvc
             os: windows-2025
-          - target: aarch64-apple-darwin
-            os: macos-15
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
     env:
@@ -356,7 +353,6 @@ jobs:
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
           - { target: x86_64-pc-windows-msvc, os: windows-2025 }
-          - { target: aarch64-apple-darwin, os: macos-15 }
     runs-on: ${{ matrix.os }}
     env:
       TARGET: ${{ matrix.target }}
@@ -403,7 +399,7 @@ jobs:
         with:
           pattern: rehearsal-*
           path: parts
-      # The four archives, as the checks unpacked them.
+      # The three archives, as the checks unpacked them.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: download-*
@@ -417,8 +413,8 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; fi
           shopt -s nullglob
           archives=(release/taktsim-*.tar.gz release/taktsim-*.zip)
-          if [ "${#archives[@]}" -ne 4 ]; then
-            echo "error: expected the archives of the four tier-1 targets, found: ${archives[*]:-none}" >&2
+          if [ "${#archives[@]}" -ne 3 ]; then
+            echo "error: expected the archives of the three tier-1 targets, found: ${archives[*]:-none}" >&2
             exit 1
           fi
           (cd release && sha256sum taktsim-*.tar.gz taktsim-*.zip >SHA256SUMS)

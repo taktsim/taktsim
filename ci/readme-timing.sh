@@ -22,7 +22,6 @@ echo
 # The processor is per job: GitHub gives each job a machine of its own.
 case "$(uname -s)" in
   Linux) cpu=$(awk -F': ' '/^model name/ { print $2; exit }' /proc/cpuinfo) ;;
-  Darwin) cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true) ;;
   *) cpu=${PROCESSOR_IDENTIFIER:-} ;;
 esac
 echo "Runner: $(uname -sm), processor: ${cpu:-not reported}"

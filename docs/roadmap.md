@@ -4,7 +4,7 @@ Derived from [spec.md](spec.md) section 11. A tier ships only when every
 acceptance criterion in its row is demonstrated by an automated test or a
 benchmark report. Milestones are ordered: each builds only on the ones
 before it, and each ends with green CI on every tier-1 platform
-(ADR-0010: Windows x86-64, Linux x86-64 and ARM64, macOS ARM64). A milestone
+(ADR-0010: Windows x86-64, Linux x86-64 and ARM64). A milestone
 does not start while an ADR it depends on is proposed.
 
 This page says what is next first, and one line about each finished

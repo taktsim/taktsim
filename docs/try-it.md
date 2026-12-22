@@ -37,8 +37,9 @@ have time for one, take step 15, a week of orders.
 
 You'll have the `taktsim` program on your computer.
 
-[Install](install.md) says how to download it for Windows, macOS or Linux, check the
-download, and get past the warning macOS and Windows show the first time. Then:
+[Install](install.md) says how to download it for Windows or Linux, check the
+download, and get past the warning Windows shows the first time, and what to do on a
+Mac. Then:
 
 ```sh
 taktsim --version

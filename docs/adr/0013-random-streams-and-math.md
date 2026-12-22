@@ -15,7 +15,7 @@
 ## Context
 
 Same model, seed and engine version must give the same trace byte for
-byte on Windows x86-64, Linux x86-64 and ARM64, and macOS ARM64. Two parts
+byte on Windows x86-64, and Linux x86-64 and ARM64. Two parts
 of sampling decide whether that holds:
 
 1. **The generator.** The spec asks for a counter-based generator with one
@@ -113,7 +113,7 @@ which no run budget could interrupt.
   the whole duration range; every constructible distribution, with
   parameters from 10⁻³⁰⁰ to 10³⁰⁰, either samples or reports an overflow.
 - Cross-platform golden test: digests of 10,000 samples per distribution
-  and of the raw stream, identical on all four tier-1 targets in CI.
+  and of the raw stream, identical on every tier-1 target in CI.
 
 ## Consequences
 

@@ -1,7 +1,8 @@
 # ADR-0048: Prebuilt downloads of the program
 
 - Status: accepted (2026-12-08, PR #168), by review; that there are downloads, and that they are
-  not signed for now, by the owner; condensed 2026-12-21
+  not signed for now, by the owner; condensed 2026-12-21; amended
+  2026-12-22: no download for macOS (owner; ADR-0010)
 - Full text, with the measurements:
   `git show c6c70f4:docs/adr/0048-prebuilt-downloads-of-the-program.md`
 
@@ -14,16 +15,16 @@ may not install. ADR-0010 promises one program per target.
 
 ## Decision
 
-### 1. Targets: the four tier-1 targets
+### 1. Targets: the three tier-1 targets
 
 | Target | Runner | Archive |
 | --- | --- | --- |
 | `x86_64-unknown-linux-gnu` | `ubuntu-24.04`, manylinux_2_28 container | `.tar.gz` |
 | `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm`, manylinux_2_28 container | `.tar.gz` |
 | `x86_64-pc-windows-msvc` | `windows-2025` | `.zip` |
-| `aarch64-apple-darwin` | `macos-15` | `.tar.gz` |
 
-Another target comes with its CI tests, not with a download alone.
+Another target comes with its CI tests, not with a download alone. Up to 0.2.1 there was also
+one for `aarch64-apple-darwin`; those stay on their release pages.
 
 ### 2. Linux: glibc 2.28, not musl
 
@@ -35,8 +36,8 @@ traces were the same. It can be added beside this one if the owner brings the ta
 ### 3. Build flags
 
 The workspace's release profile and Rust's default CPU baseline. Any `RUSTFLAGS` in the
-environment fails the build. Only two settings are added: the C runtime linked in on Windows
-(`+crt-static`), and macOS 11 as the oldest macOS. So a download needs only the operating system.
+environment fails the build. Only one setting is added: the C runtime linked in on Windows
+(`+crt-static`). So a download needs only the operating system.
 
 ### 4. Archive names and contents
 
@@ -61,15 +62,14 @@ workflow, such as `cargo-dist`, would fight it.
 2. `--version` agrees, and `describe` runs;
 3. **every** reference model validates and gives the model hash and trace hash of its golden
    snapshot;
-4. it needs no glibc newer than 2.28, no C runtime on Windows, and only system libraries and
-   macOS 11 on a Mac.
+4. it needs no glibc newer than 2.28, and no C runtime on Windows.
 
 It cannot prove that a user's machine accepts an unsigned program. The owner checks that by hand
 on the draft (`docs/releasing.md`).
 
 ### 7. Not signed, for now
 
-Signing costs money, so it is the owner's call. macOS and Windows warn on the first run, and
+Signing costs money, so it is the owner's call. Windows warns on the first run, and
 under Smart App Control or a strict company policy the program cannot run at all.
 `docs/install.md` and the archive's README say what to do. Signing later changes no name, but it
 needs a secret in the release workflow, which is a gate change.
@@ -90,5 +90,5 @@ images and the linkers on them are not, as in every CI job.
 | Decision | Reversing costs after publishing |
 | --- | --- |
 | Archive names, their one folder, `SHA256SUMS` | scripts that download, unpack and check |
-| glibc 2.28 and macOS 11 | raising either drops users; lowering is free |
-| The four targets | removing one drops its users |
+| glibc 2.28 | raising it drops users; lowering is free |
+| The three targets | removing one drops its users, as macOS after 0.2.1 did |

@@ -3,11 +3,11 @@
 # .github/workflows/ci-failed.yml when such a run has failed.
 #
 # - Only jobs that never got a machine: re-run the failed jobs, up to three
-#   times. GitHub cancels a job that waited 15 minutes for a machine (on macOS
-#   that happens often), and the run fails although nothing was found wrong.
+#   times. GitHub cancels a job that waited 15 minutes for a machine, and the
+#   run fails although nothing was found wrong.
 # - Anything else, or no machine after three re-runs: a failure of ci.yml on
 #   main opens an issue, or comments on the open one, because pull requests do
-#   not run the macOS and Windows tests (ADR-0010). On a pull request and in a
+#   not run the Windows tests (ADR-0010). On a pull request and in a
 #   release the run itself says so.
 #
 # A real failure is never re-run, so it is never hidden. A pull request's run
@@ -99,7 +99,7 @@ elif [ "$path" = .github/workflows/ci.yml ] && [ "$event" = push ] && [ "$branch
 
 $why
 
-The macOS and Windows tests run on main and not on pull requests (ADR-0010), so this can be the first time they met the change. No release is tagged until a run on main is green (docs/releasing.md)."
+The Windows tests run on main and not on pull requests (ADR-0010), so this can be the first time they met the change. No release is tagged until a run on main is green (docs/releasing.md)."
 else
   echo "left alone: the run itself reports it"
 fi

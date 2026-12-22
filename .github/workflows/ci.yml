@@ -4,7 +4,7 @@
 # benchmarks) are added with the milestone that creates them.
 # The gates run only when a change can affect them (job changes,
 # ci/changes.sh): a pull request that touches only documentation skips them.
-# On main they run on all four tier-1 targets; on a pull request only on the
+# On main they run on all three tier-1 targets; on a pull request only on the
 # two Linux ones, unless it has the label `all-targets` (ci/ci-targets.sh). A
 # failure on main opens an issue (ci-failed.yml).
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
@@ -20,7 +20,7 @@ permissions:
 
 # A new push to a pull request cancels its older run. On main every push has a
 # group of its own: a shared one keeps only the newest waiting run, and the
-# macOS and Windows tests of the others would never run.
+# Windows tests of the others would never run.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -149,7 +149,7 @@ jobs:
   trace-hashes:
     # A4: the same golden traces, byte for byte, on every tier-1 target
     # (ADR-0010, ADR-0021). Fails if any target's hashes differ. A pull request
-    # compares the targets it runs, x86-64 and ARM64 Linux; main all four.
+    # compares the targets it runs, x86-64 and ARM64 Linux; main all three.
     name: trace hashes (identical on every target)
     needs: [changes, test]
     # Skipped with the tests when a change cannot affect them: there are no
@@ -173,8 +173,8 @@ jobs:
 
   # main requires one check per target, and a pull request would wait forever
   # for a name that no job reports. This job reports, on one small runner, the
-  # targets on which the tests do not run: macOS and Windows on a pull request,
-  # and all four when the change cannot affect the tests.
+  # targets on which the tests do not run: Windows on a pull request,
+  # and all three when the change cannot affect the tests.
   test-not-needed:
     name: test (${{ matrix.target }})
     needs: changes

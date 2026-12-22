@@ -71,8 +71,8 @@ component is not in the trace; its invariants check it, since a replay runs with
 - `insta`, plain text. `golden::record` runs, reads back and replays a model and returns the
   snapshot: provenance without the engine version, counts, the stream hash and the first and last
   records. So a release changes no snapshot, and a changed record always does.
-- `ci/trace-hashes.sh` fails unless all four targets give the same cases with the same hashes
-  (all four on `main`; on a pull request, x86-64 and ARM64 Linux, ADR-0010). The
+- `ci/trace-hashes.sh` fails unless every tier-1 target gives the same cases with the same hashes
+  (all three on `main`; on a pull request, x86-64 and ARM64 Linux, ADR-0010). The
   `main` ruleset decides whether it is required; today it is not (CLAUDE.md).
 
 ### CSV export

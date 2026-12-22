@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests for ci/ci-targets.sh. In every case the four required checks are each
+# Tests for ci/ci-targets.sh. In every case the three required checks are each
 # reported once: by a job that runs or by its stand-in.
 # Usage: ci/ci-targets-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 linux="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
-others="x86_64-pc-windows-msvc aarch64-apple-darwin"
+others="x86_64-pc-windows-msvc"
 failures=0
 
 # expect <case> <rust> <event> <label> <targets that run> <targets that do not>
