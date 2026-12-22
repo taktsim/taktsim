@@ -240,3 +240,47 @@ fn line_c_throughput_matches_its_closed_form() {
     assert!((passes - 2.0 * reworks).abs() <= 2.0, "{passes} {reworks}");
     assert!(value(&doc, "utilization(weld)", &[]) > 0.99);
 }
+
+/// A repair bench beside the line (ADR-0053), two variants in turn, horizon 55 min.
+///
+/// `basic` at 10 min: tested 10–11, passes, delivered at 11. `premium` at 20: tested
+/// 20–23, fails its first test for certain; at the bench 23–28; tested again 28–31 and
+/// passes its retest, delivered at 31. `basic` at 30 waits in the Source from 30 to 31,
+/// is tested 31–32 and delivered at 32; the Source's next interval starts at 31.
+/// `premium` at 41: 41–44, 44–49, 49–52, delivered at 52. `basic` at 51 waits until 52,
+/// tested 52–53, delivered at 53.
+///
+/// So the test decides 7 outcomes, 5 passed and 2 rework, and is busy 3 × 1 + 4 × 3 =
+/// 15 min; the bench is busy 2 × 5 = 10 min and never blocked. A lead time starts when
+/// the unit leaves the Source (ADR-0025 §1): 1, 11, 1, 11 and 1 min, 25 in all. In the bench's line is one unit for 10 min.
+#[test]
+fn a_repair_bench_beside_the_line_matches_hand_counts() {
+    let doc = result(
+        "bench",
+        "format: \"1.0\"\nmodel: {name: bench}\n\
+         experiment: {type: terminating, horizon: 55min}\n\
+         components:\n\
+         - {id: source, type: Source, interarrival: 10min, sequence: [basic, premium]}\n\
+         - {id: qc, type: Inspection, inspection_time: 1min, inspection_time_by_variant: {premium: 3min}, \
+         rework_rate: 0%, rework_rate_by_variant: {premium: 100%}, rework_to: repair, \
+         retest: {scrap_rate: 0%, rework_rate: 0%}}\n\
+         - {id: repair, type: Machine, cycle_time: 5min}\n\
+         - {id: sink, type: Sink}\n\
+         flow: [[source, qc, sink], [repair, qc]]\n",
+    );
+    outcomes(&doc, [5, 2, 0]);
+    check(&doc, "delivered(sink)", &[], 5.0);
+    check(&doc, "utilization(qc)", &[], 15.0 / 55.0);
+    check(&doc, "utilization(repair)", &[], 10.0 / 55.0);
+    check(&doc, "wip(repair)", &[], 10.0 / 55.0);
+    let bench = |state| [("resource", "repair"), ("state", state)];
+    check(&doc, "state_shares(repair)", &bench("busy"), 10.0 / 55.0);
+    check(&doc, "state_shares(repair)", &bench("blocked"), 0.0);
+    check(
+        &doc,
+        "lead_time(sink)",
+        &[("statistic", "mean")],
+        60.0 * 25.0 / 5.0,
+    );
+    check(&doc, "lead_time(sink)", &[("statistic", "max")], 660.0);
+}

@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_repair_rho80
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: 7b34ed9051446c645dd10cd9c10d4b368e0d2e82db6d2aa0caf8c4bc3f6150ed
+system hash: 68746d96e7cea750d28faaed045f82b6b7595dd8023849cf4b9e12b27a328cab
+seed: 1
+components: source, queue, test, repair, sink
+records: 80948 (46992 events) in 45 chunks
+stream sha256: 310b136909f88f1035725c9e6e359806e811deb86f8552b0ac626b6c8a9f1fce
+end: 10h (horizon)
+---
+0s note by source VariantName { id: VariantId(0), name: "default" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by repair MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+4.319136706s event #0 source -> source NextArrival
+4.319136706s item 0 created by source
+4.319136706s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+4.319136706s event #1 source -> queue Offer
+4.319136706s event #2 queue -> source Accept
+4.319136706s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+4.319136706s event #3 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s event #5 queue -> test Offer
+4.319136706s event #6 test -> queue Accept
+4.319136706s event #7 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+4.859104222s event #8 test -> test CycleDone { item: ItemId(0) }
+4.859104222s decision by test InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.4474195856327482) })
+4.859104222s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+4.859104222s event #9 test -> sink Offer
+4.859104222s event #10 sink -> test Accept
+4.859104222s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+4.859104222s event #11 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+4.859104222s item 0 delivered by sink
+17.303764703s event #4 source -> source NextArrival
+17.303764703s item 1 created by source
+17.303764703s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+17.303764703s event #12 source -> queue Offer
+17.303764703s event #13 queue -> source Accept
+17.303764703s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+17.303764703s event #14 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s event #16 queue -> test Offer
+17.303764703s event #17 test -> queue Accept
+17.303764703s event #18 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+20.601190904s event #15 source -> source NextArrival
+20.601190904s item 2 created by source
+20.601190904s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+20.601190904s event #20 source -> queue Offer
+20.601190904s event #21 queue -> source Accept
+20.601190904s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+20.601190904s event #22 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+20.601190904s event #24 queue -> test Offer
+21.779981302s event #19 test -> test CycleDone { item: ItemId(1) }
+21.779981302s decision by test InspectionDecision(InspectionDecision { item: ItemId(1), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.27378629417786515) })
+21.779981302s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+21.779981302s event #25 test -> sink Offer
+21.779981302s event #26 sink -> test Accept
+21.779981302s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+21.779981302s event #27 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+21.779981302s item 1 delivered by sink
+21.779981302s event #28 test -> queue Accept
+21.779981302s event #29 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+21.779981302s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+22.688456441s event #30 test -> test CycleDone { item: ItemId(2) }
+22.688456441s decision by test InspectionDecision(InspectionDecision { item: ItemId(2), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.4630101947348432) })
+22.688456441s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+22.688456441s event #31 test -> sink Offer
+22.688456441s event #32 sink -> test Accept
+22.688456441s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+22.688456441s event #33 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 2
+22.688456441s item 2 delivered by sink
+42.835743625s event #23 source -> source NextArrival
+42.835743625s item 3 created by source
+42.835743625s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+42.835743625s event #34 source -> queue Offer
+42.835743625s event #35 queue -> source Accept
+42.835743625s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+42.835743625s event #36 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s event #38 queue -> test Offer
+42.835743625s event #39 test -> queue Accept
+42.835743625s event #40 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+42.882059287s event #41 test -> test CycleDone { item: ItemId(3) }
+42.882059287s decision by test InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.41097473499233816) })
+42.882059287s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+42.882059287s event #42 test -> sink Offer
+42.882059287s event #43 sink -> test Accept
+42.882059287s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+42.882059287s event #44 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+42.882059287s item 3 delivered by sink
+48.071513709s event #37 source -> source NextArrival
+48.071513709s item 4 created by source
+48.071513709s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+48.071513709s event #45 source -> queue Offer
+48.071513709s event #46 queue -> source Accept
+48.071513709s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+48.071513709s event #47 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s event #49 queue -> test Offer
+48.071513709s event #50 test -> queue Accept
+48.071513709s event #51 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+51.674845016s event #52 test -> test CycleDone { item: ItemId(4) }
+51.674845016s decision by test InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.5739699318435939) })
+51.674845016s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+51.674845016s event #53 test -> sink Offer
+51.674845016s event #54 sink -> test Accept
+51.674845016s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+51.674845016s event #55 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+51.674845016s item 4 delivered by sink
+51.878465721s event #48 source -> source NextArrival
+51.878465721s item 5 created by source
+51.878465721s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+51.878465721s event #56 source -> queue Offer
+51.878465721s event #57 queue -> source Accept
+51.878465721s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+51.878465721s event #58 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s event #60 queue -> test Offer
+51.878465721s event #61 test -> queue Accept
+51.878465721s event #62 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+59.000679866s event #63 test -> test CycleDone { item: ItemId(5) }
+59.000679866s decision by test InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.040734093945509975) })
+59.000679866s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+59.000679866s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+59.000679866s event #64 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 5
+59.000679866s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+85.037394303s event #59 source -> source NextArrival
+85.037394303s item 6 created by source
+85.037394303s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+85.037394303s event #66 source -> queue Offer
+85.037394303s event #67 queue -> source Accept
+85.037394303s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+85.037394303s event #68 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s event #70 queue -> test Offer
+85.037394303s event #71 test -> queue Accept
+85.037394303s event #72 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+85.336914268s event #73 test -> test CycleDone { item: ItemId(6) }
+85.336914268s decision by test InspectionDecision(InspectionDecision { item: ItemId(6), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.5026188443062992) })
+85.336914268s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+85.336914268s event #74 test -> sink Offer
+85.336914268s event #75 sink -> test Accept
+85.336914268s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+85.336914268s event #76 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 6
+85.336914268s item 6 delivered by sink
+88.200062974s event #69 source -> source NextArrival
+88.200062974s item 7 created by source
+88.200062974s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+88.200062974s event #77 source -> queue Offer
+88.200062974s event #78 queue -> source Accept
+88.200062974s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+88.200062974s event #79 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+88.200062974s event #81 queue -> test Offer
+88.200062974s event #82 test -> queue Accept
+88.200062974s event #83 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+88.200062974s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+88.596891969s event #84 test -> test CycleDone { item: ItemId(7) }
+88.596891969s decision by test InspectionDecision(InspectionDecision { item: ItemId(7), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.46499676472543705) })
+88.596891969s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+88.596891969s event #85 test -> sink Offer
+88.596891969s event #86 sink -> test Accept
+88.596891969s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+88.596891969s event #87 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 7
+88.596891969s item 7 delivered by sink
+90.85798521s event #80 source -> source NextArrival
+90.85798521s item 8 created by source
+90.85798521s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+90.85798521s event #88 source -> queue Offer
+90.85798521s event #89 queue -> source Accept
+90.85798521s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+90.85798521s event #90 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+90.85798521s event #92 queue -> test Offer
+90.85798521s event #93 test -> queue Accept
+90.85798521s event #94 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+90.85798521s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+92.00045069s event #91 source -> source NextArrival
+92.00045069s item 9 created by source
+92.00045069s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+92.00045069s event #96 source -> queue Offer
+92.00045069s event #97 queue -> source Accept
+92.00045069s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+92.00045069s event #98 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+92.00045069s event #100 queue -> test Offer
+93.531678449s event #95 test -> test CycleDone { item: ItemId(8) }
+93.531678449s decision by test InspectionDecision(InspectionDecision { item: ItemId(8), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.3436602703699846) })
+93.531678449s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93.531678449s event #101 test -> sink Offer
+93.531678449s event #102 sink -> test Accept
+93.531678449s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+93.531678449s event #103 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 8
+93.531678449s item 8 delivered by sink
+93.531678449s event #104 test -> queue Accept
+93.531678449s event #105 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+93.531678449s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+99.949611407s event #106 test -> test CycleDone { item: ItemId(9) }
+99.949611407s decision by test InspectionDecision(InspectionDecision { item: ItemId(9), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.6791957845301219) })
+99.949611407s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+99.949611407s event #107 test -> sink Offer
+99.949611407s event #108 sink -> test Accept
+99.949611407s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+99.949611407s event #109 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 9
+99.949611407s item 9 delivered by sink
+103.765317246s event #99 source -> source NextArrival
+103.765317246s item 10 created by source
+103.765317246s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+103.765317246s event #110 source -> queue Offer
+103.765317246s event #111 queue -> source Accept
+103.765317246s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+103.765317246s event #112 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+103.765317246s event #114 queue -> test Offer
+103.765317246s event #115 test -> queue Accept
+103.765317246s event #116 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+103.765317246s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+107.105068086s event #113 source -> source NextArrival
+107.105068086s item 11 created by source
+107.105068086s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+107.105068086s event #118 source -> queue Offer
+107.105068086s event #119 queue -> source Accept
+107.105068086s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+107.105068086s event #120 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+107.105068086s event #122 queue -> test Offer
+109.449447995s event #121 source -> source NextArrival
+109.449447995s item 12 created by source
+109.449447995s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+109.449447995s event #123 source -> queue Offer
+109.449447995s event #124 queue -> source Accept
+109.449447995s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+109.449447995s event #125 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+113.23223636s event #117 test -> test CycleDone { item: ItemId(10) }
+113.23223636s decision by test InspectionDecision(InspectionDecision { item: ItemId(10), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.08468293495703205) })
+113.23223636s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+113.23223636s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+113.23223636s event #127 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 10
+113.23223636s event #128 test -> queue Accept
+113.23223636s event #129 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+113.23223636s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+113.23223636s event #130 queue -> test Offer
+119.467925123s event #131 test -> test CycleDone { item: ItemId(11) }
+119.467925123s decision by test InspectionDecision(InspectionDecision { item: ItemId(11), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.5598147163929189) })
+119.467925123s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+119.467925123s event #132 test -> sink Offer
+119.467925123s event #133 sink -> test Accept
+119.467925123s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+119.467925123s event #134 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 11
+119.467925123s item 11 delivered by sink
+119.467925123s event #135 test -> queue Accept
+119.467925123s event #136 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+119.467925123s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+121.204088865s event #137 test -> test CycleDone { item: ItemId(12) }
+121.204088865s decision by test InspectionDecision(InspectionDecision { item: ItemId(12), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.6836209705974233) })
+121.204088865s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+121.204088865s event #138 test -> sink Offer
+121.204088865s event #139 sink -> test Accept
+121.204088865s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+121.204088865s event #140 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 12
+121.204088865s item 12 delivered by sink
+124.096877271s event #126 source -> source NextArrival
+124.096877271s item 13 created by source
+124.096877271s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+124.096877271s event #141 source -> queue Offer
+124.096877271s event #142 queue -> source Accept
+124.096877271s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+124.096877271s event #143 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+124.096877271s event #145 queue -> test Offer
+124.096877271s event #146 test -> queue Accept
+124.096877271s event #147 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+124.096877271s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+128.823108166s event #144 source -> source NextArrival
+128.823108166s item 14 created by source
+128.823108166s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+128.823108166s event #149 source -> queue Offer
+128.823108166s event #150 queue -> source Accept
+128.823108166s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+128.823108166s event #151 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+128.823108166s event #153 queue -> test Offer
+139.409725199s event #152 source -> source NextArrival
+139.409725199s item 15 created by source
+139.409725199s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+139.409725199s event #154 source -> queue Offer
+139.409725199s event #155 queue -> source Accept
+139.409725199s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+139.409725199s event #156 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+148.921205657s event #157 source -> source NextArrival
+148.921205657s item 16 created by source
+148.921205657s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+148.921205657s event #158 source -> queue Offer
+148.921205657s event #159 queue -> source Accept
+148.921205657s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+148.921205657s event #160 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+156.054592574s event #148 test -> test CycleDone { item: ItemId(13) }
+156.054592574s decision by test InspectionDecision(InspectionDecision { item: ItemId(13), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.8900224961810087) })
+156.054592574s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+156.054592574s event #162 test -> sink Offer
+156.054592574s event #163 sink -> test Accept
+156.054592574s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+156.054592574s event #164 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 13
+156.054592574s item 13 delivered by sink
+156.054592574s event #165 test -> queue Accept
+156.054592574s event #166 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+156.054592574s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+156.054592574s event #167 queue -> test Offer
+162.840846418s event #168 test -> test CycleDone { item: ItemId(14) }
+162.840846418s decision by test InspectionDecision(InspectionDecision { item: ItemId(14), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.7619827806757679) })
+162.840846418s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+162.840846418s event #169 test -> sink Offer
+162.840846418s event #170 sink -> test Accept
+162.840846418s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+162.840846418s event #171 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 14
+162.840846418s item 14 delivered by sink
+162.840846418s event #172 test -> queue Accept
+162.840846418s event #173 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+162.840846418s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+162.840846418s event #174 queue -> test Offer
+163.865761912s event #161 source -> source NextArrival
+163.865761912s item 17 created by source
+163.865761912s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+163.865761912s event #176 source -> queue Offer
+163.865761912s event #177 queue -> source Accept
+163.865761912s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+163.865761912s event #178 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+164.361743119s event #175 test -> test CycleDone { item: ItemId(15) }
+164.361743119s decision by test InspectionDecision(InspectionDecision { item: ItemId(15), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.1661172575144364) })
+164.361743119s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+164.361743119s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+164.361743119s event #180 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 15
+164.361743119s event #181 test -> queue Accept
+164.361743119s event #182 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+164.361743119s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+164.361743119s event #183 queue -> test Offer
+165.000038151s event #184 test -> test CycleDone { item: ItemId(16) }
+165.000038151s decision by test InspectionDecision(InspectionDecision { item: ItemId(16), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.40608446361985095) })
+165.000038151s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+165.000038151s event #185 test -> sink Offer
+165.000038151s event #186 sink -> test Accept
+165.000038151s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+165.000038151s event #187 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 16
+165.000038151s item 16 delivered by sink
+165.000038151s event #188 test -> queue Accept
+165.000038151s event #189 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+165.000038151s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+167.476045985s event #179 source -> source NextArrival
+167.476045985s item 18 created by source
+167.476045985s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+167.476045985s event #191 source -> queue Offer
+167.476045985s event #192 queue -> source Accept
+167.476045985s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+167.476045985s event #193 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+167.476045985s event #195 queue -> test Offer
+167.607413798s event #190 test -> test CycleDone { item: ItemId(17) }
+167.607413798s decision by test InspectionDecision(InspectionDecision { item: ItemId(17), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.9347699798124877) })
+167.607413798s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+167.607413798s event #196 test -> sink Offer
+167.607413798s event #197 sink -> test Accept
+167.607413798s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+167.607413798s event #198 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 17
+167.607413798s item 17 delivered by sink
+167.607413798s event #199 test -> queue Accept
+167.607413798s event #200 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+167.607413798s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+169.653747883s event #201 test -> test CycleDone { item: ItemId(18) }
+169.653747883s decision by test InspectionDecision(InspectionDecision { item: ItemId(18), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.02823074111389101) })
+169.653747883s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+169.653747883s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+169.653747883s event #202 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 18
+185.127024673s event #194 source -> source NextArrival
+185.127024673s item 19 created by source
+185.127024673s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+185.127024673s event #203 source -> queue Offer
+185.127024673s event #204 queue -> source Accept
+185.127024673s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+185.127024673s event #205 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+185.127024673s event #207 queue -> test Offer
+185.127024673s event #208 test -> queue Accept
+185.127024673s event #209 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+185.127024673s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+185.915272325s event #210 test -> test CycleDone { item: ItemId(19) }
+185.915272325s decision by test InspectionDecision(InspectionDecision { item: ItemId(19), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.3182916206945704) })
+185.915272325s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+185.915272325s event #211 test -> sink Offer
+185.915272325s event #212 sink -> test Accept
+185.915272325s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+185.915272325s event #213 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 19
+185.915272325s item 19 delivered by sink
+198.442982492s event #206 source -> source NextArrival
+198.442982492s item 20 created by source
+198.442982492s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+198.442982492s event #214 source -> queue Offer
+198.442982492s event #215 queue -> source Accept
+198.442982492s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+198.442982492s event #216 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+198.442982492s event #218 queue -> test Offer
+198.442982492s event #219 test -> queue Accept
+198.442982492s event #220 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+198.442982492s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+198.532495224s event #217 source -> source NextArrival
+198.532495224s item 21 created by source
+198.532495224s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+198.532495224s event #222 source -> queue Offer
+198.532495224s event #223 queue -> source Accept
+198.532495224s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+198.532495224s event #224 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 21
+198.532495224s event #226 queue -> test Offer
+198.851299435s event #225 source -> source NextArrival
+198.851299435s item 22 created by source
+198.851299435s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+198.851299435s event #227 source -> queue Offer
+198.851299435s event #228 queue -> source Accept
+198.851299435s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+198.851299435s event #229 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
+202.154908491s event #230 source -> source NextArrival
+... 80448 records not shown ...
+35958.700890593s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35958.700890593s event #46936 source -> queue Offer
+35958.700890593s event #46937 queue -> source Accept
+35958.700890593s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35958.700890593s event #46938 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
+35958.700890593s event #46940 queue -> test Offer
+35961.304727517s event #46935 test -> test CycleDone { item: ItemId(3578) }
+35961.304727517s decision by test InspectionDecision(InspectionDecision { item: ItemId(3578), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.8736210378038548) })
+35961.304727517s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35961.304727517s event #46941 test -> sink Offer
+35961.304727517s event #46942 sink -> test Accept
+35961.304727517s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35961.304727517s event #46943 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3578
+35961.304727517s item 3578 delivered by sink
+35961.304727517s event #46944 test -> queue Accept
+35961.304727517s event #46945 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
+35961.304727517s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35964.155408725s event #46800 repair -> repair CycleDone { item: ItemId(3558) }
+35964.155408725s note by repair MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35964.155408725s event #46947 repair -> queue Offer
+35964.155408725s event #46948 queue -> repair Accept
+35964.155408725s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35964.155408725s event #46949 repair -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3558
+35964.155408725s event #46951 queue -> test Offer
+35964.60398379s event #46946 test -> test CycleDone { item: ItemId(3579) }
+35964.60398379s decision by test InspectionDecision(InspectionDecision { item: ItemId(3579), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.5082458033658138) })
+35964.60398379s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35964.60398379s event #46952 test -> sink Offer
+35964.60398379s event #46953 sink -> test Accept
+35964.60398379s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35964.60398379s event #46954 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3579
+35964.60398379s item 3579 delivered by sink
+35964.60398379s event #46955 test -> queue Accept
+35964.60398379s event #46956 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3558
+35964.60398379s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35965.308768918s event #46939 source -> source NextArrival
+35965.308768918s item 3580 created by source
+35965.308768918s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35965.308768918s event #46958 source -> queue Offer
+35965.308768918s event #46959 queue -> source Accept
+35965.308768918s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35965.308768918s event #46960 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3580
+35965.308768918s event #46962 queue -> test Offer
+35968.679379077s event #46957 test -> test CycleDone { item: ItemId(3558) }
+35968.679379077s decision by test InspectionDecision(InspectionDecision { item: ItemId(3558), outcome: Pass, retest: false, limited: false, reworks: 1, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.8320736762107607) })
+35968.679379077s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35968.679379077s event #46963 test -> sink Offer
+35968.679379077s event #46964 sink -> test Accept
+35968.679379077s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35968.679379077s event #46965 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 1 } }), item 3558
+35968.679379077s item 3558 delivered by sink
+35968.679379077s event #46966 test -> queue Accept
+35968.679379077s event #46967 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3580
+35968.679379077s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35972.977745106s event #46961 source -> source NextArrival
+35972.977745106s item 3581 created by source
+35972.977745106s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35972.977745106s event #46969 source -> queue Offer
+35972.977745106s event #46970 queue -> source Accept
+35972.977745106s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35972.977745106s event #46971 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3581
+35972.977745106s event #46973 queue -> test Offer
+35980.431053321s event #46968 test -> test CycleDone { item: ItemId(3580) }
+35980.431053321s decision by test InspectionDecision(InspectionDecision { item: ItemId(3580), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.510964447215419) })
+35980.431053321s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35980.431053321s event #46974 test -> sink Offer
+35980.431053321s event #46975 sink -> test Accept
+35980.431053321s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35980.431053321s event #46976 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3580
+35980.431053321s item 3580 delivered by sink
+35980.431053321s event #46977 test -> queue Accept
+35980.431053321s event #46978 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3581
+35980.431053321s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35980.495219755s event #46972 source -> source NextArrival
+35980.495219755s item 3582 created by source
+35980.495219755s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
+35980.495219755s event #46980 source -> queue Offer
+35980.495219755s event #46981 queue -> source Accept
+35980.495219755s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+35980.495219755s event #46982 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3582
+35980.495219755s event #46984 queue -> test Offer
+35981.311877487s event #46979 test -> test CycleDone { item: ItemId(3581) }
+35981.311877487s decision by test InspectionDecision(InspectionDecision { item: ItemId(3581), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.9402514743841627) })
+35981.311877487s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35981.311877487s event #46985 test -> sink Offer
+35981.311877487s event #46986 sink -> test Accept
+35981.311877487s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35981.311877487s event #46987 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3581
+35981.311877487s item 3581 delivered by sink
+35981.311877487s event #46988 test -> queue Accept
+35981.311877487s event #46989 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3582
+35981.311877487s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+35993.449086979s event #46990 test -> test CycleDone { item: ItemId(3582) }
+35993.449086979s decision by test InspectionDecision(InspectionDecision { item: ItemId(3582), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.8350985988133196) })
+35993.449086979s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+35993.449086979s event #46991 test -> sink Offer
+35993.449086979s event #46992 sink -> test Accept
+35993.449086979s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+35993.449086979s event #46993 test -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3582
+35993.449086979s item 3582 delivered by sink

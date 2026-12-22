@@ -1,0 +1,24 @@
+# Analytical reference: a test with a repair bench beside the line, in steady state, both
+# at ρ = 0.8. Units arrive at λ = 0.1/s (exponential gaps of 10 s). Every test sends its
+# unit to the bench with probability p = 0.2, and the bench gives it back to the queue
+# before the test. So the test sees λ/(1 − p) = 0.125/s and the bench p · 0.125 = 0.025/s.
+# Exponential services of mean 6.4 s and 32 s give ρ = 0.8 at both; the buffer of 100,000
+# places never fills, and the bench's queue has no limit, so nothing is ever blocked. An
+# open network of queues with feedback (Jackson): in steady state the numbers at the two
+# stations are those of two independent M/M/1 queues. Closed form:
+#   throughput λ = 0.1 items/s
+#   WIP        L = 4 + 4 = 8 items
+#   lead time  W = L/λ = 80 s (Little's law)
+#   utilization  0.8 at the test and at the bench
+format: "1.0"
+model: {name: repair-rho80, seed: 1}
+experiment: {type: steady_state, horizon: 10h, warm_up: {detect: mser5}}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 10s}}
+  - {id: queue, type: Buffer, capacity: 100000 parts}
+  - {id: test, type: Inspection, inspection_time: {dist: exponential, mean: 6.4s}, rework_rate: 20%, rework_to: repair}
+  - {id: repair, type: Machine, cycle_time: {dist: exponential, mean: 32s}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, queue, test, sink]
+  - [repair, queue]

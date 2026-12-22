@@ -1,0 +1,15 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 10s}"])
+    c1["queue<br/>Buffer<br/>capacity: 100000 parts"]
+    c2["test<br/>Inspection<br/>inspection_time: {dist: exponential, mean: 6.4s}<br/>rework_rate: 20%<br/>rework_to: repair"]
+    c3["repair<br/>Machine<br/>cycle_time: {dist: exponential, mean: 32s}"]
+    c4(["sink<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c2 --> c4
+    c3 --> c1
+    c2 -.->|"rework_to"| c3
