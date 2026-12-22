@@ -12,6 +12,9 @@ const BASE: u64 = 16 * MIB;
 const PER_DELIVERED: u64 = 8;
 /// What a run holds per item alive at once, in bytes.
 const PER_ALIVE: u64 = 128;
+/// What a run's results hold per order of the model, in bytes: a row in each of the
+/// order metrics (issue #219).
+const PER_ORDER: u64 = 16 * 1024;
 /// Bytes in a MiB.
 const MIB: u64 = 1024 * 1024;
 /// The memory replications at once may take without `--max-memory-mib`: the spec's
@@ -19,10 +22,11 @@ const MIB: u64 = 1024 * 1024;
 pub(crate) const DEFAULT_MAX_MEMORY_MIB: u64 = 2048;
 
 /// The estimated memory of one replication that delivered `delivered` units with at
-/// most `peak_alive` items alive at once, in bytes.
-pub(crate) const fn estimate(delivered: u64, peak_alive: u64) -> u64 {
+/// most `peak_alive` items alive at once, of a model with `orders` orders, in bytes.
+pub(crate) const fn estimate(delivered: u64, peak_alive: u64, orders: u64) -> u64 {
     BASE.saturating_add(PER_DELIVERED.saturating_mul(delivered))
         .saturating_add(PER_ALIVE.saturating_mul(peak_alive))
+        .saturating_add(PER_ORDER.saturating_mul(orders))
 }
 
 /// How many replications run at once: the smallest of `cores`, `threads` and the
@@ -58,15 +62,23 @@ mod tests {
 
     #[test]
     fn the_estimate_of_adr_0025() {
-        assert_eq!(estimate(0, 0), 16 * MIB);
+        assert_eq!(estimate(0, 0, 0), 16 * MIB);
         // 1,000 delivered and 50 alive at once: 16 MiB + 8,000 B + 6,400 B.
-        assert_eq!(estimate(1_000, 50), 16 * MIB + 8_000 + 6_400);
-        assert_eq!(estimate(u64::MAX, u64::MAX), u64::MAX, "saturates");
+        assert_eq!(estimate(1_000, 50, 0), 16 * MIB + 8_000 + 6_400);
+        // Issue #219: 20,000 orders take about 330 MiB, so 2 GiB hold six runs at once.
+        let orders = estimate(20_000, 20_000, 20_000);
+        assert_eq!(orders, 16 * MIB + 160_000 + 2_560_000 + 327_680_000);
+        assert_eq!(parallel(n(12), None, None, orders), n(6));
+        assert_eq!(
+            estimate(u64::MAX, u64::MAX, u64::MAX),
+            u64::MAX,
+            "saturates"
+        );
     }
 
     #[test]
     fn the_smallest_of_three_and_at_least_one() {
-        let small = estimate(0, 0);
+        let small = estimate(0, 0, 0);
         // 2048 MiB over 16 MiB is 128: the cores decide.
         assert_eq!(parallel(n(8), None, None, small), n(8));
         assert_eq!(parallel(n(8), Some(n(3)), None, small), n(3));
@@ -89,12 +101,13 @@ mod tests {
             mib in proptest::option::of(1_u64..1_000_000),
             delivered in any::<u64>(),
             alive in any::<u64>(),
+            orders in any::<u64>(),
         ) {
             let count = parallel(
                 n(cores),
                 threads.map(n),
                 mib.and_then(NonZeroU64::new),
-                estimate(delivered, alive),
+                estimate(delivered, alive, orders),
             );
             prop_assert!(count.get() <= cores);
             prop_assert!(threads.is_none_or(|t| count.get() <= t));

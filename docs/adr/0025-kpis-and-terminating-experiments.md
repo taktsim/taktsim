@@ -168,7 +168,8 @@ stop is never stored. The lowest failing seed is the one reported.
 - Workers run into `tmp/`; one coordinator commits and decides through a pure `Sequencer`,
   whose decision is a function of the value matrix, the targets and the minimum.
 - `rayon` in `taktsim-run` only (**R1**), with an explicit thread count, never the environment's.
-- The first run goes alone and gives a memory estimate. Parallel runs are limited by cores,
+- The first run goes alone and gives a memory estimate, which counts the units it delivered, the
+  most alive at once and the model's orders. Parallel runs are limited by cores,
   `--threads`, and `--max-memory-mib` (default 2048) ÷ estimate, at least 1. With `--no-traces`
   they are also limited by 4 GiB ÷ the first run's trace, which each writes while it runs. The
   `run.threads` line gives the most that ran together.
