@@ -19,8 +19,8 @@ v0.1 and v0.2 is done.
 
 **Next is the release of v0.3 Lines** (ADR-0050): which kinds of line a model
 can describe. M21 to M25 are done. M26, the release pull request (PR #229),
-waits for the owner's approval; after it merges the owner tags and publishes
-0.3.0 ([`docs/releasing.md`](releasing.md)). Then comes v0.4 Calibrate.
+is merged; 0.3.0 ships without a macOS build (owner, 2026-12-22, PR #234), so
+the owner tags PR #234's last commit and publishes 0.3.0 ([`docs/releasing.md`](releasing.md)). Then comes v0.4 Calibrate.
 
 Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
 v0.3" below).
