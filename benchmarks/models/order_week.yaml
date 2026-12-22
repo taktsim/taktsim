@@ -1,0 +1,49 @@
+# A week of orders: bottles are filled, checked and packed 12 to a carton with a sheet
+# from a supply that never ends. The Source of bottles gives out exactly what the orders
+# need, 12 for each carton ordered, by release date and then by the order of the list.
+#
+# A carton belongs to the orders of all its bottles, so an order is complete when its last
+# bottle has left in a carton or was scrapped, and at least one has left. A scrapped
+# bottle is not made again: the cartons after it take bottles of the next order.
+#
+# On time + late + open + not due = 8 orders, and the bottles released are 12 x the 340
+# cartons of the first seven, 4,080: `W10-8` is released after the end.
+format: "1.0"
+model: {name: order-week, seed: 1}
+experiment: {type: terminating, horizon: 102h, start: "2026-03-02T06:00:00+01:00"}
+materials:
+  - {id: bottle, unit: parts}
+  - {id: sheet, unit: parts}
+products:
+  - {id: carton, bom: [{material: bottle, qty: 12 parts}, {material: sheet, qty: 1 parts}]}
+orders:
+  - {id: W10-1, product: carton, variant: still, quantity: 60 parts, release: "2026-03-02", due: "2026-03-02T18:00"}
+  - {id: W10-2, product: carton, variant: sparkling, quantity: 40 parts, release: "2026-03-02", due: "2026-03-02T18:00", priority: 1}
+  - {id: W10-3, product: carton, variant: still, quantity: 30 parts, release: "2026-03-03", due: "2026-03-03T12:00"}
+  - {id: W10-4, product: carton, variant: sparkling, quantity: 50 parts, release: "2026-03-03", due: "2026-03-04T08:00"}
+  - {id: W10-5, product: carton, variant: still, quantity: 70 parts, release: "2026-03-04", due: "2026-03-05"}
+  - {id: W10-6, product: carton, variant: sparkling, quantity: 50 parts, release: "2026-03-04T10:00", due: "2026-03-05"}
+  - {id: W10-7, product: carton, variant: still, quantity: 40 parts, release: "2026-03-05", due: "2026-03-07"}
+  - {id: W10-8, product: carton, variant: still, quantity: 20 parts, release: "2026-03-07", due: "2026-03-09"}
+components:
+  - id: day
+    type: ShiftCalendar
+    pattern: [{shift: day, days: [mon, tue, wed, thu, fri], from: "06:00", to: "16:00", breaks: [{from: "11:00", to: "11:30"}]}]
+  - {id: bottles, type: Source, material: bottle, releases: orders, variants: [still, sparkling]}
+  - {id: sheets, type: Source, material: sheet, interarrival: 4min}
+  - id: fill
+    type: Machine
+    cycle_time: {dist: normal, mean: 24s, sd: 2s}
+    cycle_time_by_variant: {sparkling: {dist: normal, mean: 30s, sd: 3s}}
+    setup: {per_variant: 20min}
+    mtbf: {dist: exponential, mean: 5h}
+    mttr: {dist: exponential, mean: 20min}
+  - {id: check, type: Inspection, inspection_time: 5s, scrap_rate: 1%}
+  - {id: belt, type: Buffer, capacity: 60 parts}
+  - {id: pack, type: Assembly, produces: carton, cycle_time: 45s}
+  - {id: dispatch, type: Sink}
+flow:
+  - [bottles, fill, check, belt, pack, dispatch]
+  - [sheets, pack]
+shifts:
+  - {calendar: day, applies_to: [fill, check, pack], work: pause, repairs: pause, failures: pause}

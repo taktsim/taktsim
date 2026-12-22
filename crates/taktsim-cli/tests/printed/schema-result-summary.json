@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, and the sentences that explain an accuracy statement. Readers use `complete` to decide and ignore unknown keys.",
+  "description": "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, the sentences that explain an accuracy statement, and the orders that went well: a row for one order is only in `on_time()` and `lateness()`, and only for an order that was not on time in every run. Readers use `complete` to decide and ignore unknown keys.",
   "properties": {
     "complete": {
       "type": "boolean"
@@ -58,7 +58,7 @@
                         "type": "object"
                       },
                       "kind": {
-                        "description": "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
+                        "description": "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `binomial`: `share_interval`, the interval of a share of runs. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
                         "type": "string"
                       },
                       "of": {
@@ -73,8 +73,35 @@
                       "reason": {
                         "type": "string"
                       },
+                      "share_interval": {
+                        "description": "With `binomial`: the interval of the share of runs.",
+                        "properties": {
+                          "level": {
+                            "description": "0.95.",
+                            "type": "number"
+                          },
+                          "lower": {
+                            "description": "Its lower bound.",
+                            "type": "number"
+                          },
+                          "upper": {
+                            "description": "Its upper bound.",
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "lower",
+                          "upper",
+                          "level"
+                        ],
+                        "type": "object"
+                      },
                       "side": {
                         "description": "In a what-if, the side the statement is about: `base` or `other`.",
+                        "type": "string"
+                      },
+                      "stopping": {
+                        "description": "With `binomial`: `sequential`, when the results chose how many runs there are, so the level is nominal.",
                         "type": "string"
                       },
                       "target": {

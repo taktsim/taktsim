@@ -2691,7 +2691,13 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
             | Kpi::AwaitingRelease
             | Kpi::Outcomes
             | Kpi::OutcomeShares
-            | Kpi::Changeovers => false,
+            | Kpi::Changeovers
+            | Kpi::GroupStatuses
+            | Kpi::GroupsOnTime
+            | Kpi::GroupLateness
+            | Kpi::GroupCompletion
+            | Kpi::GroupLeadTime
+            | Kpi::GroupLosses => false,
         })
         .collect();
     let exact = rows.iter().any(|v| {

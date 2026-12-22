@@ -3,7 +3,7 @@
 //! that order, so the document is a function of the counted runs, whatever finished
 //! first and whatever thread ran what.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -411,6 +411,20 @@ struct PlanMetric {
     spec: Option<KpiSpec>,
 }
 
+/// A run's rows of one metric by their labels.
+type RowsByLabel<'a> = BTreeMap<Option<&'a Labels>, &'a MetricValue>;
+
+impl PlanMetric {
+    /// A run's value on a row, given what the run has there.
+    fn value(&self, found: Option<&MetricValue>) -> Option<f64> {
+        match (found.and_then(|v| v.value.as_f64()), self.kind) {
+            (Some(value), RowKind::Zero | RowKind::Undefined) => Some(value),
+            (None, RowKind::Zero) => Some(0.0),
+            (None, RowKind::Undefined) => None,
+        }
+    }
+}
+
 /// The rows of an experiment, from the model and the registry, so neither the order
 /// nor the set depends on what the lowest seed happened to do (ADR-0025 §5).
 #[derive(Debug, Clone)]
@@ -455,7 +469,11 @@ impl RowPlan {
         });
         for spec in metrics::kpi_specs(registry, document) {
             let kind = match spec.kpi {
-                Kpi::Deliveries | Kpi::Outcomes | Kpi::Changeovers => RowKind::Zero,
+                Kpi::Deliveries
+                | Kpi::Outcomes
+                | Kpi::Changeovers
+                | Kpi::GroupStatuses
+                | Kpi::GroupLosses => RowKind::Zero,
                 Kpi::Occupancy
                 | Kpi::StateShares
                 | Kpi::InProgress
@@ -463,14 +481,19 @@ impl RowPlan {
                 | Kpi::Transit
                 | Kpi::OutcomeShares
                 | Kpi::Oee
-                | Kpi::ChangeoverShare => RowKind::Undefined,
+                | Kpi::ChangeoverShare
+                | Kpi::GroupsOnTime
+                | Kpi::GroupLateness
+                | Kpi::GroupCompletion
+                | Kpi::GroupLeadTime => RowKind::Undefined,
             };
             metrics.push(PlanMetric {
                 name: spec.metric.clone(),
                 unit: spec.unit(),
                 at_end: false,
                 kind,
-                required: true,
+                // The orders are the run's: a shift has no rows of them.
+                required: !metrics::is_of_orders(spec.kpi),
                 fixed: spec.fixed_rows(),
                 spec: Some(spec),
             });
@@ -518,16 +541,12 @@ impl RowPlan {
 
     /// A run's value on one row.
     fn value_of(metric: &PlanMetric, labels: Option<&Labels>, metrics: &[Metric]) -> Option<f64> {
-        let found = metrics
-            .iter()
-            .find(|m| m.name == metric.name)
-            .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels))
-            .and_then(|v| v.value.as_f64());
-        match (found, metric.kind) {
-            (Some(value), RowKind::Zero | RowKind::Undefined) => Some(value),
-            (None, RowKind::Zero) => Some(0.0),
-            (None, RowKind::Undefined) => None,
-        }
+        metric.value(
+            metrics
+                .iter()
+                .find(|m| m.name == metric.name)
+                .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels)),
+        )
     }
 
     /// A run's value on the row `name` with `labels`, as an experiment folds it into its
@@ -602,18 +621,12 @@ impl RowPlan {
             if !metric.required && seen.is_empty() {
                 continue;
             }
-            let mut labels = metric.fixed.clone();
-            let extra: std::collections::BTreeSet<Option<Labels>> = seen
-                .iter()
-                .flat_map(|m| m.values.iter().map(|v| v.labels.clone()))
-                .filter(|l| !metric.fixed.contains(l))
-                .collect();
-            labels.extend(extra);
+            let (labels, by_label) = rows_by_label(metric, &seen, runs);
             let mut values = Vec::new();
             for label in labels {
-                let column: Vec<Option<f64>> = runs
+                let column: Vec<Option<f64>> = by_label
                     .iter()
-                    .map(|run| Self::value_of(metric, label.as_ref(), run))
+                    .map(|run| metric.value(run.get(&label.as_ref()).copied()))
                     .collect();
                 let mut plan = if sequential {
                     AccuracyPlan::sequential()
@@ -629,11 +642,24 @@ impl RowPlan {
                 let Some(row) = Accuracy::from_replications(&column, &plan)? else {
                     continue;
                 };
-                let mut accuracy = row.accuracy;
+                let (mut mean, mut accuracy) = (row.value, row.accuracy);
+                if let Some((share, stated)) =
+                    share_of_runs(metric, label.as_ref(), &column, sequential)?
+                {
+                    (mean, accuracy) = (share, vec![stated]);
+                }
                 if let Some(inside) = censored_mean(metric, inside) {
                     accuracy.insert(1, Accuracy::censored(inside));
                 }
-                if let Some(spec) = &metric.spec {
+                if let Some(spec) = &metric.spec
+                    && metrics::is_of_orders(spec.kpi)
+                {
+                    let rows = by_label.iter().filter_map(|run| run.get(&label.as_ref()));
+                    accuracy.extend(
+                        unfinished_mean(rows.copied())
+                            .map(|units| Accuracy::unfinished(units, spec.kpi)),
+                    );
+                } else if let Some(spec) = &metric.spec {
                     let unjudged = unjudged_mean(&metric.name, label.as_ref(), runs);
                     accuracy.extend(spec.oee_entries(label.as_ref(), unjudged));
                 }
@@ -646,7 +672,7 @@ impl RowPlan {
                         .collect(),
                 };
                 values.push(MetricValue {
-                    value: Scalar::measured(row.value),
+                    value: Scalar::measured(mean),
                     labels: label,
                     accuracy,
                     per_replication: Some(per_replication),
@@ -680,6 +706,70 @@ impl RowPlan {
         }
         Ok(out)
     }
+}
+
+/// The labels of the rows of `metric` over the runs, those every run has first, and each
+/// run's rows by their labels: a list of orders has a row per order, too many to search
+/// one by one.
+fn rows_by_label<'a>(
+    metric: &PlanMetric,
+    seen: &[&'a Metric],
+    runs: &[&'a [Metric]],
+) -> (Vec<Option<Labels>>, Vec<RowsByLabel<'a>>) {
+    let fixed: BTreeSet<&Option<Labels>> = metric.fixed.iter().collect();
+    let extra: BTreeSet<&Option<Labels>> = seen
+        .iter()
+        .flat_map(|m| m.values.iter().map(|v| &v.labels))
+        .filter(|l| !fixed.contains(l))
+        .collect();
+    let labels = metric.fixed.iter().chain(extra).cloned().collect();
+    let by_label = runs
+        .iter()
+        .map(|run| {
+            run.iter()
+                .find(|m| m.name == metric.name)
+                .into_iter()
+                .flat_map(|m| m.values.iter().rev())
+                .map(|v| (v.labels.as_ref(), v))
+                .collect()
+        })
+        .collect();
+    (labels, by_label)
+}
+
+/// The share of runs in which one order was on time, and what can be said of it: a yes or
+/// no per run, so its interval is a share's (ADR-0056 §5). `None` for any other row, and for one
+/// run, which has no share.
+fn share_of_runs(
+    metric: &PlanMetric,
+    labels: Option<&Labels>,
+    column: &[Option<f64>],
+    sequential: bool,
+) -> Result<Option<(f64, Accuracy)>, StatsError> {
+    let of_an_order = metric
+        .spec
+        .as_ref()
+        .is_some_and(|spec| spec.kpi == Kpi::GroupsOnTime)
+        && labels.is_some();
+    let defined: Vec<f64> = column.iter().flatten().copied().collect();
+    if !of_an_order || defined.len() < 2 {
+        return Ok(None);
+    }
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let on_time = count(defined.iter().filter(|value| **value > 0.5).count());
+    let of = count(defined.len());
+    let stated = Accuracy::binomial(on_time, of, sequential)?;
+    Ok(Some((f64::from(on_time) / f64::from(of), stated)))
+}
+
+/// The mean, over the runs that have a row, of the units each says are left of orders
+/// not complete, 0 for a run without; `None` if no run says so.
+fn unfinished_mean<'a>(rows: impl Iterator<Item = &'a MetricValue>) -> Option<f64> {
+    let units: Vec<Option<f64>> = rows.map(censored_units).collect();
+    let sum: f64 = units.iter().flatten().sum();
+    #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
+    let n = units.len() as f64;
+    units.iter().any(Option::is_some).then(|| sum / n)
 }
 
 /// The mean of the units inside at the end over the runs, for a lead time row, if any
@@ -716,18 +806,20 @@ fn unjudged_mean(name: &str, labels: Option<&Labels>, runs: &[&[Metric]]) -> Opt
 /// What a run's `censored` entry states on a lead time row: its units inside at the
 /// end, or 0 without one.
 fn censored_entry(value: &MetricValue) -> f64 {
-    value
-        .accuracy
-        .iter()
-        .find_map(|a| match &a.kind {
-            AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
-            AccuracyKind::Sampling(_)
-            | AccuracyKind::None { .. }
-            | AccuracyKind::PartlyUndefined { .. }
-            | AccuracyKind::IdealTimeNotStated { .. }
-            | AccuracyKind::Unknown { .. } => None,
-        })
-        .unwrap_or(0.0)
+    censored_units(value).unwrap_or(0.0)
+}
+
+/// The units a `censored` entry states, if there is one.
+fn censored_units(value: &MetricValue) -> Option<f64> {
+    value.accuracy.iter().find_map(|a| match &a.kind {
+        AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
+        AccuracyKind::Sampling(_)
+        | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
+        | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
+        | AccuracyKind::Unknown { .. } => None,
+    })
 }
 
 /// The units inside at the end of each counted run, for the `censored` entry of the

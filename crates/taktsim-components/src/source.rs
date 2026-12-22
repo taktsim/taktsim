@@ -1,6 +1,6 @@
 //! Source: where parts come from (spec §4, ADR-0022 §7).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{
@@ -13,11 +13,12 @@ use taktsim_model::{
 use taktsim_units::{Count, Ratio, SimTime};
 
 use crate::clock::{self, Timer};
-use crate::flow::{Flow, FlowShared, StationFacts, variant_id};
+use crate::flow::{Flow, FlowShared, Release, StationFacts, variant_id};
 use crate::kept::KeptQueue;
 use crate::message::{FlowMessage, ItemAttrs, MaterialId, OfferedUnit, SourceStateNote, VariantId};
 use crate::params::{
-    Interarrival, MAX_NAME, MaterialRef, Units, VARIANT_NAME_RULE, draws, is_variant_name,
+    Interarrival, MAX_NAME, MaterialRef, Units, VARIANT_NAME_RULE, VariantRef, draws,
+    is_variant_name,
 };
 use crate::port::Outlet;
 use crate::quality::SHARE_TOLERANCE;
@@ -179,6 +180,147 @@ impl Decode for Priority {
 impl Encode for Priority {
     fn encode(&self) -> Json {
         u32::from(self.0).encode()
+    }
+}
+
+/// The variants of a Source with `releases: orders`, sorted by name (ADR-0056 §2).
+#[derive(Debug, Clone)]
+struct VariantList {
+    names: BTreeSet<String>,
+    at: Location,
+}
+
+impl VariantList {
+    const EXAMPLE: &'static str = "[light, heavy]";
+}
+
+/// `variants`: shares drawn at random, or the plain list beside `releases: orders`.
+#[derive(Debug, Clone)]
+enum Variants {
+    Mix(VariantMix),
+    List(VariantList),
+}
+
+impl Decode for Variants {
+    const EXPECTED: &'static str = VariantMix::EXPECTED;
+    const EXAMPLE: &'static str = VariantMix::EXAMPLE;
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::List(entries) = node.value() else {
+            return VariantMix::decode(node, cx).map(Self::Mix);
+        };
+        // Whether a list may stand here, and an empty one, depends on `releases` beside it.
+        let mut names = BTreeSet::new();
+        let mut ok = true;
+        for (i, entry) in entries.iter().enumerate() {
+            cx.within(Segment::Index(i), |cx| {
+                let Some(name) = VariantRef::decode(entry, cx) else {
+                    ok = false;
+                    return;
+                };
+                if !names.insert(name.0.id().to_owned()) {
+                    let kind = LoadErrorKind::Repeated {
+                        id: name.0.id().to_owned(),
+                    };
+                    cx.error(entry.start(), kind);
+                    ok = false;
+                }
+            });
+        }
+        ok.then(|| {
+            Self::List(VariantList {
+                names,
+                at: node.start(),
+            })
+        })
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        let list = Json::object([
+            ("type", Json::from("array")),
+            (
+                "items",
+                schemas
+                    .of::<VariantRef>()
+                    .with("description", &"A variant that its orders may name."),
+            ),
+            ("minItems", Json::from(1)),
+            ("uniqueItems", Json::from(true)),
+            (
+                "description",
+                Json::from(
+                    "Only with `releases: orders`: the variants its orders may name, so that times \
+                     by variant may name one that no order of this list has. Default: those the \
+                     orders name.",
+                ),
+            ),
+        ]);
+        Json::object([(
+            "oneOf",
+            Json::Array(vec![VariantMix::schema(schemas), list]),
+        )])
+    }
+}
+
+impl Encode for Variants {
+    fn encode(&self) -> Json {
+        match self {
+            Self::Mix(mix) => mix.encode(),
+            Self::List(list) => Json::Array(
+                list.names
+                    .iter()
+                    .map(|name| Json::from(name.as_str()))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+/// `releases`: what a Source takes its parts from. Only `orders` for now.
+#[derive(Debug, Clone, Copy)]
+struct Releases {
+    at: Location,
+}
+
+impl Decode for Releases {
+    const EXPECTED: &'static str = "what it releases: `orders`";
+    const EXAMPLE: &'static str = "orders";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let text = String::decode(node, cx)?;
+        if text == "orders" {
+            return Some(Self { at: node.start() });
+        }
+        let kind = LoadErrorKind::UnknownValue {
+            what: "list to release",
+            suggestion: taktsim_model::suggest(&text, ["orders"]),
+            found: text,
+            allowed: vec!["orders".to_owned()],
+        };
+        cx.error(node.start(), kind);
+        None
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([
+            ("enum", Json::Array(vec![Json::from("orders")])),
+            (
+                "description",
+                Json::from(
+                    "Take its parts from the section `orders`: exactly as many as are ordered, by \
+                     release date, then in the order of the list, each order in full before the \
+                     next and none before its release date. They carry their order's variant, \
+                     priority and due date, so `interarrival`, `batch`, `sequence`, `priority`, \
+                     `priority_mix` and `due_in` do not go with it.",
+                ),
+            ),
+        ])
+    }
+}
+
+impl Encode for Releases {
+    fn encode(&self) -> Json {
+        Json::from("orders")
     }
 }
 
@@ -344,6 +486,8 @@ impl Encode for DueIn {
 /// `variants` and without `batch`, gives the order its variants are released in,
 /// repeating from the first entry, with nothing drawn (ADR-0034). `material` says what
 /// its parts are, in a model with `materials` or `products` (ADR-0054 §1).
+/// `releases: orders` takes its parts from the section `orders` instead, with
+/// `variants` a plain list if there is one (ADR-0056 §2).
 ///
 /// ```
 /// use taktsim_components::Source;
@@ -380,12 +524,13 @@ impl Encode for DueIn {
 pub struct Source {
     interarrival: Option<Distribution>,
     batch: Option<Count>,
-    variants: Option<VariantMix>,
+    variants: Option<Variants>,
     sequence: Option<VariantSequence>,
     priority: Option<Priority>,
     priority_mix: Option<PriorityMix>,
     due_in: Option<DueIn>,
     material: Option<ComponentRef>,
+    releases: Option<Releases>,
 }
 
 impl Source {
@@ -394,7 +539,29 @@ impl Source {
         self.material.as_ref()
     }
 
-    /// Whether it makes parts on demand: no `interarrival`.
+    /// Where it says that it takes its parts from the section `orders`, if it does.
+    pub(crate) fn releases_orders(&self) -> Option<Location> {
+        self.releases.map(|releases| releases.at)
+    }
+
+    /// The variants its orders may name, where it says so.
+    pub(crate) const fn variant_list(&self) -> Option<&BTreeSet<String>> {
+        match &self.variants {
+            Some(Variants::List(list)) => Some(&list.names),
+            Some(Variants::Mix(_)) | None => None,
+        }
+    }
+
+    /// The shares of its variants.
+    const fn mix(&self) -> Option<&VariantMix> {
+        match &self.variants {
+            Some(Variants::Mix(mix)) => Some(mix),
+            Some(Variants::List(_)) | None => None,
+        }
+    }
+
+    /// Whether it makes a part when the next component takes one: no `interarrival`.
+    /// One with `releases: orders` does so while an order is released.
     ///
     /// ```
     /// use taktsim_components::Source;
@@ -416,18 +583,20 @@ impl Source {
         self.interarrival.is_none()
     }
 
-    /// The names of the variants it makes, sorted: the keys of its `variants`, or
+    /// The names of the variants it makes, sorted: those of its `variants`, or
     /// the names in its `sequence`; `None` if it declares none.
     pub(crate) fn variant_names(&self) -> Option<impl Iterator<Item = &str>> {
-        let shares = self.variants.as_ref().map(|mix| mix.shares.keys());
+        let shares = self.mix().map(|mix| mix.shares.keys());
+        let listed = self.variant_list();
         let sequence = self.sequence.as_ref().map(VariantSequence::names);
-        if shares.is_none() && sequence.is_none() {
+        if shares.is_none() && sequence.is_none() && listed.is_none() {
             return None;
         }
         Some(
             shares
                 .into_iter()
                 .flatten()
+                .chain(listed.into_iter().flatten())
                 .chain(sequence.into_iter().flatten())
                 .map(String::as_str),
         )
@@ -438,7 +607,10 @@ impl Source {
     pub(crate) fn variants_at(&self) -> Option<(&'static str, Location, &'static str)> {
         self.variants
             .as_ref()
-            .map(|mix| ("variants", mix.at, VariantMix::EXAMPLE))
+            .map(|variants| match variants {
+                Variants::Mix(mix) => ("variants", mix.at, VariantMix::EXAMPLE),
+                Variants::List(list) => ("variants", list.at, VariantList::EXAMPLE),
+            })
             .or_else(|| {
                 self.sequence
                     .as_ref()
@@ -458,6 +630,7 @@ impl Encode for Source {
             .with_optional("priority_mix", self.priority_mix.as_ref())
             .with_optional("due_in", self.due_in.as_ref())
             .with_optional("material", self.material.as_ref())
+            .with_optional("releases", self.releases.as_ref())
     }
 }
 
@@ -469,14 +642,18 @@ impl ComponentParams for Source {
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let interarrival = fields.optional::<Interarrival>("interarrival");
         let batch = fields.optional::<Units>("batch");
-        let variants = fields.optional("variants");
+        let variants = fields.optional::<Variants>("variants");
         let sequence = fields.optional("sequence");
         let priority = fields.optional("priority");
         let priority_mix = fields.optional("priority_mix");
         let due_in = fields.optional("due_in");
         let material = fields.optional::<MaterialRef>("material");
+        let releases = fields.optional::<Releases>("releases");
         fields.needs("batch", &["interarrival"]);
         fields.needs("due_in", &["interarrival"]);
+        if !releases_alone(fields) {
+            return None;
+        }
         // Two keys that no value of either alone could fix: reported at the
         // Source, whose entry the example is, as for `batch` below (ADR-0034 §7).
         if fields.entry("sequence").is_some()
@@ -559,8 +736,88 @@ impl ComponentParams for Source {
             priority_mix: priority_mix?,
             due_in: due_in?,
             material: material?.map(|m| m.0),
+            releases: releases?,
         })
     }
+}
+
+/// What does not go with `releases: orders`, since its orders say it; and a plain list of
+/// `variants`, which goes only with it. Whether the keys fit.
+fn releases_alone(fields: &mut Fields<'_, '_>) -> bool {
+    let example = "{id: source, type: Source, releases: orders}";
+    let Some(node) = fields.node() else {
+        return true;
+    };
+    let is_list = |fields: &Fields<'_, '_>| {
+        fields
+            .entry("variants")
+            .map(|entry| matches!(entry.value().value(), Value::List(_)))
+    };
+    let listed = is_list(fields);
+    if fields.entry("releases").is_none() {
+        if listed == Some(true)
+            && let Some(entry) = fields.entry("variants")
+        {
+            fields
+                .decoder()
+                .within(Segment::Key("variants".to_owned()), |cx| {
+                    // A list goes with orders, which say how many of each.
+                    cx.wrong_type::<VariantMix>(entry.value());
+                });
+            return false;
+        }
+        return true;
+    }
+    if let Some(entry) = fields.entry("variants") {
+        let kind = match entry.value().value() {
+            Value::List(variants) if variants.is_empty() => Some(LoadErrorKind::TooFew {
+                what: "a Source's variants",
+                min: 1,
+                found: 0,
+                example: VariantList::EXAMPLE,
+            }),
+            Value::List(_) => None,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::Str(_)
+            | Value::Map(_) => Some(LoadErrorKind::WrongType {
+                expected: "a list of the variants its orders may name, such as `[light, heavy]`, \
+                           or no `variants`: beside `releases: orders` they have no shares",
+                example: VariantList::EXAMPLE,
+                found: entry.value().found(),
+            }),
+        };
+        if let Some(kind) = kind {
+            let variants = Segment::Key("variants".to_owned());
+            fields
+                .decoder()
+                .within(variants, |cx| cx.error(entry.value().start(), kind));
+            return false;
+        }
+    }
+    let beside = [
+        "interarrival",
+        "batch",
+        "sequence",
+        "priority",
+        "priority_mix",
+        "due_in",
+    ]
+    .into_iter()
+    .find(|key| fields.entry(key).is_some());
+    let Some(key) = beside else {
+        return true;
+    };
+    fields.decoder().not_allowed(
+        node,
+        format!("`{key}` together with `releases: orders`"),
+        "`releases: orders` without it: the orders say how many parts come, when, in which order \
+         and with which priority and due date",
+        example,
+    );
+    false
 }
 
 impl ComponentType<Flow> for Source {
@@ -570,8 +827,14 @@ impl ComponentType<Flow> for Source {
     /// A part is released when it leaves: ADR-0022 §7.
     const CREATION: Creation = Creation::HeldUntilFirstMove;
     const HOLD_FEWER: Option<&'static str> = Some("batch: 1 parts");
-    const SUMMARY: &'static [&'static str] =
-        &["material", "interarrival", "variants", "sequence", "batch"];
+    const SUMMARY: &'static [&'static str] = &[
+        "material",
+        "releases",
+        "interarrival",
+        "variants",
+        "sequence",
+        "batch",
+    ];
 
     /// It does no work.
     fn places(&self) -> u32 {
@@ -589,9 +852,15 @@ impl ComponentType<Flow> for Source {
             priority_mix,
             due_in,
             material: _,
+            // A list of orders neither.
+            releases: _,
         } = self;
+        let shares = match variants {
+            Some(Variants::Mix(mix)) => mix.shares.len(),
+            Some(Variants::List(_)) | None => 0,
+        };
         interarrival.as_ref().is_some_and(draws)
-            || variants.as_ref().is_some_and(|mix| mix.shares.len() >= 2)
+            || shares >= 2
             || priority_mix.as_ref().is_some_and(|mix| mix.0.len() >= 2)
             || due_in.as_ref().is_some_and(|due| draws(&due.0))
     }
@@ -620,7 +889,19 @@ impl ComponentType<Flow> for Source {
         let mut mix = Vec::new();
         let mut names = Vec::new();
         let mut sequence = None;
-        if let Some(order) = &self.sequence {
+        let mut orders = None;
+        if self.releases.is_some() {
+            let plan = shared.releases(wiring.id());
+            // The names it may give, whether an order of this list has them or not.
+            let given: BTreeSet<&str> = plan.iter().map(|order| order.variant.as_str()).collect();
+            let given = self.variant_names().map_or(given, Iterator::collect);
+            for name in given {
+                names.push((variant_id(shared, name, wiring.path())?, name.to_owned()));
+            }
+            orders = Some(OrderBook::new(plan, |name| {
+                variant_id(shared, name, wiring.path())
+            })?);
+        } else if let Some(order) = &self.sequence {
             // An order: no shares, no draw; its names noted sorted, as for shares.
             for name in order.names() {
                 names.push((variant_id(shared, name, wiring.path())?, name.clone()));
@@ -632,7 +913,7 @@ impl ComponentType<Flow> for Source {
             sequence = Some(Cursor::new(runs));
         } else {
             let mut cumulative = 0.0;
-            let declared: Vec<(&str, f64)> = self.variants.as_ref().map_or_else(
+            let declared: Vec<(&str, f64)> = self.mix().map_or_else(
                 || default.to_vec(),
                 |m| {
                     m.shares
@@ -669,6 +950,7 @@ impl ComponentType<Flow> for Source {
             batch: self.batch.map_or(1, Count::get),
             mix,
             sequence,
+            orders,
             names,
             material: shared.source_material(wiring.id()),
             priority: self.priority.map_or(0, |p| p.0),
@@ -691,12 +973,85 @@ impl ComponentType<Flow> for Source {
             outside: shared.follow(wiring.id()).is_some_and(|f| f.starts_off),
             stopped: false,
             created_at_close: 0,
+            giving: false,
         }))
     }
 }
 
-/// A part drawn ahead at an on-demand Source: it has no item yet, and no due date
-/// (ADR-0023 §7).
+/// The orders a Source gives out, one after the other (ADR-0056 §2).
+struct OrderBook {
+    /// By release date, then by place in the model's list.
+    orders: Vec<(Release, VariantId)>,
+    /// The one being given out: every order before it is.
+    at: usize,
+    /// How many of its units are.
+    given: u64,
+    /// The wait for the next release date. The Source's calendar does not stop it: dates
+    /// are dates.
+    wait: Timer,
+}
+
+impl OrderBook {
+    fn new(
+        plan: &[Release],
+        variant: impl Fn(&str) -> Result<VariantId, BuildError>,
+    ) -> Result<Self, BuildError> {
+        let orders = plan
+            .iter()
+            .map(|order| Ok((order.clone(), variant(&order.variant)?)))
+            .collect::<Result<_, BuildError>>()?;
+        Ok(Self {
+            orders,
+            at: 0,
+            given: 0,
+            wait: Timer::Never,
+        })
+    }
+
+    /// Whether the order whose unit is next is released. At the very instant of its date
+    /// it is so from the event that ends the wait.
+    fn released(&self, now: SimTime) -> bool {
+        !self.wait.is_running()
+            && self
+                .orders
+                .get(self.at)
+                .is_some_and(|(order, _)| order.from <= now)
+    }
+
+    /// Counts one unit of the current order, and returns the order's number.
+    fn give(&mut self) -> Option<u32> {
+        let (order, _) = self.orders.get(self.at)?;
+        let number = order.number;
+        self.given += 1;
+        if self.given >= order.units {
+            self.at += 1;
+            self.given = 0;
+        }
+        Some(number)
+    }
+
+    /// Starts the wait for the next release date, if there is one to wait for.
+    fn wait(
+        &mut self,
+        clock_end: &ClockEnd,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let now = ctx.now();
+        if self.wait.is_running() {
+            return Ok(());
+        }
+        if let Some((order, _)) = self.orders.get(self.at)
+            && order.from > now
+        {
+            let after = order.from.checked_duration_since(now)?;
+            self.wait = Timer::start(Some(after), FlowMessage::NextArrival, clock_end, ctx)?;
+        }
+        Ok(())
+    }
+}
+
+/// A part drawn ahead at an on-demand Source: it has no item yet, and a due date only
+/// from an order (ADR-0023 §7).
 #[derive(Debug, Clone, Copy)]
 struct NextPart {
     attrs: ItemAttrs,
@@ -711,7 +1066,7 @@ impl NextPart {
             item: None,
             variant: self.attrs.variant,
             priority: self.attrs.priority,
-            due: None,
+            due: self.attrs.due(),
             since: self.since,
         }
     }
@@ -729,6 +1084,8 @@ struct SourceBehaviour {
     mix: Vec<(VariantId, f64)>,
     /// With `sequence`: where it is in the order (ADR-0034 §5).
     sequence: Option<Cursor>,
+    /// With `releases: orders`: what is left of its orders. Its parts are on demand.
+    orders: Option<OrderBook>,
     names: Vec<(VariantId, String)>,
     /// What its parts are, with its name; `None` in a model without materials.
     material: Option<(MaterialId, String)>,
@@ -767,6 +1124,8 @@ struct SourceBehaviour {
     /// Parts created when working time last ended, for the invariant that none is
     /// created outside it.
     created_at_close: u64,
+    /// Whether a part was to be had on demand when it last settled.
+    giving: bool,
 }
 
 impl SourceBehaviour {
@@ -775,6 +1134,21 @@ impl SourceBehaviour {
     /// rounding leaves (ADR-0022 §8); with a `sequence`, its next entry, and no
     /// draw (ADR-0034 §5).
     fn next_attrs(&mut self) -> Result<ItemAttrs, ComponentError> {
+        let material = self.material.as_ref().map(|(id, _)| *id);
+        if let Some(book) = &self.orders {
+            // Asked only while an order is current (`gives`).
+            let (order, variant) =
+                book.orders
+                    .get(book.at)
+                    .ok_or_else(|| ComponentError::Unexpected {
+                        state: "a source whose orders are all given out",
+                        event: "a part".to_owned(),
+                    })?;
+            let mut attrs = ItemAttrs::new(*variant, order.priority);
+            attrs.set_due(Some(order.due));
+            attrs.material = material;
+            return Ok(attrs);
+        }
         let variant = if let Some(order) = self.sequence.as_mut() {
             order
                 .next_variant()
@@ -801,8 +1175,26 @@ impl SourceBehaviour {
             None => self.priority,
         };
         let mut attrs = ItemAttrs::new(variant, priority);
-        attrs.material = self.material.as_ref().map(|(id, _)| *id);
+        attrs.material = material;
         Ok(attrs)
+    }
+
+    /// Whether it makes a part when one is taken: without `interarrival` always, but
+    /// with orders only while one is released and has units left.
+    fn gives(&self, now: SimTime) -> bool {
+        self.interarrival.is_none() && self.orders.as_ref().is_none_or(|book| book.released(now))
+    }
+
+    /// Creates the part an `Accept` takes at an on-demand Source, and says which order
+    /// it is of.
+    fn create_on_demand(&mut self, ctx: &mut Context<'_, FlowMessage>) -> ItemId {
+        let item = ctx.create_item();
+        self.created += 1;
+        self.emitted += 1;
+        if let Some(order) = self.orders.as_mut().and_then(OrderBook::give) {
+            ctx.note(&FlowMessage::Released { item, order });
+        }
+        item
     }
 
     /// A batch's due date: its creation plus one draw. A date past the end of the
@@ -822,6 +1214,10 @@ impl SourceBehaviour {
     /// Draws the next part of an on-demand Source with routes: its variant and
     /// priority, and its route, which is decided when it is about to be offered.
     fn draw_next(&mut self, now: SimTime) -> Result<(), ComponentError> {
+        if !self.gives(now) {
+            self.next = None;
+            return Ok(());
+        }
         let attrs = self.next_attrs()?;
         let route = self.outlet.route(attrs)?;
         self.next = Some(NextPart {
@@ -853,6 +1249,8 @@ impl SourceBehaviour {
     /// Offers while it has something to give; writes a note if anything
     /// changed.
     fn settle(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let gives = self.gives(ctx.now());
+        self.giving = gives;
         if self.outside {
             // Off: it offers nothing (ADR-0037 §5).
             self.outlet.withdraw(ctx)?;
@@ -866,7 +1264,7 @@ impl SourceBehaviour {
                     .find(|part| asking.wants(part.route))
                     .map(|part| (part.offered(), part.item.as_u64()))
             })?;
-        } else if self.interarrival.is_none() || !self.held.is_empty() {
+        } else if gives || !self.held.is_empty() {
             self.outlet.offer(ctx)?;
         } else {
             self.outlet.withdraw(ctx)?;
@@ -915,6 +1313,29 @@ impl SourceBehaviour {
         self.held.remove(at, &mut self.ledger)
     }
 
+    /// Gives the station that accepted at `position` a part on demand, and waits for the
+    /// next release date if that was the last one released.
+    fn give_on_demand(
+        &mut self,
+        position: usize,
+        to: ComponentId,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if self.outlet.is_routed() {
+            self.accept_drawn(position, to, ctx)?;
+        } else {
+            // The part exists from this moment.
+            let attrs = self.next_attrs()?;
+            let item = self.create_on_demand(ctx);
+            self.outlet.leaving(Route::default(), position, item, ctx);
+            ctx.transfer(item, to, FlowMessage::Arrive(attrs))?;
+        }
+        match &mut self.orders {
+            Some(book) => book.wait(&self.clock_end, ctx),
+            None => Ok(()),
+        }
+    }
+
     /// An `Accept` at an on-demand Source with routes: the part drawn ahead is created
     /// now, if it is meant for this target and the one it was told of, and the next is
     /// drawn.
@@ -935,9 +1356,7 @@ impl SourceBehaviour {
             ctx.send(from, FlowMessage::Decline)?;
             return Ok(());
         };
-        let item = ctx.create_item();
-        self.created += 1;
-        self.emitted += 1;
+        let item = self.create_on_demand(ctx);
         self.outlet.leaving(part.route, position, item, ctx);
         ctx.transfer(item, from, FlowMessage::Arrive(part.attrs))?;
         self.draw_next(ctx.now())
@@ -972,6 +1391,15 @@ impl Component<FlowMessage> for SourceBehaviour {
                 name: name.clone(),
             });
         }
+        if let Some(book) = &mut self.orders {
+            for (order, _) in &book.orders {
+                ctx.note(&FlowMessage::OrderName {
+                    order: order.number,
+                    id: order.id.clone(),
+                });
+            }
+            book.wait(&self.clock_end, ctx)?;
+        }
         self.next_interval(ctx)?;
         if self.interarrival.is_none() && self.outlet.is_routed() {
             self.draw_next(ctx.now())?;
@@ -985,6 +1413,15 @@ impl Component<FlowMessage> for SourceBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         match d.message {
+            FlowMessage::NextArrival if self.orders.is_some() => {
+                // A release date has come.
+                if let Some(book) = &mut self.orders {
+                    book.wait = Timer::Never;
+                }
+                if self.outlet.is_routed() && self.next.is_none() {
+                    self.draw_next(ctx.now())?;
+                }
+            }
             FlowMessage::NextArrival => {
                 self.interval = Timer::Never;
                 let now = ctx.now();
@@ -1023,21 +1460,12 @@ impl Component<FlowMessage> for SourceBehaviour {
             }
             FlowMessage::Accept => {
                 let position = self.outlet.accepted(d.from, ctx)?;
-                if self.outside && self.interarrival.is_none() {
-                    // Off: on demand it creates nothing.
+                if self.interarrival.is_none() && (self.outside || !self.gives(ctx.now())) {
+                    // Off, or its last order was given out while this was on its way: on
+                    // demand it creates nothing.
                     ctx.send(d.from, FlowMessage::Decline)?;
                 } else if self.interarrival.is_none() {
-                    if self.outlet.is_routed() {
-                        self.accept_drawn(position, d.from, ctx)?;
-                    } else {
-                        // On demand: the part exists from this moment.
-                        let attrs = self.next_attrs()?;
-                        let item = ctx.create_item();
-                        self.created += 1;
-                        self.emitted += 1;
-                        self.outlet.leaving(Route::default(), position, item, ctx);
-                        ctx.transfer(item, d.from, FlowMessage::Arrive(attrs))?;
-                    }
+                    self.give_on_demand(position, d.from, ctx)?;
                 } else {
                     let now = ctx.now();
                     match self.give(position, now) {
@@ -1079,7 +1507,9 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
             | FlowMessage::Assembled { .. }
-            | FlowMessage::Pieces { .. }) => {
+            | FlowMessage::Pieces { .. }
+            | FlowMessage::OrderName { .. }
+            | FlowMessage::Released { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),
@@ -1145,10 +1575,7 @@ impl Component<FlowMessage> for SourceBehaviour {
                 });
             }
         }
-        if !self.outside
-            && (held > 0 || self.interarrival.is_none())
-            && !self.outlet.parts_offered()
-        {
+        if !self.outside && (held > 0 || self.giving) && !self.outlet.parts_offered() {
             return Err(Violation {
                 invariant: "held > 0 or on demand => offer outstanding",
                 detail: format!("{held} held"),
@@ -1166,6 +1593,12 @@ impl Component<FlowMessage> for SourceBehaviour {
         }
         if let Some(order) = &self.sequence {
             order.check()?;
+        }
+        if self.orders.is_some() && !self.giving && self.outlet.any_offered() {
+            return Err(Violation {
+                invariant: "a Source offers nothing while no order is released",
+                detail: format!("{} created", self.created),
+            });
         }
         if self.outside {
             return Ok(());
@@ -1187,6 +1620,7 @@ mod tests {
             batch: 1,
             mix: vec![(VariantId::new(0), 1.0)],
             sequence: None,
+            orders: None,
             names: Vec::new(),
             material: None,
             priority: 0,
@@ -1209,6 +1643,7 @@ mod tests {
             outside: false,
             stopped: false,
             created_at_close: 0,
+            giving: on_demand,
         }
     }
 

@@ -18,8 +18,9 @@ use super::numbers::{
 };
 use super::words::{self, count, without_references};
 use crate::diagnostic::Diagnostic;
+use crate::metrics::ORDER;
 use crate::result::{Accuracy, AccuracyKind};
-use crate::what_if::WhatIfResponse;
+use crate::what_if::{SHARE_OF_ORDERS, WhatIfResponse};
 use crate::what_if_document::{
     ChangeEntry, LabelMap, Pairing, TargetSide, ValueEntry, WhatIfDocument, WhatIfRun,
 };
@@ -409,6 +410,12 @@ fn not_judged_words(reason: &str) -> (String, Option<&'static str>) {
             "one side has no value for it in any run".to_owned(),
             Some("run longer, or ask about another value"),
         ),
+        "unpaired_share" => (
+            "a share or number of orders takes few values in a run, so without the same seeds in \
+             both it would be judged wrong too often"
+                .to_owned(),
+            Some("run both with the same --seed list"),
+        ),
         other => (other.replace('_', " "), None),
     }
 }
@@ -454,6 +461,13 @@ fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
     let all = labels;
     let labels = &labels.0;
     let label = |key: &str| labels.get(key).map(String::as_str);
+    if let Some(what) = words::orders(
+        kind,
+        label(ORDER),
+        label("statistic").or_else(|| label("status")),
+    ) {
+        return what;
+    }
     let what = match kind {
         "state_shares" => label("state").map(|s| words::state(s).to_owned()),
         // A utilization is the share of the state `busy`: the same words, so the two
@@ -502,6 +516,7 @@ fn side_half_width(accuracy: &[Accuracy]) -> Option<f64> {
         }
         AccuracyKind::Sampling(_)
         | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }
         | AccuracyKind::PartlyUndefined { .. }
         | AccuracyKind::IdealTimeNotStated { .. }
@@ -535,14 +550,18 @@ fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Optio
     let number = |x: f64, hw: Option<f64>| places.map_or_else(|| rounded(x, hw), |p| fixed(x, p));
     match unit {
         "share" => places.map_or_else(|| percent_rounded(x), |p| percent_places(x, p)),
-        "s" => match seconds(x) {
-            Some(time) => places.map_or_else(
-                || duration_rounded(time, half_width.and_then(seconds)),
-                |p| duration_places(time, p),
-            ),
+        // A lateness below zero is early.
+        "s" => match seconds(x.abs()) {
+            Some(time) => {
+                let time = places.map_or_else(
+                    || duration_rounded(time, half_width.and_then(seconds)),
+                    |p| duration_places(time, p),
+                );
+                if x < 0.0 { format!("-{time}") } else { time }
+            }
             None => format!("{} s", number(x, half_width)),
         },
-        "items" | "" | "1" => number(x, half_width),
+        "items" | "orders" | "" | "1" => number(x, half_width),
         unit if unit.ends_with("/s") => number(x * 3600.0, half_width.map(|h| h * 3600.0)),
         unit => format!("{} {}", number(x, half_width), words::unit(unit)),
     }
@@ -678,7 +697,7 @@ fn size(unit: &str, d: f64, half_width: Option<f64>) -> String {
             Some(time) => duration(time, half_width.and_then(seconds)),
             None => format!("{} s", number(size, half_width)),
         },
-        "items" | "" | "1" => number(size, half_width),
+        "items" | "orders" | "" | "1" => number(size, half_width),
         unit if unit.ends_with("/s") => number(size * 3600.0, half_width.map(|h| h * 3600.0)),
         unit => format!("{} {}", number(size, half_width), words::unit(unit)),
     }
@@ -706,7 +725,7 @@ fn bound(unit: &str, x: f64, half_width: f64, up: bool) -> String {
     };
     let suffix = match unit {
         "share" => " percentage points".to_owned(),
-        "s" | "items" | "" | "1" => String::new(),
+        "s" | "items" | "orders" | "" | "1" => String::new(),
         unit if unit.ends_with("/s") => String::new(),
         unit => format!(" {}", words::unit(unit)),
     };
@@ -893,13 +912,25 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
         .is_some_and(|w| w.not_applied.is_some());
     if rate.nominal > 0 && !windowed {
         let level = level_words(document);
+        // A share of orders is nominal however long the runs are.
+        let nominal = |v: &&ValueEntry| v.claim == "nominal";
+        let of_orders = document
+            .values
+            .iter()
+            .filter(nominal)
+            .all(|v| v.claim_reason.as_deref() == Some(SHARE_OF_ORDERS));
+        let aims = if of_orders && document.values.iter().any(|v| nominal(&v)) {
+            "aims for"
+        } else {
+            "aims for on long runs"
+        };
         notes.push(if rate.judged == 1 {
             format!(
-                "For this value, {level} sure is what the method aims for on long runs, not what it is shown to give, so it may be less sure than it says: --details says what it assumes."
+                "For this value, {level} sure is what the method {aims}, not what it is shown to give, so it may be less sure than it says: --details says what it assumes."
             )
         } else {
             format!(
-                "For {} of the values judged, {level} sure is what the method aims for on long runs, not what it is shown to give, so they may be less sure than they say: --details says what each assumes.",
+                "For {} of the values judged, {level} sure is what the method {aims}, not what it is shown to give, so they may be less sure than they say: --details says what each assumes.",
                 rate.nominal
             )
         });

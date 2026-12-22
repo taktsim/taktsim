@@ -63,6 +63,7 @@ mod inspection;
 mod kept;
 mod machine;
 mod message;
+mod ordered;
 mod params;
 mod port;
 mod quality;
@@ -91,9 +92,9 @@ pub use message::{
 };
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
-    Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain, Kpi,
-    MAX_ITEMS_ALIVE, MessageFact, PlaceClasses, Ports, Prepared, Registry, Roles, RunFailure,
-    RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles, Wiring,
+    Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain,
+    ItemGroup, Kpi, MAX_ITEMS_ALIVE, MessageFact, PlaceClasses, Ports, Prepared, Registry, Roles,
+    RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles, Wiring,
 };
 pub use sink::Sink;
 pub use source::Source;

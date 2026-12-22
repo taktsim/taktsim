@@ -1,0 +1,12 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: steady_state, start: "2026-03-02T06:00:00+01:00", warm_up: 1h, horizon: 24h}
+orders:
+  - {id: A, quantity: 2 parts, release: "2026-03-02", due: "2026-03-03"}
+components:
+  - {id: source, type: Source, releases: orders}
+  - {id: weld, type: Machine, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, weld, sink]
+# expect: experiment.type @ 5:10 NotAllowed
