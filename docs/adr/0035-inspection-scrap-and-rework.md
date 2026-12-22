@@ -1,8 +1,8 @@
 # ADR-0035: Inspection: scrap and rework
 
 - Status: accepted (2026-12-06, PR #106), by review; condensed 2026-12-21
-- Changed since by ADR-0039 (§8, OEE's quality), ADR-0041 (`stopped`) and ADR-0050 (§4, a
-  repair bench is placed in v0.3); the text below is what holds now
+- Changed since by ADR-0039 (§8, OEE's quality), ADR-0041 (`stopped`) and ADR-0053 (a repair
+  bench, §4; time and rates per variant, §3, §9); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0035-inspection-scrap-and-rework.md`
 
@@ -29,6 +29,9 @@ resealed part passes".
   max_reworks: 2                  # optional, 1 to 65,535
   capacity: 1 parts               # as a Machine's, as are mtbf and mttr
 ```
+
+`inspection_time_by_variant`, `scrap_rate_by_variant` and `rework_rate_by_variant` give a
+variant its own value (ADR-0053 §4).
 
 With an Inspection in the model, conditions can read `quality` (`unchecked`, `passed` or
 `rework`: the part's last outcome) and `reworks` (how often the part has been sent to rework,
@@ -57,8 +60,9 @@ a loop (ADR-0023 §8).
 
 ### 3. What limits a unit's rework passes
 
-1. **The rates:** `retest`'s if the part's quality is `rework`, otherwise the first ones. So a
-   repaired part is retested at whichever Inspection it reaches next.
+1. **The rates:** `retest`'s if the part's quality is `rework`, otherwise the first ones,
+   its variant's where it has its own. So a repaired part is retested at whichever Inspection
+   it reaches next.
 2. **The draw:** u against c₁ = scrap and c₂ = scrap + rework: scrap if u < c₁, rework if
    u < c₂, otherwise pass. When the shares sum to 100 % within 10⁻⁹ percentage points, c₂ is
    exactly 1 if the rework rate is above 0 %, else c₁ is. Nothing is drawn when the bounds
@@ -74,13 +78,11 @@ always passes" is `retest: {scrap_rate: 0%, rework_rate: 0%}`.
 `rework_to` is a key, not an edge in `flow` (**X1**), and ADR-0023 §8's loop rule reads it:
 
 - loops are found over the flow edges and every `rework_to`;
-- an Inspection whose flow edges all leave the loop is a gate, with `rework_to` as its way
-  back;
-- `rework_to` names a Machine or Inspection upstream, not itself, from which flow leads back
-  to it, and which is the loop's one return target;
+- every `rework_to` is a way back, wherever the Inspection's flow edges go;
+- `rework_to` names a Machine or Inspection, not itself, from which flow leads back to it;
 - errors found through it point at `components[i].rework_to`.
 
-A repair bench beside the line (`qc → repair → qc`) is still refused; it comes in v0.3.
+So a repair bench beside the line (`qc → repair → qc`) loads (ADR-0053).
 
 ### 5. Streams and draws
 
@@ -122,9 +124,9 @@ ADR-0039 §4.
 ### 9. Validation errors
 
 Each with its path and an example: a bare share (`2%` is the fix); shares outside 0 to 100 %
-or together above it; `rework_rate` without `rework_to`, or the reverse; `retest` or
-`max_reworks` without rework, reported at the whole entry; a `rework_to` that breaks §4; an
-endless loop (§3).
+or together above it, also for one variant; a rate per variant without the general one;
+`rework_rate` without `rework_to`, or the reverse; `retest` or `max_reworks` without rework,
+reported at the whole entry; a `rework_to` that breaks §4; an endless loop (§3).
 
 ### 10. Hashes, schema and `describe`
 

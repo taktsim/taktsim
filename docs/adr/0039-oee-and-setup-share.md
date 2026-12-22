@@ -1,8 +1,9 @@
 # ADR-0039: OEE and setup share
 
 - Status: accepted (2026-12-06, PR #114), by review; condensed 2026-12-21
-- Changed since by PRs #125 and #141 (details of §6, §8, §9 and §10), ADR-0041 (planned stops)
-  and ADR-0047 (`factor` in brackets); the text below is what holds now
+- Changed since by PRs #125 and #141 (details of §6, §8, §9 and §10), ADR-0041 (planned stops),
+  ADR-0047 (`factor` in brackets) and ADR-0053 (an Inspection's ideal time per variant); the
+  text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0039-oee-and-setup-share.md`
 
@@ -20,7 +21,7 @@ follow ISO 22400-2 as secondary sources give it; where it leaves a choice, this 
 | --- | --- |
 | `ideal_cycle_time` | a Machine's rated time per unit (ISO's planned run time per item): a constant above zero. Absent, the mean of `cycle_time` |
 | `ideal_cycle_time_by_variant` | the same per variant; one not listed takes `ideal_cycle_time`, or its own mean |
-| `ideal_inspection_time` | the same for an Inspection |
+| `ideal_inspection_time`, `ideal_inspection_time_by_variant` | the same for an Inspection (per variant: ADR-0053) |
 
 ## Decision
 
