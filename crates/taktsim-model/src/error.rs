@@ -668,7 +668,7 @@ pub enum LoadErrorKind {
         error: ExprError,
     },
     /// An edge's `when` that does not parse or type-check: a condition reads only
-    /// the unit's `variant` and `priority`, and has type bool (ADR-0023 §2).
+    /// the unit's `variant`, `priority` and `material`, and has type bool (ADR-0023 §2).
     #[error("in condition `{text}`: {error}")]
     Condition {
         /// The condition as written.
@@ -1031,8 +1031,8 @@ impl LoadErrorKind {
             Self::Distribution(_) => "each parameter in its range, as the message says",
             Self::Expression { .. } => "an expression of the right type",
             Self::Condition { .. } => {
-                "a boolean condition over the unit's `variant` and `priority`, with no \
-                 functions or component ids"
+                "a boolean condition over the unit's `variant`, `priority` and, in a model with \
+                 materials, `material`, with no functions or component ids"
             }
             Self::NotAllowed { allowed, .. } => return Some(allowed.clone()),
             Self::BareShare { .. } => "a percentage with its unit, such as `2%`",

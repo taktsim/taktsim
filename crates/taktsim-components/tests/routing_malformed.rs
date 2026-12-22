@@ -541,7 +541,10 @@ fn a_bad_condition_gets_an_example_that_loads() {
             "{bad}: {e}"
         );
         let allowed = e.kind().allowed().unwrap();
-        assert!(allowed.contains("`variant` and `priority`"), "{allowed}");
+        assert!(
+            allowed.contains("`variant`, `priority` and, in a model with materials, `material`"),
+            "{allowed}"
+        );
         let example = e.kind().example().unwrap();
         load(&with(&example));
     }
