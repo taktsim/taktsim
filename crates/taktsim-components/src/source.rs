@@ -776,13 +776,14 @@ fn releases_alone(fields: &mut Fields<'_, '_>) -> bool {
                 found: 0,
                 example: VariantList::EXAMPLE,
             }),
-            Value::List(_) => None,
-            Value::Null
+            // One value is refused where it is read.
+            Value::List(_)
+            | Value::Null
             | Value::Bool(_)
             | Value::Int(_)
             | Value::Float(_)
-            | Value::Str(_)
-            | Value::Map(_) => Some(LoadErrorKind::WrongType {
+            | Value::Str(_) => None,
+            Value::Map(_) => Some(LoadErrorKind::WrongType {
                 expected: "a list of the variants its orders may name, such as `[light, heavy]`, \
                            or no `variants`: beside `releases: orders` they have no shares",
                 example: VariantList::EXAMPLE,
