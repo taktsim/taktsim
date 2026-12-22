@@ -118,7 +118,8 @@ An agent uses the same commands and reads the same answers as you.
 measurements, and see where it gets stuck on the way to a model that matches.
 
 [Explore more](try-it-more.md) has the rest, such as parts sent different ways,
-scrap and rework, parts joined into a product, a panel cut into boards, and a line of 499 machines.
+scrap and rework, parts joined into a product, a panel cut into boards, a line of 499
+machines, and a week of orders with the ones that finish late.
 
 ## What it does not do yet
 
@@ -133,5 +134,5 @@ scrap and rework, parts joined into a product, a panel cut into boards, and a li
   each machine's time went.
 - **It does not connect to machines.** It reads measurements from files, and never
   sends anything to a machine.
-- **Some lines are out of reach:** customer orders
-  with due dates, transport between stations, maintenance plans, energy and cost.
+- **Some lines are out of reach:** transport between stations, maintenance plans, energy
+  and cost.

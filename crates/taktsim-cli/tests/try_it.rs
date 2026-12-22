@@ -18,7 +18,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 23] = [
+const STEPS: [(Page, &str); 24] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Twenty runs and an error bar"),
@@ -45,6 +45,7 @@ const STEPS: [(Page, &str); 23] = [
     (Page::More, "A line of 1,000 machines"),
     (Page::More, "Join parts into a product"),
     (Page::More, "Cut a panel into boards"),
+    (Page::More, "A week of orders"),
 ];
 
 #[test]
@@ -232,6 +233,12 @@ fn every_model_in_benchmarks_runs() {
                 continue;
             }
             dir.write("model.yaml", &read(&path));
+            // An order list lies beside its model.
+            for (list, path) in folder_files(&folder) {
+                if read(&path).starts_with("id,") {
+                    dir.write(&list, &read(&path));
+                }
+            }
             let validated = dir.taktsim(&["validate", "model.yaml", "--format", "json"]);
             if file.starts_with("mistake") {
                 assert_eq!(validated.code, 1, "{folder}/{file}: {}", validated.stdout);
@@ -250,7 +257,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 18);
+    assert_eq!(models, 19);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -693,4 +700,37 @@ fn more_14_cut_a_panel_into_boards() {
     let panels = rows("consumed(saw)")[0]["value"].as_f64().unwrap();
     assert!((7.0..=8.0).contains(&(of("board") / panels)));
     assert!((of("offcut") - 2.0 * panels).abs() < 0.5);
+}
+
+/// Explore more, step 15: the orders the page calls late by plan and late by bad luck
+/// are, and with a second welder every order is on time in every run.
+#[test]
+fn more_15_a_week_of_orders() {
+    let walk = walk(&Page::More.step(15));
+    let on_time = |id: &str| {
+        let shown = walk.ok(&["store", "show", id, "--format", "json"]).json();
+        let metrics = shown["metrics"].as_array().unwrap();
+        let metric = metrics.iter().find(|m| m["name"] == "on_time()").unwrap();
+        let values = metric["values"].as_array().unwrap();
+        let rows = values.iter().filter_map(|v| {
+            let order = v["labels"]["order"].as_str()?;
+            Some((order.to_owned(), v["value"].as_f64().unwrap()))
+        });
+        rows.collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let one_welder = on_time(&walk.experiments[0]);
+    assert!(one_welder["W10-02"] < 0.5, "{one_welder:?}");
+    assert!((one_welder["W10-05"] - 0.95).abs() < 1e-9, "{one_welder:?}");
+    let two_welders = on_time(&walk.experiments[1]);
+    assert_eq!(two_welders.len(), 10);
+    assert!(two_welders.values().all(|share| *share >= 1.0));
+    let ids = [walk.experiments[0].as_str(), walk.experiments[1].as_str()];
+    let metric = "lateness()[order=W10-02]";
+    let one = walk.ok(&["what-if", ids[0], ids[1], "--metric", metric]);
+    assert!(one.stdout.contains("order W10-02"), "{}", one.stdout);
+    let details = walk.ok(&["run", "line.yaml", "--seed", "1..20", "--details"]);
+    for number in 1..=10 {
+        let order = format!("W10-{number:02}");
+        assert!(details.stdout.contains(&order), "{order}");
+    }
 }
