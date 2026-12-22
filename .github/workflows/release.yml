@@ -11,6 +11,8 @@
 # It also builds the prebuilt downloads of the `taktsim` program, one archive
 # per tier-1 target (ADR-0048), and proves on each target's runner that the
 # archive unpacks and the program in it gives the golden traces' hashes.
+# From the two Linux archives it builds the container image and runs it on both
+# architectures (ADR-0059), and sends it nowhere.
 # Everything lands in the run's artifacts; on a pushed tag, the report, the
 # changelog, the three archives and their SHA256SUMS also go on a *draft* GitHub
 # release, which only people with write access see until someone publishes it
@@ -20,7 +22,9 @@
 # PyPI upload and no release that is not a draft: ci/release-guard.sh, the
 # first job, fails if any of them appears in a workflow or a CI script. The
 # one exception is publish.yml, which the owner starts and approves, and
-# which the guard allows only under the conditions of ADR-0032.
+# which the guard allows only under the conditions of ADR-0032. The same holds
+# for the container image: ci/image-guard.sh allows only publish-image.yml to
+# publish it (ADR-0059).
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: release
 
@@ -50,6 +54,12 @@ on:
       - ci/release-binary.sh
       - ci/release-binary-check.sh
       - ci/release-binary-check-test.sh
+      - packaging/image/**
+      - .github/workflows/publish-image.yml
+      - ci/image-build.sh
+      - ci/image-check.sh
+      - ci/image-guard.sh
+      - ci/image-guard-test.sh
       - ci/perf-baseline.sh
       - ci/model-size.sh
       - ci/min-machine.sh
@@ -78,6 +88,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ci/release-guard-test.sh
       - run: ci/release-guard.sh
+      - run: ci/image-guard-test.sh
+      - run: ci/image-guard.sh
 
   publish:
     name: publish rehearsal (cargo publish --dry-run)
@@ -389,9 +401,66 @@ jobs:
           path: rehearsal
           if-no-files-found: error
 
+  # The container image (ADR-0059), built from the two Linux archives above and
+  # sent nowhere: publish-image.yml publishes it, once the version is released.
+  image:
+    name: image (build, from the Linux downloads)
+    needs: binary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: download-*-unknown-linux-gnu
+          path: linux
+          merge-multiple: true
+      - id: build
+        shell: bash
+        run: |
+          archive=$(cd linux && ls taktsim-*-x86_64-unknown-linux-gnu.tar.gz)
+          read -r version _ <<<"$(ci/release-binary-check.sh --name "$archive")"
+          ci/image-build.sh "$version" linux image.tar
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: image.tar
+          if-no-files-found: error
+
+  image-check:
+    name: image (check, ${{ matrix.arch }})
+    needs: image
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - shell: bash
+        run: |
+          skopeo copy oci-archive:image.tar docker-archive:one.tar:taktsim:check
+          docker load --input one.tar
+          ci/image-check.sh taktsim:check "$VERSION" . | tee -a "$GITHUB_STEP_SUMMARY"
+
   report:
     name: report (the benchmark report of the release)
-    needs: [publish, docs-book, docs-api, changelog, baseline, model-size, min-machine, a8, binary-check]
+    needs: [publish, docs-book, docs-api, changelog, baseline, model-size, min-machine, a8, binary-check, image-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

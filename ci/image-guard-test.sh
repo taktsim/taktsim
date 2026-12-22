@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Tests of ci/image-guard.sh: the repository's own publish-image.yml passes,
+# each condition of ADR-0059 taken out of it fails, and so does every way to
+# publish an image from another workflow or script.
+# Usage: ci/image-guard-test.sh
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+clean=$(cat "$here/../.github/workflows/publish-image.yml")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/.github/workflows" "$tmp/ci"
+
+passed=0 failed=0
+expect() {
+  local want=$1 label=$2 got=pass
+  "$here/image-guard.sh" "$tmp" >"$tmp/out" 2>&1 || got=fail
+  if [ "$got" = "$want" ]; then
+    passed=$((passed + 1))
+  else
+    echo "FAIL: $label: expected $want, got $got" >&2
+    failed=$((failed + 1))
+  fi
+}
+# publish-image.yml with <old> replaced by <new>. Fails the test if <old> is not
+# there, so a case cannot pass by testing nothing.
+change() {
+  local want=$1 old=$2 new=$3
+  if [[ $clean != *"$old"* ]]; then
+    echo "FAIL: '$old' is not in publish-image.yml" >&2
+    failed=$((failed + 1))
+    return
+  fi
+  printf '%s\n' "${clean/"$old"/"$new"}" >"$tmp/.github/workflows/publish-image.yml"
+  expect "$want" "'$old' -> '$new'"
+}
+# <line> in another workflow and in a script.
+other() {
+  local want=$1 line=$2
+  printf '%s\n' "$clean" >"$tmp/.github/workflows/publish-image.yml"
+  printf 'jobs:\n%s\n' "$line" >"$tmp/.github/workflows/other.yml"
+  expect "$want" "other.yml: $line"
+  rm "$tmp/.github/workflows/other.yml"
+  printf '%s\n' "$line" >"$tmp/ci/other.sh"
+  expect "$want" "ci/other.sh: $line"
+  rm "$tmp/ci/other.sh"
+}
+
+expect pass "no workflow publishes an image"
+change pass 'timeout-minutes: 15' 'timeout-minutes: 20'
+
+# Who starts it, and what it may do.
+change fail $'on:\n  workflow_dispatch:' $'on:\n  push:\n  workflow_dispatch:'
+change fail $'on:\n  workflow_dispatch:' $'on:\n  pull_request_target:\n  workflow_dispatch:'
+change fail $'permissions:\n  contents: read\n\n' $'permissions:\n  contents: read\n  packages: write\n\n'
+change fail $'permissions:\n  contents: read\n\n' $'permissions: write-all\n\n'
+change fail $'env:\n  VERSION' $'defaults:\n  run:\n    shell: bash\nenv:\n  VERSION'
+change fail 'REPOSITORY: taktsim/taktsim' 'REPOSITORY: ${{ secrets.OTHER }}'
+change fail 'upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' 'upload-artifact@v7'
+change fail '      - name: started on main' $'      - {uses: a/b@v1}\n      - name: started on main'
+change fail '      - name: started on main' $'      - "uses": a/b@v1\n      - name: started on main'
+
+# The job verify.
+change fail 'run: ci/image-guard.sh' 'run: echo ci/image-guard.sh'
+change fail 'if ! git merge-base --is-ancestor' 'if ! echo git merge-base --is-ancestor'
+change fail $'      contents: read\n      actions: read' $'      contents: read\n      id-token: write'
+change fail '          sha256sum -c expected' '          skopeo login quay.io'
+
+# The job publish.
+change fail 'needs: [verify, check]' 'needs: verify'
+change fail "    if: github.ref == 'refs/heads/main'" '    if: always()'
+change fail $'    environment: quay\n' ''
+change fail 'environment: quay' 'environment: other'
+change fail $'environment: quay\n    runs-on: ubuntu-24.04' $'environment: quay\n    runs-on: self-hosted'
+change fail $'environment: quay\n' $'environment: quay\n    container: evil\n'
+change fail $'      id-token: write\n' $'      id-token: write\n      contents: write\n'
+change fail $'    steps:\n      # No checkout' $'    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      # No checkout'
+change fail '          skopeo logout quay.io' $'      - run: skopeo logout quay.io'
+change fail '          skopeo logout quay.io' '          ci/image-check.sh'
+change fail '          skopeo logout quay.io' '          docker run taktsim'
+change fail '          skopeo logout quay.io' '          echo x | bash'
+change fail '          skopeo logout quay.io' '          x=$(python3 -c 1)'
+change fail '          skopeo logout quay.io' '          true && ./x'
+change fail '          skopeo logout quay.io' '          curl -d "$login" https://example.com'
+change fail '          skopeo logout quay.io' '          skopeo copy docker://a docker://quay.io/b'
+change fail '          skopeo logout quay.io' '          skopeo delete docker://quay.io/b'
+change fail 'copy --all --preserve-digests' 'copy --all'
+change fail 'https://quay.io/oauth2/federation/robot/token' 'https://example.com/token'
+change fail '--password-stdin quay.io' '--password-stdin example.com'
+change fail '      DIGEST: ${{ needs.verify.outputs.digest }}' '      DIGEST: ""'
+change fail '!= "${DIGEST#sha256:}"' '= ""'
+
+# Another workflow, or a script.
+other pass '# docker push quay.io/taktsim/taktsim'
+other pass '      - run: docker run --rm taktsim:check'
+other pass '      - run: skopeo copy oci-archive:image.tar docker-daemon:taktsim:check'
+other pass '      - run: git push origin x'
+other fail '      - run: docker push quay.io/taktsim/taktsim'
+other fail '      - run: docker image push x'
+other fail '      - run: docker login ghcr.io'
+other fail '      - run: podman push x'
+other fail '      - run: docker buildx build --push .'
+other fail '      - run: docker buildx build --output type=registry .'
+other fail '      - run: docker buildx imagetools create -t a b'
+other fail '      - run: skopeo copy oci-archive:image.tar docker://ghcr.io/x/y'
+other fail '      - run: crane push x y'
+other fail '      - uses: docker/login-action@0123456789abcdef0123456789abcdef01234567'
+other fail '      - uses: docker/build-push-action@0123456789abcdef0123456789abcdef01234567'
+other fail '      packages: write'
+other fail '    permissions: write-all'
+other fail 'curl https://quay.io/oauth2/federation/robot/token'
+
+echo "image guard: $passed cases pass, $failed fail"
+[ "$failed" -eq 0 ]

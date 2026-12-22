@@ -180,6 +180,9 @@ With it, a tag `v*` can only come from you.
 7. **Publish the draft release.** **Releases → the draft → Edit → Publish
    release.** From then on anyone can download its files.
 
+8. **Publish the container image** (from 0.3.0): [The container
+   image](#the-container-image). It can wait: the release is complete without it.
+
 ### What to check on the draft
 
 Only you and others with write access see a draft. Before you publish it (step
@@ -219,6 +222,63 @@ commit on `main` again; otherwise the fix becomes the next patch version. Tag
 again only if nothing that does not belong in this version has merged in
 between: the tag takes everything on `main` up to its commit, and
 `publish.yml` refuses a commit that is not on `main`.
+
+## The container image
+
+The workflow `publish-image.yml` publishes the image `quay.io/taktsim/taktsim:<version>`,
+for Linux on x86-64 and ARM64, from the Linux programs of a release (ADR-0059). As with the
+crates, only you start it, nothing is published before you approve it, and no token or
+password is stored anywhere.
+
+### Once: quay.io and the environment `quay`
+
+On [quay.io](https://quay.io), which is Red Hat's; public images are free there:
+
+1. Sign in; it asks you to make a Red Hat account if you have none. Turn on two-factor
+   authentication for it.
+2. **Create New Organization**, named `taktsim`. If the name is taken, stop and say so: it
+   is in the workflow and on the install page.
+3. In the organization, **Create New Repository**: `taktsim`, **Public**, empty.
+4. **Robot Accounts → Create Robot Account**, named `github`. Its full name is
+   `taktsim+github`.
+5. In the repository's **Settings → User and Robot Permissions**, give `taktsim+github`
+   the role **Write**. Give it nothing else.
+6. Back under **Robot Accounts**, in the menu (⋮) of `taktsim+github`, **Set robot
+   federation**, then **+**:
+   - Issuer URL: `https://token.actions.githubusercontent.com`
+   - Subject: `repo:taktsim@347963090/taktsim@1433543363:environment:quay`
+
+   Compare the part before `:environment` with GitHub's: in the repository,
+   **Settings → Actions → OIDC**, **Default subject claim prefix**. If it differs, use
+   GitHub's. **The end, `:environment:quay`, is what protects the image**: with it, only a
+   job you approved can log in. Never enter a subject that ends in a branch.
+
+On GitHub, **Settings → Environments → New environment**, named `quay`:
+
+1. **Required reviewers**: you. Leave **Prevent self-review** unticked.
+2. Untick **Allow administrators to bypass configured protection rules**.
+3. **Deployment branches and tags → Selected branches and tags → Add rule**: **Ref type:
+   Branch**, name `main`. No tag.
+4. Click **Save protection rules**, open the page again, and check all three.
+
+### For each version
+
+It works for any version from 0.3.0 whose release is published, also later, as long as
+GitHub keeps the files of its release run: 90 days.
+
+1. **Actions → publish-image → Run workflow**, in your browser. **Use workflow from**:
+   **Branch: main**, not the tag. **version**: `0.3.0`, without `v`.
+2. The jobs `verify` and `check` build the image from the programs that the tag's
+   release run tested, and run every reference model in it on both architectures. Then
+   `publish` waits.
+3. Before you approve, check on the run's page that you started it, just now, and that it
+   runs on `main`. Then **Review deployments → quay → Approve and deploy**. If anything
+   differs, or `publish` did not wait for you, click **Reject** or **Cancel workflow**.
+4. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
+   Docker](install.md#with-docker) once: no machine of ours checks that part.
+
+A published version is never replaced: the workflow refuses a version that has an image.
+If an image is bad, delete its tag on quay.io, and publish the fix as the next version.
 
 ## Once, after 0.1.0: trusted publishing, then no token
 
