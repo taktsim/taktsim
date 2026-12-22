@@ -148,8 +148,8 @@ No metric is new.
   where two or more can be there; `consumed(<assembly>)` has one per line of its list. They are no
   target of a precision.
 - Every KPI of a Machine accepts an Assembly. `Assembled` moves the main part's release time
-  and its variant to the new unit. `compare` accepts a row, `throughput(sink)[material=bolt]`, and
-  a diagram shows an Assembly's product.
+  and its variant to the new unit. `compare` accepts a row, `throughput(sink)[material=bolt]`,
+  given back as the row's `label`, `material=bolt`, and a diagram shows an Assembly's product.
 - For OEE, a cycle on a part is good once an Assembly uses that part: what an inspection finds
   later counts against the Assembly and the stations after it.
 

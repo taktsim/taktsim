@@ -261,7 +261,7 @@ it.
 
 ### M23 — Assembly and Split: parts lists, and pieces grouped into loads
 
-Status: M23a designed in ADR-0054 (PR #212, 2026-12-22), its code follows M22;
+Status: M23a done (2026-12-22), designed in ADR-0054 (PR #212);
 M23b planned.
 
 **After it:** a station joins parts by a parts list (a frame and six bolts

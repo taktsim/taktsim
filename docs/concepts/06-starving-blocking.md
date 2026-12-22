@@ -102,6 +102,57 @@ the line never gets back. Cutting is now blocked 15 % of the time. Each of
 those minutes is one in which it could have worked ahead, building a stock
 for its own next slow cut.
 
+## When a station needs several parts
+
+Many stations join parts: a frame and its bolts, a bottle and its cap. Such a station,
+an [assembly](glossary.md#assembly), starts only when everything on its
+[parts list](glossary.md#parts-list) is there. It has to wait when *any* one of the
+parts is missing, however many of the others lie beside it.
+
+```yaml
+format: "1.0"
+model: {name: frame-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: frame, unit: parts}
+  - {id: bolt, unit: parts}
+products:
+  - id: vehicle
+    bom:
+      - {material: frame, qty: 1 parts}
+      - {material: bolt, qty: 6 parts}
+components:
+  - {id: frames, type: Source, material: frame, interarrival: 4min}
+  - {id: bolts, type: Source, material: bolt, interarrival: 45s}
+  - {id: join, type: Assembly, produces: vehicle, cycle_time: 3min}
+  - {id: sink, type: Sink}
+flow:
+  - [frames, join, sink]
+  - [bolts, join]
+```
+
+A frame comes every 4 minutes and joining takes 3, so this looks like 15 vehicles an
+hour. But six bolts take 6 × 45 s = 4.5 minutes to arrive, so it makes about 13.3 an hour, and
+frames queue up while `join` waits for bolts. A [bottleneck](glossary.md#bottleneck) can
+be a supply, not only a machine.
+
+> **In taktsim.** Once a model names its `materials`, every Source says which one it
+> brings. A `products` entry has the parts list, its `bom` (bill of materials), and an
+> `Assembly` names the product it `produces`. The first line of the list is the main part:
+> the product takes over its variant and its priority, and its lead time starts when that
+> part entered the line. `qty_by_variant: {heavy: 8 parts}` gives a variant its own
+> quantity. An Assembly keeps the parts for one unit beside it, so it can wait for the
+> last bolt while the others are already there. A product can be a part of another
+> product, so assemblies can follow each other.
+
+Each material comes to an Assembly by a way of its own. If frames and bolts shared one
+buffer, it could fill up with frames while the station waits for a bolt that no longer
+gets in, and nothing would move again. taktsim refuses such a model and says where the
+ways meet.
+
+The results count each material apart: `consumed(join)` has a row for frames and one for
+bolts, and so has the work in progress, `wip(join)`.
+
 ## Rule of thumb
 
 <div class="ts-panel ts-rule">

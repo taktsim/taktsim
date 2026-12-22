@@ -2,6 +2,12 @@
 
 <p class="ts-lede">Every term of the learning path, in alphabetical order, with the page that introduces it.</p>
 
+### Assembly
+
+A station that joins parts into one product, and starts only when every part on the
+product's parts list is there. In a model, the component type `Assembly`, which names the
+product it `produces`. [Page 6](06-starving-blocking.md#when-a-station-needs-several-parts).
+
 ### Availability
 
 The share of time a station is able to work:
@@ -220,6 +226,13 @@ A rule that finds where a run's warm-up ends: it averages the output in
 groups of five and picks the cut-off after which the rest varies least.
 [Page 13](13-trustworthy-results.md).
 
+### Material
+
+What a part is, such as `frame` or `bolt`. A model that joins parts names its `materials`,
+and each Source says which one it brings. A material is not a variant: a heavy and a light
+frame are one material in two variants.
+[Page 6](06-starving-blocking.md#when-a-station-needs-several-parts).
+
 ### MTBF
 
 Mean time between failures: how long a station is up (working or waiting),
@@ -229,6 +242,12 @@ on average, before it fails. [Page 8](08-unreliable-machines.md).
 
 Mean time to repair: how long a station is down, on average, after a
 failure. [Page 8](08-unreliable-machines.md).
+
+### Parts list
+
+What one unit of a product is made of, and how many of each: its bill of materials, `bom`
+in a model. Its first line is the main part, whose variant and priority the product takes
+over. [Page 6](06-starving-blocking.md#when-a-station-needs-several-parts).
 
 ### Pool
 
