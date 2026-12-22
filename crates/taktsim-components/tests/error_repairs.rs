@@ -1,6 +1,7 @@
 //! What an error offers works where it points (ADR-0052 §3): its `example`, written at
 //! its path, or its `fix`, done in order, removes the error and refuses nothing new
-//! beside it. Checked over a model of every component type with each of its values
+//! beside it, breaks no name used elsewhere, and loses nothing the modeller wrote that no
+//! `remove` step names. Checked over a model of every component type with each of its values
 //! broken in several ways, and over pairs of such changes. The test does the steps on
 //! its own JSON tree, not with the loader's code.
 
@@ -8,7 +9,9 @@ mod support;
 
 use proptest::prelude::*;
 use support::registry;
-use taktsim_model::{FixAction, Format, Json, LoadError, LoadErrors, Loader, Segment, parse};
+use taktsim_model::{
+    FixAction, Format, Json, LoadError, LoadErrorKind, LoadErrors, Loader, Segment, parse,
+};
 
 /// Every component type, and most optional parts.
 const MODEL: &str = r#"
@@ -150,6 +153,107 @@ fn broken(document: &Json, path: &[Segment], way: usize) -> Option<Json> {
     change(&mut out, path, new).then_some(out)
 }
 
+/// The keys and single values of a document, each with its path and as text, sorted.
+/// Shares count by their names alone: they are changed together.
+fn leaves(document: &Json) -> Vec<(String, Vec<Segment>)> {
+    let mut paths = Vec::new();
+    places(document, &[], &mut paths);
+    let mut out = Vec::new();
+    let mut copy = document.clone();
+    for path in paths {
+        if let Some(Segment::Key(key)) = path.last() {
+            out.push((format!("{key}:"), path.clone()));
+        }
+        match get_mut(&mut copy, &path) {
+            None | Some(Json::Null | Json::Object(_) | Json::Array(_)) => {}
+            Some(Json::String(text)) if text.ends_with('%') => {}
+            Some(value) => out.push((value.to_string(), path)),
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The ids of the components.
+fn declared(document: &Json) -> Vec<String> {
+    let mut document = document.clone();
+    let Some(Json::Array(components)) =
+        get_mut(&mut document, &[Segment::Key("components".to_owned())])
+    else {
+        return Vec::new();
+    };
+    components
+        .iter_mut()
+        .filter_map(|c| {
+            get_mut(c, &[Segment::Key("id".to_owned())])?
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// Whether the value at `path`, a key's, held only single values in a list or a mapping,
+/// and is of another shape now.
+fn reshaped(document: &Json, repaired: &Json, path: &[Segment]) -> bool {
+    let single = |v: &Json| {
+        !matches!(v, Json::Object(o) if !o.is_empty())
+            && !matches!(v, Json::Array(a) if !a.is_empty())
+    };
+    if path.len() < 2 || !matches!(path.last(), Some(Segment::Key(_))) {
+        return false;
+    }
+    let (mut old, mut new) = (document.clone(), repaired.clone());
+    match (get_mut(&mut old, path), get_mut(&mut new, path)) {
+        (Some(Json::Object(old)), Some(new)) => {
+            old.iter().all(|(_, v)| single(v)) && !matches!(new, Json::Object(_))
+        }
+        (Some(Json::Array(old)), Some(new)) => {
+            old.iter().all(single) && !matches!(new, Json::Array(_))
+        }
+        _ => false,
+    }
+}
+
+/// What the repair lost of `document`: at most one value may give way to another, and
+/// what is below a path that a step removes.
+fn lost(
+    document: &Json,
+    repaired: &Json,
+    error: &LoadError,
+    removed: &[Vec<Segment>],
+) -> Option<String> {
+    let after: Vec<String> = leaves(repaired).into_iter().map(|(text, _)| text).collect();
+    // A list of one thing twice becomes that thing.
+    let refused = error.path().segments();
+    let list = matches!(error.kind(), LoadErrorKind::WrongType { .. });
+    // A parameter in the wrong shape may be another value, if it keeps the names it gives.
+    let reshaped = reshaped(document, repaired, refused);
+    let names = [
+        declared(document),
+        vec!["red".to_owned(), "blue".to_owned()],
+    ]
+    .concat();
+    let is_name = |text: &str| names.iter().any(|n| text.trim_matches(['"', ':']) == n);
+    let mut left = after.clone();
+    let mut gone = Vec::new();
+    let mut before = leaves(document);
+    before.sort_by_key(|(_, path)| path.starts_with(refused));
+    let kept_apart = |text: &String, path: &[Segment]| {
+        path.starts_with(refused) && (list && after.contains(text) || reshaped && !is_name(text))
+    };
+    for (text, path) in before {
+        if removed.iter().any(|r| path.starts_with(r)) {
+            continue;
+        }
+        if let Some(there) = left.iter().position(|a| *a == text) {
+            left.swap_remove(there);
+        } else if !kept_apart(&text, &path) {
+            gone.push(text);
+        }
+    }
+    (gone.len() > 1).then(|| format!("loses {gone:?}"))
+}
+
 /// What is wrong with what `error`, one of `before`, offers for `document`.
 fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<String> {
     let mut repaired = document.clone();
@@ -174,8 +278,28 @@ fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<Stri
             }
         }
     }
+    if let Some(lost) = lost(document, &repaired, error, &removed) {
+        return Some(format!(
+            "example {:?}, fix {:?}: {lost}",
+            error.example(),
+            error.fix()
+        ));
+    }
     let after = load(&repaired).err()?;
     let path = error.path().segments();
+    // A misspelt key's content is checked only once it has its right name.
+    let renamed: Vec<&[Segment]> = match error.fix() {
+        Some([set, remove])
+            if set.action() == FixAction::Set
+                && remove.action() == FixAction::Remove
+                && get_mut(&mut document.clone(), remove.path().segments()).as_deref()
+                    == set.value() =>
+        {
+            vec![set.path().segments()]
+        }
+        _ => Vec::new(),
+    };
+    let ids = declared(document);
     let parent = &path[..path.len() - 1];
     let refused = after.iter().find(|found| {
         // An item taken out moved the later ones up.
@@ -192,6 +316,15 @@ fn wrong(document: &Json, before: &LoadErrors, error: &LoadError) -> Option<Stri
         let known = before.iter().any(|b| {
             b.path().segments() == at.as_slice() && b.kind().name() == found.kind().name()
         });
+        if renamed.iter().any(|to| at.starts_with(to)) {
+            return false;
+        }
+        // A name the repair took away.
+        if let LoadErrorKind::UnknownComponent { id, .. } = found.kind()
+            && ids.contains(id)
+        {
+            return true;
+        }
         let beside = !parent.is_empty() && at.len() > parent.len() && at.starts_with(parent);
         at.starts_with(path) || (beside && !known)
     })?;
@@ -248,9 +381,140 @@ fn what_an_error_offers_works_for_every_value_broken() {
     );
     // A loader that offers nothing would pass the check above.
     assert!(
-        offered * 100 >= errors * 85,
+        offered * 100 >= errors * 90,
         "{offered} of {errors} errors have an example or a fix"
     );
+}
+
+#[allow(clippy::unwrap_used)] // Test helper: the edits are the tests' own.
+/// The model with `edits`, each a value of its YAML in place of another.
+fn edited(edits: &[(&str, &str)]) -> Json {
+    let mut yaml = MODEL.to_owned();
+    for (old, new) in edits {
+        assert_eq!(yaml.matches(old).count(), 1, "{old}");
+        yaml = yaml.replace(old, new);
+    }
+    parse(&yaml, Format::Yaml).unwrap().to_json()
+}
+
+#[allow(clippy::unwrap_used)] // Test helper: `document` is refused.
+/// What the error at `path` offers, as text: its example, or the steps of its fix.
+fn offer(document: &Json, path: &str) -> Option<String> {
+    let errors = load(document).unwrap_err();
+    let error = errors
+        .iter()
+        .find(|e| e.path().to_string() == path)
+        .unwrap();
+    assert_eq!(wrong(document, &errors, error), None);
+    error.example().or_else(|| {
+        let steps = error.fix()?.iter().map(|step| match step.value() {
+            Some(value) => format!("set {} {value}", step.path()),
+            None => format!("remove {}", step.path()),
+        });
+        Some(steps.collect::<Vec<_>>().join("; "))
+    })
+}
+
+/// What the modeller wrote stays: no component takes another name or loses its
+/// parameters, no variant becomes another, and an edge keeps its condition.
+#[test]
+fn an_offer_keeps_what_is_not_refused() {
+    let rates = edited(&[("scrap_rate: 2%", "scrap_rate: 60%, rework_rate: 50%")]);
+    let errors = load(&rates).unwrap_err();
+    for error in errors.iter() {
+        assert_eq!(wrong(&rates, &errors, error), None);
+        let example = error.example().unwrap_or_default();
+        assert!(!example.contains("qc-2"), "{example}");
+    }
+
+    let no_repair = edited(&[(", mttr: 10min", "")]);
+    let told = offer(&no_repair, "components[3]").unwrap();
+    assert!(
+        told.contains("mttr") && !told.contains("weld-1-2"),
+        "{told}"
+    );
+
+    let shares = edited(&[("blue: 40%", "blue: 30%")]);
+    let told = offer(&shares, "components[0].variants").unwrap();
+    assert!(told.contains("red") && told.contains("blue"), "{told}");
+    assert!(!told.contains("basic"), "{told}");
+
+    // A second edge that takes every part: the one with a condition stays as it is.
+    let twice = edited(&[(
+        "{from: qc, split: {sink: 50%, other: 50%}}",
+        "[qc, sink]\n  - [qc, other]",
+    )]);
+    let errors = load(&twice).unwrap_err();
+    for error in errors.iter() {
+        assert_eq!(wrong(&twice, &errors, error), None);
+    }
+}
+
+/// A misspelt key keeps what is under it, whatever else is wrong there.
+#[test]
+fn a_misspelt_key_is_renamed_and_never_removed() {
+    let cases = [
+        ("\ncomponents:", "\ncomponent:", "component", "components"),
+        ("\nflow:", "\nflows:", "flows", "flow"),
+        (
+            "cycle_time: 40s",
+            "cycletime: 40",
+            "components[1].cycletime",
+            "components[1].cycle_time",
+        ),
+    ];
+    for (old, new, wrong_key, key) in cases {
+        for more in [None, Some(("capacity: 20 parts", "capacity: many"))] {
+            let edits: Vec<_> = [(old, new)].into_iter().chain(more).collect();
+            let document = edited(&edits);
+            let told = offer(&document, wrong_key).unwrap();
+            assert!(told.starts_with(&format!("set {key} ")), "{told}");
+            assert!(told.ends_with(&format!("; remove {wrong_key}")), "{told}");
+        }
+    }
+    // The key that is missing because of it is no reason to make a list up.
+    let document = edited(&[("\ncomponents:", "\ncomponent:")]);
+    let told = offer(&document, "components").unwrap();
+    assert!(told.ends_with("; remove component"), "{told}");
+}
+
+/// The work grows with the size of the model, not with its size times its errors: each
+/// offer takes at least one load, and there are few of them here.
+#[test]
+fn a_large_model_with_many_errors_is_tried_a_few_times() {
+    let machines = |prefix: &str, n: usize| -> String {
+        let machine = |i| format!("  - {{id: {prefix}{i}, type: Machine, cycle_time: 40s}}\n");
+        (0..n).map(machine).collect::<Vec<_>>().concat()
+    };
+    let head = "format: \"1.0\"\nmodel: {name: big}\nexperiment: {type: terminating, horizon: 1h}\n\
+                components:\n  - {id: source, type: Source, interarrival: 1min}\n  - {id: sink, type: Sink}\n";
+    let ids = |prefix: &str, n: usize| -> String {
+        let ids: Vec<String> = (0..n).map(|i| format!("{prefix}{i}")).collect();
+        ids.join(", ")
+    };
+    // Every id of a chain is unknown; and each of 300 machines leads to each of 300.
+    let unknown = format!(
+        "{head}{}flow:\n  - [source, {}, sink]\n",
+        machines("m", 1_000),
+        ids("x", 1_000)
+    );
+    let crossed = format!(
+        "{head}{}{}flow:\n  - {{from: [{}], to: [{}], choose: shortest_queue}}\n  - [sink, a0]\n  - [b0, a0]\n",
+        machines("a", 300),
+        machines("b", 300),
+        ids("a", 300),
+        ids("b", 300)
+    );
+    for yaml in [unknown, crossed] {
+        let errors = Loader::new(registry().catalog())
+            .load_str(&yaml, Format::Yaml)
+            .unwrap_err();
+        let with = errors
+            .iter()
+            .filter(|e| e.example().is_some() || e.fix().is_some())
+            .count();
+        assert!(with <= 150, "{with} of {}", errors.len());
+    }
 }
 
 /// The work is bounded: of a thousand errors the first have an example, the rest neither.

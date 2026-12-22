@@ -1979,14 +1979,28 @@ const BY_HAND: &[(&str, &str, &str)] = &[
 /// change that makes one lose what it offers fails here. In each, `allowed` says what
 /// is needed.
 const NEITHER: &[&str] = &[
+    // More than one value of the window or of the flow would change: which is the
+    // modeller's, and what they wrote stays.
+    "components/calendar-planned-stop-window-outside.yaml: model.not_allowed",
+    "components/flow-loop.yaml: model.not_allowed",
     // A component no edge enters or leaves: only the modeller knows where it belongs.
     "components/flow-machine-not-entered.yaml: model.not_allowed",
     "components/flow-machine-not-left.yaml: model.not_allowed",
     "components/flow-sink-not-entered.yaml: model.not_allowed",
     "components/flow-source-not-left.yaml: model.not_allowed",
+    "components/inspection-loop-edge-stays.yaml: model.not_allowed",
+    // No Source declares a variant to name.
+    "components/machine-matrix-default-only.yaml: model.not_allowed",
+    // Two keys that exclude each other: which stays is the modeller's.
+    "components/source-sequence-with-batch.yaml: model.not_allowed",
+    "components/source-sequence-with-variants.yaml: model.not_allowed",
     // `rework_to` names no component of the model, so a `rework_rate` beside it is
     // refused as well.
     "model/component-reference-unknown.yaml: model.not_allowed",
+    // `mtbf` without `mttr`, and `mtbf` is refused as well.
+    "model/component-several-errors.yaml: model.not_allowed",
+    // A mapping of components: a made-up list would take their place.
+    "model/components-not-list.yaml: model.wrong_type",
     // No model there, and a whole one would be made up.
     "model/empty.yaml: model.empty",
     // No other file to include is known.
@@ -2007,8 +2021,16 @@ const NEITHER: &[&str] = &[
     "model/yaml-syntax.yaml: model.yaml",
     "model/yaml-too-deep.yaml: model.too_deep",
     "model/yaml-two-documents.yaml: model.multiple_documents",
-    // Two edges, each after one that takes every part: which stays is the modeller's.
+    // An edge after one that takes every part, or a loop without an exit: which stays,
+    // or where the exit is, is the modeller's.
+    "routing/edge-after-unconditional.yaml: model.not_allowed",
+    "routing/edge-after-unconditional.yaml: model.not_allowed",
+    "routing/loop-first-free-back.yaml: model.not_allowed",
     "routing/loop-no-exit.yaml: model.not_allowed",
+    "routing/loop-two-return-targets.yaml: model.not_allowed",
+    // Without the entry the shares no longer make 100 %.
+    "routing/priority-mix-twice.yaml: model.not_allowed",
+    "routing/priority-mix-zero-share.yaml: model.not_allowed",
     // Needs an Inspection in the flow; without the condition the next edge is never used.
     "routing/when-quality-without-inspection.yaml: model.not_allowed",
     "routing/when-reworks-without-inspection.yaml: model.not_allowed",

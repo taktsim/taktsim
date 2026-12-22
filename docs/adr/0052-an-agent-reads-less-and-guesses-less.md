@@ -129,13 +129,19 @@ What M21c settled:
   and keeps the first that works. The number of trials is limited by counts, never by
   time, so the same file gives the same errors everywhere. In a model with hundreds of
   errors the first have an example or a fix, and the rest neither.
-- **An example is the value alone** (`14d`, no longer `warm_up: 14d`), since it is
-  written at `path`. A misspelt key has a fix: set the right key, then remove the wrong
-  one.
+- **An example is the value alone** (`14d`, no longer `warm_up: 14d`), in YAML, since it
+  is written at `path`.
+- **What the modeller wrote stays.** One value may give way to another; an entry, a name
+  or a list item goes only by a step that says `remove`. No component takes another id,
+  and where either of two parts could go, the error has neither.
+- **A misspelt key has a fix**: set the right key with the content there, then remove the
+  wrong one; it is never only removed. An error inside that content comes to light with
+  it and is not the fix's. A fix is also given where a value at `path` would do, if it
+  names the one key to change.
 - **It is a value that loads, not advice**: for an unknown id with none close, the first
-  component that can stand there.
+  component that can stand there. For one with a close id, that one or its removal.
 - **Neither**: a file that is not readable YAML; two `--set` of one path; a component no
-  edge enters or leaves.
+  edge enters or leaves; two keys that exclude each other.
 - **Names.** In Rust `LoadError::example()` and `LoadError::fix()`, with `FixStep` and
   `FixAction`; `LoadErrorKind::example()` stays, as the rule's own sample, untried. In
   the error line `fix`, a list of `FixLine`; a removal has no `value`.

@@ -6,16 +6,20 @@
 //! loader tries. For each error this module lists candidates in order of preference
 //! (the rule's own value, the same with the model's ids and variants, then changes such
 //! as removing a repeated entry), writes each into the document as read, and loads it
-//! again. The first that removes the error and refuses nothing new beside it is the
-//! error's example, or its fix. If none does, the error has neither.
+//! again. The first that removes the error and refuses nothing new is the error's
+//! example, or its fix. If none does, the error has neither.
+//!
+//! What the modeller wrote stays. A value replaces a refused one, but no entry, name or
+//! list item goes with it unless a step of the fix says `remove`, and a misspelt key
+//! keeps its content.
 //!
 //! The work is bounded by counts, never by time, so the same file gives the same
 //! errors on every machine.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{
-    Ambiguity, FieldPath, FixAction, FixStep, LoadError, LoadErrorKind, Remedy, Segment,
+    Ambiguity, FieldPath, FixAction, FixStep, LoadError, LoadErrorKind, Remedy, Segment, suggest,
 };
 use crate::overrides::{Applied, Override, OverrideProblem, path_text};
 use crate::syntax::{self, Entry, Format, Node, Value};
@@ -24,11 +28,11 @@ use crate::syntax::{self, Entry, Format, Node, Value};
 const TRIALS_PER_ERROR: usize = 80;
 const TRIALS: usize = 600;
 
-/// The most nodes read by all trials together: what bounds the work on a large model.
-/// A trial counts once more for each thousand errors, since an unknown id is compared with
-/// every id for one that is close. An error whose trials have run out has neither an
-/// example nor a fix.
-const NODES: usize = 2_000_000;
+/// The most nodes and edges read by all trials together: what bounds the work on a large
+/// model. An entry of the flow from several components to several has an edge for each
+/// pair. A trial counts once more for each thousand errors, which it reports again. An
+/// error whose trials have run out has neither an example nor a fix.
+const WORK: usize = 1_000_000;
 
 /// The most ids and variants a candidate is built from.
 const NAMES: usize = 8;
@@ -194,12 +198,12 @@ struct Names {
 
 /// Gives each of `errors` the example or the fix that works for it.
 pub(crate) fn repair(errors: &mut [LoadError], subject: &Subject<'_>) {
-    let nodes: usize = subject
+    let work: usize = subject
         .files
         .iter()
         .filter_map(|(_, tree)| tree.as_ref())
-        .map(count)
-        .sum();
+        .map(|tree| count(tree).saturating_add(edges(tree)))
+        .fold(0, usize::saturating_add);
     let baseline = (subject.load)(Trial::Baseline);
     let known = baseline
         .errors
@@ -211,7 +215,12 @@ pub(crate) fn repair(errors: &mut [LoadError], subject: &Subject<'_>) {
         names: Names::of(subject),
         baseline: &baseline,
         known,
-        left: TRIALS.min(NODES / (nodes + nodes * baseline.errors.len() / 1_000).max(1)),
+        left: TRIALS.min(
+            WORK / work
+                .saturating_mul(1_000 + baseline.errors.len())
+                .div_ceil(1_000)
+                .max(1),
+        ),
         left_here: 0,
     };
     // An anchor that an alias names cannot go alone.
@@ -274,7 +283,20 @@ impl Repairer<'_> {
         if path.segments().is_empty() {
             return Remedy::Nothing;
         }
+        if let Some((to, fix)) = self.misspelt(error, tree) {
+            // The other key is there too, with content of its own: which stays is the
+            // modeller's.
+            let Some(to) = to else {
+                return Remedy::Nothing;
+            };
+            return if self.renames(error, file, &fix, &to) {
+                Remedy::Fix(fix.iter().map(Edit::step).collect())
+            } else {
+                Remedy::Nothing
+            };
+        }
         let (mut examples, mut fixes) = self.candidates(error, tree);
+        examples.retain(|c| self.names.keeps(tree, path, &c.value));
         if let Some(text) = self.first_example(error, file, &mut examples, &mut fixes) {
             return Remedy::Example(text);
         }
@@ -284,6 +306,42 @@ impl Repairer<'_> {
             }
         }
         Remedy::Nothing
+    }
+
+    /// The change of a misspelt key to the one meant, with its content, and where that
+    /// is: for the key itself, and for the key that is missing because of it. No place if
+    /// both keys are there.
+    fn misspelt(&self, error: &LoadError, tree: &Node) -> Option<(Option<FieldPath>, Vec<Edit>)> {
+        let path = error.path();
+        let (from, meant) = if let LoadErrorKind::UnknownField { suggestion, .. } = error.kind() {
+            (path.clone(), suggestion.clone()?)
+        } else if let LoadErrorKind::MissingField { field, .. } = error.kind() {
+            let close = self.baseline.errors.iter().find(|other| {
+                other.file() == error.file()
+                    && parent(other.path()) == parent(path)
+                    && matches!(other.kind(), LoadErrorKind::UnknownField { suggestion, .. }
+                        if suggestion.as_deref() == Some(*field))
+            })?;
+            (close.path().clone(), (*field).to_owned())
+        } else {
+            return None;
+        };
+        let to = parent(&from).child(Segment::Key(meant.clone()));
+        Some(renamed(tree, &from, &meant).map_or((None, Vec::new()), |fix| (Some(to), fix)))
+    }
+
+    /// Whether `fix`, which gives a misspelt key's content its right key `to`, removes
+    /// `error`. An error inside the content was there before, unseen; one the loader
+    /// comes to only now is not the change's either.
+    fn renames(&mut self, error: &LoadError, file: usize, fix: &[Edit], to: &FieldPath) -> bool {
+        let Some(mut outcome) = self.tried(file, fix) else {
+            return false;
+        };
+        outcome
+            .errors
+            .retain(|e| e.file() != error.file() || !below(e.path(), to));
+        outcome.stage = outcome.stage.max(self.baseline.stage);
+        !matches!(self.verdict(error, fix, &outcome), Verdict::Fails { .. })
     }
 
     /// The first of `examples` that works. An example refused at the path adds the
@@ -297,7 +355,6 @@ impl Repairer<'_> {
         fixes: &mut Vec<Vec<Edit>>,
     ) -> Option<String> {
         let path = error.path();
-        let mut fallback = None;
         let mut completed = Vec::new();
         let mut next = 0;
         while let Some(candidate) = examples.get(next).cloned() {
@@ -305,13 +362,13 @@ impl Repairer<'_> {
             let edit = [Edit::Set(path.clone(), candidate.value.clone())];
             match self.judge(error, file, &edit) {
                 Some(Verdict::Works) => return Some(candidate.text),
-                Some(Verdict::Elsewhere) => {
-                    fallback.get_or_insert(candidate.text);
-                }
                 Some(Verdict::Fails { there, missing }) => {
                     for kind in there {
                         for more in samples(&kind, path).0 {
-                            if !examples.iter().any(|c| c.text == more.text) {
+                            let tree = self.subject.files[file].1.as_ref();
+                            if !examples.iter().any(|c| c.text == more.text)
+                                && tree.is_some_and(|t| self.names.keeps(t, path, &more.value))
+                            {
                                 examples.push(more);
                             }
                         }
@@ -320,25 +377,30 @@ impl Repairer<'_> {
                         completed.push(complete(&edit[0], &missing));
                     }
                 }
-                None => {}
+                Some(Verdict::Elsewhere) | None => {}
             }
         }
         completed.append(fixes);
         *fixes = completed;
-        fallback
+        None
     }
 
     /// Loads the file with `edits` and judges what came of `error`; `None` if a change
     /// does not apply or no trial is left.
     fn judge(&mut self, error: &LoadError, file: usize, edits: &[Edit]) -> Option<Verdict> {
+        let outcome = self.tried(file, edits)?;
+        Some(self.verdict(error, edits, &outcome))
+    }
+
+    /// What loading the file with `edits` gives.
+    fn tried(&mut self, file: usize, edits: &[Edit]) -> Option<Outcome> {
         let mut tree = self.subject.files[file].1.clone()?;
         if self.left == 0 || self.left_here == 0 || !edits.iter().all(|e| e.apply(&mut tree)) {
             return None;
         }
         self.left -= 1;
         self.left_here -= 1;
-        let outcome = (self.subject.load)(Trial::Edits(file, edits));
-        Some(self.verdict(error, edits, &outcome))
+        Some((self.subject.load)(Trial::Edits(file, edits)))
     }
 
     fn verdict(&self, error: &LoadError, edits: &[Edit], after: &Outcome) -> Verdict {
@@ -363,9 +425,24 @@ impl Repairer<'_> {
             if self.known.contains(&known) {
                 continue;
             }
-            // At the parent itself, by a check the load did not reach before: another
-            // error of the entry, such as a component that no edge enters.
-            let next = after.stage > self.baseline.stage && known.1 == parent;
+            // A name the change took away, which something else still uses.
+            if matches!(found.kind(), LoadErrorKind::UnknownComponent { id, .. }
+                if self.names.declared.contains(id))
+            {
+                beside = true;
+                continue;
+            }
+            // By a check the load did not reach before, at the parent itself, or at another
+            // component when only parameters of this one change: an error of its own, such
+            // as a component that no edge enters.
+            let within = |edit: &Edit| {
+                matches!(edit.path().segments(),
+                    [Segment::Key(section), Segment::Index(_), Segment::Key(key), ..]
+                        if section == "components" && key != "id" && key != "type")
+            };
+            let same = known.1.segments().get(..2) == path.segments().get(..2);
+            let other_entry = !same && edits.iter().all(within);
+            let next = after.stage > self.baseline.stage && (known.1 == parent || other_entry);
             let beside_it = |scope: &&FieldPath| below(found.path(), scope) && !next;
             // A file an example names must be there.
             if found.kind().is_io() || same_file && scopes.iter().any(beside_it) {
@@ -506,13 +583,11 @@ impl Repairer<'_> {
         let remove = vec![Edit::Remove(path.clone())];
         let rename = |key: &str| renamed(tree, path, key);
         match error.kind() {
-            LoadErrorKind::UnknownField {
-                suggestion,
-                allowed,
-                ..
-            } => {
-                fixes.extend(suggestion.as_deref().and_then(rename));
-                fixes.push(remove);
+            LoadErrorKind::UnknownField { allowed, .. } => {
+                // A section of its own name may be the whole line.
+                if path.segments().len() > 1 || here.is_none_or(is_scalar) {
+                    fixes.push(remove);
+                }
                 // Where one is required: under each key allowed there.
                 fixes.extend(allowed.iter().filter_map(|key| rename(key)));
             }
@@ -612,7 +687,10 @@ impl Repairer<'_> {
         fixes: &mut Vec<Vec<Edit>>,
     ) {
         let path = error.path();
-        let ids = close.into_iter().chain(&self.names.ids);
+        // A close one is meant, or the entry is one too many; else any that can stand there.
+        let ids = close
+            .into_iter()
+            .chain(self.names.ids.iter().filter(|_| close.is_none()));
         let is_key = match path.segments().last() {
             Some(Segment::Key(key)) => error.kind().found().as_ref() == Some(key),
             Some(Segment::Index(_)) | None => false,
@@ -638,9 +716,26 @@ impl Repairer<'_> {
     fn of_the_model(&self, error: &LoadError, here: Option<&Node>) -> Vec<Candidate> {
         let names = &self.names;
         let kind = error.kind();
-        if matches!(kind, LoadErrorKind::MissingField { field: "type", .. }) {
-            let types = self.subject.types.iter();
-            return types.filter_map(|t| Candidate::read(t)).collect();
+        // One of a few words: which one depends on the keys beside it.
+        let words: Option<Vec<&str>> = match error.path().segments() {
+            [Segment::Key(section), Segment::Index(_), Segment::Key(key)]
+                if section == "components" && key == "type" =>
+            {
+                Some(self.subject.types.clone())
+            }
+            [.., Segment::Key(key)] if key == "dist" => {
+                Some(crate::distribution::DISTRIBUTIONS.to_vec())
+            }
+            _ => {
+                if let LoadErrorKind::UnknownValue { allowed, .. } = kind {
+                    Some(allowed.iter().map(String::as_str).collect())
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(words) = words {
+            return words.into_iter().map(Candidate::text).collect();
         }
         if matches!(kind, LoadErrorKind::Condition { .. }) {
             let of_variants = names.variants.iter().map(|v| format!("variant == '{v}'"));
@@ -666,6 +761,59 @@ impl Repairer<'_> {
         }
     }
 
+    /// What to write at the path itself, `own` being the rule's example: the value there
+    /// in the shape wanted, the example, and values that go with the model.
+    fn written(
+        &self,
+        error: &LoadError,
+        tree: &Node,
+        own: &[Candidate],
+        values: &mut Vec<Candidate>,
+    ) {
+        let path = error.path();
+        let here = get(tree, path.segments());
+        // A name written with a space or the like: the same name as an id.
+        let is_name =
+            matches!(error.kind(), LoadErrorKind::InvalidId { .. }) || own.iter().any(is_variant);
+        if let Some(Value::Str(text)) = here.map(Node::value).filter(|_| is_name) {
+            values.extend(as_id(text).map(|id| Candidate::text(&id)));
+        }
+        // The text with the name or sign the message suggests.
+        if let LoadErrorKind::Expression { text, error } | LoadErrorKind::Condition { text, error } =
+            error.kind()
+            && let Some(new) = error.replacement()
+            && text.get(error.span().range()).is_some()
+        {
+            let mut text = text.clone();
+            text.replace_range(error.span().range(), &new);
+            values.push(Candidate::text(&text));
+        }
+        // A list where the one thing in it is wanted, and the other way round.
+        if let (LoadErrorKind::WrongType { .. }, Some(item)) =
+            (error.kind(), here.and_then(only_item))
+        {
+            values.push(Candidate::of(item));
+        }
+        if let (LoadErrorKind::WrongType { .. }, Some(item)) = (error.kind(), here)
+            && own
+                .iter()
+                .any(|s| matches!(s.value.value(), Value::List(_)))
+        {
+            values.push(Candidate::of(&list(vec![item.clone()])));
+        }
+        for sample in own {
+            values.push(sample.clone());
+            values.extend(self.names.fitted(&sample.value));
+        }
+        if own.iter().any(is_variant) {
+            values.extend(self.names.variants.iter().map(|v| Candidate::text(v)));
+        }
+        values.extend(self.of_the_model(error, here));
+        if own.iter().any(|s| is_quantity(&s.value)) {
+            values.extend(beside(tree, path));
+        }
+    }
+
     /// Candidates for an error about a value: the rule's own example as it is, with the
     /// model's names, and in the entry around the path; then the entry without what the
     /// rule refuses.
@@ -680,28 +828,11 @@ impl Repairer<'_> {
         let segments = path.segments();
         let here = get(tree, segments);
         let (own, mut other) = samples(error.kind(), path);
-        // A name written with a space or the like: the same name as an id.
-        let named = |s: &Candidate| {
-            matches!(error.kind(), LoadErrorKind::InvalidId { .. })
-                || str_of(&s.value).is_some_and(|t| SAMPLE_VARIANTS.contains(&t))
-        };
-        let is_name = own.iter().any(named);
-        if let Some(Value::Str(text)) = here.map(Node::value).filter(|_| is_name) {
-            values.extend(as_id(text).map(|id| Candidate::text(&id)));
-        }
-        // One item where a list is wanted.
-        if let (LoadErrorKind::WrongType { .. }, Some(item)) = (error.kind(), here)
-            && own
-                .iter()
-                .any(|s| matches!(s.value.value(), Value::List(_)))
-        {
-            values.push(Candidate::of(&list(vec![item.clone()])));
-        }
-        for sample in &own {
-            values.push(sample.clone());
-            values.extend(self.names.fitted(&sample.value));
-        }
-        values.extend(self.of_the_model(error, here));
+        let is_name = own
+            .iter()
+            .any(|s| matches!(error.kind(), LoadErrorKind::InvalidId { .. }) || is_variant(s));
+        self.written(error, tree, &own, values);
+        fixes.extend(misnamed(error, tree));
         // A key that is refused, such as a target of a `split`: the rule's name for it.
         if let Some(Segment::Key(key)) = segments.last() {
             let new = if let LoadErrorKind::NotAllowed { example, .. } = error.kind() {
@@ -729,8 +860,22 @@ impl Repairer<'_> {
                 fixes.extend(merged(tree, &sample.value));
             }
         }
-        fixes.append(&mut other);
+        if let Some(Value::Map(shares)) = here.map(Node::value)
+            && are_shares(shares)
+        {
+            values.splice(0..0, made_whole(shares).iter().map(Candidate::of));
+        }
+        fixes.extend(
+            other
+                .drain(..)
+                .filter(|fix| fix.iter().all(|e| self.names.adds(tree, e, error))),
+        );
         fixes.extend(swapped(tree, path));
+        for sample in &own {
+            fixes.extend(borrowed(here, path, &sample.value));
+            fixes.extend(nudged(here, path, &sample.value));
+        }
+        fixes.extend(levelled(here, path));
         fixes.extend(sorted(tree, path));
         // Without what is refused, before anything made up.
         if !protected(segments) {
@@ -747,19 +892,231 @@ impl Repairer<'_> {
             fixes.extend(without_edge(tree, path));
         }
         for sample in &own {
-            fixes.extend(borrowed(here, path, &sample.value));
             // The example is the whole of something around the path: an entry, a list.
             for value in std::iter::once(sample.clone()).chain(self.names.fitted(&sample.value)) {
-                fixes.extend(around(tree, path, &value.value));
+                let wider = around(tree, path, &value.value).into_iter();
+                fixes.extend(
+                    wider.filter(|fix| fix.iter().all(|e| self.names.adds(tree, e, error))),
+                );
             }
         }
-        // An optional part around it, such as an empty `setup`.
+        // An optional part with nothing else in it, such as an empty `setup`.
+        let alone = |depth: &usize| match get(tree, &segments[..*depth]).map(Node::value) {
+            Some(Value::Map(entries)) => entries
+                .iter()
+                .all(|e| Some(&Segment::Key(e.key().to_owned())) == segments.get(*depth)),
+            Some(Value::List(items)) => items.len() <= 1,
+            Some(
+                Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_),
+            )
+            | None => false,
+        };
         fixes.extend(
             (3..segments.len())
                 .rev()
+                .take_while(alone)
                 .map(|depth| vec![Edit::Remove(FieldPath::from(segments[..depth].to_vec()))]),
         );
     }
+}
+
+/// Whether a node is one value, not a list or a mapping with something in it.
+fn is_scalar(node: &Node) -> bool {
+    match node.value() {
+        Value::List(items) => items.is_empty(),
+        Value::Map(entries) => entries.is_empty(),
+        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) => true,
+    }
+}
+
+/// Whether a value is a number or one with a unit, such as `40s`: what a rule may refuse
+/// for its size.
+fn is_quantity(node: &Node) -> bool {
+    match node.value() {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::Str(text) => text.trim().starts_with(|c: char| c.is_ascii_digit()),
+        Value::Null | Value::Bool(_) | Value::List(_) | Value::Map(_) => false,
+    }
+}
+
+/// Whether each value of a mapping is a share, such as `60%`.
+fn are_shares(entries: &[Entry]) -> bool {
+    entries.len() > 1
+        && entries
+            .iter()
+            .all(|e| is_quantity(e.value()) && str_of(e.value()).is_some_and(|t| t.ends_with('%')))
+}
+
+/// The one thing in a list, if it holds no other.
+fn only_item(list: &Node) -> Option<&Node> {
+    let Value::List(items) = list.value() else {
+        return None;
+    };
+    let (first, rest) = items.split_first()?;
+    let text = flow_text(first);
+    rest.iter().all(|i| flow_text(i) == text).then_some(first)
+}
+
+/// How many quantities differ from `old` to `new`; `None` if anything else does.
+fn changed(old: &Node, new: &Node) -> Option<usize> {
+    match (old.value(), new.value()) {
+        (Value::Map(old), Value::Map(new)) => {
+            let shares = are_shares(old);
+            let after: BTreeMap<&str, &Node> = new.iter().map(|e| (e.key(), e.value())).collect();
+            old.iter().try_fold(0, |sum, entry| {
+                let after = after.get(entry.key())?;
+                let here = changed(entry.value(), after)?;
+                Some(if shares { 0 } else { sum + here })
+            })
+        }
+        (Value::List(old), Value::List(new)) => {
+            let after: BTreeSet<String> = new.iter().map(flow_text).collect();
+            old.iter()
+                .all(|item| after.contains(&flow_text(item)))
+                .then_some(0)
+        }
+        (_, Value::List(items)) => items
+            .iter()
+            .any(|item| flow_text(item) == flow_text(old))
+            .then_some(0),
+        _ if flow_text(old) == flow_text(new) => Some(0),
+        _ if is_quantity(old) && is_quantity(new) => Some(1),
+        (Value::Null, _) => Some(0),
+        _ => None,
+    }
+}
+
+/// Whether a sample is the name of a variant.
+fn is_variant(sample: &Candidate) -> bool {
+    str_of(&sample.value).is_some_and(|t| SAMPLE_VARIANTS.contains(&t))
+}
+
+/// For a missing key, one beside it with a close name, given the right one: a misspelt
+/// key that no other error names.
+fn misnamed(error: &LoadError, tree: &Node) -> Vec<Vec<Edit>> {
+    let LoadErrorKind::MissingField { field, .. } = error.kind() else {
+        return Vec::new();
+    };
+    let parent = parent(error.path());
+    let Some(Value::Map(entries)) = get(tree, parent.segments()).map(Node::value) else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter(|e| suggest(e.key(), [*field]).is_some())
+        .filter_map(|e| {
+            let from = parent.child(Segment::Key(e.key().to_owned()));
+            renamed(tree, &from, field)
+        })
+        .collect()
+}
+
+/// Values for `path` that go with the ones beside it: the share left of 100 %, a time of
+/// day a quarter of an hour before or after another, and each other quantity as it is,
+/// doubled and halved.
+fn beside(tree: &Node, path: &FieldPath) -> Vec<Candidate> {
+    let around = get(tree, parent(path).segments()).map(Node::value);
+    let (Some(Value::Map(entries)), Some(Segment::Key(key))) = (around, path.segments().last())
+    else {
+        return Vec::new();
+    };
+    let others: Vec<&str> = entries
+        .iter()
+        .filter(|e| e.key() != key)
+        .filter_map(|e| str_of(e.value()))
+        .collect();
+    let percents: Option<Vec<f64>> = others
+        .iter()
+        .map(|t| t.trim().strip_suffix('%')?.trim().parse().ok())
+        .collect();
+    if let Some(percents) = percents.filter(|p| !p.is_empty()) {
+        let rest = 100.0 - percents.iter().sum::<f64>();
+        return (rest > 0.0)
+            .then(|| Candidate::text(&format!("{}%", decimal(rest))))
+            .into_iter()
+            .collect();
+    }
+    let mut out = Vec::new();
+    for other in others.into_iter().take(NAMES) {
+        if let Some(minutes) = minutes_of(other) {
+            let near = [minutes + 15, minutes - 15].into_iter();
+            out.extend(
+                near.filter(|m| (0..24 * 60).contains(m))
+                    .map(|m| Candidate::text(&format!("{:02}:{:02}", m / 60, m % 60))),
+            );
+            continue;
+        }
+        let unit = other.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+        let number: Option<f64> = other[..other.len() - unit.len()].parse().ok();
+        if let Some(number) = number {
+            out.extend([1.0, 2.0, 0.5].map(|by| {
+                let text = format!("{}{unit}", decimal(number * by));
+                Candidate::text(&text)
+            }));
+        }
+    }
+    out
+}
+
+/// The minutes since midnight of a time of day such as `06:00`.
+fn minutes_of(text: &str) -> Option<i32> {
+    let (hours, minutes) = text.split_once(':')?;
+    if hours.len() != 2 || minutes.len() != 2 {
+        return None;
+    }
+    Some(hours.parse::<i32>().ok()? * 60 + minutes.parse::<i32>().ok()?)
+}
+
+/// A number as a person writes it, with at most six decimals.
+fn decimal(number: f64) -> String {
+    let text = format!("{number:.6}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// Each quantity of the mapping at `path` as `sample` has it, one at a time.
+fn nudged(here: Option<&Node>, path: &FieldPath, sample: &Node) -> Vec<Vec<Edit>> {
+    let (Some(Value::Map(there)), Value::Map(entries)) = (here.map(Node::value), sample.value())
+    else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter(|e| {
+            is_quantity(e.value())
+                && there
+                    .iter()
+                    .any(|t| t.key() == e.key() && is_quantity(t.value()))
+        })
+        .map(|e| {
+            let at = path.child(Segment::Key(e.key().to_owned()));
+            vec![Edit::Set(at, e.value().clone())]
+        })
+        .collect()
+}
+
+/// Each quantity of the mapping at `path` as another one of it, the last first: a `max`
+/// below its `mode`, or an ideal time above the mean.
+fn levelled(here: Option<&Node>, path: &FieldPath) -> Vec<Vec<Edit>> {
+    let Some(Value::Map(entries)) = here.map(Node::value) else {
+        return Vec::new();
+    };
+    let quantities: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| is_quantity(e.value()))
+        .take(NAMES)
+        .collect();
+    quantities
+        .iter()
+        .rev()
+        .flat_map(|e| {
+            let at = path.child(Segment::Key(e.key().to_owned()));
+            quantities
+                .iter()
+                .filter(|other| flow_text(other.value()) != flow_text(e.value()))
+                .map(move |other| vec![Edit::Set(at.clone(), other.value().clone())])
+        })
+        .take(TRIALS_PER_ERROR / 2)
+        .collect()
 }
 
 /// The value at `path` under another key, in place of this one, if that key is free.
@@ -784,7 +1141,7 @@ fn swapped(tree: &Node, path: &FieldPath) -> Option<Vec<Edit>> {
     ])
 }
 
-/// The chain `path` is in, ended there.
+/// The chain `path` is in, ended there: each later component taken out.
 fn cut_after(tree: &Node, path: &FieldPath) -> Option<Vec<Edit>> {
     let [entry @ .., Segment::Index(at)] = path.segments() else {
         return None;
@@ -792,11 +1149,12 @@ fn cut_after(tree: &Node, path: &FieldPath) -> Option<Vec<Edit>> {
     let Value::List(chain) = get(tree, entry)?.value() else {
         return None;
     };
+    let chain_at = FieldPath::from(entry.to_vec());
     (entry.len() == 2 && *at > 0 && at + 1 < chain.len()).then(|| {
-        vec![Edit::Set(
-            FieldPath::from(entry.to_vec()),
-            list(chain[..=*at].to_vec()),
-        )]
+        (at + 1..chain.len())
+            .rev()
+            .map(|i| Edit::Remove(chain_at.child(Segment::Index(i))))
+            .collect()
     })
 }
 
@@ -867,10 +1225,13 @@ impl Names {
             .filter_map(|(_, t)| t.as_ref())
             .flat_map(components)
         {
-            if let Some(Value::Map(shares)) = child(component, "variants").map(Node::value) {
-                for share in shares {
-                    add(share.key());
-                }
+            match child(component, "variants").map(Node::value) {
+                Some(Value::Map(shares)) => shares.iter().for_each(|share| add(share.key())),
+                Some(Value::List(names)) => names.iter().filter_map(str_of).for_each(&mut add),
+                Some(
+                    Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_),
+                )
+                | None => {}
             }
             if let Some(Value::List(runs)) = child(component, "sequence").map(Node::value) {
                 for run in runs {
@@ -896,6 +1257,55 @@ impl Names {
             ids,
             declared,
             variants,
+        }
+    }
+
+    /// Whether `new` at `path`, in the place of what an error refuses, loses nothing else
+    /// the modeller wrote: one value may be another; an entry or a list keeps its keys,
+    /// names and items, and at most one of its quantities changes, or its shares. A
+    /// parameter written in the wrong shape, such as counts for an order of release, may
+    /// be another value, if that keeps the components and variants it names.
+    fn keeps(&self, tree: &Node, path: &FieldPath, new: &Node) -> bool {
+        let Some(old) = get(tree, path.segments()).filter(|old| !is_scalar(old)) else {
+            return true;
+        };
+        if only_item(old).is_some_and(|item| flow_text(item) == flow_text(new))
+            || changed(old, new).is_some_and(|quantities| quantities <= 1)
+        {
+            return true;
+        }
+        let in_shape = matches!(
+            (old.value(), new.value()),
+            (Value::List(_), Value::List(_)) | (Value::Map(_), Value::Map(_))
+        );
+        let mut said = Vec::new();
+        strings(old, &mut said);
+        let flat = match old.value() {
+            Value::List(items) => items.iter().all(is_scalar),
+            Value::Map(entries) => entries.iter().all(|e| is_scalar(e.value())),
+            Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) => true,
+        };
+        let is_parameter =
+            path.segments().len() > 1 && matches!(path.segments().last(), Some(Segment::Key(_)));
+        let mut after = Vec::new();
+        strings(new, &mut after);
+        let after: BTreeSet<String> = after.into_iter().collect();
+        is_parameter
+            && flat
+            && !in_shape
+            && said
+                .iter()
+                .filter(|name| self.declared.contains(*name) || self.variants.contains(name))
+                .all(|name| after.contains(name))
+    }
+
+    /// Whether a change writes something new, or over nothing it does not keep.
+    fn adds(&self, tree: &Node, edit: &Edit, error: &LoadError) -> bool {
+        match edit {
+            Edit::Set(at, value) if at == error.path() => self.keeps(tree, at, value),
+            Edit::Set(at, value) => get(tree, at.segments())
+                .is_none_or(|old| changed(old, value).is_some_and(|quantities| quantities <= 1)),
+            Edit::Remove(_) => true,
         }
     }
 
@@ -1132,10 +1542,17 @@ fn without_edge(tree: &Node, path: &FieldPath) -> Vec<Vec<Edit>> {
 }
 
 /// `edge` (`{from: x, to: [a, b]}`) in place of every edge that leaves `x`: the entries
-/// naming it are cut there.
+/// naming it are cut there. `None` if one of them says more than where units go, such as a
+/// condition, or goes where `edge` does not: that would be lost.
 fn merged(tree: &Node, edge: &Node) -> Option<Vec<Edit>> {
     let from = text_at(edge, "from")?;
-    child(edge, "to")?;
+    let targets: Vec<&str> = match child(edge, "to")?.value() {
+        Value::List(items) => items.iter().filter_map(str_of).collect(),
+        Value::Str(one) => vec![one],
+        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Map(_) => {
+            return None;
+        }
+    };
     let Value::List(entries) = child(tree, "flow")?.value() else {
         return None;
     };
@@ -1149,6 +1566,10 @@ fn merged(tree: &Node, edge: &Node) -> Option<Vec<Edit>> {
                 if !(0..chain.len()).any(leaves) {
                     continue;
                 }
+                let goes = |i: usize| str_of(&chain[i + 1]).is_some_and(|t| targets.contains(&t));
+                if !(0..chain.len()).filter(|i| leaves(*i)).all(goes) {
+                    return None;
+                }
                 let (mut pieces, mut start) = (Vec::new(), 0);
                 for i in 0..chain.len() {
                     if leaves(i) || i + 1 == chain.len() {
@@ -1160,7 +1581,14 @@ fn merged(tree: &Node, edge: &Node) -> Option<Vec<Edit>> {
                 }
                 pieces
             }
-            Value::Map(_) if text_at(entry, "from") == Some(from) => Vec::new(),
+            Value::Map(keys) if text_at(entry, "from") == Some(from) => {
+                let mut to = Vec::new();
+                strings(child(entry, "to")?, &mut to);
+                if keys.len() > 2 || !to.iter().all(|t| targets.contains(&t.as_str())) {
+                    return None;
+                }
+                Vec::new()
+            }
             Value::Null
             | Value::Bool(_)
             | Value::Int(_)
@@ -1229,6 +1657,19 @@ fn split_whole(
             _ => vec![vec![Edit::Remove(path.clone())]],
         };
     }
+    let splits = made_whole(shares);
+    if *path == at {
+        values.splice(0..0, splits.iter().map(Candidate::of));
+        return Vec::new();
+    }
+    splits
+        .into_iter()
+        .map(|split| vec![Edit::Set(at.clone(), split)])
+        .collect()
+}
+
+/// The same names with the last share made to fit, then with even shares.
+fn made_whole(shares: &[Entry]) -> Vec<Node> {
     let written: Vec<f64> = shares
         .iter()
         .map(|s| {
@@ -1245,10 +1686,7 @@ fn split_whole(
             .map(|(s, percent)| Entry::new(s.key().to_owned(), s.key_start(), str_node(&percent)));
         Node::new(Value::Map(entries.collect()), at_start(), at_start())
     };
-    let percent = |x: f64| {
-        let text = format!("{x:.6}");
-        format!("{}%", text.trim_end_matches('0').trim_end_matches('.'))
-    };
+    let percent = |x: f64| format!("{}%", decimal(x));
     let mut splits = Vec::new();
     if let Some((_, others)) = written.split_last() {
         let rest = 100.0 - others.iter().sum::<f64>();
@@ -1262,14 +1700,7 @@ fn split_whole(
         let even = (0..shares.len()).map(|i| format!("{}%", each + usize::from(i < over)));
         splits.push(with(even.collect()));
     }
-    if *path == at {
-        values.splice(0..0, splits.iter().map(Candidate::of));
-        return Vec::new();
-    }
     splits
-        .into_iter()
-        .map(|split| vec![Edit::Set(at.clone(), split)])
-        .collect()
 }
 
 /// `012`, `+1`, `.5`, `1_000` as the number meant, if it is a decimal one.
@@ -1406,6 +1837,26 @@ fn count(node: &Node) -> usize {
     }
 }
 
+/// How many edges the flow of a file has: one for each pair of an entry.
+fn edges(root: &Node) -> usize {
+    let Some(Value::List(entries)) = child(root, "flow").map(Node::value) else {
+        return 0;
+    };
+    let names = |entry: &Node, key: &str| match child(entry, key).map(Node::value) {
+        Some(Value::List(items)) => items.len(),
+        Some(Value::Map(entries)) => entries.len(),
+        Some(_) => 1,
+        None => 0,
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let to = names(entry, "to").max(names(entry, "split"));
+            names(entry, "from").saturating_mul(to)
+        })
+        .fold(0, usize::saturating_add)
+}
+
 /// The place of a value the loader made up.
 const fn at_start() -> crate::error::Location {
     crate::error::Location::new(1, 1)
@@ -1421,22 +1872,26 @@ fn list(items: Vec<Node>) -> Node {
 
 /// Every text and key in `node`, each once, in order.
 fn strings(node: &Node, out: &mut Vec<String>) {
-    let mut add = |text: &str| {
-        if !out.iter().any(|t| t == text) {
-            out.push(text.to_owned());
-        }
-    };
-    match node.value() {
-        Value::Str(text) => add(text),
-        Value::List(items) => items.iter().for_each(|i| strings(i, out)),
-        Value::Map(entries) => {
-            for entry in entries {
-                strings(&str_node(entry.key()), out);
-                strings(entry.value(), out);
+    fn collect<'n>(node: &'n Node, seen: &mut BTreeSet<&'n str>, out: &mut Vec<String>) {
+        match node.value() {
+            Value::Str(text) => {
+                if seen.insert(text) {
+                    out.push(text.clone());
+                }
             }
+            Value::List(items) => items.iter().for_each(|i| collect(i, seen, out)),
+            Value::Map(entries) => {
+                for entry in entries {
+                    if seen.insert(entry.key()) {
+                        out.push(entry.key().to_owned());
+                    }
+                    collect(entry.value(), seen, out);
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {}
         }
-        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {}
     }
+    collect(node, &mut BTreeSet::new(), out);
 }
 
 /// `node` with each text and key of `names` replaced.
