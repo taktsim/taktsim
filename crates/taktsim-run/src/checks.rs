@@ -492,7 +492,7 @@ impl Record for RawObservations {
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let naive_offset = fields.optional::<NaiveOffset>("naive_offset");
-        fields.describe_key("naive_offset", "How to read timestamps that have no UTC offset: in this one, `Z` or `±hh:mm`, or, with `run`, in the local time of the run's start. Without it, such a timestamp is an error.");
+        fields.describe_key("naive_offset", "How to read timestamps that have no UTC offset: in this one, `Z` or `±hh:mm`, or, with `run`, in the run's local time, which follows the model's `experiment.offset_changes`. Without it, such a timestamp is an error.");
         Some(Self {
             naive_offset: naive_offset?,
         })
@@ -544,7 +544,7 @@ impl Record for RawPeriods {
         );
         fields.describe_key(
             "except",
-            "Periods to leave out, by number from 0, such as a holiday.",
+            "Periods to leave out, by number from 0, such as a holiday. With `calendar`, the shift's number in the run, which also counts the shifts that `shifts` leaves out.",
         );
         Some(Self {
             every: every?,
@@ -791,7 +791,7 @@ impl Record for ChecksFile {
         let periods = fields.optional("periods");
         let checks = fields.required::<CheckList>("checks");
         fields.describe_key("observations", "How to read the data file.");
-        fields.describe_key("periods", "The periods of the data to compare, each like one run of the model; without it, one period from the model's start.");
+        fields.describe_key("periods", "The periods of the data to compare, each compared with one run of the model from its start or, with `calendar`, with the same shift of that run; without it, one period from the model's start.");
         fields.describe_key("checks", "What to compare. The values are judged at once at one error rate of 5 %, so each check added makes every verdict a little stricter, and may turn a `differs` or `agrees` into `cannot_tell_yet`.");
         format?;
         Some(Self {

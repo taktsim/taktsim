@@ -52,7 +52,7 @@
             "description": "The other's value, when it has one."
           },
           "path": {
-            "description": "What changed, as `--set` names it.",
+            "description": "What changed. In a component, a parameter or the experiment, `--set` takes the same path.",
             "type": "string"
           },
           "what": {
@@ -605,7 +605,7 @@
             "type": "string"
           },
           "claim_reason": {
-            "description": "Why it is nominal: `steady_state_short_run_coverage` or `sequential_stopping`.",
+            "description": "Why it is nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the pair's window could not be applied (see `pairing.window`); or `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
             "type": "string"
           },
           "difference": {
@@ -633,7 +633,7 @@
                           "type": "number"
                         },
                         "level": {
-                          "description": "0.95: this difference's own interval, the one to report for it. A verdict reads the wider `verdict_interval`, which allows for the values judged at once.",
+                          "description": "0.95: this difference's own interval, the one to report for it. A verdict reads `verdict_interval`, which is wider when several values are judged at once.",
                           "type": "number"
                         },
                         "mean": {

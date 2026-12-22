@@ -131,7 +131,7 @@
       "description": "How to read the data file.",
       "properties": {
         "naive_offset": {
-          "description": "How to read timestamps that have no UTC offset: in this one, `Z` or `±hh:mm`, or, with `run`, in the local time of the run's start. Without it, such a timestamp is an error.",
+          "description": "How to read timestamps that have no UTC offset: in this one, `Z` or `±hh:mm`, or, with `run`, in the run's local time, which follows the model's `experiment.offset_changes`. Without it, such a timestamp is an error.",
           "pattern": "^(run|Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
           "type": "string"
         }
@@ -178,7 +178,7 @@
           }
         }
       ],
-      "description": "The periods of the data to compare, each like one run of the model; without it, one period from the model's start.",
+      "description": "The periods of the data to compare, each compared with one run of the model from its start or, with `calendar`, with the same shift of that run; without it, one period from the model's start.",
       "properties": {
         "calendar": {
           "description": "Instead of `every` and `count`: the id of a ShiftCalendar of the model, whose shifts are the periods.",
@@ -195,7 +195,7 @@
           "description": "The time from one period's start to the next, such as `24h`; the first starts at the model's `experiment.start`, and each is as long as the run."
         },
         "except": {
-          "description": "Periods to leave out, by number from 0, such as a holiday.",
+          "description": "Periods to leave out, by number from 0, such as a holiday. With `calendar`, the shift's number in the run, which also counts the shifts that `shifts` leaves out.",
           "items": {
             "maximum": 4294967295,
             "minimum": 0,

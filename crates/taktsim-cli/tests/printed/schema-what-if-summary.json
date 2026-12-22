@@ -54,7 +54,7 @@
             "description": "The other's value, when it has one."
           },
           "path": {
-            "description": "What changed, as `--set` names it.",
+            "description": "What changed. In a component, a parameter or the experiment, `--set` takes the same path.",
             "type": "string"
           },
           "what": {

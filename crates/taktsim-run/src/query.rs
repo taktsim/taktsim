@@ -177,15 +177,18 @@ impl Record for PageRecord {
             "seq",
             "For an event, its number in the order in which events were scheduled.",
         );
-        fields.describe_key("item", "The unit it is about, by number.");
-        fields.describe_key("age", "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it without a limit.");
+        fields.describe_key(
+            "item",
+            "The unit it is about, by number. An `offer`, an `accept` or a decision has none.",
+        );
+        fields.describe_key("age", "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it with no limit, but keeps only the records that have an `item`.");
         fields.describe_key(
             "how",
             "For `item_disposed`: `delivered`, `scrapped` or `consumed`.",
         );
         fields.describe_key(
             "message",
-            "What an event or a note says, by name, such as `arrive`.",
+            "What an event, a note or a decision says, such as `arrive`.",
         );
         fields.describe_key(
             "state",

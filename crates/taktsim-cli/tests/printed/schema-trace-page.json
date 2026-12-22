@@ -68,7 +68,7 @@
       "properties": {
         "age": {
           "$ref": "#/$defs/Duration",
-          "description": "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it without a limit."
+          "description": "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it with no limit, but keeps only the records that have an `item`."
         },
         "component": {
           "description": "For an event, the component that receives it; for any other record, the one that wrote it.",
@@ -89,7 +89,7 @@
           "type": "integer"
         },
         "item": {
-          "description": "The unit it is about, by number.",
+          "description": "The unit it is about, by number. An `offer`, an `accept` or a decision has none.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -99,7 +99,7 @@
           "type": "string"
         },
         "message": {
-          "description": "What an event or a note says, by name, such as `arrive`.",
+          "description": "What an event, a note or a decision says, such as `arrive`.",
           "type": "string"
         },
         "seq": {
