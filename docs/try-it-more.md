@@ -805,6 +805,8 @@ exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB 
 ```
 
 Without traces, twenty runs take more than ten times less space, with the same numbers.
+When traces may take 1 GiB or more, `run` warns after its first run, before the others
+start.
 Such a run cannot answer `trace query`; the error gives the command that brings its
 trace back, by running it again:
 

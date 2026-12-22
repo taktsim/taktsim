@@ -282,7 +282,8 @@ pub(crate) struct RunArgs {
     #[arg(long, value_name = "SECONDS")]
     pub(crate) max_seconds: Option<NonZeroU64>,
     /// The most replications at once; otherwise as many as the cores. Fewer run if
-    /// `--max-memory-mib` holds fewer. No byte of a result depends on it.
+    /// `--max-memory-mib` holds fewer, or if with `--no-traces` their temporary files
+    /// would take more than 4 GiB. No byte of a result depends on it.
     #[arg(long, value_name = "THREADS")]
     pub(crate) threads: Option<NonZeroUsize>,
     /// The memory replications at once may take, in MiB; 2048 otherwise. The first

@@ -4,7 +4,7 @@
   rest by review; condensed 2026-12-21
 - Changed since by ADR-0026 and ADR-0030 (warm-up), ADR-0033 (§5, §10), ADR-0035 (outcomes),
   ADR-0037 (`off`, KPIs per shift), ADR-0038 (§4), ADR-0039 (OEE, setups), ADR-0041
-  (`planned_stop`, `stopped`), ADR-0047 (error names), issue #181 (§8), ADR-0054 (materials,
+  (`planned_stop`, `stopped`), ADR-0047 (error names), issues #137 and #181 (§8), ADR-0054 (materials,
   Assembly: §1, §2), ADR-0055 (Split: §1, §2) and ADR-0056 (orders:
   §2, §5); the text below is what holds now
 - Full text, with the options and tests:
@@ -169,8 +169,9 @@ stop is never stored. The lowest failing seed is the one reported.
   whose decision is a function of the value matrix, the targets and the minimum.
 - `rayon` in `taktsim-run` only (**R1**), with an explicit thread count, never the environment's.
 - The first run goes alone and gives a memory estimate. Parallel runs are limited by cores,
-  `--threads`, and `--max-memory-mib` (default 2048) ÷ estimate, at least 1. The `run.threads`
-  line gives the most that ran together.
+  `--threads`, and `--max-memory-mib` (default 2048) ÷ estimate, at least 1. With `--no-traces`
+  they are also limited by 4 GiB ÷ the first run's trace, which each writes while it runs. The
+  `run.threads` line gives the most that ran together.
 
 ### 9. Signals, the clock and exit 4
 

@@ -62,6 +62,7 @@ mod seeds;
 mod store;
 mod summary;
 pub mod text;
+mod trace_space;
 mod warm_up;
 mod what_if;
 mod what_if_document;
@@ -143,6 +144,7 @@ use crate::seeds::Mode;
 use crate::store::{
     Commit, MODEL_FILE, RESULT_FILE, StoredResult, TRACE_FILE, TempRun, io_failure,
 };
+use crate::trace_space::{Asked, Limits, TraceSpace};
 
 /// Where a model comes from.
 ///
@@ -1034,6 +1036,56 @@ pub fn run<D: Domain>(
     request: &RunRequest<'_>,
     store: &Store,
 ) -> Result<RunResponse, Failure> {
+    run_with_early_warnings(registry, source, request, store, &|_| {})
+}
+
+/// [`run`], which also calls `early` with a warning that helps only while the call still
+/// runs, as soon as it is known: `run.large_traces`, once the first run it computes shows
+/// that the traces of the call may take 1 GiB or more in the store (ADR-0033 §7).
+/// `early` is called on this thread, at most once; the warning is in
+/// [`RunResponse::warnings`] too.
+///
+/// # Errors
+///
+/// Those of [`run`].
+///
+/// ```
+/// use taktsim_model::Format;
+/// use taktsim_run::{ModelSource, RunRequest, Store, run_with_early_warnings};
+///
+/// let registry = taktsim_components::standard()?;
+/// let dir = std::env::temp_dir().join(format!("taktsim-doc-early-{}", std::process::id()));
+/// let store = Store::open(&dir)?;
+/// let model = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+///              components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min}, {id: sink, type: Sink}]\n\
+///              flow: [[source, cut, sink]]\n";
+/// let source = ModelSource::Text(model, Format::Yaml);
+///
+/// // An hour of one machine writes a small trace: nothing is said.
+/// let early = |warning: &taktsim_run::Diagnostic| eprintln!("{}", warning.message);
+/// let response = run_with_early_warnings(&registry, source, &RunRequest::new(), &store, &early)?;
+/// assert!(response.warnings.is_empty());
+/// # std::fs::remove_dir_all(&dir)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn run_with_early_warnings<D: Domain>(
+    registry: &Registry<D>,
+    source: ModelSource<'_>,
+    request: &RunRequest<'_>,
+    store: &Store,
+    early: &dyn Fn(&Diagnostic),
+) -> Result<RunResponse, Failure> {
+    run_within(registry, source, request, store, (Limits::DEFAULT, early))
+}
+
+/// [`run_with_early_warnings`] within these limits, which a test makes small.
+fn run_within<D: Domain>(
+    registry: &Registry<D>,
+    source: ModelSource<'_>,
+    request: &RunRequest<'_>,
+    store: &Store,
+    (limits, early): (Limits, &dyn Fn(&Diagnostic)),
+) -> Result<RunResponse, Failure> {
     horizon_overlap(request)?;
     let model = source
         .load(registry, request.overrides)
@@ -1055,11 +1107,18 @@ pub fn run<D: Domain>(
         None => model,
     };
     let document = model.document();
-    if request.no_traces
-        && let Some(warm_up::Rule::Mser5 { .. }) = warm_up::Rule::of(document)
-    {
+    let detected = matches!(
+        warm_up::Rule::of(document),
+        Some(warm_up::Rule::Mser5 { .. })
+    );
+    if request.no_traces && detected {
         return Err(no_traces_with_detected_warm_up());
     }
+    let space = TraceSpace::new(limits, !detected, early);
+    let asked = Asked {
+        request,
+        space: &space,
+    };
     let draws = registry.draws_random(document);
     let mode = seeds::plan(draws, request, document)?;
     let mut response = match mode {
@@ -1068,6 +1127,10 @@ pub fn run<D: Domain>(
             let traces_kept_anyway = u32::from(
                 request.no_traces && !one.reused && keeps_its_trace(registry, &model, &one.result),
             );
+            if !request.no_traces && !one.reused && one.partial.is_none() {
+                let trace = one.result.runs.first().and_then(|run| run.trace.as_ref());
+                space.check(trace.map_or(0, |trace| trace.bytes), 1);
+            }
             let ended = match one.partial {
                 None | Some(RunOutcome::Horizon | RunOutcome::Idle) => Ended::Complete,
                 Some(RunOutcome::EventLimit) => Ended::EventLimit,
@@ -1089,7 +1152,7 @@ pub fn run<D: Domain>(
             })
         }
         Mode::List { seeds } => {
-            experiment::run_experiment(registry, &model, SeedList::List(&seeds), request, store)
+            experiment::run_experiment(registry, &model, SeedList::List(&seeds), asked, store)
         }
         Mode::Sequence { first, max_runs } => experiment::run_experiment(
             registry,
@@ -1098,13 +1161,14 @@ pub fn run<D: Domain>(
                 first,
                 count: max_runs,
             },
-            request,
+            asked,
             store,
         ),
     }?;
     response
         .warnings
         .splice(0..0, model_warnings(model.document()));
+    response.warnings.extend(space.into_warning());
     Ok(response)
 }
 
@@ -1163,6 +1227,13 @@ pub(crate) struct Ready {
     /// Whether its trace is kept: always, unless `--no-traces` is given and its
     /// result states the units inside at its end (ADR-0033 §7).
     keep_trace: bool,
+}
+
+impl Ready {
+    /// The size of the trace it wrote, in bytes, whether or not it is kept.
+    pub(crate) const fn trace_bytes(&self) -> u64 {
+        self.written.bytes
+    }
 }
 
 /// What running one replication gave, before anything is committed.
@@ -1314,6 +1385,12 @@ fn work_one<D: Domain>(
     let result_path = temp.file(RESULT_FILE);
     std::fs::write(&result_path, &text).map_err(|e| io_failure("store.write", &result_path, &e))?;
     let keep_trace = !request.no_traces || keeps_its_trace(registry, model, &result);
+    if !keep_trace {
+        // Now, not when it is committed: a run that waits for the seeds before it would
+        // hold the space (issue #137).
+        std::fs::remove_file(&trace_path)
+            .map_err(|e| io_failure("store.write", &trace_path, &e))?;
+    }
     Ok(Worked::Ready(Box::new(Ready {
         keep_trace,
         memory: fold.memory_estimate(),
@@ -1328,13 +1405,9 @@ fn work_one<D: Domain>(
 /// Renames a finished run of `model` into the store: the coordinator's part. A run
 /// with its id already there is checked and compared as in M7, and never
 /// overwritten; its stored bytes are returned (ADR-0024 §8). A run kept without its
-/// trace leaves it in `tmp/`; a stored run without its trace gets this one back once
+/// trace deleted it once it was folded; a stored run without its trace gets this one back once
 /// the two compare equal, unless this one is not kept either (ADR-0033 §7).
 fn commit(store: &Store, model: &Model, ready: Ready) -> Result<StoredResult, Failure> {
-    let trace = ready.temp.file(TRACE_FILE);
-    if !ready.keep_trace {
-        std::fs::remove_file(&trace).map_err(|e| io_failure("store.write", &trace, &e))?;
-    }
     match store.commit(&ready.temp, &ready.id)? {
         Commit::Stored => Ok(StoredResult {
             document: ready.result,
@@ -1344,7 +1417,7 @@ fn commit(store: &Store, model: &Model, ready: Ready) -> Result<StoredResult, Fa
             let stored =
                 compare_with_stored(store, &ready.id, model, &ready.result, &ready.written)?;
             if ready.keep_trace {
-                store.give_back_trace(&trace, &ready.id)?;
+                store.give_back_trace(&ready.temp.file(TRACE_FILE), &ready.id)?;
             }
             Ok(stored)
         }
@@ -1777,5 +1850,137 @@ mod tests {
         assert_eq!(failure.class, FailureClass::Io);
         assert_eq!(failure.diagnostics[0].type_name, "store.read");
         assert_eq!(failure.diagnostics[0].path.as_deref(), Some("--store"));
+    }
+
+    /// An hour that draws, with this experiment.
+    fn hour(experiment: &str) -> String {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{{experiment}}}\n\
+             components: [{{id: source, type: Source, interarrival: {{dist: exponential, mean: 1min}}}}, {{id: sink, type: Sink}}]\n\
+             flow: [[source, sink]]\n"
+        )
+    }
+
+    /// Runs the seeds within the limits, `early` seeing the store as it is then.
+    fn within(
+        yaml: &str,
+        request: &RunRequest<'_>,
+        store: &Store,
+        limits: Limits,
+        early: &dyn Fn(&Diagnostic),
+    ) -> RunResponse {
+        let registry = taktsim_components::standard().unwrap();
+        let source = ModelSource::Text(yaml, Format::Yaml);
+        run_within(&registry, source, request, store, (limits, early)).unwrap()
+    }
+
+    /// A store in a new directory.
+    fn new_store(name: &str) -> (std::path::PathBuf, Store) {
+        let dir = std::env::temp_dir().join(format!("taktsim-run-{name}-{}", std::process::id()));
+        let store = Store::open(&dir).unwrap();
+        (dir, store)
+    }
+
+    const TINY: Limits = Limits {
+        kept: 1,
+        temporary: 1,
+    };
+
+    /// Issue #137: a call says that its traces are large after its first run, before
+    /// anything more runs, and once; it counts the runs it may still compute.
+    #[test]
+    fn large_traces_are_said_before_the_other_runs() {
+        let terminating = hour("type: terminating, horizon: 1h");
+        let detected = hour("type: steady_state, horizon: 1h, warm_up: {detect: mser5}");
+        for (yaml, stored, seeds, says) in [
+            (&terminating, vec![], vec![4], "this run's trace"),
+            (&terminating, vec![], vec![1, 2, 3, 4, 5], "up to 5 runs"),
+            // The first two come from the store.
+            (
+                &terminating,
+                vec![1, 2],
+                vec![1, 2, 3, 4, 5],
+                "up to 3 runs",
+            ),
+            // Ten runs of the pilot, then its own.
+            (&detected, vec![], vec![1, 2, 3], "up to 13 runs"),
+        ] {
+            let (dir, store) = new_store("large");
+            if !stored.is_empty() {
+                let before = RunRequest {
+                    seeds: &stored,
+                    ..RunRequest::new()
+                };
+                within(yaml, &before, &store, Limits::DEFAULT, &|line| {
+                    panic!("{line:?}")
+                });
+            }
+            let request = RunRequest {
+                seeds: &seeds,
+                ..RunRequest::new()
+            };
+            let said = std::cell::RefCell::new(Vec::new());
+            let runs = dir.join("runs");
+            let kept = || std::fs::read_dir(&runs).map_or(0, Iterator::count);
+            let response = within(yaml, &request, &store, TINY, &|line| {
+                if seeds.len() > 1 {
+                    assert_eq!(kept(), stored.len(), "before the others");
+                }
+                said.borrow_mut().push(line.clone());
+            });
+            std::fs::remove_dir_all(&dir).unwrap();
+            let said = said.into_inner();
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said[0].message.contains(says), "{said:?}");
+            assert_eq!(response.warnings, said);
+        }
+    }
+
+    /// Runs without traces say nothing, and run at once only as many as the temporary
+    /// space holds; the result is the same bytes.
+    #[test]
+    fn runs_without_traces_stay_within_the_temporary_space() {
+        let yaml = hour("type: terminating, horizon: 1h");
+        let request = RunRequest {
+            seeds: &[1, 2, 3, 4, 5, 6],
+            no_traces: true,
+            ..RunRequest::new()
+        };
+        let mut texts = Vec::new();
+        for limits in [TINY, Limits::DEFAULT] {
+            let (dir, store) = new_store("temporary");
+            let response = within(&yaml, &request, &store, limits, &|line| panic!("{line:?}"));
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert_eq!(response.warnings, []);
+            if limits.temporary == 1 {
+                let at_once = response.progress.and_then(|p| p.at_once);
+                assert_eq!(at_once, Some(NonZeroUsize::MIN));
+            }
+            texts.push(response.text);
+        }
+        assert_eq!(texts[0], texts[1]);
+    }
+
+    /// A run that is not to keep its trace holds none while it waits to be committed.
+    #[test]
+    fn a_trace_that_is_not_kept_is_gone_before_the_commit() {
+        let registry = taktsim_components::standard().unwrap();
+        let model = Loader::new(registry.catalog())
+            .load_str(&hour("type: terminating, horizon: 1h"), Format::Yaml)
+            .unwrap();
+        let (dir, store) = new_store("early-delete");
+        for no_traces in [true, false] {
+            let request = RunRequest {
+                no_traces,
+                ..RunRequest::new()
+            };
+            let worked = work_one(&registry, &model, Some(1), &request, None, &store).unwrap();
+            let Worked::Ready(ready) = worked else {
+                panic!("it reaches its end")
+            };
+            assert_eq!(ready.temp.file(TRACE_FILE).exists(), !no_traces);
+            assert!(ready.trace_bytes() > 0);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

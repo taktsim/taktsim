@@ -603,6 +603,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         Command::Run(_) => &[
             "model.unused_calendar",
             "run.flag_unused",
+            "run.large_traces",
             "run.seed_unused",
             "run.no_signal_handler",
         ],
