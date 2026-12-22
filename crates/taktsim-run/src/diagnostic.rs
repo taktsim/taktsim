@@ -237,10 +237,16 @@ pub struct Diagnostic {
     pub items_alive: Option<u64>,
     /// The last events, oldest first, for a failed run.
     pub recent: Vec<String>,
-    /// Where the run store is, for a progress line.
+    /// Where the run store is, for a progress line or an error about what it holds.
     pub store: Option<String>,
-    /// Whether the run was reused, for a progress line.
+    /// Whether every run was reused, for a progress line.
     pub reused: Option<bool>,
+    /// How many of the runs counted came from the store without running, for a progress
+    /// line.
+    pub runs_reused: Option<u32>,
+    /// How many of the runs counted the store holds, for a progress line: every one, or 0
+    /// if none reached its end.
+    pub runs_kept: Option<u32>,
     /// How far the readings reach across the time compared, for a
     /// `compare.beyond_readings` warning (ADR-0051).
     pub coverage: Option<Coverage>,
@@ -267,6 +273,8 @@ impl Diagnostic {
             recent: Vec::new(),
             store: None,
             reused: None,
+            runs_reused: None,
+            runs_kept: None,
             coverage: None,
             check: None,
         }
@@ -357,6 +365,14 @@ impl Diagnostic {
         self
     }
 
+    /// With one valid value, where there is one.
+    pub(crate) fn example_if(self, example: Option<String>) -> Self {
+        match example {
+            Some(example) => self.example(example),
+            None => self,
+        }
+    }
+
     /// With the simulation time.
     ///
     /// ```
@@ -391,6 +407,8 @@ impl Encode for Diagnostic {
             .with_optional("recent", recent)
             .with_optional("store", self.store.as_ref())
             .with_optional("reused", self.reused.as_ref())
+            .with_optional("runs_reused", self.runs_reused.as_ref())
+            .with_optional("runs_kept", self.runs_kept.as_ref())
             .with_optional("coverage", self.coverage.as_ref())
             .with_optional("check", self.check.as_ref())
     }
@@ -429,6 +447,8 @@ impl Record for Diagnostic {
         let recent = fields.optional("recent");
         let store = fields.optional("store");
         let reused = fields.optional("reused");
+        let runs_reused = fields.optional("runs_reused");
+        let runs_kept = fields.optional("runs_kept");
         let coverage = fields.optional("coverage");
         fields.describe_key(
             "coverage",
@@ -456,6 +476,8 @@ impl Record for Diagnostic {
             recent: recent?.unwrap_or_default(),
             store: store?,
             reused: reused?,
+            runs_reused: runs_reused?,
+            runs_kept: runs_kept?,
             coverage: coverage?,
             check: check?,
         })

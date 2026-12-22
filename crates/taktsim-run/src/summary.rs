@@ -1259,5 +1259,8 @@ pub fn comparison_summary_schema() -> Json {
 /// ```
 #[must_use]
 pub fn document_says(warning: &Diagnostic) -> bool {
-    warning.type_name == "what_if.not_judged" || warning.type_name.starts_with("compare.")
+    matches!(
+        warning.type_name.as_str(),
+        "what_if.not_judged" | "store.none_here"
+    ) || warning.type_name.starts_with("compare.")
 }

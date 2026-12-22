@@ -1497,8 +1497,16 @@ fn replicate<'r, D: Domain>(
     })
 }
 
+/// A state of an experiment that the code above rules out.
+fn ruled_out(what: &str) -> Failure {
+    Failure::one(
+        FailureClass::Internal,
+        Diagnostic::error("internal.experiment", what),
+    )
+}
+
 /// Which part of the budget ended the experiment, if any did.
-fn spent(stop: Stop) -> Option<Spent> {
+const fn spent(stop: Stop) -> Option<Spent> {
     match stop {
         Stop::BudgetExhausted => Some(Spent::MaxRuns),
         Stop::Clock => Some(Spent::MaxSeconds),
@@ -1540,15 +1548,8 @@ pub(crate) fn run_experiment<D: Domain>(
     // A pilot cut early is a list of its own seeds, whatever the experiment asked.
     let sequential = seeds.sequential() && !in_pilot;
     if let Stop::Failed(_) = stop {
-        return Err(failure.unwrap_or_else(|| {
-            Failure::one(
-                FailureClass::Internal,
-                Diagnostic::error(
-                    "internal.experiment",
-                    "a replication failed without a reason",
-                ),
-            )
-        }));
+        let unsaid = || ruled_out("a replication failed without a reason");
+        return Err(failure.unwrap_or_else(unsaid));
     }
     let (ended, stop_reason) = ending(stop);
     let more_seeds =
@@ -1562,10 +1563,7 @@ pub(crate) fn run_experiment<D: Domain>(
     if counted.is_empty() {
         // No finished replication: the lowest seed's partial document (ADR-0025 §5).
         let Some(partial) = lowest_partial else {
-            return Err(Failure::one(
-                FailureClass::Internal,
-                Diagnostic::error("internal.experiment", "no replication ran"),
-            ));
+            return Err(ruled_out("no replication ran"));
         };
         // Its own word says how the run stopped; the top one, why the experiment did,
         // as the exit code does.
@@ -1576,6 +1574,9 @@ pub(crate) fn run_experiment<D: Domain>(
             text: result.to_text(),
             result,
             reused: false,
+            runs_reused: 0,
+            runs_kept: 0,
+            traces_missing: 0,
             warnings: Vec::new(),
             ended,
             progress,
@@ -1594,6 +1595,7 @@ pub(crate) fn run_experiment<D: Domain>(
         warm_up,
     )?;
     let reused = counted.iter().all(|one| one.reused);
+    let runs_reused = counted.iter().filter(|one| one.reused).count();
     let determined = !in_pilot
         && match stop {
             Stop::SeedsFinished | Stop::PrecisionReached | Stop::BudgetExhausted => true,
@@ -1611,9 +1613,12 @@ pub(crate) fn run_experiment<D: Domain>(
     };
     Ok(RunResponse {
         model_name: document.model().name().to_owned(),
+        traces_missing: crate::admin::traces_missing(store, &kept.document),
         result: kept.document,
         text: kept.text,
         reused,
+        runs_reused: u32::try_from(runs_reused).unwrap_or(u32::MAX),
+        runs_kept: u32::try_from(counted.len()).unwrap_or(u32::MAX),
         warnings: Vec::new(),
         ended,
         progress,

@@ -797,7 +797,7 @@ taktsim store list
 ```text
 exp-… · first-line · 20 runs · 0 traces kept · seeds_finished · … KiB · engine …
 exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB · engine …
-2 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes
+2 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes; the store …/.taktsim
 ```
 
 Without traces, twenty runs take more than ten times less space, with the same numbers.
@@ -822,14 +822,30 @@ taktsim store remove <experiment-id>
 ```
 
 ```text
-… KiB freed
+… KiB freed in the store …/.taktsim
+```
+
+Single runs, and what an experiment you stopped with Ctrl-C left behind, belong to no
+experiment. `--loose` selects them all, and `--dry-run` says what would go before
+anything does:
+
+```sh
+taktsim run line.yaml --seed 50
+taktsim store remove --loose --dry-run
+taktsim store remove --loose
+```
+
+```text
+would remove run taktsim-core-…
+would free … KiB in the store …/.taktsim; nothing is removed
 ```
 
 Removing a single run of an experiment is refused, naming the experiment, so no stored
 experiment ever loses a run. Nothing is lost for good: the same command computes the
 same runs again.
 
-**Look for:** Is the listing enough to decide what to remove?
+**Look for:** Is the listing enough to decide what to remove? Did `--loose` name only runs
+you can do without?
 
 ## 12. A line of 1,000 machines
 

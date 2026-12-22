@@ -266,9 +266,7 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
             .find(|e| e["id"].as_str() == Some(component.id()));
         for key in roles.summary(component.type_name()) {
             if let Some(value) = entry.map(|e| &e[*key]).filter(|v| **v != Json::Null) {
-                let mut line = format!("{key}: ");
-                flow_yaml(value, &mut line);
-                lines.push(line);
+                parameter_lines(key, value, &mut lines);
             }
         }
         lines.extend(rule_lines::<D>(document, component.id()));
@@ -329,6 +327,20 @@ fn diagram_of<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<String
     }
     parameter_ways::<D>(document, node, &mut text);
     Ok(text)
+}
+
+/// The lines of the parameter `key`: one, or one for each entry of a list of mappings,
+/// such as a calendar's shifts.
+fn parameter_lines(key: &str, value: &Json, lines: &mut Vec<String>) {
+    let each = match value.as_array() {
+        Some(list @ [first, _, ..]) if first.as_object().is_some() => list,
+        Some(_) | None => std::slice::from_ref(value),
+    };
+    for value in each {
+        let mut line = format!("{key}: ");
+        flow_yaml(value, &mut line);
+        lines.push(line);
+    }
 }
 
 /// The flow of the model as a Mermaid `flowchart LR` (ADR-0033 §5): one node per

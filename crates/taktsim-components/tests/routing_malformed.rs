@@ -314,6 +314,55 @@ fn constant_zero_variant_cycle_time() {
     load(&yaml("{red: {dist: exponential, mean: 2min}, blue: 1s}"));
 }
 
+/// Without `cycle_time`, every variant of the Sources before the machine has its own
+/// time, `default` among them for a Source that names none; with one missing, the error
+/// is at the times, and its example adds it (issue #181, finding 23).
+#[test]
+fn a_machine_without_a_default_time_times_every_variant() {
+    let yaml = |source: &str, machine: &str| {
+        document(
+            "1h",
+            &format!(
+                "  - {{id: source, type: Source{source}}}\n  \
+                 - {{id: m, type: Machine{machine}}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [source, m, sink]",
+        )
+    };
+    let two = ", variants: {red: 50%, blue: 50%}";
+    let whole = load(&yaml(
+        two,
+        ", cycle_time_by_variant: {red: 2min, blue: 1min}, ideal_cycle_time: 1min",
+    ));
+    let written = whole.canonical_json();
+    assert!(!written.contains("\"cycle_time\""), "{written}");
+    load(&yaml(
+        two,
+        ", cycle_time: 1min, cycle_time_by_variant: {red: 2min}",
+    ));
+
+    let errors = try_load(&yaml(two, ", cycle_time_by_variant: {red: 2min}")).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors}");
+    let error = errors.first();
+    assert_eq!(
+        error.path().to_string(),
+        "components[1].cycle_time_by_variant"
+    );
+    assert!(error.kind().found().unwrap().contains("`blue`"), "{error}");
+    let example = error.example().unwrap();
+    load(&yaml(two, &format!(", cycle_time_by_variant: {example}")));
+
+    // The one variant of a Source that names none is `default`.
+    load(&yaml("", ", cycle_time_by_variant: {default: 2min}"));
+    // With neither, `cycle_time` is what is missing.
+    let errors = try_load(&yaml(two, "")).unwrap_err();
+    assert_eq!(
+        errors.first().path().to_string(),
+        "components[1].cycle_time"
+    );
+}
+
 /// A station of a domain's own, stating no facts: it passes a plain edge and may be
 /// given no rule.
 #[derive(Debug)]

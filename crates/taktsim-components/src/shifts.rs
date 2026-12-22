@@ -45,6 +45,39 @@ fn calendars(
         .filter_map(|c| c.params::<ShiftCalendar>().map(|p| (c, p)))
 }
 
+/// The calendars of `document` that no entry of `shifts` names: they stop nothing, so the
+/// line runs as if they were not there (issue #181, finding 22). A model may mean that,
+/// so it loads.
+///
+/// ```
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\n\
+///      experiment: {type: terminating, horizon: 1d, start: \"2026-03-02T06:00:00+01:00\"}\n\
+///      components:\n\
+///      - {id: source, type: Source, interarrival: 1min}\n\
+///      - {id: sink, type: Sink}\n\
+///      - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n\
+///      flow: [[source, sink]]\n",
+///     Format::Yaml,
+/// )?;
+/// let unused = taktsim_components::unused_calendars(model.document());
+/// assert_eq!(unused[0].id(), "day");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn unused_calendars(document: &Document) -> Vec<&taktsim_model::Component> {
+    calendars(document)
+        .map(|(component, _)| component)
+        .filter(|c| {
+            let id = c.id();
+            document.shifts().iter().all(|r| r.calendar().id() != id)
+        })
+        .collect()
+}
+
 /// Checks `shifts` and what a calendar needs of the experiment.
 pub(crate) fn check(
     document: &Document,

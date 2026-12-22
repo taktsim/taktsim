@@ -887,4 +887,4 @@ exit: 0
   }
 }
 --- stderr ---
-{"kind":"progress","message":"ran in the store <tmp>/.taktsim","reused":false,"store":"<tmp>/.taktsim","type":"run.store"}
+{"kind":"progress","message":"ran in the store <tmp>/.taktsim","reused":false,"runs_kept":1,"runs_reused":0,"store":"<tmp>/.taktsim","type":"run.store"}

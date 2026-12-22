@@ -3,7 +3,7 @@ source: crates/taktsim-run/tests/render.rs
 expression: diagram.text
 ---
 flowchart LR
-    c0{{"two-shift<br/>ShiftCalendar"}}
+    c0{{"two-shift<br/>ShiftCalendar<br/>pattern: {breaks: [{from: #quot;09:00#quot;, to: #quot;09:15#quot;}, {from: #quot;11:45#quot;, to: #quot;12:15#quot;}], days: [mon, tue, wed, thu, fri], from: #quot;06:00#quot;, shift: early, to: #quot;14:00#quot;}<br/>pattern: {breaks: [{from: #quot;18:00#quot;, to: #quot;18:30#quot;}], days: [mon, tue, wed, thu, fri], from: #quot;14:00#quot;, shift: late, to: #quot;22:00#quot;}<br/>holidays: [2026-04-03, 2026-04-06]"}}
     c1(["source<br/>Source<br/>interarrival: {dist: exponential, mean: 40s}"])
     c2["cut<br/>Machine<br/>cycle_time: 42s<br/>mtbf: {dist: exponential, mean: 6h}<br/>mttr: 12min<br/>calendar: two-shift"]
     c3["buf1<br/>Buffer<br/>capacity: 20 parts"]

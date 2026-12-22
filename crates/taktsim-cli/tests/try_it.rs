@@ -622,6 +622,17 @@ fn more_11_see_what_is_stored_and_free_the_space() {
         stored_kib(listing, bare) * 10 < stored_kib(listing, traced),
         "{listing}"
     );
+    // The one run outside both experiments is what `--loose` names and then removes.
+    let dry = &walk.output("taktsim store remove --loose --dry-run").stdout;
+    assert_eq!(dry.matches("would remove run ").count(), 1, "{dry}");
+    assert!(dry.ends_with("; nothing is removed\n"), "{dry}");
+    let done = &walk.output("taktsim store remove --loose").stdout;
+    let gone = dry
+        .lines()
+        .next()
+        .unwrap()
+        .replace("would remove", "removed");
+    assert!(done.starts_with(&gone), "{done}");
     // The experiment is removed by now: computed again, the same.
     let again = walk.ok(&["run", "line.yaml", "--seed", "21..40", "--no-traces"]);
     assert!(again.stdout.ends_with(&format!("Experiment id: {bare}\n")));

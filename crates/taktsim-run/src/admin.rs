@@ -36,7 +36,7 @@ format_word!(KeptReason, BELONGS);
 ///     bytes: 1, complete: true, engine_version: "0.1.0".into(),
 ///     experiment_id: format!("exp-{}", "0".repeat(64)).parse()?,
 ///     model_hash: ModelHash::of(b"m"), model_name: "line".into(), pilot_runs: 0,
-///     runs: 20, stop_reason: "seeds_finished".into(), traces_kept: 20,
+///     runs: 20, runs_missing: 0, stop_reason: "seeds_finished".into(), traces_kept: 20,
 /// };
 /// assert_eq!(entry.encode()["runs"], taktsim_model::Json::from(20));
 /// # Ok::<(), taktsim_run::ParseIdError>(())
@@ -60,6 +60,9 @@ pub struct ListedExperiment {
     pub pilot_runs: u32,
     /// How many runs it counts.
     pub runs: u32,
+    /// How many of the runs it counts are not in the store, such as one whose directory
+    /// was deleted by hand; the same command runs them again.
+    pub runs_missing: u32,
     /// Its document's `stop_reason`.
     pub stop_reason: String,
     /// How many of the runs it counts have their trace in the store.
@@ -77,6 +80,7 @@ impl Encode for ListedExperiment {
             .with("model_name", &self.model_name)
             .with("pilot_runs", &self.pilot_runs)
             .with("runs", &self.runs)
+            .with("runs_missing", &self.runs_missing)
             .with("stop_reason", &self.stop_reason)
             .with("traces_kept", &self.traces_kept)
     }
@@ -97,6 +101,11 @@ impl Record for ListedExperiment {
         let model_name = fields.required("model_name");
         let pilot_runs = fields.required("pilot_runs");
         let runs = fields.required("runs");
+        let runs_missing = fields.optional("runs_missing");
+        fields.describe_key(
+            "runs_missing",
+            "How many of the runs it counts are not in the store, such as one whose directory was deleted by hand.",
+        );
         let stop_reason = fields.required("stop_reason");
         let traces_kept = fields.required("traces_kept");
         Some(Self {
@@ -108,6 +117,7 @@ impl Record for ListedExperiment {
             model_name: model_name?,
             pilot_runs: pilot_runs?,
             runs: runs?,
+            runs_missing: runs_missing?.unwrap_or_default(),
             stop_reason: stop_reason?,
             traces_kept: traces_kept?,
         })
@@ -282,7 +292,7 @@ impl Record for Unreadable {
 }
 
 /// What a run store holds, `taktsim-store-listing/1` (ADR-0033 §6). No time of any
-/// kind, so two copies of one store list the same bytes.
+/// kind, so two copies of one store list the same but for `store`, where each is.
 ///
 /// ```
 /// let listing = taktsim_run::StoreListing::default();
@@ -290,10 +300,14 @@ impl Record for Unreadable {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreListing {
+    /// Whether there is a store at `store`: without one, everything else is empty.
+    pub exists: bool,
     /// Every experiment document, in order.
     pub experiments: Vec<ListedExperiment>,
     /// Every run that belongs to no experiment, in order.
     pub runs: Vec<ListedRun>,
+    /// Where the store is, an absolute path.
+    pub store: String,
     /// The store's layout.
     pub store_format: u64,
     /// What `tmp/` holds.
@@ -305,8 +319,10 @@ pub struct StoreListing {
 impl Default for StoreListing {
     fn default() -> Self {
         Self {
+            exists: false,
             experiments: Vec::new(),
             runs: Vec::new(),
+            store: String::new(),
             store_format: STORE_FORMAT,
             tmp: TmpUse::default(),
             unreadable: Vec::new(),
@@ -314,7 +330,36 @@ impl Default for StoreListing {
     }
 }
 
+/// `store.none_here`: there is no run store at `store`, so nothing is in it: a mistyped
+/// `--store`, or another directory than the runs were made in (issue #181, finding 26).
+fn none_here(store: &str) -> Diagnostic {
+    let mut line = Diagnostic::warning("store.none_here", format!("no run store at {store}"))
+        .at("--store")
+        .found(store)
+        .allowed("the directory of a run store; without `--store`, the nearest `.taktsim/` upward");
+    line.store = Some(store.to_owned());
+    line
+}
+
 impl StoreListing {
+    /// What a caller should know of it: `store.none_here` if there is no store.
+    ///
+    /// ```
+    /// use taktsim_run::StoreListing;
+    ///
+    /// let nowhere = StoreListing { store: "/no/such/store".into(), ..StoreListing::default() };
+    /// assert_eq!(nowhere.warnings()[0].type_name, "store.none_here");
+    /// assert!(StoreListing { exists: true, ..nowhere }.warnings().is_empty());
+    /// ```
+    #[must_use]
+    pub fn warnings(&self) -> Vec<Diagnostic> {
+        if self.exists {
+            Vec::new()
+        } else {
+            vec![none_here(&self.store)]
+        }
+    }
+
     /// The listing as printed: keys sorted, one line per key.
     ///
     /// ```
@@ -331,9 +376,11 @@ impl StoreListing {
 impl Encode for StoreListing {
     fn encode(&self) -> Json {
         Json::object([])
+            .with("exists", &self.exists)
             .with("experiments", &self.experiments)
             .with("format", &STORE_LISTING_FORMAT)
             .with("runs", &self.runs)
+            .with("store", &self.store)
             .with("store_format", &self.store_format)
             .with("tmp", &self.tmp)
             .with("unreadable", &self.unreadable)
@@ -349,16 +396,25 @@ impl Record for StoreListing {
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let exists = fields.optional("exists");
         let experiments = fields.required("experiments");
         let format = fields.required::<ListingFormat>("format");
         let runs = fields.required("runs");
+        let store = fields.optional("store");
+        fields.describe_key(
+            "exists",
+            "Whether there is a run store at `store`: without one, everything else is empty.",
+        );
+        fields.describe_key("store", "Where the store is, an absolute path.");
         let store_format = fields.required("store_format");
         let tmp = fields.required("tmp");
         let unreadable = fields.required("unreadable");
         format?;
         Some(Self {
+            exists: exists?.unwrap_or(true),
             experiments: experiments?,
             runs: runs?,
+            store: store?.unwrap_or_default(),
             store_format: store_format?,
             tmp: tmp?,
             unreadable: unreadable?,
@@ -465,7 +521,8 @@ impl Record for KeptRun {
     }
 }
 
-/// What `store remove` did, `taktsim-removal/1` (ADR-0033 §6).
+/// What `store remove` did, or with a dry run would do, `taktsim-removal/1` (ADR-0033
+/// §6).
 ///
 /// ```
 /// let removal = taktsim_run::Removal::default();
@@ -479,6 +536,10 @@ pub struct Removal {
     pub kept: Vec<KeptRun>,
     /// The size of the files it removed.
     pub bytes: u64,
+    /// Whether it only said what it would remove, and removed nothing.
+    pub dry_run: bool,
+    /// Where the store is, an absolute path.
+    pub store: String,
 }
 
 impl Removal {
@@ -499,9 +560,11 @@ impl Encode for Removal {
     fn encode(&self) -> Json {
         Json::object([])
             .with("bytes", &self.bytes)
+            .with("dry_run", &self.dry_run)
             .with("format", &REMOVAL_FORMAT)
             .with("kept", &self.kept)
             .with("removed", &self.removed)
+            .with("store", &self.store)
     }
 }
 
@@ -509,20 +572,29 @@ impl Record for Removal {
     const EXPECTED: &'static str = "a removal";
     const EXAMPLE: &'static str = "{format: taktsim-removal/1}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
+        "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed; with `dry_run: true`, what it would remove, with nothing removed. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let bytes = fields.required("bytes");
+        let dry_run = fields.optional("dry_run");
         let format = fields.required::<RemovalFormat>("format");
         let kept = fields.required("kept");
         let removed = fields.required("removed");
+        let store = fields.optional("store");
+        fields.describe_key(
+            "dry_run",
+            "Whether it only says what it would remove, and removed nothing.",
+        );
+        fields.describe_key("store", "Where the store is, an absolute path.");
         format?;
         Some(Self {
             removed: removed?,
             kept: kept?,
             bytes: bytes?,
+            dry_run: dry_run?.unwrap_or_default(),
+            store: store?.unwrap_or_default(),
         })
     }
 }
@@ -538,7 +610,40 @@ pub fn removal_schema() -> Json {
     record_schema::<Removal>().with("title", &REMOVAL_FORMAT)
 }
 
-/// What [`remove_from_store`] returns: the document, and what the caller should know,
+/// Which entries of a store [`remove_selected`] removes: each it names, and each it
+/// selects.
+///
+/// ```
+/// use taktsim_run::RemoveRequest;
+///
+/// let left_over = RemoveRequest { loose: true, dry_run: true, ..RemoveRequest::default() };
+/// assert!(left_over.ids.is_empty());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RemoveRequest<'a> {
+    /// Runs and experiments by id.
+    pub ids: &'a [StoredId],
+    /// Every run that belongs to no experiment, as [`list_store`] lists them: single
+    /// runs, and what an experiment cut short left. With `model_hash`, only those of
+    /// that model.
+    pub loose: bool,
+    /// Every experiment and every run of the model with this hash; with `loose`, only its
+    /// runs that belong to no experiment.
+    pub model_hash: Option<ModelHash>,
+    /// Only say what would be removed.
+    pub dry_run: bool,
+}
+
+/// What [`show_stored`] returns: the stored document, and what the caller should know.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShowResponse {
+    /// The stored `result.json`, byte for byte.
+    pub text: String,
+    /// `store.traces_missing`, if it names traces that are not in the store.
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// What [`remove_from_store`] and [`remove_selected`] return: the document, and what the caller should know,
 /// such as files that stayed below `tmp/`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoveResponse {
@@ -835,6 +940,11 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
             .iter()
             .filter(|run| store.run_file(run, TRACE_FILE).is_file())
             .count();
+        let runs_missing = entry
+            .counted
+            .iter()
+            .filter(|run| !store.run_dir(run).is_dir())
+            .count();
         let model_name = entry
             .counted
             .iter()
@@ -849,6 +959,7 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
             model_name,
             pilot_runs: u32::try_from(entry.pilot.len()).unwrap_or(u32::MAX),
             runs: u32::try_from(entry.counted.len()).unwrap_or(u32::MAX),
+            runs_missing: u32::try_from(runs_missing).unwrap_or(u32::MAX),
             stop_reason: document.stop_reason.clone(),
             traces_kept: u32::try_from(traces_kept).unwrap_or(u32::MAX),
         });
@@ -878,8 +989,10 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
         entries: u64::try_from(tmp_names.len()).unwrap_or(u64::MAX),
     };
     Ok(StoreListing {
+        exists: store.root().is_dir(),
         experiments: listed,
         runs,
+        store: store.shown(),
         store_format: STORE_FORMAT,
         tmp,
         unreadable,
@@ -888,36 +1001,29 @@ pub fn list_store(store: &Store) -> Result<StoreListing, Failure> {
 
 /// The line of an id `store` does not hold: the experiment id of one stored run under
 /// a precision target says so and gives the run id as its example (issue #181,
-/// finding 25); every other id says what it always said. With `offer_held`, its
-/// example is an id the store holds (finding 36); `store remove` does not offer one,
-/// since following that example would remove a run nobody named.
+/// finding 25). With `offer_held`, its example is an id the store holds (finding 36);
+/// `store remove` does not offer one, since following that example would remove a run
+/// nobody named.
 fn not_held(store: &Store, id: &StoredId, offer_held: bool) -> Result<Diagnostic, Failure> {
     if let Some(run) = store.one_run_under_precision(id)? {
-        return Ok(unknown_line(
-            id,
-            format!(
-                "no experiment {id} in the store: {}",
-                crate::store::under_precision_reason(&run)
-            ),
-        )
-        .example(run.to_string()));
+        let message = format!(
+            "no experiment {id} in the store: {}",
+            crate::store::under_precision_reason(&run)
+        );
+        return Ok(unknown_line(store, id, message, Some(run.to_string())));
     }
-    let line = unknown_line(id, not_there(id));
-    Ok(match store.held_like(id).filter(|_| offer_held) {
-        Some(held) => line.example(held),
-        None => line,
-    })
+    let held = store.held_like(id).filter(|_| offer_held);
+    Ok(unknown_line(store, id, not_there(id), held))
 }
 
-fn unknown_line(id: &StoredId, message: String) -> Diagnostic {
-    Diagnostic::error("store.unknown_id", message)
-        .at("<id>")
-        .found(id.to_string())
-        .allowed("the id of a run or an experiment in the store, as `taktsim store list` gives it")
-        .example(match id {
-            StoredId::Run(_) => <RunId as taktsim_model::Decode>::EXAMPLE,
-            StoredId::Experiment(_) => <ExperimentId as taktsim_model::Decode>::EXAMPLE,
-        })
+fn unknown_line(
+    store: &Store,
+    id: &StoredId,
+    message: String,
+    example: Option<String>,
+) -> Diagnostic {
+    let allowed = "the id of a run or an experiment in the store, as `taktsim store list` gives it";
+    store.unknown_id("<id>", &id.to_string(), message, allowed, example)
 }
 
 /// The message of an id the store does not hold.
@@ -930,10 +1036,26 @@ fn not_there(id: &StoredId) -> String {
     }
 }
 
+/// How many runs of `result` name a trace that is not in `store`: they ran with
+/// `--no-traces`, or the file was deleted. A run that is not in the store at all names
+/// one too.
+pub(crate) fn traces_missing(store: &Store, result: &ResultDocument) -> u32 {
+    let missing = result.runs.iter().filter(|run| {
+        run.trace.is_some()
+            && run
+                .run_id
+                .as_ref()
+                .is_some_and(|id| !store.run_file(id, TRACE_FILE).is_file())
+    });
+    u32::try_from(missing.count()).unwrap_or(u32::MAX)
+}
+
 /// The stored `result.json` of a run or an experiment, byte for byte, as `run` prints
 /// a reused one (ADR-0033 §6). The `experiment_id` of a one-seed run's result names
 /// that run, unless the run's model states a precision target (then it names an
-/// experiment, which may be stored later). Reads only.
+/// experiment, which may be stored later). A result names each run's trace whether the
+/// store has it or not, so one that names traces that are not there comes with
+/// `store.traces_missing` (issue #181, finding 28). Reads only.
 ///
 /// # Errors
 ///
@@ -950,20 +1072,57 @@ fn not_there(id: &StoredId) -> String {
 /// assert_eq!(failure.diagnostics[0].type_name, "store.unknown_id");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub fn show_stored(store: &Store, id: &StoredId) -> Result<String, Failure> {
+pub fn show_stored(store: &Store, id: &StoredId) -> Result<ShowResponse, Failure> {
     let stored = match &store.resolve(id)? {
         StoredId::Run(run) => store.read_result(run)?,
         StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
     };
-    stored.map(|stored| stored.text).map_or_else(
-        || {
-            Err(Failure::one(
-                FailureClass::Invalid,
-                not_held(store, id, true)?,
-            ))
-        },
-        Ok,
-    )
+    let Some(stored) = stored else {
+        return Err(Failure::one(
+            FailureClass::Invalid,
+            not_held(store, id, true)?,
+        ));
+    };
+    let missing = traces_missing(store, &stored.document);
+    let warnings = if missing == 0 {
+        Vec::new()
+    } else {
+        let mut line = Diagnostic::warning(
+            "store.traces_missing",
+            format!(
+                "{}; `taktsim run` with the same model and seeds and `--no-reuse` puts them back",
+                traces_missing_text(missing, stored.document.runs.len())
+            ),
+        )
+        .at("runs[].trace");
+        line.store = Some(store.shown());
+        vec![line]
+    };
+    Ok(ShowResponse {
+        text: stored.text,
+        warnings,
+    })
+}
+
+/// How many of the runs of a result name a trace the store does not hold, in words.
+///
+/// ```
+/// use taktsim_run::traces_missing_text;
+///
+/// assert_eq!(
+///     traces_missing_text(3, 10),
+///     "the traces of 3 of the 10 runs are not in the store, though the result names their files"
+/// );
+/// ```
+#[must_use]
+pub fn traces_missing_text(missing: u32, runs: usize) -> String {
+    if runs == 1 {
+        "the run's trace is not in the store, though the result names its file".to_owned()
+    } else {
+        format!(
+            "the traces of {missing} of the {runs} runs are not in the store, though the result names their files"
+        )
+    }
 }
 
 /// One entry a removal moves: where it is, and where below the removal's directory
@@ -993,6 +1152,60 @@ pub(crate) fn move_all(
         }
     }
     Ok(())
+}
+
+/// The ids `request` names and selects, in the store's order after those named.
+///
+/// An experiment whose document does not read may own any run that looks loose, so
+/// nothing is selected while the store holds one.
+fn selected(store: &Store, request: &RemoveRequest<'_>) -> Result<Vec<StoredId>, Failure> {
+    let mut ids = request.ids.to_vec();
+    if !request.loose && request.model_hash.is_none() {
+        return Ok(ids);
+    }
+    let listing = list_store(store)?;
+    if let Some(broken) = listing
+        .unreadable
+        .iter()
+        .find(|entry| is_experiment_entry(&entry.path))
+    {
+        let mut line = Diagnostic::error(
+            "store.unreadable_experiment",
+            format!(
+                "{} does not read, so the runs that belong to it look like runs of no experiment: {}; nothing is removed",
+                broken.path, broken.reason
+            ),
+        )
+        .at(if request.loose { "--loose" } else { "--model-hash" })
+        .found(broken.path.clone())
+        .allowed("a store whose every experiment reads, as `taktsim store list` shows under `unreadable`: remove that experiment by its id first, or name the runs");
+        line.store = Some(store.shown());
+        return Err(Failure::one(FailureClass::Io, line));
+    }
+    let of_model = |hash: &ModelHash| request.model_hash.is_none_or(|wanted| wanted == *hash);
+    if !request.loose {
+        ids.extend(
+            listing
+                .experiments
+                .iter()
+                .filter(|e| of_model(&e.model_hash))
+                .map(|e| StoredId::Experiment(e.experiment_id.clone())),
+        );
+    }
+    ids.extend(
+        listing
+            .runs
+            .iter()
+            .filter(|run| of_model(&run.model_hash))
+            .map(|run| StoredId::Run(run.run_id.clone())),
+    );
+    Ok(ids)
+}
+
+/// Whether a path of a listing's `unreadable` is an experiment's, not a stray file's.
+fn is_experiment_entry(path: &str) -> bool {
+    path.strip_prefix("experiments/")
+        .is_some_and(|name| name.parse::<ExperimentId>().is_ok())
 }
 
 /// What one call removes, once every id is checked.
@@ -1146,25 +1359,89 @@ fn plan(store: &Store, ids: &[StoredId]) -> Result<Plan, Failure> {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn remove_from_store(store: &Store, ids: &[StoredId]) -> Result<RemoveResponse, Failure> {
-    remove_with(store, ids, &mut |from, to| fs::rename(from, to))
+    let request = RemoveRequest {
+        ids,
+        ..RemoveRequest::default()
+    };
+    remove_selected(store, &request)
 }
 
-/// [`remove_from_store`], renaming with `rename`, so a test can make one fail.
+/// Removes what `request` names and selects from `store`, as [`remove_from_store`] does,
+/// or only says what that would be. A selection that finds nothing removes nothing,
+/// which is no error; `store.none_here` warns if there is no store at all.
+///
+/// A run of an experiment that is still running belongs to no experiment yet, so
+/// `loose` is not for a store another command is writing to.
+///
+/// # Errors
+///
+/// As [`remove_from_store`]; and, for a selection, `Io`, `store.unreadable_experiment`,
+/// while the store holds an experiment whose document does not read, since its runs
+/// would look like runs of no experiment.
+///
+/// ```
+/// use taktsim_run::{RemoveRequest, Store, remove_selected};
+///
+/// let dir = std::env::temp_dir().join(format!("taktsim-doc-select-{}", std::process::id()));
+/// let request = RemoveRequest { loose: true, ..RemoveRequest::default() };
+/// let response = remove_selected(&Store::open(&dir)?, &request)?;
+/// assert!(response.removal.removed.runs.is_empty());
+/// assert_eq!(response.warnings[0].type_name, "store.none_here");
+/// # Ok::<(), taktsim_run::Failure>(())
+/// ```
+pub fn remove_selected(
+    store: &Store,
+    request: &RemoveRequest<'_>,
+) -> Result<RemoveResponse, Failure> {
+    remove_with(store, request, &mut |from, to| fs::rename(from, to))
+}
+
+/// [`remove_selected`], renaming with `rename`, so a test can make one fail.
 pub(crate) fn remove_with(
     store: &Store,
-    ids: &[StoredId],
+    request: &RemoveRequest<'_>,
     rename: &mut dyn FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<RemoveResponse, Failure> {
     if store.root().is_dir() && !store.root().join("store.json").is_file() {
         store.check_new()?;
     }
-    let plan = plan(store, ids)?;
+    let plan = plan(store, &selected(store, request)?)?;
     let bytes = plan
         .experiments
         .iter()
         .map(|id| size_of(&store.experiment_dir(id)).unwrap_or(0))
         .chain(plan.runs.iter().map(|id| run_bytes(store, id)))
         .fold(0_u64, u64::saturating_add);
+    let mut warnings = Vec::new();
+    if !store.root().is_dir() {
+        warnings.push(none_here(&store.shown()));
+    }
+    let empty = plan.experiments.is_empty() && plan.runs.is_empty();
+    if !request.dry_run && !empty {
+        warnings.extend(move_out(store, &plan, rename)?);
+    }
+    Ok(RemoveResponse {
+        removal: Removal {
+            removed: Removed {
+                experiments: plan.experiments,
+                runs: plan.runs,
+            },
+            kept: plan.kept,
+            bytes,
+            dry_run: request.dry_run,
+            store: store.shown(),
+        },
+        warnings,
+    })
+}
+
+/// Moves what `plan` removes below `tmp/`, all or nothing, and deletes it there: a
+/// warning if some of it could not be deleted.
+fn move_out(
+    store: &Store,
+    plan: &Plan,
+    rename: &mut dyn FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<Option<Diagnostic>, Failure> {
     store.ensure()?;
     let temp = store.temp_dir()?;
     for part in ["experiments", "runs"] {
@@ -1208,7 +1485,6 @@ pub(crate) fn remove_with(
         return Err(Failure::one(FailureClass::Io, line));
     }
     let dir = temp.keep();
-    let mut warnings = Vec::new();
     if let Err(e) = fs::remove_dir_all(&dir) {
         let mut line = Diagnostic::warning(
             "store.tmp_left",
@@ -1218,19 +1494,9 @@ pub(crate) fn remove_with(
             ),
         );
         line.file = Some(dir.display().to_string());
-        warnings.push(line);
+        return Ok(Some(line));
     }
-    Ok(RemoveResponse {
-        removal: Removal {
-            removed: Removed {
-                experiments: plan.experiments,
-                runs: plan.runs,
-            },
-            kept: plan.kept,
-            bytes,
-        },
-        warnings,
-    })
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -1257,6 +1523,13 @@ mod tests {
     impl Drop for Temp {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn named(ids: &[StoredId]) -> RemoveRequest<'_> {
+        RemoveRequest {
+            ids,
+            ..RemoveRequest::default()
         }
     }
 
@@ -1349,7 +1622,7 @@ mod tests {
             order.push(from.parent().unwrap().file_name().unwrap().to_owned());
             fs::rename(from, to)
         };
-        let removed = remove_with(&store, &[id], &mut rename).unwrap();
+        let removed = remove_with(&store, &named(&[id]), &mut rename).unwrap();
         assert_eq!(removed.removal.removed.runs.len(), 2);
         assert_eq!(order, ["experiments", "runs", "runs"]);
         assert_eq!(names(&store.root().join("tmp")).unwrap(), [] as [String; 0]);
@@ -1370,7 +1643,7 @@ mod tests {
             }
             fs::rename(from, to)
         };
-        let failure = remove_with(&store, &[id], &mut rename).unwrap_err();
+        let failure = remove_with(&store, &named(&[id]), &mut rename).unwrap_err();
         assert_eq!(failure.class, FailureClass::Io);
         assert_eq!(failure.diagnostics[0].type_name, "store.write");
         assert_eq!(failure.diagnostics[0].found.as_deref(), Some("other error"));
@@ -1393,7 +1666,8 @@ mod tests {
             }
             fs::rename(from, to)
         };
-        let failure = remove_with(&store, std::slice::from_ref(&id), &mut rename).unwrap_err();
+        let failure =
+            remove_with(&store, &named(std::slice::from_ref(&id)), &mut rename).unwrap_err();
         let found = failure.diagnostics[0].found.clone().unwrap();
         assert!(found.contains(" is at "), "{found}");
         assert!(found.contains(&id.to_string()), "{found}");

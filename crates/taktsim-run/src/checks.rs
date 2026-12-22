@@ -70,7 +70,7 @@ fn taken_by<'a, D: Domain>(
     }
 }
 
-/// The first of `taken` that has every state of `states`, else the first of them.
+/// The first of `taken` that has every state of `states`.
 fn with_states<'a, D: Domain>(
     registry: &Registry<D>,
     document: &Document,
@@ -80,7 +80,6 @@ fn with_states<'a, D: Domain>(
     taken
         .iter()
         .find(|c| has_states(registry, document, c, states))
-        .or_else(|| taken.first())
         .copied()
 }
 
@@ -95,8 +94,8 @@ fn has_states<D: Domain>(
     states.iter().all(|state| has.contains(state))
 }
 
-/// As [`metric_of_first`], preferring a component that has every state of `states`,
-/// so the example keeps the check's `states` valid.
+/// As [`metric_of_first`], for a component that has every state of `states`, so the
+/// check's `states` stay valid; none if no component has them all.
 fn metric_with_states<D: Domain>(
     registry: &Registry<D>,
     document: &Document,
@@ -108,28 +107,16 @@ fn metric_with_states<D: Domain>(
     Some(format!("{name}({})", entry.id()))
 }
 
-/// [`metric_with_states`], else `name(<or>)`, else `name(<id>)`.
-fn metric_or<D: Domain>(
-    registry: &Registry<D>,
-    document: &Document,
-    name: &str,
-    states: &[&str],
-    or: Option<&&str>,
-) -> String {
-    metric_with_states(registry, document, name, states)
-        .unwrap_or_else(|| format!("{name}({})", or.map_or("<id>", |id| *id)))
-}
-
 /// For a metric written with several components, one of them alone: the first the KPI
 /// takes that has every state of `states`; else the first component of the model that
-/// does; else the first written one the KPI takes.
+/// does; none if no component does.
 fn lone_metric<D: Domain>(
     registry: &Registry<D>,
     document: &Document,
     name: &str,
     args: &[String],
     states: &[&str],
-) -> String {
+) -> Option<String> {
     let written = taken_by(
         registry,
         name,
@@ -142,12 +129,7 @@ fn lone_metric<D: Domain>(
         .iter()
         .find(fits)
         .or_else(|| in_model.iter().find(fits))
-        .or_else(|| written.first())
-        .or_else(|| in_model.first())
-        .map_or_else(
-            || format!("{name}(<id>)"),
-            |entry| format!("{name}({})", entry.id()),
-        )
+        .map(|entry| format!("{name}({})", entry.id()))
 }
 
 /// `text` as a YAML scalar that reads back as that text: a JSON string.
@@ -1576,12 +1558,11 @@ fn resolve_check<D: Domain>(
                         )
                         .found(id.clone())
                         .allowed(ids.join(", "))
-                        .example(metric_or(
+                        .example_if(metric_with_states(
                             registry,
                             document,
                             &name,
                             &raw.named_states(),
-                            ids.first(),
                         )),
                 );
                 return None;
@@ -1604,12 +1585,11 @@ fn resolve_check<D: Domain>(
                         )
                         .found(format!("{id}, a {}", entry.type_name()))
                         .allowed(format!("a component of type {}", types.join(", ")))
-                        .example(metric_or(
+                        .example_if(metric_with_states(
                             registry,
                             document,
                             &name,
                             &raw.named_states(),
-                            None,
                         )),
                 );
                 return None;
@@ -1625,12 +1605,11 @@ fn resolve_check<D: Domain>(
                         )
                         .found(format!("{id}, a {} without `{key}`", entry.type_name()))
                         .allowed(format!("a {} with `{key}`", entry.type_name()))
-                        .example(metric_or(
+                        .example_if(metric_with_states(
                             registry,
                             document,
                             &name,
                             &raw.named_states(),
-                            None,
                         )),
                 );
                 return None;
@@ -1652,7 +1631,7 @@ fn resolve_check<D: Domain>(
                     )
                     .found(raw.metric.clone())
                     .allowed("one check per component")
-                    .example(lone_metric(
+                    .example_if(lone_metric(
                         registry,
                         document,
                         &name,

@@ -2125,7 +2125,14 @@ const COMMAND_TABLE: &[CommandRow] = &[
     },
     CommandRow {
         name: "store remove",
-        flags: &["<id>", "--store", "--format"],
+        flags: &[
+            "<id>",
+            "--loose",
+            "--model-hash",
+            "--dry-run",
+            "--store",
+            "--format",
+        ],
         codes: &[0, 1, 7, 101],
         writes: true,
         long_running: false,

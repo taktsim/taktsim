@@ -260,7 +260,9 @@
           "schema_command": "taktsim schema validation"
         }
       ],
-      "warning_types": [],
+      "warning_types": [
+        "model.unused_calendar"
+      ],
       "writes": "nothing"
     },
     {
@@ -518,6 +520,7 @@
         }
       ],
       "warning_types": [
+        "model.unused_calendar",
         "run.flag_unused",
         "run.seed_unused",
         "run.no_signal_handler"
@@ -1092,7 +1095,9 @@
           "schema_command": "taktsim schema store-listing"
         }
       ],
-      "warning_types": [],
+      "warning_types": [
+        "store.none_here"
+      ],
       "writes": "nothing"
     },
     {
@@ -1174,7 +1179,9 @@
           "schema_command": "taktsim schema result"
         }
       ],
-      "warning_types": [],
+      "warning_types": [
+        "store.traces_missing"
+      ],
       "writes": "nothing"
     },
     {
@@ -1185,9 +1192,39 @@
           "name": "<id>",
           "positional": true,
           "repeatable": true,
-          "required": true,
+          "required": false,
           "takes_value": true,
           "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "Also every run that belongs to no experiment: single runs, and what an experiment cut short left. Not while another command runs into this store: its runs belong to no experiment until it ends",
+          "name": "--loose",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "Also every experiment and run of the model with this hash, `model_hash` in `taktsim store list --format json`; with `--loose`, only its runs that belong to no experiment",
+          "name": "--model-hash",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "model_hash"
+        },
+        {
+          "allowed": [],
+          "help": "Say what would be removed, and remove nothing",
+          "name": "--dry-run",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
         },
         {
           "allowed": [],
@@ -1236,7 +1273,8 @@
             "store.format",
             "store.read",
             "store.write",
-            "store.not_a_store"
+            "store.not_a_store",
+            "store.unreadable_experiment"
           ]
         },
         {
@@ -1250,7 +1288,7 @@
       "long_running": false,
       "name": "store remove",
       "needs_person": false,
-      "purpose": "Remove runs and experiments, with their runs that no other experiment needs; all or nothing",
+      "purpose": "Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing",
       "result_schemas": [
         {
           "document": "taktsim-removal/1",
@@ -1259,6 +1297,7 @@
         }
       ],
       "warning_types": [
+        "store.none_here",
         "store.tmp_left"
       ],
       "writes": "removes runs and experiment documents from the run store"
@@ -1650,6 +1689,16 @@
       },
       "reused": {
         "type": "boolean"
+      },
+      "runs_kept": {
+        "maximum": 4294967295,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "runs_reused": {
+        "maximum": 4294967295,
+        "minimum": 0,
+        "type": "integer"
       },
       "store": {
         "type": "string"

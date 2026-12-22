@@ -144,6 +144,38 @@ fn rework_to_is_a_dotted_arrow() {
     );
 }
 
+/// What decides how a line runs is in its diagram: each shift of a calendar on its own
+/// line and its holidays, each variant's own time, and the way back of rework, which is
+/// not in `flow` (issue #181, finding 24).
+#[test]
+fn hours_times_per_variant_and_rework_are_in_the_diagram() {
+    let text = "format: \"1.0\"\nmodel: {name: hours, seed: 1}\n\
+        experiment: {type: terminating, horizon: 7d, start: \"2026-03-02T06:00:00+01:00\"}\n\
+        components:\n\
+        - {id: source, type: Source, interarrival: 5min, variants: {large: 50%, small: 50%}}\n\
+        - {id: weld, type: Machine, cycle_time_by_variant: {large: 4min, small: 2min}}\n\
+        - {id: check, type: Inspection, inspection_time: 1min, rework_rate: 5%, rework_to: weld}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: week, type: ShiftCalendar, holidays: [\"2026-03-04\"], pattern: [{shift: early, days: [mon, tue], from: \"06:00\", to: \"14:00\"}, {shift: late, days: [mon], from: \"14:00\", to: \"22:00\"}]}\n\
+        shifts:\n\
+        - {calendar: week, applies_to: [weld], work: pause}\n\
+        flow:\n\
+        - [source, weld, check, sink]\n";
+    let diagram = diagram(text, Format::Yaml);
+    insta::assert_snapshot!("diagram_hours", diagram.text);
+    let text = &diagram.text;
+    for part in [
+        "cycle_time_by_variant: {large: 4min, small: 2min}",
+        "shift: early",
+        "shift: late",
+        "holidays: [2026-03-04]",
+        "calendar: week",
+        "c2 -.->|\"rework_to\"| c1",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+}
+
 /// An invalid model is exit 1 with its `model.*` errors, as `validate` gives them.
 #[test]
 fn an_invalid_model_gives_its_errors() {

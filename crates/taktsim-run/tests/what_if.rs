@@ -348,7 +348,9 @@ fn a_target_that_equals_the_value_is_reached() {
 #[allow(clippy::unwrap_used)] // Test helper.
 fn exact_delivered(store: &Store, id: &StoredId) -> u64 {
     let text = taktsim_run::show_stored(store, id).unwrap();
-    let json = taktsim_model::parse(&text, Format::Json).unwrap().to_json();
+    let json = taktsim_model::parse(&text.text, Format::Json)
+        .unwrap()
+        .to_json();
     let metrics = json["metrics"].as_array().unwrap();
     let delivered = metrics
         .iter()

@@ -9,14 +9,14 @@ use crate::admin::{Removal, StoreListing};
 use crate::query::{PageRecord, TracePage};
 
 /// A validation report for a person: `valid`, with the model's and the system's hash
-/// shortened, or how many errors there are. The errors themselves are lines of their
-/// own, on stderr.
+/// shortened, or how many errors there are. The errors and the warnings themselves are
+/// lines of their own, on stderr.
 ///
 /// ```
 /// use taktsim_run::ValidationReport;
 /// use taktsim_run::text::validation;
 ///
-/// let report = ValidationReport { valid: true, errors: vec![], model_hash: None, system_hash: None, model: None };
+/// let report = ValidationReport { valid: true, errors: vec![], warnings: vec![], model_hash: None, system_hash: None, model: None };
 /// assert_eq!(validation(&report), "valid\n");
 /// ```
 #[must_use]
@@ -128,12 +128,15 @@ fn size_text(bytes: u64) -> String {
 /// use taktsim_run::text::store_listing;
 ///
 /// assert_eq!(
-///     store_listing(&StoreListing::default()),
-///     "0 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes\n"
+///     store_listing(&StoreListing { store: "/line/.taktsim".into(), ..StoreListing::default() }),
+///     "no run store at /line/.taktsim\n"
 /// );
 /// ```
 #[must_use]
 pub fn store_listing(listing: &StoreListing) -> String {
+    if !listing.exists {
+        return format!("no run store at {}\n", listing.store);
+    }
     let mut text = String::new();
     for e in &listing.experiments {
         let pilot = if e.pilot_runs > 0 {
@@ -141,9 +144,14 @@ pub fn store_listing(listing: &StoreListing) -> String {
         } else {
             String::new()
         };
+        let missing = if e.runs_missing > 0 {
+            format!(", {} not in the store", e.runs_missing)
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             text,
-            "{} · {} · {} runs{pilot} · {} traces kept · {} · {} · engine {}",
+            "{} · {} · {} runs{missing}{pilot} · {} traces kept · {} · {} · engine {}",
             e.experiment_id,
             e.model_name,
             e.runs,
@@ -177,33 +185,41 @@ pub fn store_listing(listing: &StoreListing) -> String {
     }
     let _ = writeln!(
         text,
-        "{} experiments, {} runs outside experiments; tmp/ holds {} entries, {}",
+        "{} experiments, {} runs outside experiments; tmp/ holds {} entries, {}; the store {}",
         listing.experiments.len(),
         listing.runs.len(),
         listing.tmp.entries,
-        size_text(listing.tmp.bytes)
+        size_text(listing.tmp.bytes),
+        listing.store
     );
     text
 }
 
 /// A removal from the run store for a person: what went, what stayed and why, and
-/// the bytes freed.
+/// the bytes freed, from which store; for a dry run, what would go.
 ///
 /// ```
 /// use taktsim_run::Removal;
 /// use taktsim_run::text::removal;
 ///
-/// let freed = Removal { bytes: 20_480, ..Removal::default() };
-/// assert_eq!(removal(&freed), "20 KiB freed\n");
+/// let freed = Removal { bytes: 20_480, store: "/line/.taktsim".into(), ..Removal::default() };
+/// assert_eq!(removal(&freed), "20 KiB freed in the store /line/.taktsim\n");
+/// let asked = Removal { dry_run: true, ..freed };
+/// assert_eq!(removal(&asked), "would free 20 KiB in the store /line/.taktsim; nothing is removed\n");
 /// ```
 #[must_use]
 pub fn removal(removal: &Removal) -> String {
     let mut text = String::new();
+    let (removed, kept_word) = if removal.dry_run {
+        ("would remove", "would keep")
+    } else {
+        ("removed", "kept")
+    };
     for id in &removal.removed.experiments {
-        let _ = writeln!(text, "removed experiment {id}");
+        let _ = writeln!(text, "{removed} experiment {id}");
     }
     for id in &removal.removed.runs {
-        let _ = writeln!(text, "removed run {id}");
+        let _ = writeln!(text, "{removed} run {id}");
     }
     for kept in &removal.kept {
         let owners = kept
@@ -212,9 +228,22 @@ pub fn removal(removal: &Removal) -> String {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", ");
-        let _ = writeln!(text, "kept run {}: it belongs to {owners}", kept.run_id);
+        let _ = writeln!(
+            text,
+            "{kept_word} run {}: it belongs to {owners}",
+            kept.run_id
+        );
     }
-    let _ = writeln!(text, "{} freed", size_text(removal.bytes));
+    let size = size_text(removal.bytes);
+    let store = &removal.store;
+    let _ = if removal.dry_run {
+        writeln!(
+            text,
+            "would free {size} in the store {store}; nothing is removed"
+        )
+    } else {
+        writeln!(text, "{size} freed in the store {store}")
+    };
     text
 }
 
@@ -235,6 +264,7 @@ mod tests {
         let mut report = ValidationReport {
             valid: true,
             errors: vec![],
+            warnings: vec![],
             model_hash: None,
             system_hash: None,
             model: None,

@@ -1,11 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed. Readers ignore unknown keys.",
+  "description": "What `taktsim store remove` prints: the experiment documents and runs it removed, the runs of removed experiments that another stored experiment keeps, and the bytes freed; with `dry_run: true`, what it would remove, with nothing removed. Readers ignore unknown keys.",
   "properties": {
     "bytes": {
       "maximum": 9007199254740991,
       "minimum": 0,
       "type": "integer"
+    },
+    "dry_run": {
+      "description": "Whether it only says what it would remove, and removed nothing.",
+      "type": "boolean"
     },
     "format": {
       "const": "taktsim-removal/1"
@@ -18,6 +22,10 @@
     },
     "removed": {
       "$ref": "#/$defs/Removed"
+    },
+    "store": {
+      "description": "Where the store is, an absolute path.",
+      "type": "string"
     }
   },
   "required": [

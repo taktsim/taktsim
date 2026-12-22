@@ -474,6 +474,8 @@ pub(crate) struct Ideals<'a> {
     pub(crate) keys: (&'static str, &'static str),
     /// The mean time of a unit.
     pub(crate) mean: SimDuration,
+    /// Whether a unit can take that one: not if every variant has a time of its own.
+    pub(crate) has_mean: bool,
     /// The mean time of each variant with a time of its own.
     pub(crate) means: Vec<(&'a str, SimDuration)>,
     /// The ideal time, if stated.
@@ -489,12 +491,17 @@ impl Ideals<'_> {
     pub(crate) fn within_means(&self, fields: &mut Fields<'_, '_>) -> bool {
         let mut ok = true;
         if let Some(ideal) = self.ideal {
+            let general = if self.has_mean {
+                self.mean
+            } else {
+                SimDuration::MAX
+            };
             let mean = self
                 .means
                 .iter()
                 .filter(|(name, _)| !self.own.iter().any(|(listed, _)| listed == name))
                 .map(|(_, mean)| *mean)
-                .fold(self.mean, SimDuration::min);
+                .fold(general, SimDuration::min);
             ok &= ideal_within_mean(fields, (self.keys.0, None), ideal, mean);
         }
         for (name, ideal) in &self.own {

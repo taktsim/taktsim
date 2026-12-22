@@ -28,6 +28,8 @@ assigns it: `calendar`, `applies_to`, and `work`, `repairs`, `failures` where th
 Buffer and Sink cannot. A follower's `STATES` end with `off`, with `stopped` just before it
 if it can be in a planned stop that counts as a loss. A component follows at most one
 calendar. A calendar nobody follows is allowed: it only gives shifts to report by.
+`validate` and `run` warn of it (`model.unused_calendar`), since a forgotten `shifts` entry
+looks the same.
 
 ### 2. The calendar's form
 

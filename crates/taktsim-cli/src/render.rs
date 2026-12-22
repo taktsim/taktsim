@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use taktsim_model::Encode;
-use taktsim_run::{Diagnostic, Ended, FailureClass, Progress, Spent};
+use taktsim_run::{Diagnostic, Ended, FailureClass, Progress, RunResponse, Spent};
 
 use crate::args::Format;
 
@@ -69,6 +69,24 @@ pub(crate) fn line(diagnostic: &Diagnostic, format: Format) -> String {
     }
 }
 
+/// Where the runs of `response` went or came from, for its `run.store` line: how many of
+/// them were reused, and that nothing is kept of a run that did not reach its end (issue
+/// #181, findings 29 and 31).
+pub(crate) fn store_line(response: &RunResponse, store: &str) -> String {
+    let counted = response.runs_kept;
+    match response.runs_reused {
+        _ if counted == 0 => format!(
+            "ran, and nothing is kept in the store {store}: only a run that reaches its end is stored"
+        ),
+        0 => format!("ran in the store {store}"),
+        reused if reused == counted => format!("reused in the store {store}"),
+        reused => format!(
+            "reused {reused} of {counted} runs and ran {} in the store {store}",
+            counted - reused
+        ),
+    }
+}
+
 /// A diagnostic for a person: its type, where, what, and what to do.
 fn diagnostic_text(d: &Diagnostic) -> String {
     let mut text = format!("{}[{}]", d.kind.as_str(), d.type_name);
@@ -97,6 +115,10 @@ fn diagnostic_text(d: &Diagnostic) -> String {
     if !d.fix.is_empty() {
         let steps: Vec<String> = d.fix.iter().map(ToString::to_string).collect();
         let _ = writeln!(text, "  fix: {}", steps.join(", then "));
+    }
+    // A progress line's message names the store itself.
+    if let Some(store) = d.store.as_ref().filter(|store| !d.message.contains(*store)) {
+        let _ = writeln!(text, "  store: {store}");
     }
     if let Some(time) = d.time {
         let _ = writeln!(text, "  time: {time}");

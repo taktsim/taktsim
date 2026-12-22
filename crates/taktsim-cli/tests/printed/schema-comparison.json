@@ -1254,6 +1254,16 @@
         "reused": {
           "type": "boolean"
         },
+        "runs_kept": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runs_reused": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
         "store": {
           "type": "string"
         },

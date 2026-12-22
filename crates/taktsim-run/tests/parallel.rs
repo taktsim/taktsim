@@ -237,7 +237,10 @@ fn a_one_run_id_under_precision_is_not_read_as_the_run() {
     };
     let cut = run_text(&line(""), &listed, &plain.store()).unwrap();
     let printed = StoredId::Experiment(cut.result.experiment_id.clone().unwrap());
-    assert_eq!(show_stored(&plain.store(), &printed).unwrap(), one.text);
+    assert_eq!(
+        show_stored(&plain.store(), &printed).unwrap().text,
+        one.text
+    );
 }
 
 /// The caller's flag, set while replications run, cuts them within the poll interval.

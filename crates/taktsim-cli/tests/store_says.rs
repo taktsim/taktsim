@@ -1,0 +1,213 @@
+//! What `validate`, `run` and the `store` commands say about a model that may not mean
+//! what it says and about what the store holds (issue #181, findings 22 and 26 to 32), as
+//! JSON and as text.
+
+mod support;
+
+use support::{Dir, Outcome};
+use taktsim_model::Json;
+
+const LINE: &str = "format: \"1.0\"\nmodel: {name: line}\n\
+    experiment: {type: terminating, horizon: 1h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+    components:\n\
+    - {id: source, type: Source, interarrival: {dist: exponential, mean: 5min}}\n\
+    - {id: cut, type: Machine, cycle_time: 1min}\n\
+    - {id: sink, type: Sink}\n";
+const CALENDAR: &str = "- {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n";
+const FLOW: &str = "flow: [[source, cut, sink]]\n";
+
+fn dir() -> Dir {
+    let dir = Dir::new();
+    dir.write("line.yaml", &format!("{LINE}{FLOW}"));
+    dir.write("hours.yaml", &format!("{LINE}{CALENDAR}{FLOW}"));
+    dir
+}
+
+/// The command with `--format json`, which must exit with `code`.
+fn json(dir: &Dir, args: &[&str], code: i32) -> Outcome {
+    let args = [args, &["--format", "json"]].concat();
+    let outcome = dir.taktsim(&args);
+    assert_eq!(outcome.code, code, "{args:?}: {}", outcome.stderr);
+    outcome
+}
+
+/// The line of type `name` on stderr, if there is one.
+fn said(outcome: &Outcome, name: &str) -> Option<Json> {
+    outcome.lines().into_iter().find(|l| l["type"] == name)
+}
+
+/// A forgotten `shifts` entry: `validate` and `run` warn, in the document and on stderr as
+/// the format asks, and both still succeed.
+#[test]
+fn an_unused_calendar_is_a_warning_and_no_error() {
+    let dir = dir();
+    let name = "model.unused_calendar";
+    let valid = json(&dir, &["validate", "hours.yaml"], 0);
+    assert_eq!(valid.json()["valid"], Json::from(true));
+    assert_eq!(valid.json()["warnings"][0]["type"], name);
+    assert_eq!(said(&valid, name).unwrap()["path"], "components[3]");
+    let short = dir.taktsim(&["validate", "hours.yaml", "--format", "json-summary"]);
+    assert_eq!((short.code, short.stderr.as_str()), (0, ""));
+    assert_eq!(short.stdout, valid.stdout);
+    let text = dir.taktsim(&["validate", "hours.yaml"]);
+    assert!(text.stdout.starts_with("valid"), "{}", text.stdout);
+    assert!(
+        text.stderr
+            .starts_with(&format!("warning[{name}] components[3]: ")),
+        "{}",
+        text.stderr
+    );
+    let run = json(&dir, &["run", "hours.yaml", "--seed", "1"], 0);
+    assert!(said(&run, name).is_some(), "{}", run.stderr);
+    let quiet = json(&dir, &["validate", "line.yaml"], 0);
+    assert_eq!(quiet.json()["warnings"], Json::Array(Vec::new()));
+    assert_eq!(quiet.stderr, "");
+}
+
+/// `run.store` counts the runs reused and kept, and says that nothing is kept of a run a
+/// limit cut short.
+#[test]
+fn a_run_says_how_much_it_reused_and_kept() {
+    let dir = dir();
+    let cases: [(&[&str], i32, [u32; 2], &str); 5] = [
+        (&["--seed", "1"], 0, [0, 1], "ran in the store "),
+        (
+            &["--seed", "1..4"],
+            0,
+            [1, 4],
+            "reused 1 of 4 runs and ran 3 in the store ",
+        ),
+        (&["--seed", "1..4"], 0, [4, 4], "reused in the store "),
+        (
+            &["--seed", "9", "--max-events", "2"],
+            3,
+            [0, 0],
+            "ran, and nothing is kept in the store ",
+        ),
+        (
+            &["--seed", "7..9", "--max-events", "2"],
+            3,
+            [0, 0],
+            "ran, and nothing is kept in the store ",
+        ),
+    ];
+    for (flags, code, [reused, kept], message) in cases {
+        let run = json(&dir, &[&["run", "line.yaml"], flags].concat(), code);
+        let line = said(&run, "run.store").unwrap();
+        assert_eq!(line["runs_reused"], Json::from(reused), "{flags:?}");
+        assert_eq!(line["runs_kept"], Json::from(kept), "{flags:?}");
+        let said = line["message"].as_str().unwrap();
+        assert!(said.starts_with(message), "{flags:?}: {said}");
+    }
+}
+
+/// A result names trace files; without them, `run` and `store show` say so on stderr and
+/// the document stays the stored one.
+#[test]
+fn a_result_without_its_traces_says_so() {
+    let dir = dir();
+    let run = json(
+        &dir,
+        &["run", "line.yaml", "--seed", "1..2", "--no-traces"],
+        0,
+    );
+    assert!(said(&run, "run.traces_missing").is_some(), "{}", run.stderr);
+    let id = run.json()["experiment_id"].as_str().unwrap().to_owned();
+    let shown = json(&dir, &["store", "show", &id], 0);
+    assert_eq!(shown.stdout, run.stdout);
+    let warning = said(&shown, "store.traces_missing").unwrap();
+    assert!(
+        warning["message"]
+            .as_str()
+            .unwrap()
+            .contains("2 of the 2 runs"),
+        "{warning}"
+    );
+    json(
+        &dir,
+        &["run", "line.yaml", "--seed", "1..2", "--no-reuse"],
+        0,
+    );
+    let whole = json(&dir, &["store", "show", &id], 0);
+    assert_eq!((whole.stdout, whole.stderr.as_str()), (run.stdout, ""));
+}
+
+/// Every output of `store` names the store, and a place without one is said to have none:
+/// in the listing, for an unknown id and for a selection.
+#[test]
+fn a_wrong_store_is_named() {
+    let dir = dir();
+    json(&dir, &["run", "line.yaml", "--seed", "1"], 0);
+    let here = json(&dir, &["store", "list"], 0);
+    assert_eq!(here.stderr, "");
+    assert_eq!(here.json()["exists"], Json::from(true));
+    assert!(here.json()["store"].as_str().unwrap().ends_with(".taktsim"));
+    let wrong = ["--store", "elsewhere"];
+    let nowhere = json(&dir, &[&["store", "list"], &wrong[..]].concat(), 0);
+    let place = nowhere.json()["store"].as_str().unwrap().to_owned();
+    assert!(std::path::Path::new(&place).is_absolute(), "{place}");
+    assert!(place.ends_with("elsewhere"), "{place}");
+    assert_eq!(nowhere.json()["exists"], Json::from(false));
+    let warning = said(&nowhere, "store.none_here").unwrap();
+    assert_eq!(warning["store"], place.as_str());
+    let text = dir.taktsim(&[&["store", "list"], &wrong[..]].concat());
+    assert_eq!(text.stdout, format!("no run store at {place}\n"));
+    assert_eq!(text.stderr, "");
+    let selected = json(
+        &dir,
+        &[&["store", "remove", "--loose"], &wrong[..]].concat(),
+        0,
+    );
+    assert!(said(&selected, "store.none_here").is_some());
+    let id = here.json()["runs"][0]["run_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let unknown = [&["store", "show", &id], &wrong[..]].concat();
+    let line = said(&json(&dir, &unknown, 1), "store.unknown_id").unwrap();
+    assert_eq!(line["store"], place.as_str());
+    let text = dir.taktsim(&unknown);
+    assert!(
+        text.stderr.contains(&format!("store: {place}")),
+        "{}",
+        text.stderr
+    );
+    assert!(!dir.path().join("elsewhere").exists());
+}
+
+/// `store remove` needs an id or a selection, and takes the hash the listing prints.
+#[test]
+fn a_removal_takes_ids_or_a_selection() {
+    let dir = dir();
+    json(&dir, &["run", "line.yaml", "--seed", "1..2"], 0);
+    json(&dir, &["run", "line.yaml", "--seed", "5"], 0);
+    let none = said(
+        &json(&dir, &["store", "remove"], 1),
+        "args.missing_argument",
+    )
+    .unwrap();
+    assert_eq!(none["path"], "<id>");
+    let bad = json(&dir, &["store", "remove", "--model-hash", "12ab"], 1);
+    assert_eq!(
+        said(&bad, "args.invalid_value").unwrap()["path"],
+        "--model-hash"
+    );
+    let listed = json(&dir, &["store", "list"], 0);
+    let hash = listed.json()["experiments"][0]["model_hash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let dry = json(
+        &dir,
+        &["store", "remove", "--model-hash", &hash, "--dry-run"],
+        0,
+    );
+    assert_eq!(dry.json()["dry_run"], Json::from(true));
+    assert_eq!(json(&dir, &["store", "list"], 0).stdout, listed.stdout);
+    let done = json(&dir, &["store", "remove", "--model-hash", &hash], 0);
+    assert_eq!(done.json()["removed"], dry.json()["removed"]);
+    assert_eq!(done.json()["removed"]["runs"].as_array().unwrap().len(), 3);
+    let after = json(&dir, &["store", "list"], 0).json();
+    assert_eq!(after["experiments"], Json::Array(Vec::new()));
+    assert_eq!(after["runs"], Json::Array(Vec::new()));
+}

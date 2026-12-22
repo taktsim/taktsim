@@ -374,7 +374,9 @@ and a late shift, Monday to Friday, with their breaks. On four mornings in five,
 early shift stops to clean, for 20 to 40 minutes, sometime between 12:30 and 14:00;
 `counts_as: loss` counts that time against the machines, as a breakdown is. The
 `shifts:` line says that `cut` and `weld` follow the calendar, and that a cycle, a
-repair and the time to the next breakdown all pause while the line is off.
+repair and the time to the next breakdown all pause while the line is off. If you forget
+that line, the model runs around the clock, and both `taktsim validate` and `taktsim run`
+warn that no component follows `two-shift`.
 
 ```sh
 taktsim run shifts.yaml

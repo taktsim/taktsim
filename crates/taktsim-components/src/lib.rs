@@ -99,6 +99,7 @@ pub use run::{
     ItemGroup, Kpi, MAX_ITEMS_ALIVE, MessageFact, PlaceClasses, Ports, Prepared, Registry, Roles,
     RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles, Wiring,
 };
+pub use shifts::unused_calendars;
 pub use sink::Sink;
 pub use source::Source;
 pub use split::Split;

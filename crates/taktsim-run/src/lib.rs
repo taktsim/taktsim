@@ -84,9 +84,10 @@ use taktsim_trace::{
 use taktsim_units::{SimDuration, SimTime};
 
 pub use admin::{
-    KeptRun, ListedExperiment, ListedRun, REMOVAL_FORMAT, Removal, RemoveResponse, Removed,
-    STORE_LISTING_FORMAT, StoreListing, TmpUse, Unreadable, list_store, removal_schema,
-    remove_from_store, show_stored, store_listing_schema,
+    KeptRun, ListedExperiment, ListedRun, REMOVAL_FORMAT, Removal, RemoveRequest, RemoveResponse,
+    Removed, STORE_LISTING_FORMAT, ShowResponse, StoreListing, TmpUse, Unreadable, list_store,
+    removal_schema, remove_from_store, remove_selected, show_stored, store_listing_schema,
+    traces_missing_text,
 };
 pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
@@ -288,9 +289,18 @@ pub struct RunResponse {
     /// that is kept or reused, including any key this build does not read (ADR-0024
     /// §3, ADR-0025 §10).
     pub text: String,
-    /// Whether it came from the store without running.
+    /// Whether all of it came from the store without running.
     pub reused: bool,
-    /// What the caller should know, such as a seed that is not used.
+    /// How many of the runs it counts came from the store without running.
+    pub runs_reused: u32,
+    /// How many of the runs it counts the store holds: every one that reached its end,
+    /// so 0 for the partial document of a run that did not.
+    pub runs_kept: u32,
+    /// How many of the runs it counts name a trace that is not in the store, because
+    /// they ran with [`RunRequest::no_traces`], in this call or before it (ADR-0033 §7).
+    pub traces_missing: u32,
+    /// What the caller should know, such as a calendar that no component follows or a
+    /// seed that is not used.
     pub warnings: Vec<Diagnostic>,
     /// How it ended; the exit code follows from this, never from `stop_reason`.
     pub ended: Ended,
@@ -377,6 +387,7 @@ pub fn validate_with<D: Domain>(
         Ok(model) => ValidationReport {
             valid: true,
             errors: Vec::new(),
+            warnings: model_warnings(model.document()),
             model_hash: Some(model.hash()),
             system_hash: Some(model.system_hash()),
             model: (!overrides.is_empty()).then(|| model.normalized_json()),
@@ -384,11 +395,36 @@ pub fn validate_with<D: Domain>(
         Err(errors) => ValidationReport {
             valid: false,
             errors: errors.iter().map(Diagnostic::from).collect(),
+            warnings: Vec::new(),
             model_hash: None,
             system_hash: None,
             model: None,
         },
     }
+}
+
+/// What a valid model says and may not mean: a calendar that no entry of `shifts` names,
+/// so nothing stops for it (issue #181, finding 22).
+fn model_warnings(document: &Document) -> Vec<Diagnostic> {
+    let unused = taktsim_components::unused_calendars(document);
+    let entries = document.components().iter().enumerate();
+    entries
+        .filter(|(_, c)| unused.iter().any(|calendar| calendar.id() == c.id()))
+        .map(|(index, calendar)| {
+            let id = calendar.id();
+            Diagnostic::warning(
+                "model.unused_calendar",
+                format!(
+                    "no component follows the calendar `{id}`: no entry of `shifts` names it, so it stops nothing and only gives shifts to report by"
+                ),
+            )
+            .at(format!("components[{index}]"))
+            .found(id.to_string())
+            .allowed(format!(
+                "a calendar that an entry of `shifts` names with the components that follow it, as in `shifts: [{{calendar: {id}, applies_to: […]}}]`"
+            ))
+        })
+        .collect()
 }
 
 /// Parses `--set` texts (ADR-0038 §7), each error at its flag, `--set[i]`.
@@ -1016,7 +1052,7 @@ pub fn run<D: Domain>(
     }
     let draws = registry.draws_random(document);
     let mode = seeds::plan(draws, request, document)?;
-    match mode {
+    let mut response = match mode {
         Mode::One(seeding) => {
             let one = run_one(registry, &model, seeding.seed, request, store)?;
             let traces_kept_anyway = u32::from(
@@ -1029,6 +1065,9 @@ pub fn run<D: Domain>(
             };
             Ok(RunResponse {
                 model_name: document.model().name().to_owned(),
+                runs_reused: u32::from(one.reused),
+                runs_kept: u32::from(one.partial.is_none()),
+                traces_missing: admin::traces_missing(store, &one.result),
                 result: one.result,
                 text: one.text,
                 reused: one.reused,
@@ -1052,7 +1091,11 @@ pub fn run<D: Domain>(
             request,
             store,
         ),
-    }
+    }?;
+    response
+        .warnings
+        .splice(0..0, model_warnings(model.document()));
+    Ok(response)
 }
 
 /// `--no-traces` on a model whose warm-up MSER-5 detects: refused, nothing run
@@ -1624,14 +1667,13 @@ pub fn replay_stored<D: Domain>(
     else {
         return Err(Failure::one(
             FailureClass::Invalid,
-            Diagnostic::error("store.unknown_id", format!("no run {id} in the store"))
-                .at("<run-id>")
-                .found(id.to_string())
-                .allowed("the id of a run in the store, as `taktsim store list` gives it")
-                .example(store.first_traced_run().map_or_else(
-                    || <RunId as taktsim_model::Decode>::EXAMPLE.to_owned(),
-                    |held| held.to_string(),
-                )),
+            store.unknown_id(
+                "<run-id>",
+                id.as_str(),
+                format!("no run {id} in the store"),
+                "the id of a run in the store, as `taktsim store list` gives it",
+                store.first_traced_run().map(|held| held.to_string()),
+            ),
         ));
     };
     let provenance = &result.provenance;

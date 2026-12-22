@@ -70,8 +70,16 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
         .unwrap();
     assert_eq!(
         machine["required"],
-        Json::Array(vec!["id".into(), "type".into(), "cycle_time".into()])
+        Json::Array(vec!["id".into(), "type".into()])
     );
+    // Its times: one for every unit, one per variant, or both.
+    let rules = machine["allOf"].as_array().unwrap();
+    let times = rules
+        .iter()
+        .find_map(|rule| rule["anyOf"].as_array())
+        .unwrap();
+    let keys: Vec<_> = times.iter().map(|t| t["required"][0].as_str()).collect();
+    assert_eq!(keys, [Some("cycle_time"), Some("cycle_time_by_variant")]);
     // The meaning of `mtbf` is in the schema, because a reliability engineer may
     // read it the other way.
     let mtbf = machine["properties"]["mtbf"]["description"]
