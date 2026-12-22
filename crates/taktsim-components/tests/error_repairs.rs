@@ -843,6 +843,23 @@ fn only_so_many_errors_of_a_large_model_are_tried() {
     assert!(errors.iter().take(with).all(|e| e.example().is_some()));
 }
 
+/// An empty `split` beside another mistake is an error like any other: working out the
+/// shares it could have crashed (a division by zero, found by the test below).
+#[test]
+fn an_empty_split_is_refused_without_a_crash() {
+    for entry in [
+        "{split: {}}",
+        "{from: qc, split: {}, to: sink}",
+        "{from: qc, split: {}, choose: x}",
+    ] {
+        let document = edited(&[("{from: qc, split: {sink: 50%, other: 50%}}", entry)]);
+        let mut failures = Vec::new();
+        let (errors, _) = check(&document, entry, false, &mut failures);
+        assert!(errors > 0, "{entry}");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 200, ..ProptestConfig::default() })]
 
