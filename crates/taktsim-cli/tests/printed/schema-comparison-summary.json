@@ -620,7 +620,7 @@
           "type": "object"
         },
         "example": {
-          "description": "For a model's errors, a value in YAML, as in a model file (in a JSON file, text such as 42s needs quotes): written at `path`, it removes the error and causes no new one.",
+          "description": "For a model's errors, a value in YAML, as in a model file (in a JSON file, text such as 42s needs quotes): written at `path`, it removes the error and causes no new one, though errors that could not be checked before may come to light.",
           "type": "string"
         },
         "file": {

@@ -1473,7 +1473,7 @@ impl LoadError {
     }
 
     /// A value that works where the error points: written at [`path`](Self::path), it
-    /// removes the error and causes no new one beside it (ADR-0052 §3). It is one YAML
+    /// removes the error and causes no new one (ADR-0052 §3). It is one YAML
     /// value in flow style; for a value an override gave, the path is the model's.
     ///
     /// `None` where no value there helps, and [`fix`](Self::fix) may say what does. The
