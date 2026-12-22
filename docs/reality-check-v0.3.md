@@ -12,7 +12,7 @@ the factory and compared it with two other runs. The model and the data are in
   and conveyors built from construction-kit parts, making real jobs in real time. Its log
   says when every job asked for each machine and when that machine was done.
 - **What went well.** On two runs the model had not seen, it says when a job reaches the
-  last station with a typical error of 3.1 and 1.7 minutes, on jobs that take about 15.
+  last station with a typical error of 3.2 and 1.6 minutes, on jobs that take about 15.
   Giving every job the average time of the fitted runs would be 5.3 and 4.3 minutes off.
 - **What went wrong.** The model finishes too many jobs: 19.4 an hour against 15.9 in
   one run, and 22.6 against 11.1 in the other. In the factory many jobs failed or were
@@ -64,21 +64,23 @@ there against the log's:
 
 | Run | Jobs compared | Time from release, factory | Time from release, model | Typical error (median) | Within 5 minutes |
 | --- | --- | --- | --- | --- | --- |
-| `fit-1` | 25 | 16.9 min | 12.0 min | 2.7 min | 18 |
-| `fit-2` | 28 | 15.9 min | 15.9 min | 2.9 min | 26 |
-| `test-1` | 26 | 15.1 min | 11.8 min | 3.1 min | 18 |
-| `test-2` | 17 | 14.2 min | 14.3 min | 1.7 min | 17 |
+| `fit-1` | 25 | 16.9 min | 11.9 min | 2.8 min | 18 |
+| `fit-2` | 28 | 15.9 min | 15.8 min | 2.9 min | 26 |
+| `test-1` | 26 | 15.1 min | 11.6 min | 3.2 min | 18 |
+| `test-2` | 17 | 14.2 min | 14.2 min | 1.6 min | 17 |
 
 - **The queue is what the model gets right.** Jobs arrive up to nine at a time and wait
   for the one gripper at the rack. The wait and being taken out are more than half of a
   job's time on the two runs not fitted on, and they follow from the order list.
-- **On two of the four runs the model is too fast**, by 3.4 minutes a job in `test-1`
-  and 4.9 in `fit-1`, where one job was 23 minutes later than the model says. The
+- **On two of the four runs the model is too fast**, by 3.5 minutes a job in `test-1`
+  and 5.0 in `fit-1`, where one job was 23 minutes later than the model says. The
   likely cause is a second gripper that serves several places of both lines and moved
   parts for about half of each run. taktsim cannot yet describe one gripper shared by
   several places, so in the model each of its moves has a gripper of its own and never
   waits.
-- **Only jobs that arrived are counted.** Nothing is said here about the others.
+- **Only jobs that arrived are counted.** Nothing is said here about the others. For a few
+  late jobs the model's mean is over the simulated runs in which they arrived before the
+  end.
 
 `compare` cannot check the times of orders yet; these were compared by hand, from
 `completion()` in the run's JSON document and the `jobs-*.csv` files.
