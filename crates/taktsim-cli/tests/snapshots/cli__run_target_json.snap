@@ -2192,4 +2192,4 @@ exit: 0
 --- stderr ---
 {"kind":"progress","message":"ran in the store <tmp>/.taktsim","reused":false,"runs_kept":10,"runs_reused":0,"store":"<tmp>/.taktsim","type":"run.store"}
 {"kind":"progress","message":"1 replications ran at once","type":"run.threads"}
-{"kind":"progress","message":"10 of 200 replications counted; complete","type":"run.ended"}
+{"kind":"progress","message":"10 of 200 runs counted; complete","type":"run.ended"}

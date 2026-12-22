@@ -14,7 +14,7 @@ use super::Detail;
 use super::numbers::{
     MAX_DECIMALS, decimals_for, duration, duration_places, duration_plain, duration_rounded,
     first_digit, fixed, number, number_plain, percent_places, percent_rounded, plain_places,
-    rounded,
+    rounded, trimmed,
 };
 use super::words::{self, count, without_references};
 use crate::diagnostic::Diagnostic;
@@ -31,9 +31,6 @@ const NOT_JUDGED: &str = "what_if.not_judged";
 /// its notes.
 const WINDOWS_DIFFER: &str = "what_if.windows_differ";
 const FLOOR_NOT_APPLIED: &str = "what_if.floor_not_applied";
-/// The labels a value's words already say: its place, its state, its statistic, its
-/// OEE factor, its station.
-const SAID_LABELS: [&str; 5] = ["resource", "state", "statistic", "factor", "station"];
 /// A changed value longer than this is said to have changed; `--details` shows it.
 const LONG_VALUE: usize = 40;
 /// The fix of a value with too few pairs of runs to judge it.
@@ -491,7 +488,7 @@ fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
     };
     let other: Vec<String> = labels
         .iter()
-        .filter(|(k, _)| !SAID_LABELS.contains(&k.as_str()))
+        .filter(|(k, _)| !words::SAID_LABELS.contains(&k.as_str()))
         .map(|(k, v)| format!("{k} {v}"))
         .collect();
     if other.is_empty() {
@@ -836,7 +833,7 @@ fn share_plain(side: &TargetSide, label: Option<&str>) -> String {
                 let _ = write!(
                     range,
                     "; {} % sure between {} % and {} %",
-                    trim(100.0 * i.level),
+                    trimmed(100.0 * i.level, 4),
                     fixed(outward(100.0 * i.lower, 0, false), 0),
                     fixed(outward(100.0 * i.upper, 0, true), 0)
                 );
@@ -965,7 +962,10 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
 
 /// The level the document states, in words: `95 %`.
 fn level_words(document: &WhatIfDocument) -> String {
-    format!("{} %", trim(100.0 * (1.0 - document.error_rate.stated)))
+    format!(
+        "{} %",
+        trimmed(100.0 * (1.0 - document.error_rate.stated), 4)
+    )
 }
 
 /// How sure each `±` and each range of the plain view is, and that the what-if is one
@@ -1186,7 +1186,7 @@ fn header(document: &WhatIfDocument) -> String {
 
 fn pairing_text(pairing: &Pairing) -> String {
     if pairing.paired {
-        let mut text = format!("paired on seeds {}", seeds_text(&pairing.seeds));
+        let mut text = format!("paired on {}", words::seeds(&pairing.seeds));
         let left = pairing.left_out.base.len() + pairing.left_out.other.len();
         if left > 0 {
             let _ = write!(text, ", {left} seeds of one side only left out");
@@ -1329,7 +1329,7 @@ fn verdict_notes(document: &WhatIfDocument) -> String {
             labels_text(&value.labels),
             signed(interval.lower),
             signed(interval.upper),
-            trim(100.0 * interval.level)
+            trimmed(100.0 * interval.level, 4)
         );
     }
     let uncounted: Vec<String> = document
@@ -1352,23 +1352,6 @@ fn verdict_notes(document: &WhatIfDocument) -> String {
         );
     }
     text
-}
-
-/// `1..20` for a run of consecutive seeds, else the seeds themselves, or their count.
-fn seeds_text(seeds: &[u64]) -> String {
-    match (seeds.first(), seeds.last()) {
-        (Some(first), Some(last))
-            if seeds.len() > 2 && seeds.windows(2).all(|w| w[1] == w[0] + 1) =>
-        {
-            format!("{first}..{last}")
-        }
-        _ if seeds.len() <= 5 => seeds
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(", "),
-        _ => format!("({} seeds)", seeds.len()),
-    }
 }
 
 fn changes_text(changes: &[ChangeEntry]) -> String {
@@ -1555,7 +1538,7 @@ fn closing(document: &WhatIfDocument) -> String {
         let _ = write!(
             text,
             ", each verdict at {} % so that all hold together at 95 %; ask about one with --metric for a sharper verdict",
-            trim(level)
+            trimmed(level, 4)
         );
     }
     text.push_str(".\n");
@@ -1569,22 +1552,9 @@ fn closing(document: &WhatIfDocument) -> String {
     text
 }
 
-/// `x` with up to four decimals and no trailing zeros: `99.375`, `97.5`.
-fn trim(x: f64) -> String {
-    let text = format!("{x:.4}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn consecutive_seeds_are_a_range() {
-        assert_eq!(seeds_text(&[1, 2, 3, 4]), "1..4");
-        assert_eq!(seeds_text(&[1, 3]), "1, 3");
-        assert_eq!(seeds_text(&[1, 3, 5, 7, 9, 11]), "(6 seeds)");
-    }
 
     #[test]
     fn a_change_reads_as_from_to() {
@@ -1604,13 +1574,6 @@ mod tests {
             changes_text(&[]),
             "no change: the two runs are of one model\n"
         );
-    }
-
-    #[test]
-    fn levels_are_trimmed() {
-        assert_eq!(trim(99.375), "99.375");
-        assert_eq!(trim(97.5), "97.5");
-        assert_eq!(trim(95.0), "95");
     }
 
     use taktsim_model::{Format, decode_str};
@@ -2086,7 +2049,7 @@ mod tests {
         );
         let full = what_if(&response, Detail::Full);
         for said in [
-            "\nDetails\nwhat-if · base exp-1 (20 runs) · other exp-2 (20 runs) · paired on seeds 1, 2\n",
+            "\nDetails\nwhat-if · base exp-1 (20 runs) · other exp-2 (20 runs) · paired on seeds 1..2\n",
             "\nwarnings:\n  - every paired difference should be over one window\n",
             "\nassumes:\n  - intervals cover 95 % on long runs, less on short ones\n",
         ] {

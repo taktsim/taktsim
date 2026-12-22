@@ -1,9 +1,9 @@
 # ADR-0049: Text output for people
 
 - Status: accepted (2026-12-11, PR #174), by review; condensed 2026-12-21
-- Changed since by PR #175 and #176 (`run`'s and `what-if`'s views; §3, §8), ADR-0051 (§10) and,
-  from v0.3, ADR-0052 (§4 and §10: `cannot_tell_yet` in the document); the text below is what
-  holds now
+- Changed since by PR #175 and #176 (`run`'s and `what-if`'s views; §3, §8), the review of
+  2026-12-22 (§8), ADR-0051 (§10) and, from v0.3, ADR-0052 (§4 and §10: `cannot_tell_yet` in
+  the document); the text below is what holds now
 - Full text, with the options and the tests:
   `git show 33f4d47:docs/adr/0049-text-output-for-people.md`
 
@@ -114,7 +114,8 @@ an id is compared whole (ADR-0024 §6).
 In `taktsim_run::text`, public, so every client prints the same text: `numbers` (§3), `words`
 (§2, §4, `without_references`), each command's view and which warnings it says
 (`comparison`, `comparison_says`, `run`, `run_says`, `what_if`, `what_if_says`), the small
-views `validation`, `trace_page`, `store_listing` and `removal`, and `Detail { Plain, Full }`,
+views `validation`, `trace_page`, `store_listing` and `removal`, the sentences of a run's
+progress lines (`run_store`, `run_ended`), and `Detail { Plain, Full }`,
 which is `#[non_exhaustive]`. The helpers the views share stay private to the crate.
 
 ### 9. Out of scope

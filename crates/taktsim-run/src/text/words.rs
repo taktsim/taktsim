@@ -17,7 +17,13 @@ use crate::experiment::{Ended, Spent};
 /// ```
 #[must_use]
 pub fn state(word: &str) -> &str {
-    match word {
+    known_state(word).unwrap_or(word)
+}
+
+/// The words for a state a component of this build declares; `None` for another. A test
+/// checks that every registered type's states are here.
+fn known_state(word: &str) -> Option<&'static str> {
+    Some(match word {
         "busy" => "working",
         "idle" => "idle",
         "starved" => "waiting for parts",
@@ -29,10 +35,17 @@ pub fn state(word: &str) -> &str {
         "waiting" => "releasing parts",
         "working" => "working time",
         "break" => "on a break",
+        // A Line's own: it runs, or no unit is on it.
+        "running" => "running",
+        "empty" => "empty",
         "overrun" => "waiting for a late station",
-        other => other,
-    }
+        _ => return None,
+    })
 }
+
+/// The labels a value's words already say: its place, its state, its statistic, its
+/// OEE factor, its station.
+pub(super) const SAID_LABELS: [&str; 5] = ["resource", "state", "statistic", "factor", "station"];
 
 /// What a station of a line is while it is `blocked`: its finished unit waits until all of
 /// them can move on (ADR-0057 §3).
@@ -275,6 +288,24 @@ pub(crate) const fn ended(ended: Ended, spent: Option<Spent>) -> &'static str {
     }
 }
 
+/// The seeds, as a person would type them: `seed 7`, `seeds 1..20`, `seeds 1, 5, 9`, and
+/// for a longer list how many there are.
+pub(crate) fn seeds(seeds: &[u64]) -> String {
+    let contiguous = seeds
+        .windows(2)
+        .all(|pair| pair[0].checked_add(1) == Some(pair[1]));
+    match seeds {
+        [] => "no random numbers".to_owned(),
+        [one] => format!("seed {one}"),
+        [first, .., last] if contiguous => format!("seeds {first}..{last}"),
+        few if few.len() <= 6 => {
+            let list: Vec<String> = few.iter().map(u64::to_string).collect();
+            format!("seeds {}", list.join(", "))
+        }
+        [first, .., last] => format!("{} seeds from {first} to {last}", seeds.len()),
+    }
+}
+
 /// `n` and the noun, singular or plural: `1 value`, `7 values`.
 ///
 /// ```
@@ -350,6 +381,55 @@ fn is_reference(inside: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seeds_are_said_as_a_person_types_them() {
+        assert_eq!(seeds(&[]), "no random numbers");
+        assert_eq!(seeds(&[7]), "seed 7");
+        assert_eq!(seeds(&[1, 2, 3]), "seeds 1..3");
+        assert_eq!(seeds(&[1, 5, 9]), "seeds 1, 5, 9");
+        assert_eq!(seeds(&[1, 3, 5, 7, 9, 11, 13]), "7 seeds from 1 to 13");
+        assert_eq!(
+            seeds(&[u64::MAX - 1, u64::MAX]),
+            format!("seeds {}..{}", u64::MAX - 1, u64::MAX)
+        );
+    }
+
+    /// A state added to a type gets its words here, not its internal name.
+    #[test]
+    fn every_state_of_a_registered_type_has_words() {
+        let registry = taktsim_components::standard().unwrap();
+        for state in registry.roles().all_states() {
+            assert!(known_state(state).is_some(), "`{state}` has no words");
+        }
+        assert_eq!(state("warming"), "warming");
+    }
+
+    #[test]
+    fn how_a_run_ended_in_words() {
+        for (how, spent, said) in [
+            (Ended::Complete, None, "complete"),
+            (Ended::EventLimit, None, "a run reached --max-events"),
+            (
+                Ended::Cancelled,
+                None,
+                "interrupted; only finished runs count",
+            ),
+            (
+                Ended::BudgetExhausted,
+                Some(Spent::MaxRuns),
+                "--max-runs ended it before every target was reached",
+            ),
+            (
+                Ended::BudgetExhausted,
+                Some(Spent::MaxSeconds),
+                "--max-seconds ended it",
+            ),
+            (Ended::BudgetExhausted, None, "a budget ended it"),
+        ] {
+            assert_eq!(ended(how, spent), said);
+        }
+    }
 
     /// Each verdict maps to exactly one of the document's words (ADR-0049 §4).
     #[test]
