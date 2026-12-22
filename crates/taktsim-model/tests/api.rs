@@ -726,6 +726,14 @@ fn messages_name_the_fix() {
         text(stamp).ends_with("write a JSON string: \"2026-03-16T06:00:00+01:00\""),
         "the fix is the value quoted"
     );
+    // A day alone, quoted, is no start: the message leaves the value to the example.
+    assert!(
+        text(LoadErrorKind::Ambiguous {
+            text: "2026-03-16".into(),
+            reading: Ambiguity::Timestamp,
+        })
+        .ends_with("write a JSON string")
+    );
     assert_eq!(
         text(LoadErrorKind::Ambiguous {
             text: "no".into(),

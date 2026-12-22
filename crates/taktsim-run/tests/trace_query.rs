@@ -349,6 +349,13 @@ fn the_example_of_a_filter_error_type_checks() {
             "{filter} -> {example}"
         );
     }
+    // Two mistakes, both repaired (issue #181).
+    let two = "kind == 'item_dispsoed' AND compnent == 'cut'";
+    let failure = stored.page(Some(two), 10, None).unwrap_err();
+    assert_eq!(
+        failure.diagnostics[0].example.as_deref(),
+        Some("kind == 'item_disposed' and component == 'cut'")
+    );
 }
 
 /// The filter is checked against the stored model before the trace is opened, so a
