@@ -101,6 +101,8 @@ Settled when it was built (M21b):
   `compare.not_shown_within` warnings, whose facts are in their value's fields, and the
   `found`, `allowed` and `example` of the others. A warning's `coverage` stays whole, so its
   lists of periods grow with the periods compared, not with the seeds.
+- In `describe`, a metric's `observable` says that `observe` and `experiment.precision`
+  take it. In Rust, `RunResponse.more_seeds` holds the arguments `run`'s text suggests.
 
 **What it costs.** A line that really stopped early reads "can't tell yet", not "doesn't
 match", until the file has a reading at the end of the shift. On a slow line, chance
@@ -110,10 +112,6 @@ long silence still misleads (12 of 200, for a slow line cut two hours early). Fi
 totals sent as `events` are too few; as `interval_counts` they are judged. With other
 periods left, a comparison can pass although one was left out: the warning says so. And as
 the whole file is tested at once, one signal that stops while another goes on is not seen.
-
-- A pull request of its own followed: in `describe`, a metric's `observable` says that
-  `observe` and `experiment.precision` take it; the schemas describe every key of a checks
-  file, a trace page and a what-if.
 
 ### 3. An error's example works where it points
 

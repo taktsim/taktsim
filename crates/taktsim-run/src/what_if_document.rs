@@ -81,7 +81,7 @@ impl Record for ChangeEntry {
         let other = fields.optional::<AnyJson>("other");
         let only_in = fields.optional("only_in");
         let what = fields.optional("what");
-        fields.describe_key("path", "What changed, as `--set` names it.");
+        fields.describe_key("path", "What changed. In a component, a parameter or the experiment, `--set` takes the same path.");
         fields.describe_key("base", "The base's value, when it has one.");
         fields.describe_key("other", "The other's value, when it has one.");
         fields.describe_key(
@@ -252,7 +252,7 @@ record! {
     pub struct DifferenceInterval ("a difference's interval", "{mean: 1.0, half_width: 0.5, level: 0.95}") {
         req mean: f64 => "The difference.",
         req half_width: f64 => "The half-width at `level`.",
-        req level: f64 => "0.95: this difference's own interval, the one to report for it. A verdict reads the wider `verdict_interval`, which allows for the values judged at once.",
+        req level: f64 => "0.95: this difference's own interval, the one to report for it. A verdict reads `verdict_interval`, which is wider when several values are judged at once.",
         req standard_error: f64 => "The standard error.",
         req degrees_of_freedom: u32 => "The degrees of freedom of the t quantile.",
         opt replications: Option<u32> => "The pairs, for a paired difference; the replicated side's runs, for one side exact.",
@@ -376,8 +376,8 @@ pub struct ValueEntry {
     pub verdict_interval: Option<VerdictIntervalEntry>,
     /// `covered` or `nominal` (ADR-0038 §5).
     pub claim: String,
-    /// Why the level is nominal: `steady_state_short_run_coverage` or
-    /// `sequential_stopping`.
+    /// Why the level is nominal: `sequential_stopping`, `windows_differ`,
+    /// `floor_not_applied` or `steady_state_short_run_coverage`.
     pub claim_reason: Option<String>,
 }
 
@@ -430,7 +430,7 @@ impl Record for ValueEntry {
         fields.describe_key("claim", "`covered`: the error rate is shown to hold for this verdict; or `nominal`: it is what the method aims for.");
         fields.describe_key(
             "claim_reason",
-            "Why it is nominal: `steady_state_short_run_coverage` or `sequential_stopping`.",
+            "Why it is nominal: `sequential_stopping`, the number of runs depended on the results; `windows_differ` or `floor_not_applied`, the pair's window could not be applied (see `pairing.window`); or `steady_state_short_run_coverage`, short steady-state runs can make intervals too narrow.",
         );
         Some(Self {
             metric: metric?,
