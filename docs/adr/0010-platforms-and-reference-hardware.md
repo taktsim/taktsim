@@ -4,7 +4,7 @@
   amended 2026-12-05: the physical reference machine comes with the viewer;
   amended by ADR-0048: what "a single static binary" means;
   amended 2026-12-21: Windows tests run on `main`, not on pull requests;
-  amended 2026-12-22: macOS is no longer a target (owner)
+  amended 2026-12-22: macOS is no longer a target (owner, PR #234)
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)

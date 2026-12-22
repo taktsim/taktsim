@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-08, PR #168), by review; that there are downloads, and that they are
   not signed for now, by the owner; condensed 2026-12-21; amended
-  2026-12-22: no download for macOS (owner; ADR-0010)
+  2026-12-22: no download for macOS (owner, PR #234; ADR-0010)
 - Full text, with the measurements:
   `git show c6c70f4:docs/adr/0048-prebuilt-downloads-of-the-program.md`
 
