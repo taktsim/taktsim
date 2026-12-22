@@ -545,7 +545,7 @@ The glow is the guide: red at plant level means something inside is down, and fo
 
 **What the first viewer shows (v0.4)**
 
-The owner agreed to this look on 2026-12-22, on one small line. It is the line and station levels of the table above, with the results of one run beside them.
+The owner agreed to this look on 2026-12-22, on one small line. It is the line and station levels of the table above, without the assigned operator (v0.6) and the next scheduled event, and with the results of one run beside them.
 
 **The idea.** A factory at night, where light is work. What works is lit, what waits is dark, what failed glows red and is the only thing that pulses. So a disturbance is something one sees travel: the places before it fill up, and the light goes out behind it.
 
@@ -582,9 +582,9 @@ Below 900 pixels of width the panel lies under the drawing, so it fits the brows
 | Buffer | a row of places, one per unit; above 20, a bar | units move up |
 | Line | a frame around its stations | with a takt, all units advance at once; with a common changeover, all stations change over together |
 | Sink | a pallet | the pile of what was delivered |
-| ShiftCalendar | a clock at the edge of the floor, and a thin band above the strip of the run | the band is lit in working time and dark in breaks, planned stops and planned time off |
+| ShiftCalendar | a clock at the edge of the floor, and a thin band above the strip of the run | the band is lit in working time and has the look of the table below in a break, a planned stop and planned time off |
 
-The steps of a path light up as a unit passes. From 600 times on, a station's light is its share of working time over the last half second of watching, as in a long exposure, so nothing flickers (both numbers are initial). A paused view always shows the exact state.
+The steps of a path light up as a unit passes. From 600 times on, a station's light is its share of working time over the last half second of watching, as in a long exposure, so nothing flickers (both numbers are initial). Its pattern and icon are then those of the state that took most of that half second, but a breakdown within it always shows. A paused view always shows the exact state.
 
 **States.** Every state can be told apart without colour and without motion, by its pattern or its icon. The words are those of the CLI's text.
 
@@ -598,12 +598,13 @@ The steps of a path light up as a unit passes. From 600 times on, a station's li
 | releasing parts (a Source) | a lit gate, faint | none |
 | changing over | half lit, dotted | two arrows in a circle |
 | in a planned stop; planned time off | dark, dotted outline; dark, faint | two bars; moon |
+| on a break (a ShiftCalendar) | dark, dashed outline | cup |
 
-A Line's state is on its frame: lit while it runs, an outline while it is empty, and half lit while it is "waiting for a late station", which alone stays fully lit. In its other states the frame looks as a station does.
+A Line's state is on its frame: lit while it runs, an outline while it is empty, and half lit while it is "waiting for a late station"; each late station keeps the look of its own state. In its other states the frame looks as a station does.
 
-**The strip of the run** is the bar to scrub on: one row per station in the order of the flow, up to eight (above that, those with the most time broken down, changing over or stuck). The same patterns as in the drawing, the time not played yet dimmed. With a station selected, its row alone; with a buffer selected, its fill over time. It is there to find a moment, not to print or compare: the result charts of section 4 stay in v0.7.
+**The strip of the run** is the bar to scrub on: one row per station in the order of the flow, up to eight (above that, those with the most time broken down, changing over or stuck). The same patterns as in the drawing, the time not played yet dimmed. While a long run is still being computed, the strip fills from the left and shows the first eight rows of the flow; it chooses its rows once, when the run is complete. With a station selected, its row alone; with a buffer selected, its fill over time. It is there to find a moment, not to print or compare: the result charts of section 4 stay in v0.7.
 
-**The station panel** says the state in one sentence with its reason, such as "Waiting for parts. queue is empty. weld is broken down.", then the order and variant in work, what waits in front, the times the model states, the share of time so far, and the last events, each a click away. The reason names only what the trace records; finding the cause over a whole run is `explain` (v0.6).
+**The station panel** says the state in one sentence with its reason, such as "Waiting for parts. queue is empty. weld is broken down.", then the order and variant in work, what waits in front, the times the model states, the share of time so far, and the last events, each a click away. The reason comes from the public Rust API, not from the viewer, so that the CLI can say the same. It names only what the trace records; finding the cause over a whole run is `explain` (v0.6).
 
 **Honest numbers.** The viewer shows one run and says so. It shows no error bar of its own and names the command that gives one.
 
@@ -655,6 +656,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 - **GPU drawing throughout.** Symbols and units are drawn with instancing, the glow with a bloom shader, and labels with signed-distance-field fonts. No SVG or CSS filters during animation, because they are the most common cause of stutter.
 - **Draw only what is visible.** Off-screen elements are culled with a spatial index. Only the current zoom level is drawn in full; higher levels show units as counts or density. The detail of the next level is prepared in the background as the zoom approaches it, and levels crossfade instead of switching abruptly.
 - **No garbage-collection pauses.** No allocations per frame in the render loop: object pools and preallocated typed arrays.
+- **No work while nothing moves.** A paused view at rest and a hidden one draw no frames; the pulse of a breakdown rests with them. Playing is smooth and still leaves most of the graphics chip idle, so that a laptop stays quiet: M28 measures the load while the line plays, beside the time per frame (added 2026-12-22, after a first drawing made the owner's laptop fan ramp up).
 - **Adaptive quality.** If the frame budget is exceeded, the viewer first lowers glow quality, then shows units as density, and only then drops frames. The current quality level is visible in a debug overlay.
 
 **Tests**
