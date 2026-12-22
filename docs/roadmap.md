@@ -343,8 +343,8 @@ bolts used; then a line that cuts panels into boards, counted in boards.
 
 ### M24 — Order lists, lateness and on-time delivery
 
-Status: designed in ADR-0056 (PR #217), not built yet. Fourth in ADR-0050's order,
-third here (owner, 2026-12-21; see "The order" above).
+Status: done (2026-12-22), designed in ADR-0056 (PR #217, built in PR #218). Fourth in ADR-0050's
+order, third here (owner, 2026-12-21; see "The order" above).
 
 **After it:** a model takes this week's orders (order id, product,
 quantity, release date, due date) and says which orders finish late, by how
