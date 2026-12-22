@@ -49,6 +49,43 @@ impl VariantId {
     }
 }
 
+/// An index into the sorted ids of a model's `materials` and `products` together
+/// (ADR-0054 §6). A `MaterialName` note gives each id its name in the trace.
+///
+/// ```
+/// use taktsim_components::MaterialId;
+///
+/// assert_eq!(MaterialId::new(3).get(), 3);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MaterialId(u16);
+
+impl MaterialId {
+    /// The material at position `index` of the sorted ids.
+    ///
+    /// ```
+    /// use taktsim_components::MaterialId;
+    ///
+    /// assert_eq!(MaterialId::new(0), MaterialId::new(0));
+    /// ```
+    #[must_use]
+    pub const fn new(index: u16) -> Self {
+        Self(index)
+    }
+
+    /// The position in the sorted ids.
+    ///
+    /// ```
+    /// use taktsim_components::MaterialId;
+    ///
+    /// assert_eq!(MaterialId::new(7).get(), 7);
+    /// ```
+    #[must_use]
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+}
+
 /// What travels with an item on [`FlowMessage::Arrive`]: holders keep it beside
 /// the `ItemId`, and the trace carries it (ADR-0022 §7). `#[non_exhaustive]`,
 /// so a new attribute breaks no caller; each new one changes `Arrive`'s bytes,
@@ -58,7 +95,7 @@ impl VariantId {
 /// use taktsim_components::{ItemAttrs, VariantId};
 ///
 /// let attrs = ItemAttrs::new(VariantId::new(1), 5);
-/// assert_eq!((attrs.variant.get(), attrs.priority, attrs.due), (1, 5, None));
+/// assert_eq!((attrs.variant.get(), attrs.priority, attrs.due()), (1, 5, None));
 /// assert_eq!(attrs.quality, taktsim_components::Quality::UNCHECKED);
 /// // A part never inspected reads as it did before the quality state existed.
 /// assert_eq!(format!("{attrs:?}"), "ItemAttrs { variant: VariantId(1), priority: 5, due: None }");
@@ -71,28 +108,38 @@ pub struct ItemAttrs {
     /// The priority: higher goes first, absent in the model is 0. Unrelated to
     /// a message's priority, where lower goes first.
     pub priority: u8,
-    /// The due date: when a Source with `due_in` says so, and the date is not
-    /// past the end of the clock.
-    pub due: Option<SimTime>,
+    /// The due date, or [`NO_DUE`]: in eight bytes, so that a unit with a material still
+    /// fits a message of 32 (ADR-0054 §6).
+    due: u64,
     /// The quality state and the reworks of its life: only an Inspection changes it
     /// (ADR-0035 §2).
     pub quality: Quality,
+    /// What it is: `None` in a model without `materials` and `products`. Only an
+    /// Assembly gives out another material than it takes in (ADR-0054 §2).
+    pub material: Option<MaterialId>,
 }
 
 impl fmt::Debug for ItemAttrs {
-    /// As derived, without the quality of a part never inspected, so a record of a
-    /// model without an Inspection reads as it did (ADR-0035 §6).
+    /// As derived, without the quality of a part never inspected and without a material
+    /// where there is none, so a record of a model without an Inspection or without
+    /// materials reads as it did (ADR-0035 §6).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut out = f.debug_struct("ItemAttrs");
         out.field("variant", &self.variant)
             .field("priority", &self.priority)
-            .field("due", &self.due);
+            .field("due", &self.due());
         if self.quality != Quality::UNCHECKED {
             out.field("quality", &self.quality);
+        }
+        if let Some(material) = &self.material {
+            out.field("material", material);
         }
         out.finish()
     }
 }
+
+/// No due date: the end of the clock, which a date is never taken to.
+const NO_DUE: u64 = u64::MAX;
 
 impl ItemAttrs {
     /// A unit of `variant` with `priority` and no due date.
@@ -107,9 +154,47 @@ impl ItemAttrs {
         Self {
             variant,
             priority,
-            due: None,
+            due: NO_DUE,
             quality: Quality::UNCHECKED,
+            material: None,
         }
+    }
+
+    /// The due date: when a Source with `due_in` says so, and the date is before the end
+    /// of the clock.
+    ///
+    /// ```
+    /// use taktsim_components::{ItemAttrs, VariantId};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let mut attrs = ItemAttrs::new(VariantId::new(0), 0);
+    /// attrs.set_due(Some(SimTime::from_nanos(5)));
+    /// assert_eq!(attrs.due(), Some(SimTime::from_nanos(5)));
+    /// ```
+    #[must_use]
+    pub const fn due(&self) -> Option<SimTime> {
+        if self.due == NO_DUE {
+            None
+        } else {
+            Some(SimTime::from_nanos(self.due))
+        }
+    }
+
+    /// Gives it a due date, or none: the end of the clock is none.
+    ///
+    /// ```
+    /// use taktsim_components::{ItemAttrs, VariantId};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let mut attrs = ItemAttrs::new(VariantId::new(0), 0);
+    /// attrs.set_due(Some(SimTime::from_nanos(u64::MAX)));
+    /// assert_eq!(attrs.due(), None);
+    /// ```
+    pub const fn set_due(&mut self, due: Option<SimTime>) {
+        self.due = match due {
+            Some(due) => due.as_nanos(),
+            None => NO_DUE,
+        };
     }
 }
 
@@ -685,6 +770,25 @@ pub enum FlowMessage {
         /// Its name.
         name: String,
     },
+    /// Note: the name of a material or product, at the start: each Source notes its
+    /// material, each Assembly its product (ADR-0054 §6).
+    MaterialName {
+        /// The id.
+        id: MaterialId,
+        /// The name.
+        name: String,
+    },
+    /// Note: an Assembly begins a new unit, after the item is created and before the
+    /// parts are consumed (ADR-0054 §6).
+    Assembled {
+        /// The new unit.
+        item: ItemId,
+        /// The oldest main part, whose variant, priority, due date and release it takes
+        /// over.
+        main: ItemId,
+        /// The product.
+        material: MaterialId,
+    },
 }
 
 impl Message for FlowMessage {
@@ -719,7 +823,9 @@ impl Message for FlowMessage {
             | Self::ShiftName { .. }
             | Self::Changeover { .. }
             | Self::PlannedStopEdge { .. }
-            | Self::PlannedStopName { .. } => 9,
+            | Self::PlannedStopName { .. }
+            | Self::MaterialName { .. }
+            | Self::Assembled { .. } => 9,
         }
     }
 }
@@ -757,6 +863,10 @@ const STOP_BEGINS: u8 = 29;
 const STOP_ENDS: u8 = 30;
 const PLANNED_STOP_EDGE: u8 = 31;
 const PLANNED_STOP_NAME: u8 = 32;
+const ARRIVE_MATERIAL: u8 = 33;
+const RETURN_MATERIAL: u8 = 34;
+const MATERIAL_NAME: u8 = 35;
+const ASSEMBLED: u8 = 36;
 
 /// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
 fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
@@ -879,8 +989,8 @@ fn count(len: usize) -> u16 {
 fn encode_attrs(attrs: &ItemAttrs, out: &mut Encoder<'_>) {
     out.u16(attrs.variant.get());
     out.u8(attrs.priority);
-    out.bool(attrs.due.is_some());
-    out.time(attrs.due.unwrap_or(SimTime::START));
+    out.bool(attrs.due().is_some());
+    out.time(attrs.due().unwrap_or(SimTime::START));
 }
 
 fn decode_attrs(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
@@ -888,25 +998,52 @@ fn decode_attrs(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
     let priority = input.u8()?;
     let has_due = input.bool()?;
     let raw = input.time()?;
-    let due = if has_due {
-        Some(raw)
-    } else if raw == SimTime::START {
-        None
-    } else {
+    let mut attrs = ItemAttrs::new(variant, priority);
+    if has_due {
+        attrs.set_due(Some(raw));
+        if attrs.due().is_none() {
+            return Err(input.invalid(
+                "due date at the end of the clock",
+                raw.as_nanos(),
+                "an earlier time",
+            ));
+        }
+    } else if raw != SimTime::START {
         return Err(input.invalid("due date of a part without one", raw.as_nanos(), 0));
-    };
-    Ok(ItemAttrs {
-        variant,
-        priority,
-        due,
-        quality: Quality::UNCHECKED,
-    })
+    }
+    Ok(attrs)
+}
+
+fn encode_calendar_state(note: CalendarStateNote, out: &mut Encoder<'_>) {
+    out.u8(CALENDAR_STATE);
+    out.u8(note.state.code());
+    out.u8(u8::from(note.shift.is_some()));
+    out.u16(note.shift.map_or(0, |s| s.entry));
+    out.u32(note.shift.map_or(0, |s| s.number));
+}
+
+/// The name of number `id`: a tag, the number, the text.
+fn encode_name(tag: u8, id: u16, name: &str, out: &mut Encoder<'_>) {
+    out.u8(tag);
+    out.u16(id);
+    out.str(name);
 }
 
 /// The tag of an `Arrive` or a `Return`: the plain one for a part never inspected, so
-/// its bytes stay, the one with the quality otherwise (ADR-0035 §6).
-fn encode_carried(plain: u8, with_quality: u8, attrs: &ItemAttrs, out: &mut Encoder<'_>) {
-    if attrs.quality == Quality::UNCHECKED {
+/// its bytes stay, the one with the quality otherwise (ADR-0035 §6), and the one with
+/// quality and material wherever a part has a material (ADR-0054 §6).
+fn encode_carried(
+    (plain, with_quality, with_material): (u8, u8, u8),
+    attrs: &ItemAttrs,
+    out: &mut Encoder<'_>,
+) {
+    if let Some(material) = attrs.material {
+        out.u8(with_material);
+        encode_attrs(attrs, out);
+        out.u8(attrs.quality.state().code());
+        out.u32(attrs.quality.reworks());
+        out.u16(material.get());
+    } else if attrs.quality == Quality::UNCHECKED {
         out.u8(plain);
         encode_attrs(attrs, out);
     } else {
@@ -920,19 +1057,32 @@ fn encode_carried(plain: u8, with_quality: u8, attrs: &ItemAttrs, out: &mut Enco
 /// The attributes of tag 20 or 21: the plain tag's, then a quality that is not the
 /// initial one and that a part can have.
 fn decode_with_quality(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
-    let mut attrs = decode_attrs(input)?;
-    let code = input.u8()?;
-    let Some(state) = QualityState::from_code(code) else {
-        return Err(input.invalid("quality state", code.into(), "0 to 2"));
-    };
-    let reworks = input.u32()?;
-    if state == QualityState::Unchecked && reworks == 0 {
+    let attrs = decode_any_quality(input)?;
+    if attrs.quality == Quality::UNCHECKED {
         return Err(input.invalid(
             "quality of a part never inspected, under the tag with a quality",
             0,
             "a part inspected at least once; tags 5 and 15 carry the initial quality",
         ));
     }
+    Ok(attrs)
+}
+
+/// The attributes of tag 33 or 34: any quality that a part can have, then its material.
+fn decode_with_material(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
+    let mut attrs = decode_any_quality(input)?;
+    attrs.material = Some(MaterialId::new(input.u16()?));
+    Ok(attrs)
+}
+
+/// The plain tag's attributes, then a quality.
+fn decode_any_quality(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError> {
+    let mut attrs = decode_attrs(input)?;
+    let code = input.u8()?;
+    let Some(state) = QualityState::from_code(code) else {
+        return Err(input.invalid("quality state", code.into(), "0 to 2"));
+    };
+    let reworks = input.u32()?;
     let Some(quality) = Quality::new(state, reworks) else {
         return Err(input.invalid(
             "reworks of this quality state",
@@ -1238,7 +1388,9 @@ impl TraceMessage for FlowMessage {
             }
             Self::SetupDone => out.u8(SETUP_DONE),
             Self::NextArrival => out.u8(NEXT_ARRIVAL),
-            Self::Arrive(attrs) => encode_carried(ARRIVE, ARRIVE_QUALITY, attrs, out),
+            Self::Arrive(attrs) => {
+                encode_carried((ARRIVE, ARRIVE_QUALITY, ARRIVE_MATERIAL), attrs, out);
+            }
             Self::Accept => out.u8(ACCEPT),
             Self::Decline => out.u8(DECLINE),
             Self::Offer => out.u8(OFFER),
@@ -1255,11 +1407,7 @@ impl TraceMessage for FlowMessage {
                 out.u8(note.state.code());
                 out.u32(note.held);
             }
-            Self::VariantName { id, name } => {
-                out.u8(VARIANT_NAME);
-                out.u16(id.get());
-                out.str(name);
-            }
+            Self::VariantName { id, name } => encode_name(VARIANT_NAME, id.get(), name, out),
             Self::Status(status) => {
                 out.u8(STATUS);
                 encode_status(status, out);
@@ -1268,7 +1416,9 @@ impl TraceMessage for FlowMessage {
                 out.u8(OFFER_OF);
                 encode_offered(unit, out);
             }
-            Self::Return(attrs) => encode_carried(RETURN, RETURN_QUALITY, attrs, out),
+            Self::Return(attrs) => {
+                encode_carried((RETURN, RETURN_QUALITY, RETURN_MATERIAL), attrs, out);
+            }
             Self::RouteDecision(record) => {
                 out.u8(ROUTE_DECISION);
                 encode_route(record, out);
@@ -1290,18 +1440,8 @@ impl TraceMessage for FlowMessage {
             Self::CalendarTick => out.u8(CALENDAR_TICK),
             Self::OffBegins => out.u8(OFF_BEGINS),
             Self::OffEnds => out.u8(OFF_ENDS),
-            Self::CalendarState(note) => {
-                out.u8(CALENDAR_STATE);
-                out.u8(note.state.code());
-                out.u8(u8::from(note.shift.is_some()));
-                out.u16(note.shift.map_or(0, |s| s.entry));
-                out.u32(note.shift.map_or(0, |s| s.number));
-            }
-            Self::ShiftName { entry, name } => {
-                out.u8(SHIFT_NAME);
-                out.u16(*entry);
-                out.str(name);
-            }
+            Self::CalendarState(note) => encode_calendar_state(*note, out),
+            Self::ShiftName { entry, name } => encode_name(SHIFT_NAME, *entry, name, out),
             Self::Changeover { from, to } => {
                 out.u8(CHANGEOVER);
                 out.u16(from.get());
@@ -1324,6 +1464,17 @@ impl TraceMessage for FlowMessage {
                 out.u16(*entry);
                 out.u16(*stop);
                 out.str(name);
+            }
+            Self::MaterialName { id, name } => encode_name(MATERIAL_NAME, id.get(), name, out),
+            Self::Assembled {
+                item,
+                main,
+                material,
+            } => {
+                out.u8(ASSEMBLED);
+                out.item(*item);
+                out.item(*main);
+                out.u16(material.get());
             }
         }
     }
@@ -1392,7 +1543,18 @@ impl TraceMessage for FlowMessage {
                 stop: input.u16()?,
                 name: input.str()?.to_owned(),
             },
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 32")),
+            ARRIVE_MATERIAL => Self::Arrive(decode_with_material(input)?),
+            RETURN_MATERIAL => Self::Return(decode_with_material(input)?),
+            MATERIAL_NAME => Self::MaterialName {
+                id: MaterialId::new(input.u16()?),
+                name: input.str()?.to_owned(),
+            },
+            ASSEMBLED => Self::Assembled {
+                item: input.item()?,
+                main: input.item()?,
+                material: MaterialId::new(input.u16()?),
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 36")),
         })
     }
 }

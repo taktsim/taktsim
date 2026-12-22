@@ -3,7 +3,7 @@
 //! change in any release before 1.0.
 //!
 //! Production components built on the engine's primitives: Source, Machine,
-//! Buffer, Sink and Inspection, the protocol between them, routing and control, and
+//! Assembly, Buffer, Sink and Inspection, the protocol between them, routing and control, and
 //! one way to run a model (ADR-0022, ADR-0023, ADR-0035, roadmap M5, M6, M17). The engine knows nothing about
 //! machines; this crate is the first domain package, and later ones copy its shape.
 //!
@@ -52,9 +52,11 @@
 #[cfg(doctest)]
 struct ReworkPage;
 
+mod assembly;
 mod buffer;
 mod calendar;
 mod clock;
+mod conserve;
 mod dispatch;
 mod flow;
 mod inspection;
@@ -72,6 +74,7 @@ mod sink;
 mod source;
 mod state;
 
+pub use assembly::Assembly;
 pub use buffer::{Buffer, Discipline};
 pub use calendar::ShiftCalendar;
 pub use flow::{
@@ -82,14 +85,14 @@ pub use inspection::Inspection;
 pub use machine::{Machine, Setup};
 pub use message::{
     CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision,
-    ItemAttrs, MachineStateNote, OfferedUnit, RouteCandidate, RouteDecision, RouteRule, ShiftRef,
-    SourceStateNote, TargetStatus, VariantId,
+    ItemAttrs, MachineStateNote, MaterialId, OfferedUnit, RouteCandidate, RouteDecision, RouteRule,
+    ShiftRef, SourceStateNote, TargetStatus, VariantId,
 };
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
-    BuildError, CalendarShifts, ClockEnd, ComponentType, Creation, Domain, Kpi, MAX_ITEMS_ALIVE,
-    MessageFact, Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow,
-    TIMERS_PER_INSTANT, TimeRoles, Wiring,
+    Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain, Kpi,
+    MAX_ITEMS_ALIVE, MessageFact, PlaceClasses, Ports, Prepared, Registry, Roles, RunFailure,
+    RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles, Wiring,
 };
 pub use sink::Sink;
 pub use source::Source;

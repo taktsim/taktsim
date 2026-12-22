@@ -1,0 +1,13 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: a, type: Machine, cycle_time: 1min}
+  - {id: sink, type: Sink}
+  - {id: other, type: Sink}
+flow:
+  - [source, a]
+  - {from: a, to: other, when: "material == 'bolt'"}
+  - [a, sink]
+# expect: flow[1].when @ 11:32 Condition

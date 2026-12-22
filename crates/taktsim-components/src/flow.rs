@@ -11,20 +11,24 @@ use taktsim_model::{
 };
 use taktsim_units::SimDuration;
 
+use crate::assembly::{Assembly, AssemblyPlan};
 use crate::buffer::Buffer;
 use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
 use crate::machine::Machine;
-use crate::message::{FlowMessage, VariantId};
+use crate::message::{FlowMessage, MaterialId, VariantId};
 use crate::params::MAX_UNITS;
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
-use crate::run::{BuildError, Domain, Kpi, MessageFact, Ports, Registry};
+use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Ports, Registry};
 use crate::sink::Sink;
 use crate::source::Source;
 
 mod fixes;
+mod materials;
+
+pub(crate) use materials::material_id;
 
 /// `Roles` of this domain.
 type Roles = crate::run::Roles<StationFacts>;
@@ -42,7 +46,10 @@ const MAX_ROUTES: usize = 1024;
 /// The dimension of a variant, in `throughput` rows such as `{variant: basic}`.
 const VARIANT: &str = "variant";
 
-/// The domain of production lines: Source, Machine, Buffer, Sink and what
+/// The dimension of a material, in rows such as `{material: bolt}` (ADR-0054 §7).
+const MATERIAL: &str = "material";
+
+/// The domain of production lines: Source, Machine, Assembly, Buffer, Sink and what
 /// follows them.
 ///
 /// ```
@@ -294,6 +301,10 @@ pub struct FlowShared {
     calendars: BTreeMap<String, crate::calendar::Plan>,
     /// What each component on a calendar does when working time ends (ADR-0037 §5).
     follows: BTreeMap<String, crate::shifts::Follow>,
+    /// What each Source's parts are, in a model with materials.
+    sources: BTreeMap<String, (MaterialId, String)>,
+    /// What each Assembly is built from.
+    assemblies: BTreeMap<String, AssemblyPlan>,
 }
 
 impl FlowShared {
@@ -348,6 +359,17 @@ impl FlowShared {
     pub(crate) fn follow(&self, id: &str) -> Option<crate::shifts::Follow> {
         self.follows.get(id).copied()
     }
+
+    /// What the parts of the Source `id` are, with its name; `None` in a model without
+    /// materials.
+    pub(crate) fn source_material(&self, id: &str) -> Option<(MaterialId, String)> {
+        self.sources.get(id).cloned()
+    }
+
+    /// What the Assembly `id` is built from.
+    pub(crate) fn assembly(&self, id: &str) -> Option<&AssemblyPlan> {
+        self.assemblies.get(id)
+    }
 }
 
 /// The id of variant `name`.
@@ -375,6 +397,14 @@ fn declared_variants(document: &Document) -> BTreeSet<&str> {
         add_names(&mut names, source);
     }
     names
+}
+
+/// The model's variant names, sorted: a [`VariantId`] is a position here.
+pub(crate) fn variant_names(document: &Document) -> Vec<String> {
+    declared_variants(document)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Adds the variant names `source` makes to `names`: its own, or `default`.
@@ -703,7 +733,8 @@ fn check_split(document: &Document, findings: &mut Findings) {
 /// condition naming it is an error at that condition.
 ///
 /// With a component that sets the quality state, also `quality`, an enum of
-/// `unchecked`, `passed` and `rework`, and `reworks`, an int (ADR-0035 §2).
+/// `unchecked`, `passed` and `rework`, and `reworks`, an int (ADR-0035 §2). In a model
+/// with materials, also `material`, an enum of the ids of both sections (ADR-0054 §2).
 fn condition_env(document: &Document, sets_quality: bool) -> Result<TypeEnv, EnvError> {
     let declared = declared_variants(document);
     let env = if declared.is_empty() {
@@ -714,6 +745,13 @@ fn condition_env(document: &Document, sets_quality: bool) -> Result<TypeEnv, Env
             .with_path("variant", Type::Enum("variant".to_owned()))?
     };
     let env = env.with_path("priority", Type::Int)?;
+    let materials = document.material_ids();
+    let env = if materials.is_empty() {
+        env
+    } else {
+        env.with_enum(MATERIAL, materials)?
+            .with_path(MATERIAL, Type::Enum(MATERIAL.to_owned()))?
+    };
     if sets_quality {
         env.with_enum("quality", QualityState::NAMES)?
             .with_path("quality", Type::Enum("quality".to_owned()))?
@@ -951,13 +989,7 @@ fn lacks_fact(
     fact: &str,
     rule: &str,
 ) {
-    lacks_fact_with(
-        findings,
-        at,
-        (id, type_name),
-        (fact, rule),
-        "{id: weld, type: Machine, cycle_time: 45s}",
-    );
+    lacks_fact_with(findings, at, (id, type_name), (fact, rule), "weld");
 }
 
 /// A rule on a type lacking a fact, with an example of its own.
@@ -968,13 +1000,18 @@ fn lacks_fact_with(
     (fact, rule): (&str, &str),
     example: &str,
 ) {
+    let such_as = if type_name == "Machine" {
+        ""
+    } else {
+        ", such as a Machine"
+    };
     not_allowed(
         findings,
         at,
         format!("`{rule}` on `{id}`, whose type `{type_name}` does not state `{fact}`"),
         &format!(
-            "`{rule}` on a component whose type states `{fact}`; a type that needs it states it \
-             in `ComponentType::facts`"
+            "`{rule}` on a component whose type states `{fact}`{such_as}; a type \
+             that needs it states it in `ComponentType::facts`"
         ),
         example,
     );
@@ -1826,44 +1863,57 @@ fn too_many_variants(document: &Document, total: usize, findings: &mut Findings)
     }
 }
 
-/// Matrix names and a machine's times per variant are declared by some Source, and
-/// the model's names fit a `VariantId`.
+/// Reports each of `names` that no Source declares.
+fn unknown_variants<'a>(
+    names: impl IntoIterator<Item = &'a ComponentRef>,
+    declared: &BTreeSet<&str>,
+    findings: &mut Findings,
+) {
+    for name in names {
+        if !declared.contains(name.id()) {
+            let kind = LoadErrorKind::UnknownValue {
+                what: "variant",
+                found: name.id().to_owned(),
+                allowed: declared.iter().map(|known| (*known).to_owned()).collect(),
+                suggestion: taktsim_model::suggest(name.id(), declared.iter().copied()),
+            };
+            findings.error(name.place(), name.path(), kind);
+        }
+    }
+}
+
+/// Matrix names, a machine's times per variant and the quantities of a parts list are
+/// declared by some Source, and the model's names fit a `VariantId`.
 fn check_variants(document: &Document, findings: &mut Findings) {
     let declared = declared_variants(document);
     if declared.len() > MAX_VARIANTS {
         too_many_variants(document, declared.len(), findings);
     }
+    let of_lists = document
+        .products()
+        .iter()
+        .flat_map(taktsim_model::Product::bom)
+        .flat_map(|line| line.qty_by_variant().iter().map(|(name, _)| name));
+    unknown_variants(of_lists, &declared, findings);
     for component in document.components() {
-        let (timed, ideal): (Vec<&ComponentRef>, Vec<&ComponentRef>) =
-            if let Some(machine) = component.params::<Machine>() {
-                let changes = machine
-                    .setup()
-                    .into_iter()
-                    .flat_map(crate::machine::Setup::changes)
-                    .flat_map(|change| [&change.from, &change.to]);
-                (
-                    changes.chain(machine.variants_timed()).collect(),
-                    machine.variants_ideal().collect(),
-                )
-            } else if let Some(inspection) = component.params::<Inspection>() {
-                (
-                    inspection.variants_named().collect(),
-                    inspection.variants_ideal().collect(),
-                )
-            } else {
-                continue;
-            };
-        for name in ideal {
-            if !declared.contains(name.id()) {
-                let kind = LoadErrorKind::UnknownValue {
-                    what: "variant",
-                    found: name.id().to_owned(),
-                    allowed: declared.iter().map(|known| (*known).to_owned()).collect(),
-                    suggestion: taktsim_model::suggest(name.id(), declared.iter().copied()),
-                };
-                findings.error(name.place(), name.path(), kind);
-            }
-        }
+        let (timed, ideal): (Vec<&ComponentRef>, Vec<&ComponentRef>) = if let Some(machine) =
+            component
+                .params::<Machine>()
+                .or_else(|| component.params::<Assembly>().map(Assembly::machine))
+        {
+            (
+                machine.variants_named().collect(),
+                machine.variants_ideal().collect(),
+            )
+        } else if let Some(inspection) = component.params::<Inspection>() {
+            (
+                inspection.variants_named().collect(),
+                inspection.variants_ideal().collect(),
+            )
+        } else {
+            continue;
+        };
+        unknown_variants(ideal, &declared, findings);
         for name in timed {
             if !declared.contains(name.id()) {
                 let known: Vec<&str> = declared.iter().copied().collect();
@@ -1886,6 +1936,7 @@ impl Domain for Flow {
 
     const ROUTING: RoutingWords = RoutingWords::ALL;
     const SHIFTS: bool = true;
+    const MATERIALS: bool = true;
 
     const PACKAGE: &'static str = "taktsim-components";
     const PACKAGE_VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -1906,6 +1957,12 @@ impl Domain for Flow {
         check_on_demand_places(document, &graph, findings);
         check_variants(document, findings);
         crate::shifts::check(document, roles, &facts, findings);
+        // Only a flow that holds says what reaches an Assembly.
+        if materials::check_names(document, findings) && findings.is_empty() {
+            let env = env_of_conditions(document, &facts);
+            let returns = gate_returns(document, &loops(document, &graph, &facts));
+            materials::check_supply(document, roles, &facts, env.as_ref(), &returns, findings);
+        }
     }
 
     fn prepare(document: &Document, roles: &Roles) -> Result<FlowShared, BuildError> {
@@ -1916,29 +1973,21 @@ impl Domain for Flow {
             .map(|c| (c.id(), c.type_name()))
             .collect();
         let is_station = |id: &str| types.get(id).is_some_and(|t| roles.is_station(t));
-        let mut idle = BTreeSet::new();
+        // What a Source reaches with no station on the way, and the Sources.
+        let mut near: BTreeSet<&str> = BTreeSet::new();
         for c in document.components() {
             if roles.ports(c.type_name()) == Some(Ports::Outlet) {
-                idle.extend(
-                    graph
-                        .reached(c.id(), |id| !is_station(id))
-                        .into_iter()
-                        .filter(|id| is_station(id))
-                        .map(str::to_owned),
-                );
+                near.insert(c.id());
+                near.extend(graph.reached(c.id(), |id| !is_station(id)));
             }
         }
-        let variants: Arc<Vec<String>> = Arc::new(
-            declared_variants(document)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        );
+        let variants: Arc<Vec<String>> = Arc::new(variant_names(document));
         let facts = facts_of(document, roles);
         let takers = taker_plans(document, &facts, &variants);
         let mut returns = BTreeMap::new();
-        let mut gate_returns: BTreeSet<(&str, &str)> = BTreeSet::new();
-        for part in loops(document, &graph, &facts) {
+        let parts = loops(document, &graph, &facts);
+        let gate_returns = gate_returns(document, &parts);
+        for part in &parts {
             let bounded = part.bounded_target(document);
             for target in part.returned_to(document) {
                 let places = part
@@ -1951,25 +2000,52 @@ impl Domain for Flow {
                     (bounded == Some(target)).then_some(places),
                 );
             }
-            for round in &part.rounds {
-                for (edge, to) in part.splits_back(document, round) {
-                    for from in edge.from() {
-                        if let Some(gate) = part.gates.get(from.id())
-                            && round.contains(gate)
-                        {
-                            gate_returns.insert((gate, to.id()));
-                        }
-                    }
-                }
-            }
         }
+        let materials: Arc<Vec<String>> = Arc::new(
+            document
+                .material_ids()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        );
+        let assemblies = materials::plans(
+            document,
+            &facts,
+            env_of_conditions(document, &facts).as_ref(),
+            &gate_returns,
+            (&variants, &materials),
+        );
+        let idle = near
+            .iter()
+            .filter(|id| is_station(id))
+            .filter(|id| {
+                // An Assembly needs every material near (ADR-0054 §3).
+                assemblies.get(**id).is_none_or(|plan| {
+                    plan.lines.iter().all(|line| {
+                        line.suppliers
+                            .iter()
+                            .any(|s| near.contains(s.as_str()) && !is_station(s))
+                    })
+                })
+            })
+            .map(|id| (*id).to_owned())
+            .collect();
+        let sources = document
+            .components()
+            .iter()
+            .filter_map(|c| {
+                let name = c.params::<Source>()?.material()?.id();
+                let material = materials::material_id(&materials, name)?;
+                Some((c.id().to_owned(), (material, name.to_owned())))
+            })
+            .collect();
         let with_quality = sets_quality(&facts);
         let routes = route_tables(
             document,
             (&facts, with_quality),
             &takers,
             &gate_returns,
-            &variants,
+            (&variants, &materials),
         )?;
         let subscribers = status_subscribers(document, &facts, &takers);
         let (calendars, follows) = crate::shifts::prepare(document);
@@ -1982,21 +2058,42 @@ impl Domain for Flow {
             returns,
             calendars,
             follows,
+            sources,
+            assemblies,
         })
     }
 
-    /// Each `ShiftCalendar`'s shifts that meet the run (ADR-0037 §8).
-    /// The variants, sorted: a [`VariantId`] is a position here.
+    /// The variants, sorted: a [`VariantId`] is a position here. In a model with
+    /// materials, those too.
     fn classes(document: &Document) -> Vec<(&'static str, Vec<String>)> {
-        vec![(
-            VARIANT,
-            declared_variants(document)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        )]
+        let mut classes = vec![(VARIANT, variant_names(document))];
+        let materials = document.material_ids();
+        if !materials.is_empty() {
+            classes.push((MATERIAL, materials.into_iter().map(str::to_owned).collect()));
+        }
+        classes
     }
 
+    /// A Sink has the materials that reach it, an Assembly those of its list and its
+    /// product (ADR-0054 §7).
+    fn classes_at(document: &Document, roles: &Roles) -> Vec<ClassesAt> {
+        if document.material_ids().is_empty() {
+            return Vec::new();
+        }
+        let facts = facts_of(document, roles);
+        let env = env_of_conditions(document, &facts);
+        vec![ClassesAt {
+            dimension: MATERIAL,
+            places: materials::at_each(document, &facts, env.as_ref()),
+        }]
+    }
+
+    fn audit(document: &Document) -> Option<Box<dyn crate::run::Audit<FlowMessage>>> {
+        crate::conserve::Conservation::of(document)
+            .map(|audit| Box::new(audit) as Box<dyn crate::run::Audit<FlowMessage>>)
+    }
+
+    /// Each `ShiftCalendar`'s shifts that meet the run (ADR-0037 §8).
     fn calendars(document: &Document) -> Vec<crate::run::CalendarShifts> {
         crate::shifts::shifts(document)
     }
@@ -2033,9 +2130,32 @@ impl Domain for Flow {
     /// offers, decisions and condition texts move no unit and state no state.
     fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
         match message {
-            FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => facts(MessageFact::Class {
-                dimension: VARIANT,
-                value: attrs.variant.get(),
+            FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => {
+                facts(MessageFact::Class {
+                    dimension: VARIANT,
+                    value: attrs.variant.get(),
+                });
+                if let Some(material) = attrs.material {
+                    facts(MessageFact::Class {
+                        dimension: MATERIAL,
+                        value: material.get(),
+                    });
+                }
+            }
+            FlowMessage::MaterialName { id, name } => facts(MessageFact::ClassName {
+                dimension: MATERIAL,
+                value: id.get(),
+                name,
+            }),
+            FlowMessage::Assembled {
+                item,
+                main,
+                material,
+            } => facts(MessageFact::Assembled {
+                item: item.as_u64(),
+                main: main.as_u64(),
+                dimension: MATERIAL,
+                value: material.get(),
             }),
             FlowMessage::MachineState(note) => facts(MessageFact::State {
                 name: note.state.as_str(),
@@ -2123,6 +2243,8 @@ impl Domain for Flow {
         "stop_ends",
         "planned_stop_edge",
         "planned_stop_name",
+        "material_name",
+        "assembled",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2159,17 +2281,57 @@ impl Domain for Flow {
             FlowMessage::StopEnds => "stop_ends",
             FlowMessage::PlannedStopEdge { .. } => "planned_stop_edge",
             FlowMessage::PlannedStopName { .. } => "planned_stop_name",
+            FlowMessage::MaterialName { .. } => "material_name",
+            FlowMessage::Assembled { .. } => "assembled",
         }
     }
 }
 
 /// The position of `name` in the sorted variant names.
 fn position_of(variants: &[String], name: &str) -> Option<VariantId> {
-    variants
+    index_of(variants, name).map(VariantId::new)
+}
+
+/// The position of `name` in `sorted`, as an id of the trace.
+fn index_of(sorted: &[String], name: &str) -> Option<u16> {
+    sorted
         .binary_search_by(|v| v.as_str().cmp(name))
         .ok()
         .and_then(|index| u16::try_from(index).ok())
-        .map(VariantId::new)
+}
+
+/// The ways back over a gate's split, which go into the return lane of their target
+/// (ADR-0053 §1): each gate and where it sends a part back to.
+fn gate_returns<'a>(
+    document: &'a Document,
+    parts: &[LoopPart<'a>],
+) -> BTreeSet<(&'a str, &'a str)> {
+    let mut returns = BTreeSet::new();
+    for part in parts {
+        for round in &part.rounds {
+            for (edge, to) in part.splits_back(document, round) {
+                for from in edge.from() {
+                    if let Some(gate) = part.gates.get(from.id())
+                        && round.contains(gate)
+                    {
+                        returns.insert((*gate, to.id()));
+                    }
+                }
+            }
+        }
+    }
+    returns
+}
+
+/// What the conditions of `document` can read, if it has any and they can be read: an
+/// error in one is reported where it is written.
+fn env_of_conditions(
+    document: &Document,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+) -> Option<TypeEnv> {
+    has_conditions(document)
+        .then(|| condition_env(document, sets_quality(facts)).ok())
+        .flatten()
 }
 
 /// The plan of each station with a declared rule, built from its facts: never from a
@@ -2235,7 +2397,7 @@ fn route_tables(
     (facts, with_quality): (&BTreeMap<&str, (&str, StationFacts)>, bool),
     takers: &BTreeMap<String, Arc<TakerPlan>>,
     gate_returns: &BTreeSet<(&str, &str)>,
-    variants: &Arc<Vec<String>>,
+    (variants, materials): (&Arc<Vec<String>>, &Arc<Vec<String>>),
 ) -> Result<BTreeMap<String, Arc<RouteTable>>, BuildError> {
     // Built at the first `when`: a model without one says nothing about conditions.
     let mut env: Option<TypeEnv> = None;
@@ -2326,6 +2488,7 @@ fn route_tables(
                 has_when,
                 has_split,
                 variants: Arc::clone(variants),
+                materials: Arc::clone(materials),
             }),
         );
     }
@@ -2366,7 +2529,7 @@ fn status_subscribers(
     subscribers
 }
 
-/// The standard catalog of production components: Source, Machine, Buffer, Sink,
+/// The standard catalog of production components: Source, Machine, Assembly, Buffer, Sink,
 /// Inspection and `ShiftCalendar`, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
@@ -2379,7 +2542,7 @@ fn status_subscribers(
 /// let registry = taktsim_components::standard()?;
 /// assert_eq!(
 ///     registry.catalog().types().collect::<Vec<_>>(),
-///     ["Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]
+///     ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]
 /// );
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
@@ -2396,27 +2559,34 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
     let lead_time =
         Signature::new(Arity::Exactly(1), Type::Quantity(Dimension::Time)).accepting(["Sink"]);
     let wip = Signature::new(Arity::AtLeast(0), Type::Number).accepting([
+        "Assembly",
         "Buffer",
         "Inspection",
         "Machine",
     ]);
     let held = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Source"]);
     let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting([
+        "Assembly",
         "Inspection",
         "Machine",
         "ShiftCalendar",
         "Source",
     ]);
-    let utilization =
-        Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection", "Machine"]);
+    let stations = || {
+        Signature::new(Arity::Exactly(1), Type::Number).accepting([
+            "Assembly",
+            "Inspection",
+            "Machine",
+        ])
+    };
+    let change_over =
+        || Signature::new(Arity::Exactly(1), Type::Number).accepting(["Assembly", "Machine"]);
     let inspected = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
-    let oee = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection", "Machine"]);
-    let setup_share = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Machine"]);
-    let setups = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Machine"]);
     Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
+        .with::<Assembly>()?
         .with::<Buffer>()?
         .with::<Sink>()?
         .with::<Inspection>()?
@@ -2426,12 +2596,12 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with_kpi("wip", wip, Kpi::Occupancy)?
         .with_kpi("held", held, Kpi::AwaitingRelease)?
         .with_kpi("state_shares", state_shares, Kpi::StateShares)?
-        .with_kpi("utilization", utilization, Kpi::InProgress)?
+        .with_kpi("utilization", stations(), Kpi::InProgress)?
         .with_kpi("inspected", inspected, Kpi::Outcomes)?
         .with_kpi("outcome_shares", outcome_shares, Kpi::OutcomeShares)?
-        .with_kpi("oee", oee, Kpi::Oee)?
-        .with_kpi("setup_share", setup_share, Kpi::ChangeoverShare)?
-        .with_kpi("setups", setups, Kpi::Changeovers)
+        .with_kpi("oee", stations(), Kpi::Oee)?
+        .with_kpi("setup_share", change_over(), Kpi::ChangeoverShare)?
+        .with_kpi("setups", change_over(), Kpi::Changeovers)
 }
 
 /// The JSON Schema of a model of the standard catalog: the bytes of

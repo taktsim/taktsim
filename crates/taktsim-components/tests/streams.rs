@@ -65,7 +65,7 @@ fn the_streams_of_routing_are_pinned() {
             };
             assert_eq!(attrs.priority, expected);
             // The batch is made at its first part's time.
-            assert_eq!(attrs.due, Some(batch[0].time.checked_add(after).unwrap()));
+            assert_eq!(attrs.due(), Some(batch[0].time.checked_add(after).unwrap()));
         }
     }
     // `when` and the choice rules draw nothing, and take no stream: another stream's

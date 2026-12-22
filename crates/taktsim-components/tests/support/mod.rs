@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use taktsim_components::{
-    DispatchDecision, Flow, FlowMessage, InspectionDecision, ItemAttrs, MachineStateNote,
+    Assembly, DispatchDecision, Flow, FlowMessage, InspectionDecision, ItemAttrs, MachineStateNote,
     OfferedUnit, Outcome, QualityState, Registry, RouteDecision, RouteRule, RunOptions, RunReport,
     SourceStateNote, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, Disposal, EngineConfig, ItemId};
-use taktsim_model::{Format, LoadError, LoadErrors, Loader, Model, Segment};
+use taktsim_model::{BomLine, Format, LoadError, LoadErrors, Loader, Model, Segment};
 use taktsim_trace::{Record, TraceReader, replay};
 use taktsim_units::{SimDuration, SimTime};
 
@@ -627,4 +627,171 @@ pub fn offered_unit(e: &Delivered) -> Option<OfferedUnit> {
 
 pub fn is_arrive(message: &FlowMessage) -> bool {
     matches!(message, FlowMessage::Arrive(_))
+}
+
+/// `yaml` with the sections `materials` and `products` before its `components`.
+pub fn with_lists(yaml: &str, lists: &str) -> String {
+    yaml.replacen("components:\n", &format!("{lists}\ncomponents:\n"), 1)
+}
+
+/// What [`check_materials`] knows of a living item.
+struct Unit {
+    material: String,
+    /// What it last arrived with; `None` before.
+    attrs: Option<ItemAttrs>,
+    /// Where it is, and as the how-manieth arrival of the run.
+    at: (ComponentId, usize),
+}
+
+/// What a start at `by` consumes for a main part of `variant`: per line of its list, the
+/// oldest that have arrived.
+fn consumes(
+    bom: &[BomLine],
+    variant: Option<&String>,
+    by: ComponentId,
+    alive: &BTreeMap<ItemId, Unit>,
+) -> Vec<(ComponentId, ItemId)> {
+    let mut parts = Vec::new();
+    for line in bom {
+        let mut there: Vec<(usize, ItemId)> = alive
+            .iter()
+            .filter(|(_, u)| u.at.0 == by && u.attrs.is_some())
+            .filter(|(_, u)| u.material == line.material().id())
+            .map(|(item, u)| (u.at.1, *item))
+            .collect();
+        there.sort_unstable();
+        let takes = variant.map_or(line.qty(), |variant| line.qty_of(variant));
+        let takes = usize::try_from(takes.get()).unwrap();
+        assert!(there.len() >= takes, "short of a part of {bom:?}");
+        parts.extend(there[..takes].iter().map(|(_, item)| (by, *item)));
+    }
+    parts
+}
+
+/// The components of type Assembly.
+fn assemblies(r: &Run, model: &Model) -> BTreeSet<ComponentId> {
+    let components = model.document().components().iter();
+    components
+        .filter(|c| c.params::<Assembly>().is_some())
+        .map(|c| r.id(c.id()))
+        .collect()
+}
+
+/// The new unit carries what its main part carried, unchecked.
+fn check_taken_over(attrs: &ItemAttrs, main: &ItemAttrs) {
+    assert_eq!(
+        (attrs.variant, attrs.priority, attrs.due()),
+        (main.variant, main.priority, main.due())
+    );
+    assert_eq!(attrs.quality.reworks(), 0);
+    assert_ne!(attrs.quality.state(), QualityState::Rework);
+}
+
+/// The trace facts of materials (ADR-0054 §3, §5, §6), recounted from the trace alone:
+/// per material, created = alive + gone at every record; each unit keeps its material; an
+/// Assembly's new unit comes with its note, then exactly its list's quantities for the
+/// oldest main part's variant, the oldest that had arrived there; the new unit carries
+/// that part's variant, priority and due date, unchecked; and nothing is consumed
+/// otherwise. Returns the units made of each product.
+pub fn check_materials(r: &Run, model: &Model) -> BTreeMap<String, u64> {
+    let ids = model.document().material_ids();
+    let bom = |product: &str| {
+        let products = model.document().products();
+        products.iter().find(|p| p.id() == product).unwrap().bom()
+    };
+    let assemblies = assemblies(r, model);
+    let mut gives: BTreeMap<ComponentId, String> = BTreeMap::new();
+    let mut variants: BTreeMap<VariantId, String> = BTreeMap::new();
+    let mut alive: BTreeMap<ItemId, Unit> = BTreeMap::new();
+    let mut made: BTreeMap<String, u64> = BTreeMap::new();
+    let mut takes_over: BTreeMap<ItemId, ItemAttrs> = BTreeMap::new();
+    // Parts still to be consumed by the start just noted, in the order of its list.
+    let mut due: Vec<(ComponentId, ItemId)> = Vec::new();
+    let (mut created, mut gone) = (0_usize, 0_usize);
+    let mut arrivals = 0;
+    for (i, record) in r.records.iter().enumerate() {
+        let consumed =
+            matches!(record, Record::ItemDisposed { how, .. } if *how == Disposal::Consumed);
+        assert!(due.is_empty() || consumed, "{record:?} before its parts");
+        match record {
+            Record::Note {
+                by,
+                message: FlowMessage::MaterialName { id, name },
+                ..
+            } => {
+                assert_eq!(ids[usize::from(id.get())], name);
+                assert_eq!(gives.insert(*by, name.clone()), None);
+            }
+            Record::Note {
+                message: FlowMessage::VariantName { id, name },
+                ..
+            } => {
+                variants.insert(*id, name.clone());
+            }
+            Record::Note {
+                by,
+                message:
+                    FlowMessage::Assembled {
+                        item,
+                        main,
+                        material,
+                    },
+                ..
+            } => {
+                let product = ids[usize::from(material.get())];
+                assert_eq!(gives[by], product);
+                assert!(
+                    matches!(&r.records[i - 1], Record::ItemCreated { item: new, .. } if new == item)
+                );
+                let of_main = alive[main].attrs.unwrap();
+                let variant = variants.get(&of_main.variant);
+                due = consumes(bom(product), variant, *by, &alive);
+                assert_eq!(due[0].1, *main, "the oldest main part");
+                due.reverse();
+                takes_over.insert(*item, of_main);
+                *made.entry(product.to_owned()).or_default() += 1;
+            }
+            Record::ItemCreated { item, by, .. } => {
+                created += 1;
+                let unit = Unit {
+                    material: gives[by].clone(),
+                    attrs: None,
+                    at: (*by, 0),
+                };
+                assert!(alive.insert(*item, unit).is_none());
+                let noted = matches!(
+                    r.records.get(i + 1),
+                    Some(Record::Note { message: FlowMessage::Assembled { item: new, .. }, .. })
+                        if new == item
+                );
+                assert_eq!(noted, assemblies.contains(by), "{record:?}");
+            }
+            Record::ItemDisposed { item, by, how, .. } => {
+                gone += 1;
+                assert!(alive.remove(item).is_some());
+                if *how == Disposal::Consumed {
+                    assert_eq!(due.pop(), Some((*by, *item)), "{record:?}");
+                }
+            }
+            Record::Event {
+                item: Some(item),
+                target,
+                message: FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs),
+                ..
+            } => {
+                arrivals += 1;
+                let unit = alive.get_mut(item).unwrap();
+                let carried = attrs.material.map(|id| ids[usize::from(id.get())]);
+                assert_eq!(carried, Some(unit.material.as_str()), "{record:?}");
+                if let Some(main) = takes_over.remove(item) {
+                    check_taken_over(attrs, &main);
+                }
+                unit.attrs = Some(*attrs);
+                unit.at = (*target, arrivals);
+            }
+            Record::Event { .. } | Record::Note { .. } | Record::Decision { .. } => {}
+        }
+        assert_eq!(created, alive.len() + gone);
+    }
+    made
 }

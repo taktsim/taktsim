@@ -2,9 +2,9 @@
 
 use taktsim_components::{
     CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain, Flow,
-    FlowMessage, InspectionDecision, ItemAttrs, Kpi, MachineState, MachineStateNote, MessageFact,
-    OfferedUnit, Outcome, OutcomeBounds, Registry, RouteDecision, RouteRule, ShiftRef, Sink,
-    Source, SourceState, SourceStateNote, TargetStatus, VariantId, standard,
+    FlowMessage, InspectionDecision, ItemAttrs, Kpi, MachineState, MachineStateNote, MaterialId,
+    MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, RouteDecision, RouteRule, ShiftRef,
+    Sink, Source, SourceState, SourceStateNote, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
@@ -125,6 +125,15 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             stop: 0,
             name: "clean".to_owned(),
         },
+        FlowMessage::MaterialName {
+            id: MaterialId::new(4),
+            name: "bolt".to_owned(),
+        },
+        FlowMessage::Assembled {
+            item: ItemId::from_raw(5),
+            main: ItemId::from_raw(3),
+            material: MaterialId::new(4),
+        },
     ];
     messages
         .into_iter()
@@ -180,6 +189,14 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 }
                 FlowMessage::VariantName { .. } => vec![
                     "ClassName { dimension: \"variant\", value: 4, name: \"basic\" }".to_owned(),
+                ],
+                FlowMessage::MaterialName { .. } => vec![
+                    "ClassName { dimension: \"material\", value: 4, name: \"bolt\" }".to_owned(),
+                ],
+                // A new unit takes over from its main part (ADR-0054 §7).
+                FlowMessage::Assembled { .. } => vec![
+                    "Assembled { item: 5, main: 3, dimension: \"material\", value: 4 }"
+                        .to_owned(),
                 ],
                 // An outcome, with the item the record names (ADR-0035 §8).
                 FlowMessage::InspectionDecision(_) => {
@@ -312,26 +329,40 @@ fn the_standard_kpis_of_adr_0025() {
             ("inspected", Kpi::Outcomes, words(&["Inspection"])),
             ("lead_time", Kpi::Transit, words(&["Sink"])),
             // ADR-0039 §4, §5.
-            ("oee", Kpi::Oee, words(&["Inspection", "Machine"])),
+            (
+                "oee",
+                Kpi::Oee,
+                words(&["Assembly", "Inspection", "Machine"])
+            ),
             ("outcome_shares", Kpi::OutcomeShares, words(&["Inspection"])),
-            ("setup_share", Kpi::ChangeoverShare, words(&["Machine"])),
-            ("setups", Kpi::Changeovers, words(&["Machine"])),
+            (
+                "setup_share",
+                Kpi::ChangeoverShare,
+                words(&["Assembly", "Machine"])
+            ),
+            ("setups", Kpi::Changeovers, words(&["Assembly", "Machine"])),
             (
                 "state_shares",
                 Kpi::StateShares,
                 // ADR-0037 §8: a calendar's working, break and off.
-                words(&["Inspection", "Machine", "ShiftCalendar", "Source"])
+                words(&[
+                    "Assembly",
+                    "Inspection",
+                    "Machine",
+                    "ShiftCalendar",
+                    "Source"
+                ])
             ),
             ("throughput", Kpi::Deliveries, words(&["Sink"])),
             (
                 "utilization",
                 Kpi::InProgress,
-                words(&["Inspection", "Machine"])
+                words(&["Assembly", "Inspection", "Machine"])
             ),
             (
                 "wip",
                 Kpi::Occupancy,
-                words(&["Buffer", "Inspection", "Machine"])
+                words(&["Assembly", "Buffer", "Inspection", "Machine"])
             ),
         ]
     );

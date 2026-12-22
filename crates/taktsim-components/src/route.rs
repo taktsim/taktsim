@@ -25,6 +25,8 @@ pub(crate) struct RouteTable {
     pub(crate) has_split: bool,
     /// The model's variant names, for a condition.
     pub(crate) variants: Arc<Vec<String>>,
+    /// The ids of its materials and products, for a condition; empty without materials.
+    pub(crate) materials: Arc<Vec<String>>,
 }
 
 /// One leaving edge.
@@ -122,7 +124,7 @@ impl Part {
             item: Some(self.item),
             variant: self.attrs.variant,
             priority: self.attrs.priority,
-            due: self.attrs.due,
+            due: self.attrs.due(),
             since: self.since,
         }
     }
@@ -134,6 +136,7 @@ struct UnitValues<'a> {
     priority: i64,
     quality: QualityState,
     reworks: i64,
+    material: Option<&'a str>,
 }
 
 impl Values for UnitValues<'_> {
@@ -143,6 +146,7 @@ impl Values for UnitValues<'_> {
             "priority" => Some(Value::Int(self.priority)),
             "quality" => Some(Value::Text(self.quality.as_str())),
             "reworks" => Some(Value::Int(self.reworks)),
+            "material" => self.material.map(Value::Text),
             _ => None,
         }
     }
@@ -161,6 +165,10 @@ impl RouteTable {
             priority: i64::from(attrs.priority),
             quality: attrs.quality.state(),
             reworks: i64::from(attrs.quality.reworks()),
+            material: attrs
+                .material
+                .and_then(|material| self.materials.get(usize::from(material.get())))
+                .map(String::as_str),
         };
         for (index, edge) in self.edges.iter().enumerate() {
             let Some((condition, _)) = &edge.when else {

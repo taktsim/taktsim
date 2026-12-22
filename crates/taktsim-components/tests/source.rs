@@ -223,7 +223,7 @@ fn attributes_travel_with_the_item() {
             panic!("{e:?}")
         };
         assert_eq!(attrs.priority, 7);
-        assert_eq!(attrs.due, None);
+        assert_eq!(attrs.due(), None);
         let item = e.item.unwrap();
         // The same at every hop.
         assert_eq!(attrs_of(item, "buf"), Some(attrs));

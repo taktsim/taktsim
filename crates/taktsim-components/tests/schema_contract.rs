@@ -59,8 +59,8 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     );
     let schema = schema();
     let entries = schema["$defs"]["Component"]["oneOf"].as_array().unwrap();
-    // ADR-0037 §2 adds ShiftCalendar.
-    assert_eq!(entries.len(), 6);
+    // ADR-0037 §2 adds ShiftCalendar, ADR-0054 Assembly.
+    assert_eq!(entries.len(), 7);
     for entry in entries {
         assert_eq!(entry["additionalProperties"], false);
     }
@@ -126,6 +126,28 @@ fn documented_shapes_load_and_the_schema_accepts_them() {
         "  - [source, buf, sink]",
     );
     assert!(checker.valid(&schema, &tree(&buffer)));
+    // Materials, products and an Assembly (spec §4, ADR-0054): spec §4's example, less
+    // the material in litres.
+    let assembly = support::with_lists(
+        &support::document(
+            "1h",
+            "  - {id: frames, type: Source, material: frame}\n  \
+             - {id: bolts, type: Source, material: bolt, interarrival: 30s}\n  \
+             - {id: asm, type: Assembly, produces: frame-assembly, cycle_time: 3min}\n  \
+             - {id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: asm}\n  \
+             - {id: sink, type: Sink}",
+            "  - [frames, asm, qc, sink]\n  - [bolts, asm]",
+        ),
+        "materials:\n  \
+         - {id: frame, unit: parts}\n  \
+         - {id: bolt, unit: parts}\n\
+         products:\n  \
+         - id: frame-assembly\n    bom:\n      \
+         - {material: frame, qty: 1 parts}\n      \
+         - {material: bolt, qty: 6 parts}",
+    );
+    support::load(&assembly);
+    assert!(checker.valid(&schema, &tree(&assembly)), "{assembly}");
 }
 
 /// The corpus files whose rule a schema cannot state, each with the reason.
@@ -337,6 +359,41 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
         "machine-ideal-by-variant-unknown.yaml",
         "the Sources' variants",
     ),
+    // Materials, parts lists and who supplies an Assembly (ADR-0054).
+    ("assembly-choose-rule.yaml", "the flow"),
+    ("assembly-dispatch-rule.yaml", "the components"),
+    ("assembly-edge-that-brings-nothing.yaml", "the flow"),
+    ("assembly-line-without-supplier.yaml", "the flow"),
+    ("assembly-part-on-a-way-back.yaml", "the flow"),
+    ("assembly-part-sent-back.yaml", "the flow"),
+    ("assembly-produces-a-material.yaml", "the products"),
+    ("assembly-produces-unknown.yaml", "the products"),
+    ("assembly-product-on-an-edge-back.yaml", "the flow"),
+    ("assembly-shared-by-rework.yaml", "the flow"),
+    ("assembly-shared-station.yaml", "the flow"),
+    ("assembly-supplier-of-another-material.yaml", "the flow"),
+    ("assembly-two-materials-over-one-edge.yaml", "the flow"),
+    ("assembly-without-products.yaml", "the products"),
+    ("condition-material-unknown.yaml", "the materials"),
+    ("condition-material-without-materials.yaml", "the materials"),
+    ("materials-id-of-a-product.yaml", "two entries compared"),
+    ("materials-id-twice.yaml", "two entries compared"),
+    ("products-bom-circle.yaml", "the products"),
+    ("products-bom-contains-itself.yaml", "the products"),
+    (
+        "products-bom-main-part-zero-for-a-variant.yaml",
+        "the quantity's value",
+    ),
+    ("products-bom-main-part-zero.yaml", "the quantity's value"),
+    ("products-bom-material-twice.yaml", "two entries compared"),
+    ("products-bom-material-unknown.yaml", "the materials"),
+    ("products-bom-qty-too-large.yaml", "the quantity's value"),
+    ("products-bom-qty-zero.yaml", "the quantity's value"),
+    ("products-bom-sum-too-large.yaml", "a sum of quantities"),
+    ("products-bom-variant-unknown.yaml", "the Sources' variants"),
+    ("source-material-missing.yaml", "the materials"),
+    ("source-material-unknown.yaml", "the materials"),
+    ("source-material-without-materials.yaml", "the materials"),
 ];
 
 #[test]
@@ -373,7 +430,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (175, 80));
+    assert_eq!((files, rejected), (218, 92));
 }
 
 #[test]

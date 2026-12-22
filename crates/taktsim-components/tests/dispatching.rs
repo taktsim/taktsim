@@ -130,7 +130,7 @@ fn a_due_date_past_the_clock_sorts_with_no_due_date() {
     );
     let arrivals = r.arrivals("m");
     assert_eq!(from(&r)[..4], ["s2", "s3", "s1", "s0"]);
-    assert_eq!(attrs(&arrivals[3]).due, None);
+    assert_eq!(attrs(&arrivals[3]).due(), None);
     let (_, _, third) = &r.dispatches()[1];
     assert_eq!(third.total, 2, "{third:?}");
     assert!(

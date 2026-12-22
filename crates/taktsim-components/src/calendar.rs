@@ -2081,7 +2081,9 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::ShiftName { .. }
             | FlowMessage::Changeover { .. }
             | FlowMessage::PlannedStopEdge { .. }
-            | FlowMessage::PlannedStopName { .. }) => Err(ComponentError::Unexpected {
+            | FlowMessage::PlannedStopName { .. }
+            | FlowMessage::MaterialName { .. }
+            | FlowMessage::Assembled { .. }) => Err(ComponentError::Unexpected {
                 state: "calendar",
                 event: format!("{message:?}"),
             }),
