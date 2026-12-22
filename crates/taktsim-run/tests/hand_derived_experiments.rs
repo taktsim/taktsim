@@ -1344,6 +1344,29 @@ fn clock_on_a_list_cuts_with_budget_exhausted() {
     assert!(!experiments.exists() || files_below(&experiments).is_empty());
 }
 
+/// A list the clock ends is not `reused`, although every run it counts was in the store:
+/// the others were cut short, and nothing is kept of them.
+#[test]
+fn a_list_the_clock_ends_is_not_reused() {
+    let slow = "format: \"1.0\"\nmodel: {name: slow}\n\
+        experiment: {type: terminating, horizon: 24h}\n\
+        components:\n\
+        - {id: source, type: Source, interarrival: {dist: exponential, mean: 1s}}\n\
+        - {id: queue, type: Buffer, capacity: 1000 parts}\n\
+        - {id: server, type: Machine, cycle_time: {dist: exponential, mean: 500ms}}\n\
+        - {id: sink, type: Sink}\n\
+        flow: [[source, queue, server, sink]]\n";
+    let s = store("clock-reused");
+    run_ok(slow, &seeds(&[1]), &s);
+    let many: Vec<u64> = (1..=200).collect();
+    let mut request = seeds(&many);
+    request.budget.max_seconds = NonZeroU64::new(1);
+    let response = run_ok(slow, &request, &s);
+    assert_eq!(response.ended, Ended::BudgetExhausted);
+    assert!(response.runs_reused >= 1);
+    assert!(!response.reused);
+}
+
 /// A single run cut before time moves has an empty window: no time-weighted row, and
 /// each declared observable that has no value goes to `unreported`, `undefined`
 /// (ADR-0025 §2, "Undefined values"). The cancel flag is set before the call, so the
