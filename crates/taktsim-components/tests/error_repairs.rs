@@ -677,6 +677,58 @@ fn a_misspelt_key_is_renamed_and_never_removed() {
     assert!(told.ends_with("; remove component"), "{told}");
 }
 
+/// A misspelt variant keeps its time under the right name: without it the model loads, and
+/// the variant silently gets the time of the others. Where the right name is there too, or
+/// no declared one is close, what to do is the modeller's, and nothing is offered.
+#[test]
+fn a_misspelt_variant_keeps_what_it_has() {
+    let machine = "cycle_time_by_variant: {blue: 45s}";
+    let test = "inspection_time: 20s";
+    let time = |name: &str| format!("components[1].cycle_time_by_variant.{name}");
+    let cases = [
+        (
+            machine,
+            "cycle_time_by_variant: {bluee: 45s}",
+            time("bluee"),
+            Some(
+                "set components[1].cycle_time_by_variant.blue 45s; remove components[1].cycle_time_by_variant.bluee",
+            ),
+        ),
+        (
+            machine,
+            "cycle_time_by_variant: {blue: 45s, blu: 50s}",
+            time("blu"),
+            None,
+        ),
+        (
+            machine,
+            "cycle_time_by_variant: {violet: 45s}",
+            time("violet"),
+            None,
+        ),
+        (
+            test,
+            "inspection_time: 20s, inspection_time_by_variant: {redd: 5s, blue: 9s}",
+            "components[5].inspection_time_by_variant.redd".to_owned(),
+            Some(
+                "set components[5].inspection_time_by_variant.red 5s; remove components[5].inspection_time_by_variant.redd",
+            ),
+        ),
+        // As a value: the one meant, not the first there is.
+        (
+            "{from: blue, to: red, time: 1min}",
+            "{from: blue, to: rad, time: 1min}",
+            "components[1].setup.matrix[1].to".to_owned(),
+            Some("red"),
+        ),
+    ];
+    for (old, new, path, wanted) in cases {
+        let document = edited(&[(old, new)]);
+        let told = offer(&document, &path).map(|told| told.replace('"', ""));
+        assert_eq!(told.as_deref(), wanted, "{new}");
+    }
+}
+
 /// The work grows with the size of the model, not with its size times its errors: each
 /// offer takes at least one load, and there are few of them here.
 #[test]

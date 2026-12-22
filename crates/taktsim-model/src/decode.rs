@@ -1213,17 +1213,22 @@ impl Decode for Ratio {
 
     /// A percentage with its unit. A bare number (`0.02`) is an error
     /// whose fix is the same share with its unit (`2%`); the owner decided
-    /// that shares are written with a unit (ADR-0020, answer 10).
+    /// that shares are written with a unit (ADR-0020, answer 10). A number
+    /// above 1 is a percentage that lacks its sign: `5` is `5%`, not `500%`.
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let number = match node.value() {
-            Value::Int(n) => n.to_string(),
-            Value::Float(x) => x.to_string(),
+        let (number, is_percentage) = match node.value() {
+            Value::Int(n) => (n.to_string(), n.unsigned_abs() > 1),
+            Value::Float(x) => (x.to_string(), x.abs() > 1.0),
             Value::Null | Value::Bool(_) | Value::Str(_) | Value::List(_) | Value::Map(_) => {
                 return quantity(node, cx);
             }
         };
         let kind = LoadErrorKind::BareShare {
-            fix: percent(&number),
+            fix: if is_percentage {
+                format!("{number}%")
+            } else {
+                percent(&number)
+            },
             found: number,
         };
         cx.error(node.start(), kind);
@@ -1385,7 +1390,11 @@ mod tests {
         assert_eq!(fix("1"), "100%");
         assert_eq!(fix("0"), "0%");
         assert_eq!(fix("1e-7"), "0.00001%");
-        assert_eq!(fix("12.3456"), "1234.56%");
+        // Above 1, only the sign is missing.
+        assert_eq!(fix("5"), "5%");
+        assert_eq!(fix("1.5"), "1.5%");
+        assert_eq!(fix("-20"), "-20%");
+        assert_eq!(fix("12.3456"), "12.3456%");
         assert_eq!(percent("-0.02"), "-2%");
         // Text is still parsed as a percentage.
         assert_eq!(decode::<Ratio>("2%"), Ok("2%".parse().unwrap()));

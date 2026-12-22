@@ -134,7 +134,9 @@ What M21c settled:
   that loads, not advice.
 - **What the modeller wrote stays.** One value may give way to another, and a parameter in
   the wrong shape to one in the right shape; all else goes only by a step that says
-  `remove`. A misspelt key keeps its content under the right name.
+  `remove`. A misspelt key keeps its content under the right name, and so does a misspelt
+  variant in a map by variant. Where no declared variant is close, or the right name is
+  there too, there is neither: without the entry the model loads and says something else.
 - **"No new one"** means none the change causes, as far as the loader can check while
   other errors stand. Once a parameter is right or a key has its
   name, errors that were there but could not be checked before may come to light.
