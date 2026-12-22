@@ -67,8 +67,9 @@ repaired units. No rule puts them first yet; one can be added to `control.dispat
 
 ADR-0023's bound C, summed over the loop of flow edges and every `rework_to`, holds because new
 parts enter only at the one return target, and only while its lane is empty. Where that is still
-so, C stays, checked at every event, unless an Assembly stands in the loop past the target: the
-parts it keeps can become more units than C counts (ADR-0054 §3). Elsewhere the lane has **no bound**: a bench that is too
+so, C stays, checked at every event, unless an Assembly stands in the loop past the target, or a
+Split anywhere in it: the parts an Assembly keeps, and the pieces a Split gives, can be more units
+than C counts (ADR-0054 §3, ADR-0055 §3). Elsewhere the lane has **no bound**: a bench that is too
 slow gets a growing pile, as on a real floor, and the test goes on. It shows as a bench always
 `busy` and in `held(repair)`.
 

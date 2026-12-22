@@ -3,7 +3,8 @@
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
-  (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly); the text below is what holds now
+  (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly),
+  ADR-0055 (§5, a Split); the text below is what holds now
 - Full text, with the questions and the check table that tests cite:
   `git show c6c70f4:docs/adr/0022-components-source-machine-buffer-sink.md`
 
@@ -78,7 +79,7 @@ A state is computed from what the machine holds; the first line that holds wins.
 | `down` | failed, repair running |
 | `setup` | a changeover is running |
 | `busy` | at least one unit is in its cycle |
-| `blocked` | no unit in a cycle, a finished one waits |
+| `blocked` | no unit in a cycle, a finished one waits, or a piece of one that a Split took apart (ADR-0055 §2) |
 | `idle` | none of these, and a Source reaches it with no station on the way |
 | `starved` | none of these, and every path from a Source passes a station |
 

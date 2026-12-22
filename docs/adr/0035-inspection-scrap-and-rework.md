@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-06, PR #106), by review; condensed 2026-12-21
 - Changed since by ADR-0039 (§8, OEE's quality), ADR-0041 (`stopped`) and ADR-0053 (a repair
   bench, §4, and its arrow in a diagram, §10; time and rates per variant, §3, §9) and ADR-0054
-  (an Assembly, §4, §6); the text below is what holds now
+  (an Assembly, §4, §6) and ADR-0055 (a Split, §3, §4); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0035-inspection-scrap-and-rework.md`
 
@@ -72,7 +72,8 @@ a loop (ADR-0023 §8).
    part's life, across Inspections (**M1**).
 
 A rework rate of 100 % needs `max_reworks` or a `retest` that ends the loop; if the repaired
-part first passes another Inspection, only `max_reworks` ends it. "A repaired part
+part first passes another Inspection, only `max_reworks` ends it. Where the way back passes a
+Split, neither can, since the pieces are new: there all three are refused (ADR-0055 §3). "A repaired part
 always passes" is `retest: {scrap_rate: 0%, rework_rate: 0%}`.
 
 ### 4. Rework: the loop
@@ -81,7 +82,7 @@ always passes" is `retest: {scrap_rate: 0%, rework_rate: 0%}`.
 
 - loops are found over the flow edges and every `rework_to`;
 - every `rework_to` is a way back, wherever the Inspection's flow edges go;
-- `rework_to` names a Machine, Inspection or Assembly (ADR-0054 §3), not itself, from which flow
+- `rework_to` names a Machine, Inspection, Assembly (ADR-0054 §3) or Split (ADR-0055 §2), not itself, from which flow
   leads back to it;
 - errors found through it point at `components[i].rework_to`.
 

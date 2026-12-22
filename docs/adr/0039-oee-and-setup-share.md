@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-06, PR #114), by review; condensed 2026-12-21
 - Changed since by PRs #125 and #141 (details of §6, §8, §9 and §10), ADR-0041 (planned stops),
   ADR-0047 (`factor` in brackets), ADR-0053 (an Inspection's ideal time per variant) and ADR-0054
-  (an Assembly, §7); the text below is what holds now
+  (an Assembly, §7) and ADR-0055 (a Split, §4, §7); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0039-oee-and-setup-share.md`
 
@@ -57,7 +57,8 @@ station that worked on the unit since its last inspection, because the model nev
 which step caused a defect.
 
 - A unit that leaves without another inspection makes its cycles good; one scrapped without
-  an outcome does not.
+  an outcome does not. A part that an Assembly uses (ADR-0054 §7) and a unit that a Split takes
+  apart (ADR-0055 §6) make theirs good.
 - Quality = good ÷ judged cycles, among the cycles that ended in the window.
 - At a station from which no inspection can be reached, over any edge, a cycle is good at once,
   so quality there is exact.
@@ -91,7 +92,7 @@ are target rows for `precision` and the default rows of a what-if.
   is one.
 - The trace gains a note, **tag 28, `Changeover`** (from u16, to u16, never equal), written
   before the `setup` note.
-- Both accept a Machine or an Assembly (ADR-0054 §7).
+- Both accept a Machine, an Assembly (ADR-0054 §7) or a Split (ADR-0055 §6).
 
 ### 8. How the fold learns it, in neutral words
 
