@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #105), by review; condensed 2026-12-21
 - Changed since by PR #108 (details of §6 and §7), ADR-0035, ADR-0037, ADR-0039 and ADR-0041
-  (message and state names), ADR-0047 (exit codes) and issue #181 (§6, the id over one
-  run); the text below is what holds now
+  (message and state names), ADR-0047 (exit codes), issue #181 (§6, the id over one
+  run) and ADR-0053 (§5, the dotted arrow); the text below is what holds now
 - Full text, with the measurements and tests: `git show c6c70f4:docs/adr/0033-reading-a-run.md`
 
 Code and other records cite the section numbers and labels, so they stay as they were.

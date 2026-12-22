@@ -125,10 +125,13 @@ Now a repair costs welding nothing; it costs the bench 5 minutes and `qc` a seco
 inspection. A repaired part waits its turn at `qc` like any other.
 
 The line never waits for the bench. If the bench is too slow, faulty parts pile up in
-front of it, as they would on the floor, and the line goes on: look at how busy the bench
-is and how many parts wait there.
+front of it, as they would on the floor, and the line goes on. A
+bench that works close to 100 % of the time is the sign; `wip(repair)`, in the output of
+`--format json`, is how many parts are there on average.
 
-From Rust, the same model runs like every other, and its trace states each outcome:
+### From Rust
+
+Line C, with rework to welding, runs like every other model, and its trace states each outcome:
 
 ```rust
 use taktsim_components::{FlowMessage, Outcome, RunOptions, standard};
