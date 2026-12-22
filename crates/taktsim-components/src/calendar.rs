@@ -1189,6 +1189,7 @@ impl ComponentType<Flow> for ShiftCalendar {
     const STATES: &'static [&'static str] = &CalendarState::NAMES;
     const CREATION: Creation = Creation::Never;
     const CALENDAR: bool = true;
+    const SUMMARY: &'static [&'static str] = &["pattern", "holidays"];
 
     fn places(&self) -> u32 {
         1

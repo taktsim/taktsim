@@ -9,8 +9,9 @@ use support::{TempDir, drawing_model, exact_model, run_text};
 use taktsim_components::standard;
 use taktsim_model::ModelHash;
 use taktsim_run::{
-    FailureClass, ModelSource, ResultDocument, RunId, RunRequest, Scalar, Store, StoreListing,
-    StoredId, Unreported, list_store, remove_from_store, replay_stored, run, show_stored,
+    FailureClass, ModelSource, Removal, RemoveRequest, Removed, ResultDocument, RunId, RunRequest,
+    Scalar, Store, StoreListing, StoredId, Unreported, list_store, remove_from_store,
+    remove_selected, replay_stored, run, show_stored,
 };
 
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -1278,12 +1279,9 @@ fn a_removed_run_runs_again_to_the_same_bytes() {
     let twice = remove_from_store(&store, &[StoredId::Run(id)]).unwrap_err();
     assert_eq!(twice.class, FailureClass::Invalid);
     assert_eq!(types(&twice), ["store.unknown_id"]);
-    // Its example is an id of the kind asked for, not a command (ADR-0047 §4).
-    let example = twice.diagnostics[0].example.as_deref().unwrap();
-    assert!(
-        matches!(example.parse::<StoredId>(), Ok(StoredId::Run(_))),
-        "{example}"
-    );
+    // No example: following an id the store holds would remove a run nobody named
+    // (ADR-0052 §3).
+    assert_eq!(twice.diagnostics[0].example, None);
 }
 
 /// R1: a run an experiment counts is refused, naming the experiment, and stays.
@@ -1385,7 +1383,7 @@ fn removing_an_experiment_keeps_shared_runs() {
     assert!(store.root().join("runs").join(a_ids[1].as_str()).is_dir());
     // `store show` gives the remaining document byte for byte.
     let shown = show_stored(&store, &experiment_of(&b)).unwrap();
-    assert_eq!(shown, b.text);
+    assert_eq!(shown.text, b.text);
 }
 
 /// One seed is one run (ADR-0025 §4), and its result carries the experiment id over
@@ -1401,7 +1399,7 @@ fn a_one_seed_runs_experiment_id_names_its_run() {
     let experiment = experiment_of(&one);
     // Shown byte for byte, as `run` printed it and as its run id shows it.
     let shown = show_stored(&store, &experiment).unwrap();
-    assert_eq!(shown, one.text);
+    assert_eq!(shown.text, one.text);
     assert_eq!(
         shown,
         show_stored(&store, &StoredId::Run(id.clone())).unwrap()
@@ -1451,7 +1449,7 @@ fn a_one_run_id_of_a_model_that_draws_nothing_names_its_run_despite_a_target() {
     let one = run_text(&yaml, &RunRequest::new(), &store).unwrap();
     assert_eq!(one.result.runs.len(), 1);
     let experiment = experiment_of(&one);
-    assert_eq!(show_stored(&store, &experiment).unwrap(), one.text);
+    assert_eq!(show_stored(&store, &experiment).unwrap().text, one.text);
 }
 
 /// A run two experiments share, named with only one of them, is refused: the other
@@ -1508,6 +1506,251 @@ fn nothing_is_removed_if_one_id_is_refused() {
     assert_eq!(listing(&store.root().join("tmp")).len(), 0);
 }
 
+fn select(loose: bool, model_hash: Option<ModelHash>) -> RemoveRequest<'static> {
+    RemoveRequest {
+        ids: &[],
+        loose,
+        model_hash,
+        dry_run: false,
+    }
+}
+
+/// `loose` takes every run that belongs to no experiment and no other, `model_hash` the
+/// experiments and runs of one model, both together that model's loose runs; a dry run
+/// says the same and removes nothing (issue #181, finding 27).
+#[test]
+fn a_removal_by_selection_takes_what_the_listing_shows() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let experiment = run_seeds(&drawing_model(""), &[1, 2], &store);
+    let loose = run_seeds(&drawing_model(""), &[7], &store);
+    let exact = run_seeds(&exact_model(""), &[], &store);
+    let hash = experiment.result.provenance.model_hash;
+    let other = exact.result.provenance.model_hash;
+    let before = list_store(&store).unwrap();
+    let removed = |request: &RemoveRequest<'_>| {
+        let dry = RemoveRequest {
+            dry_run: true,
+            ..*request
+        };
+        let removal = remove_selected(&store, &dry).unwrap().removal;
+        assert!(removal.dry_run);
+        assert_eq!(list_store(&store).unwrap(), before, "a dry run");
+        removal
+    };
+
+    let both = removed(&select(true, None));
+    let mut lone = [run_ids(&loose), run_ids(&exact)].concat();
+    lone.sort();
+    assert_eq!(both.removed.runs, lone);
+    assert_eq!(both.removed.experiments, []);
+    assert_eq!(both.store, store.root().display().to_string());
+    let one = removed(&select(true, Some(hash)));
+    assert_eq!(one.removed.runs, run_ids(&loose));
+    assert_eq!(one.removed.experiments, []);
+    let model = removed(&select(false, Some(hash)));
+    assert_eq!(
+        model.removed.experiments,
+        [experiment.result.experiment_id.clone().unwrap()]
+    );
+    let mut all = [run_ids(&experiment), run_ids(&loose)].concat();
+    all.sort();
+    assert_eq!(model.removed.runs, all);
+    // An id named beside a selection goes too, once.
+    let ids = [
+        experiment_of(&experiment),
+        StoredId::Run(run_ids(&loose)[0].clone()),
+    ];
+    let named = removed(&RemoveRequest {
+        ids: &ids,
+        ..select(true, None)
+    });
+    assert_eq!(named.removed.experiments.len(), 1);
+    assert_eq!(named.removed.runs.len(), 4);
+
+    // The same request, done: the bytes it said, and only what it said.
+    let response = remove_selected(&store, &select(false, Some(hash))).unwrap();
+    assert_eq!(
+        response.removal,
+        Removal {
+            dry_run: false,
+            ..model
+        }
+    );
+    let after = list_store(&store).unwrap();
+    assert_eq!(after.experiments, []);
+    assert_eq!(after.runs.len(), 1);
+    assert_eq!(after.runs[0].model_hash, other);
+    // Nothing left to select is no error.
+    let again = remove_selected(&store, &select(false, Some(hash))).unwrap();
+    assert_eq!(again.removal.removed, Removed::default());
+    assert_eq!(again.warnings, []);
+}
+
+/// An experiment whose document does not read may own any run that looks loose, so a
+/// selection refuses, whichever it is, and an id still works. A stray directory that is
+/// no experiment's owns nothing.
+#[test]
+fn a_selection_refuses_a_store_with_an_unreadable_experiment() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let experiment = run_seeds(&drawing_model(""), &[1, 2], &store);
+    std::fs::create_dir_all(store.root().join("experiments").join("stray")).unwrap();
+    let hash = experiment.result.provenance.model_hash;
+    let none = remove_selected(&store, &select(true, None)).unwrap();
+    assert_eq!(none.removal.removed, Removed::default());
+    let id = experiment_of(&experiment);
+    let document = store
+        .root()
+        .join("experiments")
+        .join(id.to_string())
+        .join("result.json");
+    std::fs::write(&document, "{").unwrap();
+    let before = list_store(&store).unwrap();
+    assert_eq!(before.runs.len(), 2, "its runs look loose");
+    for request in [
+        select(true, None),
+        select(false, Some(hash)),
+        select(true, Some(hash)),
+    ] {
+        let refused = remove_selected(&store, &request).unwrap_err();
+        assert_eq!(refused.class, FailureClass::Io);
+        assert_eq!(types(&refused), ["store.unreadable_experiment"]);
+        assert!(refused.diagnostics[0].message.contains(&id.to_string()));
+        assert_eq!(list_store(&store).unwrap(), before);
+    }
+    remove_from_store(&store, &[id]).unwrap();
+    let removal = remove_selected(&store, &select(true, None))
+        .unwrap()
+        .removal;
+    assert_eq!(removal.removed.runs.len(), 2);
+}
+
+/// A selection in a directory with no store finds nothing, says there is none, and
+/// makes none.
+#[test]
+fn a_selection_where_there_is_no_store_warns_and_makes_none() {
+    let dir = TempDir::new();
+    let store = Store::open(&dir.path().join("none")).unwrap();
+    let response = remove_selected(&store, &select(true, None)).unwrap();
+    assert_eq!(response.removal.removed, Removed::default());
+    assert_eq!(response.warnings[0].type_name, "store.none_here");
+    assert!(!store.root().exists());
+}
+
+/// A run whose directory was deleted by hand is counted as missing in the listing of the
+/// experiment that counts it (issue #181, finding 32), and the same request runs it again.
+#[test]
+fn a_run_deleted_by_hand_is_missing_in_the_listing() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let experiment = run_seeds(&drawing_model(""), &[1, 2, 3], &store);
+    assert_eq!(list_store(&store).unwrap().experiments[0].runs_missing, 0);
+    let gone = store
+        .root()
+        .join("runs")
+        .join(run_ids(&experiment)[1].as_str());
+    std::fs::remove_dir_all(&gone).unwrap();
+    let listed = list_store(&store).unwrap().experiments[0].clone();
+    assert_eq!(
+        (listed.runs, listed.runs_missing, listed.traces_kept),
+        (3, 1, 2)
+    );
+    let again = run_seeds(&drawing_model(""), &[1, 2, 3], &store);
+    assert_eq!(
+        (again.runs_reused, again.runs_kept, again.reused),
+        (2, 3, false)
+    );
+    assert_eq!(list_store(&store).unwrap().experiments[0].runs_missing, 0);
+}
+
+/// How many runs of a result were reused and how many the store keeps (issue #181,
+/// findings 29 and 31).
+#[test]
+fn a_response_counts_the_runs_reused_and_kept() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let counts = |r: &taktsim_run::RunResponse| (r.runs_reused, r.runs_kept, r.reused);
+    let yaml = drawing_model("");
+    assert_eq!(counts(&run_seeds(&yaml, &[1], &store)), (0, 1, false));
+    assert_eq!(counts(&run_seeds(&yaml, &[1], &store)), (1, 1, true));
+    assert_eq!(counts(&run_seeds(&yaml, &[1, 2, 3], &store)), (1, 3, false));
+    assert_eq!(counts(&run_seeds(&yaml, &[1, 2, 3], &store)), (3, 3, true));
+    // A limit stops each of these before its end, so nothing is kept.
+    for seeds in [&[8][..], &[8, 9]] {
+        let request = RunRequest {
+            seeds,
+            max_events: Some(3),
+            ..RunRequest::new()
+        };
+        let partial = run_text(&yaml, &request, &store).unwrap();
+        assert_eq!(counts(&partial), (0, 0, false), "{seeds:?}");
+    }
+}
+
+/// A result names each run's trace file; where the store does not hold one, `show_stored`
+/// and the response of a run say how many (issue #181, finding 28).
+#[test]
+fn a_result_whose_traces_are_not_in_the_store_says_so() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let yaml = drawing_model("");
+    let bare = run_without_traces(&yaml, &[1, 2], true, &store);
+    assert_eq!(bare.traces_missing, 2);
+    // Reused without the option, they are missing all the same.
+    let mixed = run_seeds(&yaml, &[1, 2, 3], &store);
+    assert_eq!(mixed.traces_missing, 2);
+    let shown = show_stored(&store, &experiment_of(&mixed)).unwrap();
+    assert_eq!(shown.text, mixed.text);
+    let [warning] = shown.warnings.as_slice() else {
+        panic!("one warning: {:?}", shown.warnings);
+    };
+    assert_eq!(warning.type_name, "store.traces_missing");
+    assert!(
+        warning.message.contains("2 of the 3 runs"),
+        "{}",
+        warning.message
+    );
+    // What the warning says to do puts them back.
+    let request = RunRequest {
+        seeds: &[1, 2, 3],
+        reuse: false,
+        ..RunRequest::new()
+    };
+    assert_eq!(run_text(&yaml, &request, &store).unwrap().traces_missing, 0);
+    assert_eq!(
+        show_stored(&store, &experiment_of(&mixed))
+            .unwrap()
+            .warnings,
+        []
+    );
+}
+
+/// An id asked of a store that holds nothing has no example to offer: `allowed` says so,
+/// and the line names the store (ADR-0052 §3; issue #181, finding 26).
+#[test]
+fn an_unknown_id_in_an_empty_store_offers_no_id() {
+    let dir = TempDir::new();
+    let store = Store::open(&dir.path().join("none")).unwrap();
+    for id in [
+        format!("taktsim-core-{}", "0".repeat(64)),
+        format!("exp-{}", "0".repeat(64)),
+    ] {
+        let id: StoredId = id.parse().unwrap();
+        for failure in [
+            show_stored(&store, &id).unwrap_err(),
+            remove_from_store(&store, std::slice::from_ref(&id)).unwrap_err(),
+        ] {
+            let line = &failure.diagnostics[0];
+            assert_eq!(line.type_name, "store.unknown_id");
+            assert_eq!(line.example, None);
+            let allowed = line.allowed.as_deref().unwrap();
+            assert!(allowed.ends_with("this store holds none, so run a model first"));
+            assert_eq!(line.store, Some(store.root().display().to_string()));
+        }
+    }
+}
+
 #[allow(clippy::unwrap_used)] // Test helper.
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -1523,7 +1766,7 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// The store keeps no time, and a listing reads none: a copy of a store, whose files
-/// all have other times, lists the same bytes (ADR-0033 §6).
+/// all have other times, lists the same but for where it is (ADR-0033 §6).
 #[test]
 fn a_listing_has_no_time() {
     let dir = TempDir::new();
@@ -1533,11 +1776,15 @@ fn a_listing_has_no_time() {
     run_without_traces(&drawing_model(""), &[7], true, &store);
     let copy = dir.path().join("copy");
     copy_dir(store.root(), &copy);
-    let text = list_store(&store).unwrap().to_text();
-    assert_eq!(
-        list_store(&Store::open(&copy).unwrap()).unwrap().to_text(),
-        text
-    );
+    let listed = list_store(&store).unwrap();
+    let of_copy = list_store(&Store::open(&copy).unwrap()).unwrap();
+    assert_eq!(of_copy.store, copy.display().to_string());
+    let text = listed.to_text();
+    let same = StoreListing {
+        store: listed.store,
+        ..of_copy
+    };
+    assert_eq!(same.to_text(), text);
     for word in ["time\"", "modified", "created", "date"] {
         let keys: Vec<&str> = text
             .lines()
@@ -1545,9 +1792,19 @@ fn a_listing_has_no_time() {
             .collect();
         assert_eq!(keys, [] as [&str; 0], "{word}");
     }
-    // A store that does not exist lists as empty, and is not made.
+    // A store that does not exist lists as empty, says so, and is not made.
     let missing = Store::open(&dir.path().join("none")).unwrap();
-    assert_eq!(list_store(&missing).unwrap(), StoreListing::default());
+    let nothing = list_store(&missing).unwrap();
+    assert_eq!(
+        nothing,
+        StoreListing {
+            store: dir.path().join("none").display().to_string(),
+            ..StoreListing::default()
+        }
+    );
+    assert!(!nothing.exists);
+    assert_eq!(nothing.warnings()[0].type_name, "store.none_here");
+    assert_eq!(nothing.warnings()[0].store, Some(nothing.store.clone()));
     assert!(!dir.path().join("none").exists());
 }
 

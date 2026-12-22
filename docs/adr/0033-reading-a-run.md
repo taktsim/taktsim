@@ -2,8 +2,10 @@
 
 - Status: accepted (2026-12-06, PR #105), by review; condensed 2026-12-21
 - Changed since by PR #108 (details of §6 and §7), ADR-0035, ADR-0037, ADR-0039 and ADR-0041
-  (message and state names), ADR-0047 (exit codes), issue #181 (§6, the id over one
-  run) and ADR-0053 (§5, the dotted arrow); the text below is what holds now
+  (message and state names), ADR-0047 (exit codes), ADR-0053 (§5, the dotted arrow) and
+  issue #181 (§6, the id over one run; from v0.3 also §5, §6 and §7: calendars and times per
+  variant in the diagram, the store's place, selection, dry run, what is missing); the text
+  below is what holds now
 - Full text, with the measurements and tests: `git show c6c70f4:docs/adr/0033-reading-a-run.md`
 
 Code and other records cite the section numbers and labels, so they stay as they were.
@@ -54,28 +56,39 @@ is compared, then replaced with the same numbers; no other document is ever over
 
 A Mermaid flowchart, `taktsim-diagram/1`: a node per component with the parameters its
 type names, the shape from its ports, and edges with their condition, rule or share. Where
-several edges leave a component they are numbered. A component that a parameter names, such
-as `rework_to`, gets a dotted arrow (ADR-0053's repair bench). It depends on the system
-alone, not on the seed or horizon. SVG would need a layout engine and can come later as a flag.
+several edges leave a component they are numbered. A list of mappings, such as a
+calendar's shifts, has one line per entry. A component that a parameter names, such as
+`rework_to`, gets a dotted arrow (ADR-0053's repair bench). It depends on the system
+alone, not on the seed or horizon. SVG would need a layout engine and can come later as a
+flag.
 
 ### 6. Listing, showing and removing
 
 - An experiment's runs are those it counts and its warm-up pilot's.
 - `store list` (`taktsim-store-listing/1`) shows experiments, and only the runs that belong
   to none. It is sorted by model name, model hash, seed (runs) and id, and states no
-  time, so two copies of a store list the same. An entry that does
-  not read is listed as `unreadable`.
+  time, so two copies of a store list the same but for `store`, the absolute path of
+  each. `exists` is false where there is no store, with the warning `store.none_here`;
+  the exit code stays 0. `runs_missing` counts an experiment's runs whose directory is
+  gone. An entry that does not read is listed as `unreadable`.
 - `store show` prints the stored bytes.
 - **R1.** `store remove` removes what is named. A run that belongs to an experiment is
   refused unless the experiment is named too. An experiment takes the runs it shares with
   no other. It is all or nothing for the whole call: check, move into `tmp/` with documents
   first, delete; a failed move is rolled back.
+- **By selection**: `--loose` takes every run that belongs to no experiment, `--model-hash`
+  every experiment and run of one model, both together that model's loose runs. They take
+  what `store list` shows, beside any id named. Nothing selected is no error. While an
+  experiment's document does not read, a selection is refused
+  (`store.unreadable_experiment`, exit 7): its runs would look loose. `--dry-run` prints
+  the same document, `dry_run: true`, and removes nothing.
 - Nothing is ever removed on its own. A removed run is computed again with the same bytes.
 - An experiment id over one stored run, for which no document can ever exist, is taken as
   that run by `store show`, `store remove`, `compare` and `what-if`. `trace query` refuses
   it and names the run.
 - The store has no lock: a removal beside a running experiment can leave a document whose
-  run is gone. It still reads.
+  run is gone. It still reads. The runs of an experiment still running are loose, so
+  `--loose` is not for a store in use; its help says so.
 
 ### 7. Runs without traces
 
@@ -85,6 +98,8 @@ alone, not on the seed or horizon. SVG would need a layout engine and can come l
 - **W1.** It is refused when the warm-up is detected (`{detect: mser5}`), because those runs
   are folded again from their traces; the fix is a fixed warm-up. A run that delivered
   nothing and ended with parts inside keeps its trace, because its result needs it.
+- The result names a trace file either way, so `store show` warns when the store lacks it
+  (`store.traces_missing`), and `run` says so in the progress line `run.traces_missing`.
 - `--no-reuse` gives a trace back after comparing the run. Nothing else does, and
   `trace query` names that command.
 
@@ -110,6 +125,8 @@ snapshot of every reference model's page and diagram.
 | §3 an opaque cursor | a plain index | an edited or misused one would silently give another set |
 | §4 values in the document | reading them from each run | wrong after a warm-up, whose window is the experiment's |
 | §6 R1 | removing an experiment with its run | an agent could lose what it did not name |
+| §6 `exists: false` | exit 1 for a store that is not there | a script that lists before the first run would break |
+| §6 a selection | a filter language | two flags cover what users met; more can come |
 | §7 `--no-traces` | removing traces afterwards | the disk fills during the run |
 | §7 W1 | extra files that keep the folds | a store format before anyone needs it; it can still come |
 

@@ -324,6 +324,7 @@ impl Inspection {
         Ideals {
             keys: ("ideal_inspection_time", "ideal_inspection_time_by_variant"),
             mean: mean_of(&self.time),
+            has_mean: true,
             means: means_of(self.times.as_ref()),
             ideal: self.ideal_inspection_time,
             own: self

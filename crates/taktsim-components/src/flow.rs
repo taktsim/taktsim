@@ -7,7 +7,8 @@ use std::sync::Arc;
 use taktsim_model::expr::{Arity, Condition, Dimension, EnvError, Signature, Type, TypeEnv};
 use taktsim_model::{
     CatalogError, ChoiceRule, Component as Entry, ComponentRef, DispatchRule, Document, Edge,
-    FieldPath, Findings, Json, LoadErrorKind, Location, Place, RoutingWords, Segment, model_schema,
+    Encode, FieldPath, Findings, Json, LoadErrorKind, Location, Place, RoutingWords, Segment,
+    model_schema,
 };
 use taktsim_units::SimDuration;
 
@@ -1996,6 +1997,86 @@ fn check_variants(document: &Document, findings: &mut Findings) {
     }
 }
 
+/// A machine without `cycle_time` has a time for each variant that can arrive: those of
+/// every Source from which the flow or a `rework_to` leads to it, whatever a condition on
+/// anything but a material keeps away, so no unit is ever without a time during a run
+/// (issue #181, finding 23). In a model with materials, only those a material that comes
+/// there can have: a unit of a product has the variant of its main part.
+fn check_times_of_variants<'a>(
+    document: &'a Document,
+    graph: &Graph<'a>,
+    facts: &'a BTreeMap<&'a str, (&'a str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    let by_variant: Vec<_> = document
+        .components()
+        .iter()
+        .filter_map(|c| Some((c, c.params::<Machine>()?.only_by_variant()?)))
+        .collect();
+    if by_variant.is_empty() {
+        return;
+    }
+    let graph = graph.with_reworks(&reworks(graph, facts));
+    let releases = orders::Releases::of(document);
+    let mut arriving: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for c in document.components() {
+        if c.params::<Source>().is_none() {
+            continue;
+        }
+        for id in graph.reached(c.id(), |_| true) {
+            add_names(arriving.entry(id).or_default(), c, &releases);
+        }
+    }
+    if !document.material_ids().is_empty() {
+        let env = env_of_conditions(document, facts);
+        let there = materials::variants_there(document, facts, env.as_ref());
+        for (id, names) in &mut arriving {
+            let possible = there.get(id);
+            names.retain(|name| possible.is_some_and(|p| p.contains(name)));
+        }
+    }
+    for (machine, times) in by_variant {
+        let untimed: Vec<&str> = arriving
+            .get(machine.id())
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|name| times.iter().all(|(known, _)| known.id() != *name))
+            .collect();
+        let (Some((_, first)), false) = (times.first(), untimed.is_empty()) else {
+            continue;
+        };
+        let whole = Json::Object(
+            times
+                .iter()
+                .map(|(name, time)| (name.id(), *time))
+                .chain(untimed.iter().map(|name| (*name, *first)))
+                .map(|(name, time)| (name.to_owned(), time.encode()))
+                .collect(),
+        );
+        not_allowed(
+            findings,
+            (
+                machine.place(),
+                &machine
+                    .path()
+                    .child(Segment::Key("cycle_time_by_variant".to_owned())),
+            ),
+            format!(
+                "no time for {}, which a Source before `{}` makes, and no `cycle_time`",
+                untimed
+                    .iter()
+                    .map(|name| format!("`{name}`"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                machine.id()
+            ),
+            "a time for every variant of the Sources before it, or a `cycle_time` for the others",
+            &whole.to_string(),
+        );
+    }
+}
+
 impl Domain for Flow {
     type Message = FlowMessage;
     type Shared = FlowShared;
@@ -2026,8 +2107,12 @@ impl Domain for Flow {
         orders::check(document, findings);
         check_variants(document, findings);
         crate::shifts::check(document, roles, &facts, findings);
+        let named = materials::check_names(document, findings);
+        if named {
+            check_times_of_variants(document, &graph, &facts, findings);
+        }
         // Only a flow that holds says what reaches an Assembly.
-        if materials::check_names(document, findings) && findings.is_empty() {
+        if named && findings.is_empty() {
             let env = env_of_conditions(document, &facts);
             let returns = gate_returns(document, &loops(document, &graph, &facts));
             materials::check_reworks_past_a_split(document, &graph, findings);

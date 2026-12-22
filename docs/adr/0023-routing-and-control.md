@@ -27,7 +27,9 @@ some back for rework.
 - Every component needs its connections, so the spec §4 example was completed (disagreement 6).
 - At most 1,024 edges leave a component and 1,024 targets stand on an edge, so a record of
   the choice always fits the trace.
-- An entry of `cycle_time_by_variant` follows the rules of `cycle_time`.
+- An entry of `cycle_time_by_variant` follows the rules of `cycle_time`. A machine whose
+  entries cover every variant of the Sources before it needs no `cycle_time` (from v0.3).
+  A condition that keeps a variant away does not count: the check reads the flow alone.
 
 ### 2. Vocabulary, conditions, hash
 

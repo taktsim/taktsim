@@ -62,7 +62,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 - [`trace query`](#taktsim-trace-query): Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page
 - [`store list`](#taktsim-store-list): List the experiments and the runs that belong to no experiment, with what removing each would free
 - [`store show`](#taktsim-store-show): Print the stored result of a run or an experiment, byte for byte
-- [`store remove`](#taktsim-store-remove): Remove runs and experiments, with their runs that no other experiment needs; all or nothing
+- [`store remove`](#taktsim-store-remove): Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing
 
 ## `taktsim describe`
 
@@ -141,7 +141,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: none.
+Warnings: `model.unused_calendar`.
 
 ```sh
 taktsim validate line.yaml --format json
@@ -188,7 +188,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `run.flag_unused`, `run.seed_unused`, `run.no_signal_handler`.
+Warnings: `model.unused_calendar`, `run.flag_unused`, `run.seed_unused`, `run.no_signal_handler`.
 
 ```sh
 taktsim run line.yaml --seed 1..10 --format json-summary
@@ -347,7 +347,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: none.
+Warnings: `store.none_here`.
 
 ```sh
 taktsim store list --format json
@@ -374,7 +374,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: none.
+Warnings: `store.traces_missing`.
 
 ```sh
 taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json
@@ -382,7 +382,7 @@ taktsim store show exp-000000000000000000000000000000000000000000000000000000000
 
 ## `taktsim store remove`
 
-Remove runs and experiments, with their runs that no other experiment needs; all or nothing.
+Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing.
 
 - Writes: removes runs and experiment documents from the run store.
 - Long-running: no.
@@ -390,7 +390,10 @@ Remove runs and experiments, with their runs that no other experiment needs; all
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<id> …` | id | yes |  |  | The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment |
+| `<id> …` | id | no |  |  | The runs and experiments: each a `run_id` or an `experiment_id`. A run that a stored experiment counts or ran in its pilot is refused; remove the experiment |
+| `--loose` | boolean | no |  |  | Also every run that belongs to no experiment: single runs, and what an experiment cut short left. Not while another command runs into this store: its runs belong to no experiment until it ends |
+| `--model-hash` | model_hash | no |  |  | Also every experiment and run of the model with this hash, `model_hash` in `taktsim store list --format json`; with `--loose`, only its runs that belong to no experiment |
+| `--dry-run` | boolean | no |  |  | Say what would be removed, and remove nothing |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
 
@@ -398,10 +401,10 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `store.run_in_experiment`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`, `store.unreadable_experiment`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `store.tmp_left`.
+Warnings: `store.none_here`, `store.tmp_left`.
 
 ```sh
 taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json

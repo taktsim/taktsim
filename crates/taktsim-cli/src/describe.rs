@@ -108,6 +108,11 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
             allowed: "a condition in the expression language over the fields of a trace record: index (int), kind (event, item_created, item_disposed, note, decision), time (duration), component and from (component ids), seq (int), item (int), age (duration since the item was created), how (delivered, scrapped, consumed), message (the domain's message names) and state (a state of a component type); a field a record lacks is unknown, in three-valued logic: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no note",
             example: "kind == 'item_disposed' and age > 20min",
         }),
+        b"MODEL_HASH" => Some(ValueType {
+            word: "model_hash",
+            allowed: "a model hash, as `taktsim store list --format json` or `taktsim validate --format json` gives it: 64 lowercase hex digits",
+            example: "0000000000000000000000000000000000000000000000000000000000000000",
+        }),
         b"LIMIT" => Some(ValueType {
             word: "integer",
             allowed: "a whole number from 1 to 10000",
@@ -428,6 +433,7 @@ const STORE_REMOVE_EXITS: &[(u32, &[&str])] = &[
             "store.read",
             "store.write",
             "store.not_a_store",
+            "store.unreadable_experiment",
         ],
     ),
     INTERNAL,
@@ -595,6 +601,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "compare.beyond_readings",
         ],
         Command::Run(_) => &[
+            "model.unused_calendar",
             "run.flag_unused",
             "run.seed_unused",
             "run.no_signal_handler",
@@ -606,15 +613,18 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         ],
         Command::Store {
             command: StoreCommand::Remove(_),
-        } => &["store.tmp_left"],
+        } => &["store.none_here", "store.tmp_left"],
         Command::Store {
-            command: StoreCommand::List(_) | StoreCommand::Show(_),
-        }
-        | Command::Render { .. }
+            command: StoreCommand::List(_),
+        } => &["store.none_here"],
+        Command::Store {
+            command: StoreCommand::Show(_),
+        } => &["store.traces_missing"],
+        Command::Validate { .. } => &["model.unused_calendar"],
+        Command::Render { .. }
         | Command::Trace { .. }
         | Command::Describe { .. }
-        | Command::Schema { .. }
-        | Command::Validate { .. } => &[],
+        | Command::Schema { .. } => &[],
     }
 }
 
@@ -752,6 +762,9 @@ pub(crate) fn every_command() -> Vec<Command> {
         commands.push(Command::Store {
             command: StoreCommand::Remove(crate::args::StoreRemoveArgs {
                 ids: vec![id],
+                loose: false,
+                model_hash: None,
+                dry_run: false,
                 store: None,
             }),
         });

@@ -20,6 +20,13 @@
     },
     "valid": {
       "type": "boolean"
+    },
+    "warnings": {
+      "description": "What a valid model says and may not mean, such as a calendar that no `shifts` entry names. It is valid all the same.",
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "type": "array"
     }
   },
   "required": [
@@ -313,6 +320,16 @@
         },
         "reused": {
           "type": "boolean"
+        },
+        "runs_kept": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runs_reused": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         },
         "store": {
           "type": "string"

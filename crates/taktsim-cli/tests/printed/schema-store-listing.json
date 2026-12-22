@@ -2,6 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "What `taktsim store list` prints: every experiment document, and every run that belongs to no experiment, ordered by model name, model hash, seed (runs) and id. `bytes` is what removing an entry frees. Readers ignore unknown keys.",
   "properties": {
+    "exists": {
+      "description": "Whether there is a run store at `store`: without one, everything else is empty.",
+      "type": "boolean"
+    },
     "experiments": {
       "items": {
         "$ref": "#/$defs/ListedExperiment"
@@ -16,6 +20,10 @@
         "$ref": "#/$defs/ListedRun"
       },
       "type": "array"
+    },
+    "store": {
+      "description": "Where the store is, an absolute path.",
+      "type": "string"
     },
     "store_format": {
       "maximum": 9007199254740991,
@@ -83,6 +91,12 @@
           "type": "integer"
         },
         "runs": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runs_missing": {
+          "description": "How many of the runs it counts are not in the store, such as one whose directory was deleted by hand.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"

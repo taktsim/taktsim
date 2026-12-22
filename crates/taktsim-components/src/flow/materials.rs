@@ -227,6 +227,21 @@ fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a st
     names
 }
 
+/// The variants the units that come to each component can have, by the materials that do.
+pub(super) fn variants_there<'a>(
+    document: &'a Document,
+    facts: &'a Facts<'a>,
+    env: Option<&TypeEnv>,
+) -> BTreeMap<&'a str, BTreeSet<&'a str>> {
+    let supply = Supply::new(document, facts, env);
+    let mut there: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for ((_, to), materials) in supply.flow.iter().chain(&supply.rework) {
+        let names = materials.iter().flat_map(|m| variants_of(document, m));
+        there.entry(to).or_default().extend(names);
+    }
+    there
+}
+
 /// Each edge that enters `id`, with the reference to what it comes from.
 fn entering<'a>(
     document: &'a Document,

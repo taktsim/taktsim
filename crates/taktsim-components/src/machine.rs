@@ -355,7 +355,8 @@ impl Encode for Setup {
     }
 }
 
-/// `type: Machine`: `cycle_time`, required; `mtbf` and `mttr`, both or neither;
+/// `type: Machine`: `cycle_time`, which may be left out if `cycle_time_by_variant`
+/// gives a time to every variant that can arrive; `mtbf` and `mttr`, both or neither;
 /// `setup`; and `capacity`, default `1 parts`.
 ///
 /// ```
@@ -377,7 +378,11 @@ impl Encode for Setup {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Machine {
+    /// Without a stated one, the time of its first variant: no unit takes it, since
+    /// every variant that arrives has its own.
     cycle_time: Distribution,
+    /// Whether the model states `cycle_time`.
+    has_default_time: bool,
     cycle_time_by_variant: Option<ByVariant<CycleTimes>>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
@@ -388,10 +393,20 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// Reads a Machine's keys, for a Machine and an Assembly; `both` is an entry of the
-    /// type with `mtbf` and `mttr`.
+    /// Reads a Machine's keys, for an Assembly and a Split; `both` is an entry of the type
+    /// with `mtbf` and `mttr`.
     pub(crate) fn read(fields: &mut Fields<'_, '_>, both: &'static str) -> Option<Self> {
-        let cycle_time = fields.required::<CycleTime>("cycle_time");
+        let cycle_time = fields.required::<CycleTime>("cycle_time").map(Some);
+        Self::read_with(fields, cycle_time, both)
+    }
+
+    /// Reads the other keys beside `cycle_time`, which is `Some(None)` if it is left out;
+    /// then the time of the first variant stands for it.
+    fn read_with(
+        fields: &mut Fields<'_, '_>,
+        cycle_time: Option<Option<CycleTime>>,
+        both: &'static str,
+    ) -> Option<Self> {
         let cycle_time_by_variant =
             fields.optional::<ByVariant<CycleTimes>>("cycle_time_by_variant");
         let mtbf = fields.optional::<Mtbf>("mtbf");
@@ -421,9 +436,17 @@ impl Machine {
             );
             return None;
         }
+        let stated = cycle_time?.map(|time| time.0);
+        let cycle_time_by_variant = cycle_time_by_variant?;
+        let first = cycle_time_by_variant
+            .iter()
+            .flat_map(|times| times.0.iter())
+            .map(|(_, time)| *time)
+            .next();
         let machine = Self {
-            cycle_time: cycle_time?.0,
-            cycle_time_by_variant: cycle_time_by_variant?,
+            has_default_time: stated.is_some(),
+            cycle_time: stated.or(first)?,
+            cycle_time_by_variant,
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
             setup: setup?.map(|s| s.0),
@@ -483,11 +506,23 @@ impl Machine {
             .flat_map(ByVariant::names)
     }
 
+    /// The times per variant of a machine without a `cycle_time` for the others.
+    pub(crate) fn only_by_variant(&self) -> Option<Vec<(&ComponentRef, &Distribution)>> {
+        (!self.has_default_time).then(|| {
+            self.cycle_time_by_variant
+                .iter()
+                .flat_map(|times| times.0.iter())
+                .map(|(name, time)| (name, time))
+                .collect()
+        })
+    }
+
     /// Its mean and ideal times.
     fn ideals(&self) -> Ideals<'_> {
         Ideals {
             keys: ("ideal_cycle_time", "ideal_cycle_time_by_variant"),
             mean: mean_of(&self.cycle_time),
+            has_mean: self.has_default_time,
             means: means_of(self.cycle_time_by_variant.as_ref()),
             ideal: self.ideal_cycle_time,
             own: self
@@ -545,7 +580,10 @@ impl VariantKey for CycleTimes {
 impl Encode for Machine {
     fn encode(&self) -> Json {
         Json::object([])
-            .with("cycle_time", &self.cycle_time)
+            .with_optional(
+                "cycle_time",
+                self.has_default_time.then_some(&self.cycle_time),
+            )
             .with_optional("cycle_time_by_variant", self.cycle_time_by_variant.as_ref())
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
@@ -564,8 +602,19 @@ impl ComponentParams for Machine {
     const EXAMPLE: &'static str = "{id: cut, type: Machine, cycle_time: 42s}";
 
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        Self::read(
+        // Required only where no variant has its own time.
+        fields.needs_one_of(&["cycle_time", "cycle_time_by_variant"]);
+        let per_variant = fields
+            .entry("cycle_time_by_variant")
+            .is_some_and(|e| !matches!(e.value().value(), Value::Map(times) if times.is_empty()));
+        let cycle_time = if fields.node().is_some() && !per_variant {
+            fields.required::<CycleTime>("cycle_time").map(Some)
+        } else {
+            fields.optional::<CycleTime>("cycle_time")
+        };
+        Self::read_with(
             fields,
+            cycle_time,
             "{id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, \
              mttr: 12min}",
         )
@@ -576,7 +625,14 @@ impl ComponentType<Flow> for Machine {
     const STATION: bool = true;
     const STATES: &'static [&'static str] = &MachineState::NAMES;
     const FOLLOWS_CALENDAR: bool = true;
-    const SUMMARY: &'static [&'static str] = &["cycle_time", "capacity", "mtbf", "mttr", "setup"];
+    const SUMMARY: &'static [&'static str] = &[
+        "cycle_time",
+        "cycle_time_by_variant",
+        "capacity",
+        "mtbf",
+        "mttr",
+        "setup",
+    ];
     const TIME_ROLES: TimeRoles = TimeRoles {
         productive: Some(MachineState::Busy.as_str()),
         changeover: Some(MachineState::Setup.as_str()),
@@ -593,6 +649,7 @@ impl ComponentType<Flow> for Machine {
     fn draws_random(&self) -> bool {
         let Self {
             cycle_time,
+            has_default_time: _,
             cycle_time_by_variant,
             mtbf,
             mttr,

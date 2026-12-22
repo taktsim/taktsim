@@ -194,6 +194,15 @@ impl Store {
         &self.root
     }
 
+    /// Where the store is, as an absolute path: what a document or an error names, since
+    /// its reader need not be where the command ran.
+    pub(crate) fn shown(&self) -> String {
+        std::path::absolute(&self.root)
+            .unwrap_or_else(|_| self.root.clone())
+            .display()
+            .to_string()
+    }
+
     fn check_format(&self) -> Result<(), Failure> {
         let path = self.root.join("store.json");
         let text = match fs::read_to_string(&path) {
@@ -357,6 +366,31 @@ impl Store {
         }
     }
 
+    /// `store.unknown_id` at `at`: `id` is not in this store, which the line names. With
+    /// no example to give, `allowed` says why where the store holds nothing (ADR-0052
+    /// §3).
+    pub(crate) fn unknown_id(
+        &self,
+        at: &str,
+        id: &str,
+        message: String,
+        allowed: &str,
+        example: Option<String>,
+    ) -> Diagnostic {
+        let empty = self.held_runs().is_empty() && self.held_experiments().is_empty();
+        let mut line = Diagnostic::error("store.unknown_id", message)
+            .at(at)
+            .found(id)
+            .allowed(if empty {
+                format!("{allowed}; this store holds none, so run a model first")
+            } else {
+                allowed.to_owned()
+            })
+            .example_if(example);
+        line.store = Some(self.shown());
+        line
+    }
+
     /// The first id the store holds, of the kind of `id` if it holds one: the example
     /// of an id it does not hold for `store show`, which takes any. `None` for an empty
     /// store.
@@ -366,7 +400,7 @@ impl Store {
 
     /// The first run, in name order, that the store holds with its trace: the example
     /// of a run id it does not hold for `trace query` and replay, which read the trace.
-    /// `None` if it holds none: the caller keeps its fixed example.
+    /// `None` if it holds none.
     pub(crate) fn first_traced_run(&self) -> Option<RunId> {
         self.held_runs()
             .into_iter()

@@ -4,6 +4,7 @@ use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use taktsim_model::ModelHash;
 use taktsim_run::{RunId, SeedSpec, StoredId};
 use taktsim_units::SimDuration;
 
@@ -103,7 +104,7 @@ pub(crate) enum StoreCommand {
     List(StoreListArgs),
     /// Print the stored result of a run or an experiment, byte for byte.
     Show(StoreShowArgs),
-    /// Remove runs and experiments, with their runs that no other experiment needs; all or nothing.
+    /// Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing.
     Remove(StoreRemoveArgs),
 }
 
@@ -131,8 +132,21 @@ pub(crate) struct StoreShowArgs {
 pub(crate) struct StoreRemoveArgs {
     /// The runs and experiments: each a `run_id` or an `experiment_id`. A run that a
     /// stored experiment counts or ran in its pilot is refused; remove the experiment.
-    #[arg(value_name = "ID", required = true)]
+    #[arg(value_name = "ID", required_unless_present_any = ["loose", "model_hash"])]
     pub(crate) ids: Vec<StoredId>,
+    /// Also every run that belongs to no experiment: single runs, and what an experiment
+    /// cut short left. Not while another command runs into this store: its runs belong to
+    /// no experiment until it ends.
+    #[arg(long)]
+    pub(crate) loose: bool,
+    /// Also every experiment and run of the model with this hash, `model_hash` in
+    /// `taktsim store list --format json`; with `--loose`, only its runs that belong to no
+    /// experiment.
+    #[arg(long, value_name = "MODEL_HASH")]
+    pub(crate) model_hash: Option<ModelHash>,
+    /// Say what would be removed, and remove nothing.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,

@@ -782,7 +782,7 @@ const COMPARE: Reader = Reader {
 };
 
 /// The most stored ids read to find one a command takes, so that an error in a large
-/// store stays quick; past it, the fixed example.
+/// store stays quick; past it, no example.
 const MOST_TRIED: usize = 64;
 
 /// `store.unknown_id` for an id `store` does not hold; the experiment id of one stored
@@ -795,23 +795,15 @@ fn unknown_id(store: &Store, id: &StoredId, reader: &Reader, taken: Option<Strin
                 "no run or experiment {id} in the store: {}",
                 crate::store::under_precision_reason(&run)
             ),
-            run.to_string(),
+            Some(run.to_string()),
         ),
-        Ok(None) => (
-            format!("no run or experiment {id} in the store"),
-            taken.unwrap_or_else(|| <ExperimentId as taktsim_model::Decode>::EXAMPLE.to_owned()),
-        ),
+        Ok(None) => (format!("no run or experiment {id} in the store"), taken),
         Err(failure) => return failure,
     };
+    let allowed = "the id of a run or an experiment in the store, as `taktsim store list` gives it";
     Failure::one(
         FailureClass::Invalid,
-        Diagnostic::error("store.unknown_id", message)
-            .at(reader.argument)
-            .found(id.to_string())
-            .allowed(
-                "the id of a run or an experiment in the store, as `taktsim store list` gives it",
-            )
-            .example(example),
+        store.unknown_id(reader.argument, &id.to_string(), message, allowed, example),
     )
 }
 

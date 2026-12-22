@@ -676,5 +676,5 @@ exit: 3
   "unreported": []
 }
 --- stderr ---
-{"kind":"progress","message":"ran in the store <tmp>/.taktsim","reused":false,"store":"<tmp>/.taktsim","type":"run.store"}
+{"kind":"progress","message":"ran, and nothing is kept in the store <tmp>/.taktsim: only a run that reaches its end is stored","reused":false,"runs_kept":0,"runs_reused":0,"store":"<tmp>/.taktsim","type":"run.store"}
 {"kind":"progress","message":"1 replications counted; a replication reached --max-events","type":"run.ended"}

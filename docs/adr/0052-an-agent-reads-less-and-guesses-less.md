@@ -7,7 +7,8 @@
 - Amends: spec §5, §11; ADR-0019 items 1 to 3; ADR-0024 §9, §10;
   ADR-0036 §5, §7, §8 and question 1; ADR-0037 §10; ADR-0047 §1; ADR-0049 §4, §10;
   ADR-0051 (what its warning says was assumed); the roadmap, M21
-- Amended: 2026-12-22 (M21c), §3: how the loader finds what it offers, and its names
+- Amended: 2026-12-22 (M21c), §3: how the loader finds what it offers, and its names;
+  §4: what `validate` accepts, and the store
 
 ## Why
 
@@ -146,7 +147,20 @@ What M21c settled:
 M21a builds §1 for `describe`, `run` and `what-if`; M21b builds §2 and the summary of
 `compare`, and settles the fields of the next step; M21c builds §3. The remaining
 findings of #181 are settled in those pull requests; one that settles a public name or
-field adds it to this record. Order lists (M24) come before
+field adds it to this record.
+
+Settled by the second part of M21c, each an addition:
+
+- `taktsim-validation/1` has `warnings`; the first is `model.unused_calendar` (ADR-0037 §1),
+  which `run` gives too.
+- The store's outputs name their store, say what is missing and remove by selection
+  (ADR-0033 §6, §7).
+- `run.store` has `runs_reused` and `runs_kept`: how many of the runs counted came from the
+  store, and how many it holds, 0 for a run a limit cut short.
+- An id from an empty store has no example, and `allowed` says that the store holds none.
+- In Rust `show_stored` returns a `ShowResponse`, the document's text and its warnings.
+
+Order lists (M24) come before
 stations that act together (M25): ADR-0050 has the note.
 
 ## Rejected

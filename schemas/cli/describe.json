@@ -53,7 +53,7 @@
     {
       "example": "taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
       "name": "store remove",
-      "purpose": "Remove runs and experiments, with their runs that no other experiment needs; all or nothing"
+      "purpose": "Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing"
     }
   ],
   "describes": "index",

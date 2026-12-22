@@ -2165,7 +2165,7 @@ impl Record for Unreported {
 /// use taktsim_model::Encode;
 /// use taktsim_run::ValidationReport;
 ///
-/// let report = ValidationReport { valid: false, errors: vec![], model_hash: None, system_hash: None, model: None };
+/// let report = ValidationReport { valid: false, errors: vec![], warnings: vec![], model_hash: None, system_hash: None, model: None };
 /// assert_eq!(report.encode()["format"], "taktsim-validation/1");
 /// assert_eq!(report.failure_class(), None);
 /// ```
@@ -2175,6 +2175,9 @@ pub struct ValidationReport {
     pub valid: bool,
     /// Every problem found, in reading order.
     pub errors: Vec<Diagnostic>,
+    /// What a valid model says and may not mean, such as a calendar that stops nothing
+    /// (`model.unused_calendar`). It is valid all the same.
+    pub warnings: Vec<Diagnostic>,
     /// The model hash of a valid model.
     pub model_hash: Option<ModelHash>,
     /// The system hash of a valid model.
@@ -2194,6 +2197,7 @@ impl ValidationReport {
     /// let report = ValidationReport {
     ///     valid: false,
     ///     errors: vec![Diagnostic::error("model.io", "cannot read the file")],
+    ///     warnings: vec![],
     ///     model_hash: None,
     ///     system_hash: None,
     ///     model: None,
@@ -2214,7 +2218,7 @@ impl ValidationReport {
     /// The report as printed: keys sorted, `\n` line ends.
     ///
     /// ```
-    /// let report = taktsim_run::ValidationReport { valid: true, errors: vec![], model_hash: None, system_hash: None, model: None };
+    /// let report = taktsim_run::ValidationReport { valid: true, errors: vec![], warnings: vec![], model_hash: None, system_hash: None, model: None };
     /// assert!(report.to_text().ends_with("}\n"));
     /// ```
     #[must_use]
@@ -2231,6 +2235,7 @@ impl Encode for ValidationReport {
             .with("format", &VALIDATION_FORMAT)
             .with("valid", &self.valid)
             .with("errors", &self.errors)
+            .with("warnings", &self.warnings)
             .with_optional(
                 "model_hash",
                 self.model_hash.map(|h| h.to_string()).as_ref(),
@@ -2254,6 +2259,11 @@ impl Record for ValidationReport {
         let format = fields.required::<ValidationFormat>("format");
         let valid = fields.required("valid");
         let errors = fields.required("errors");
+        let warnings = fields.optional("warnings");
+        fields.describe_key(
+            "warnings",
+            "What a valid model says and may not mean, such as a calendar that no `shifts` entry names. It is valid all the same.",
+        );
         let model_hash = fields.optional::<Sha256<ModelHash>>("model_hash");
         let system_hash = fields.optional::<Sha256<SystemHash>>("system_hash");
         let model = fields.optional::<AnyJson>("model");
@@ -2261,6 +2271,7 @@ impl Record for ValidationReport {
         Some(Self {
             valid: valid?,
             errors: errors?,
+            warnings: warnings?.unwrap_or_default(),
             model_hash: model_hash?.map(|h| h.0),
             system_hash: system_hash?.map(|h| h.0),
             model: model?.map(|m| m.0),

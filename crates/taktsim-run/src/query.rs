@@ -12,7 +12,7 @@ use taktsim_components::{Domain, MessageFact, Registry};
 use taktsim_core::Disposal;
 use taktsim_model::expr::{Condition, Dimension, ExprError, Input, Type, TypeEnv, Value, Values};
 use taktsim_model::jcs::canonicalize;
-use taktsim_model::{Decode, Encode, Fields, Json, Model, Record, record_schema};
+use taktsim_model::{Encode, Fields, Json, Model, Record, record_schema};
 use taktsim_trace::{ReadError, Record as TraceRecord, TraceReader};
 use taktsim_units::{SimDuration, SimTime};
 
@@ -726,13 +726,14 @@ fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocumen
             .runs
             .iter()
             .find_map(|r| r.run_id.as_ref())
-            .map_or_else(|| RunId::EXAMPLE.to_owned(), ToString::to_string);
+            .map(ToString::to_string);
         return Err(unknown_id(
+            store,
             run,
             format!(
                 "{run} is an experiment, not a run: its trace is the traces of its runs; query one of its `runs[].run_id`"
             ),
-            &example,
+            example,
         ));
     }
     // The experiment id of a one-seed run names that run (ADR-0024 §8): its trace is
@@ -742,18 +743,19 @@ fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocumen
     {
         let one = one.run();
         return Err(unknown_id(
+            store,
             run,
             format!(
                 "{run} is the experiment id of the one run {one}, not a run id: query that run's id"
             ),
-            one.as_str(),
+            Some(one.to_string()),
         ));
     }
-    let held = store.first_traced_run();
     Err(unknown_id(
+        store,
         run,
         format!("no run {run} in the store"),
-        held.as_ref().map_or(RunId::EXAMPLE, RunId::as_str),
+        store.first_traced_run().map(|held| held.to_string()),
     ))
 }
 
@@ -782,14 +784,11 @@ pub(crate) fn not_kept(store: &Store, run: &RunId, seed: Option<u64>) -> Failure
     )
 }
 
-fn unknown_id(id: &RunId, message: String, example: &str) -> Failure {
+fn unknown_id(store: &Store, id: &RunId, message: String, example: Option<String>) -> Failure {
+    let allowed = "the id of a run in the store, kept with its trace";
     Failure::one(
         FailureClass::Invalid,
-        Diagnostic::error("store.unknown_id", message)
-            .at("<run-id>")
-            .found(id.to_string())
-            .allowed("the id of a run in the store")
-            .example(example),
+        store.unknown_id("<run-id>", id.as_str(), message, allowed, example),
     )
 }
 

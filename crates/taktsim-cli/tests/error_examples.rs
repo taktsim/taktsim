@@ -1965,13 +1965,6 @@ const BY_HAND: &[(&str, &str, &str)] = &[
          read; checked by hand to load and to run",
     ),
     (
-        "store remove of an unknown id",
-        "store.unknown_id",
-        "an id the store holds would be valid, but following it would remove a run the \
-         user did not name, so `store remove` keeps the fixed example; `store show`, \
-         `compare`, `what-if` and `trace query` give a held id",
-    ),
-    (
         "a detected warm-up without traces",
         "run.no_traces_with_detected_warm_up",
         "the example is the model's `warm_up`, a file the error does not name; checked by hand \
@@ -2358,7 +2351,7 @@ fn metric_sweep(dir: &Dir, run: &str) -> Vec<(String, Vec<String>)> {
 /// The example of an id the store does not hold is an id the command it is offered for
 /// takes, whichever id sorts first (issue #181, finding 36). Each store here holds only
 /// ids its command refuses, so an offer of any held id is caught, in whatever order the
-/// ids' hashes put them: the example must then be the fixed one, which no store holds.
+/// ids' hashes put them: there must be no example, and `allowed` says what is needed.
 /// The cases of [`CASES`] check the same in a store that holds ids of every kind.
 #[test]
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -2415,11 +2408,9 @@ fn an_unknown_id_is_offered_only_an_id_its_command_takes() {
             .iter()
             .find(|l| l.type_name == "store.unknown_id")
             .unwrap_or_else(|| panic!("{all:?}: {refused:?}"));
-        let example = line.example.clone().unwrap();
-        let shown = dir.taktsim(&["store", "show", &example, "--store", store]);
-        assert_ne!(
-            shown.code, 0,
-            "{all:?} offers {example}, which the store holds but the command refuses"
+        assert_eq!(
+            line.example, None,
+            "{all:?} offers an id that the command refuses"
         );
     }
 }

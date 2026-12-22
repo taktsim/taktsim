@@ -154,13 +154,19 @@ fn store_list(args: &StoreListArgs, format: Format) -> u8 {
     let listed =
         open_store(args.store.as_deref()).and_then(|store| taktsim_run::list_store(&store));
     match listed {
-        Ok(listing) => print(
-            &match format {
-                Format::Json | Format::JsonSummary => listing.to_text(),
-                Format::Text => taktsim_run::text::store_listing(&listing),
-            },
-            format,
-        ),
+        Ok(listing) => {
+            // The document and the text both say that there is no store.
+            if format == Format::Json {
+                warn(&listing.warnings(), format);
+            }
+            print(
+                &match format {
+                    Format::Json | Format::JsonSummary => listing.to_text(),
+                    Format::Text => taktsim_run::text::store_listing(&listing),
+                },
+                format,
+            )
+        }
         Err(failure) => fail(&failure, format),
     }
 }
@@ -170,20 +176,27 @@ fn store_show(args: &StoreShowArgs, format: Format) -> u8 {
     let shown = open_store(args.store.as_deref())
         .and_then(|store| taktsim_run::show_stored(&store, &args.id));
     match shown {
-        Ok(text) => print(&text, format),
+        Ok(response) => {
+            warn(&response.warnings, format);
+            print(&response.text, format)
+        }
         Err(failure) => fail(&failure, format),
     }
 }
 
 /// Removes runs and experiments from the run store, all or nothing (ADR-0033 §6).
 fn store_remove(args: &StoreRemoveArgs, format: Format) -> u8 {
+    let request = taktsim_run::RemoveRequest {
+        ids: &args.ids,
+        loose: args.loose,
+        model_hash: args.model_hash,
+        dry_run: args.dry_run,
+    };
     let removed = open_store(args.store.as_deref())
-        .and_then(|store| taktsim_run::remove_from_store(&store, &args.ids));
+        .and_then(|store| taktsim_run::remove_selected(&store, &request));
     match removed {
         Ok(response) => {
-            for warning in &response.warnings {
-                write_stderr(&render::line(warning, format));
-            }
+            warn(&response.warnings, format);
             print(
                 &match format {
                     Format::Json | Format::JsonSummary => response.removal.to_text(),
@@ -343,6 +356,13 @@ fn trace_query(args: &TraceQueryArgs, format: Format) -> u8 {
     }
 }
 
+/// Each of `warnings` as a line on stderr.
+fn warn(warnings: &[Diagnostic], format: Format) {
+    for line in warnings {
+        write_stderr(&render::line(line, format));
+    }
+}
+
 /// Each error line of `failure`, then its exit code.
 fn fail(failure: &Failure, format: Format) -> u8 {
     for line in &failure.diagnostics {
@@ -399,6 +419,7 @@ fn validate(model: &Path, set: &[String], format: Format) -> u8 {
         Err(failure) => taktsim_run::ValidationReport {
             valid: false,
             errors: failure.diagnostics,
+            warnings: Vec::new(),
             model_hash: None,
             system_hash: None,
             model: None,
@@ -409,9 +430,10 @@ fn validate(model: &Path, set: &[String], format: Format) -> u8 {
         Format::Text => taktsim_run::text::validation(&report),
     };
     let printed = print(&text, format);
-    // With `json-summary`, the errors are in the report and not said twice, unless the
-    // report could not be printed (ADR-0052 §1).
+    // With `json-summary`, the errors and the warnings are in the report and not said
+    // twice, unless the report could not be printed (ADR-0052 §1).
     if format != Format::JsonSummary || printed != 0 {
+        warn(&report.warnings, format);
         for line in &report.errors {
             write_stderr(&render::line(line, format));
         }
@@ -528,20 +550,25 @@ fn run(args: &RunArgs, format: Format) -> u8 {
 }
 
 /// The progress lines of a run (ADR-0024 §8, ADR-0025 §5): which store it ran or was
-/// reused in, the runs that kept their trace anyway, how many ran at once, and how it
+/// reused in, the runs whose trace is not there and those that kept theirs anyway, how many ran at once, and how it
 /// ended.
 fn write_progress(response: &taktsim_run::RunResponse, store: &Store, format: Format) {
     let mut progress = Diagnostic::progress(
         "run.store",
-        format!(
-            "{} in the store {}",
-            if response.reused { "reused" } else { "ran" },
-            store.root().display()
-        ),
+        render::store_line(response, &store.root().display().to_string()),
     );
     progress.store = Some(store.root().display().to_string());
     progress.reused = Some(response.reused);
+    progress.runs_reused = Some(response.runs_reused);
+    progress.runs_kept = Some(response.runs_kept);
     write_stderr(&render::line(&progress, format));
+    if response.traces_missing > 0 {
+        let missing = Diagnostic::progress(
+            "run.traces_missing",
+            taktsim_run::traces_missing_text(response.traces_missing, response.result.runs.len()),
+        );
+        write_stderr(&render::line(&missing, format));
+    }
     if response.traces_kept_anyway > 0 {
         let kept = Diagnostic::progress(
             "run.traces_kept",

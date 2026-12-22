@@ -1,0 +1,14 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["source<br/>Source<br/>interarrival: 5min<br/>variants: {large: 50%, small: 50%}"])
+    c1["weld<br/>Machine<br/>cycle_time_by_variant: {large: 4min, small: 2min}<br/>calendar: week"]
+    c2["check<br/>Inspection<br/>inspection_time: 1min<br/>rework_rate: 5%<br/>rework_to: weld"]
+    c3(["sink<br/>Sink"])
+    c4{{"week<br/>ShiftCalendar<br/>pattern: {days: [mon, tue], from: #quot;06:00#quot;, shift: early, to: #quot;14:00#quot;}<br/>pattern: {days: [mon], from: #quot;14:00#quot;, shift: late, to: #quot;22:00#quot;}<br/>holidays: [2026-03-04]"}}
+    c0 --> c1
+    c1 --> c2
+    c2 --> c3
+    c2 -.->|"rework_to"| c1

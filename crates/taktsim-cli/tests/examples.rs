@@ -925,7 +925,10 @@ fn malformed_store_invocations_exit_with_their_code() {
         assert_eq!(line["type"], error_type, "{args:?}: {line}");
         assert_eq!(line["path"], path, "{args:?}: {line}");
         if code == 1 {
-            assert!(line["example"].as_str().is_some(), "{args:?}: {line}");
+            // `store remove` offers no id: following it would remove a run nobody named.
+            let offered = args[1] != "remove" || error_type != "store.unknown_id";
+            let example = line["example"].as_str();
+            assert_eq!(example.is_some(), offered, "{args:?}: {line}");
         }
     }
     // None of them changed the store.
