@@ -83,7 +83,8 @@ the variant of the unit to be made) and OEE are a Machine's, with these rules of
   `consumed` at that moment.
 - **A returned unit** (`rework_to: asm`) gets another cycle and uses no parts. It goes before
   any new unit but one whose changeover has begun, which keeps its work place.
-- **In a Line** it takes its main part only as the Line advances (ADR-0057 §3).
+- **In a Line** it takes a main part, or a returned unit if it is the first station, only as the
+  Line advances, and never both (ADR-0057 §3).
 - **Without work** it is `idle` if every material of its list has a supplier that a Source
   reaches with no station on the way, otherwise `starved`.
 - It takes no dispatching rule, and `first_free` is the only choice rule to it. Both can come

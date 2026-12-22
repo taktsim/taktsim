@@ -28,8 +28,7 @@ flow:
 
 - A `Line` is a component in no edge, as a ShiftCalendar is. `stations` lists at least two, in
   the order of the flow. `takt` is a constant duration above zero. Both are required.
-- It is one type for stations that act together. M25b adds a changeover to it as another key, and
-  `takt` can then be left out, so one Line can do either or both.
+- M25b adds a joint changeover as another key, and `takt` can then be left out.
 - The engine does not change: the Line tells its stations when to move.
 
 ### 2. Which stations, checked at load
@@ -48,7 +47,7 @@ of one, so neither is a station of a Line; a test stands before or behind it.
 
 ### 3. When the line advances
 
-It advances as soon as all of this holds:
+As soon as all of this holds:
 
 1. **The takt is over.** It counts from the last advance, and **stands still while a station is
    down or outside its working time**, as a conveyor does: a stop of a minute costs the line a
@@ -56,20 +55,21 @@ It advances as soon as all of this holds:
    Overtime under `work: finish` does not move the line.
 2. Every station is up, in its working time, and empty or finished with its unit.
 3. The component behind has room for the unit of the last station, if it has one.
-4. There is something to move: a unit on the line, or one waiting to enter it.
+4. There is something to move: a unit on the line, or one that enters it.
 
-At an advance each unit goes one station on, all at one instant, and the first station takes the
-unit that waits or arrives at that instant, a returned one before any other. **Without one, an
-empty place travels down the line.** The line does not wait for the next unit, or the last units
-before a gap would never come off. A unit that comes later waits for the next advance.
+Then each unit goes one station on, all at one instant. The first station is open for all of that
+instant and takes one unit, a returned one before any other. **Without one, an empty place travels
+down the line:** if the line waited for the next unit, the last ones before a gap would never come
+off. A unit that comes later waits for the next advance.
 
-With no unit on the line the rule is the same, so a unit that comes long after the last advance
-enters at once.
+**Only an advance that moved a unit starts a takt.** So at the start of a run, and on a line that
+has been empty for a takt, a unit enters at once and the takt counts from then.
 
-A station whose work, changeover or missing part lasts longer than the takt makes the line wait,
-and the next takt counts from the late advance: lost time is not caught up.
+A station whose work, changeover or missing part outlasts the takt makes the line wait. The next
+takt counts from the late advance: lost time is not caught up.
 
-A finished unit that waits for the advance keeps its station `blocked`, as any finished unit does.
+A finished unit that waits for the advance keeps its station `blocked`. An empty first station that
+is up reports room to a choice rule (ADR-0023 §5), though its unit may wait for the advance.
 
 ### 4. No standstill
 
@@ -96,34 +96,40 @@ The first that holds wins.
 
 `state_shares(<line>)` has them as rows, in the order `running`, `overrun`, `blocked`, `empty`,
 `down`, `stopped`, `off`; the last two only where a station's calendar can cause them (ADR-0037
-L2, ADR-0041 §5).
+L2, ADR-0041 §5). The state is not judged while units are between two stations.
 
 ### 6. Who stopped the line: `stop_share`
 
 **`stop_share(<line>)`** is the share of the line's planned time (the window less its `off`) in
-which a station kept it from moving: the station was down, in a planned stop that counts as a
-loss, or not finished when the takt was over.
+which a station held the line: it was down, in a planned stop that counts as a loss, or not
+finished when the takt was over. Time in which the line is `off` counts nowhere.
 
-- A total, `{resource}`, equal to `down` + `stopped` + `overrun` over planned time; and a row
+- A total without labels, equal to `down` + `stopped` + `overrun` over planned time; and a row
   `{resource, station}` for each station, zeros included.
-- **Where two stations stop the line at once, the time counts for both,** so the rows can sum to
-  more than the total. Each row says what that station alone would cost.
-- The total can be a target of `precision` and is the default row of a what-if. It has no
-  `compare` data kind yet. Time behind a full exit is `blocked` in `state_shares`, not here.
+- **Where two stations hold the line at once, the time counts for both,** so the rows can sum to
+  more than the total.
+- The total can be a target of `precision` and is the default row of a what-if. `compare` does not
+  take it yet. Time behind a full exit is `blocked` in `state_shares`, not here.
 
 ### 7. Messages and trace
 
 | Tag | Message | Fields | Priority |
 | --- | --- | --- | --- |
 | 40 | `StationReport`, station to Line, when it changed | holds a unit u8, finished u8, down u8, rest u8 (0 working, 1 off, 2 stopped), a unit waits to enter u8 | 5 |
-| 41 | `TaktOver`, the Line to itself | none | 10 |
+| 41 | `TaktOver`, the Line to itself: decide whether to advance | none | 8 |
 | 42 | `ExitOpen`, Line to its last station: it may offer its unit, or no longer | open u8 | 5 |
 | 43 | `Advance`, Line to each other station, from the last to the first | none | 5 |
 | 44 | `LineState`, a note at the start and at each change | state u8 | |
 | 45 | `LineStop`, a note as a station begins or ends to stop the line | station u32, begins u8 | |
 
-- `TaktOver` comes after everything else of its instant, so a unit that finishes or arrives just
-  as the takt ends moves with it. Whether a unit makes the advance never depends on event order.
+- **Every decision to open the exit or to advance is made at `TaktOver`**, on the reports as they
+  then stand, whether the takt has just ended or a station has just become ready. Failures,
+  calendars, ended cycles and reports come before it, so no stop of that instant is missed. The
+  one exception is a line `blocked` until now: the `Accept` of its last unit is its advance.
+- `TaktOver` goes before `Pick` (9), so a station with a dispatching rule still picks after every
+  offer of the instant, those of several Lines included (ADR-0023 §6).
+- So whether a unit makes an advance does not depend on event order. Which of several offers a
+  first station without a rule takes does, as at any merge (ADR-0022 §3).
 - Inside the Line a unit moves by `Arrive` without an offer. The last station offers and the
   first accepts as every station does, but only when the Line says so.
 - The message format stays `taktsim-components/3`. A model without a Line keeps every byte of its
@@ -132,7 +138,7 @@ loss, or not finished when the takt was over.
 ### 8. Runtime invariants
 
 - Units leave the stations of a Line only at an advance, all at that instant.
-- At an advance the takt has run in full, and no station is down, outside working time or
+- At an advance the last takt has run in full, and no station is down, outside working time or
   unfinished.
 - Outside an advance, no station of a Line offers or accepts a unit of the line. The rule that a
   free place never waits beside an offer (ADR-0022 §10) holds at its first station only at an
@@ -146,17 +152,16 @@ loss, or not finished when the takt was over.
 | §1 a component `Line` | a section `lines:`, as `shifts:` | nothing could name it in a metric or a `--set` path |
 | | `PacedLine`, and another type for a joint changeover | a paced line that changes over as one would need both, and a rule between them |
 | §3 the takt stands still at a stop | it runs on, so slack absorbs a short stop | spec §4: a breakdown stops the group. A key can add the other later |
-| | the line returns to a fixed beat after a stop | it would add up to a takt of waiting to each stop |
 | §3 an empty place | the line waits for the next unit | the last units of an order list would never finish |
-| §6 time counted for each station | all of it for the first, or the last, to stop the line | with two late stations it hides that mending one alone gains little |
-| §6 `stop_share` | only `state_shares` | the first question on a line is which station |
+| §6 time counted for each station | all of it for the first, or the last, to hold the line | with two late stations it hides one of them |
 
 ## Hard to reverse
 
 | Decision | Reversing costs |
 | --- | --- |
 | `Line`, `stations`, `takt` | a model format migration |
-| When the line advances: the takt at a stop, the empty place, no catching up | every result of a paced line |
+| When the line advances: the takt at a stop, the first takt, the empty place, no catching up | every result of a paced line |
 | The rules of §2 | relaxing is free, tightening breaks models |
 | The states, their codes and order; `stop_share` and its rows | every such trace and result |
-| Tags 40 to 45, and priority 10 | a new message format |
+| Tags 40 to 45 | a new message format |
+| `TaktOver` at priority 8 | every result where two things fall on one instant |
