@@ -69,7 +69,7 @@ decides. A merge serves the oldest offer. ADR-0023 adds conditions, rules and lo
   `Decline`, and the `Withdraw` is sent again.
 - No deadlock: a waiting chain always ends at a component that can act.
 - A failed machine moves nothing, but takes a part it already promised to take.
-- The stations of a Line move their units only when the Line advances (ADR-0057 §3, §7).
+- The stations of a Line with a `takt` move their units only when it advances (ADR-0057 §3, §7).
 
 ### 5. States
 
@@ -81,7 +81,7 @@ A state is computed from what the machine holds; the first line that holds wins.
 | `down` | failed, repair running |
 | `setup` | a changeover is running |
 | `busy` | at least one unit is in its cycle |
-| `blocked` | no unit in a cycle, a finished one waits, or a piece of one that a Split took apart (ADR-0055 §2) |
+| `blocked` | no unit in a cycle, a finished one waits, or a piece of one that a Split took apart (ADR-0055 §2), or a new unit waits for its Line to run empty and change over (ADR-0058 §3) |
 | `idle` | none of these, and a Source reaches it with no station on the way |
 | `starved` | none of these, and every path from a Source passes a station |
 
@@ -93,7 +93,9 @@ model is built and counts stations (`STATION`), not the type Machine. An Assembl
 if every material of its list has a supplier that a Source reaches that way (ADR-0054 §3).
 
 Allowed changes, beside `off` and `stopped`, which every state may enter and leave: `idle`
-and `starved` go to `busy`, `setup`, `down`; `setup` to `busy`, `down`; `busy` to `blocked`,
+and `starved` go to `busy`, `setup`, `down`, and to `blocked` at the first station of a Line that
+changes over together (ADR-0058); `setup` to `busy`, `down`, and at a station of such a Line to
+`idle`, `starved` and `blocked`, while the others change over; `busy` to `blocked`,
 `setup`, `down`; `blocked` to all but itself; `down` to all but itself. `busy` never
 goes straight to `idle` or `starved`: a finished part passes through `blocked` first, if only for
 zero time. `idle` and `starved` never turn into each other. A Source is `waiting` or `blocked`; a Buffer has
@@ -114,7 +116,7 @@ no state.
 
 - The first unit costs no setup. A change of variant takes the `matrix` time if it has the
   pair, otherwise `per_variant`. A `0s` entry is no changeover. A changeover waits until no
-  unit is in its cycle.
+  unit is in its cycle; one that a Line makes together, until the line is empty (ADR-0058 §3).
 - Units start in arrival order, and leave in the order they finished, among those meant for the
   target asking. A batch is made at one instant, with one variant and one
   priority.
@@ -129,8 +131,8 @@ no state.
 ### 8. Streams and ties
 
 Streams are keyed by component id and purpose, and the names are a contract: Source
-`interarrival`, `variant`; Machine `cycle_time`, `failures`, `repairs`, `setup`. Each is
-taken only when its key is there, and `variant` only with two or more variants, never with
+`interarrival`, `variant`; Machine `cycle_time`, `failures`, `repairs`, `setup`; Line `setup`
+(ADR-0058 §6). Each is taken only when its key is there, and `variant` only with two or more variants, never with
 `sequence`.
 
 At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, 2 calendar messages,
@@ -153,7 +155,7 @@ Line's `TaktOver`, 9 `Pick`. A Line's other messages go with 5 (ADR-0057 §7).
   while a unit is in its cycle.
 - Buffer: fill and reservations within `capacity`.
 - Sink: received = delivered.
-- All: §4's rule that nothing is left standing; in a Line, at its advances (ADR-0057 §8).
+- All: §4's rule that nothing is left standing; in a Line with a `takt`, at its advances (ADR-0057 §8).
 
 ### 11. Registry
 

@@ -92,7 +92,8 @@ are target rows for `precision` and the default rows of a what-if.
   is one.
 - The trace gains a note, **tag 28, `Changeover`** (from u16, to u16, never equal), written
   before the `setup` note.
-- Both accept a Machine, an Assembly (ADR-0054 §7) or a Split (ADR-0055 §6).
+- Both accept a Machine, an Assembly (ADR-0054 §7), a Split (ADR-0055 §6) or a Line, for the
+  changeovers its stations make together (ADR-0058 §5).
 
 ### 8. How the fold learns it, in neutral words
 
