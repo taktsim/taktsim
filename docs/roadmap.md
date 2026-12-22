@@ -400,7 +400,7 @@ is it noise?
 
 ### M25 — Stations that act together: a paced line, and a changeover made together
 
-Status: planned. Third in ADR-0050's order, fourth here (owner,
+Status: M25a designed in ADR-0057. Third in ADR-0050's order, fourth here (owner,
 2026-12-21; see "The order" above).
 
 **After it:** a car line where every station works to one takt, and a
