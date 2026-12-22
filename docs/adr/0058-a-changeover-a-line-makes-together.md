@@ -1,6 +1,6 @@
 # ADR-0058: A changeover a line makes together
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-22, PR #225), by review
 - Blocks: M25b
 - Amends: spec §4; ADR-0022 §5, §7; ADR-0023 §6; ADR-0039 §7; ADR-0054 §3; ADR-0057 §1, §3,
   §5 to §8
