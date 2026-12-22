@@ -110,7 +110,8 @@
             "Machine",
             "ShiftCalendar",
             "Sink",
-            "Source"
+            "Source",
+            "Split"
           ],
           "help": "What to print the schema of",
           "name": "<type>",
@@ -1776,7 +1777,8 @@
       "takes": [
         "Assembly",
         "Inspection",
-        "Machine"
+        "Machine",
+        "Split"
       ],
       "unit": "share"
     },
@@ -1801,7 +1803,8 @@
       "observable": true,
       "takes": [
         "Assembly",
-        "Machine"
+        "Machine",
+        "Split"
       ],
       "unit": "share"
     },
@@ -1814,7 +1817,8 @@
       "observable": true,
       "takes": [
         "Assembly",
-        "Machine"
+        "Machine",
+        "Split"
       ],
       "unit": "setups"
     },
@@ -1830,7 +1834,8 @@
         "Inspection",
         "Machine",
         "ShiftCalendar",
-        "Source"
+        "Source",
+        "Split"
       ],
       "unit": "share"
     },
@@ -1856,7 +1861,8 @@
       "takes": [
         "Assembly",
         "Inspection",
-        "Machine"
+        "Machine",
+        "Split"
       ],
       "unit": "share"
     },
@@ -1872,7 +1878,8 @@
         "Assembly",
         "Buffer",
         "Inspection",
-        "Machine"
+        "Machine",
+        "Split"
       ],
       "unit": "items"
     }

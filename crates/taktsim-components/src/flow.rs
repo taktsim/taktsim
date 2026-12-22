@@ -24,6 +24,7 @@ use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
 use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Ports, Registry};
 use crate::sink::Sink;
 use crate::source::Source;
+use crate::split::{Split, SplitPlan};
 
 mod fixes;
 mod materials;
@@ -305,6 +306,8 @@ pub struct FlowShared {
     sources: BTreeMap<String, (MaterialId, String)>,
     /// What each Assembly is built from.
     assemblies: BTreeMap<String, AssemblyPlan>,
+    /// What each Split takes and gives (ADR-0055 §2).
+    splits: BTreeMap<String, SplitPlan>,
 }
 
 impl FlowShared {
@@ -369,6 +372,11 @@ impl FlowShared {
     /// What the Assembly `id` is built from.
     pub(crate) fn assembly(&self, id: &str) -> Option<&AssemblyPlan> {
         self.assemblies.get(id)
+    }
+
+    /// What the Split `id` takes and gives.
+    pub(crate) fn split_plan(&self, id: &str) -> Option<&SplitPlan> {
+        self.splits.get(id)
     }
 }
 
@@ -1294,8 +1302,13 @@ impl<'a> LoopPart<'a> {
     /// The return target whose lane C bounds: every way back goes there, and new parts
     /// enter the loop only there, so only while its lane is empty (ADR-0053 §3). Not with
     /// an Assembly further on in the loop: the parts beside its work places can become
-    /// more units than C counts.
+    /// more units than C counts. Nor in a loop through a Split, where one place can stand
+    /// for many pieces (ADR-0055 §3).
     fn bounded_target(&self, document: &'a Document) -> Option<&'a str> {
+        let splits = |c: &Entry| c.params::<Split>().is_some() && self.members.contains(c.id());
+        if document.components().iter().any(splits) {
+            return None;
+        }
         let targets = self.returned_to(document);
         let only = (targets.len() == 1).then(|| targets.first().copied())??;
         let assembles = |c: &Entry| {
@@ -1890,8 +1903,8 @@ fn unknown_variants<'a>(
     }
 }
 
-/// Matrix names, a machine's times per variant and the quantities of a parts list are
-/// declared by some Source, and the model's names fit a `VariantId`.
+/// Matrix names, a machine's times per variant and the quantities of a parts list and
+/// of what a Split gives are declared by some Source, and the model's names fit a `VariantId`.
 fn check_variants(document: &Document, findings: &mut Findings) {
     let declared = declared_variants(document);
     if declared.len() > MAX_VARIANTS {
@@ -1903,11 +1916,17 @@ fn check_variants(document: &Document, findings: &mut Findings) {
         .flat_map(taktsim_model::Product::bom)
         .flat_map(|line| line.qty_by_variant().iter().map(|(name, _)| name));
     unknown_variants(of_lists, &declared, findings);
+    let given = document
+        .components()
+        .iter()
+        .filter_map(Entry::params::<Split>);
+    unknown_variants(given.flat_map(Split::variants_named), &declared, findings);
     for component in document.components() {
         let (timed, ideal): (Vec<&ComponentRef>, Vec<&ComponentRef>) = if let Some(machine) =
             component
                 .params::<Machine>()
                 .or_else(|| component.params::<Assembly>().map(Assembly::machine))
+                .or_else(|| component.params::<Split>().map(Split::machine))
         {
             (
                 machine.variants_named().collect(),
@@ -1969,6 +1988,7 @@ impl Domain for Flow {
         if materials::check_names(document, findings) && findings.is_empty() {
             let env = env_of_conditions(document, &facts);
             let returns = gate_returns(document, &loops(document, &graph, &facts));
+            materials::check_reworks_past_a_split(document, &graph, findings);
             materials::check_supply(document, roles, &facts, env.as_ref(), &returns, findings);
         }
     }
@@ -2023,6 +2043,7 @@ impl Domain for Flow {
             &gate_returns,
             (&variants, &materials),
         );
+        let splits = materials::split_plans(document, (&variants, &materials));
         let idle = near
             .iter()
             .filter(|id| is_station(id))
@@ -2068,6 +2089,7 @@ impl Domain for Flow {
             follows,
             sources,
             assemblies,
+            splits,
         })
     }
 
@@ -2165,6 +2187,21 @@ impl Domain for Flow {
                 dimension: MATERIAL,
                 value: material.get(),
             }),
+            FlowMessage::Pieces {
+                first,
+                count,
+                from,
+                material,
+            } => {
+                for nth in 0..u64::from(*count) {
+                    facts(MessageFact::Assembled {
+                        item: first.as_u64().saturating_add(nth),
+                        main: from.as_u64(),
+                        dimension: MATERIAL,
+                        value: material.get(),
+                    });
+                }
+            }
             FlowMessage::MachineState(note) => facts(MessageFact::State {
                 name: note.state.as_str(),
                 in_progress: note.units_in_cycle,
@@ -2253,6 +2290,7 @@ impl Domain for Flow {
         "planned_stop_name",
         "material_name",
         "assembled",
+        "pieces",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2291,6 +2329,7 @@ impl Domain for Flow {
             FlowMessage::PlannedStopName { .. } => "planned_stop_name",
             FlowMessage::MaterialName { .. } => "material_name",
             FlowMessage::Assembled { .. } => "assembled",
+            FlowMessage::Pieces { .. } => "pieces",
         }
     }
 }
@@ -2550,7 +2589,7 @@ fn status_subscribers(
 /// let registry = taktsim_components::standard()?;
 /// assert_eq!(
 ///     registry.catalog().types().collect::<Vec<_>>(),
-///     ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source"]
+///     ["Assembly", "Buffer", "Inspection", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]
 /// );
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
@@ -2571,6 +2610,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         "Buffer",
         "Inspection",
         "Machine",
+        "Split",
     ]);
     let held = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Source"]);
     let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting([
@@ -2579,22 +2619,26 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         "Machine",
         "ShiftCalendar",
         "Source",
+        "Split",
     ]);
     let stations = || {
         Signature::new(Arity::Exactly(1), Type::Number).accepting([
             "Assembly",
             "Inspection",
             "Machine",
+            "Split",
         ])
     };
-    let change_over =
-        || Signature::new(Arity::Exactly(1), Type::Number).accepting(["Assembly", "Machine"]);
+    let change_over = || {
+        Signature::new(Arity::Exactly(1), Type::Number).accepting(["Assembly", "Machine", "Split"])
+    };
     let inspected = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
         .with::<Assembly>()?
+        .with::<Split>()?
         .with::<Buffer>()?
         .with::<Sink>()?
         .with::<Inspection>()?
@@ -2742,6 +2786,34 @@ mod tests {
                 &ids
             ),
             [Some(0), Some(2)]
+        );
+    }
+    /// ADR-0055 §3: one place at a Split can stand for many pieces, so a lane of a loop
+    /// through one has no bound, also with no Assembly in it.
+    #[test]
+    fn a_lane_of_a_loop_through_a_split_has_no_bound() {
+        let lists = "materials: [{id: a, unit: parts}, {id: b, unit: parts}]\n";
+        let split = |id: &str, takes: &str, gives: &str| {
+            format!(
+                "- {{id: {id}, type: Split, takes: {takes}, cycle_time: 1min, \
+                 gives: [{{material: {gives}, qty: 3 parts}}]}}\n"
+            )
+        };
+        let line = format!(
+            "- {{id: source, type: Source, material: a}}\n\
+             - {{id: wash, type: Machine, cycle_time: 1min}}\n{}{}\
+             - {{id: qc, type: Inspection, inspection_time: 1min, rework_rate: 5%, rework_to: wash}}",
+            split("cut", "a", "b"),
+            split("trim", "b", "a"),
+        );
+        assert_eq!(
+            bounds_with(
+                lists,
+                &line,
+                "[[source, wash, cut, trim, qc, sink]]",
+                &["wash", "cut"]
+            ),
+            [None, Some(0)]
         );
     }
 }

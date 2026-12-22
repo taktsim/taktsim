@@ -1,6 +1,7 @@
 //! What the loader checks of materials, and what an Assembly is built from (ADR-0054 §1,
-//! §3, §4): which materials reach each component, who supplies each line of a parts
-//! list, and that two materials of one Assembly never share a way to it.
+//! §3, §4; ADR-0055 §3): which materials reach each component, who supplies each line of a
+//! parts list, that two materials of one Assembly never share a way to it, and that a
+//! Split gets only what it takes.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -10,12 +11,16 @@ use taktsim_model::{
     Segment,
 };
 
-use super::{Roles, StationFacts, add_names, entry_path, index_of, leaving_edges, not_allowed};
+use super::{
+    Graph, Roles, StationFacts, add_names, entry_path, index_of, leaving_edges, not_allowed,
+};
 use crate::assembly::{Assembly, AssemblyPlan, LinePlan};
+use crate::inspection::Inspection;
 use crate::message::MaterialId;
 use crate::params::MaterialRef;
 use crate::run::{PlaceClasses, Ports};
 use crate::source::Source;
+use crate::split::{GivenLine, Split, SplitPlan};
 
 type Facts<'a> = BTreeMap<&'a str, (&'a str, StationFacts)>;
 
@@ -45,6 +50,23 @@ fn assemblies(document: &Document) -> BTreeMap<&str, &str> {
         .collect()
 }
 
+/// What each component that makes one thing of another gives out, whatever reaches it:
+/// an Assembly its product, a Split its pieces.
+fn transformers(document: &Document) -> BTreeMap<&str, Vec<&str>> {
+    document
+        .components()
+        .iter()
+        .filter_map(|c| {
+            let given = match (c.params::<Assembly>(), c.params::<Split>()) {
+                (Some(assembly), _) => vec![assembly.produces().id()],
+                (None, Some(split)) => split.given(document),
+                (None, None) => return None,
+            };
+            Some((c.id(), given))
+        })
+        .collect()
+}
+
 /// Which materials can go where (ADR-0054 §4): over the flow edges, as `from` and `to`,
 /// and to each target of a `rework_to`.
 struct Supply<'a> {
@@ -58,8 +80,8 @@ struct Supply<'a> {
 type Leaving<'a> = (Option<Condition>, Vec<&'a str>);
 
 impl<'a> Supply<'a> {
-    /// Follows each material from the Sources and each product from the Assemblies that
-    /// make it. A condition on `material` is read; any other may hold.
+    /// Follows each material from the Sources, each product from the Assemblies that make
+    /// it and each piece from the Splits that give it. A condition on `material` is read; any other may hold.
     fn new(document: &'a Document, facts: &'a Facts<'a>, env: Option<&TypeEnv>) -> Self {
         let mut leaving: BTreeMap<&str, Vec<Leaving<'a>>> = BTreeMap::new();
         for (id, edges) in leaving_edges(document) {
@@ -75,7 +97,7 @@ impl<'a> Supply<'a> {
                 .collect();
             leaving.insert(id, edges);
         }
-        let made = assemblies(document);
+        let made = transformers(document);
         let mut supply = Self {
             flow: BTreeMap::new(),
             rework: BTreeMap::new(),
@@ -85,7 +107,10 @@ impl<'a> Supply<'a> {
             .components()
             .iter()
             .filter_map(|c| Some((c.id(), c.params::<Source>()?.material()?.id())))
-            .chain(made.iter().map(|(id, product)| (*id, *product)))
+            .chain(
+                made.iter()
+                    .flat_map(|(id, given)| given.iter().map(|m| (*id, *m))),
+            )
             .collect();
         while let Some((id, material)) = leaves.pop() {
             if !seen.insert((id, material)) {
@@ -134,39 +159,49 @@ fn product<'a>(document: &'a Document, id: &str) -> Option<&'a Product> {
     document.products().iter().find(|p| p.id() == id)
 }
 
-/// A component that gives out `material`, for an example: the first Source or Assembly
-/// that does.
+/// A component that gives out `material`, for an example: the first Source, Assembly or
+/// Split that does.
 fn giver_of<'a>(document: &'a Document, material: &str) -> Option<&'a str> {
     let gives = |c: &Entry| {
         c.params::<Source>()
             .and_then(Source::material)
             .or_else(|| c.params::<Assembly>().map(Assembly::produces))
             .is_some_and(|given| given.id() == material)
+            || c.params::<Split>()
+                .is_some_and(|split| split.given(document).contains(&material))
     };
     let mut components = document.components().iter();
     components.find(|c| gives(c)).map(Entry::id)
 }
 
-/// The variants a unit of `material` can have: those of the Sources that give it, and of
-/// the main part of a product that an Assembly makes (ADR-0054 §2).
+/// The variants a unit of `material` can have: those of the Sources that give it, of the
+/// main part of a product that an Assembly makes (ADR-0054 §2), and of the unit that a
+/// Split takes to give it (ADR-0055 §2).
 fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a str> {
     let made = assemblies(document);
     let mut names = BTreeSet::new();
-    let mut next = Some(material);
-    // No product contains itself, so this ends.
-    while let Some(material) = next {
-        for source in document
-            .components()
-            .iter()
-            .filter_map(|c| c.params::<Source>())
-            .filter(|s| s.material().is_some_and(|given| given.id() == material))
-        {
-            add_names(&mut names, source);
+    let mut seen = BTreeSet::new();
+    let mut open = vec![material];
+    while let Some(material) = open.pop() {
+        if !seen.insert(material) {
+            continue;
         }
-        next = product(document, material)
-            .filter(|p| made.values().any(|m| *m == p.id()))
-            .and_then(|p| p.bom().first())
-            .map(|line| line.material().id());
+        for c in document.components() {
+            let gives = |source: &&Source| source.material().is_some_and(|m| m.id() == material);
+            if let Some(source) = c.params::<Source>().filter(gives) {
+                add_names(&mut names, source);
+            }
+            let gives = |split: &&Split| split.given(document).contains(&material);
+            if let Some(split) = c.params::<Split>().filter(gives) {
+                open.push(split.takes().id());
+            }
+        }
+        open.extend(
+            product(document, material)
+                .filter(|p| made.values().any(|m| *m == p.id()))
+                .and_then(|p| p.bom().first())
+                .map(|line| line.material().id()),
+        );
     }
     names
 }
@@ -199,6 +234,8 @@ pub(super) fn check_names(document: &Document, findings: &mut Findings) -> bool 
             ok &= check_source(c, source, &ids, findings);
         } else if let Some(assembly) = c.params::<Assembly>() {
             ok &= check_product(document, assembly.produces(), findings);
+        } else if let Some(split) = c.params::<Split>() {
+            ok &= check_split(document, c, split, &ids, findings);
         }
     }
     ok
@@ -236,16 +273,81 @@ fn check_source(c: &Entry, source: &Source, ids: &[&str], findings: &mut Finding
             if ids.binary_search(&material.id()).is_ok() {
                 return true;
             }
-            let kind = LoadErrorKind::UnknownValue {
-                what: "material",
-                found: material.id().to_owned(),
-                allowed: ids.iter().map(|id| (*id).to_owned()).collect(),
-                suggestion: taktsim_model::suggest(material.id(), ids.iter().copied()),
-            };
-            findings.error(material.place(), material.path(), kind);
+            unknown_material(material, ids, findings);
             false
         }
     }
+}
+
+fn unknown_material(material: &ComponentRef, ids: &[&str], findings: &mut Findings) {
+    let kind = LoadErrorKind::UnknownValue {
+        what: "material",
+        found: material.id().to_owned(),
+        allowed: ids.iter().map(|id| (*id).to_owned()).collect(),
+        suggestion: taktsim_model::suggest(material.id(), ids.iter().copied()),
+    };
+    findings.error(material.place(), material.path(), kind);
+}
+
+/// A Split takes and gives materials of the model, not the same one, and says what it
+/// gives where its product does not (ADR-0055 §2).
+fn check_split(
+    document: &Document,
+    c: &Entry,
+    split: &Split,
+    ids: &[&str],
+    findings: &mut Findings,
+) -> bool {
+    let takes = split.takes();
+    if ids.is_empty() {
+        not_allowed(
+            findings,
+            (takes.place(), takes.path()),
+            format!(
+                "`takes: {}` in a model without `materials` or `products`",
+                takes.id()
+            ),
+            "a Split in a model with one of these sections, which names what it takes and what it \
+             gives, and where every Source names its material",
+            "materials: [{id: panel, unit: parts}, {id: board, unit: parts}]",
+        );
+        return false;
+    }
+    let given = split.gives().unwrap_or_default();
+    let mut ok = true;
+    for material in std::iter::once(takes).chain(given.iter().map(GivenLine::material)) {
+        if ids.binary_search(&material.id()).is_err() {
+            unknown_material(material, ids, findings);
+            ok = false;
+        }
+    }
+    for line in given {
+        let material = line.material();
+        if material.id() == takes.id() {
+            let other = ids.iter().find(|id| **id != takes.id());
+            not_allowed(
+                findings,
+                (material.place(), material.path()),
+                format!("`{}`, which `{}` also takes", material.id(), c.id()),
+                "a material other than the one it takes: a piece is something else than the unit \
+                 it came from",
+                other.copied().unwrap_or("board"),
+            );
+            ok = false;
+        }
+    }
+    if ok && split.gives().is_none() && product(document, takes.id()).is_none() {
+        let kind = LoadErrorKind::MissingField {
+            field: "gives",
+            expected: "what one unit becomes, since the material it takes is no product with a \
+                       parts list to give back",
+            example: "[{material: board, qty: 8 parts}]",
+        };
+        let path = c.path().child(Segment::Key("gives".to_owned()));
+        findings.error(c.place(), &path, kind);
+        ok = false;
+    }
+    ok
 }
 
 /// An Assembly makes a product of the model.
@@ -277,7 +379,7 @@ fn check_product(document: &Document, produces: &ComponentRef, findings: &mut Fi
     false
 }
 
-/// The rules on who supplies an Assembly (ADR-0054 §4), for a model whose names and flow
+/// The rules on what reaches an Assembly or a Split (ADR-0054 §4, ADR-0055 §3), for a model whose names and flow
 /// hold: `gate_returns` are the ways back that enter a return lane.
 pub(super) fn check_supply<'a>(
     document: &'a Document,
@@ -287,11 +389,16 @@ pub(super) fn check_supply<'a>(
     gate_returns: &BTreeSet<(&str, &str)>,
     findings: &mut Findings,
 ) {
-    let made = assemblies(document);
-    if made.is_empty() {
+    if transformers(document).is_empty() {
         return;
     }
+    let made = assemblies(document);
     let supply = Supply::new(document, facts, env);
+    for c in document.components() {
+        if let Some(split) = c.params::<Split>() {
+            check_taken(document, (c, split), (&supply, facts), findings);
+        }
+    }
     let ways = Ways::new(document, roles, facts);
     for c in document.components() {
         let Some(product) = made.get(c.id()).and_then(|id| product(document, id)) else {
@@ -307,6 +414,125 @@ pub(super) fn check_supply<'a>(
         // Parallel Assemblies share their supply: one report for all of them.
         if ok && group.first() == Some(&c.id()) {
             check_separate(document, c.id(), &group, &brought, &ways, findings);
+        }
+    }
+}
+
+/// Every edge and every return into a Split brings what it takes and nothing else
+/// (ADR-0055 §3).
+fn check_taken<'a>(
+    document: &'a Document,
+    (c, split): (&'a Entry, &Split),
+    (supply, facts): (&Supply<'a>, &Facts<'_>),
+    findings: &mut Findings,
+) {
+    let (id, takes) = (c.id(), split.takes().id());
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for (_, from) in entering(document, id) {
+        let materials = supply.over(from.id(), id);
+        if !seen.insert(from.id()) || materials == [takes] {
+            continue;
+        }
+        let brings = if materials.is_empty() {
+            "nothing".to_owned()
+        } else {
+            named(materials.iter().copied())
+        };
+        not_allowed(
+            findings,
+            (from.place(), &entry_path(from)),
+            format!(
+                "an edge from `{}` that brings {brings} to `{id}`",
+                from.id()
+            ),
+            &format!(
+                "an edge that brings `{takes}`, which `{id}` takes, and nothing else. Lead any \
+                 other material past it; a piece to be reworked goes to a station after `{id}`"
+            ),
+            &format!("[{}, {id}]", giver_of(document, takes).unwrap_or(from.id())),
+        );
+    }
+    for ((from, to), materials) in &supply.rework {
+        if *to != id || materials.iter().all(|m| *m == takes) {
+            continue;
+        }
+        let Some(target) = facts.get(from).and_then(|(_, f)| f.rework_to.as_ref()) else {
+            continue;
+        };
+        not_allowed(
+            findings,
+            (target.place(), target.path()),
+            format!(
+                "`rework_to: {to}` on `{from}`, which sends back {}",
+                named(materials.iter().copied())
+            ),
+            &format!(
+                "a station that works on what `{from}` inspects: the Split `{to}` takes only \
+                 `{takes}`"
+            ),
+            "weld",
+        );
+    }
+}
+
+/// Where a reworked part passes a Split on its way back, what returns is a new piece,
+/// with no reworks: a limit on them or a rate for a retest would do nothing, and a rework
+/// rate of 100 % would never end (ADR-0055 §3).
+pub(super) fn check_reworks_past_a_split(
+    document: &Document,
+    graph: &Graph<'_>,
+    findings: &mut Findings,
+) {
+    let is_split = |c: &&Entry| c.params::<Split>().is_some();
+    let splits: Vec<&str> = document
+        .components()
+        .iter()
+        .filter(is_split)
+        .map(Entry::id)
+        .collect();
+    for c in document.components() {
+        let Some(inspection) = c.params::<Inspection>() else {
+            continue;
+        };
+        let Some(to) = inspection.reworks_to() else {
+            continue;
+        };
+        let onward = graph.reached(to.id(), |id| id != c.id());
+        let Some(split) = splits.iter().find(|split| {
+            (**split == to.id() || onward.contains(**split))
+                && graph.reached(split, |id| id != c.id()).contains(c.id())
+        }) else {
+            continue;
+        };
+        for keys in inspection.for_the_same_part() {
+            let rate = keys
+                .first()
+                .is_some_and(|key| key.starts_with("rework_rate"));
+            let way = format!(
+                "on `{}`, whose rework comes back through the Split `{split}`",
+                c.id()
+            );
+            let of_variant = keys.get(1).map_or(String::new(), |v| format!(" for `{v}`"));
+            let (found, allowed) = if rate {
+                (
+                    format!("a rework rate of 100%{of_variant} {way}"),
+                    "a rework rate below 100%: what comes back from a Split is a new piece, so \
+                     each would be sent back again, for ever",
+                )
+            } else {
+                (
+                    format!("`{}` {way}", keys.join(".")),
+                    "neither `retest` nor `max_reworks` there: what comes back from a Split is a \
+                     new piece with no reworks, so they would do nothing. Leave it out",
+                )
+            };
+            let example = format!(
+                "{{id: {}, type: Inspection, inspection_time: 40s, rework_rate: 5%, rework_to: {}}}",
+                c.id(),
+                to.id()
+            );
+            // At the entry, which the example is.
+            not_allowed(findings, (c.place(), c.path()), found, allowed, &example);
         }
     }
 }
@@ -591,6 +817,12 @@ fn check_separate(
         };
         let other = path.last().and_then(|last| brought.get(last));
         let other = other.copied().unwrap_or_default();
+        let is_split = |c: &Entry| c.params::<Split>().is_some() && path.contains(&c.id());
+        let by_split = if document.components().iter().any(is_split) {
+            "; so two that one Split gives cannot meet again in one product"
+        } else {
+            ""
+        };
         not_allowed(
             findings,
             (from.place(), &entry_path(from)),
@@ -598,10 +830,12 @@ fn check_separate(
                 "`{material}` and `{other}`, which `{id}` joins, sharing a way there: {}",
                 path.join(" - ")
             ),
-            "a separate supply for each material of an Assembly, up to its Sources: where two \
-             share a station or a buffer, one can fill it while the Assembly waits for the other, \
-             and nothing moves again. Give each its own, with its share of the time, and a \
-             material used at two places a Source for each",
+            &format!(
+                "a separate supply for each material of an Assembly, up to its Sources: where two \
+                 share a station or a buffer, one can fill it while the Assembly waits for the \
+                 other, and nothing moves again{by_split}. Give each its own, with its share of \
+                 the time, and a material used at two places a Source for each"
+            ),
             &format!(
                 "[{}, {id}]",
                 giver_of(document, material).unwrap_or(material)
@@ -649,10 +883,32 @@ pub(super) fn at_each<'a>(
                 consumed.extend(list.iter().map(|line| line.material().id()));
                 present.extend(consumed.iter().copied().chain([id]));
             }
+            let mut given = BTreeSet::new();
+            if let Some(split) = c.params::<Split>() {
+                given.extend(split.given(document));
+                present.extend(given.iter().copied().chain([split.takes().id()]));
+            }
             PlaceClasses {
                 present: numbers(present),
                 consumed: numbers(consumed),
+                given: numbers(given),
             }
+        })
+        .collect()
+}
+
+/// What each Split of a flow takes and gives, by id (ADR-0055 §2).
+pub(super) fn split_plans(
+    document: &Document,
+    (variants, materials): (&[String], &[String]),
+) -> BTreeMap<String, SplitPlan> {
+    document
+        .components()
+        .iter()
+        .filter_map(|c| {
+            let material = |name: &str| material_id(materials, name);
+            let plan = c.params::<Split>()?.plan(document, variants, material)?;
+            Some((c.id().to_owned(), plan))
         })
         .collect()
 }

@@ -912,7 +912,8 @@ impl Domain for Ward {
             | FlowMessage::PlannedStopEdge { .. }
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
-            | FlowMessage::Assembled { .. } => {}
+            | FlowMessage::Assembled { .. }
+            | FlowMessage::Pieces { .. } => {}
         }
     }
 }

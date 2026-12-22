@@ -1,0 +1,26 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["press<br/>Source<br/>material: brick<br/>interarrival: 1min<br/>batch: 40 parts"])
+    c1["dry<br/>Machine<br/>cycle_time: 1s"]
+    c2["set<br/>Assembly<br/>produces: car-load<br/>cycle_time: 10min"]
+    c3["kiln<br/>Machine<br/>cycle_time: 5h<br/>capacity: 30 parts"]
+    c4["unload<br/>Split<br/>takes: car-load<br/>cycle_time: 8min"]
+    c5["check<br/>Inspection<br/>inspection_time: 1s<br/>scrap_rate: 2%<br/>rework_rate: 5%<br/>rework_to: dry"]
+    c6(["yard<br/>Sink"])
+    c7(["panels<br/>Source<br/>material: panel<br/>interarrival: {dist: exponential, mean: 10min}"])
+    c8["cut<br/>Split<br/>takes: panel<br/>cycle_time: {dist: lognormal, mean: 5min, sigma: 0.2}<br/>mtbf: {dist: exponential, mean: 4h}<br/>mttr: 20min"]
+    c9["sand<br/>Machine<br/>cycle_time: 45s"]
+    c10(["stock<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c2 --> c3
+    c3 --> c4
+    c4 --> c5
+    c5 --> c6
+    c7 --> c8
+    c8 --> c9
+    c9 --> c10
+    c5 -.->|"rework_to"| c1

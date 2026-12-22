@@ -513,7 +513,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[37], "FlowMessage tag");
+    reject(&[38], "FlowMessage tag");
     // The last instant of the clock is no due date (ADR-0023 §7).
     reject(
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
@@ -714,6 +714,7 @@ fn priorities_keep_their_order() {
                         | FlowMessage::PlannedStopName { .. }
                         | FlowMessage::MaterialName { .. }
                         | FlowMessage::Assembled { .. }
+                        | FlowMessage::Pieces { .. }
                 )
         })
         .map(|(m, p, tag)| (m, *p, *tag))
@@ -812,11 +813,11 @@ fn tags_29_to_32_round_trip() {
     assert_eq!(encode_message(&begins).unwrap(), [31, 0, 0, 0, 0, 1]);
 }
 
-/// Tags 33 to 36 (ADR-0054 §6): an arrival and a return as tags 20 and 21, then
+/// Tags 33 to 37 (ADR-0054 §6, ADR-0055 §5): an arrival and a return as tags 20 and 21, then
 /// material u16; a material's name id u16 and text; and a new unit's item u64, main
 /// part u64 and material u16.
 #[test]
-fn tags_33_to_36_round_trip() {
+fn tags_33_to_37_round_trip() {
     let mut attrs = ItemAttrs::new(VariantId::new(258), 5);
     attrs.material = Some(MaterialId::new(772));
     let carried = [2, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3];
@@ -839,6 +840,17 @@ fn tags_33_to_36_round_trip() {
             },
             vec![36, 3, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0],
         ),
+        (
+            FlowMessage::Pieces {
+                first: ItemId::from_raw(3),
+                count: 480,
+                from: ItemId::from_raw(2),
+                material: MaterialId::new(1),
+            },
+            vec![
+                37, 3, 0, 0, 0, 0, 0, 0, 0, 224, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0,
+            ],
+        ),
     ] {
         assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
         assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
@@ -847,8 +859,8 @@ fn tags_33_to_36_round_trip() {
             assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
         }
     }
-    let e = decode_message::<FlowMessage>(&[37]).unwrap_err();
-    assert!(e.to_string().contains("0 to 36"), "{e}");
+    let e = decode_message::<FlowMessage>(&[38]).unwrap_err();
+    assert!(e.to_string().contains("0 to 37"), "{e}");
 }
 
 /// An edge's begins flag is 0 or 1 (ADR-0041 §7).

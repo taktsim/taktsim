@@ -125,7 +125,10 @@ enum Section {
     SetupShare,
     /// Said by `SetupShare`.
     Setups,
-    /// Said by another section: what was created, what is left inside (in the
+    /// What a Split gave, beside what it consumed; what a Source or an Assembly created
+    /// is not said.
+    Created,
+    /// Said by another section: what is left inside (in the
     /// accuracy statement), what a creator held (its blocked share).
     Elsewhere,
     /// As it is named.
@@ -138,9 +141,8 @@ const fn section_of(word: Word) -> Section {
         Word::Count(Count::Delivered) => Section::Delivered,
         Word::Count(Count::Scrapped) => Section::Scrapped,
         Word::Count(Count::Consumed) => Section::Consumed,
-        Word::Count(Count::Created | Count::Alive) | Word::Kpi(Kpi::AwaitingRelease) => {
-            Section::Elsewhere
-        }
+        Word::Count(Count::Created) => Section::Created,
+        Word::Count(Count::Alive) | Word::Kpi(Kpi::AwaitingRelease) => Section::Elsewhere,
         Word::Kpi(Kpi::Deliveries) => Section::Output,
         Word::Kpi(Kpi::Transit) => Section::LeadTime,
         Word::Kpi(Kpi::Occupancy) => Section::Wip,
@@ -768,6 +770,15 @@ fn output(rows: &[Row<'_>], lines: &mut Vec<(String, String)>) {
     }
 }
 
+/// The rows of a count by class, such as `bolt 480`.
+fn of_classes(metric: &Metric, style: Style) -> Vec<String> {
+    let rows = metric.values.iter().filter_map(|value| {
+        let (_, class) = value.labels.as_ref()?.first_key_value()?;
+        Some(format!("{class} {}", bare_text(metric, value, style)))
+    });
+    rows.collect()
+}
+
 /// Items scrapped or consumed, where any were.
 fn lost(
     rows: &[Row<'_>],
@@ -788,16 +799,19 @@ fn lost(
         let text = row
             .place()
             .map_or_else(|| amount.clone(), |place| format!("{place} {amount}"));
+        // What a Split made of what it consumed (ADR-0055 §6).
+        let given = in_section(rows, Section::Created)
+            .into_iter()
+            .find(|given| wanted == Section::Consumed && given.place() == row.place())
+            .map(|given| of_classes(given.metric, style))
+            .unwrap_or_default();
+        if !given.is_empty() {
+            let into = given.join(" · ");
+            lines.push(("Taken apart".to_owned(), format!("{text} into {into}")));
+            continue;
+        }
         // What an Assembly consumed of each material, on a line of its own (ADR-0054 §7).
-        let of_class: Vec<String> = row
-            .metric
-            .values
-            .iter()
-            .filter_map(|value| {
-                let (_, class) = value.labels.as_ref()?.first_key_value()?;
-                Some(format!("{class} {}", bare_text(row.metric, value, style)))
-            })
-            .collect();
+        let of_class = of_classes(row.metric, style);
         if of_class.is_empty() {
             parts.push(text);
         } else {
@@ -1222,8 +1236,8 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
             .collect();
         let title = match types.as_slice() {
             [one] => (*one).to_owned(),
-            // An Assembly's states are a Machine's (ADR-0054 §3).
-            ["Assembly", "Machine"] => "Machine".to_owned(),
+            // Their states are a Machine's (ADR-0054 §3, ADR-0055 §2).
+            ["Assembly", "Machine", "Split"] => "Machine".to_owned(),
             _ => ANY_TYPE.to_owned(),
         };
         groups.push(Group {
@@ -1536,6 +1550,7 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::Delivered
             | Section::Scrapped
             | Section::Consumed
+            | Section::Created
             | Section::Wip
             | Section::Utilization
             | Section::States
@@ -1680,6 +1695,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
             | Section::Delivered
             | Section::Scrapped
             | Section::Consumed
+            | Section::Created
             | Section::Wip
             | Section::Utilization
             | Section::States

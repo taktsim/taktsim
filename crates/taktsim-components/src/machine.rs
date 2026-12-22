@@ -30,6 +30,7 @@ use crate::quality::Outcome;
 use crate::route::{Part, Route};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, TimeRoles, Wiring};
 use crate::shifts::Follow;
+use crate::split::Splitter;
 use crate::state::MachineState;
 use taktsim_model::{ClockRule, WorkRule};
 
@@ -757,6 +758,8 @@ pub(crate) struct MachineBehaviour {
     pub(crate) inspector: Option<Box<Inspector>>,
     /// An Assembly's parts and their suppliers; `None` for a Machine.
     pub(crate) assembler: Option<Box<Assembler>>,
+    /// What a Split makes of a unit, and its pieces here; `None` for a Machine.
+    pub(crate) splitter: Option<Box<Splitter>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
     /// Outside working time, its calendar not working: what it had when working time
@@ -879,6 +882,7 @@ impl MachineBehaviour {
             ledger: Ledger::new(),
             inspector: None,
             assembler: None,
+            splitter: None,
         })
     }
 
@@ -1008,10 +1012,18 @@ impl MachineBehaviour {
         }
     }
 
+    /// Finished units: those whose pieces have not all left count as one each (ADR-0055
+    /// §2).
+    fn finished_units(&self) -> usize {
+        self.splitter
+            .as_deref()
+            .map_or(self.finished.len(), Splitter::units)
+    }
+
     /// Places taken: by units, by reservations, and by the unit an Assembly's changeover
     /// has begun for.
     fn taken(&self) -> u64 {
-        (self.waiting.len() + self.cycles.len() + self.finished.len()) as u64
+        (self.waiting.len() + self.cycles.len() + self.finished_units()) as u64
             + self.inlet.reserved()
             + u64::from(self.claimed())
     }
@@ -1231,7 +1243,7 @@ impl MachineBehaviour {
 
     /// What this machine states as a target.
     fn view(&self) -> TargetView {
-        let held = self.waiting.len() + self.cycles.len() + self.finished.len() + self.lane.len();
+        let held = self.waiting.len() + self.cycles.len() + self.finished_units() + self.lane.len();
         TargetView {
             room: !self.down
                 && !self.outside()
@@ -1351,6 +1363,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         if let Some(assembler) = &mut self.assembler {
             assembler.start(ctx)?;
         }
+        if let Some(splitter) = &mut self.splitter {
+            splitter.start(ctx)?;
+        }
         self.write_note(ctx);
         Ok(())
     }
@@ -1425,6 +1440,9 @@ impl Component<FlowMessage> for MachineBehaviour {
                 let finished = self.give(position, ctx.now());
                 match finished {
                     Some(part) => {
+                        if let Some(splitter) = &mut self.splitter {
+                            splitter.left(part.item);
+                        }
                         self.outlet.leaving(part.route, position, part.item, ctx);
                         ctx.transfer(part.item, d.from, FlowMessage::Arrive(part.attrs))?;
                     }
@@ -1446,7 +1464,8 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::PlannedStopEdge { .. }
             | FlowMessage::PlannedStopName { .. }
             | FlowMessage::MaterialName { .. }
-            | FlowMessage::Assembled { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::Assembled { .. }
+            | FlowMessage::Pieces { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }
@@ -1520,6 +1539,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         }
         if let Some(assembler) = &self.assembler {
             assembler.check_places()?;
+        }
+        if let Some(splitter) = &self.splitter {
+            splitter.check_pieces(self.finished.len())?;
         }
         if let Some(bound) = self.lane_bound
             && self.lane.len() as u64 > bound
@@ -1629,6 +1651,41 @@ impl MachineBehaviour {
         if outcome != Outcome::Pass {
             return self.leave_at_once(item, attrs, outcome, ctx);
         }
+        if self.splitter.is_some() {
+            return self.take_apart(item, attrs, ctx);
+        }
+        self.finish(item, attrs, ctx)
+    }
+
+    /// A Split takes a unit apart as its cycle ends: the pieces are created, the unit is
+    /// consumed, and each piece leaves as a finished unit does (ADR-0055 §2).
+    fn take_apart(
+        &mut self,
+        unit: ItemId,
+        attrs: ItemAttrs,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let Some(splitter) = self.splitter.as_deref_mut() else {
+            return Ok(());
+        };
+        let pieces = splitter.take_apart(unit, attrs, ctx)?;
+        if pieces.is_empty() {
+            self.pass_through(unit, attrs, ctx);
+        }
+        ctx.dispose(unit, Disposal::Consumed)?;
+        for (piece, attrs) in pieces {
+            self.finish(piece, attrs, ctx)?;
+        }
+        Ok(())
+    }
+
+    /// `item` is finished: it waits for its way out, or goes back into a loop at once.
+    fn finish(
+        &mut self,
+        item: ItemId,
+        attrs: ItemAttrs,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
         let route = self.outlet.route(attrs)?;
         let part = Part {
             item,
@@ -1642,6 +1699,9 @@ impl MachineBehaviour {
             // passes through `blocked`, for zero time (ADR-0022 §5).
             self.write_leaving_note(ctx);
             self.finished.pop_back(&mut self.ledger);
+            if let Some(splitter) = &mut self.splitter {
+                splitter.left(item);
+            }
             self.outlet.leaving(route, position, item, ctx);
             ctx.transfer(item, to, FlowMessage::Return(attrs))?;
         }
@@ -1659,15 +1719,7 @@ impl MachineBehaviour {
         outcome: Outcome,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        let part = Part {
-            item,
-            attrs,
-            since: ctx.now(),
-            route: Route::default(),
-        };
-        self.finished.push_back(part, &mut self.ledger);
-        self.write_leaving_note(ctx);
-        self.finished.pop_back(&mut self.ledger);
+        self.pass_through(item, attrs, ctx);
         match outcome {
             Outcome::Scrap => ctx.dispose(item, Disposal::Scrapped)?,
             Outcome::Rework => {
@@ -1689,6 +1741,20 @@ impl MachineBehaviour {
             }
         }
         Ok(())
+    }
+
+    /// `item` holds a finished place for zero time as it leaves, so the machine passes
+    /// through `blocked` (ADR-0022 §5).
+    fn pass_through(&mut self, item: ItemId, attrs: ItemAttrs, ctx: &mut Context<'_, FlowMessage>) {
+        let part = Part {
+            item,
+            attrs,
+            since: ctx.now(),
+            route: Route::default(),
+        };
+        self.finished.push_back(part, &mut self.ledger);
+        self.write_leaving_note(ctx);
+        self.finished.pop_back(&mut self.ledger);
     }
 
     /// What an `Accept` from the target at `position` gets: nothing while down; the
@@ -1804,6 +1870,7 @@ mod tests {
             ledger: Ledger::new(),
             inspector: None,
             assembler: None,
+            splitter: None,
             follow: None,
             closed: None,
             timers: Timers::Running,

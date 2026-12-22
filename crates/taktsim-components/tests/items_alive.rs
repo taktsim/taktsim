@@ -595,8 +595,8 @@ fn every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type() {
         ("Sink", ""),
     ];
     // A calendar holds no loads and is in no flow (ADR-0037 §2). An Assembly turns
-    // several parts into one, and gives no example.
-    let outside_the_line = ["Assembly", "ShiftCalendar"];
+    // several parts into one and a Split one into several, and they give no example.
+    let outside_the_line = ["Assembly", "ShiftCalendar", "Split"];
     for name in outside_the_line {
         assert_eq!(registry.roles().hold_fewer(name), None, "{name}");
     }

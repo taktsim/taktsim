@@ -1,0 +1,18 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+materials:
+  - {id: brick, unit: parts}
+products:
+  - {id: load, bom: [{material: brick, qty: 6 parts}]}
+components:
+  - {id: green, type: Source, material: brick, variants: {red: 50%, blue: 50%}}
+  - {id: press, type: Machine, cycle_time: 10s}
+  - {id: set, type: Assembly, produces: load, cycle_time: 5s}
+  - {id: unload, type: Split, takes: load, cycle_time: 20s}
+  - {id: check, type: Inspection, inspection_time: 1s, rework_rate: 100%, max_reworks: 2, rework_to: press}
+  - {id: sink, type: Sink}
+flow:
+  - [green, press, set, unload, check, sink]
+# expect: components[4] @ 13:5 NotAllowed
+# expect: components[4] @ 13:5 NotAllowed
