@@ -56,7 +56,8 @@ run has no significant difference, and two models that draw nothing differ exact
   many questions at once does not produce chance findings.
 - The claim: the chance that any covered value is wrongly called higher or lower is at
   most 5 %. It covers every value of a terminating experiment, and throughput and
-  utilization of a steady-state one. Everything else is marked `nominal`, as is any
+  utilization of a steady-state one, but not `on_time()`, which is not judged where the runs are
+  unpaired (ADR-0056 §5). Everything else is marked `nominal`, as is any
   value under sequential stopping. This is the scope the owner gave single intervals in
   ADR-0027; widening it is the owner's decision.
 - It holds for one comparison, not for a series of what-ifs. `no_significant_difference`
