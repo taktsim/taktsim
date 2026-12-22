@@ -612,15 +612,40 @@ impl Record for RawThreshold {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let absolute_at = at(fields, "absolute");
         let relative = fields.optional("relative");
-        let absolute = fields.optional("absolute");
+        let absolute = fields.optional::<AbsoluteText>("absolute");
         fields.describe_key("relative", "The largest gap that is still good enough, as a share of the measured value, such as `5%`. Give this or `absolute`, not both.");
         fields.describe_key("absolute", "The same as a value in the metric's unit, such as `5 parts/h`; for a share, in points, such as `2%`.");
         Some(Self {
             relative: relative?,
-            absolute: absolute?,
+            absolute: absolute?.map(|AbsoluteText(text)| text),
             at: None,
             absolute_at,
         })
+    }
+}
+
+/// An absolute threshold, as written. A number without its unit is read too, so that the
+/// error can name the unit the metric takes (issue #181).
+struct AbsoluteText(String);
+
+impl Decode for AbsoluteText {
+    const EXPECTED: &'static str = String::EXPECTED;
+    const EXAMPLE: &'static str = "5 parts/h";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        match node.value() {
+            Value::Str(text) => Some(Self(text.clone())),
+            Value::Int(number) => Some(Self(number.to_string())),
+            Value::Float(number) => Some(Self(number.to_string())),
+            Value::Null | Value::Bool(_) | Value::List(_) | Value::Map(_) => {
+                cx.wrong_type::<Self>(node);
+                None
+            }
+        }
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        String::schema(schemas)
     }
 }
 

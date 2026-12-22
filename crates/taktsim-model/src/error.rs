@@ -579,6 +579,8 @@ pub enum LoadErrorKind {
         match reading {
             Ambiguity::Boolean => "boolean: true or false".to_owned(),
             Ambiguity::Number => "number such as 12, 0.5 or 1e-3".to_owned(),
+            // A day alone is not always what the field takes: its example says (issue #181).
+            Ambiguity::Timestamp if .text.len() <= "2026-03-02".len() => "string".to_owned(),
             Ambiguity::Timestamp => format!("string: \"{}\"", .text),
         }
     )]

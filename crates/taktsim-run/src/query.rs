@@ -414,24 +414,35 @@ fn internal(message: &str) -> Failure {
     )
 }
 
+/// The most mistakes of a filter that its example repairs.
+const MOST_REPAIRS: usize = 8;
+
+/// `source` with each mistake replaced as its error says, once it is a condition;
+/// `None` if one says no replacement, or if they are too many.
+fn repaired(source: &str, env: &TypeEnv) -> Option<String> {
+    let mut fixed = source.to_owned();
+    for _ in 0..MOST_REPAIRS {
+        let Err(error) = taktsim_model::expr::condition(&fixed, env) else {
+            return Some(fixed);
+        };
+        let range = error.span().range();
+        fixed.get(range.clone())?;
+        fixed.replace_range(range, &error.replacement()?);
+    }
+    taktsim_model::expr::condition(&fixed, env)
+        .is_ok()
+        .then_some(fixed)
+}
+
 /// The `trace.filter` failure of `error` in `source`, with its line and column,
 /// counted from 1, the column in characters.
-fn filter_failure(source: &str, error: &ExprError) -> Failure {
+fn filter_failure(source: &str, error: &ExprError, env: &TypeEnv) -> Failure {
     let start = error.span().start.min(source.len());
     let before = source.get(..start).unwrap_or(source);
     let line = before.matches('\n').count() + 1;
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
     let column = before.get(line_start..).map_or(0, |s| s.chars().count()) + 1;
-    let example = error
-        .replacement()
-        .and_then(|fix| {
-            let mut fixed = source.to_owned();
-            let range = error.span().range();
-            fixed.get(range.clone())?;
-            fixed.replace_range(range, &fix);
-            Some(fixed)
-        })
-        .unwrap_or_else(|| "kind == 'event'".to_owned());
+    let example = repaired(source, env).unwrap_or_else(|| "kind == 'event'".to_owned());
     let mut diagnostic = Diagnostic::error("trace.filter", error.render(source))
         .at("--filter")
         .found(error.to_string())
@@ -838,7 +849,7 @@ pub fn query_trace<D: Domain>(
     let condition: Option<Condition> = query
         .filter
         .map(|text| {
-            taktsim_model::expr::condition(text, &env).map_err(|e| filter_failure(text, &e))
+            taktsim_model::expr::condition(text, &env).map_err(|e| filter_failure(text, &e, &env))
         })
         .transpose()?;
     let canonical = condition.as_ref().map(|c| c.expr().to_string());
