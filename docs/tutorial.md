@@ -305,14 +305,14 @@ decide it (as text, `--details` says it in words): for the packing station's
 busy share it `needs` `more_seeds`, `seeds` is 18 and `seeds_are` is `at_least`,
 if the gap and the spreads stay where they are, and `run_arguments` is what to
 give `taktsim run`, `--seed 1..18`. More weeks of data narrow the measured side.
-
-A file that holds almost nothing does not pass. When the readings stop in the
-middle of every shift they reach, or are fewer than ten, `compare` exits with
-code 5, `failed_because` says why, and `next_step.readings` gives the dates the
-data should cover.
 (The interval is wider than 95 %: the comparison spreads its 5 % error rate
 over the values it judges, so that the verdict holds for all of them
 together.)
+
+A file that holds almost nothing does not pass. When the readings stop in the
+middle of every shift they reach, or are fewer than ten, `compare` exits with
+code 5, `failed_because` says why, and `next_step` says what to add: where the
+file does not cover the time compared, its `readings` gives the dates it should.
 
 ## 9. A what-if
 

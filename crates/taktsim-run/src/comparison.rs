@@ -279,7 +279,7 @@ record! {
         req threshold: ThresholdEntry => "The threshold.",
         opt over: Option<Over> => "The window of each compared period, from the period's start; absent with calendar shifts, where it is the shift.",
         req verdict: String => "`agrees`: shown within the threshold. `differs`: the gap is beyond the threshold by more than chance explains. `cannot_tell_yet`: the data are too few to say, for the `reason`. `not_judged`: no interval could be formed, for the `reason`.",
-        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
         opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap. True beside `cannot_tell_yet`, more data could show that the value differs, not that it agrees.",
         opt differs_beyond: Option<f64> => "For `not_shown_within`: how large a gap these data could not show.",
         opt next_step: Option<NextStep> => "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
@@ -454,7 +454,7 @@ record! {
     /// assert_eq!(step.needs, ["more_seeds"]);
     /// ```
     pub struct NextStep ("what would help to decide a value", "{needs: [more_seeds], seeds: 18, seeds_are: about, run_arguments: [\"--seed\", \"1..18\"]}") {
-        req needs: Vec<String> => "What would help, any one of them: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`. An open word.",
+        req needs: Vec<String> => "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`. An open word.",
         opt seeds: Option<u64> => "How many seeds could show the value within its threshold, if the gap and the spreads stay where they are.",
         opt seeds_are: Option<String> => "How good `seeds` is: `about`, or `at_least` where only a lower bound is known.",
         opt run_arguments: Option<Vec<String>> => "For `more_seeds`: arguments that `taktsim run` accepts for this model, in place of the `--seed` it was run with. More than 1,000 seeds need a budget of runs and of seconds; the seconds are a suggestion, an hour.",
