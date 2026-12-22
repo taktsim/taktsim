@@ -36,7 +36,7 @@ only with `compare`, hand-computed reference cases and public data.
 
 The viewer comes before Calibrate because the owner wants to see the line first (2026-12-22).
 Until then it was due "no later than" Optimize, whose playback builds on it. Its scope and
-criteria are the ones it had: the WebAssembly engine build, line and station levels, state glow
+criteria are the ones it had, but for the machine it is measured on: the WebAssembly engine build, line and station levels, state glow
 and live reload. Playback with scrubbing, the comparison views and parameter editing stay with
 Optimize. The price: fitting a model to data comes another version later, and until then a
 person fits by hand with `compare`; and a laptop to measure the viewer on is needed for v0.4

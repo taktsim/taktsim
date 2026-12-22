@@ -215,4 +215,8 @@ reviewed in 2023:
 - **The engine's targets** stay on the CI proxy runner (ADR-0040), and measuring
   them again on a physical machine waits for a laptop of the class. A run on this
   one may be reported beside them, labelled, and is not evidence that a target is
-  met.
+  met. So a release report includes a physical machine from v0.4 on for the
+  viewer's targets only.
+- **An exception, for the viewer only:** "Numbers from developer machines are
+  never evidence" ("Measurement") still holds for everything else.
+- **Scrubbing within 200 ms** (§14) is judged in v0.6, when scrubbing comes.
