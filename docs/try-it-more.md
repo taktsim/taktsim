@@ -1026,3 +1026,97 @@ many](concepts/06-starving-blocking.md#when-one-part-becomes-many).
 
 **Look for:** Would you have expected the saw to wait? Is there a cut like this in a line you
 know, and can you say how many pieces it gives?
+
+## 15. A week of orders
+
+You'll see which of this week's orders finish late, and whether a second welder would help.
+
+In a new, empty folder, save the orders as `week.csv` (or copy
+`benchmarks/try-it/orders/week.csv`). A release date is the day an order may start, a
+due date the day by whose end it has to be finished; both can also have a time, as in
+`2026-03-02T14:00`.
+
+```csv
+id,variant,quantity,release,due
+W10-01,small,200,2026-03-02,2026-03-02
+W10-02,large,160,2026-03-02,2026-03-02
+W10-03,small,140,2026-03-02,2026-03-03
+W10-04,small,170,2026-03-03,2026-03-03
+W10-05,large,150,2026-03-03,2026-03-04
+W10-06,small,220,2026-03-03,2026-03-04
+W10-07,large,170,2026-03-04,2026-03-05
+W10-08,small,160,2026-03-04,2026-03-05
+W10-09,small,130,2026-03-05,2026-03-06
+W10-10,large,110,2026-03-05,2026-03-06
+```
+
+Save the line beside it as `line.yaml` (or copy `benchmarks/try-it/orders/line.yaml`). It
+works one shift a day. The source has no arrival times: `releases: orders` makes it give
+out the parts of the list, order by order.
+
+```yaml
+format: "1.0"
+model: {name: order-line, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 5d}
+orders: {from: week.csv}
+components:
+  - id: early
+    type: ShiftCalendar
+    pattern: [{shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00"}]
+  - {id: source, type: Source, releases: orders}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 20 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: normal, mean: 60s, sd: 6s}
+    cycle_time_by_variant: {large: {dist: normal, mean: 90s, sd: 9s}}
+    setup: {per_variant: 15min}
+    mtbf: {dist: exponential, mean: 4h}
+    mttr: {dist: exponential, mean: 30min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+shifts:
+  - {calendar: early, applies_to: [cut, weld], work: pause, repairs: pause, failures: pause}
+```
+
+```sh
+taktsim run line.yaml --seed 1..20
+```
+
+```text
+In 120 h, order-line made 1597 ± 19 parts, 13.31 ± 0.16 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+
+Orders on time                78 ± 10 % of the 10 due
+Order from release to finish  average 31 h 40 min
+Last order finished           after 101 h 40 min, in the 17 runs that finished every order
+
+Late order  late in        then late by
+W10-02      14 of 20 runs  6 h 56 min
+W10-08      11 of 20 runs  7 h 40 min
+W10-06      8 of 20 runs   7 h 40 min
+…
+W10-05      1 of 20 runs   6 h 6 min
+W10-09      1 of 20 runs   6 h so far, not finished
+…
+```
+
+The twenty runs are the same week with twenty different sets of breakdowns. `W10-02` is late
+in most of them, so its date is too early for this line. `W10-05` is late in only one: that
+is bad luck. Now the same week with a second welder beside the first:
+
+```sh
+taktsim run line.yaml --seed 1..20 --set "components.weld.capacity=2 parts"
+taktsim what-if <first-id> <second-id> --metric "on_time()"
+```
+
+```text
+Higher with the change: orders on time, 78 % → 100 %, by 22 ± 10 percentage points.
+…
+```
+
+To ask about one order, name it: `--metric "lateness()[order=W10-02]"`. A run with
+`--details` lists every order.
+
+**Look for:** Could you plan with this list of late orders, and what is missing in it that
+you would want to know on a Monday morning?

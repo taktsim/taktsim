@@ -82,6 +82,38 @@ control:
 > "Moved out of v0.2"). The spec (§4) names Kanban card counts but does not
 > give them a syntax yet.
 
+## Orders with due dates
+
+Takt time spreads the demand evenly over the day. A plan is often a list instead: this many
+of that part, not before one date, finished by another. A line can then be fast enough and
+still deliver late, because the [orders](glossary.md#order) wait for each other.
+
+```yaml
+format: "1.0"
+model: {name: two-orders, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 8h}
+orders:
+  - {id: large, quantity: 300 parts, release: "2026-03-02", due: "2026-03-02T12:00"}
+  - {id: small, quantity: 100 parts, release: "2026-03-02", due: "2026-03-02T09:00"}
+components:
+  - {id: list, type: Source, releases: orders}
+  - {id: weld, type: Machine, cycle_time: 45s}
+  - {id: sink, type: Sink}
+flow:
+  - [list, weld, sink]
+```
+
+The large order takes 300 × 45 s = 3 h 45 min and is finished at 9:45, well before noon.
+The small one needs only 1 h 15 min, but it starts at 9:45 and is finished at 11:00, two
+hours late. Put the small order first in the list, and it is finished at 7:15 and the large
+one at 11:00: both on time, with the same welder and the same work.
+
+> **In taktsim.** A Source with `releases: orders` gives out the orders by release date, and
+> those of the same date as they stand in the list. The result names the orders that are
+> late and by how much, the share on time ([on-time delivery](glossary.md#on-time-delivery)),
+> and, over many runs, in how many of them each order was late. A scrapped part is not made
+> again: its order is finished short, and the result says so.
+
 ## The numbers
 
 Line B with unlimited buffers and a CONWIP cap from 1 to 40 parts:
