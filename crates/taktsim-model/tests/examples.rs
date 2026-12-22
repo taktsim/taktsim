@@ -269,10 +269,11 @@ fn the_spec_routing_example_waits_for_m6() {
 fn the_spec_v0_2_examples_are_not_v0_1() {
     let release = spec_block("control:\n  release:");
     let document = format!("{ROUTING_HEAD}flow: [[source, cut, pack]]\n{release}");
-    assert_eq!(
-        errors_of(&document),
-        ["control @ 14:1 UnknownField", "orders @ 16:1 UnknownField"]
-    );
+    assert_eq!(errors_of(&document), ["control @ 14:1 UnknownField"]);
+    let orders = spec_block("orders:");
+    let orders = &orders[..orders.find("components:").unwrap()];
+    let document = format!("{ROUTING_HEAD}flow: [[source, cut, pack]]\n{orders}");
+    assert_eq!(errors_of(&document), ["orders @ 14:1 UnknownField"]);
 
     let materials = spec_block("materials:");
     let document = format!(
