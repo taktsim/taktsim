@@ -1,6 +1,6 @@
 # ADR-0059: A container image, published to quay.io
 
-- Status: proposed (needs the owner's explicit acceptance)
+- Status: accepted (2026-12-22, PR #235), by the owner's approval of that pull request
 - What the owner clicks: [Releasing](../releasing.md#the-container-image)
 
 ## Context
