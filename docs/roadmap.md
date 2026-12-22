@@ -206,7 +206,7 @@ with its interval, on one screen.
 
 ### M22 — Rework beside the line, and inspection per variant
 
-Status: done (2026-12-22, PR #211); designed in ADR-0053 (PR #208).
+Status: done (2026-12-22, PR #213); designed in ADR-0053 (PR #208).
 
 **After it:** a test with a repair bench beside it (`test → repair →
 test`, where only units sent to rework go to the bench) is a model taktsim
