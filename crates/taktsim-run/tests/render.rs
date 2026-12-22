@@ -118,6 +118,33 @@ fn edges_carry_their_routing_words() {
 }
 
 /// An invalid model is exit 1 with its `model.*` errors, as `validate` gives them.
+/// `rework_to` is a dotted arrow beside the edges of `flow`, so a repair bench hangs
+/// together with its line (ADR-0053).
+#[test]
+fn rework_to_is_a_dotted_arrow() {
+    let text = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+        components:\n- {id: source, type: Source}\n\
+        - {id: test, type: Inspection, inspection_time: 40s, rework_rate: 8%, rework_to: repair}\n\
+        - {id: repair, type: Machine, cycle_time: 5min}\n- {id: pack, type: Sink}\n\
+        flow: [[source, test, pack], [repair, test]]\n";
+    let arrows: Vec<String> = diagram(text, Format::Yaml)
+        .text
+        .lines()
+        .filter(|line| line.contains("> ") || line.contains(">|"))
+        .filter(|line| !line.contains('['))
+        .map(|line| line.trim().to_owned())
+        .collect();
+    assert_eq!(
+        arrows,
+        [
+            "c0 --> c1",
+            "c1 --> c3",
+            "c2 --> c1",
+            "c1 -.->|\"rework_to\"| c2"
+        ]
+    );
+}
+
 #[test]
 fn an_invalid_model_gives_its_errors() {
     let failure = render(
