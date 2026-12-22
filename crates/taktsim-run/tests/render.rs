@@ -117,7 +117,6 @@ fn edges_carry_their_routing_words() {
     );
 }
 
-/// An invalid model is exit 1 with its `model.*` errors, as `validate` gives them.
 /// `rework_to` is a dotted arrow beside the edges of `flow`, so a repair bench hangs
 /// together with its line (ADR-0053).
 #[test]
@@ -145,6 +144,7 @@ fn rework_to_is_a_dotted_arrow() {
     );
 }
 
+/// An invalid model is exit 1 with its `model.*` errors, as `validate` gives them.
 #[test]
 fn an_invalid_model_gives_its_errors() {
     let failure = render(

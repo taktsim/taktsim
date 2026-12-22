@@ -2461,3 +2461,71 @@ pub fn standard_schema() -> Result<Json, CatalogError> {
     );
     Ok(model_schema(catalog).with("description", &description.as_str()))
 }
+
+#[cfg(test)]
+mod tests {
+    use taktsim_model::{Format, Loader};
+
+    use super::{Domain, Flow};
+
+    /// The bound on the lane of each of `ids`, in a line of these components and flow.
+    #[allow(clippy::unwrap_used)] // Test helper.
+    fn bounds(components: &str, flow: &str, ids: &[&str]) -> Vec<Option<u64>> {
+        let registry = crate::standard().unwrap();
+        let text = format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{type: terminating, horizon: 1h}}\n\
+             components:\n- {{id: source, type: Source}}\n- {{id: sink, type: Sink}}\n{components}\nflow: {flow}\n"
+        );
+        let model = Loader::new(registry.catalog())
+            .load_str(&text, Format::Yaml)
+            .unwrap();
+        let shared = Flow::prepare(model.document(), registry.roles()).unwrap();
+        ids.iter().map(|id| shared.return_bound(id)).collect()
+    }
+
+    /// ADR-0053 §3: the places of the loop where new parts enter it only at its one
+    /// return target, none elsewhere, and 0 at a station no way back goes to.
+    #[test]
+    fn a_lane_is_bounded_where_new_parts_enter_only_at_the_return_target() {
+        let weld = "- {id: weld, type: Machine, cycle_time: 1min, capacity: 2 parts}\n\
+                    - {id: buf, type: Buffer, capacity: 3 parts}\n";
+        let qc = |to: &str| {
+            format!(
+                "- {{id: qc, type: Inspection, inspection_time: 1min, rework_rate: 5%, rework_to: {to}}}"
+            )
+        };
+        let ids = ["weld", "qc"];
+        // 2 + 3 + 1 places.
+        assert_eq!(
+            bounds(
+                &format!("{weld}{}", qc("weld")),
+                "[[source, weld, buf, qc, sink]]",
+                &ids
+            ),
+            [Some(6), Some(0)]
+        );
+        // New parts enter at `qc`: `weld` is a bench.
+        assert_eq!(
+            bounds(
+                &format!("{weld}{}", qc("weld")),
+                "[[source, qc, sink], [weld, buf, qc]]",
+                &ids
+            ),
+            [None, Some(0)]
+        );
+        // Two return targets in one loop.
+        let two = format!(
+            "- {{id: cut, type: Machine, cycle_time: 1min}}\n{weld}{}\n\
+             - {{id: last, type: Inspection, inspection_time: 1min, rework_rate: 5%, rework_to: cut}}",
+            qc("weld")
+        );
+        assert_eq!(
+            bounds(
+                &two,
+                "[[source, cut, weld, buf, qc, last, sink]]",
+                &["cut", "weld", "last"]
+            ),
+            [None, None, Some(0)]
+        );
+    }
+}
