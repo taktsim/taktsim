@@ -11,15 +11,16 @@ This page says what is next first, and one line about each finished
 milestone last. The full plans of the finished ones are in Git:
 `git show 33f4d47:docs/roadmap.md`.
 
-## Next steps (2026-12-21)
+## Next steps (2026-12-22)
 
 Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20) and v0.2.1 (2026-12-21);
 how each went is in [`docs/releasing.md`](releasing.md). Every milestone of
 v0.1 and v0.2 is done.
 
 **Next is the release of v0.3 Lines** (ADR-0050): which kinds of line a model
-can describe. M21 to M25 are done. So the next step is **M26**, the release
-pull request; tagging and publishing are the owner's. Then v0.4 Calibrate.
+can describe. M21 to M25 are done. M26, the release pull request (PR #229),
+waits for the owner's approval; after it merges the owner tags and publishes
+0.3.0 ([`docs/releasing.md`](releasing.md)). Then comes v0.4 Calibrate.
 
 Meanwhile, at no cost to the milestones: a measurement of CI time ("Before
 v0.3" below).
@@ -54,7 +55,7 @@ dates, and stations that act together. Its acceptance criteria are spec
 §11's row "v0.3 Lines"; `calibrate` comes after it (v0.4), so each item is
 checked with `compare`, hand-computed reference cases and public data.
 
-Status: under way; M21 to M25 are done. The owner decided the cut below on
+Status: built; its release is M26. The owner decided the cut below on
 2026-12-21 (PR #187): the order, the agent interface as M21, and what a
 value with almost no data reads as. Each milestone's ADR is written when the
 milestone starts, from 0052 on. The milestones continue v0.2's numbers, one
@@ -133,7 +134,8 @@ The criteria of the agent interface, which the owner placed in v0.3 on
 ### M21 — An agent reads less and guesses less
 
 Status: done. M21a (2026-12-22, PR #204), M21b (2026-12-22, PR #207) and M21c
-(2026-12-22, PR #206 and PR #220). Designed in
+(2026-12-22, PR #206 and PR #220). Not done yet: #181's six tasks again with
+the new program (under "Tests"), a report and not a gate. Designed in
 ADR-0052 (PR #193, 2026-12-21). Part of v0.3, as its first milestone (owner,
 2026-12-21).
 
@@ -473,7 +475,7 @@ lots against a quicker changeover (step 17).
 Status: in progress. The acceptance checklist
 ([`docs/v0.3-acceptance.md`](v0.3-acceptance.md), with the performance figures), the
 reality check ([`docs/reality-check-v0.3.md`](reality-check-v0.3.md)) and the Try it
-pages are done (2026-12-22); the release pull request is left.
+pages come with the release pull request, PR #229.
 
 - Acceptance checklist `docs/v0.3-acceptance.md`: each of C1 to C16,
   linked to its test or report.
