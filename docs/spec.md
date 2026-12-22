@@ -538,10 +538,84 @@ The glow is the guide: red at plant level means something inside is down, and fo
 
 **Visual language**
 
-- Isometric fine-line drawings in which activity is light: a working machine glows, an idle one is dark, a failed one glows red, a blocked buffer pulses. The iso-glow skill (MIT license) is the reference for this style.
+- Isometric fine-line drawings in which activity is light: a working machine glows, an idle one is dark, a failed one glows red and is the only one that pulses (amended 2026-12-22, PR #233: a blocked buffer pulsed too). The iso-glow skill (MIT license) is the reference for this style.
 - Every component type has a symbol in the library, drawn once and reused; a component proposal must include its symbol. Symbols scale with the zoom level: a simple glyph from far away, the full drawing up close.
 - Colour is never the only signal: states also differ in pattern and icon, for colour-blind users and for printouts. Light and dark themes. All interface text is translatable from the start; German and English ship with the first viewer release.
 - Layout is computed automatically from the flow graph (default: ELK layered layout) and can be adjusted by hand; positions are stored in a separate `*.layout.json` file so the model itself stays clean.
+
+**What the first viewer shows (v0.4)**
+
+The owner agreed to this look on 2026-12-22, on one small line. It is the line and station levels of the table above, with the results of one run beside them.
+
+**The idea.** A factory at night, where light is work. What works is lit, what waits is dark, what failed glows red and is the only thing that pulses. So a disturbance is something one sees travel: the places before it fill up, and the light goes out behind it.
+
+**It answers, in this order:** Is this my line? What is happening now? Why is this station not working? When did it start? How much has been delivered? What answers none of these is left out.
+
+**Moments the viewer is judged by**
+
+1. *Opening:* the line rises from the floor, station by station along the flow, in under two seconds, and starts to play.
+2. *A breakdown spreads:* red at the station, a full rack before it, darkness behind it.
+3. *Scrubbing:* a whole shift under one movement of the hand, forwards and backwards, with no wait.
+4. *An agent points:* the view travels to the station and the moment, says who moved it, and offers the way back.
+5. *An agent edits:* the new station rises where it belongs, while camera and moment stay.
+
+**One window, four areas**
+
+| Area | Content |
+| --- | --- |
+| Top bar | model, "one run, seed 7", whether the file is watched; present, language, theme, keys |
+| Drawing | the line, in all the space that is left |
+| Side panel | nothing selected: delivered, units on the line, the stations in words. Selected: that station or buffer |
+| Time bar | play, step, speed (1, 10, 60, 600, 3,600 times), clock, and the strip of the run |
+
+Below 900 pixels of width the panel lies under the drawing, so it fits the browser pane of Claude Code Desktop.
+
+**Drawing.** Everything is built from square steps, on a floor of square steps that the stations light up.
+
+| Component | Drawing | What moves |
+| --- | --- | --- |
+| Source | a gate | units appear |
+| Machine | a bench with a head over it | the head travels with the cycle; eight steps on its front show the progress. With room for several units, each step is a unit in work; above eight, a bar shows the fill |
+| Assembly | an open frame, a tray per material | parts in the tray |
+| Split | as Machine, with several exits | pieces leave |
+| Inspection | a gate over the bench | a plane of light passes over the unit; scrap collects beside it |
+| Buffer | a row of places, one per unit; above 20, a bar | units move up |
+| Line | a frame around its stations | with a takt, all units advance at once; with a common changeover, all stations change over together |
+| Sink | a pallet | the pile of what was delivered |
+| ShiftCalendar | a clock at the edge of the floor, and a thin band above the strip of the run | the band is lit in working time and dark in breaks, planned stops and planned time off |
+
+The steps of a path light up as a unit passes. From 600 times on, a station's light is its share of working time over the last half second of watching, as in a long exposure, so nothing flickers (both numbers are initial). A paused view always shows the exact state.
+
+**States.** Every state can be told apart without colour and without motion, by its pattern or its icon. The words are those of the CLI's text.
+
+| State | Light and pattern | Icon |
+| --- | --- | --- |
+| working | fully lit | none |
+| idle; waiting for parts | dark, outline only | dash; open arrow |
+| stuck: next station full | half lit, hatched | arrow against a bar |
+| waiting for the line to move (a finished station of a Line with a takt) | half lit, plain | three dots |
+| broken down | red, crossed out, pulsing | cross |
+| releasing parts (a Source) | a lit gate, faint | none |
+| changing over | half lit, dotted | two arrows in a circle |
+| in a planned stop; planned time off | dark, dotted outline; dark, faint | two bars; moon |
+
+A Line's state is on its frame: lit while it runs, an outline while it is empty, and half lit while it is "waiting for a late station", which alone stays fully lit. In its other states the frame looks as a station does.
+
+**The strip of the run** is the bar to scrub on: one row per station in the order of the flow, up to eight (above that, those with the most time broken down, changing over or stuck). The same patterns as in the drawing, the time not played yet dimmed. With a station selected, its row alone; with a buffer selected, its fill over time. It is there to find a moment, not to print or compare: the result charts of section 4 stay in v0.7.
+
+**The station panel** says the state in one sentence with its reason, such as "Waiting for parts. queue is empty. weld is broken down.", then the order and variant in work, what waits in front, the times the model states, the share of time so far, and the last events, each a click away. The reason names only what the trace records; finding the cause over a whole run is `explain` (v0.6).
+
+**Honest numbers.** The viewer shows one run and says so. It shows no error bar of its own and names the command that gives one.
+
+**Clicks and keys.** Click selects; double click or Enter goes there; Esc clears, then shows the whole line; drag, wheel and pinch move and zoom. Space plays; ← → step to the event before or after, with Shift to the start of the breakdown, changeover or planned stop before or after, of the selected station or else of any; + − speed; F whole line; P presentation; ? this list. The mark of keyboard focus is in ink, not acid.
+
+**Presentation** hides the controls and the panel; the line, the clock, what was delivered and the strip stay, so that the line fills a screen on a wall or in a meeting. Esc leaves it.
+
+**When something is off.** A file that does not load: the last drawing stays, dimmed, under the error with its path and fix; on the first opening the error stands in the drawing's place. The run ends or stands still: playing stops and says why. The local server is gone: playing goes on, and the top bar says that changes are no longer seen.
+
+**The look** is the Taktsim design system (`website/theme/tokens.json`): black first, with a light theme of the same drawing in which work is dark ink; square corners, hairlines, no shadows; JetBrains Mono for labels and numbers, Inter for sentences. One acid mark in the content, beside the one in the logo: the floor around what is selected, otherwise the playhead. `signal` is for failures only. The viewer adds two things to the system: light spills from what works or has failed, and from nothing else; and things move, but only what moves in the run, the camera, and a line that is being built. Ids keep the spelling of the model file.
+
+**For everyone.** All of it works by keyboard; the list of stations says in words what the drawing shows; with reduced motion, units jump, nothing pulses and the camera cuts. German and English from the start; ids are never translated.
 
 **Time controls**
 
