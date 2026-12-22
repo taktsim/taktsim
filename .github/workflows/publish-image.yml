@@ -220,7 +220,7 @@ jobs:
       - shell: bash
         run: |
           if ! skopeo inspect --raw "docker://ghcr.io/$REPOSITORY:$VERSION" >manifest; then
-            echo "::error::the image is not public: make the package public, then re-run this job (docs/releasing.md)"
+            echo "::error::nobody can pull the image yet; if the package is private, make it public, then re-run this job (docs/releasing.md)"
             exit 1
           fi
           got=$(sha256sum manifest | cut -d' ' -f1)

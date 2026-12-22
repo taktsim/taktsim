@@ -45,6 +45,10 @@ grant='packages["'\'']?:[[:space:]]*["'\'']?write|write-all'
 # A file without comments and empty lines, with continued lines joined.
 code() { tr -d '\r' <"$1" | grep -vE '^[[:space:]]*(#|$)' | sed -E ':a; /\\$/ { N; s/\\\n[[:space:]]*/ /; ta }'; }
 
+# Every line that grants something for packages and is not just `packages: read`,
+# however it is quoted, spaced or continued on the next line.
+grants() { grep -E "packages[\"']?[[:space:]]*:" | grep -vE '^ +packages: read$' || true; }
+
 read_file=0
 for f in "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml "$root"/ci/*.sh; do
   [ -f "$f" ] || continue
@@ -56,6 +60,11 @@ for f in "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml "$root
   while IFS= read -r hit; do
     err "${f#"$root"/}: $hit" "a way to publish an image (only $name may)"
   done < <(code "$f" | grep -E -- "$push|$grant" || true)
+  case "$f" in *.yml | *.yaml)
+    while IFS= read -r hit; do
+      err "${f#"$root"/}: $hit" "a grant for packages, other than 'packages: read'"
+    done < <(code "$f" | grants) ;;
+  esac
 done
 
 if [ ! -f "$file" ]; then
@@ -95,7 +104,7 @@ verify=$(block "$text" '  verify:')
 # Everything but the job publish: the same rules as for any other file.
 rest=$(awk '/^  publish:$/ { off = 1; next } /^ ? ?[^ ]/ { off = 0 } !off' <<<"$text")
 none "$rest" "$push|id-token|ACTIONS_ID_TOKEN" "a login or a push outside the job publish"
-none "$(grep -E 'packages["'\'']?[[:space:]]*:' <<<"$rest" | grep -vxE ' +packages: read' || true)" '.' "a grant for packages outside the job publish"
+none "$(grants <<<"$rest")" '.' "a grant for packages outside the job publish"
 grep -qE '^ +(if ! )?git merge-base --is-ancestor [^#]*origin/main' <<<"$verify" ||
   bad "the job verify does not run 'git merge-base --is-ancestor ... origin/main'"
 grep -qE '^ +(- )?run: ci/image-guard\.sh$' <<<"$verify" || bad "the job verify does not run ci/image-guard.sh"

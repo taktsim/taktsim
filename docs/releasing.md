@@ -232,9 +232,12 @@ anywhere.
 
 **This protects less than the crates' approval.** GitHub's registry takes an image from any
 workflow of this repository, so whoever can push a branch, the agents and the bot
-included, could publish one with a workflow of their own, without asking you (ADR-0059
-§5, your decision). If an image appears that you did not approve, delete it on the
-[package's page](https://github.com/orgs/taktsim/packages) and find out who pushed it.
+included, could publish, replace or delete one with a workflow of their own, without asking
+you (ADR-0059 §5, your decision). A replaced image keeps its version and gets another
+digest (`sha256:…`). To check one, compare the digest on the [package's
+page](https://github.com/orgs/taktsim/packages) with the one in the summary of the run you
+approved. If it differs, or a version appears that you did not approve, delete it there and
+find out who pushed it.
 
 ### Once: the environment `ghcr`
 
@@ -262,15 +265,15 @@ GitHub keeps the files of its release run: 90 days.
 4. Before you approve, check on the run's page that you started it, just now, and that it
    runs on `main`. Then **Review deployments → ghcr → Approve and deploy**. If anything
    differs, or `publish` did not wait for you, click **Reject** or **Cancel workflow**.
-5. **The first time only:** if the job `confirm` fails and says that the image is not
-   public, open the [package's page](https://github.com/orgs/taktsim/packages), **Package
+5. **The first time only:** if the job `confirm` fails and says that nobody can pull
+   the image, open the [package's page](https://github.com/orgs/taktsim/packages), **Package
    settings → Change visibility → Public**, and then **Re-run failed jobs** on the run's
    page. If GitHub does not offer **Public**, allow it first in the organization's
    **Settings → Packages**. A public package cannot be made private again.
 6. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
    Docker](install.md#with-docker) once: no machine of ours checks that part.
 
-A published version is never replaced: the workflow refuses a version that has an image.
+This workflow never replaces a version: it refuses one that has an image.
 If an image is bad, delete that version on the package's page, and publish the fix as the next version.
 
 ## Once, after 0.1.0: trusted publishing, then no token
