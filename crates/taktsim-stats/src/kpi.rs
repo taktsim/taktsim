@@ -133,6 +133,21 @@ pub enum Fact {
         /// The class.
         class: u16,
     },
+    /// `item`, just created, takes over from `main`, which is still alive: its release
+    /// time and its classes, but for `dimension`, in which it is of `class` (ADR-0054
+    /// §7).
+    Assembled {
+        /// When.
+        time: SimTime,
+        /// The new item.
+        item: u64,
+        /// The item it takes over from.
+        main: u64,
+        /// The dimension in which it differs, such as a material.
+        dimension: u16,
+        /// Its class there.
+        class: u16,
+    },
 }
 
 impl Fact {
@@ -147,6 +162,7 @@ impl Fact {
             | Self::Outcome { time, .. }
             | Self::Consumed { time, .. }
             | Self::Finished { time, .. }
+            | Self::Assembled { time, .. }
             | Self::Change { time, .. } => Some(time),
             Self::Class { .. } => None,
         }
@@ -370,6 +386,11 @@ struct PlaceFold {
     verdicts: Verdicts,
     /// Changes begun in the window, by dimension, from and to.
     changes: BTreeMap<(u16, u16, u16), u64>,
+    /// Items here, by class of the dimension of [`KpiFold::by_class`].
+    level_by_class: BTreeMap<u16, Level>,
+    /// Items consumed since the fold began, before its window too, by class of that
+    /// dimension.
+    consumed: BTreeMap<u16, u64>,
 }
 
 impl PlaceFold {
@@ -392,6 +413,8 @@ impl PlaceFold {
             ideal_nanos: 0,
             verdicts: Verdicts::default(),
             changes: BTreeMap::new(),
+            level_by_class: BTreeMap::new(),
+            consumed: BTreeMap::new(),
         }
     }
 }
@@ -405,6 +428,36 @@ struct ItemFold {
     classes: Vec<(u16, u16)>,
     /// The cycles awaiting a verdict: where, and when each ended (ADR-0039 §4).
     pending: Vec<(u32, SimTime)>,
+}
+
+impl ItemFold {
+    fn class_in(&self, dimension: Option<u16>) -> Option<u16> {
+        self.classes
+            .iter()
+            .find(|(of, _)| Some(*of) == dimension)
+            .map(|(_, class)| *class)
+    }
+}
+
+/// One item more or one fewer.
+#[derive(Debug, Clone, Copy)]
+enum Step {
+    Up,
+    Down,
+}
+
+/// Moves the level of `class` in `levels`, whose window starts at `start`.
+fn step(
+    levels: &mut BTreeMap<u16, Level>,
+    class: u16,
+    (start, time): (SimTime, SimTime),
+    by: Step,
+) {
+    let level = levels.entry(class).or_insert_with(|| Level::new(start));
+    match by {
+        Step::Up => level.up(time),
+        Step::Down => level.down(time),
+    }
 }
 
 /// The KPI fold: push facts in order, and say where the window ended last.
@@ -439,6 +492,10 @@ pub struct KpiFold {
     now: SimTime,
     places: Vec<PlaceFold>,
     wip: Level,
+    /// The dimension whose classes also have levels of their own, if one was asked for.
+    leveled: Option<u16>,
+    /// Items released, by class of that dimension.
+    wip_by_class: BTreeMap<u16, Level>,
     items: BTreeMap<u64, ItemFold>,
     peak_alive: u64,
     /// System WIP over intervals from time zero, if asked for.
@@ -477,6 +534,8 @@ impl KpiFold {
                 .map(|spec| PlaceFold::new(spec, start))
                 .collect(),
             wip: Level::new(start),
+            leveled: None,
+            wip_by_class: BTreeMap::new(),
             items: BTreeMap::new(),
             peak_alive: 0,
             wip_series: None,
@@ -486,6 +545,29 @@ impl KpiFold {
             window_reports: Vec::new(),
             window_verdicts: Vec::new(),
         }
+    }
+
+    /// The same fold, which also keeps the items in the system and at each place, and
+    /// what each place consumed, per class of `dimension`. Call it before the first
+    /// fact.
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let places = [PlaceSpec::new(0, Creation::InSystem, 0)];
+    /// let mut fold = KpiFold::new(&places, SimTime::START).by_class(0);
+    /// fold.push(Fact::Created { time: "1s".parse()?, item: 1, by: 0 })?;
+    /// fold.push(Fact::Class { item: 1, dimension: 0, class: 7 })?;
+    /// let report = fold.finish("4s".parse()?)?;
+    /// assert_eq!(report.mean_wip_of(7), Some(0.75));
+    /// assert_eq!(report.mean_wip_of(8), Some(0.0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn by_class(mut self, dimension: u16) -> Self {
+        self.leveled = Some(dimension);
+        self
     }
 
     /// The same fold, which also reports each of `windows`, `[from, to)`, in the same
@@ -568,6 +650,11 @@ impl KpiFold {
                 in_progress: rebase(&place.in_progress),
                 state: place.state.map(|(state, _)| (state, from)),
                 first_state: place.state.map(|_| from),
+                level_by_class: place
+                    .level_by_class
+                    .iter()
+                    .map(|(class, level)| (*class, rebase(level)))
+                    .collect(),
                 ..PlaceFold::new(&place.spec, from)
             })
             .collect();
@@ -576,6 +663,12 @@ impl KpiFold {
             now: self.now,
             places,
             wip: rebase(&self.wip),
+            leveled: self.leveled,
+            wip_by_class: self
+                .wip_by_class
+                .iter()
+                .map(|(class, level)| (*class, rebase(level)))
+                .collect(),
             items: self.items.clone(),
             peak_alive: u64::try_from(self.items.len()).unwrap_or(u64::MAX),
             wip_series: None,
@@ -716,6 +809,13 @@ impl KpiFold {
                 dimension,
                 class,
             } => self.class(item, dimension, class),
+            Fact::Assembled {
+                time,
+                item,
+                main,
+                dimension,
+                class,
+            } => self.assembled(time, (item, main), (dimension, class)),
         }
     }
 
@@ -781,11 +881,23 @@ impl KpiFold {
             place.level.advance(end);
             place.held.advance(end);
             place.in_progress.advance(end);
+            for level in place.level_by_class.values_mut() {
+                level.advance(end);
+            }
             if let Some((state, since)) = place.state {
                 add_state_nanos(&mut place.state_nanos, state, since, end);
             }
         }
         self.wip.advance(end);
+        for level in self.wip_by_class.values_mut() {
+            level.advance(end);
+        }
+        let integrals = |levels: BTreeMap<u16, Level>| -> BTreeMap<u16, u128> {
+            levels
+                .into_iter()
+                .map(|(class, level)| (class, level.integral))
+                .collect()
+        };
         let wip_series = self.wip_series.map(|series| series.finish(end));
         let start = self.start;
         let span = end.as_nanos() - start.as_nanos();
@@ -796,6 +908,7 @@ impl KpiFold {
             span,
             wip_integral: self.wip.integral,
             wip_end: self.wip.value,
+            wip_by_class: integrals(self.wip_by_class),
             items_alive,
             peak_alive: self.peak_alive,
             wip_series,
@@ -821,6 +934,8 @@ impl KpiFold {
                     ideal_nanos: place.ideal_nanos,
                     verdicts: place.verdicts,
                     changes: place.changes,
+                    level_by_class: integrals(place.level_by_class),
+                    consumed: place.consumed,
                 })
                 .collect(),
         })
@@ -908,12 +1023,26 @@ impl KpiFold {
         if first_move {
             state.released = Some(time);
         }
+        let class = state.class_in(self.leveled);
         let place = self.place_mut(from)?;
         place.level.down(time);
         if first_move {
             place.held.down(time);
         }
         self.place_mut(to)?.level.up(time);
+        if let Some(class) = class {
+            let at = (self.start, time);
+            step(
+                &mut self.place_mut(from)?.level_by_class,
+                class,
+                at,
+                Step::Down,
+            );
+            step(&mut self.place_mut(to)?.level_by_class, class, at, Step::Up);
+            if first_move {
+                step(&mut self.wip_by_class, class, at, Step::Up);
+            }
+        }
         if first_move {
             self.wip.up(time);
             self.wip_changed(time);
@@ -936,8 +1065,16 @@ impl KpiFold {
                 time,
             });
         }
+        let class = state.class_in(self.leveled);
+        let at = (self.start, time);
         let place = self.place_mut(by)?;
         place.level.down(time);
+        if let Some(class) = class {
+            step(&mut place.level_by_class, class, at, Step::Down);
+            if how == Gone::Consumed {
+                *place.consumed.entry(class).or_insert(0) += 1;
+            }
+        }
         match state.released {
             Some(released) => {
                 if delivered && in_window {
@@ -959,6 +1096,9 @@ impl KpiFold {
             }
         }
         if state.released.is_some() {
+            if let Some(class) = class {
+                step(&mut self.wip_by_class, class, at, Step::Down);
+            }
             self.wip.down(time);
             self.wip_changed(time);
         }
@@ -1221,11 +1361,55 @@ impl KpiFold {
                 time: self.now,
             });
         };
+        let before = state.class_in(Some(dimension));
         match state.classes.iter_mut().find(|(d, _)| *d == dimension) {
             Some(entry) => entry.1 = class,
             None => state.classes.push((dimension, class)),
         }
+        if self.leveled != Some(dimension) || before == Some(class) {
+            return Ok(());
+        }
+        // Its levels follow it to its new class.
+        let (at, released) = (state.at, state.released.is_some());
+        let when = (self.start, self.now);
+        for (of, by) in [(before, Step::Down), (Some(class), Step::Up)] {
+            let Some(of) = of else {
+                continue;
+            };
+            step(&mut self.place_mut(at)?.level_by_class, of, when, by);
+            if released {
+                step(&mut self.wip_by_class, of, when, by);
+            }
+        }
         Ok(())
+    }
+
+    /// `item` takes over from `main`: it entered the system when `main` did.
+    fn assembled(
+        &mut self,
+        time: SimTime,
+        (item, main): (u64, u64),
+        (dimension, class): (u16, u16),
+    ) -> Result<(), StatsError> {
+        self.clock(time)?;
+        let gone = |item: u64| StatsError::ItemNotAlive {
+            item,
+            at: u32::MAX,
+            time,
+        };
+        let from = self.items.get(&main).ok_or_else(|| gone(main))?;
+        let (released, classes) = (from.released, from.classes.clone());
+        let new = self.items.get_mut(&item).ok_or_else(|| gone(item))?;
+        // It counts as in the system from its creation; only its lead time is longer.
+        if new.released.is_some() && released.is_some() {
+            new.released = released;
+        }
+        for (of, value) in classes {
+            if of != dimension {
+                self.class(item, of, value)?;
+            }
+        }
+        self.class(item, dimension, class)
     }
 }
 
@@ -1272,6 +1456,8 @@ pub struct KpiReport {
     span: u64,
     wip_integral: u128,
     wip_end: u64,
+    /// By class of the dimension of [`KpiFold::by_class`].
+    wip_by_class: BTreeMap<u16, u128>,
     items_alive: u64,
     peak_alive: u64,
     wip_series: Option<LevelSeries>,
@@ -1360,6 +1546,23 @@ impl KpiReport {
     #[must_use]
     pub fn mean_wip(&self) -> Option<f64> {
         self.mean(self.wip_integral)
+    }
+
+    /// [`mean_wip`](Self::mean_wip) of the items of `class`, in the dimension given to
+    /// [`KpiFold::by_class`]; 0 for a class not seen. `None` for a window with no time in
+    /// it.
+    ///
+    /// ```
+    /// use taktsim_stats::KpiFold;
+    /// use taktsim_units::SimTime;
+    ///
+    /// let report = KpiFold::new(&[], SimTime::START).by_class(0).finish("1s".parse()?)?;
+    /// assert_eq!(report.mean_wip_of(3), Some(0.0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn mean_wip_of(&self, class: u16) -> Option<f64> {
+        self.mean(self.wip_by_class.get(&class).copied().unwrap_or(0))
     }
 
     /// The time-weighted mean of items created and not yet released, over all places.
@@ -1515,9 +1718,41 @@ pub struct PlaceKpis {
     ideal_nanos: u128,
     verdicts: Verdicts,
     changes: BTreeMap<(u16, u16, u16), u64>,
+    level_by_class: BTreeMap<u16, u128>,
+    consumed: BTreeMap<u16, u64>,
 }
 
 impl PlaceKpis {
+    /// [`mean_level`](Self::mean_level) of the items of `class`, in the dimension given
+    /// to [`KpiFold::by_class`]; 0 for a class not seen. `None` for a window with no time.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).by_class(0).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).and_then(|p| p.mean_level_of(&report, 3)), Some(0.0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn mean_level_of(&self, report: &KpiReport, class: u16) -> Option<f64> {
+        report.mean(self.level_by_class.get(&class).copied().unwrap_or(0))
+    }
+
+    /// What it consumed, by class of the dimension given to [`KpiFold::by_class`]: since
+    /// the fold began, a warm-up included, as the counts of a whole run are.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).by_class(0).finish("1s".parse()?)?;
+    /// assert!(report.place(0).is_some_and(|p| p.consumed_by_class().is_empty()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn consumed_by_class(&self) -> &BTreeMap<u16, u64> {
+        &self.consumed
+    }
+
     /// The nanoseconds of the window in the state at `position`; 0 for none.
     fn nanos_in(&self, position: Option<u16>) -> u64 {
         position

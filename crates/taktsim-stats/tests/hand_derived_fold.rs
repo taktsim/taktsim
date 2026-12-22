@@ -1124,6 +1124,7 @@ proptest! {
                 | Fact::State { .. }
                 | Fact::Outcome { .. }
                 | Fact::Finished { .. }
+                | Fact::Assembled { .. }
                 | Fact::Change { .. }
                 | Fact::Class { .. } => continue,
             }
