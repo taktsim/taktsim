@@ -100,3 +100,4 @@
   - [0055 Split, and pieces grouped into loads](adr/0055-split-and-pieces-grouped-into-loads.md)
   - [0056 Order lists, lateness and on-time delivery](adr/0056-order-lists-lateness-and-on-time-delivery.md)
   - [0057 A paced line](adr/0057-a-paced-line.md)
+  - [0058 A changeover a line makes together](adr/0058-a-changeover-a-line-makes-together.md)

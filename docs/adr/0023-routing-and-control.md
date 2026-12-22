@@ -84,7 +84,8 @@ A rule on a station ranks every part waiting for it. Lower wins; ties go to the 
   result does not depend on the order components are listed in.
 - Its rule replaces an upstream Buffer's `discipline`. `fifo` is not the same as no rule:
   without one, a merge takes the oldest offer.
-- `minimum_setup` takes one place at a time at one instant (disagreement 17).
+- `minimum_setup` takes one place at a time at one instant (disagreement 17). At the first station
+  of a Line with a `setup` it ranks by the Line's (ADR-0058 §1).
 - Means are those of what the sampler draws, a cut-off normal included.
 
 ### 7. Due dates and priorities

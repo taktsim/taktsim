@@ -1,6 +1,8 @@
 # ADR-0057: A paced line
 
 - Status: accepted (2026-12-22, PR #222), by review
+- Changed since by ADR-0058 (`setup`, and a Line without a `takt`, §1; the unit that waits for a
+  changeover, §3, §5, §6; what starts a takt, §3, §7, §8)
 - Blocks: M25a. A changeover that stations make together gets its own record (M25b)
 - Amends: spec §4; ADR-0022 §4, §8, §10; ADR-0054 §3
 
@@ -27,8 +29,9 @@ flow:
 ### 1. `Line`: a component that names its stations
 
 - A `Line` is a component in no edge, as a ShiftCalendar is. `stations` lists at least two, in
-  the order of the flow. `takt` is a constant duration above zero. Both are required.
-- M25b adds a joint changeover as another key, and `takt` can then be left out.
+  the order of the flow. `takt` is a constant duration above zero.
+- `setup` is a changeover its stations make together (ADR-0058). With it, `takt` may be left out;
+  what follows is a Line with one.
 - The engine does not change: the Line tells its stations when to move.
 
 ### 2. Which stations, checked at load
@@ -53,7 +56,8 @@ As soon as all of this holds:
    down or outside its working time**, as a conveyor does: a stop of a minute costs the line a
    minute, also where a station had slack. The other stations go on with their work meanwhile.
    Overtime under `work: finish` does not move the line.
-2. Every station is up, in its working time, and empty or finished with its unit.
+2. Every station is up, in its working time, and empty or finished with its unit; the unit that
+   waits at the first one for a changeover does not count, and stays (ADR-0058 §3).
 3. The component behind has room for the unit of the last station, if it has one.
 4. There is something to move: a unit on the line, or one that enters it.
 
@@ -62,7 +66,7 @@ instant and takes one unit, a returned one before any other. **Without one, an e
 down the line:** if the line waited for the next unit, the last ones before a gap would never come
 off. A unit that comes later waits for the next advance.
 
-**Only an advance that moved a unit starts a takt.** So at the start of a run, and on a line that
+**Only an advance that moved a unit starts a takt,** or the end of a changeover (ADR-0058 §3). So at the start of a run, and on a line that
 has been empty for a takt, a unit enters at once and the takt counts from then.
 
 A station whose work, changeover or missing part outlasts the takt makes the line wait. The next
@@ -89,20 +93,21 @@ The first that holds wins.
 | 5 | `off` | a station is outside working time, but for a planned stop that counts as a loss |
 | 6 | `stopped` | a station is in such a stop |
 | 4 | `down` | a station is down |
+| 7 | `setup` | its stations change over together (ADR-0058 §3) |
 | 0 | `empty` | no unit is on the line |
 | 1 | `running` | the takt is not over |
-| 2 | `overrun` | the takt is over and a station is not finished |
+| 2 | `overrun` | the takt is over and a station is not finished; the unit that waits for a changeover does not count |
 | 3 | `blocked` | all are finished and the component behind has no room |
 
 `state_shares(<line>)` has them as rows, in the order `running`, `overrun`, `blocked`, `empty`,
-`down`, `stopped`, `off`; the last two only where a station's calendar can cause them (ADR-0037
-L2, ADR-0041 §5). The state is not judged while units are between two stations.
+`setup`, `down`, `stopped`, `off`; `setup` only with that key, and the last two only where a
+station's calendar can cause them (ADR-0037 L2, ADR-0041 §5). The state is not judged while units are between two stations.
 
 ### 6. Who stopped the line: `stop_share`
 
 **`stop_share(<line>)`** is the share of the line's planned time (the window less its `off`) in
 which a station held the line: it was down, in a planned stop that counts as a loss, or not
-finished when the takt was over. Time in which the line is `off` counts nowhere. A takt
+finished when the takt was over (but for a unit that waits for a changeover). Time in which the line is `off` counts nowhere. A takt
   that ends as a station goes down is over only after the repair (§7).
 
 - A total without labels, equal to `down` + `stopped` + `overrun` over planned time; and a row
@@ -118,7 +123,7 @@ finished when the takt was over. Time in which the line is `off` counts nowhere.
 | Tag | Message | Fields | Priority |
 | --- | --- | --- | --- |
 | 40 | `StationReport`, station to Line, when it changed | holds a unit u8, finished u8, down u8, rest u8 (0 working, 1 off, 2 stopped), a unit waits to enter u8 | 5 |
-| 41 | `TaktOver`, the Line to itself: decide whether to advance | none | 8 |
+| 41 | `TaktOver`, the Line to itself: decide whether to advance, or to change over | none | 8 |
 | 42 | `ExitOpen`, Line to its last station: it may offer its unit, or no longer | open u8 | 5 |
 | 43 | `Advance`, Line to each other station, from the last to the first | none | 5 |
 | 44 | `LineState`, a note at the start and at each change | state u8 | |
@@ -141,7 +146,7 @@ finished when the takt was over. Time in which the line is `off` counts nowhere.
 ### 8. Runtime invariants
 
 - Units leave the stations of a Line only at an advance, all at that instant.
-- At an advance the last takt has run in full, and no station is down, outside working time or
+- At an advance the last takt has run in full since the last advance or changeover, and no station is down, outside working time or
   unfinished.
 - Outside an advance, no station of a Line offers or accepts a unit of the line. The rule that a
   free place never waits beside an offer (ADR-0022 §10) holds at its first station only at an
