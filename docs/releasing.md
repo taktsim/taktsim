@@ -230,9 +230,20 @@ for Linux on x86-64 and ARM64, from the Linux programs of a release (ADR-0059). 
 crates, only you start it, nothing is published before you approve it, and no token or
 password is stored anywhere.
 
-### Once: quay.io and the environment `quay`
+### Once: the environment `quay`, then quay.io
 
-On [quay.io](https://quay.io), which is Red Hat's; public images are free there:
+**First, on GitHub: Settings → Environments → New environment**, named `quay`:
+
+1. **Required reviewers**: you. Leave **Prevent self-review** unticked.
+2. Untick **Allow administrators to bypass configured protection rules**.
+3. **Deployment branches and tags → Selected branches and tags → Add rule**: **Ref type:
+   Branch**, name `main`. No tag.
+4. Click **Save protection rules**, open the page again, and check all three.
+
+Do this before quay.io: once quay.io trusts the environment, these rules are the only thing
+that stops a publishing job from running without asking you.
+
+**Then, on [quay.io](https://quay.io), which is Red Hat's; public images are free there:**
 
 1. Sign in; it asks you to make a Red Hat account if you have none. Turn on two-factor
    authentication for it.
@@ -253,28 +264,22 @@ On [quay.io](https://quay.io), which is Red Hat's; public images are free there:
    GitHub's. **The end, `:environment:quay`, is what protects the image**: with it, only a
    job you approved can log in. Never enter a subject that ends in a branch.
 
-On GitHub, **Settings → Environments → New environment**, named `quay`:
-
-1. **Required reviewers**: you. Leave **Prevent self-review** unticked.
-2. Untick **Allow administrators to bypass configured protection rules**.
-3. **Deployment branches and tags → Selected branches and tags → Add rule**: **Ref type:
-   Branch**, name `main`. No tag.
-4. Click **Save protection rules**, open the page again, and check all three.
-
 ### For each version
 
 It works for any version from 0.3.0 whose release is published, also later, as long as
 GitHub keeps the files of its release run: 90 days.
 
-1. **Actions → publish-image → Run workflow**, in your browser. **Use workflow from**:
+1. Look at **Settings → Environments → quay** again: you are the required reviewer, admins
+   cannot bypass it, and only the branch `main` is allowed.
+2. **Actions → publish-image → Run workflow**, in your browser. **Use workflow from**:
    **Branch: main**, not the tag. **version**: `0.3.0`, without `v`.
-2. The jobs `verify` and `check` build the image from the programs that the tag's
+3. The jobs `verify` and `check` build the image from the programs that the tag's
    release run tested, and run every reference model in it on both architectures. Then
    `publish` waits.
-3. Before you approve, check on the run's page that you started it, just now, and that it
+4. Before you approve, check on the run's page that you started it, just now, and that it
    runs on `main`. Then **Review deployments → quay → Approve and deploy**. If anything
    differs, or `publish` did not wait for you, click **Reject** or **Cancel workflow**.
-4. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
+5. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
    Docker](install.md#with-docker) once: no machine of ours checks that part.
 
 A published version is never replaced: the workflow refuses a version that has an image.

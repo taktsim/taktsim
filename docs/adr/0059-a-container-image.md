@@ -39,7 +39,8 @@ already has. The workflow refuses a version that has an image. A fix is the next
 
 `publish-image.yml`, started by hand on `main` with the version as input. It runs on `main`, not
 on the tag as `publish.yml` does, so that it can publish versions tagged before it existed or was
-fixed; `main` is protected by pull requests and the owner's approval of `.github/`.
+fixed; `main` is protected by pull requests and by the owner's approval of `.github/`, `ci/` and
+`packaging/`, which hold everything the workflow runs.
 
 1. **verify**, without a login: the version is a published release whose tag is on `main`; the
    archives come from the tag's own green release run, whose artifacts cannot be edited, and
@@ -47,7 +48,8 @@ fixed; `main` is protected by pull requests and the owner's approval of `.github
 2. **check**, on a machine of each architecture: the image gives every reference model's golden
    hashes, and its runs are in the mounted folder afterwards.
 3. **publish**, in the environment `quay`, which waits for the owner: copies that image, by
-   digest. It has no checkout and runs only `skopeo`, `curl`, `jq` and `sha256sum`.
+   digest, if the version still has none. It has no checkout and runs only `skopeo`, `curl`, `jq`
+   and `sha256sum`.
 4. **confirm**: an anonymous pull gives the same digest.
 
 The release rehearsal builds and checks the image too, and publishes nothing.
@@ -56,7 +58,9 @@ The release rehearsal builds and checks the image too, and publishes nothing.
 
 quay.io offers the trusted publishing that ADR-0032 uses for crates.io: its robot account trusts
 only a job in this repository's environment `quay`, gets a login for an hour, and no secret is
-stored. The environment accepts only `main` and waits for the owner.
+stored. The environment accepts only `main` and waits for the owner; its rules
+are the whole defence, so they are set before quay.io trusts it. Quay plans to require an audience
+in that exchange; the workflow then needs one more parameter.
 
 **GitHub's own registry cannot do that.** It accepts the token GitHub gives to every workflow
 run. Whoever can push a branch, the project's bot and its agents included, could push a workflow
@@ -66,14 +70,15 @@ with `packages: write` and publish or replace an image, without anyone's approva
 
 `ci/image-guard.sh`, run by the rehearsal and by `verify`, forbids logging in to a registry,
 pushing an image or `packages: write` in every other workflow and CI script, and holds
-`publish-image.yml` to §4. It matches text, so it is a second line of defence, as in ADR-0032 §2.
+the job `publish` to a fixed text. Elsewhere it matches patterns, so it is a second line of
+defence, as in ADR-0032 §2.
 
 ## Rejected
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
 | quay.io | GitHub's registry | §5; closing the gap needs a personal token with access to all packages, kept as a secret |
-| | Docker Hub | trusted publishing there needs a paid plan |
+| | Docker Hub | trusted publishing there is, by the reports we found, for paid plans or an application as an open-source project |
 | Both architectures | x86-64 only | slow emulation on current Macs |
 | The release's programs | compiling in the image | another program than the tested one |
 | Distroless | Alpine | musl is not a tested target (ADR-0010) |
