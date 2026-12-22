@@ -1,0 +1,115 @@
+# The model factory of the University of Trier, run `test-2`, written by make_model.py.
+# Jobs leave the rack one at a time (infeed), then a carrier takes each to one of two
+# lines by its kind; `v104` visits both. Every line ends at the review.
+format: "1.0"
+model: {name: model-factory-test-2, seed: 1}
+experiment: {type: terminating, start: "2021-07-01T18:48:00+02:00", horizon: 92min}
+orders: {from: orders-test-2.csv}
+components:
+  - {id: jobs, type: Source, releases: orders, variants: [v101, v103, v105, v109, v1107, v102, v104, v108, v1106]}
+  - id: infeed
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 146.2s, sigma: 0.28}
+  - {id: lift, type: Machine, cycle_time: {dist: lognormal, mean: 40.9s, sigma: 0.39}}
+  - id: oven-1
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 90.5s, sigma: 0.58}
+    cycle_time_by_variant:
+      v101: {dist: lognormal, mean: 85.5s, sigma: 0.03}
+      v103: {dist: lognormal, mean: 126.9s, sigma: 0.41}
+      v105: {dist: lognormal, mean: 32.8s, sigma: 0.05}
+      v109: {dist: lognormal, mean: 145.5s, sigma: 0.58}
+      v1107: {dist: lognormal, mean: 43.6s, sigma: 0.03}
+  - id: table-1
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 44.3s, sigma: 0.39}
+    cycle_time_by_variant:
+      v101: {dist: lognormal, mean: 36.5s, sigma: 0.06}
+      v103: {dist: lognormal, mean: 34.9s, sigma: 0.04}
+      v104: {dist: lognormal, mean: 68.3s, sigma: 0.70}
+      v105: {dist: lognormal, mean: 35.1s, sigma: 0.03}
+      v109: {dist: lognormal, mean: 46.3s, sigma: 0.43}
+      v1107: {dist: lognormal, mean: 54.9s, sigma: 0.50}
+  - id: mill-1
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 27.9s, sigma: 0.24}
+    cycle_time_by_variant:
+      v101: {dist: lognormal, mean: 33.2s, sigma: 0.07}
+      v103: {dist: lognormal, mean: 32.3s, sigma: 0.05}
+      v104: {dist: lognormal, mean: 19.5s, sigma: 0.01}
+      v105: {dist: lognormal, mean: 21.2s, sigma: 0.07}
+      v109: {dist: lognormal, mean: 32.0s, sigma: 0.05}
+      v1107: {dist: lognormal, mean: 23.0s, sigma: 0.17}
+  - id: sorter-1
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 22.1s, sigma: 0.30}
+    cycle_time_by_variant:
+      v101: {dist: lognormal, mean: 20.0s, sigma: 0.40}
+      v103: {dist: lognormal, mean: 23.2s, sigma: 0.09}
+      v104: {dist: lognormal, mean: 23.9s, sigma: 0.19}
+      v105: {dist: lognormal, mean: 17.2s, sigma: 0.16}
+      v109: {dist: lognormal, mean: 23.5s, sigma: 0.12}
+      v1107: {dist: lognormal, mean: 27.8s, sigma: 0.34}
+  - id: punch-1
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 28.7s, sigma: 0.10}
+    cycle_time_by_variant:
+      v103: {dist: lognormal, mean: 27.1s, sigma: 0.05}
+      v104: {dist: lognormal, mean: 31.3s, sigma: 0.04}
+      v109: {dist: lognormal, mean: 26.4s, sigma: 0.02}
+      v1107: {dist: lognormal, mean: 31.5s, sigma: 0.12}
+  - id: oven-2
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 48.1s, sigma: 0.38}
+    cycle_time_by_variant:
+      v102: {dist: lognormal, mean: 33.2s, sigma: 0.04}
+      v104: {dist: lognormal, mean: 43.7s, sigma: 0.01}
+      v108: {dist: lognormal, mean: 94.2s, sigma: 0.64}
+      v1106: {dist: lognormal, mean: 39.7s, sigma: 0.06}
+  - id: table-2
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 38.0s, sigma: 0.03}
+    cycle_time_by_variant:
+      v102: {dist: lognormal, mean: 37.5s, sigma: 0.01}
+      v104: {dist: lognormal, mean: 37.9s, sigma: 0.03}
+      v108: {dist: lognormal, mean: 38.4s, sigma: 0.02}
+      v1106: {dist: lognormal, mean: 38.2s, sigma: 0.04}
+  - id: mill-2
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 22.9s, sigma: 0.18}
+    cycle_time_by_variant:
+      v102: {dist: lognormal, mean: 21.2s, sigma: 0.04}
+      v104: {dist: lognormal, mean: 19.9s, sigma: 0.03}
+      v108: {dist: lognormal, mean: 31.5s, sigma: 0.04}
+      v1106: {dist: lognormal, mean: 20.9s, sigma: 0.09}
+  - id: sorter-2
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 16.9s, sigma: 0.20}
+    cycle_time_by_variant:
+      v102: {dist: lognormal, mean: 19.3s, sigma: 0.14}
+      v104: {dist: lognormal, mean: 13.0s, sigma: 0.07}
+      v108: {dist: lognormal, mean: 14.6s, sigma: 0.08}
+      v1106: {dist: lognormal, mean: 19.4s, sigma: 0.08}
+  - id: drill-2
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 26.3s, sigma: 0.32}
+    cycle_time_by_variant:
+      v102: {dist: lognormal, mean: 18.6s, sigma: 0.10}
+      v1106: {dist: lognormal, mean: 34.1s, sigma: 0.11}
+  - {id: across, type: Machine, cycle_time: {dist: lognormal, mean: 40.9s, sigma: 0.39}}
+  - {id: out, type: Machine, cycle_time: {dist: lognormal, mean: 40.9s, sigma: 0.39}}
+  - {id: review, type: Sink}
+flow:
+  - [jobs, infeed]
+  - {from: infeed, to: lift, when: "variant == 'v101' or variant == 'v103' or variant == 'v105' or variant == 'v109' or variant == 'v1107'"}
+  - {from: infeed, to: oven-2}
+  - [lift, oven-1, table-1, mill-1, sorter-1]
+  - {from: sorter-1, to: punch-1, when: "variant == 'v103' or variant == 'v104' or variant == 'v109' or variant == 'v1107'"}
+  - {from: sorter-1, to: out}
+  - [oven-2, table-2, mill-2, sorter-2]
+  - {from: sorter-2, to: across, when: "variant == 'v104'"}
+  - {from: sorter-2, to: drill-2, when: "variant == 'v102' or variant == 'v1106'"}
+  - {from: sorter-2, to: out}
+  - [across, table-1]
+  - [punch-1, out]
+  - [drill-2, out, review]

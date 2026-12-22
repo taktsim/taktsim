@@ -1,0 +1,28 @@
+# The checks of the model-factory reality check, for each of its four runs: the share of
+# the run each station had a job, and the jobs that reached the review.
+format: taktsim-checks/1
+observations: {naive_offset: run}
+checks:
+  - metric: throughput(review)
+    data: {entity: factory, signal: reviewed, kind: events}
+    threshold: {relative: 15%}
+  - metric: state_shares(infeed)
+    data: {entity: infeed, signal: state, kind: held}
+    states: {"0": idle, "1": busy}
+    threshold: {absolute: 5%}
+  - metric: state_shares(oven-1)
+    data: {entity: oven-1, signal: state, kind: held}
+    states: {"0": starved, "1": busy}
+    threshold: {absolute: 5%}
+  - metric: state_shares(mill-1)
+    data: {entity: mill-1, signal: state, kind: held}
+    states: {"0": starved, "1": busy}
+    threshold: {absolute: 5%}
+  - metric: state_shares(oven-2)
+    data: {entity: oven-2, signal: state, kind: held}
+    states: {"0": starved, "1": busy}
+    threshold: {absolute: 5%}
+  - metric: state_shares(mill-2)
+    data: {entity: mill-2, signal: state, kind: held}
+    states: {"0": starved, "1": busy}
+    threshold: {absolute: 5%}

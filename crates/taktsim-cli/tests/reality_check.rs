@@ -1,6 +1,8 @@
 //! The v0.2 reality check's model and data (`benchmarks/reality-check/`,
 //! docs/reality-check-v0.2.md): each model validates, and `compare` reads each
-//! stretch of the plant's data against a short run of its model.
+//! stretch of the plant's data against a short run of its model. The v0.3 reality
+//! check's (`benchmarks/reality-check/model-factory/`, docs/reality-check-v0.3.md) are at
+//! the end.
 
 mod support;
 
@@ -222,4 +224,92 @@ fn the_reality_check_is_judged() {
         }),
         "{assumes:?}"
     );
+}
+
+/// The four runs of the model factory, with the number of jobs in each one's order list
+/// and the jobs that reached the review.
+const FACTORY_RUNS: [(&str, usize, usize); 4] = [
+    ("fit-1", 32, 25),
+    ("fit-2", 34, 28),
+    ("test-1", 35, 26),
+    ("test-2", 37, 17),
+];
+
+/// Ten seeds keep the test short (five gave every run of `test-2` the same count of jobs,
+/// so no spread to judge by); the report's numbers come from 100. Every job of the
+/// order list gets a time, and on the runs the model was not fitted on, the median error
+/// against the log stays under four minutes (3.1 and 1.7 in the report).
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn the_model_factory_is_compared_with_each_of_its_runs() {
+    let dir = Dir::new();
+    let file = |name: &str| {
+        std::fs::read_to_string(repo(&[
+            "benchmarks",
+            "reality-check",
+            "model-factory",
+            name,
+        ]))
+        .unwrap()
+    };
+    dir.write("checks.yaml", &file("factory.checks.yaml"));
+    for (name, jobs, reviewed) in FACTORY_RUNS {
+        let model = format!("factory-{name}.yaml");
+        let data = format!("observed-{name}.csv");
+        for committed in [&model, &data, &format!("orders-{name}.csv")] {
+            dir.write(committed, &file(committed));
+        }
+        let run = dir.taktsim(&["run", &model, "--seed", "1..10", "--format", "json"]);
+        assert_eq!(run.code, 0, "{model}: {}", run.stderr);
+        let result = run.json();
+        let completion = result["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"].as_str() == Some("completion()"))
+            .unwrap()["values"]
+            .as_array()
+            .unwrap();
+        let log = file(&format!("jobs-{name}.csv"));
+        assert_eq!(log.lines().count() - 1, jobs, "{name}");
+        let mut errors: Vec<f64> = log
+            .lines()
+            .skip(1)
+            .filter_map(|line| {
+                let cells: Vec<&str> = line.split(',').collect();
+                let measured: f64 = cells[3].parse().ok()?;
+                let simulated = completion
+                    .iter()
+                    .find(|v| v["labels"]["order"].as_str() == Some(cells[0]))
+                    .unwrap()["value"]
+                    .as_f64()
+                    .unwrap();
+                Some((simulated - measured).abs())
+            })
+            .collect();
+        assert_eq!(errors.len(), reviewed, "{name}");
+        errors.sort_by(f64::total_cmp);
+        assert!(errors[errors.len() / 2] < 240.0, "{name}: {errors:?}");
+
+        let id = result["experiment_id"].as_str().unwrap();
+        let compared = dir.taktsim(&[
+            "compare",
+            id,
+            &data,
+            "--checks",
+            "checks.yaml",
+            "--format",
+            "json",
+        ]);
+        let document = compared.json();
+        let checks = document["checks"].as_array().unwrap();
+        assert_eq!(checks.len(), 11, "{name}: {}", compared.stdout);
+        assert!(
+            checks
+                .iter()
+                .all(|c| c["verdict"].as_str() != Some("not_judged")),
+            "{name}: {}",
+            compared.stdout
+        );
+    }
 }
