@@ -1,9 +1,11 @@
 # ADR-0054: Materials, parts lists and Assembly
 
 - Status: accepted (2026-12-22, PR #212), by review
+- Changed since by ADR-0055 (a Split: §2, §4 to §7); the text below is what holds now
 - Blocks: M23a. Split, and grouping pieces into loads, get their own record (M23b)
 - Amends: spec §4; ADR-0020 §8, §10; ADR-0022 §5; ADR-0023 §2; ADR-0025 §1, §2;
-  ADR-0035 §4, §6; ADR-0036 §3; ADR-0039 §7; ADR-0047 §2
+  ADR-0035 §4, §6; ADR-0036 §3; ADR-0039 §7; ADR-0047 §2;
+  ADR-0053 §3
 
 ## Context
 
@@ -52,7 +54,7 @@ nothing uses is allowed.
 
 ### 2. Material and variant
 
-A unit's **material** says what it is; only an Assembly gives out another. Its **variant** says
+A unit's **material** says what it is; only an Assembly or a Split gives out another. Its **variant** says
 which version of it. An Assembly makes one product. Light and heavy frames are its
 variants, and `qty_by_variant` holds what differs.
 
@@ -87,7 +89,8 @@ the variant of the unit to be made) and OEE are a Machine's, with these rules of
 
 ### 4. What is checked at load
 
-The loader works out which materials can reach each component, reading conditions on `material`
+The loader works out which materials can reach each component (past a Split, those it gives;
+ADR-0055 §3), reading conditions on `material`
 and taking any other condition as possibly true. Then:
 
 1. Every line of an Assembly's list has a supplier.
@@ -123,7 +126,8 @@ parts alive, and checks after every event, unless checks are off:
 
 - a unit's material is the one it was created with;
 - per material, created = alive + consumed + scrapped + delivered;
-- each unit an Assembly creates comes with exactly its list's quantities consumed.
+- each unit an Assembly creates comes with exactly its list's quantities consumed, and each unit a
+  Split consumes with the pieces its list says (ADR-0055 §4).
 
 A violation ends the run like any broken invariant.
 
@@ -135,7 +139,7 @@ materials keeps every byte.
 | Tag | Message | Fields |
 | --- | --- | --- |
 | 33, 34 | `Arrive`, `Return` of a unit with a material | as tags 20 and 21, any quality, then material u16 |
-| 35 | `MaterialName`, a note at the start: each Source for its material, each Assembly for its product | id u16 (its place among the ids of both sections, sorted), name |
+| 35 | `MaterialName`, a note at the start: each Source for its material, each Assembly for its product, each Split for what it gives | id u16 (its place among the ids of both sections, sorted), name |
 | 36 | `Assembled`, a note at each start of a new unit | item u64, main part u64, material u16 |
 
 An Assembly writes, in this order: the new item, tag 36, the parts consumed.
@@ -147,7 +151,7 @@ No metric is new.
 - `throughput(<sink>)`, `wip()` and `wip(<assembly>)` get a row per material, `{material: bolt}`,
   where two or more can be there; `consumed(<assembly>)` has one per line of its list. They are no
   target of a precision.
-- Every KPI of a Machine accepts an Assembly. `Assembled` moves the main part's release time
+- Every KPI of a Machine accepts an Assembly, and a Split (ADR-0055 §6). `Assembled` moves the main part's release time
   and its variant to the new unit. `compare` accepts a row, `throughput(sink)[material=bolt]`,
   given back as the row's `label`, `material=bolt`, and a diagram shows an Assembly's product.
 - For OEE, a cycle on a part is good once an Assembly uses that part: what an inspection finds

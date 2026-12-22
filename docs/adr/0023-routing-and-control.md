@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
 - Changed since by ADR-0035 (Inspection: §2, §3, §8, §13), ADR-0037 (calendars: §5),
-  ADR-0053 (the loop rule and the lane's bound: §8, §12) and ADR-0054 (`material`: §2); the text below is what holds now
+  ADR-0053 (the loop rule and the lane's bound: §8, §12), ADR-0054 (`material`: §2) and
+  ADR-0055 (a Split in a loop: §8); the text below is what holds now
 - Full text, with the questions and disagreements:
   `git show c6c70f4:docs/adr/0023-routing-and-control.md`
 
@@ -99,7 +100,7 @@ Finite places in a loop can lock up. So:
 - **L4. A return never waits.** A part sent back goes straight into a return lane at its
   target, ahead of new parts. Where all ways back of a loop go to one station and new parts
   enter only there, the lane is bounded by C, the sum of `capacity` in the loop; elsewhere it
-  has no bound (ADR-0053 §3).
+  has no bound (ADR-0053 §3), nor in a loop with a Split (ADR-0055 §3).
 - A *loop* is a largest set of components that all reach each other, over the flow edges and
   every `rework_to`. A *gate* is a component of it whose every leaving edge can leave it (all
   its targets are outside, or it is a `split` with a target outside).
