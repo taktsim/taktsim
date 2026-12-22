@@ -218,7 +218,7 @@ It must run well on ordinary PCs, not only on the developer's machine.
 ## Python and TypeScript
 
 - Python: `ruff`, `pyright --strict` against the generated stubs, `pytest`.
-- Viewer (from v0.2): TypeScript `strict`, ESLint; types generated from the
+- Viewer (from v0.4): TypeScript `strict`, ESLint; types generated from the
   JSON Schema.
 
 ## Tests (spec §7 Layer 2)
@@ -330,7 +330,7 @@ crates/   taktsim-units, -core, -trace, -model, -components, -stats,
           -calibrate, -adapters, -share, -wasm, -run, -cli (added per tier),
           -bench (benchmarks for the regression gate, ADR-0016)
 python/   PyO3 bindings, generated .pyi, pytest
-viewer/   TypeScript app (v0.2)
+viewer/   TypeScript app (v0.4)
 benchmarks/  reference models, analytical cases, datasets
 docs/     spec, roadmap, ADRs, tutorial
 schemas/  committed JSON Schemas, one per format version

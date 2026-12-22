@@ -3,8 +3,8 @@
 - Status: accepted (2026-12-20, PR #179), Decisions 1 to 3 by the owner, 4 and 5 by review;
   condensed 2026-12-21
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
-  interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate); the text below
-  is what holds now
+  interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
+  playback); the text below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -27,20 +27,25 @@ had a model refused for the same reason: a repair place beside the line.
 ### 1. Two new versions after v0.2: v0.3 Lines, then v0.4 Viewer
 
 Both are new. Calibrate, Optimize and Plant, which were v0.3 to v0.5 and from 2026-12-20 v0.4
-to v0.6, are v0.5, v0.6 and v0.7. They keep their names, scope and criteria. v0.2 and v1.0 are
-unchanged.
+to v0.6, are v0.5, v0.6 and v0.7. They keep their names, scope and criteria, but for the
+viewer's playback and detail level, below. v0.2 and v1.0 are unchanged.
 
 Lines comes before Calibrate because fitting a model that cannot describe its line fits the
 wrong thing. The price: `calibrate` comes one version later, and what v0.3 adds can be checked
 only with `compare`, hand-computed reference cases and public data.
 
 The viewer comes before Calibrate because the owner wants to see the line first (2026-12-22).
-Until then it was due "no later than" Optimize, whose playback builds on it. Its scope and
-criteria are the ones it had, but for the machine it is measured on: the WebAssembly engine build, line and station levels, state glow
-and live reload. Playback with scrubbing, the comparison views and parameter editing stay with
-Optimize. The price: fitting a model to data comes another version later, and until then a
-person fits by hand with `compare`; and a laptop to measure the viewer on is needed for v0.4
-(ADR-0010, amended 2026-12-22).
+Until then it was due "no later than" Optimize. It has the WebAssembly engine build, line and
+station levels, state glow and live reload, and **playback with scrubbing, which moves here from
+Optimize**: a station glows by its state, and a state belongs to a moment of the run, so without
+a clock to move the viewer could show one moment only. The comparison views and parameter
+editing stay with Optimize; the detail level, which shows a fit, comes with Calibrate. v0.4 also
+brings two additions to order lists, a release rule by priority and the share on time and in
+full, because a patch of 0.3 may not add them (ADR-0031 §7). The milestones are in the roadmap ("v0.4 Viewer").
+
+The price: fitting a model to data comes another version later, by the time playback takes too,
+and until then a person fits by hand with `compare`; and a laptop to measure the viewer on is
+needed for v0.4 (ADR-0010, amended 2026-12-22).
 
 ### 2. Nothing is added to v0.2
 
@@ -117,7 +122,8 @@ quotes. Commit messages, pull requests and releases keep the numbers of their da
    as it is, so that review comes with Lines.
 
 On 2026-12-22, asked whether to swap the viewer and Calibrate so that the line can be seen
-first: yes.
+first: yes. Playback, the additions to order lists and the place of the detail level were
+proposed the same day; the owner's approval of PR #233 decides them.
 
 ## Hard to reverse
 

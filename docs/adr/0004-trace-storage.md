@@ -14,14 +14,14 @@
 The trace is the record of every event and control decision in a run. It
 backs golden-trace tests (byte for byte), replay mode, `trace.query`
 (v0.2), `explain` (v0.6), and viewer scrubbing (snapshots plus events,
-v0.6). Constraints:
+v0.4). Constraints:
 
 - `taktsim-core` has no I/O and depends only on `taktsim-units`. Core
   emits trace records; another crate writes them.
 - 1,000 components and 10 M events in a run within 2 GB (initial target);
   traces stream to disk and are never fully in memory.
 - Spec §8 lists Parquet and CSV as v0.1 output formats for traces.
-- The engine runs in WebAssembly from v0.2; the trace format must be
+- The engine runs in WebAssembly from v0.4; the trace format must be
   readable there without a large dependency.
 
 ## Options

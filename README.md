@@ -282,7 +282,7 @@ operators and shared resources (v0.6), Python bindings.
 | v0.1 Engine | Machines, buffers, sources and sinks; routing; `validate` and `run` from the CLI and Rust, with error bars |
 | v0.2 Agent | An agent models a real line, checks the model against measured data and answers a what-if about it: the rest of the CLI for agents, shifts with planned stops, inspection with scrap and rework, OEE, `compare` against a CSV of measurements, and `what-if` against another run |
 | v0.3 Lines | More kinds of line: assembly from a parts list, one unit split into many, rework beside the line, paced lines, order lists with due dates and on-time delivery |
-| v0.4 Viewer | See your line in the browser: its stations and what each is doing, redrawn as the model changes |
+| v0.4 Viewer | See your line in the browser and watch it run: play, pause, jump to any moment; redrawn as the model changes |
 | v0.5 Calibrate | Fit a model to observed data, with an accuracy report |
 | v0.6 Optimize | Optimization, what-if experiments over many designs, bottleneck explanation, operators and shared resources such as pallets |
 | v0.7 Plant | Transport, maintenance, energy and cost, whole-plant models |
