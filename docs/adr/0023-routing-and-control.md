@@ -1,8 +1,8 @@
 # ADR-0023: Routing and control
 
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
-- Changed since by ADR-0035 (Inspection: §2, §3, §8, §13), ADR-0037 (calendars: §5) and
-  ADR-0053 (the loop rule and the lane's bound: §8, §12); the text below is what holds now
+- Changed since by ADR-0035 (Inspection: §2, §3, §8, §13), ADR-0037 (calendars: §5),
+  ADR-0053 (the loop rule and the lane's bound: §8, §12) and ADR-0054 (`material`: §2); the text below is what holds now
 - Full text, with the questions and disagreements:
   `git show c6c70f4:docs/adr/0023-routing-and-control.md`
 
@@ -32,8 +32,8 @@ some back for rework.
 
 - Rule names are typed enums in `taktsim-model`. A catalog says which words it honours
   (`with_routing`); the others are unknown keys.
-- A condition is about the part: `variant`, `priority`, and with an Inspection `quality`
-  and `reworks`. It never reads an observable.
+- A condition is about the part: `variant`, `priority`, with an Inspection `quality`
+  and `reworks`, and in a model with materials `material` (ADR-0054 §2). It never reads an observable.
 - A condition is stored in canonical text, so its spelling changes no hash.
 - `control` is in the system hash, because a dispatching rule changes what a line produces
   and a calibration must not survive that change.

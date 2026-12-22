@@ -3,7 +3,7 @@
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
-  (calendars), ADR-0039 (setup notes); the text below is what holds now
+  (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly); the text below is what holds now
 - Full text, with the questions and the check table that tests cite:
   `git show c6c70f4:docs/adr/0022-components-source-machine-buffer-sink.md`
 
@@ -86,7 +86,8 @@ A state is computed from what the machine holds; the first line that holds wins.
 *Starved* means another station has not delivered, so look upstream. *Idle* means nobody
 asked: a Source reaches this station directly or through buffers alone, even if a machine
 feeds it as well, so its waiting says something about demand. The rule is fixed when the
-model is built and counts stations (`STATION`), not the type Machine.
+model is built and counts stations (`STATION`), not the type Machine. An Assembly is *idle* only
+if a Source reaches every one of its inputs that way (ADR-0054 §3).
 
 Allowed changes, beside `off` and `stopped`, which every state may enter and leave: `idle`
 and `starved` go to `busy`, `setup`, `down`; `setup` to `busy`, `down`; `busy` to `blocked`,

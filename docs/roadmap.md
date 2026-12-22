@@ -261,7 +261,7 @@ it.
 
 ### M23 — Assembly and Split: parts lists, and pieces grouped into loads
 
-Status: planned.
+Status: M23a designed in ADR-0054; M23b planned.
 
 **After it:** a station joins parts by a parts list (a frame and six bolts
 make one frame assembly), and one makes one unit into many (a panel into
