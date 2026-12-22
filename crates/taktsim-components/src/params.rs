@@ -490,12 +490,13 @@ impl Ideals<'_> {
     /// own time and no ideal entry, an entry to its variant's. Reports the others.
     pub(crate) fn within_means(&self, fields: &mut Fields<'_, '_>) -> bool {
         let mut ok = true;
+        // A variant without any time is for the check of the flow to report, not here.
+        let general = if self.has_mean {
+            self.mean
+        } else {
+            SimDuration::MAX
+        };
         if let Some(ideal) = self.ideal {
-            let general = if self.has_mean {
-                self.mean
-            } else {
-                SimDuration::MAX
-            };
             let mean = self
                 .means
                 .iter()
@@ -506,7 +507,7 @@ impl Ideals<'_> {
         }
         for (name, ideal) in &self.own {
             let own = self.means.iter().find(|(timed, _)| timed == name);
-            let mean = own.map_or(self.mean, |(_, mean)| *mean);
+            let mean = own.map_or(general, |(_, mean)| *mean);
             ok &= ideal_within_mean(fields, (self.keys.1, Some(name)), *ideal, mean);
         }
         ok

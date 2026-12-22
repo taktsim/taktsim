@@ -27,9 +27,12 @@ some back for rework.
 - Every component needs its connections, so the spec §4 example was completed (disagreement 6).
 - At most 1,024 edges leave a component and 1,024 targets stand on an edge, so a record of
   the choice always fits the trace.
-- An entry of `cycle_time_by_variant` follows the rules of `cycle_time`. A machine whose
-  entries cover every variant of the Sources before it needs no `cycle_time` (from v0.3).
-  A condition that keeps a variant away does not count: the check reads the flow alone.
+- An entry of `cycle_time_by_variant` follows the rules of `cycle_time`. A Machine
+  whose entries cover every variant that can reach it needs no `cycle_time` (from v0.3);
+  an Assembly and a Split always do. What can reach it are the variants of every Source
+  from which the flow or a `rework_to` leads to it. Of the conditions on the way only one
+  on `material` counts. In a model with materials, only the variants that a material
+  reaching the machine can have count: after an Assembly, those of the main part.
 
 ### 2. Vocabulary, conditions, hash
 

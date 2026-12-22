@@ -153,6 +153,7 @@ Settled by the second part of M21c:
 
 - `taktsim-validation/1` has `warnings`; the first is `model.unused_calendar` (ADR-0037 §1),
   which `run` gives too.
+- A Machine may leave out `cycle_time` where every variant has its own (ADR-0023 §1).
 - The store's outputs name their store, say what is missing and remove by selection
   (ADR-0033 §6, §7).
 - `run.store` has `runs_reused` and `runs_kept`: how many of the runs counted came from the

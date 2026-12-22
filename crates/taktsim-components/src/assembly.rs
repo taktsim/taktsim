@@ -110,6 +110,7 @@ impl ComponentType<Flow> for Assembly {
     const SUMMARY: &'static [&'static str] = &[
         "produces",
         "cycle_time",
+        "cycle_time_by_variant",
         "capacity",
         "mtbf",
         "mttr",
