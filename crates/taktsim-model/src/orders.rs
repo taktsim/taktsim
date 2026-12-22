@@ -42,7 +42,7 @@ const REQUIRED: [&str; 4] = ["id", "quantity", "release", "due"];
 struct OrderId(ComponentRef);
 
 impl Decode for OrderId {
-    const EXPECTED: &'static str = "an order's id, quoted if it is a number";
+    const EXPECTED: &'static str = "an order's id; in YAML, quoted if it is a number";
     const EXAMPLE: &'static str = "W10-1";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
@@ -786,6 +786,9 @@ fn csv_cell(reader: &mut Reader<'_>, cx: &mut Decoder) -> Option<(Cell, CellEnd)
     }
 }
 
+/// The least a file holds.
+const CSV_EXAMPLE: &str = "id,quantity,release,due\nW10-1,40,2026-03-02,2026-03-03T14:00";
+
 fn broken_csv(cx: &mut Decoder, at: Location, found: &str, allowed: &str) {
     let kind = LoadErrorKind::NotAllowed {
         found: found.to_owned(),
@@ -813,6 +816,15 @@ fn csv_node(rows: &[Vec<Cell>], cx: &mut Decoder) -> Option<Node> {
     }
     let mut items = Vec::with_capacity(rows.len());
     let mut ok = true;
+    if rows.is_empty() {
+        let kind = LoadErrorKind::NotAllowed {
+            found: "a first line without an order after it".to_owned(),
+            allowed: "a line per order after the first line".to_owned(),
+            example: CSV_EXAMPLE.to_owned(),
+        };
+        cx.error(origin, kind);
+        return None;
+    }
     for (i, row) in rows.iter().enumerate() {
         let (start, end) = (row[0].start, row[row.len() - 1].end);
         if row.len() != header.len() {
@@ -1011,7 +1023,10 @@ fn check_dates(order: &Order, local: &LocalTime) -> Option<Broken> {
             return Some((place.clone(), order.key_path(key), kind));
         }
     }
-    (due < release).then(|| {
+    // A day as a due date is its end, which is the start of the next day: the 2nd is still
+    // before the 3rd.
+    let before = due < release || order.due.day < order.release.day;
+    before.then(|| {
         let kind = LoadErrorKind::NotAllowed {
             found: format!(
                 "order `{}` due `{}`, before its release `{}`",

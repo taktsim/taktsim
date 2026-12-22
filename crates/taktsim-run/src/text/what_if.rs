@@ -561,7 +561,7 @@ fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Optio
             }
             None => format!("{} s", number(x, half_width)),
         },
-        "items" | "" | "1" => number(x, half_width),
+        "items" | "orders" | "" | "1" => number(x, half_width),
         unit if unit.ends_with("/s") => number(x * 3600.0, half_width.map(|h| h * 3600.0)),
         unit => format!("{} {}", number(x, half_width), words::unit(unit)),
     }
@@ -697,7 +697,7 @@ fn size(unit: &str, d: f64, half_width: Option<f64>) -> String {
             Some(time) => duration(time, half_width.and_then(seconds)),
             None => format!("{} s", number(size, half_width)),
         },
-        "items" | "" | "1" => number(size, half_width),
+        "items" | "orders" | "" | "1" => number(size, half_width),
         unit if unit.ends_with("/s") => number(size * 3600.0, half_width.map(|h| h * 3600.0)),
         unit => format!("{} {}", number(size, half_width), words::unit(unit)),
     }
@@ -725,7 +725,7 @@ fn bound(unit: &str, x: f64, half_width: f64, up: bool) -> String {
     };
     let suffix = match unit {
         "share" => " percentage points".to_owned(),
-        "s" | "items" | "" | "1" => String::new(),
+        "s" | "items" | "orders" | "" | "1" => String::new(),
         unit if unit.ends_with("/s") => String::new(),
         unit => format!(" {}", words::unit(unit)),
     };

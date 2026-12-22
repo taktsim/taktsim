@@ -176,7 +176,7 @@ impl<'a> Releases<'a> {
 /// place in the list.
 pub(crate) fn plans(document: &Document) -> BTreeMap<String, Vec<Release>> {
     let releases = Releases::of(document);
-    let mut plans: BTreeMap<String, Vec<Release>> = BTreeMap::new();
+    let mut plans: BTreeMap<String, Vec<(i128, Release)>> = BTreeMap::new();
     for (number, order) in document.orders().iter().enumerate() {
         // The loader refused every order without a Source, a start or a number.
         let (Ok((source, units)), Some((release, due)), Ok(number)) = (
@@ -186,7 +186,7 @@ pub(crate) fn plans(document: &Document) -> BTreeMap<String, Vec<Release>> {
         ) else {
             continue;
         };
-        plans.entry(source.to_owned()).or_default().push(Release {
+        let planned = Release {
             number,
             id: order.id().id().to_owned(),
             variant: variant_of(order).to_owned(),
@@ -194,14 +194,20 @@ pub(crate) fn plans(document: &Document) -> BTreeMap<String, Vec<Release>> {
             units,
             from: on_clock(release),
             due: on_clock(due),
-        });
+        };
+        let plan = plans.entry(source.to_owned()).or_default();
+        plan.push((release, planned));
     }
-    // An order due before the start counts as released at the start, so two such orders
-    // go by the list. The sort is stable.
-    for plan in plans.values_mut() {
-        plan.sort_by_key(|order| order.from);
-    }
+    // By the date as written, also before the start, where `from` is the start for all:
+    // the oldest order of a backlog goes first. The sort is stable.
+    let in_turn = |mut plan: Vec<(i128, Release)>| {
+        plan.sort_by_key(|(release, _)| *release);
+        plan.into_iter().map(|(_, order)| order).collect()
+    };
     plans
+        .into_iter()
+        .map(|(source, plan)| (source, in_turn(plan)))
+        .collect()
 }
 
 /// The observables of orders.

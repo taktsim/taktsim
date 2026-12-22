@@ -289,7 +289,26 @@ impl<'a> Orders<'a> {
                 cell(Kpi::GroupLeadTime, &lead_time, false),
             ]);
         }
-        columns(&table, 1)
+        let shown = table.len() - 1;
+        let mut text = columns(&table, 1);
+        // An order due after the end that no run finished has no value of its own.
+        if let Some(statuses) = self.metric(Kpi::GroupStatuses) {
+            let all: f64 = statuses
+                .values
+                .iter()
+                .filter_map(|v| v.value.as_f64())
+                .sum();
+            #[allow(clippy::cast_precision_loss)] // At most 65,535 orders.
+            let missing = (all - shown as f64).round();
+            if missing > 0.0 {
+                let _ = writeln!(
+                    text,
+                    "and {} more, due after the end and not finished",
+                    number_plain(missing)
+                );
+            }
+        }
+        text
     }
 
     /// Whether an order was on time: `yes` or `no` in one run, the share of the runs with
@@ -337,6 +356,17 @@ impl<'a> Orders<'a> {
                 words::count(unfinished, "order", "orders"),
             ));
         }
+        // Such orders are in the time from release to finish only by what they leave out.
+        let open = self
+            .row(Kpi::GroupLeadTime, "statistic", "mean")
+            .is_some_and(|(_, value)| censored(value).is_some());
+        if open {
+            let in_runs = if self.runs > 1 { " in some runs" } else { "" };
+            notes.push(format!(
+                "The time from release to finish leaves out the orders that were released and \
+                 not finished at the end{in_runs}: they take longer than shown."
+            ));
+        }
         let at_rest = result
             .runs
             .iter()
@@ -352,14 +382,13 @@ impl<'a> Orders<'a> {
                 .unwrap_or(0.0);
             notes.push(if self.runs == 1 {
                 format!(
-                    "The line came to rest with {} left in it: every order was released, and \
-                     nothing more could move.",
+                    "The line came to rest with {} left in it: nothing more could move.",
                     parts(left)
                 )
             } else {
                 format!(
-                    "In {at_rest} of {} runs the line came to rest with parts left in it: every \
-                     order was released, and nothing more could move.",
+                    "In {at_rest} of {} runs the line came to rest with parts left in it: \
+                     nothing more could move.",
                     self.runs
                 )
             });
@@ -382,19 +411,20 @@ fn per_run(value: &MetricValue) -> Vec<Option<f64>> {
 
 /// The parts left that a row of an order not finished states.
 fn units_left(value: &MetricValue) -> f64 {
-    value
-        .accuracy
-        .iter()
-        .find_map(|a| match &a.kind {
-            AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
-            AccuracyKind::Sampling(_)
-            | AccuracyKind::None { .. }
-            | AccuracyKind::Binomial { .. }
-            | AccuracyKind::PartlyUndefined { .. }
-            | AccuracyKind::IdealTimeNotStated { .. }
-            | AccuracyKind::Unknown { .. } => None,
-        })
-        .unwrap_or(0.0)
+    censored(value).unwrap_or(0.0)
+}
+
+/// The parts left of orders not finished, where a value says there are such orders.
+fn censored(value: &MetricValue) -> Option<f64> {
+    value.accuracy.iter().find_map(|a| match &a.kind {
+        AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
+        AccuracyKind::Sampling(_)
+        | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
+        | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
+        | AccuracyKind::Unknown { .. } => None,
+    })
 }
 
 /// In how many runs a value is undefined, if in any.

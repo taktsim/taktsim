@@ -94,13 +94,13 @@ fn units_come_by_release_date_then_by_the_list_each_order_in_full() {
         LINE,
     );
     let r = run(&text, 1);
-    // `b` and `a` were both released before the start, `b` on a later day.
+    // `b` and `a` could both start before the run does; `a` is a day older.
     assert_eq!(
         released(&r),
         [
-            (t("0s"), 1),
+            (t("0s"), 2),
             (t("10min"), 1),
-            (t("20min"), 2),
+            (t("20min"), 1),
             (t("2h"), 0),
             (t("130min"), 0)
         ]
@@ -121,7 +121,7 @@ fn units_come_by_release_date_then_by_the_list_each_order_in_full() {
             | Record::Decision { .. } => None,
         })
         .collect();
-    assert_eq!(names, [(1, "b"), (2, "a"), (0, "late")]);
+    assert_eq!(names, [(2, "a"), (1, "b"), (0, "late")]);
 }
 
 #[test]

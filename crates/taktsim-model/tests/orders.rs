@@ -143,6 +143,11 @@ fn what_an_order_must_say() {
             "orders[0].due @ 6:60 NotAllowed",
         ),
         (
+            // The end of the 1st is the start of the 2nd, but the 1st is before it.
+            ("due: \"2026-03-03\"", "due: \"2026-03-01\""),
+            "orders[0].due @ 6:60 NotAllowed",
+        ),
+        (
             ("due: \"2026-03-03\"", "until: x"),
             "orders[0].due @ 6:10 MissingField",
         ),
@@ -217,7 +222,7 @@ fn an_error_in_a_file_names_its_line_and_column() {
     let row = "a,4,2026-03-02,2026-03-03\n";
     for (csv, error) in [
         (String::new(), "orders @ 1:1 NotAllowed"),
-        (head.to_owned(), "orders @ 1:1 TooFew"),
+        (head.to_owned(), "orders @ 1:1 NotAllowed"),
         (
             format!("id;quantity;release;due\n{row}"),
             "orders @ 1:1 NotAllowed",

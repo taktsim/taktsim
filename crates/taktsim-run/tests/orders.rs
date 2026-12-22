@@ -242,6 +242,30 @@ fn an_open_order_is_late_up_to_the_end_and_says_what_is_left() {
 }
 
 #[test]
+fn an_order_not_finished_and_not_due_is_said_to_be_left_out() {
+    // `huge` is under way at the end and due next week: no value is about it alone.
+    let orders = [
+        "id: quick, quantity: 5 parts, release: \"2026-03-02T06:00\", due: \"2026-03-02T07:00\"",
+        "id: huge, quantity: 5000 parts, release: \"2026-03-02T06:00\", due: \"2026-03-09\"",
+    ];
+    let dir = TempDir::new();
+    let one = response(&model("10h", &orders, LINE), &[], &dir.store());
+    let registry = standard().unwrap();
+    for detail in [Detail::Plain, Detail::Full] {
+        let text = text::run(&one, &registry, detail);
+        let note = "The time from release to finish leaves out the orders that were released and \
+                    not finished at the end: they take longer than shown.";
+        assert!(text.contains(note), "{text}");
+        assert!(!text.contains("due were not finished"), "{text}");
+    }
+    let details = text::run(&one, &registry, Detail::Full);
+    assert!(
+        details.contains("and 1 more, due after the end and not finished"),
+        "{details}"
+    );
+}
+
+#[test]
 fn a_run_before_every_due_date_judges_none() {
     let orders = ["id: a, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-04\""];
     let dir = TempDir::new();
@@ -291,10 +315,7 @@ fn a_unit_of_two_orders_belongs_to_both() {
     assert_eq!(result.runs[0].stop_reason, "standstill");
     let text = text::run(&response, &standard().unwrap(), Detail::Plain);
     assert!(
-        text.contains(
-            "The line came to rest with 1 part left in it: every order was released, and nothing \
-             more could move."
-        ),
+        text.contains("The line came to rest with 1 part left in it: nothing more could move."),
         "{text}"
     );
 }
@@ -535,6 +556,15 @@ fn a_what_if_judges_the_share_on_time_only_where_the_runs_are_paired() {
     );
     assert!(view.contains("order o11 on time"), "{view}");
     assert!(view.contains("average lateness of an order, "), "{view}");
+    let counted = ask(
+        &store,
+        [&base, &faster],
+        &["order_status()[status=late]"],
+        &[],
+    );
+    let view = text::what_if(&counted, Detail::Plain);
+    let answer = "number of orders finished late, 4 → 0, by 4.0 ± 1.2.";
+    assert!(view.contains(answer), "{view}");
 
     let others: Vec<u64> = (101..=120).collect();
     let elsewhere = stored(&drawing("8min"), &others, &store);
