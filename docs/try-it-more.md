@@ -1198,3 +1198,73 @@ stations can add up to more than the line's own share.
 
 **Look for:** Does the list of stations that stopped the line tell you what you would work on
 first, and does your line behave like this one when a station is late?
+
+## 17. A line that changes over as one
+
+You'll see what a changeover of a whole line costs, and compare larger lots with a quicker
+changeover.
+
+A line that solders circuit boards makes 60 control boards, then 40 sensor boards, and so
+on. Before the other board can start, the line runs empty, and then the printer, the placer
+and the oven are all changed over, which takes 15 minutes. In a new, empty folder, save this
+as `line.yaml` (or copy `benchmarks/try-it/joint-changeover/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: board-line, seed: 1}
+experiment: {type: terminating, horizon: 8h}
+components:
+  - {id: panels, type: Source, sequence: [{variant: control, count: 60 parts}, {variant: sensor, count: 40 parts}]}
+  - {id: printer, type: Machine, cycle_time: 24s}
+  - {id: gap, type: Buffer, capacity: 4 parts}
+  - {id: placer, type: Machine, cycle_time: 32s, mtbf: {dist: exponential, mean: 2h}, mttr: {dist: exponential, mean: 5min}}
+  - {id: conveyor, type: Buffer, capacity: 6 parts}
+  - {id: oven, type: Machine, cycle_time: 5min, capacity: 12 parts}
+  - {id: smt, type: Line, stations: [printer, gap, placer, conveyor, oven], setup: {per_variant: 15min}}
+  - {id: finished, type: Sink}
+flow:
+  - [panels, printer, gap, placer, conveyor, oven, finished]
+```
+
+The entry of `type: Line` names the stations, and here the buffers between them, in the
+order of the flow. It has a `setup`, so the stations have none of their own.
+
+```sh
+taktsim run line.yaml --seed 1..20
+```
+
+```text
+In 8 h, board-line made 495 ± 5 parts, 61.8 ± 0.7 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+…
+Where the time went
+  printer  working 42 % · stuck: next station full 28 % · changing over 30 %
+…
+  smt      running 69 % · changing over 31 %
+…
+```
+
+The time the printer is "stuck" is not only for want of room: it also holds the first board
+of the other kind while the line runs empty.
+
+The line spends almost a third of its time on changeovers, and more is lost while it runs
+empty before each one. Would lots of twice the size help more, or a changeover of 7
+minutes? For the lots, copy `benchmarks/try-it/joint-changeover/big-lots.yaml`: the same
+line, with 120 and 80 boards in place of 60 and 40.
+
+```sh
+taktsim run big-lots.yaml --seed 1..20
+taktsim run line.yaml --seed 1..20 --set "components.smt.setup.per_variant=7min"
+```
+
+```text
+In 8 h, board-line made 629 ± 10 parts, 78.6 ± 1.2 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+…
+In 8 h, board-line made 591 ± 7 parts, 73.9 ± 0.9 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+…
+```
+
+Here doubling the lots gives more than halving the changeover time, because the line then also
+runs empty half as often. But the other board then waits twice as long for its turn.
+
+**Look for:** Does your line run empty before a changeover, as this one does, or do its first
+stations change over while the last ones still work?

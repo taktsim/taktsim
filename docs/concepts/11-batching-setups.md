@@ -95,6 +95,12 @@ In the model, the setup is one line:
 > A Source sets what the rules read, until order lists arrive (a later release, spec
 > §11): `due_in` (needs `interarrival`) and `priority_mix`.
 
+> **In taktsim.** Some lines change over as one: before the first unit of another variant
+> enters, the line runs empty, and then all its stations are changed over together. A `Line`
+> with a `setup` does this, and its stations then have none of their own:
+> `{id: smt, type: Line, stations: [printer, placer, oven], setup: {per_variant: 15min}}`.
+> The time the line needs to run empty is lost too, on top of the setup.
+
 ## Capacity: the smallest batch that keeps up
 
 Welding needs 45 s per part plus 240 s per batch, and a part arrives every
