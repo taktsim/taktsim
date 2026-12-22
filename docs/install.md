@@ -86,6 +86,47 @@ folder, type `.\taktsim.exe --version`). `taktsim describe` lists every command 
 one JSON document, which is also how an agent finds its way. Then
 [Try it](try-it.md), from step 2, builds and runs a first line.
 
+## With Docker
+
+From 0.3.0, there is a Docker image with the Linux program, for ARM64 (such as Macs with
+Apple silicon) and for Intel and AMD computers; Docker picks the right one. You need a
+program that runs Docker images, such as [Docker Desktop](https://docs.docker.com/desktop/),
+[OrbStack](https://orbstack.dev) or [Colima](https://github.com/abiosoft/colima) on a Mac.
+Check its licence first: some are not free in a larger company.
+
+Add this to `~/.zshrc` (on Linux, `~/.bashrc`) and open a new terminal:
+
+```sh
+taktsim() {
+  docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD":/work \
+    quay.io/taktsim/taktsim:0.3.0 "$@"
+}
+```
+
+Then `taktsim` works as on these pages. In the folder with your model:
+
+```sh
+taktsim --version
+taktsim run line.yaml
+```
+
+The first call downloads the image, about 15 MB. What is different from the program
+itself:
+
+- **Your runs are kept.** They are stored in `.taktsim/` in the folder you are in, on
+  your computer, not in the container, which is removed after each command. taktsim calls
+  that folder `/work/.taktsim`, because `/work` is your folder's name inside the
+  container.
+- **It sees only the folder you are in,** and the folders in it. A model such as
+  `../other/line.yaml` is not found: change to a folder that holds everything the model
+  needs. For the same reason, give `--store` a folder inside this one, such as
+  `--store runs`. A path outside it is refused or, like `/tmp/runs`, lost when the command
+  ends.
+- **It does not look for a `.taktsim/` in the folders above,** as the program does. Call it
+  from the same folder each time to find your earlier runs.
+- **The version is the one you wrote.** For a newer release, change `0.3.0` in the
+  function.
+
 ## With cargo instead
 
 If you have [Rust](https://rustup.rs) 1.97 or newer:
@@ -100,8 +141,11 @@ with.
 
 ## On a Mac
 
-taktsim is not tested on macOS, and releases after 0.2.1 have no download for it. You
-can still build it: install Apple's command line tools with `xcode-select --install`,
+taktsim is not tested on macOS, and releases after 0.2.1 have no download for it. Use
+[the Docker image](#with-docker) instead: it holds the tested Linux program, and runs on
+Macs with Apple silicon and on Intel Macs.
+
+You can also build it: install Apple's command line tools with `xcode-select --install`,
 then [use cargo](#with-cargo-instead). We expect it to work and to give the same
 results as on Windows and Linux, but we do not check that.
 

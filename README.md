@@ -48,7 +48,8 @@ Use it to:
 
 From v0.2.0 you can download the `taktsim` program ready to run, for
 Windows and Linux, with no Rust: see [Install](docs/install.md).
-Otherwise, and on a Mac, you need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
+On a Mac, use [the Docker image](docs/install.md#with-docker).
+Otherwise you need Rust 1.97 or newer ([rustup](https://rustup.rs) installs it).
 Install the `taktsim` command (a few minutes, once; `--locked` builds it with
 the exact versions taktsim was tested with):
 

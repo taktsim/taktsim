@@ -1,0 +1,90 @@
+# ADR-0059: A container image, published to quay.io
+
+- Status: proposed (needs the owner's explicit acceptance)
+- What the owner clicks: [Releasing](../releasing.md#the-container-image)
+
+## Context
+
+The owner dropped the macOS build on 2026-12-22 (ADR-0010) and asked for a Docker image, so that
+Mac users still have an easy way to run taktsim. Docker on a Mac runs Linux programs, and
+releases already hold tested ones for x86-64 and ARM64 (ADR-0048). An image is public, so where
+it lives and who can publish it are the owner's.
+
+## Decision
+
+### 1. One image, from the release's own programs
+
+`quay.io/taktsim/taktsim:<version>`, for `linux/amd64` and `linux/arm64`. It holds the `taktsim`
+program of the version's two Linux archives and the licences. Nothing is compiled again, so the
+image runs the very program whose traces were checked. Macs with Apple silicon run the ARM64 one
+without emulation. No job needs a Mac.
+
+The base is `gcr.io/distroless/cc-debian13`, pinned by digest: glibc and libgcc, no shell and no
+package manager. BuildKit is pinned too, and timestamps are those of the tagged commit, so the
+same archives give the same image.
+
+### 2. How it is used
+
+The entry point is `taktsim`, the working folder is `/work`, and the user mounts their folder
+there; the store `.taktsim/` then lands in it, on their disk. The image does not run as root, and
+`/work` without a mount is not writable, so a run whose result would vanish with the container is
+refused. `docs/install.md` gives a shell function that makes the call look like the program.
+
+### 3. Only version tags, each published once
+
+No `latest`: a version decides the trace (principle 3), and Docker does not refresh a `latest` it
+already has. The workflow refuses a version that has an image. A fix is the next version.
+
+### 4. The workflow
+
+`publish-image.yml`, started by hand on `main` with the version as input. It runs on `main`, not
+on the tag as `publish.yml` does, so that it can publish versions tagged before it existed or was
+fixed; `main` is protected by pull requests and the owner's approval of `.github/`.
+
+1. **verify**, without a login: the version is a published release whose tag is on `main`; the
+   archives come from the tag's own green release run, whose artifacts cannot be edited, and
+   match the release's `SHA256SUMS`; it builds the image.
+2. **check**, on a machine of each architecture: the image gives every reference model's golden
+   hashes, and its runs are in the mounted folder afterwards.
+3. **publish**, in the environment `quay`, which waits for the owner: copies that image, by
+   digest. It has no checkout and runs only `skopeo`, `curl`, `jq` and `sha256sum`.
+4. **confirm**: an anonymous pull gives the same digest.
+
+The release rehearsal builds and checks the image too, and publishes nothing.
+
+### 5. Where: quay.io, because it can wait for the owner
+
+quay.io offers the trusted publishing that ADR-0032 uses for crates.io: its robot account trusts
+only a job in this repository's environment `quay`, gets a login for an hour, and no secret is
+stored. The environment accepts only `main` and waits for the owner.
+
+**GitHub's own registry cannot do that.** It accepts the token GitHub gives to every workflow
+run. Whoever can push a branch, the project's bot and its agents included, could push a workflow
+with `packages: write` and publish or replace an image, without anyone's approval.
+
+### 6. The guard
+
+`ci/image-guard.sh`, run by the rehearsal and by `verify`, forbids logging in to a registry,
+pushing an image or `packages: write` in every other workflow and CI script, and holds
+`publish-image.yml` to §4. It matches text, so it is a second line of defence, as in ADR-0032 §2.
+
+## Rejected
+
+| Instead of | Rejected | Because |
+| --- | --- | --- |
+| quay.io | GitHub's registry | §5; closing the gap needs a personal token with access to all packages, kept as a secret |
+| | Docker Hub | trusted publishing there needs a paid plan |
+| Both architectures | x86-64 only | slow emulation on current Macs |
+| The release's programs | compiling in the image | another program than the tested one |
+| Distroless | Alpine | musl is not a tested target (ADR-0010) |
+| | Debian slim | a shell and packages that need security updates and serve nobody |
+| A workflow on `main` | on the tag | could not publish 0.3.0 |
+
+## Hard to reverse
+
+| Decision | Reversing costs |
+| --- | --- |
+| The name `quay.io/taktsim/taktsim` | users change their command; old versions stay there |
+| `/work` and the entry point | every documented command and script |
+| ARM64 and x86-64 | removing one drops its users |
+| The environment `quay` and the robot `taktsim+github` | the owner changes both on quay.io and GitHub |
