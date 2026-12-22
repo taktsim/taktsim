@@ -228,7 +228,8 @@ pub struct StationFacts {
     /// It keeps `worked` and `running`. Needed by a target of `lowest_utilization`.
     pub work: bool,
     /// How many places it has, however derived. Needed by a target of
-    /// `lowest_utilization`, and by every component of a loop.
+    /// `lowest_utilization`, and by every component of a loop whose return lane has a
+    /// bound (ADR-0053 §3).
     pub places: Option<u64>,
     /// It picks among described offers. Needed for any `control.dispatch`.
     pub takes_rule: bool,
@@ -236,10 +237,10 @@ pub struct StationFacts {
     pub mean_time: Option<MeanTimes>,
     /// The mean time of a change of variant. Needed for `minimum_setup`.
     pub setup: Option<SetupMeans>,
-    /// It has a return lane. Needed by a loop's return target.
+    /// It has a return lane. Needed wherever a way back goes (ADR-0053 §1).
     pub takes_returns: bool,
-    /// Where it sends a part back to for rework: an edge the loop rule reads, as a
-    /// way back from a gate (ADR-0035 §4).
+    /// Where it sends a part back to for rework: a way back, which never waits
+    /// (ADR-0053 §1).
     pub rework_to: Option<ComponentRef>,
     /// It sets a part's quality state, so a condition may read `quality` and
     /// `reworks` (ADR-0035 §2).
@@ -286,8 +287,9 @@ pub struct FlowShared {
     takers: BTreeMap<String, Arc<TakerPlan>>,
     /// Who hears from each target, in the order `flow` names them.
     subscribers: BTreeMap<String, Vec<String>>,
-    /// Each loop's return target, with its bound on the lane: C (ADR-0023 §8).
-    returns: BTreeMap<String, u64>,
+    /// Each station a way back goes to, with the bound on its return lane: C, or none
+    /// (ADR-0053 §3).
+    returns: BTreeMap<String, Option<u64>>,
     /// Each calendar's stretches and followers (ADR-0037 §6).
     calendars: BTreeMap<String, crate::calendar::Plan>,
     /// What each component on a calendar does when working time ends (ADR-0037 §5).
@@ -331,9 +333,10 @@ impl FlowShared {
         self.subscribers.get(id).map_or(&[], Vec::as_slice)
     }
 
-    /// The bound on the return lane of `id`, if it is a loop's return target.
+    /// The bound on the return lane of `id`: 0 where no way back goes, `None` for a
+    /// lane without one.
     pub(crate) fn return_bound(&self, id: &str) -> Option<u64> {
-        self.returns.get(id).copied()
+        self.returns.get(id).copied().unwrap_or(Some(0))
     }
 
     /// The plan of the calendar `id`.
@@ -457,8 +460,18 @@ fn not_allowed(
 }
 
 /// Each type's ports say which edges it may have, and a type with ports must be
-/// connected.
-fn check_ports(document: &Document, roles: &Roles, graph: &Graph<'_>, findings: &mut Findings) {
+/// connected. A `rework_to` enters the station it names (ADR-0053 §1).
+fn check_ports(
+    document: &Document,
+    roles: &Roles,
+    graph: &Graph<'_>,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    findings: &mut Findings,
+) {
+    let reworked: BTreeSet<&str> = facts
+        .values()
+        .filter_map(|(_, stated)| stated.rework_to.as_ref().map(ComponentRef::id))
+        .collect();
     let types: BTreeMap<&str, &str> = document
         .components()
         .iter()
@@ -511,7 +524,7 @@ fn check_ports(document: &Document, roles: &Roles, graph: &Graph<'_>, findings: 
             );
             continue;
         };
-        let entered = graph.entered.contains(c.id());
+        let entered = graph.entered.contains(c.id()) || reworked.contains(c.id());
         let leaves = graph.down.contains_key(c.id());
         if ports.has_inlet() && !entered {
             not_allowed(
@@ -859,8 +872,8 @@ fn check_rework_to(
                 at,
                 format!("`rework_to: {}`, the component itself", to.id()),
                 &format!(
-                    "a station before `{}` on the flow, from which flow leads back to it: a part \
-                     is reworked there, then inspected again{none}",
+                    "a station from which flow leads back to `{}`, on the line before it or \
+                     beside the line: a part is reworked there, then inspected again{none}",
                     c.id()
                 ),
                 upstream,
@@ -908,7 +921,8 @@ fn check_rework_to(
                     c.id()
                 ),
                 &format!(
-                    "a station upstream of `{}`, so a reworked part is inspected again{none}",
+                    "a station from which flow leads back to `{}`, so a reworked part is \
+                     inspected again{none}",
                     c.id()
                 ),
                 upstream,
@@ -1152,15 +1166,18 @@ fn leaves_part(members: &BTreeSet<&str>, edge: &Edge) -> bool {
     edge.to().iter().all(outside) || (edge.split().is_some() && edge.to().iter().any(outside))
 }
 
-/// One loop of a flow: its components, its gates and its return target (ADR-0023
-/// §8).
+/// One loop: components that all reach each other over the flow edges and every
+/// `rework_to`, its gates, and the ways back in it (ADR-0023 §8, ADR-0053 §1).
 struct LoopPart<'a> {
     members: BTreeSet<&'a str>,
     /// The components whose leaving edges are all exit edges.
     gates: BTreeSet<&'a str>,
-    /// Each `rework_to` of a gate into the part: a way back, as a split's back edge
-    /// is (ADR-0035 §4).
+    /// Each `rework_to` within the loop.
     reworks: Vec<(&'a str, &'a ComponentRef)>,
+    /// The components of the loop that reach each other over the flow edges alone, in
+    /// one set per such group. A gate's split goes back only within one: a split that
+    /// goes forward waits like any edge.
+    rounds: Vec<BTreeSet<&'a str>>,
 }
 
 impl<'a> LoopPart<'a> {
@@ -1168,6 +1185,7 @@ impl<'a> LoopPart<'a> {
         document: &'a Document,
         members: BTreeSet<&'a str>,
         reworks: &[(&'a str, &'a ComponentRef)],
+        rounds: &[BTreeSet<&'a str>],
     ) -> Self {
         let leaving = leaving_edges(document);
         let gates = members
@@ -1182,23 +1200,19 @@ impl<'a> LoopPart<'a> {
         let reworks = reworks
             .iter()
             .copied()
-            .filter(|(from, to)| gates.contains(from) && members.contains(to.id()))
+            .filter(|(from, to)| members.contains(from) && members.contains(to.id()))
+            .collect();
+        let rounds = rounds
+            .iter()
+            .filter(|round| round.is_subset(&members))
+            .cloned()
             .collect();
         Self {
             members,
             gates,
             reworks,
+            rounds,
         }
-    }
-
-    /// Where every way back from a gate comes back: the targets of its edges back,
-    /// then each `rework_to`.
-    fn back_refs(&self, document: &'a Document) -> Vec<&'a ComponentRef> {
-        self.back_edges(document)
-            .into_iter()
-            .map(|(_, to)| to)
-            .chain(self.reworks.iter().map(|(_, to)| *to))
-            .collect()
     }
 
     /// Whether `edge` is an exit edge: all its targets outside the part, or a split
@@ -1207,57 +1221,70 @@ impl<'a> LoopPart<'a> {
         leaves_part(&self.members, edge)
     }
 
-    /// The edges from gates back into the part, each with the reference naming its
-    /// target.
-    fn back_edges(&self, document: &'a Document) -> Vec<(&'a Edge, &'a ComponentRef)> {
-        self.reaching_part(document, |f| self.gates.contains(f))
-    }
-
-    /// The edges from outside into the part, each with the reference naming its
-    /// target in the part.
-    fn entries(&self, document: &'a Document) -> Vec<(&'a Edge, &'a ComponentRef)> {
-        self.reaching_part(document, |f| !self.members.contains(f))
-    }
-
-    /// The edges with a source that `starts` admits, each with the reference naming
-    /// its target in the part.
-    fn reaching_part(
+    /// The splits back within `round`: each edge from a gate of it, with the reference
+    /// naming its target there.
+    fn splits_back(
         &self,
         document: &'a Document,
-        starts: impl Fn(&str) -> bool,
+        round: &BTreeSet<&'a str>,
     ) -> Vec<(&'a Edge, &'a ComponentRef)> {
-        document
-            .flow()
-            .iter()
-            .filter(|edge| edge.from().iter().any(|f| starts(f.id())))
-            .flat_map(|edge| edge.to().iter().map(move |to| (edge, to)))
-            .filter(|(_, to)| self.members.contains(to.id()))
-            .collect()
+        reaching(document, round, |f| {
+            self.gates.contains(f) && round.contains(f)
+        })
     }
 
-    /// The sources of `edge` outside the part.
-    fn sources_outside<'e>(&self, edge: &'e Edge) -> Vec<&'e str> {
-        edge.from()
-            .iter()
-            .map(ComponentRef::id)
-            .filter(|f| !self.members.contains(f))
-            .collect()
-    }
-
-    /// The return target: where the edges from gates come back. Of several, the
-    /// first where new parts enter too, so that the errors are at the others.
-    fn return_target(&self, document: &'a Document) -> Option<&'a str> {
-        let back = self.back_refs(document);
-        let entries = self.entries(document);
+    /// The station all splits back within `round` should go to. Of several, the first
+    /// where parts enter too, so that the errors are at the others.
+    fn return_target(&self, document: &'a Document, round: &BTreeSet<&'a str>) -> Option<&'a str> {
+        let back = self.splits_back(document, round);
+        let entries = reaching(document, round, |f| !round.contains(f));
         back.iter()
-            .map(|to| to.id())
+            .map(|(_, to)| to.id())
             .find(|id| entries.iter().any(|(_, to)| to.id() == *id))
-            .or_else(|| back.first().map(|to| to.id()))
+            .or_else(|| back.first().map(|(_, to)| to.id()))
+    }
+
+    /// Every station a way back of this loop goes to.
+    fn returned_to(&self, document: &'a Document) -> BTreeSet<&'a str> {
+        self.rounds
+            .iter()
+            .flat_map(|round| self.splits_back(document, round))
+            .map(|(_, to)| to.id())
+            .chain(self.reworks.iter().map(|(_, to)| to.id()))
+            .collect()
+    }
+
+    /// The return target whose lane C bounds: every way back goes there, and new parts
+    /// enter the loop only there, so only while its lane is empty (ADR-0053 §3).
+    fn bounded_target(&self, document: &'a Document) -> Option<&'a str> {
+        let targets = self.returned_to(document);
+        let only = (targets.len() == 1).then(|| targets.first().copied())??;
+        reaching(document, &self.members, |f| !self.members.contains(f))
+            .iter()
+            .all(|(_, to)| to.id() == only)
+            .then_some(only)
     }
 }
 
-/// Every cycle of `part` passes a gate: with the gates' edges left out, nothing goes
-/// round. Reports the reference that closes each cycle found.
+/// The edges with a source that `starts` admits, each with the reference naming its
+/// target in `members`.
+fn reaching<'a>(
+    document: &'a Document,
+    members: &BTreeSet<&'a str>,
+    starts: impl Fn(&str) -> bool,
+) -> Vec<(&'a Edge, &'a ComponentRef)> {
+    document
+        .flow()
+        .iter()
+        .filter(|edge| edge.from().iter().any(|f| starts(f.id())))
+        .flat_map(|edge| edge.to().iter().map(move |to| (edge, to)))
+        .filter(|(_, to)| members.contains(to.id()))
+        .collect()
+}
+
+/// Every cycle of flow edges in `part` passes a gate: with the ways back left out,
+/// nothing goes round (ADR-0053 §1). A gate's edge that closes a cycle is a way back,
+/// so its edges are left out here. Reports the reference that closes each cycle found.
 fn check_cycles_pass_a_gate(
     document: &Document,
     graph: &Graph<'_>,
@@ -1326,8 +1353,6 @@ fn check_cycles_pass_a_gate(
                     let closing = flow
                         .iter()
                         .position(|e| e.to().iter().any(|to| std::ptr::eq(to, target)));
-                    // A `rework_to` closes no flow edge: then, too, the culprit is an
-                    // edge from `id` that stays in the loop.
                     let staying = || {
                         flow.iter()
                             .position(|e| e.from().iter().any(|f| f.id() == id) && !part.is_exit(e))
@@ -1337,9 +1362,6 @@ fn check_cycles_pass_a_gate(
                         Some(i) => Some(i),
                         None => staying(),
                     };
-                    if culprit.is_none() && closing.is_none() && blamed.insert(usize::MAX) {
-                        no_gate_at(findings, target, &names.join(" -> "), &end);
-                    }
                     if let Some(i) = culprit
                         && blamed.insert(i)
                         && let Some(edge) = flow.get(i)
@@ -1365,19 +1387,6 @@ fn check_cycles_pass_a_gate(
         }
     }
     ok
-}
-
-/// A cycle that passes no gate, closed by the `rework_to` at `back`, with no flow
-/// edge to blame.
-fn no_gate_at(findings: &mut Findings, back: &ComponentRef, cycle: &str, end: &str) {
-    not_allowed(
-        findings,
-        (back.place(), back.path()),
-        format!("a loop without an exit: {cycle}"),
-        "every loop through a gate: a component with `rework_to` is one when every flow edge \
-         leaving it leaves the loop",
-        end,
-    );
 }
 
 /// A cycle of `part` that passes no gate, kept closed by `edge`, from `from`. The
@@ -1458,43 +1467,57 @@ fn report_no_exit(
     }
 }
 
-/// The rules of ADR-0023 §8, over the parts of the graph where every component
-/// reaches every other: every cycle passes a gate, all edges from gates back go to
-/// one station that takes returns, every edge from outside enters there, and C, the
-/// sum of the places of the part, fits a count. Each error's example is built from
-/// the model's own ids, and following it fixes that error.
+/// The loop rule (ADR-0053 §1), over the parts of the graph where every component
+/// reaches every other: with the ways back left out, the flow has no cycle; the splits
+/// back within one round of flow edges go to one station, which takes returns; and
+/// where C bounds a lane, C fits a count. `check_rework_to` checks where a `rework_to`
+/// goes. Each error's example is built from the model's own ids, and following it fixes
+/// that error.
 fn check_loops(
     document: &Document,
     graph: &Graph<'_>,
     facts: &BTreeMap<&str, (&str, StationFacts)>,
     findings: &mut Findings,
 ) {
-    let reworks = reworks(graph, facts);
-    let graph = &graph.with_reworks(&reworks);
-    for members in strongly_connected(document, graph) {
-        let part = LoopPart::new(document, members, &reworks);
+    for part in loops(document, graph, facts) {
         if !check_cycles_pass_a_gate(document, graph, &part, facts, findings) {
             continue;
         }
-        let Some(target) = part.return_target(document) else {
-            continue;
-        };
-        check_one_return_target(document, &part, target, findings);
-        check_entries(document, &part, target, facts, findings);
-        check_takes_returns(document, &part, target, facts, findings);
-        check_loop_places(document, &part, target, facts, findings);
+        for round in &part.rounds {
+            if let Some(target) = part.return_target(document, round) {
+                check_one_return_target(document, (&part, round), target, findings);
+                check_takes_returns(document, (&part, round), target, facts, findings);
+            }
+        }
+        if let Some(target) = part.bounded_target(document) {
+            check_loop_places(document, &part, target, facts, findings);
+        }
     }
 }
 
-/// All edges from gates back go to the return target.
+/// The loops of a flow with every `rework_to`.
+fn loops<'a>(
+    document: &'a Document,
+    graph: &Graph<'a>,
+    facts: &'a BTreeMap<&'a str, (&'a str, StationFacts)>,
+) -> Vec<LoopPart<'a>> {
+    let reworks = reworks(graph, facts);
+    let rounds = strongly_connected(document, graph);
+    strongly_connected(document, &graph.with_reworks(&reworks))
+        .into_iter()
+        .map(|members| LoopPart::new(document, members, &reworks, &rounds))
+        .collect()
+}
+
+/// All splits back within `round` go to its return target.
 fn check_one_return_target(
     document: &Document,
-    part: &LoopPart<'_>,
+    (part, round): (&LoopPart<'_>, &BTreeSet<&str>),
     target: &str,
     findings: &mut Findings,
 ) {
-    let named = fixes::members_named(document, part);
-    for (edge, back) in part.back_edges(document) {
+    let named = fixes::members_named(document, round);
+    for (edge, back) in part.splits_back(document, round) {
         if back.id() == target {
             continue;
         }
@@ -1502,7 +1525,7 @@ fn check_one_return_target(
             .from()
             .iter()
             .map(ComponentRef::id)
-            .filter(|f| part.gates.contains(f))
+            .filter(|f| part.gates.contains(f) && round.contains(f))
             .collect();
         let found = format!(
             "a way back from {} to `{}` in the loop of {named}, whose return target is `{target}`",
@@ -1510,8 +1533,9 @@ fn check_one_return_target(
             back.id()
         );
         let allowed = format!(
-            "all ways back into a loop going to one station, the return target; nested loops \
-             with two return targets are not allowed yet: send this one to `{target}` too"
+            "every `split` back into a loop of flow edges going to one station, the return \
+             target; two are not allowed yet: send this one to `{target}` too, or send the \
+             rework back with an Inspection's `rework_to`"
         );
         // A split that goes to the return target already: the two shares become one.
         let merged = edge
@@ -1537,141 +1561,13 @@ fn check_one_return_target(
             ),
         }
     }
-    for (from, back) in &part.reworks {
-        if back.id() == target {
-            continue;
-        }
-        not_allowed(
-            findings,
-            (back.place(), back.path()),
-            format!(
-                "a way back from `{from}` to `{}` in the loop of {named}, whose return target \
-                 is `{target}`",
-                back.id()
-            ),
-            &format!(
-                "all ways back into a loop going to one station, the return target; nested \
-                 loops with two return targets are not allowed yet: send this rework to \
-                 `{target}` too"
-            ),
-            target,
-        );
-    }
-}
-
-/// Every edge from outside enters at the return target. The fix is whichever holds
-/// for the model: the way back sent to a station before the loop that every new part
-/// passes, or the edges feeding the loop sent to the return target.
-fn check_entries(
-    document: &Document,
-    part: &LoopPart<'_>,
-    target: &str,
-    facts: &BTreeMap<&str, (&str, StationFacts)>,
-    findings: &mut Findings,
-) {
-    let entries: Vec<(&Edge, &ComponentRef)> = part
-        .entries(document)
-        .into_iter()
-        .filter(|(_, to)| to.id() != target)
-        .collect();
-    if entries.is_empty() {
-        return;
-    }
-    let named = fixes::members_named(document, part);
-    let rule = "new parts entering a loop only at its return target, so a part coming back \
-                always finds its lane ahead of them";
-    let backs: Vec<&ComponentRef> = part
-        .back_refs(document)
-        .into_iter()
-        .filter(|back| back.id() == target)
-        .collect();
-    if let Some(before) = fixes::return_target_before(document, part, &backs, facts) {
-        let at: Vec<String> = entries
-            .iter()
-            .map(|(edge, to)| {
-                let from = fixes::names(&part.sources_outside(edge));
-                format!("`{0}` ({from} -> `{0}`, {1})", to.id(), entry_path(to))
-            })
-            .collect();
-        let found = format!(
-            "new parts entering the loop of {named} at {}, rather than at its return target \
-             `{target}`",
-            at.join(" and ")
-        );
-        let allowed = format!(
-            "{rule}. Every new part passes `{before}`: send the way back to `{before}` instead \
-             of `{target}`"
-        );
-        for back in &backs {
-            not_allowed(
-                findings,
-                (back.place(), back.path()),
-                found.clone(),
-                &allowed,
-                before,
-            );
-        }
-        return;
-    }
-    // Each feeding reference names the return target instead or, on an edge that goes
-    // there already, is left out.
-    let goes_there = |edge: &Edge| edge.to().iter().any(|t| t.id() == target);
-    let moves: Vec<fixes::Move<'_, '_>> = entries
-        .iter()
-        .map(|(edge, to)| (*to, (!goes_there(edge)).then_some(target)))
-        .collect();
-    let fit = fixes::entries_fit(document, &moves, target, facts);
-    for (edge, to) in &entries {
-        let found = format!(
-            "an edge from {} entering the loop of {named} at `{}`, rather than at its return \
-             target `{target}`",
-            fixes::names(&part.sources_outside(edge)),
-            to.id()
-        );
-        let at = (to.place(), to.path());
-        if !fit {
-            let allowed = format!(
-                "{rule}. No one change found does it: send new parts to `{target}`, or the way \
-                 back to a station before the loop that every new part passes"
-            );
-            not_allowed(findings, at, found, &allowed, target);
-            continue;
-        }
-        if !goes_there(edge) {
-            let allowed = format!(
-                "{rule}: send this edge to `{target}` instead of `{}`",
-                to.id()
-            );
-            not_allowed(findings, at, found, &allowed, target);
-            continue;
-        }
-        // The edge goes to the return target too: what it sends beside it goes there.
-        let left_out: Vec<&str> = entries
-            .iter()
-            .filter(|(other, _)| std::ptr::eq(*other, *edge))
-            .map(|(_, to)| to.id())
-            .collect();
-        let allowed = format!(
-            "{rule}: leave {} out of this edge, which goes to `{target}` already",
-            fixes::names(&left_out)
-        );
-        let example = fixes::merged(edge, &left_out, target)
-            .unwrap_or_else(|| fixes::targets_without(edge, &left_out));
-        not_allowed(
-            findings,
-            (to.place(), &parent(to.path())),
-            found,
-            &allowed,
-            &example,
-        );
-    }
 }
 
 /// The return target takes returns. For a Buffer, the fix sends the ways back to a
 /// station after it.
 fn check_takes_returns(
     document: &Document,
-    part: &LoopPart<'_>,
+    (part, round): (&LoopPart<'_>, &BTreeSet<&str>),
     target: &str,
     facts: &BTreeMap<&str, (&str, StationFacts)>,
     findings: &mut Findings,
@@ -1683,7 +1579,7 @@ fn check_takes_returns(
         return;
     }
     let backs: Vec<(&Edge, &ComponentRef)> = part
-        .back_edges(document)
+        .splits_back(document, round)
         .into_iter()
         .filter(|(_, back)| back.id() == target)
         .collect();
@@ -1693,7 +1589,7 @@ fn check_takes_returns(
     );
     let rule = "a return target with a return lane; for a Buffer, send the way back to the \
                 machine after the buffer, since a Buffer's fill must stay what its events say";
-    if let Some(after) = fixes::return_target_after(document, part, target, &refs, facts) {
+    if let Some(after) = fixes::return_target_after(document, round, target, &refs, facts) {
         let allowed = format!("{rule}: here `{after}`");
         for back in &refs {
             not_allowed(
@@ -1708,19 +1604,20 @@ fn check_takes_returns(
         let allowed = format!(
             "{rule}; no station after `{target}` in the loop of {} takes its returns, so leave \
              the way back out",
-            fixes::members_named(document, part)
+            fixes::members_named(document, round)
         );
         not_allowed(
             findings,
             (back.place(), &entry_path(back)),
             found,
             &allowed,
-            &fixes::without_way_back(edge, &part.members),
+            &fixes::without_way_back(edge, round),
         );
     }
 }
 
-/// Every component of the loop states its places, and C, their sum, fits a count.
+/// Every component of a loop whose return lane C bounds states its places, and C, their
+/// sum, fits a count.
 fn check_loop_places(
     document: &Document,
     part: &LoopPart<'_>,
@@ -1747,8 +1644,13 @@ fn check_loop_places(
             }
         }
     }
+    let backs: Vec<(&Edge, &ComponentRef)> = part
+        .rounds
+        .iter()
+        .flat_map(|round| part.splits_back(document, round))
+        .collect();
     if total.is_none()
-        && part.back_edges(document).is_empty()
+        && backs.is_empty()
         && let Some((_, back)) = part.reworks.first()
     {
         not_allowed(
@@ -1758,12 +1660,12 @@ fn check_loop_places(
             &format!(
                 "a loop whose capacities sum to at most 2^64 - 1, the bound on its return lane: \
                  fewer places in the loop of {}",
-                fixes::members_named(document, part)
+                fixes::members_named(document, &part.members)
             ),
             target,
         );
     } else if total.is_none()
-        && let Some((edge, back)) = part.back_edges(document).first()
+        && let Some((edge, back)) = backs.first()
     {
         not_allowed(
             findings,
@@ -1772,7 +1674,7 @@ fn check_loop_places(
             &format!(
                 "a loop whose capacities sum to at most 2^64 - 1, the bound on its return lane: \
                  fewer places in the loop of {}, or no way back, as here",
-                fixes::members_named(document, part)
+                fixes::members_named(document, &part.members)
             ),
             &fixes::without_way_back(edge, &part.members),
         );
@@ -1931,18 +1833,27 @@ fn check_variants(document: &Document, findings: &mut Findings) {
     if declared.len() > MAX_VARIANTS {
         too_many_variants(document, declared.len(), findings);
     }
-    for machine in document
-        .components()
-        .iter()
-        .filter_map(|c| c.params::<Machine>())
-    {
-        let changes = machine.setup().into_iter().flat_map(|setup| {
-            setup
-                .changes()
-                .iter()
-                .flat_map(|change| [&change.from, &change.to])
-        });
-        for name in machine.variants_ideal() {
+    for component in document.components() {
+        let (timed, ideal): (Vec<&ComponentRef>, Vec<&ComponentRef>) =
+            if let Some(machine) = component.params::<Machine>() {
+                let changes = machine
+                    .setup()
+                    .into_iter()
+                    .flat_map(crate::machine::Setup::changes)
+                    .flat_map(|change| [&change.from, &change.to]);
+                (
+                    changes.chain(machine.variants_timed()).collect(),
+                    machine.variants_ideal().collect(),
+                )
+            } else if let Some(inspection) = component.params::<Inspection>() {
+                (
+                    inspection.variants_named().collect(),
+                    inspection.variants_ideal().collect(),
+                )
+            } else {
+                continue;
+            };
+        for name in ideal {
             if !declared.contains(name.id()) {
                 let kind = LoadErrorKind::UnknownValue {
                     what: "variant",
@@ -1953,7 +1864,7 @@ fn check_variants(document: &Document, findings: &mut Findings) {
                 findings.error(name.place(), name.path(), kind);
             }
         }
-        for name in changes.chain(machine.variants_timed()) {
+        for name in timed {
             if !declared.contains(name.id()) {
                 let known: Vec<&str> = declared.iter().copied().collect();
                 not_allowed(
@@ -1982,7 +1893,7 @@ impl Domain for Flow {
     fn check(document: &Document, roles: &Roles, findings: &mut Findings) {
         let graph = Graph::new(document);
         let facts = facts_of(document, roles);
-        check_ports(document, roles, &graph, findings);
+        check_ports(document, roles, &graph, &facts, findings);
         check_leaving_edges(document, findings);
         check_choose(document, findings);
         check_split(document, findings);
@@ -2027,21 +1938,29 @@ impl Domain for Flow {
         let takers = taker_plans(document, &facts, &variants);
         let mut returns = BTreeMap::new();
         let mut gate_returns: BTreeSet<(&str, &str)> = BTreeSet::new();
-        let reworks = reworks(&graph, &facts);
-        let loops = graph.with_reworks(&reworks);
-        for members in strongly_connected(document, &loops) {
-            let part = LoopPart::new(document, members, &reworks);
-            let Some(target) = part.return_target(document) else {
-                continue;
-            };
-            let places = part
-                .members
-                .iter()
-                .filter_map(|id| facts.get(id).and_then(|(_, stated)| stated.places))
-                .fold(0_u64, u64::saturating_add);
-            returns.insert(target.to_owned(), places);
-            for gate in &part.gates {
-                gate_returns.insert((gate, target));
+        for part in loops(document, &graph, &facts) {
+            let bounded = part.bounded_target(document);
+            for target in part.returned_to(document) {
+                let places = part
+                    .members
+                    .iter()
+                    .filter_map(|id| facts.get(id).and_then(|(_, stated)| stated.places))
+                    .fold(0_u64, u64::saturating_add);
+                returns.insert(
+                    target.to_owned(),
+                    (bounded == Some(target)).then_some(places),
+                );
+            }
+            for round in &part.rounds {
+                for (edge, to) in part.splits_back(document, round) {
+                    for from in edge.from() {
+                        if let Some(gate) = part.gates.get(from.id())
+                            && round.contains(gate)
+                        {
+                            gate_returns.insert((gate, to.id()));
+                        }
+                    }
+                }
             }
         }
         let with_quality = sets_quality(&facts);

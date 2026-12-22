@@ -21,8 +21,8 @@ use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
 use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, VariantId};
 use crate::params::{
-    CycleTime, IdealDuration, IdealTimes, Mtbf, Mttr, PerVariant, Units, VARIANT_NAME_RULE,
-    VariantRef, draws, ideal_within_mean, is_variant_name,
+    ByVariant, CycleTime, IdealCycleTimes, IdealDuration, Ideals, Mtbf, Mttr, PerVariant, Units,
+    VariantKey, VariantRef, draws,
 };
 use crate::port::{Inlet, Outlet, TargetView};
 use crate::quality::Outcome;
@@ -301,13 +301,13 @@ impl Encode for Setup {
 #[derive(Debug, Clone)]
 pub struct Machine {
     cycle_time: Distribution,
-    cycle_time_by_variant: Option<CycleTimes>,
+    cycle_time_by_variant: Option<ByVariant<CycleTimes>>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
     setup: Option<Setup>,
     capacity: Option<Count>,
     ideal_cycle_time: Option<SimDuration>,
-    ideal_cycle_time_by_variant: Option<IdealTimes>,
+    ideal_cycle_time_by_variant: Option<ByVariant<IdealCycleTimes>>,
 }
 
 impl Machine {
@@ -315,16 +315,23 @@ impl Machine {
     pub(crate) fn variants_ideal(&self) -> impl Iterator<Item = &ComponentRef> {
         self.ideal_cycle_time_by_variant
             .iter()
-            .flat_map(|times| times.0.iter().map(|(name, _)| name))
+            .flat_map(ByVariant::names)
     }
 
-    /// The mean cycle time of a variant with its own `cycle_time_by_variant` entry.
-    fn mean_of_variant(&self, variant: &str) -> Option<SimDuration> {
-        self.cycle_time_by_variant
-            .iter()
-            .flat_map(|times| times.0.iter())
-            .find(|(name, _)| name.id() == variant)
-            .map(|(_, time)| mean_of(time))
+    /// Its mean and ideal times.
+    fn ideals(&self) -> Ideals<'_> {
+        Ideals {
+            keys: ("ideal_cycle_time", "ideal_cycle_time_by_variant"),
+            mean: mean_of(&self.cycle_time),
+            means: means_of(self.cycle_time_by_variant.as_ref()),
+            ideal: self.ideal_cycle_time,
+            own: self
+                .ideal_cycle_time_by_variant
+                .iter()
+                .flat_map(|times| times.0.iter())
+                .map(|(name, time)| (name.id(), *time))
+                .collect(),
+        }
     }
 
     /// The setup, if the machine has one.
@@ -334,9 +341,7 @@ impl Machine {
 
     /// The variants its `cycle_time_by_variant` names.
     pub(crate) fn variants_timed(&self) -> impl Iterator<Item = &ComponentRef> {
-        self.cycle_time_by_variant
-            .iter()
-            .flat_map(|times| times.0.iter().map(|(name, _)| name))
+        self.cycle_time_by_variant.iter().flat_map(ByVariant::names)
     }
 }
 
@@ -346,70 +351,34 @@ pub(crate) fn mean_of(distribution: &Distribution) -> SimDuration {
     distribution.mean().unwrap_or(SimDuration::MAX)
 }
 
-/// `cycle_time_by_variant`: a mapping from variant to duration or distribution,
-/// each by the rule on `cycle_time`, sorted by name (ADR-0023 §6).
-#[derive(Debug, Clone)]
-struct CycleTimes(Vec<(ComponentRef, Distribution)>);
+/// The mean of each variant's own time.
+pub(crate) fn means_of<K: VariantKey<Value = Distribution>>(
+    times: Option<&ByVariant<K>>,
+) -> Vec<(&str, SimDuration)> {
+    times
+        .into_iter()
+        .flat_map(|times| times.0.iter())
+        .map(|(name, time)| (name.id(), mean_of(time)))
+        .collect()
+}
 
-impl Decode for CycleTimes {
+/// The key `cycle_time_by_variant`, each entry by the rule on `cycle_time` (ADR-0023
+/// §6).
+#[derive(Debug, Clone)]
+struct CycleTimes;
+
+impl VariantKey for CycleTimes {
+    type Written = CycleTime;
+    type Value = Distribution;
     const EXPECTED: &'static str =
         "a mapping from variant to duration or distribution, such as `{premium: 60s}`";
     const EXAMPLE: &'static str = "{premium: 60s}";
+    const DESCRIPTION: &'static str = "The time one unit of a variant takes, instead of \
+        `cycle_time`, from the same stream. Each is a variant some Source declares, and not a \
+        constant 0s.";
 
-    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let Value::Map(entries) = node.value() else {
-            cx.wrong_type::<Self>(node);
-            return None;
-        };
-        let mut times = Vec::with_capacity(entries.len());
-        let mut ok = true;
-        for entry in entries {
-            let read = cx.within(Segment::Key(entry.key().to_owned()), |cx| {
-                let time = CycleTime::decode(entry.value(), cx);
-                if !is_variant_name(entry.key()) {
-                    let kind = LoadErrorKind::NotAllowed {
-                        found: entry.key().to_owned(),
-                        allowed: VARIANT_NAME_RULE.to_owned(),
-                        example: Self::EXAMPLE.to_owned(),
-                    };
-                    cx.error(entry.key_start(), kind);
-                    return None;
-                }
-                Some((ComponentRef::from_key(entry, cx)?, time?.0))
-            });
-            match read {
-                Some(time) => times.push(time),
-                None => ok = false,
-            }
-        }
-        times.sort_by(|a, b| a.0.id().cmp(b.0.id()));
-        ok.then_some(Self(times))
-    }
-
-    fn schema(schemas: &mut Schemas) -> Json {
-        Json::object([
-            ("type", Json::from("object")),
-            ("propertyNames", schemas.of::<ComponentRef>()),
-            ("additionalProperties", schemas.of::<CycleTime>()),
-            (
-                "description",
-                Json::from(
-                    "The time one unit of a variant takes, instead of `cycle_time`, from the same \
-                     stream. Each is a variant some Source declares, and not a constant 0s.",
-                ),
-            ),
-        ])
-    }
-}
-
-impl Encode for CycleTimes {
-    fn encode(&self) -> Json {
-        Json::Object(
-            self.0
-                .iter()
-                .map(|(name, time)| (name.id().to_owned(), time.encode()))
-                .collect(),
-        )
+    fn value(written: CycleTime) -> Distribution {
+        written.0
     }
 }
 
@@ -436,13 +405,15 @@ impl ComponentParams for Machine {
 
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let cycle_time = fields.required::<CycleTime>("cycle_time");
-        let cycle_time_by_variant = fields.optional::<CycleTimes>("cycle_time_by_variant");
+        let cycle_time_by_variant =
+            fields.optional::<ByVariant<CycleTimes>>("cycle_time_by_variant");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
         let setup = fields.optional::<SetupEntry>("setup");
         let capacity = fields.optional::<Units>("capacity");
         let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
-        let ideal_by_variant = fields.optional::<IdealTimes>("ideal_cycle_time_by_variant");
+        let ideal_by_variant =
+            fields.optional::<ByVariant<IdealCycleTimes>>("ideal_cycle_time_by_variant");
         fields.needs("mtbf", &["mttr"]);
         fields.needs("mttr", &["mtbf"]);
         let lone = match (fields.entry("mtbf"), fields.entry("mttr")) {
@@ -474,45 +445,7 @@ impl ComponentParams for Machine {
             ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
             ideal_cycle_time_by_variant: ideal_by_variant?,
         };
-        machine.ideal_within_means(fields).then_some(machine)
-    }
-}
-
-impl Machine {
-    /// Each ideal time is at most the mean cycle time of each variant it applies to
-    /// (ADR-0039 §9): `ideal_cycle_time` to `cycle_time` and to each variant with its
-    /// own cycle time and no ideal entry, an entry to its variant's.
-    fn ideal_within_means(&self, fields: &mut Fields<'_, '_>) -> bool {
-        let mut ok = true;
-        let listed: Vec<&str> = self.variants_ideal().map(ComponentRef::id).collect();
-        if let Some(ideal) = self.ideal_cycle_time {
-            let timed = self
-                .variants_timed()
-                .map(ComponentRef::id)
-                .filter(|name| !listed.contains(name))
-                .filter_map(|name| self.mean_of_variant(name));
-            let mean = std::iter::once(mean_of(&self.cycle_time))
-                .chain(timed)
-                .min()
-                .unwrap_or(SimDuration::MAX);
-            ok &= ideal_within_mean(fields, ("ideal_cycle_time", None), ideal, mean);
-        }
-        for (name, ideal) in self
-            .ideal_cycle_time_by_variant
-            .iter()
-            .flat_map(|times| times.0.iter())
-        {
-            let mean = self
-                .mean_of_variant(name.id())
-                .unwrap_or_else(|| mean_of(&self.cycle_time));
-            ok &= ideal_within_mean(
-                fields,
-                ("ideal_cycle_time_by_variant", Some(name.id())),
-                *ideal,
-                mean,
-            );
-        }
-        ok
+        machine.ideals().within_means(fields).then_some(machine)
     }
 }
 
@@ -555,33 +488,7 @@ impl ComponentType<Flow> for Machine {
     }
 
     fn ideal_time(&self) -> Option<IdealTime> {
-        let mean = mean_of(&self.cycle_time);
-        let stated: BTreeMap<&str, SimDuration> = self
-            .ideal_cycle_time_by_variant
-            .iter()
-            .flat_map(|times| times.0.iter())
-            .map(|(name, time)| (name.id(), *time))
-            .collect();
-        let mut by_variant: BTreeMap<String, SimDuration> = self
-            .variants_timed()
-            .map(|name| {
-                let own = self.mean_of_variant(name.id()).unwrap_or(mean);
-                (name.id().to_owned(), self.ideal_cycle_time.unwrap_or(own))
-            })
-            .collect();
-        by_variant.extend(
-            stated
-                .iter()
-                .map(|(name, time)| ((*name).to_owned(), *time)),
-        );
-        Some(IdealTime {
-            times: MeanTimes {
-                default: self.ideal_cycle_time.unwrap_or(mean),
-                by_variant,
-            },
-            default_stated: self.ideal_cycle_time.is_some(),
-            stated: stated.keys().map(|name| (*name).to_owned()).collect(),
-        })
+        Some(self.ideals().ideal_time())
     }
 
     fn facts(&self) -> StationFacts {
@@ -593,11 +500,9 @@ impl ComponentType<Flow> for Machine {
             takes_rule: true,
             mean_time: Some(MeanTimes {
                 default: mean_of(&self.cycle_time),
-                by_variant: self
-                    .cycle_time_by_variant
-                    .iter()
-                    .flat_map(|times| times.0.iter())
-                    .map(|(name, time)| (name.id().to_owned(), mean_of(time)))
+                by_variant: means_of(self.cycle_time_by_variant.as_ref())
+                    .into_iter()
+                    .map(|(name, mean)| (name.to_owned(), mean))
                     .collect(),
             }),
             setup: Some(
@@ -656,12 +561,7 @@ impl ComponentType<Flow> for Machine {
             }
         }
         behaviour.has_setup = self.setup.is_some();
-        for (name, time) in self.cycle_time_by_variant.iter().flat_map(|t| t.0.iter()) {
-            behaviour.cycle_times.insert(
-                variant_id(wiring.shared(), name.id(), path)?,
-                sampler(time)?,
-            );
-        }
+        behaviour.time_by_variant(self.cycle_time_by_variant.as_ref(), wiring)?;
         Ok(Box::new(behaviour))
     }
 }
@@ -800,8 +700,9 @@ pub(crate) struct MachineBehaviour {
     /// Parts come back from a gate of a loop, ahead of new parts: not places, so
     /// they never wait for one (ADR-0023 §8).
     lane: KeptQueue<(ItemId, ItemAttrs)>,
-    /// C: the places of the loop this machine is the return target of.
-    lane_bound: u64,
+    /// C: the places of the loop this machine is the return target of; `None` for a
+    /// lane without a bound (ADR-0053 §3).
+    lane_bound: Option<u64>,
     /// Arrived and not started, in arrival order.
     waiting: KeptQueue<(ItemId, ItemAttrs)>,
     /// Each unit in its cycle, found by id for its timer only: no order a part
@@ -937,7 +838,7 @@ impl MachineBehaviour {
             inlet: Inlet::new(shared.taker(wiring.id()), shared.subscribers(wiring.id())),
             outlet: Outlet::new(shared.route_table(wiring.id())),
             lane: KeptQueue::default(),
-            lane_bound: shared.return_bound(wiring.id()).unwrap_or(0),
+            lane_bound: shared.return_bound(wiring.id()),
             waiting: KeptQueue::default(),
             cycles: KeptMap::default(),
             started: 0,
@@ -953,6 +854,21 @@ impl MachineBehaviour {
             ledger: Ledger::new(),
             inspector: None,
         })
+    }
+
+    /// Gives each variant in `times` its own time.
+    pub(crate) fn time_by_variant<K: VariantKey<Value = Distribution>>(
+        &mut self,
+        times: Option<&ByVariant<K>>,
+        wiring: &Wiring<'_, FlowShared>,
+    ) -> Result<(), BuildError> {
+        for (name, time) in times.into_iter().flat_map(|t| t.0.iter()) {
+            self.cycle_times.insert(
+                variant_id(wiring.shared(), name.id(), wiring.path())?,
+                sampler(time, wiring.path())?,
+            );
+        }
+        Ok(())
     }
 
     /// Outside working time with no work under way finishing: `off` (ADR-0037 §4).
@@ -1502,10 +1418,12 @@ impl Component<FlowMessage> for MachineBehaviour {
             }
             inspector.check_invariants()?;
         }
-        if self.lane.len() as u64 > self.lane_bound {
+        if let Some(bound) = self.lane_bound
+            && self.lane.len() as u64 > bound
+        {
             return Err(Violation {
                 invariant: "lane <= C",
-                detail: format!("{} on the lane, C {}", self.lane.len(), self.lane_bound),
+                detail: format!("{} on the lane, C {bound}", self.lane.len()),
             });
         }
         self.check_calendar_invariants()?;
@@ -1683,7 +1601,7 @@ mod tests {
             inlet: Inlet::default(),
             outlet: Outlet::default(),
             lane: KeptQueue::default(),
-            lane_bound: 0,
+            lane_bound: Some(0),
             waiting: KeptQueue::default(),
             cycles: KeptMap::default(),
             started: 0,
@@ -1815,7 +1733,7 @@ mod tests {
         assert_eq!(violated(&m), "lane <= C");
 
         let mut m = machine(1);
-        m.lane_bound = 3;
+        m.lane_bound = Some(3);
         m.lane.push_back(unit(0), &mut m.ledger);
         assert_eq!(
             violated(&m),
@@ -1827,7 +1745,7 @@ mod tests {
         assert!(m.check_invariants().is_ok());
         // So does an off one (ADR-0037 §5).
         let mut m = machine(1);
-        m.lane_bound = 3;
+        m.lane_bound = Some(3);
         m.lane.push_back(unit(0), &mut m.ledger);
         m.closed = Some(Closed::at(0, 0));
         note(&mut m);

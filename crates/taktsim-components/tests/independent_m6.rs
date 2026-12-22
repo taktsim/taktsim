@@ -1938,11 +1938,11 @@ fn malformed_loops_are_rejected_with_a_path() {
         "components:\n  - {id: source, type: Source}\n  - {id: buf, type: Buffer, capacity: 5 parts}\n  - {id: weld, type: Machine, cycle_time: 45s}\n  - {id: qc, type: Machine, cycle_time: 40s}\n  - {id: sink, type: Sink}\nflow:\n  - [source, buf, weld, qc]\n  - {from: qc, split: {buf: 10%, sink: 90%}}\n",
         "flow",
     );
-    // New parts entering the loop away from its return target.
-    assert_rejected_at(
-        "components:\n  - {id: source, type: Source}\n  - {id: weld, type: Machine, cycle_time: 45s}\n  - {id: qc, type: Machine, cycle_time: 40s}\n  - {id: sink, type: Sink}\nflow:\n  - [source, qc]\n  - [weld, qc]\n  - {from: qc, split: {weld: 10%, sink: 90%}}\n",
-        "flow",
-    );
+    // New parts entering the loop away from its return target load since ADR-0053:
+    // here `weld` repairs beside the line.
+    load(&format!(
+        "{BASE_HEAD}{parts}flow:\n  - [source, qc]\n  - [weld, qc]\n  - {{from: qc, split: {{weld: 10%, sink: 90%}}}}\n"
+    ));
 }
 
 /// The good counterparts load: the rework loop of page 12, a first-match list

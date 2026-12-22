@@ -1,4 +1,4 @@
-//! The fixes the loop rules suggest (ADR-0023 §8). Each is built from the model's own
+//! The fixes the loop rule suggests (ADR-0053 §1). Each is built from the model's own
 //! ids, and a fix that moves a return target is tried on the flow first, so that
 //! following an error's example fixes that error.
 
@@ -18,13 +18,39 @@ const MAX_TRIES: usize = 64;
 /// The most ids a message lists before it counts the rest.
 const MAX_NAMED: usize = 6;
 
-/// A reference of a flow and the id it names instead, or `None` to leave it out.
-pub(super) type Move<'r, 'a> = (&'r ComponentRef, Option<&'a str>);
+/// A reference of a flow and the id it names instead.
+type Move<'r, 'a> = (&'r ComponentRef, &'a str);
 
 /// A flow as ids, with some references naming other ids: what the loop rules read.
 struct Sketch<'a> {
     /// Each edge: its sources, its targets, and whether it is a split.
     edges: Vec<(Vec<&'a str>, Vec<&'a str>, bool)>,
+    /// Each `rework_to` that names a station which takes returns.
+    reworks: Vec<(&'a str, &'a str)>,
+}
+
+/// A loop of a sketch, through one component.
+struct Around<'a> {
+    /// The targets of each component over the flow edges.
+    down: BTreeMap<&'a str, Vec<&'a str>>,
+    /// The components that reach it and that it reaches over the flow edges alone; none
+    /// if it is in no loop of flow edges.
+    round: BTreeSet<&'a str>,
+    /// Those of them that are gates of the loop with every `rework_to`.
+    gates: BTreeSet<&'a str>,
+}
+
+/// Each `rework_to` of `facts` that names another station which takes returns.
+fn reworks_of<'a>(document: &'a Document, facts: &Facts<'_>) -> Vec<(&'a str, &'a str)> {
+    let ids: BTreeSet<&str> = document.components().iter().map(Entry::id).collect();
+    ids.iter()
+        .filter_map(|from| {
+            let (_, stated) = facts.get(from)?;
+            let to = ids.get(stated.rework_to.as_ref()?.id())?;
+            let takes = facts.get(to).is_some_and(|(_, f)| f.takes_returns);
+            (takes && from != to).then_some((*from, *to))
+        })
+        .collect()
 }
 
 /// The targets of an edge in a sketch, `None` if they cannot be written so: an id
@@ -41,37 +67,35 @@ fn written<'a>(from: &[&str], to: Vec<&'a str>) -> Option<Vec<&'a str>> {
 }
 
 impl<'a> Sketch<'a> {
-    /// The flow of `document`, each reference in `moves` naming its new id, or left
-    /// out for `None`. `None` if a move cannot be written so: it names a target twice
-    /// on one edge, sends an edge to where it starts, leaves a `split` or a `choose`
-    /// with one target, or is an inner id of a chain, where the next edge starts too.
-    fn moved(document: &'a Document, moves: &[Move<'_, 'a>]) -> Option<Self> {
+    /// The flow of `document`, each reference in `moves` naming its new id. `None` if a
+    /// move cannot be written so: it names a target twice on one edge, sends an edge to
+    /// where it starts, or is an inner id of a chain, where the next edge starts too.
+    fn moved(document: &'a Document, moves: &[Move<'_, 'a>], facts: &Facts<'_>) -> Option<Self> {
         let mut edges = Vec::with_capacity(document.flow().len());
         for edge in document.flow() {
             let from: Vec<&str> = edge.from().iter().map(ComponentRef::id).collect();
             if starts_where_moved(edge, moves.iter().map(|(at, _)| *at)) {
                 return None;
             }
-            let mut to: Vec<&str> = Vec::with_capacity(edge.to().len());
-            let mut left_out = false;
-            for target in edge.to() {
-                match moves.iter().find(|(at, _)| std::ptr::eq(*at, target)) {
-                    Some((_, None)) => left_out = true,
-                    Some((_, Some(id))) => to.push(*id),
-                    None => to.push(target.id()),
-                }
-            }
-            let changed = moves
+            let mut changed = false;
+            let to: Vec<&str> = edge
+                .to()
                 .iter()
-                .any(|(at, _)| edge.to().iter().any(|t| std::ptr::eq(*at, t)));
+                .map(
+                    |target| match moves.iter().find(|(at, _)| std::ptr::eq(*at, target)) {
+                        Some((_, id)) => {
+                            changed = true;
+                            *id
+                        }
+                        None => target.id(),
+                    },
+                )
+                .collect();
             let to = if changed { written(&from, to)? } else { to };
-            let ruled = edge.split().is_some() || edge.choose().is_some();
-            if left_out && (to.is_empty() || (ruled && to.len() < 2)) {
-                return None;
-            }
             edges.push((from, to, edge.split().is_some()));
         }
-        Some(Self { edges })
+        let reworks = reworks_of(document, facts);
+        Some(Self { edges, reworks })
     }
 
     /// The flow of `document` with `edge` going to `to` instead, as a split if
@@ -79,8 +103,8 @@ impl<'a> Sketch<'a> {
     fn rewritten(
         document: &'a Document,
         edge: &Edge,
-        to: Vec<&'a str>,
-        split: bool,
+        (to, split): (Vec<&'a str>, bool),
+        facts: &Facts<'_>,
     ) -> Option<Self> {
         let mut to = Some(to);
         let mut edges = Vec::with_capacity(document.flow().len());
@@ -95,12 +119,12 @@ impl<'a> Sketch<'a> {
             };
             edges.push((from, targets, is_split));
         }
-        Some(Self { edges })
+        let reworks = reworks_of(document, facts);
+        Some(Self { edges, reworks })
     }
 
-    /// The part `id` is in, where every component reaches every other, with the
-    /// targets of each component; no members if `id` is in no loop.
-    fn part_of(&self, id: &'a str) -> (BTreeMap<&'a str, Vec<&'a str>>, BTreeSet<&'a str>) {
+    /// The loop around `id`.
+    fn around(&self, id: &'a str) -> Around<'a> {
         let mut down: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         let mut up: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (from, to, _) in &self.edges {
@@ -111,9 +135,24 @@ impl<'a> Sketch<'a> {
                 }
             }
         }
-        let ahead = reached(&down, id);
-        let members: BTreeSet<&str> = reached(&up, id).intersection(&ahead).copied().collect();
-        (down, members)
+        let both = |down: &BTreeMap<_, _>, up: &BTreeMap<_, _>| -> BTreeSet<&'a str> {
+            let ahead = reached(down, id);
+            reached(up, id).intersection(&ahead).copied().collect()
+        };
+        let round = both(&down, &up);
+        let mut with_reworks = down.clone();
+        for (from, to) in &self.reworks {
+            if reached(&down, to).contains(from) {
+                with_reworks.entry(from).or_default().push(to);
+                up.entry(to).or_default().push(from);
+            }
+        }
+        let gates = self.gates_of(&both(&with_reworks, &up));
+        Around {
+            gates: gates.intersection(&round).copied().collect(),
+            down,
+            round,
+        }
     }
 
     /// The gates of a part: members whose leaving edges are all exit edges.
@@ -131,53 +170,42 @@ impl<'a> Sketch<'a> {
         gates
     }
 
-    /// Whether the loop through `target` keeps the rules `check_loops` reads: every
-    /// cycle passes a gate, every way back and every new part enters at `target`,
-    /// which takes returns, and every component states its places, which fit a count.
+    /// Where the splits back of a loop go.
+    fn splits_back(&self, around: &Around<'a>) -> BTreeSet<&'a str> {
+        self.edges
+            .iter()
+            .filter(|(from, _, _)| from.iter().any(|f| around.gates.contains(f)))
+            .flat_map(|(_, to, _)| to.iter().copied())
+            .filter(|t| around.round.contains(t))
+            .collect()
+    }
+
+    /// Whether the loop of flow edges through `target` keeps the rule `check_loops`
+    /// reads: every cycle passes a gate, and every split back goes to `target`, which
+    /// takes returns.
     fn loop_holds(&self, target: &'a str, facts: &Facts<'_>) -> bool {
-        let (down, members) = self.part_of(target);
-        if !members.contains(target) {
-            return false;
-        }
-        let gates = self.gates_of(&members);
-        for (from, to, _) in &self.edges {
-            let back_or_new = from
-                .iter()
-                .any(|f| gates.contains(f) || !members.contains(f));
-            if back_or_new && to.iter().any(|t| members.contains(t) && *t != target) {
-                return false;
-            }
-        }
-        let places = members.iter().try_fold(0_u64, |sum, id| {
-            facts
-                .get(id)
-                .and_then(|(_, stated)| stated.places)
-                .and_then(|places| sum.checked_add(places))
-        });
+        let around = self.around(target);
         let takes_returns = facts
             .get(target)
             .is_some_and(|(_, stated)| stated.takes_returns);
-        takes_returns && places.is_some() && acyclic(&down, &members, &gates)
+        around.round.contains(target)
+            && takes_returns
+            && self.splits_back(&around).iter().all(|t| *t == target)
+            && acyclic(&around.down, &around.round, &around.gates)
     }
 
-    /// How a change at `id` leaves its loop: [`Grade::Holds`] if `id` is in no loop or
-    /// its loop keeps every rule, [`Grade::Gate`] if `id` is a gate of it, else
-    /// [`Grade::Closed`].
+    /// How a change at `id` leaves its loop: [`Grade::Holds`] if `id` is in no loop of
+    /// flow edges or its loop keeps every rule, [`Grade::Gate`] if `id` is a gate of it,
+    /// else [`Grade::Closed`].
     fn grade_around(&self, id: &'a str, facts: &Facts<'_>) -> Grade {
-        let (_, members) = self.part_of(id);
-        if !members.contains(id) {
+        let around = self.around(id);
+        if !around.round.contains(id) {
             return Grade::Holds;
         }
-        let gates = self.gates_of(&members);
-        let mut back: BTreeSet<&str> = BTreeSet::new();
-        for (from, to, _) in &self.edges {
-            if from.iter().any(|f| gates.contains(f)) {
-                back.extend(to.iter().copied().filter(|t| members.contains(t)));
-            }
-        }
+        let back = self.splits_back(&around);
         match back.iter().next() {
             Some(target) if back.len() == 1 && self.loop_holds(target, facts) => Grade::Holds,
-            Some(_) | None if gates.contains(id) => Grade::Gate,
+            Some(_) | None if around.gates.contains(id) => Grade::Gate,
             Some(_) | None => Grade::Closed,
         }
     }
@@ -245,7 +273,7 @@ pub(super) fn ending<'a>(
             .iter()
             .any(|e| starts_where_moved(e, std::iter::once(r)));
         let sketch = (!inner)
-            .then(|| Sketch::rewritten(document, edge, to, edge.split().is_some()))
+            .then(|| Sketch::rewritten(document, edge, (to, edge.split().is_some()), facts))
             .flatten();
         (Ending::Replace(r), sketch)
     };
@@ -261,7 +289,7 @@ pub(super) fn ending<'a>(
         let text = split_back(edge, r.id(), &outs);
         (
             Ending::Split(r, text),
-            Sketch::rewritten(document, edge, to, true),
+            Sketch::rewritten(document, edge, (to, true), facts),
         )
     };
     let mut candidates: Vec<(Ending<'a>, Option<Sketch<'a>>)> = Vec::new();
@@ -374,8 +402,8 @@ fn fits(
     if !takes_returns {
         return None;
     }
-    let moves: Vec<Move<'_, '_>> = backs.iter().map(|r| (*r, Some(candidate))).collect();
-    Some(Sketch::moved(document, &moves).is_some_and(|s| s.loop_holds(candidate, facts)))
+    let moves: Vec<Move<'_, '_>> = backs.iter().map(|r| (*r, candidate)).collect();
+    Some(Sketch::moved(document, &moves, facts).is_some_and(|s| s.loop_holds(candidate, facts)))
 }
 
 /// The first station `next` reaches from `start`, nearest first and through what
@@ -411,37 +439,11 @@ fn nearest<'a>(
     None
 }
 
-/// A station before the loop that every new part passes and that can take its
-/// returns: the nearest with which, the ways back in `backs` sent to it, the loop
-/// keeps the rules.
-pub(super) fn return_target_before<'a>(
-    document: &'a Document,
-    part: &LoopPart<'a>,
-    backs: &[&'a ComponentRef],
-    facts: &Facts<'_>,
-) -> Option<&'a str> {
-    let mut up: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for edge in document.flow() {
-        for f in edge.from() {
-            for t in edge.to() {
-                up.entry(t.id()).or_default().push(f.id());
-            }
-        }
-    }
-    let start: Vec<&str> = part.members.iter().copied().collect();
-    nearest(
-        &up,
-        &start,
-        |id| !part.members.contains(id),
-        |id| fits(document, backs, id, facts),
-    )
-}
-
 /// A station of the loop after `target` that can take its returns: the nearest
 /// with which, the ways back in `backs` sent to it, the loop keeps the rules.
 pub(super) fn return_target_after<'a>(
     document: &'a Document,
-    part: &LoopPart<'a>,
+    round: &BTreeSet<&'a str>,
     target: &'a str,
     backs: &[&'a ComponentRef],
     facts: &Facts<'_>,
@@ -457,20 +459,9 @@ pub(super) fn return_target_after<'a>(
     nearest(
         &down,
         &[target],
-        |id| part.members.contains(id),
+        |id| round.contains(id),
         |id| fits(document, backs, id, facts),
     )
-}
-
-/// Whether, with the moves of `entries` made, the loop through `target` keeps the
-/// rules.
-pub(super) fn entries_fit(
-    document: &Document,
-    entries: &[Move<'_, '_>],
-    target: &str,
-    facts: &Facts<'_>,
-) -> bool {
-    Sketch::moved(document, entries).is_some_and(|s| s.loop_holds(target, facts))
 }
 
 /// An id no component has, from `base`: `sink`, else `sink-2`, and so on.
@@ -503,13 +494,13 @@ pub(super) fn names(ids: &[&str]) -> String {
     }
 }
 
-/// The components of `part`, in the order the document lists them.
-pub(super) fn members_named(document: &Document, part: &LoopPart<'_>) -> String {
+/// The components of `members`, in the order the document lists them.
+pub(super) fn members_named(document: &Document, members: &BTreeSet<&str>) -> String {
     let ids: Vec<&str> = document
         .components()
         .iter()
         .map(Entry::id)
-        .filter(|id| part.members.contains(id))
+        .filter(|id| members.contains(id))
         .collect();
     names(&ids)
 }
@@ -544,17 +535,6 @@ fn edge_text(edge: &Edge, rest: &str) -> String {
 /// A count of targets as an `f64`, at least 1.
 fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n.max(1)).unwrap_or(u32::MAX))
-}
-
-/// The targets of an edge without `left_out`, as a list.
-pub(super) fn targets_without(edge: &Edge, left_out: &[&str]) -> String {
-    let ids: Vec<&str> = edge
-        .to()
-        .iter()
-        .map(ComponentRef::id)
-        .filter(|id| !left_out.contains(id))
-        .collect();
-    format!("[{}]", ids.join(", "))
 }
 
 /// The shares of a split with the shares of `from` added to that of `into`; `None`

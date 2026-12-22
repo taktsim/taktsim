@@ -121,6 +121,30 @@
             {
               "if": {
                 "required": [
+                  "scrap_rate_by_variant"
+                ]
+              },
+              "then": {
+                "required": [
+                  "scrap_rate"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "rework_rate_by_variant"
+                ]
+              },
+              "then": {
+                "required": [
+                  "rework_rate"
+                ]
+              }
+            },
+            {
+              "if": {
+                "required": [
                   "rework_rate"
                 ]
               },
@@ -203,9 +227,31 @@
               "$ref": "#/$defs/Duration",
               "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
             },
+            "ideal_inspection_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Duration",
+                "description": "The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time."
+              },
+              "description": "The ideal time of one inspection of a variant, instead of `ideal_inspection_time`. Each is a variant some Source declares; a variant not listed takes `ideal_inspection_time`, or else its own mean inspection time. Not above the variant's mean inspection time.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
+            },
             "inspection_time": {
               "$ref": "#/$defs/Distribution",
               "description": "The time one inspection takes, per part, drawn when it starts. A bare duration is a constant; not a constant 0s."
+            },
+            "inspection_time_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Distribution",
+                "description": "The time one inspection takes, per part, drawn when it starts. A bare duration is a constant; not a constant 0s."
+              },
+              "description": "The time one inspection of a variant takes, instead of `inspection_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
             },
             "max_reworks": {
               "description": "The most times a part may be sent to rework in its life, by any Inspection: a part sent that often that fails again is scrapped. Absent: no limit.",
@@ -244,12 +290,34 @@
               "$ref": "#/$defs/Ratio",
               "description": "The chance that an inspection ends so, from 0% to 100%, written with its unit."
             },
+            "rework_rate_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Ratio",
+                "description": "The chance that an inspection ends so, from 0% to 100%, written with its unit."
+              },
+              "description": "The rework rate of a variant, instead of `rework_rate`, which must be written too: a variant not listed takes it. Each is a variant some Source declares. With the variant's scrap rate at most 100% together.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
+            },
             "rework_to": {
               "$ref": "#/$defs/ComponentId"
             },
             "scrap_rate": {
               "$ref": "#/$defs/Ratio",
               "description": "The chance that an inspection ends so, from 0% to 100%, written with its unit."
+            },
+            "scrap_rate_by_variant": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Ratio",
+                "description": "The chance that an inspection ends so, from 0% to 100%, written with its unit."
+              },
+              "description": "The scrap rate of a variant, instead of `scrap_rate`, which must be written too: a variant not listed takes it. Each is a variant some Source declares. With the variant's rework rate at most 100% together.",
+              "propertyNames": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "type": "object"
             },
             "type": {
               "const": "Inspection"

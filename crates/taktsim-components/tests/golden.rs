@@ -415,3 +415,27 @@ fn m17_retest() {
         "{passed} {reworked}"
     );
 }
+
+/// Two tests that share a bench beside the line, one with a time and rates per variant
+/// (ADR-0053): repaired units come back to the first test by a Buffer, and a second
+/// Source feeds the middle of the loop.
+#[test]
+fn m22_repair_bench() {
+    let yaml = document(
+        "2h",
+        "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 100s}, variants: {basic: 70%, premium: 30%}}\n  \
+         - {id: other, type: Source, interarrival: 5min, variants: {basic: 100%}}\n  \
+         - {id: shelf, type: Buffer, capacity: 2 parts}\n  \
+         - {id: test, type: Inspection, inspection_time: {dist: lognormal, mean: 40s, sigma: 0.3}, inspection_time_by_variant: {premium: 65s}, \
+         scrap_rate: 1%, rework_rate: 6%, rework_rate_by_variant: {premium: 25%}, rework_to: repair}\n  \
+         - {id: pack, type: Machine, cycle_time: {dist: uniform, min: 30s, max: 50s}}\n  \
+         - {id: final, type: Inspection, inspection_time: 20s, rework_rate: 5%, rework_to: repair, max_reworks: 2}\n  \
+         - {id: repair, type: Machine, cycle_time: {dist: exponential, mean: 4min}, mtbf: {dist: exponential, mean: 30min}, mttr: 3min}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, shelf, test, pack, final, sink]\n  - [other, pack]\n  - [repair, shelf]",
+    );
+    case("m22_repair_bench", 53, "2h", &yaml);
+    let r = run_model(&load(&yaml), 53);
+    assert!(check_inspections(&r) > 100);
+    assert!(r.outcomes("test")[1] > 3 && r.outcomes("final")[1] > 0);
+}

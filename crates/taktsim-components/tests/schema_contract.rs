@@ -182,8 +182,6 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     // rest, the value of a share or a sum of them, and a rate of 100 % that needs
     // `max_reworks` beside it.
     ("inspection-loop-edge-stays.yaml", "the flow"),
-    ("inspection-loop-entered-beside-the-target.yaml", "the flow"),
-    ("inspection-loop-two-return-targets.yaml", "the flow"),
     ("inspection-rework-to-buffer.yaml", "the flow"),
     ("inspection-rework-to-downstream.yaml", "the flow"),
     ("inspection-rework-to-itself.yaml", "the flow"),
@@ -191,6 +189,29 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("inspection-rework-to-source.yaml", "the flow"),
     ("inspection-rework-to-unknown.yaml", "the flow"),
     ("inspection-rates-above-100.yaml", "a sum of shares"),
+    // Its keys per variant (ADR-0053 §4).
+    ("inspection-variant-rates-above-100.yaml", "a sum of shares"),
+    (
+        "inspection-variant-rework-endless.yaml",
+        "two values compared",
+    ),
+    (
+        "inspection-variant-time-unknown.yaml",
+        "the Sources' variants",
+    ),
+    (
+        "inspection-variant-rate-unknown.yaml",
+        "the Sources' variants",
+    ),
+    ("inspection-variant-time-zero.yaml", "the quantity's value"),
+    (
+        "inspection-variant-rate-above-100.yaml",
+        "the quantity's value",
+    ),
+    (
+        "inspection-variant-ideal-above-mean.yaml",
+        "two values compared",
+    ),
     ("inspection-retest-above-100.yaml", "a sum of shares"),
     (
         "inspection-scrap-rate-above-100.yaml",
@@ -349,10 +370,10 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     }
     // The corpus files whose rule a schema can state, all rejected; among them
     // rules between keys (`mtbf` with `mttr`, `batch` with `interarrival`, an
-    // Inspection's `retest` and `max_reworks` with `rework_rate`, `offset_changes` with
+    // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (167, 77));
+    assert_eq!((files, rejected), (175, 80));
 }
 
 #[test]
@@ -498,7 +519,6 @@ const ROUTED_BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     // whole document.
     ("edge-after-unconditional.yaml", "the flow"),
     ("edge-repeated.yaml", "the flow"),
-    ("loop-entered-beside-the-target.yaml", "the flow"),
     ("loop-first-free-back.yaml", "the flow"),
     ("loop-no-exit.yaml", "the flow"),
     ("loop-no-gate-in-a-cycle.yaml", "the flow"),
@@ -579,7 +599,7 @@ fn the_schema_rejects_every_malformed_routed_model_it_can() {
     }
     // The corpus files whose rule a schema can state, all rejected; among them
     // rules between keys (`to` or `split`, `due_in` with `interarrival`).
-    assert_eq!((files, rejected), (43, 10));
+    assert_eq!((files, rejected), (42, 10));
 }
 
 #[test]
