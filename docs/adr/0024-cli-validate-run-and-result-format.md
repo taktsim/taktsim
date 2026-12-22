@@ -85,8 +85,9 @@ together with the items alive and with whether a wait that never ends is pending
   `ClockEnd` (`Wiring::clock_end`), and `RunReport::wait_never_ends` carries it out; a type
   added with `Registry::with` must do the same. Limit: in such a run a lost wake-up elsewhere
   reads as the horizon.
-- **A stall is a failure.** In the standard catalog items left with no event mean a lost
-  wake-up or a broken type. The word `stalled` is reserved for stalls that belong to a model,
+- **A stall is a failure** in a model without orders: in the standard catalog items left with no
+  event then mean a lost wake-up or a broken type. A line with orders may come to rest, so there a
+  lost wake-up reads as a result; the text says how many units are left. The word `stalled` is reserved for stalls that belong to a model,
   such as an Assembly that waits for an empty Store; the ADR of those components decides.
 - **A clock that stops moving** (one component addressed more than 1,000,000 events to itself
   at one instant) and **too many items alive** are errors of their own, with an example at the

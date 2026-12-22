@@ -70,7 +70,7 @@ measurements.
 | [0053](0053-repair-beside-the-line-and-rates-per-variant.md) | Repair beside the line, and inspection per variant | accepted | M22 |
 | [0054](0054-materials-parts-lists-and-assembly.md) | Materials, parts lists and Assembly | accepted | M23a |
 | [0055](0055-split-and-pieces-grouped-into-loads.md) | Split, and pieces grouped into loads | accepted | M23b |
-| [0056](0056-order-lists-lateness-and-on-time-delivery.md) | Order lists, lateness and on-time delivery | proposed | M24 |
+| [0056](0056-order-lists-lateness-and-on-time-delivery.md) | Order lists, lateness and on-time delivery | accepted | M24 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters
