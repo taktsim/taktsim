@@ -8,7 +8,7 @@
   ADR-0036 §5, §7, §8 and question 1; ADR-0037 §10; ADR-0047 §1; ADR-0049 §4, §10;
   ADR-0051 (what its warning says was assumed); the roadmap, M21
 - Amended: 2026-12-22 (M21c), §3: how the loader finds what it offers, and its names;
-  §4: what `validate` accepts, and the store
+  §4: what `validate` accepts, and the store; §1: a what-if's order lists (#228)
 
 ## Why
 
@@ -26,7 +26,9 @@ followed.
 - **`--format json-summary`** prints a fixed part of the full document: same keys, same
   values, nothing extra, and nothing listed per seed or shift, so its size does not grow
   with the seeds (about 9 KB for the Try it run); of an order list, only the 20 worst of the
-  orders not on time in every run, and how many more there are (amended by ADR-0056 §5). It has its own `format` name, such as
+  orders not on time in every run, and how many more there are (amended by ADR-0056 §5); of
+  two order lists that differ, only the first 20 orders that do, matched by id, and
+  `more_changed_orders` counts the others. It has its own `format` name, such as
   `taktsim-result-summary/1`. `run`, `compare` and `what-if` have one; the other
   commands print their usual JSON. `store show` keeps printing the stored document; `run`
   again gives a stored result's summary without computing it anew.

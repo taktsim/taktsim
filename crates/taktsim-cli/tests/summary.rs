@@ -168,6 +168,51 @@ fn only_the_late_orders(part: &mut Json) {
     metrics.retain(|metric| !metric["values"].as_array().unwrap().is_empty());
 }
 
+/// Of two order lists, keeps the orders that differ, at most 20, says whether the shared
+/// ones stand in another sequence, and counts the other differences (ADR-0052 §1).
+#[allow(clippy::unwrap_used)] // Test helper.
+fn only_the_changed_orders(part: &mut Json) {
+    let Some(changes) = part["changes"].as_array() else {
+        return;
+    };
+    let Some(index) = changes.iter().position(|c| c["path"] == "orders") else {
+        return;
+    };
+    let list = |side: &str| changes[index][side].as_array().unwrap_or_default().to_vec();
+    let (base, other) = (list("base"), list("other"));
+    let mut names: Vec<String> = Vec::new();
+    let mut shared: [Vec<String>; 2] = [Vec::new(), Vec::new()];
+    for (side, (own, theirs)) in [(&base, &other), (&other, &base)].into_iter().enumerate() {
+        for order in own {
+            let id = order["id"].as_str().unwrap().to_owned();
+            let twin = theirs.iter().find(|o| o["id"] == order["id"]);
+            if twin != Some(order) && !names.contains(&id) {
+                names.push(id.clone());
+            }
+            if twin.is_some() {
+                shared[side].push(id);
+            }
+        }
+    }
+    let more = u32::try_from(names.len().saturating_sub(20)).unwrap();
+    names.truncate(20);
+    let Json::Array(changes) = at(part, "changes") else {
+        return;
+    };
+    for side in ["base", "other"] {
+        within(&mut changes[index], side, |list| {
+            let Json::Array(list) = list else { return };
+            list.retain(|order| names.iter().any(|name| order["id"] == name.as_str()));
+        });
+    }
+    if let (Json::Object(change), true) = (&mut changes[index], shared[0] != shared[1]) {
+        change.insert("what".to_owned(), Json::from("order"));
+    }
+    if let (Json::Object(map), 1..) = (part, more) {
+        map.insert("more_changed_orders".to_owned(), Json::from(more));
+    }
+}
+
 /// The part of a `what-if` document its summary is.
 fn part_of_a_what_if(full: &Json) -> Json {
     let mut part = full.clone();
@@ -187,6 +232,7 @@ fn part_of_a_what_if(full: &Json) -> Json {
         ],
     );
     *at(&mut part, "format") = Json::from("taktsim-what-if-summary/1");
+    only_the_changed_orders(&mut part);
     for side in ["base", "other"] {
         within(&mut part, side, |run| {
             within(run, "provenance", |p| keep(p, &["model_hash"]));
@@ -516,6 +562,102 @@ fn a_what_ifs_summary_is_the_stated_part_of_its_document() {
         // What the document says is not said again on stderr (findings 33 and 34).
         assert_eq!(short.stderr, "", "{model} {base}");
     }
+}
+
+/// Two order lists that differ: the summary has the orders that do, not both lists, and
+/// its size does not follow their length (issue #228).
+#[test]
+fn a_what_ifs_summary_holds_only_the_orders_that_differ() {
+    let schema = Dir::new().taktsim(&["schema", "what-if-summary"]).json();
+    let checker = Checker { root: &schema };
+    let ids = |list: &Json| -> Vec<String> {
+        let list = list.as_array().unwrap_or_default().iter();
+        list.map(|order| order["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let named =
+        |range: std::ops::Range<u32>| -> Vec<String> { range.map(|i| format!("o{i}")).collect() };
+    let list = |count: u32| orders_due(count, |_| 170);
+    // The lines of the orders are the only ones with a quantity.
+    let edited = |count: u32, edit: &dyn Fn(&mut Vec<String>)| {
+        let model = list(count);
+        let (mut orders, rest): (Vec<String>, Vec<String>) = model
+            .lines()
+            .map(str::to_owned)
+            .partition(|line| line.contains("quantity"));
+        edit(&mut orders);
+        let at = rest.iter().position(|line| line == "orders:").unwrap() + 1;
+        [&rest[..at], &orders, &rest[at..]].concat().join("\n") + "\n"
+    };
+    let later = |line: &mut String| *line = line.replace("T08:50", "T08:55");
+    let compare = |base: &str, other: &str| {
+        let dir = Dir::new();
+        let run = |name: &str, model: &str| {
+            dir.write(name, model);
+            experiment_id(&dir.taktsim(&["run", name, "--format", "json"]))
+        };
+        let (base, other) = (run("a.yaml", base), run("b.yaml", other));
+        let (full, short) = both(&dir, &["what-if", &base, &other], 0);
+        let summary = short.json();
+        assert_eq!(summary, part_of_a_what_if(&full.json()));
+        assert!(checker.valid(&schema, &summary));
+        let change = summary["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|change| change["path"] == "orders")
+            .unwrap()
+            .clone();
+        (change, summary, short.stdout.len())
+    };
+
+    // One due date: that order on both sides, however long the list.
+    let one = |count| {
+        let other = edited(count, &|orders| later(&mut orders[5]));
+        compare(&list(count), &other)
+    };
+    let (change, summary, short) = one(10);
+    assert_eq!(ids(&change["base"]), ["o5"]);
+    assert_eq!(ids(&change["other"]), ["o5"]);
+    assert_ne!(change["base"], change["other"]);
+    assert_eq!(change["what"], Json::Null);
+    assert_eq!(summary["more_changed_orders"], Json::Null);
+    let long = one(80).2;
+    assert!(long < short + 200, "{long} {short}");
+
+    // 20 changed orders are all named, of 21 one is counted.
+    for (changed, more) in [(20, None), (21, Some(1.0))] {
+        let other = edited(30, &|orders| {
+            orders.iter_mut().take(changed).for_each(later);
+        });
+        let (change, summary, _) = compare(&list(30), &other);
+        assert_eq!(ids(&change["base"]), named(0..20), "{changed}");
+        assert_eq!(ids(&change["other"]), named(0..20), "{changed}");
+        assert_eq!(summary["more_changed_orders"].as_f64(), more, "{changed}");
+    }
+
+    // One order gone and 25 more: the base's come first.
+    let other = edited(35, &|orders| drop(orders.remove(3)));
+    let (change, summary, _) = compare(&list(10), &other);
+    assert_eq!(ids(&change["base"]), ["o3"]);
+    assert_eq!(ids(&change["other"]), named(10..29));
+    assert_eq!(summary["more_changed_orders"].as_f64(), Some(6.0));
+
+    // The same orders in another sequence: no order differs, and it is said.
+    let other = edited(10, &|orders| orders.swap(2, 7));
+    let (change, summary, _) = compare(&list(10), &other);
+    assert_eq!(ids(&change["base"]), [""; 0]);
+    assert_eq!(ids(&change["other"]), [""; 0]);
+    assert_eq!(change["what"], "order");
+    assert_eq!(summary["more_changed_orders"], Json::Null);
+
+    // A list in one model only is shortened too.
+    let without = support::LINE;
+    let (change, summary, _) = compare(without, &list(30));
+    assert_eq!(change["only_in"], "other");
+    assert_eq!(change["base"], Json::Null);
+    assert_eq!(ids(&change["other"]), named(0..20));
+    assert_eq!(summary["more_changed_orders"].as_f64(), Some(10.0));
 }
 
 /// The tutorial's fitted model, from its page.
