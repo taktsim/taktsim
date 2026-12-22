@@ -5,7 +5,7 @@
 - Changed since by PR #116 and #123 (details the code settled), ADR-0037 (§3, §5, §7, §9, §13),
   ADR-0038 (§8), ADR-0039 (§3, §5, §9), ADR-0041 (§3), ADR-0042 and ADR-0043 (§3, §7, §8),
   ADR-0046 (§3, §8), ADR-0047 (§3, §7, §8, §11), ADR-0049 (§7, §8), ADR-0051 (§5, §8) and, from
-  v0.3, ADR-0052 (§5, §7, §8, question 1); the text below is what holds now
+  v0.3, ADR-0052 (§5, §7, §8, question 1) and ADR-0054 (§3); the text below is what holds now
 - Full text, with the options, worked examples and tests:
   `git show 33f4d47:docs/adr/0036-comparing-a-run-with-measured-data.md`
 
@@ -91,7 +91,7 @@ checks:
 
 | KPI | Kinds of data | Unit of the rows |
 | --- | --- | --- |
-| `throughput(<id>)`, the total | `events`, `interval_counts`, `counter` | a count |
+| `throughput(<id>)`, the total or one material's (ADR-0054 §7) | `events`, `interval_counts`, `counter` | a count |
 | `state_shares(<id>)`, one row per code | `held` | whole numbers, mapped by `states` |
 | `wip(<id>)`, `wip()` | `held` | a count |
 | `lead_time(<id>)`, one statistic | `events` | a duration |
