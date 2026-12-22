@@ -2011,7 +2011,10 @@ fn check_times_of_variants<'a>(
     let by_variant: Vec<_> = document
         .components()
         .iter()
-        .filter_map(|c| Some((c, c.params::<Machine>()?.only_by_variant()?)))
+        .filter_map(|c| {
+            let machine = c.params::<Machine>()?;
+            Some((c, machine, machine.only_by_variant()?))
+        })
         .collect();
     if by_variant.is_empty() {
         return;
@@ -2035,7 +2038,7 @@ fn check_times_of_variants<'a>(
             names.retain(|name| possible.is_some_and(|p| p.contains(name)));
         }
     }
-    for (machine, times) in by_variant {
+    for (machine, params, times) in by_variant {
         let untimed: Vec<&str> = arriving
             .get(machine.id())
             .into_iter()
@@ -2049,8 +2052,12 @@ fn check_times_of_variants<'a>(
         let whole = Json::Object(
             times
                 .iter()
-                .map(|(name, time)| (name.id(), *time))
-                .chain(untimed.iter().map(|name| (*name, *first)))
+                .map(|(name, time)| (name.id(), **time))
+                .chain(
+                    untimed
+                        .iter()
+                        .map(|name| (*name, params.time_offered(name, **first))),
+                )
                 .map(|(name, time)| (name.to_owned(), time.encode()))
                 .collect(),
         );

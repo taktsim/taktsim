@@ -493,9 +493,9 @@ fn a_missing_time_hides_no_other_error() {
         error.path().to_string(),
         "components[1].cycle_time_by_variant"
     );
-    load(&yaml(&format!(
-        ", cycle_time_by_variant: {{a: 5s, b: 1min}}{ideal}"
-    )));
+    // Its example gives `b` no less than its ideal time.
+    let example = error.example().unwrap();
+    load(&yaml(&format!(", cycle_time_by_variant: {example}{ideal}")));
 
     // Two materials come to `join` on one edge, and `mix` has no time for `blue`.
     let mixed = with_lists(

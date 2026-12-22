@@ -1679,7 +1679,7 @@ impl Names {
                     .zip(materials)
                     .map(|(old, new)| (old.as_str(), new))
                     .collect();
-                out.push(Candidate::of(&replaced(&sample, &names)));
+                out.extend(replaced(&sample, &names).as_ref().map(Candidate::of));
             }
         }
         if foreign_ids.is_empty() && foreign_variants.is_empty() {
@@ -1696,7 +1696,7 @@ impl Names {
                     .chain(foreign_variants.iter().zip(variants.iter().copied()))
                     .map(|(old, new)| (old.as_str(), new))
                     .collect();
-                out.push(Candidate::of(&replaced(&sample, &names)));
+                out.extend(replaced(&sample, &names).as_ref().map(Candidate::of));
             }
         }
         // A list of names may need only one.
@@ -2379,8 +2379,9 @@ fn strings(node: &Node, out: &mut Vec<String>) {
     collect(node, &mut BTreeSet::new(), out);
 }
 
-/// `node` with each text and key of `names` replaced.
-fn replaced(node: &Node, names: &[(&str, &str)]) -> Node {
+/// `node` with each text and key of `names` replaced; `None` if a mapping then has a key
+/// twice, which no file may.
+fn replaced(node: &Node, names: &[(&str, &str)]) -> Option<Node> {
     let name = |text: &str| {
         names
             .iter()
@@ -2390,16 +2391,24 @@ fn replaced(node: &Node, names: &[(&str, &str)]) -> Node {
     };
     let value = match node.value() {
         Value::Str(text) => Value::Str(name(text)),
-        Value::List(items) => Value::List(items.iter().map(|i| replaced(i, names)).collect()),
-        Value::Map(entries) => Value::Map(
-            entries
+        Value::List(items) => Value::List(
+            items
                 .iter()
-                .map(|e| Entry::new(name(e.key()), e.key_start(), replaced(e.value(), names)))
-                .collect(),
+                .map(|i| replaced(i, names))
+                .collect::<Option<_>>()?,
         ),
+        Value::Map(entries) => {
+            let mut keys = BTreeSet::new();
+            let entries = entries.iter().map(|e| {
+                let (key, value) = (name(e.key()), replaced(e.value(), names)?);
+                let first = keys.insert(key.clone());
+                first.then(|| Entry::new(key, e.key_start(), value))
+            });
+            Value::Map(entries.collect::<Option<_>>()?)
+        }
         other @ (Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_)) => other.clone(),
     };
-    Node::new(value, node.start(), node.end())
+    Some(Node::new(value, node.start(), node.end()))
 }
 
 /// `node` in YAML's flow style, as a person writes it: text without quotes where every
