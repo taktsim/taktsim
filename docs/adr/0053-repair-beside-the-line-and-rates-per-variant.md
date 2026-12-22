@@ -1,7 +1,6 @@
 # ADR-0053: Repair beside the line, and inspection per variant
 
-- Status: proposed (accepted by review when its pull request merges)
-- Date: 2026-12-22
+- Status: accepted (2026-12-22, PR #208), by review
 - Blocks: M22
 - Amends: ADR-0023 §8, §12; ADR-0028 §5; ADR-0035 (vocabulary, §3, §4, §9); ADR-0039
   (vocabulary)
@@ -38,8 +37,9 @@ The rule:
 
 1. With the ways back left out, the flow has no cycle.
 2. Every way back goes to a station that takes returns.
-3. Within one loop of flow edges, all splits back go to one station. So two splits that close
-   one cycle between them, where neither is plainly the way back, stay refused.
+3. Among components that all reach each other over the flow edges alone, all splits back go to
+   one station. So two splits that close one cycle between them, where neither is plainly the
+   way back, stay refused.
 
 A station that only a `rework_to` names counts as connected.
 
@@ -65,10 +65,11 @@ repaired units. No rule puts them first yet; one can be added to `control.dispat
 
 ### 3. The return lane may have no bound
 
-ADR-0023's bound C, summed over the loop of flow edges and every `rework_to`, holds because new parts enter only at the one return target, and only while
-its lane is empty. Where that is still so, C stays, checked at every event. Elsewhere the lane
-has **no bound**: a bench that is too slow gets a growing pile, as on a real floor, and the test
-goes on. It shows as a bench always `busy` and in `held(repair)`.
+ADR-0023's bound C, summed over the loop of flow edges and every `rework_to`, holds because new
+parts enter only at the one return target, and only while its lane is empty. Where that is still
+so, C stays, checked at every event. Elsewhere the lane has **no bound**: a bench that is too
+slow gets a growing pile, as on a real floor, and the test goes on. It shows as a bench always
+`busy` and in `held(repair)`.
 
 Memory stays bounded by the limit on parts alive (ADR-0028). Its failure names the fullest
 component that has a key to hold fewer, here perhaps an innocent Buffer. So **when components

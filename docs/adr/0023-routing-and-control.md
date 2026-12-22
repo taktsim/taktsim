@@ -100,13 +100,13 @@ Finite places in a loop can lock up. So:
   target, ahead of new parts. Where all ways back of a loop go to one station and new parts
   enter only there, the lane is bounded by C, the sum of `capacity` in the loop; elsewhere it
   has no bound (ADR-0053 §3).
-- A *loop* is taken over the flow edges and every `rework_to`. A *gate* is a component of it
-  whose every leaving edge can leave it (all its targets are outside, or it is a `split` with a
-  target outside).
+- A *loop* is a largest set of components that all reach each other, over the flow edges and
+  every `rework_to`. A *gate* is a component of it whose every leaving edge can leave it (all
+  its targets are outside, or it is a `split` with a target outside).
 - A *way back* is every `rework_to`, and each target of a gate's `split` from which the flow
   edges alone lead back to the gate (ADR-0053 §1). With the ways back left out, the flow has no
-  cycle. Each goes to a station that takes returns, and the splits back within one loop of flow
-  edges all go to one. `when` alone is no exit.
+  cycle. Each goes to a station that takes returns, and among components that all reach each other
+  over the flow edges alone, the splits back all go to one. `when` alone is no exit.
 - Anything else is refused with a fix. Each refusal can be relaxed later.
 
 ### 9. The decision record
