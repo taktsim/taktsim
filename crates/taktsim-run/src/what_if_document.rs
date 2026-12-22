@@ -54,7 +54,8 @@ pub struct ChangeEntry {
     pub other: Option<Json>,
     /// `base` or `other`, for a path in one model only.
     pub only_in: Option<String>,
-    /// `order`, for the order of the components.
+    /// `order`, for a list whose shared entries stand in another sequence: the components,
+    /// or in a summary the orders.
     pub what: Option<String>,
 }
 
@@ -90,7 +91,7 @@ impl Record for ChangeEntry {
         );
         fields.describe_key(
             "what",
-            "`order`, when only the order of the components differs.",
+            "`order`, when what both models have stands in another sequence. At `components`, `base` and `other` are then the ids in order. A summary says it at `orders` too, beside any orders that differ.",
         );
         Some(Self {
             path: path?,

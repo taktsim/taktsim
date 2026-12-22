@@ -56,7 +56,7 @@
             "type": "string"
           },
           "what": {
-            "description": "`order`, when only the order of the components differs.",
+            "description": "`order`, when what both models have stands in another sequence. At `components`, `base` and `other` are then the ids in order. A summary says it at `orders` too, beside any orders that differ.",
             "type": "string"
           }
         },
