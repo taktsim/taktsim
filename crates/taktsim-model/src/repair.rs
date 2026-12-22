@@ -2324,6 +2324,7 @@ fn quantities_by_variant(entry: &Node) -> impl Iterator<Item = &str> {
         })
         .flatten()
         .map(Entry::key)
+        .filter(|name| *name != "default")
 }
 
 /// The ids a file uses for materials and products, each once: what is made and used up by

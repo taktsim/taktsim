@@ -8,7 +8,7 @@ mod support;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use support::{document, load, registry, try_load};
+use support::{document, load, registry, try_load, with_lists};
 use taktsim_components::{
     BuildError, ComponentType, Creation, Flow, FlowMessage, FlowShared, Ports, Wiring,
 };
@@ -361,6 +361,85 @@ fn a_machine_without_a_default_time_times_every_variant() {
         errors.first().path().to_string(),
         "components[1].cycle_time"
     );
+}
+
+/// A model with these times per variant.
+type OfTimes<'a> = &'a dyn Fn(&str) -> String;
+
+/// Which variants a machine without `cycle_time` must time, where the flow alone would
+/// say too much or too little: after an Assembly the product has its frame's variant and
+/// never a bolt's `default`, after a Split a piece has its panel's, and a repair bench
+/// gets what an Inspection sends it, though no flow entry leads there.
+#[test]
+fn a_machine_times_only_the_variants_that_reach_it() {
+    let after_assembly = |times: &str| {
+        let yaml = document(
+            "1h",
+            &format!(
+                "  - {{id: frames, type: Source, material: frame, variants: {{red: 50%, blue: 50%}}}}\n  \
+                 - {{id: bolts, type: Source, material: bolt}}\n  \
+                 - {{id: join, type: Assembly, produces: vehicle, cycle_time: 1min}}\n  \
+                 - {{id: paint, type: Machine, cycle_time_by_variant: {times}}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [frames, join, paint, sink]\n  - [bolts, join]",
+        );
+        with_lists(
+            &yaml,
+            "materials: [{id: frame, unit: parts}, {id: bolt, unit: parts}]\n\
+             products: [{id: vehicle, bom: [{material: frame, qty: 1 parts}, \
+             {material: bolt, qty: 2 parts}]}]",
+        )
+    };
+    let after_split = |times: &str| {
+        let yaml = document(
+            "1h",
+            &format!(
+                "  - {{id: panels, type: Source, material: panel, variants: {{red: 50%, blue: 50%}}}}\n  \
+                 - {{id: cut, type: Split, takes: panel, gives: [{{material: board, qty: 2 parts}}], cycle_time: 1min}}\n  \
+                 - {{id: sand, type: Machine, cycle_time_by_variant: {times}}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [panels, cut, sand, sink]",
+        );
+        with_lists(
+            &yaml,
+            "materials: [{id: panel, unit: parts}, {id: board, unit: parts}]",
+        )
+    };
+    let at_a_bench = |times: &str| {
+        document(
+            "1h",
+            &format!(
+                "  - {{id: source, type: Source, interarrival: 1min, variants: {{red: 50%, blue: 50%}}}}\n  \
+                 - {{id: test, type: Inspection, inspection_time: 10s, rework_rate: 5%, rework_to: bench}}\n  \
+                 - {{id: bench, type: Machine, cycle_time_by_variant: {times}}}\n  \
+                 - {{id: sink, type: Sink}}"
+            ),
+            "  - [source, test, sink]\n  - [bench, test]",
+        )
+    };
+    let cases: [(&str, OfTimes<'_>); 3] = [
+        ("components[3]", &after_assembly),
+        ("components[2]", &after_split),
+        ("components[2]", &at_a_bench),
+    ];
+    for (at, yaml) in cases {
+        load(&yaml("{red: 20s, blue: 30s}"));
+        let errors = try_load(&yaml("{red: 20s}")).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors}");
+        let error = errors.first();
+        assert_eq!(
+            error.path().to_string(),
+            format!("{at}.cycle_time_by_variant")
+        );
+        let found = error.kind().found().unwrap();
+        assert!(
+            found.contains("`blue`") && !found.contains("default"),
+            "{found}"
+        );
+        load(&yaml(&error.example().unwrap()));
+    }
 }
 
 /// A station of a domain's own, stating no facts: it passes a plain edge and may be

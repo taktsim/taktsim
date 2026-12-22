@@ -355,6 +355,15 @@ impl Encode for Setup {
     }
 }
 
+/// What a machine's entry says of `cycle_time`, the time of every variant without its own.
+#[derive(Debug, Clone, Copy)]
+enum General {
+    /// It gives one.
+    Stated(Distribution),
+    /// It gives none: every variant that arrives must have its own.
+    LeftOut,
+}
+
 /// `type: Machine`: `cycle_time`, which may be left out if `cycle_time_by_variant`
 /// gives a time to every variant that can arrive; `mtbf` and `mttr`, both or neither;
 /// `setup`; and `capacity`, default `1 parts`.
@@ -396,15 +405,16 @@ impl Machine {
     /// Reads a Machine's keys, for an Assembly and a Split; `both` is an entry of the type
     /// with `mtbf` and `mttr`.
     pub(crate) fn read(fields: &mut Fields<'_, '_>, both: &'static str) -> Option<Self> {
-        let cycle_time = fields.required::<CycleTime>("cycle_time").map(Some);
+        let cycle_time = fields.required::<CycleTime>("cycle_time");
+        let cycle_time = cycle_time.map(|time| General::Stated(time.0));
         Self::read_with(fields, cycle_time, both)
     }
 
-    /// Reads the other keys beside `cycle_time`, which is `Some(None)` if it is left out;
-    /// then the time of the first variant stands for it.
+    /// Reads the other keys beside `cycle_time`. If that is left out, the time of the first
+    /// variant stands for it.
     fn read_with(
         fields: &mut Fields<'_, '_>,
-        cycle_time: Option<Option<CycleTime>>,
+        cycle_time: Option<General>,
         both: &'static str,
     ) -> Option<Self> {
         let cycle_time_by_variant =
@@ -436,7 +446,10 @@ impl Machine {
             );
             return None;
         }
-        let stated = cycle_time?.map(|time| time.0);
+        let stated = match cycle_time? {
+            General::Stated(time) => Some(time),
+            General::LeftOut => None,
+        };
         let cycle_time_by_variant = cycle_time_by_variant?;
         let first = cycle_time_by_variant
             .iter()
@@ -612,6 +625,10 @@ impl ComponentParams for Machine {
         } else {
             fields.optional::<CycleTime>("cycle_time")
         };
+        let cycle_time = cycle_time.map(|time| match time {
+            Some(time) => General::Stated(time.0),
+            None => General::LeftOut,
+        });
         Self::read_with(
             fields,
             cycle_time,
