@@ -27,48 +27,54 @@ flow:
 
 ### 1. The loop rule: only what the argument needs
 
-A **way back** is a move that never waits: every `rework_to`, and, as before, each target
-inside the loop of a `split` that leaves a gate (ADR-0023 §8). The rule becomes:
+A **way back** is a move that never waits, into a return lane. There are two:
 
-1. **With the ways back left out, the flow has no cycle.**
+- every `rework_to`;
+- a target of a `split`, when the flow edges alone, without any `rework_to`, lead from it back
+  to the split, and every edge leaving that component can leave this loop of flow edges
+  (ADR-0023 §8's gate). A split that goes forward offers and waits like any edge, also inside a
+  larger rework loop.
+
+The rule:
+
+1. With the ways back left out, the flow has no cycle.
 2. Every way back goes to a station that takes returns.
+3. Within one loop of flow edges, all splits back go to one station, as before. So two splits
+   that close one cycle between them, where neither is plainly the way back, stay refused.
 
 A station that only a `rework_to` names counts as connected.
 
-Gone are three conditions: that all ways back of a loop go to one station, that new parts enter
-only there, and that an Inspection counts only when its flow edges all leave the loop. So these
-load too: two tests in a row that send rework to the same station or each to its own bench, one
-bench for two tests, and rework to one of two parallel machines.
+Gone are the conditions that new parts enter a loop only at its return target, that all its
+`rework_to` name one station, and that an Inspection's flow edges all leave it. So these load
+too: two tests in a row that send rework to one station or each to its own bench, one bench for
+two tests, and rework to one of two parallel machines.
 
 **No loop comes to a standstill.** A part waits only for a place at a target of an edge that is
 not a way back. By 1 those edges have no cycle, so every chain of waiting ends: at a station
-that is working, being repaired or outside working time, or at a Sink. Each of these ends by
-itself, and then the chain moves. A test never waits for its bench: it hands the unit over and
-is free.
+that is working, being repaired or outside working time, or at a Sink. Each ends by itself, and
+the chain moves. A test never waits for its bench.
 
-**What the rule does not promise.** A unit may go round often, as its rates say, and a
-dispatching rule at the test can prefer new units for as long as they come, as at any merge.
+**What the rule does not promise.** That each part gets its turn. Returns go ahead of new parts,
+so where new parts also enter elsewhere in the loop, a lane that never empties holds back those
+offered at its station; and a dispatching rule can prefer other parts, as at any merge.
 
 ### 2. The test has no lane for repaired units
 
 A repaired unit is offered to the test and waits at the bench, like any part at a merge.
-Without a rule the test takes the oldest offer, so new units cannot hold it back for ever. A
-Buffer between bench and test is a shelf for repaired units. No rule puts repaired units first
-yet; one can be added to `control.dispatch`.
+Without a rule the test takes the oldest offer. A Buffer between bench and test is a shelf for
+repaired units. No rule puts them first yet; one can be added to `control.dispatch`.
 
 ### 3. The return lane may have no bound
 
-ADR-0023's bound C, the places of the loop, holds because new parts enter only at the return
-target, and only while its lane is empty. Where that is still so, C stays, computed at load and
-checked at every event. Elsewhere the lane has **no bound**: a bench that is too slow gets a
-growing pile, as on a real floor, and the test goes on. It shows as a bench always `busy` and in
-`held(repair)`.
+ADR-0023's bound C holds because new parts enter only at the one return target, and only while
+its lane is empty. Where that is still so, C stays, checked at every event. Elsewhere the lane
+has **no bound**: a bench that is too slow gets a growing pile, as on a real floor, and the test
+goes on. It shows as a bench always `busy` and in `held(repair)`.
 
 Memory stays bounded by the limit on parts alive (ADR-0028). Its failure names the fullest
-component that has a key to hold fewer, which here could be an innocent Buffer. So **a component
-that holds more than half of all parts alive is named first**, with an example only if its type
-gives one. Until now only a loop around a very large Buffer could put that many on a lane, so
-hardly any other failure changes.
+component that has a key to hold fewer, here perhaps an innocent Buffer. So **when components
+without such a key together hold more than half of all parts alive, the fullest of them is
+named**, without an example.
 
 ### 4. Inspection per variant
 
@@ -83,11 +89,12 @@ Four optional keys, each a mapping from variant to value, as a Machine's
 | `ideal_inspection_time_by_variant` | `ideal_inspection_time` | none |
 
 - A variant not listed takes the key without `_by_variant`. For the two rates that key must be
-  written too, `0%` included, so a reader sees what the others get. The ideal times follow
-  ADR-0039's rules for a Machine's.
+  written too, `0%` included, so a reader sees what the others get; `rework_rate: 0%` counts
+  as rework for `rework_to`, `retest` and `max_reworks`. A variant no Source declares is
+  refused. The ideal times follow ADR-0039's rules for a Machine's.
 - Each entry follows the rules of the key it replaces. Scrap and rework sum to at most 100 % for
   each listed variant, with the general rate where it has no own. A rework rate of 100 % needs
-  an end for a variant as in general (ADR-0035 §3), and the error points at the entry.
+  an end for a variant as in general (ADR-0035 §3).
 - `retest` and `max_reworks` hold for all variants. Without `retest`, a repaired unit is tested
   again at its variant's rates.
 - No stream is new, so an entry moves no draw of another component or purpose.
@@ -96,16 +103,16 @@ Four optional keys, each a mapping from variant to value, as a Machine's
 
 ### 5. What does not change
 
-No new message, tag or metric: `inspection_decision` already carries the bounds it used, so a
-trace shows which rates a unit met. The model format stays `"1.0"`. Every model that loads today
-loads, with the same hash and the same trace byte for byte. A loop still refused gets the errors
-of today, `model.not_allowed` at the edge that keeps it closed, with a fix.
+No new message, tag, metric or error name: `inspection_decision` already carries the bounds it
+used. The model format stays `"1.0"`. Every model that loads today loads, with the same hash and
+the same trace byte for byte.
 
 ## Rejected
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
 | §1 the rule as the argument needs it | also allowing "a station that only return visits pass" | one more concept to explain, and it still refuses a bench shared by two paths, or two tests in a row |
+| | every split target inside a rework loop as a way back | a split forward to a test would skip its places, and adding 1 % rework would remove blocking |
 | §2 no lane at the test | a second kind of lane, for units that come by flow | nothing locks up without it, and it would fix an order that a dispatching rule can state |
 | §3 no bound | holding new units back while the loop holds C | with one place each, the line would stop whenever two units need repair |
 | | a full bench that makes the test wait | the bench waits for the test and the test for the bench: the standstill |
@@ -117,7 +124,7 @@ of today, `model.not_allowed` at the edge that keeps it closed, with a fix.
 
 | Decision | Reversing costs |
 | --- | --- |
-| The loop rule | tightening it breaks models that load; relaxing it is free |
+| The loop rule, and which moves are ways back | every result of a line with rework; tightening it breaks models that load; relaxing it is free |
 | A repaired unit waits as an offer; the lane without a bound | every result of a line with a bench |
 | The four keys, what an unlisted variant takes, the streams | a model format migration |
 | Which component the limit on parts alive names | scripts that read the failure |
