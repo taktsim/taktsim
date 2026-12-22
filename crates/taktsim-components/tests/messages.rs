@@ -3,9 +3,10 @@
 
 use taktsim_components::{
     CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage,
-    InspectionDecision, ItemAttrs, MachineState, MachineStateNote, MaterialId, OfferedUnit,
-    Outcome, OutcomeBounds, Quality, QualityState, RouteCandidate, RouteDecision, RouteRule,
-    ShiftRef, SourceState, SourceStateNote, TargetStatus, VariantId,
+    InspectionDecision, ItemAttrs, LineState, MachineState, MachineStateNote, MaterialId,
+    OfferedUnit, Outcome, OutcomeBounds, Quality, QualityState, Rest, RouteCandidate,
+    RouteDecision, RouteRule, ShiftRef, SourceState, SourceStateNote, StationReport, StationUnit,
+    TargetStatus, VariantId,
 };
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
@@ -513,7 +514,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[40], "FlowMessage tag");
+    reject(&[46], "FlowMessage tag");
     // The last instant of the clock is no due date (ADR-0023 §7).
     reject(
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
@@ -717,6 +718,12 @@ fn priorities_keep_their_order() {
                         | FlowMessage::Pieces { .. }
                         | FlowMessage::OrderName { .. }
                         | FlowMessage::Released { .. }
+                        | FlowMessage::StationReport(_)
+                        | FlowMessage::TaktOver
+                        | FlowMessage::ExitOpen { .. }
+                        | FlowMessage::Advance
+                        | FlowMessage::LineState(_)
+                        | FlowMessage::LineStop { .. }
                 )
         })
         .map(|(m, p, tag)| (m, *p, *tag))
@@ -876,8 +883,72 @@ fn tags_33_to_39_round_trip() {
             assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
         }
     }
-    let e = decode_message::<FlowMessage>(&[40]).unwrap_err();
-    assert!(e.to_string().contains("0 to 39"), "{e}");
+    let e = decode_message::<FlowMessage>(&[46]).unwrap_err();
+    assert!(e.to_string().contains("0 to 45"), "{e}");
+}
+
+/// ADR-0057 §7: what a Line and its stations say, by bytes and priority. The decision to
+/// advance comes after an offer is accepted or declined and before a pick.
+#[test]
+fn tags_40_to_45_round_trip() {
+    let report = |unit, down, rest, entry| {
+        FlowMessage::StationReport(StationReport {
+            unit,
+            down,
+            rest,
+            entry,
+        })
+    };
+    for (message, priority, bytes) in [
+        (
+            report(StationUnit::None, false, Rest::Stopped, true),
+            5,
+            vec![40, 0, 0, 0, 2, 1],
+        ),
+        (
+            report(StationUnit::Unfinished, true, Rest::Working, false),
+            5,
+            vec![40, 1, 0, 1, 0, 0],
+        ),
+        (
+            report(StationUnit::Finished, false, Rest::Off, false),
+            5,
+            vec![40, 1, 1, 0, 1, 0],
+        ),
+        (FlowMessage::TaktOver, 8, vec![41]),
+        (FlowMessage::ExitOpen { open: true }, 5, vec![42, 1]),
+        (FlowMessage::ExitOpen { open: false }, 5, vec![42, 0]),
+        (FlowMessage::Advance, 5, vec![43]),
+        (FlowMessage::LineState(LineState::Overrun), 9, vec![44, 2]),
+        (
+            FlowMessage::LineStop {
+                station: ComponentId::from_index(258),
+                begins: true,
+            },
+            9,
+            vec![45, 2, 1, 0, 0, 1],
+        ),
+    ] {
+        assert_eq!(message.priority(), priority, "{message:?}");
+        assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
+        assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
+        for cut in 1..bytes.len() {
+            assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
+        }
+    }
+    // A finished unit that is not there, and a rest, a state and a flag that are none.
+    for bytes in [
+        &[40, 0, 1, 0, 0, 0][..],
+        &[40, 1, 0, 0, 3, 0],
+        &[42, 2],
+        &[44, 7],
+        &[45, 2, 1, 0, 0, 2],
+    ] {
+        assert!(decode_message::<FlowMessage>(bytes).is_err(), "{bytes:?}");
+    }
+    for (code, state) in LineState::ALL.map(|s| (s.code(), s)) {
+        assert_eq!(LineState::from_code(code), Some(state));
+    }
 }
 
 /// An edge's begins flag is 0 or 1 (ADR-0041 §7).

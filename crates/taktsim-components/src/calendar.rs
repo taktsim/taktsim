@@ -2086,7 +2086,13 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::Assembled { .. }
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
-            | FlowMessage::Released { .. }) => Err(ComponentError::Unexpected {
+            | FlowMessage::Released { .. }
+            | FlowMessage::StationReport(_)
+            | FlowMessage::TaktOver
+            | FlowMessage::ExitOpen { .. }
+            | FlowMessage::Advance
+            | FlowMessage::LineState(_)
+            | FlowMessage::LineStop { .. }) => Err(ComponentError::Unexpected {
                 state: "calendar",
                 event: format!("{message:?}"),
             }),

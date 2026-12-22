@@ -59,8 +59,8 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     );
     let schema = schema();
     let entries = schema["$defs"]["Component"]["oneOf"].as_array().unwrap();
-    // ADR-0037 §2 adds ShiftCalendar, ADR-0054 Assembly, ADR-0055 Split.
-    assert_eq!(entries.len(), 8);
+    // ADR-0037 §2 adds ShiftCalendar, ADR-0054 Assembly, ADR-0055 Split, ADR-0057 Line.
+    assert_eq!(entries.len(), 9);
     for entry in entries {
         assert_eq!(entry["additionalProperties"], false);
     }
@@ -403,6 +403,23 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
         "machine-ideal-by-variant-unknown.yaml",
         "the Sources' variants",
     ),
+    // The stations of a Line are a chain of the flow (ADR-0057 §2).
+    ("line-entered-in-the-middle.yaml", "the flow"),
+    ("line-in-the-flow.yaml", "the flow"),
+    ("line-main-part-of-another-supplier.yaml", "the flow"),
+    ("line-main-part-of-two.yaml", "the products"),
+    ("line-none-possible.yaml", "the components"),
+    ("line-out-of-order.yaml", "the flow"),
+    ("line-return-to-the-middle.yaml", "the flow"),
+    ("line-station-of-two-places.yaml", "the components"),
+    ("line-station-twice.yaml", "two entries compared"),
+    ("line-stations-in-two-lines.yaml", "two entries compared"),
+    ("line-takt-zero.yaml", "the quantity's value"),
+    ("line-that-branches.yaml", "the flow"),
+    ("line-that-sends-back.yaml", "the flow"),
+    ("line-that-skips-a-station.yaml", "the flow"),
+    ("line-unknown-station.yaml", "the components"),
+    ("line-with-a-buffer.yaml", "the components"),
     // Materials, parts lists and who supplies an Assembly (ADR-0054).
     ("assembly-choose-rule.yaml", "the flow"),
     ("assembly-dispatch-rule.yaml", "the components"),
@@ -509,7 +526,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (271, 101));
+    assert_eq!((files, rejected), (289, 103));
 }
 
 #[test]

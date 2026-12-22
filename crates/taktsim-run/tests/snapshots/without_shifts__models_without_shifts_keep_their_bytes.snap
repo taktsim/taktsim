@@ -365,6 +365,15 @@ models/mm3_rho90.yaml
   run taktsim-core-cbd0b98f0e2109fde159e3709f50b4096b59a9a943f27c3603c3a48b5eddadb4
     records 298065
     stream 11dab90c9362879abd2f5a5e89fdabf489106bd37e609d4018a3e222df0bcdd6
+models/paced_line.yaml
+  canonical 602edee171ec3b7f6db903b1d7cac2b4fdbb88dbf8fb2bcc7ce56a0014f43bc6
+  model 602edee171ec3b7f6db903b1d7cac2b4fdbb88dbf8fb2bcc7ce56a0014f43bc6
+  system 4606342216f8fb479b48f9b00474c262bf10be3621a84f54a152f78ae1e728d8
+  experiment exp-a67f1127e544606d6c9e3f87c4c7ea24fcec525d7c9f493182cd077b27bb2674
+  result 1af2ed3dfa8ed29c6b1ef966075b3b231e4eba115f18d02cd0765dc693e1c96f
+  run taktsim-core-beaaf703a78aac1fa4a64d66788d555082be96cffd7478bcb8f8654e84c891f0
+    records 37205
+    stream e14b4d0a941a193bc0a0309424076f5b9678a3565834e279c2b67fbfaecf122c
 models/poisson_hour.yaml
   canonical 1a9480dd1ec3d825c1b8cc21762e2966a24ed91e704054a863e401663c5db3b1
   model 1a9480dd1ec3d825c1b8cc21762e2966a24ed91e704054a863e401663c5db3b1

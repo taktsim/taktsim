@@ -4523,6 +4523,7 @@ impl<'a> ProtocolWalk<'a> {
         Some(parts.remove(at).0)
     }
 
+    #[allow(clippy::too_many_lines)] // One line per message, each said once.
     fn event(&mut self, record: &Record<FlowMessage>) {
         let Record::Event {
             time,
@@ -4615,7 +4616,13 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::Assembled { .. }
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
-            | FlowMessage::Released { .. } => {
+            | FlowMessage::Released { .. }
+            | FlowMessage::StationReport(_)
+            | FlowMessage::TaktOver
+            | FlowMessage::ExitOpen { .. }
+            | FlowMessage::Advance
+            | FlowMessage::LineState(_)
+            | FlowMessage::LineStop { .. } => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
         }

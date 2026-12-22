@@ -20,7 +20,8 @@ use crate::flow::{
 };
 use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
-use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, VariantId};
+use crate::line::Pace;
+use crate::message::{FlowMessage, ItemAttrs, MachineStateNote, Rest, StationUnit, VariantId};
 use crate::params::{
     ByVariant, CycleTime, IdealCycleTimes, IdealDuration, Ideals, Mtbf, Mttr, PerVariant, Units,
     VariantKey, VariantRef, draws,
@@ -396,6 +397,11 @@ impl Machine {
         Ok(behaviour)
     }
 
+    /// Its `capacity`, if written.
+    pub(crate) const fn capacity(&self) -> Option<Count> {
+        self.capacity
+    }
+
     /// The variants its keys name that some Source must declare: of its changeovers and
     /// of its own times.
     pub(crate) fn variants_named(&self) -> impl Iterator<Item = &ComponentRef> {
@@ -760,6 +766,8 @@ pub(crate) struct MachineBehaviour {
     pub(crate) assembler: Option<Box<Assembler>>,
     /// What a Split makes of a unit, and its pieces here; `None` for a Machine.
     pub(crate) splitter: Option<Box<Splitter>>,
+    /// When it may let go of a unit and take one, as a station of a Line.
+    pace: Option<Box<Pace>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
     /// Outside working time, its calendar not working: what it had when working time
@@ -883,6 +891,7 @@ impl MachineBehaviour {
             inspector: None,
             assembler: None,
             splitter: None,
+            pace: Pace::of(shared, wiring.id()),
         })
     }
 
@@ -1028,6 +1037,132 @@ impl MachineBehaviour {
             + u64::from(self.claimed())
     }
 
+    /// Places that a new or returned unit may take now. A station of a Line has one only
+    /// at an advance, and an Assembly there only without a main part beside it, which
+    /// is the unit of the line (ADR-0057 §3).
+    fn free(&self) -> u64 {
+        match &self.pace {
+            None => self.capacity.saturating_sub(self.taken()),
+            Some(pace) => u64::from(pace.may_accept() && self.taken_in_line() == 0),
+        }
+    }
+
+    /// Places taken at a station of a Line, with an Assembly's main part.
+    fn taken_in_line(&self) -> u64 {
+        self.taken() + self.assembler.as_deref().map_or(0, Assembler::main_taken)
+    }
+
+    /// The unit of its Line that it holds.
+    fn unit_in_line(&self) -> StationUnit {
+        if !self.finished.is_empty() {
+            StationUnit::Finished
+        } else if !self.waiting.is_empty()
+            || !self.cycles.is_empty()
+            || self.claimed()
+            || self.assembler.as_deref().is_some_and(Assembler::holds_main)
+        {
+            StationUnit::Unfinished
+        } else {
+            StationUnit::None
+        }
+    }
+
+    /// How many main parts an Assembly in a Line may take now; `None` outside one, where
+    /// its places beside the work places say.
+    fn main_parts(&self) -> Option<u64> {
+        self.pace.is_some().then(|| self.free())
+    }
+
+    /// Tells its Line what this event changed.
+    fn report_to_line(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        if self.pace.is_none() {
+            return Ok(());
+        }
+        let rest = match self.closed {
+            None => Rest::Working,
+            Some(closed) if closed.stopped => Rest::Stopped,
+            Some(_) => Rest::Off,
+        };
+        let here = (self.unit_in_line(), self.down, rest);
+        let waits = !self.lane.is_empty()
+            || self.inlet.has_waiting()
+            || self
+                .assembler
+                .as_deref()
+                .is_some_and(Assembler::main_offered);
+        match &mut self.pace {
+            Some(pace) => pace.report(here, waits, ctx),
+            None => Ok(()),
+        }
+    }
+
+    /// Its Line advances: its finished unit goes to the next station, without an offer.
+    fn advance(
+        &mut self,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if self.down || self.outside() || self.unit_in_line() == StationUnit::Unfinished {
+            return Err(self.unexpected(message));
+        }
+        let Some(pace) = &mut self.pace else {
+            return Err(self.unexpected(message));
+        };
+        let next = pace.advances(ctx.now(), message)?;
+        if let Some(part) = self.finished.pop_front(&mut self.ledger) {
+            self.outlet.leaving(part.route, 0, part.item, ctx);
+            ctx.transfer(part.item, next, FlowMessage::Arrive(part.attrs))?;
+        }
+        Ok(())
+    }
+
+    /// Its Line lets it offer its unit, or no longer.
+    fn exit_open(
+        &mut self,
+        open: bool,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let Some(pace) = &mut self.pace else {
+            return Err(self.unexpected(message));
+        };
+        pace.open_exit(open, message)?;
+        if open {
+            // Rank once more, since it moved nothing while the exit was closed.
+            self.outlet.repaired();
+            Ok(())
+        } else {
+            // Also while down, when it settles nothing.
+            self.outlet.withdraw(ctx)
+        }
+    }
+
+    /// A unit comes: a place was kept for it, but within a Line, where it comes without
+    /// an offer.
+    fn arrived(
+        &mut self,
+        d: &Delivery<'_, FlowMessage>,
+        attrs: ItemAttrs,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if !self.pace.as_deref().is_some_and(|p| p.comes_after(d.from)) {
+            self.inlet_for(d.from, d.message)?.release("Arrive")?;
+        }
+        if let Some(closed) = &mut self.closed {
+            closed.landed += 1;
+        }
+        let Some(item) = d.item else {
+            return Err(self.unexpected(d.message));
+        };
+        self.inlet.confirm_pick(d.from, item, attrs, ctx);
+        ctx.receive(item)?;
+        if let Some(assembler) = &mut self.assembler {
+            return assembler.stage(d.from, item, attrs, &mut self.ledger);
+        }
+        self.waiting.push_back((item, attrs), &mut self.ledger);
+        Ok(())
+    }
+
     /// Whether an Assembly has begun a changeover for a new unit it has not started.
     fn claimed(&self) -> bool {
         self.assembler.as_deref().is_some_and(Assembler::claimed)
@@ -1110,7 +1245,9 @@ impl MachineBehaviour {
     ) -> Result<(), ComponentError> {
         while self.changeover.is_none()
             && self.waiting.is_empty()
-            && self.lane.is_empty()
+            // In a Line the main part here came in first: what is back waits for the next
+            // advance.
+            && (self.lane.is_empty() || self.pace.is_some())
             && self.taken() < self.capacity
         {
             let Some(variant) = self.assembler.as_deref().and_then(Assembler::ready) else {
@@ -1165,6 +1302,9 @@ impl MachineBehaviour {
     ) -> Result<(), ComponentError> {
         self.sync_work_timers(ctx)?;
         self.sync_failure_clock(ctx)?;
+        if let Some(pace) = &mut self.pace {
+            pace.at(ctx.now());
+        }
         if self.outside() {
             // Outside working time nothing starts or moves but by a promise already
             // made or without a handshake: no offer stands (ADR-0037 §5).
@@ -1175,7 +1315,7 @@ impl MachineBehaviour {
                 self.assemble(ctx)?;
             }
             // The lane fills free places first, before any offer (ADR-0023 §8).
-            while self.taken() < self.capacity {
+            while self.free() > 0 {
                 let Some(unit) = self.lane.pop_front(&mut self.ledger) else {
                     break;
                 };
@@ -1183,17 +1323,20 @@ impl MachineBehaviour {
             }
             self.start_units(ctx)?;
             self.start_new_units(ctx)?;
+            let main = self.main_parts();
             if let Some(assembler) = &mut self.assembler {
-                assembler.accept(ctx)?;
+                assembler.accept(main, ctx)?;
             }
-            let free = self.capacity.saturating_sub(self.taken());
+            let free = self.free();
             if self.inlet.has_rule() {
                 let follows = self.committed_variant();
                 self.inlet.settle_by_rule(picking, free, follows, ctx)?;
             } else {
                 self.inlet.accept(free, ctx)?;
             }
-            if self.outlet.is_routed() {
+            if !self.offers() {
+                self.outlet.withdraw(ctx)?;
+            } else if self.outlet.is_routed() {
                 let (outlet, finished) = (&mut self.outlet, &self.finished);
                 outlet.settle_routed(ctx, |asking| {
                     // The first finished unit meant for this target.
@@ -1207,7 +1350,14 @@ impl MachineBehaviour {
             }
         }
         self.write_note(ctx);
-        self.report(ctx)
+        self.report(ctx)?;
+        self.report_to_line(ctx)
+    }
+
+    /// Whether a finished unit is offered: in a Line only by the last station, while its
+    /// Line lets it.
+    fn offers(&self) -> bool {
+        self.pace.as_deref().is_none_or(Pace::may_offer)
     }
 
     /// What the next accepted unit follows, not counting reserved places: the back
@@ -1349,6 +1499,9 @@ impl Component<FlowMessage> for MachineBehaviour {
     fn start(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.outlet.connect(&self.downstream, ctx)?;
         self.inlet.connect(ctx)?;
+        if let Some(pace) = &mut self.pace {
+            pace.connect(ctx)?;
+        }
         self.cycle_stream = Some(ctx.stream(self.cycle_purpose)?);
         if self.has_setup {
             self.setup_stream = Some(ctx.stream("setup")?);
@@ -1411,23 +1564,7 @@ impl Component<FlowMessage> for MachineBehaviour {
                     .declined(d.from, ctx.now())?;
             }
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
-            FlowMessage::Arrive(attrs) => {
-                self.inlet_for(d.from, d.message)?.release("Arrive")?;
-                if let Some(closed) = &mut self.closed {
-                    closed.landed += 1;
-                }
-                let Some(item) = d.item else {
-                    return Err(self.unexpected(d.message));
-                };
-                self.inlet.confirm_pick(d.from, item, *attrs, ctx);
-                ctx.receive(item)?;
-                match &mut self.assembler {
-                    Some(assembler) => {
-                        assembler.stage(d.from, item, *attrs, &mut self.ledger)?;
-                    }
-                    None => self.waiting.push_back((item, *attrs), &mut self.ledger),
-                }
-            }
+            FlowMessage::Arrive(attrs) => self.arrived(&d, *attrs, ctx)?,
             FlowMessage::Return(attrs) => {
                 let Some(item) = d.item else {
                     return Err(self.unexpected(d.message));
@@ -1443,12 +1580,17 @@ impl Component<FlowMessage> for MachineBehaviour {
                         if let Some(splitter) = &mut self.splitter {
                             splitter.left(part.item);
                         }
+                        if let Some(pace) = &mut self.pace {
+                            pace.exit_taken();
+                        }
                         self.outlet.leaving(part.route, position, part.item, ctx);
                         ctx.transfer(part.item, d.from, FlowMessage::Arrive(part.attrs))?;
                     }
                     None => ctx.send(d.from, FlowMessage::Decline)?,
                 }
             }
+            FlowMessage::Advance => self.advance(d.message, ctx)?,
+            FlowMessage::ExitOpen { open } => self.exit_open(*open, d.message, ctx)?,
             message @ (FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)
@@ -1467,7 +1609,11 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::Assembled { .. }
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
-            | FlowMessage::Released { .. }) => return Err(self.unexpected(message)),
+            | FlowMessage::Released { .. }
+            | FlowMessage::StationReport(_)
+            | FlowMessage::TaktOver
+            | FlowMessage::LineState(_)
+            | FlowMessage::LineStop { .. }) => return Err(self.unexpected(message)),
         }
         self.settle(picking, ctx)
     }
@@ -1554,26 +1700,29 @@ impl Component<FlowMessage> for MachineBehaviour {
             });
         }
         self.check_calendar_invariants()?;
+        self.check_line_invariants()?;
         if !self.down && !self.outside() {
-            if taken < self.capacity && !self.lane.is_empty() {
+            if self.free() > 0 && !self.lane.is_empty() {
                 return Err(Violation {
                     invariant: "unless down, a free place and a non-empty lane never coexist",
                     detail: format!("{taken} places taken, capacity {}", self.capacity),
                 });
             }
-            if taken < self.capacity && self.inlet.has_waiting() && !self.inlet.waits_for_a_pick() {
+            if self.free() > 0 && self.inlet.has_waiting() && !self.inlet.waits_for_a_pick() {
                 return Err(Violation {
                     invariant: "unless down, a free place and a waiting offer never coexist",
                     detail: format!("{taken} places taken, capacity {}", self.capacity),
                 });
             }
-            if !self.finished.is_empty() && !self.outlet.parts_offered() {
+            if self.offers() && !self.finished.is_empty() && !self.outlet.parts_offered() {
                 return Err(Violation {
                     invariant: "unless down, a finished unit and no outstanding offer never coexist",
                     detail: format!("{} finished", self.finished.len()),
                 });
             }
-            self.outlet.check_standing_offers()?;
+            if self.offers() {
+                self.outlet.check_standing_offers()?;
+            }
             if let Some(assembler) = &self.assembler {
                 self.check_new_units(assembler)?;
             }
@@ -1630,6 +1779,37 @@ impl MachineBehaviour {
             return Err(Violation {
                 invariant: "while off or stopped, no cycle or changeover timer runs",
                 detail: format!("{} units in a cycle", self.cycles.len()),
+            });
+        }
+        Ok(())
+    }
+
+    /// ADR-0057 §8: a station of a Line holds one unit, and outside an advance it offers
+    /// nothing and has promised no place.
+    fn check_line_invariants(&self) -> Result<(), Violation> {
+        let Some(pace) = &self.pace else {
+            return Ok(());
+        };
+        let taken = self.taken_in_line();
+        if taken > 1 {
+            return Err(Violation {
+                invariant: "a station of a line holds one unit of it",
+                detail: format!("{taken} places taken"),
+            });
+        }
+        let promised = self.inlet.reserved()
+            + self
+                .assembler
+                .as_deref()
+                .map_or(0, Assembler::main_reserved);
+        if (promised > 0 && !pace.may_accept()) || (self.outlet.any_offered() && !pace.may_offer())
+        {
+            return Err(Violation {
+                invariant: "a station of a line offers and accepts a unit of it only when its line says so",
+                detail: format!(
+                    "{promised} places promised, {} finished",
+                    self.finished.len()
+                ),
             });
         }
         Ok(())
@@ -1764,7 +1944,7 @@ impl MachineBehaviour {
     /// station with a rule, the unit it picked, and nothing if that unit has gone
     /// (ADR-0023 §3, §6).
     fn give(&mut self, position: usize, now: SimTime) -> Option<Part> {
-        if self.down || self.outside() {
+        if self.down || self.outside() || !self.offers() {
             return None;
         }
         if !self.outlet.is_routed() {
@@ -1802,7 +1982,7 @@ impl MachineBehaviour {
     /// Up and in working time, an Assembly leaves nothing it can do: no free place
     /// beside a waiting offer, and no unit that could start (ADR-0054 §3).
     fn check_new_units(&self, assembler: &Assembler) -> Result<(), Violation> {
-        assembler.check_offers()?;
+        assembler.check_offers(self.main_parts())?;
         if self.changeover.is_some() {
             return Ok(());
         }
@@ -1873,6 +2053,7 @@ mod tests {
             inspector: None,
             assembler: None,
             splitter: None,
+            pace: None,
             follow: None,
             closed: None,
             timers: Timers::Running,

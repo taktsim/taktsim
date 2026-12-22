@@ -69,6 +69,29 @@ flow:
   - [bench, look]
 "#;
 
+/// A paced line, with an Assembly in it.
+const LINE: &str = r#"
+format: "1.0"
+model: {name: cars, seed: 7}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: body, unit: parts}
+  - {id: engine, unit: parts}
+products:
+  - {id: car, bom: [{material: body, qty: 1 parts}, {material: engine, qty: 1 parts}]}
+components:
+  - {id: bodies, type: Source, material: body}
+  - {id: engines, type: Source, material: engine}
+  - {id: trim, type: Machine, cycle_time: 50s}
+  - {id: marriage, type: Assembly, produces: car, cycle_time: 55s}
+  - {id: final, type: Machine, cycle_time: 45s}
+  - {id: line, type: Line, stations: [trim, marriage, final], takt: 60s}
+  - {id: done, type: Sink}
+flow:
+  - [bodies, trim, marriage, final, done]
+  - [engines, marriage]
+"#;
+
 fn load(document: &Json) -> Result<(), LoadErrors> {
     Loader::new(registry().catalog())
         .load_str(&document.to_string(), Format::Json)
@@ -83,6 +106,11 @@ fn model() -> Json {
 #[allow(clippy::unwrap_used)] // Test helper: the model is above.
 fn materials() -> Json {
     parse(MATERIALS, Format::Yaml).unwrap().to_json()
+}
+
+#[allow(clippy::unwrap_used)] // Test helper: the model is above.
+fn line() -> Json {
+    parse(LINE, Format::Yaml).unwrap().to_json()
 }
 
 /// The path of every value below the document.
@@ -425,6 +453,7 @@ fn check(document: &Json, name: &str, only: bool, failures: &mut Vec<String>) ->
 fn the_model_itself_loads() {
     load(&model()).unwrap();
     load(&materials()).unwrap();
+    load(&line()).unwrap();
 }
 
 /// Each value of the model, broken in each way.
@@ -438,6 +467,12 @@ fn what_an_error_offers_works_for_every_value_broken() {
 #[test]
 fn what_an_error_offers_works_with_materials() {
     every_value_broken(&materials(), 60);
+}
+
+/// The same with a paced line.
+#[test]
+fn what_an_error_offers_works_with_a_line() {
+    every_value_broken(&line(), 60);
 }
 
 /// Checks each offer for each value of `document` broken in each way, and that at least

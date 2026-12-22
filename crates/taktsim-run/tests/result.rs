@@ -640,6 +640,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "Assembly",
             "Buffer",
             "Inspection",
+            "Line",
             "Machine",
             "ShiftCalendar",
             "Sink",
@@ -665,6 +666,7 @@ fn every_listed_schema_name_gives_a_schema() {
     for name in [
         "Buffer",
         "Inspection",
+        "Line",
         "Machine",
         "ShiftCalendar",
         "Sink",

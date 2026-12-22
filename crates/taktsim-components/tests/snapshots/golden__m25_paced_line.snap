@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-components/tests/golden.rs
+expression: golden.snapshot()
+---
+case: m25_paced_line
+records: taktsim-core/3
+messages: taktsim-components/3
+model hash: 6c0551a76f87de19a9b6079cb6bf1a8101c93ea6d905fbd9995f2a04964b5115
+system hash: a95795120d5431a8a1b33cc9a6b70304000f99d83c6a0c17663ec93e46599422
+seed: 57
+components: bodies, stock, trim, wheels, glass, line, test, end
+records: 2841 (1583 events) in 2 chunks
+stream sha256: 795cf5949fddba25a39934a80494cb1537abf8e637e1f3782980f04e348c6a5b
+end: 1h (horizon)
+---
+0s note by bodies VariantName { id: VariantId(0), name: "default" }
+0s note by bodies MaterialName { id: MaterialId(0), name: "body" }
+0s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by stock VariantName { id: VariantId(0), name: "default" }
+0s note by stock MaterialName { id: MaterialId(2), name: "wheel" }
+0s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by wheels MaterialName { id: MaterialId(1), name: "car" }
+0s note by wheels MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by line LineState(Empty)
+0s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+14s event #1 stock -> stock NextArrival
+14s item 0 created by stock
+14s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+14s event #3 stock -> wheels Offer
+14s event #4 wheels -> stock Accept
+14s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+14s event #5 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 0
+28s event #6 stock -> stock NextArrival
+28s item 1 created by stock
+28s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+28s event #7 stock -> wheels Offer
+28s event #8 wheels -> stock Accept
+28s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+28s event #9 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 1
+42s event #10 stock -> stock NextArrival
+42s item 2 created by stock
+42s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+42s event #11 stock -> wheels Offer
+42s event #12 wheels -> stock Accept
+42s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+42s event #13 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 2
+56s event #14 stock -> stock NextArrival
+56s item 3 created by stock
+56s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+56s event #15 stock -> wheels Offer
+56s event #16 wheels -> stock Accept
+56s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+56s event #17 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 3
+70s event #18 stock -> stock NextArrival
+70s item 4 created by stock
+70s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+70s event #19 stock -> wheels Offer
+161.184010733s event #0 bodies -> bodies NextArrival
+161.184010733s item 5 created by bodies
+161.184010733s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+161.184010733s event #20 bodies -> trim Offer
+161.184010733s event #21 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: true })
+161.184010733s event #22 line -> line TaktOver
+161.184010733s event #23 line -> wheels Advance
+161.184010733s event #24 line -> trim Advance
+161.184010733s event #26 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+161.184010733s event #25 trim -> bodies Accept
+161.184010733s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+161.184010733s event #27 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 5
+161.184010733s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+161.184010733s event #30 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+161.184010733s note by line LineState(Running)
+165.135174156s event #28 bodies -> bodies NextArrival
+165.135174156s item 6 created by bodies
+165.135174156s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+165.135174156s event #32 bodies -> trim Offer
+165.135174156s event #33 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: true })
+211.97550465s event #29 trim -> trim CycleDone { item: ItemId(5) }
+211.97550465s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+211.97550465s event #34 trim -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: true })
+221.184010733s event #31 line -> line TaktOver
+221.184010733s event #36 line -> wheels Advance
+221.184010733s event #37 line -> trim Advance
+221.184010733s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+221.184010733s event #38 trim -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 5
+221.184010733s item 7 created by wheels
+221.184010733s note by wheels Assembled { item: ItemId(7), main: ItemId(5), material: MaterialId(1) }
+221.184010733s item 5 consumed by wheels
+221.184010733s item 0 consumed by wheels
+221.184010733s item 1 consumed by wheels
+221.184010733s item 2 consumed by wheels
+221.184010733s item 3 consumed by wheels
+221.184010733s note by wheels MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+221.184010733s event #40 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+221.184010733s event #43 wheels -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+221.184010733s event #39 trim -> bodies Accept
+221.184010733s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+221.184010733s event #44 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 6
+221.184010733s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+221.184010733s event #47 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+221.184010733s event #42 wheels -> stock Accept
+221.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+221.184010733s event #48 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 4
+235.184010733s event #49 stock -> stock NextArrival
+235.184010733s item 8 created by stock
+235.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+235.184010733s event #50 stock -> wheels Offer
+235.184010733s event #51 wheels -> stock Accept
+235.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+235.184010733s event #52 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 8
+249.184010733s event #53 stock -> stock NextArrival
+249.184010733s item 9 created by stock
+249.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+249.184010733s event #54 stock -> wheels Offer
+249.184010733s event #55 wheels -> stock Accept
+249.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+249.184010733s event #56 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 9
+263.184010733s event #57 stock -> stock NextArrival
+263.184010733s item 10 created by stock
+263.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+263.184010733s event #58 stock -> wheels Offer
+263.184010733s event #59 wheels -> stock Accept
+263.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+263.184010733s event #60 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 10
+266.184010733s event #41 wheels -> wheels CycleDone { item: ItemId(7) }
+266.184010733s note by wheels MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+266.184010733s event #62 wheels -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+268.767096744s event #46 trim -> trim CycleDone { item: ItemId(6) }
+268.767096744s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+268.767096744s event #63 trim -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+277.184010733s event #61 stock -> stock NextArrival
+277.184010733s item 11 created by stock
+277.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+277.184010733s event #64 stock -> wheels Offer
+281.184010733s event #35 line -> line TaktOver
+281.184010733s event #66 line -> wheels Advance
+281.184010733s note by wheels MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+281.184010733s event #67 line -> trim Advance
+281.184010733s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+281.184010733s event #68 wheels -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 7
+281.184010733s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+281.184010733s event #69 wheels -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+281.184010733s event #70 trim -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 6
+281.184010733s item 12 created by wheels
+281.184010733s note by wheels Assembled { item: ItemId(12), main: ItemId(6), material: MaterialId(1) }
+281.184010733s item 6 consumed by wheels
+281.184010733s item 4 consumed by wheels
+281.184010733s item 8 consumed by wheels
+281.184010733s item 9 consumed by wheels
+281.184010733s item 10 consumed by wheels
+281.184010733s note by wheels MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+281.184010733s event #71 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+281.184010733s event #73 glass -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+281.184010733s event #76 wheels -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+281.184010733s event #75 wheels -> stock Accept
+281.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+281.184010733s event #77 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 11
+294.523285639s event #45 bodies -> bodies NextArrival
+294.523285639s item 13 created by bodies
+294.523285639s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+294.523285639s event #79 bodies -> trim Offer
+294.523285639s event #80 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: true })
+295.184010733s event #78 stock -> stock NextArrival
+295.184010733s item 14 created by stock
+295.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+295.184010733s event #81 stock -> wheels Offer
+295.184010733s event #82 wheels -> stock Accept
+295.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+295.184010733s event #83 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 14
+309.184010733s event #84 stock -> stock NextArrival
+309.184010733s item 15 created by stock
+309.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+309.184010733s event #85 stock -> wheels Offer
+309.184010733s event #86 wheels -> stock Accept
+309.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+309.184010733s event #87 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 15
+323.184010733s event #88 stock -> stock NextArrival
+323.184010733s item 16 created by stock
+323.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+323.184010733s event #89 stock -> wheels Offer
+323.184010733s event #90 wheels -> stock Accept
+323.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+323.184010733s event #91 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 16
+326.184010733s event #74 wheels -> wheels CycleDone { item: ItemId(12) }
+326.184010733s note by wheels MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+326.184010733s event #93 wheels -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+331.184010733s event #72 glass -> glass CycleDone { item: ItemId(7) }
+331.184010733s note by glass MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+331.184010733s event #94 glass -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+337.184010733s event #92 stock -> stock NextArrival
+337.184010733s item 17 created by stock
+337.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+337.184010733s event #95 stock -> wheels Offer
+341.184010733s event #65 line -> line TaktOver
+341.184010733s note by line LineState(Blocked)
+341.184010733s event #96 line -> glass ExitOpen { open: true }
+341.184010733s event #97 glass -> test Offer
+341.184010733s event #98 test -> glass Accept
+341.184010733s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+341.184010733s event #99 glass -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 7
+341.184010733s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+341.184010733s event #100 glass -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+341.184010733s event #103 line -> wheels Advance
+341.184010733s note by wheels MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+341.184010733s event #104 line -> trim Advance
+341.184010733s event #105 wheels -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 12
+341.184010733s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+341.184010733s event #106 wheels -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+341.184010733s event #108 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+341.184010733s event #110 glass -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+341.184010733s note by line LineState(Running)
+341.184010733s event #107 trim -> bodies Accept
+341.184010733s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+341.184010733s event #111 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 13
+341.184010733s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+341.184010733s event #114 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+352.646931666s event #101 test -> test CycleDone { item: ItemId(7) }
+352.646931666s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+352.646931666s event #115 test -> end Offer
+352.646931666s event #116 end -> test Accept
+352.646931666s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+352.646931666s event #117 test -> end Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 7
+352.646931666s item 7 delivered by end
+390.965173517s event #113 trim -> trim CycleDone { item: ItemId(13) }
+390.965173517s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+390.965173517s event #118 trim -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+391.184010733s event #109 glass -> glass CycleDone { item: ItemId(12) }
+391.184010733s note by glass MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+391.184010733s event #119 glass -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+401.184010733s event #102 line -> line TaktOver
+401.184010733s note by line LineState(Blocked)
+401.184010733s event #120 line -> glass ExitOpen { open: true }
+401.184010733s event #121 glass -> test Offer
+401.184010733s event #122 test -> glass Accept
+401.184010733s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+401.184010733s event #123 glass -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 12
+401.184010733s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+401.184010733s event #124 glass -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+401.184010733s event #127 line -> wheels Advance
+401.184010733s event #128 line -> trim Advance
+401.184010733s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+401.184010733s event #129 trim -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 13
+401.184010733s item 18 created by wheels
+401.184010733s note by wheels Assembled { item: ItemId(18), main: ItemId(13), material: MaterialId(1) }
+401.184010733s item 13 consumed by wheels
+401.184010733s item 11 consumed by wheels
+401.184010733s item 14 consumed by wheels
+401.184010733s item 15 consumed by wheels
+401.184010733s item 16 consumed by wheels
+401.184010733s note by wheels MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+401.184010733s event #130 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+401.184010733s event #133 wheels -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+401.184010733s note by line LineState(Running)
+401.184010733s event #132 wheels -> stock Accept
+401.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+401.184010733s event #134 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 17
+401.58963504s event #112 bodies -> bodies NextArrival
+401.58963504s item 19 created by bodies
+401.58963504s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+401.58963504s event #136 bodies -> trim Offer
+401.58963504s event #137 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: true })
+415.184010733s event #135 stock -> stock NextArrival
+415.184010733s item 20 created by stock
+415.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+415.184010733s event #138 stock -> wheels Offer
+415.184010733s event #139 wheels -> stock Accept
+415.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+415.184010733s event #140 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 20
+420.068558119s event #125 test -> test CycleDone { item: ItemId(12) }
+420.068558119s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+420.068558119s event #142 test -> end Offer
+420.068558119s event #143 end -> test Accept
+420.068558119s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+420.068558119s event #144 test -> end Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 12
+420.068558119s item 12 delivered by end
+429.184010733s event #141 stock -> stock NextArrival
+429.184010733s item 21 created by stock
+429.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+429.184010733s event #145 stock -> wheels Offer
+429.184010733s event #146 wheels -> stock Accept
+429.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+429.184010733s event #147 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 21
+443.184010733s event #148 stock -> stock NextArrival
+443.184010733s item 22 created by stock
+443.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+443.184010733s event #149 stock -> wheels Offer
+443.184010733s event #150 wheels -> stock Accept
+443.184010733s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+443.184010733s event #151 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 22
+446.184010733s event #131 wheels -> wheels CycleDone { item: ItemId(18) }
+446.184010733s note by wheels MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+446.184010733s event #153 wheels -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+457.184010733s event #152 stock -> stock NextArrival
+457.184010733s item 23 created by stock
+457.184010733s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+457.184010733s event #154 stock -> wheels Offer
+459.871544469s event #2 glass -> glass Failure
+459.871544469s note by glass MachineState(MachineStateNote { state: Down, units_in_cycle: 0, setup_variant: None })
+459.871544469s event #156 glass -> line StationReport(StationReport { unit: None, down: true, rest: Working, entry: false })
+459.871544469s note by line LineState(Down)
+459.871544469s note by line LineStop { station: ComponentId(4), begins: true }
+549.871544469s event #155 glass -> glass Repaired
+549.871544469s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+549.871544469s event #158 glass -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+549.871544469s note by line LineState(Running)
+549.871544469s note by line LineStop { station: ComponentId(4), begins: false }
+551.184010733s event #159 line -> line TaktOver
+551.184010733s event #161 line -> wheels Advance
+551.184010733s note by wheels MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+551.184010733s event #162 line -> trim Advance
+551.184010733s event #163 wheels -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 18
+551.184010733s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+551.184010733s event #164 wheels -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+551.184010733s event #166 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+551.184010733s event #168 glass -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+551.184010733s event #165 trim -> bodies Accept
+551.184010733s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+551.184010733s event #169 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 19
+551.184010733s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+551.184010733s event #172 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+596.054061655s event #170 bodies -> bodies NextArrival
+596.054061655s item 24 created by bodies
+596.054061655s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+596.054061655s event #173 bodies -> trim Offer
+596.054061655s event #174 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: true })
+601.184010733s event #167 glass -> glass CycleDone { item: ItemId(18) }
+601.184010733s note by glass MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+601.184010733s event #175 glass -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+611.184010733s event #160 line -> line TaktOver
+611.184010733s note by line LineState(Overrun)
+611.184010733s note by line LineStop { station: ComponentId(2), begins: true }
+612.739766937s event #171 trim -> trim CycleDone { item: ItemId(19) }
+612.739766937s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+612.739766937s event #176 trim -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: true })
+612.739766937s event #177 line -> line TaktOver
+612.739766937s note by line LineState(Blocked)
+612.739766937s note by line LineStop { station: ComponentId(2), begins: false }
+612.739766937s event #178 line -> glass ExitOpen { open: true }
+612.739766937s event #179 glass -> test Offer
+612.739766937s event #180 test -> glass Accept
+612.739766937s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+612.739766937s event #181 glass -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 18
+612.739766937s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+612.739766937s event #182 glass -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+612.739766937s event #185 line -> wheels Advance
+612.739766937s event #186 line -> trim Advance
+612.739766937s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+612.739766937s event #187 trim -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 19
+612.739766937s item 25 created by wheels
+612.739766937s note by wheels Assembled { item: ItemId(25), main: ItemId(19), material: MaterialId(1) }
+612.739766937s item 19 consumed by wheels
+612.739766937s item 17 consumed by wheels
+612.739766937s item 20 consumed by wheels
+612.739766937s item 21 consumed by wheels
+612.739766937s item 22 consumed by wheels
+612.739766937s note by wheels MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+612.739766937s event #189 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+612.739766937s event #192 wheels -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+612.739766937s note by line LineState(Running)
+612.739766937s event #188 trim -> bodies Accept
+612.739766937s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+612.739766937s event #193 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 24
+612.739766937s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+612.739766937s event #196 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+612.739766937s event #191 wheels -> stock Accept
+612.739766937s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+612.739766937s event #197 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 23
+626.739766937s event #198 stock -> stock NextArrival
+626.739766937s item 26 created by stock
+626.739766937s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+626.739766937s event #199 stock -> wheels Offer
+626.739766937s event #200 wheels -> stock Accept
+626.739766937s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+626.739766937s event #201 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 26
+640.739766937s event #202 stock -> stock NextArrival
+640.739766937s item 27 created by stock
+640.739766937s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+640.739766937s event #203 stock -> wheels Offer
+640.739766937s event #204 wheels -> stock Accept
+640.739766937s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+640.739766937s event #205 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 27
+644.810313262s event #194 bodies -> bodies NextArrival
+644.810313262s item 28 created by bodies
+644.810313262s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+644.810313262s event #207 bodies -> trim Offer
+644.810313262s event #208 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: true })
+654.739766937s event #206 stock -> stock NextArrival
+654.739766937s item 29 created by stock
+654.739766937s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+654.739766937s event #209 stock -> wheels Offer
+654.739766937s event #210 wheels -> stock Accept
+654.739766937s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+654.739766937s event #211 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 29
+657.739766937s event #190 wheels -> wheels CycleDone { item: ItemId(25) }
+657.739766937s note by wheels MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+657.739766937s event #213 wheels -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+661.173537212s event #195 trim -> trim CycleDone { item: ItemId(24) }
+661.173537212s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+661.173537212s event #214 trim -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: true })
+668.739766937s event #212 stock -> stock NextArrival
+668.739766937s item 30 created by stock
+668.739766937s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+668.739766937s event #215 stock -> wheels Offer
+672.739766937s event #184 line -> line TaktOver
+672.739766937s event #217 line -> wheels Advance
+672.739766937s note by wheels MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+672.739766937s event #218 line -> trim Advance
+672.739766937s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+672.739766937s event #219 wheels -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 25
+672.739766937s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+672.739766937s event #220 wheels -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+672.739766937s event #221 trim -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 24
+672.739766937s item 31 created by wheels
+... 2341 records not shown ...
+3469.685660577s event #1526 trim -> trim CycleDone { item: ItemId(187) }
+3469.685660577s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3469.685660577s event #1532 trim -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+3478.146458077s event #1515 line -> line TaktOver
+3478.146458077s note by line LineState(Blocked)
+3478.146458077s event #1533 line -> glass ExitOpen { open: true }
+3478.146458077s event #1534 glass -> test Offer
+3478.146458077s event #1535 test -> glass Accept
+3478.146458077s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3478.146458077s event #1536 glass -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 186
+3478.146458077s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3478.146458077s event #1537 glass -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+3478.146458077s event #1540 line -> wheels Advance
+3478.146458077s event #1541 line -> trim Advance
+3478.146458077s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+3478.146458077s event #1542 trim -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 187
+3478.146458077s item 192 created by wheels
+3478.146458077s note by wheels Assembled { item: ItemId(192), main: ItemId(187), material: MaterialId(1) }
+3478.146458077s item 187 consumed by wheels
+3478.146458077s item 185 consumed by wheels
+3478.146458077s item 188 consumed by wheels
+3478.146458077s item 189 consumed by wheels
+3478.146458077s item 190 consumed by wheels
+3478.146458077s note by wheels MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3478.146458077s event #1543 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+3478.146458077s event #1546 wheels -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+3478.146458077s note by line LineState(Running)
+3478.146458077s event #1545 wheels -> stock Accept
+3478.146458077s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+3478.146458077s event #1547 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 191
+3492.146458077s event #1548 stock -> stock NextArrival
+3492.146458077s item 193 created by stock
+3492.146458077s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+3492.146458077s event #1549 stock -> wheels Offer
+3492.146458077s event #1550 wheels -> stock Accept
+3492.146458077s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+3492.146458077s event #1551 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 193
+3500.748188851s event #1538 test -> test CycleDone { item: ItemId(186) }
+3500.748188851s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3500.748188851s event #1553 test -> end Offer
+3500.748188851s event #1554 end -> test Accept
+3500.748188851s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3500.748188851s event #1555 test -> end Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 186
+3500.748188851s item 186 delivered by end
+3506.146458077s event #1552 stock -> stock NextArrival
+3506.146458077s item 194 created by stock
+3506.146458077s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+3506.146458077s event #1556 stock -> wheels Offer
+3506.146458077s event #1557 wheels -> stock Accept
+3506.146458077s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+3506.146458077s event #1558 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 194
+3520.146458077s event #1559 stock -> stock NextArrival
+3520.146458077s item 195 created by stock
+3520.146458077s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+3520.146458077s event #1560 stock -> wheels Offer
+3520.146458077s event #1561 wheels -> stock Accept
+3520.146458077s note by stock SourceState(SourceStateNote { state: Waiting, held: 0 })
+3520.146458077s event #1562 stock -> wheels Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 195
+3523.146458077s event #1544 wheels -> wheels CycleDone { item: ItemId(192) }
+3523.146458077s note by wheels MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3523.146458077s event #1564 wheels -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+3534.146458077s event #1563 stock -> stock NextArrival
+3534.146458077s item 196 created by stock
+3534.146458077s note by stock SourceState(SourceStateNote { state: Blocked, held: 1 })
+3534.146458077s event #1565 stock -> wheels Offer
+3538.146458077s event #1539 line -> line TaktOver
+3538.146458077s event #1567 line -> wheels Advance
+3538.146458077s note by wheels MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3538.146458077s event #1568 line -> trim Advance
+3538.146458077s event #1569 wheels -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 192
+3538.146458077s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3538.146458077s event #1570 wheels -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+3538.146458077s event #1572 glass -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+3562.216044527s event #1525 bodies -> bodies NextArrival
+3562.216044527s item 197 created by bodies
+3562.216044527s note by bodies SourceState(SourceStateNote { state: Blocked, held: 1 })
+3562.216044527s event #1573 bodies -> trim Offer
+3562.216044527s event #1574 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: true })
+3588.146458077s event #1571 glass -> glass CycleDone { item: ItemId(192) }
+3588.146458077s note by glass MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+3588.146458077s event #1575 glass -> line StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
+3598.146458077s event #1566 line -> line TaktOver
+3598.146458077s note by line LineState(Blocked)
+3598.146458077s event #1576 line -> glass ExitOpen { open: true }
+3598.146458077s event #1577 glass -> test Offer
+3598.146458077s event #1578 test -> glass Accept
+3598.146458077s note by glass MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+3598.146458077s event #1579 glass -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 192
+3598.146458077s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3598.146458077s event #1580 glass -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+3598.146458077s note by line LineState(Empty)
+3598.146458077s event #1583 line -> wheels Advance
+3598.146458077s event #1584 line -> trim Advance
+3598.146458077s event #1586 trim -> line StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+3598.146458077s event #1585 trim -> bodies Accept
+3598.146458077s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+3598.146458077s event #1587 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 197
+3598.146458077s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+3598.146458077s event #1590 trim -> line StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+3598.146458077s note by line LineState(Running)

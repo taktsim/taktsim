@@ -1130,6 +1130,27 @@ struct SourceBehaviour {
 }
 
 impl SourceBehaviour {
+    /// Its next batch, which waits here until it is taken.
+    fn make_batch(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        self.interval = Timer::Never;
+        let now = ctx.now();
+        let mut attrs = self.next_attrs()?;
+        attrs.set_due(self.next_due(now)?);
+        for _ in 0..self.batch {
+            let item = ctx.create_item();
+            self.created += 1;
+            let route = self.outlet.route(attrs)?;
+            let part = Part {
+                item,
+                attrs,
+                since: now,
+                route,
+            };
+            self.held.push_back(part, &mut self.ledger);
+        }
+        Ok(())
+    }
+
     /// The attributes of the next part or batch: the `variant` stream against
     /// cumulative fractions over sorted names, the last name taking what
     /// rounding leaves (ADR-0022 §8); with a `sequence`, its next entry, and no
@@ -1423,24 +1444,7 @@ impl Component<FlowMessage> for SourceBehaviour {
                     self.draw_next(ctx.now())?;
                 }
             }
-            FlowMessage::NextArrival => {
-                self.interval = Timer::Never;
-                let now = ctx.now();
-                let mut attrs = self.next_attrs()?;
-                attrs.set_due(self.next_due(now)?);
-                for _ in 0..self.batch {
-                    let item = ctx.create_item();
-                    self.created += 1;
-                    let route = self.outlet.route(attrs)?;
-                    let part = Part {
-                        item,
-                        attrs,
-                        since: now,
-                        route,
-                    };
-                    self.held.push_back(part, &mut self.ledger);
-                }
-            }
+            FlowMessage::NextArrival => self.make_batch(ctx)?,
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
             // Working time ends at `OffBegins` or `StopBegins`; between `off` and
             // `stopped` nothing changes but the state (ADR-0041 §4).
@@ -1510,7 +1514,13 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Assembled { .. }
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
-            | FlowMessage::Released { .. }) => {
+            | FlowMessage::Released { .. }
+            | FlowMessage::StationReport(_)
+            | FlowMessage::TaktOver
+            | FlowMessage::ExitOpen { .. }
+            | FlowMessage::Advance
+            | FlowMessage::LineState(_)
+            | FlowMessage::LineStop { .. }) => {
                 return Err(ComponentError::Unexpected {
                     state: "source",
                     event: format!("{message:?}"),

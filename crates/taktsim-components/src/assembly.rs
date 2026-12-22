@@ -276,17 +276,53 @@ impl Assembler {
         Ok(())
     }
 
-    /// Accepts the oldest offers of each material, as far as its places go.
+    /// Places beside the work places for one more part of `line`, the main part's as far
+    /// as `main` goes: in a Line that part is the unit of the line (ADR-0057 §2).
+    fn free(index: usize, line: &Staged, main: Option<u64>) -> u64 {
+        let taken = line.parts.len() as u64 + line.inlet.reserved();
+        let free = line.plan.places.saturating_sub(taken);
+        match main {
+            Some(main) if index == 0 => free.min(main),
+            Some(_) | None => free,
+        }
+    }
+
+    /// Accepts the oldest offers of each material, as far as its places go, and of the
+    /// main part at most `main`, if given.
     pub(crate) fn accept(
         &mut self,
+        main: Option<u64>,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        for line in &mut self.lines {
-            let taken = line.parts.len() as u64 + line.inlet.reserved();
-            line.inlet
-                .accept(line.plan.places.saturating_sub(taken), ctx)?;
+        for (index, line) in self.lines.iter_mut().enumerate() {
+            let free = Self::free(index, line, main);
+            line.inlet.accept(free, ctx)?;
         }
         Ok(())
+    }
+
+    /// Whether a main part is beside the work places.
+    pub(crate) fn holds_main(&self) -> bool {
+        self.lines
+            .first()
+            .is_some_and(|line| !line.parts.is_empty())
+    }
+
+    /// Places promised to main parts.
+    pub(crate) fn main_reserved(&self) -> u64 {
+        self.lines.first().map_or(0, |line| line.inlet.reserved())
+    }
+
+    /// Main parts beside the work places, and places promised to more.
+    pub(crate) fn main_taken(&self) -> u64 {
+        self.main_reserved() + self.lines.first().map_or(0, |line| line.parts.len() as u64)
+    }
+
+    /// Whether a main part is offered and not accepted.
+    pub(crate) fn main_offered(&self) -> bool {
+        self.lines
+            .first()
+            .is_some_and(|line| line.inlet.has_waiting())
     }
 
     /// The variant of the next unit, if every quantity of it is there: the oldest main
@@ -376,10 +412,10 @@ impl Assembler {
     }
 
     /// Up and in working time, no offer waits beside a free place for its material.
-    pub(crate) fn check_offers(&self) -> Result<(), Violation> {
-        for line in &self.lines {
+    pub(crate) fn check_offers(&self, main: Option<u64>) -> Result<(), Violation> {
+        for (index, line) in self.lines.iter().enumerate() {
             let taken = line.parts.len() as u64 + line.inlet.reserved();
-            if taken < line.plan.places && line.inlet.has_waiting() {
+            if Self::free(index, line, main) > 0 && line.inlet.has_waiting() {
                 return Err(Violation {
                     invariant: "unless down, a free place for a material and a waiting offer of \
                                 it never coexist",

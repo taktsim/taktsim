@@ -148,6 +148,18 @@ pub enum Fact {
         /// Its class there.
         class: u16,
     },
+    /// `resource` begins, or ceases, to be held up by its member `by`, such as a line by
+    /// a station (ADR-0057 §6).
+    HeldUp {
+        /// When.
+        time: SimTime,
+        /// The resource.
+        resource: u32,
+        /// The member, a place too.
+        by: u32,
+        /// Whether it begins (`true`) or ceases.
+        begins: bool,
+    },
 }
 
 impl Fact {
@@ -163,7 +175,8 @@ impl Fact {
             | Self::Consumed { time, .. }
             | Self::Finished { time, .. }
             | Self::Assembled { time, .. }
-            | Self::Change { time, .. } => Some(time),
+            | Self::Change { time, .. }
+            | Self::HeldUp { time, .. } => Some(time),
             Self::Class { .. } => None,
         }
     }
@@ -393,6 +406,9 @@ struct PlaceFold {
     consumed: BTreeMap<u16, u64>,
     /// Items made here from others in that time, by class.
     made: BTreeMap<u16, u64>,
+    /// 1 while some member holds it up, and per member that ever did.
+    held_up: Level,
+    held_up_by: BTreeMap<u32, Level>,
 }
 
 impl PlaceFold {
@@ -418,6 +434,25 @@ impl PlaceFold {
             level_by_class: BTreeMap::new(),
             consumed: BTreeMap::new(),
             made: BTreeMap::new(),
+            held_up: Level::new(start),
+            held_up_by: BTreeMap::new(),
+        }
+    }
+
+    /// Every level up to `end`.
+    fn advance(&mut self, end: SimTime) {
+        let levels = [
+            &mut self.level,
+            &mut self.held,
+            &mut self.in_progress,
+            &mut self.held_up,
+        ];
+        for level in levels
+            .into_iter()
+            .chain(self.level_by_class.values_mut())
+            .chain(self.held_up_by.values_mut())
+        {
+            level.advance(end);
         }
     }
 }
@@ -442,8 +477,8 @@ impl ItemFold {
     }
 }
 
-/// The integral of each level, by class.
-fn integrals(levels: BTreeMap<u16, Level>) -> BTreeMap<u16, u128> {
+/// The integral of each level, by class or member.
+fn integrals<K: Ord>(levels: BTreeMap<K, Level>) -> BTreeMap<K, u128> {
     levels
         .into_iter()
         .map(|(class, level)| (class, level.integral))
@@ -666,6 +701,12 @@ impl KpiFold {
                     .iter()
                     .map(|(class, level)| (*class, rebase(level)))
                     .collect(),
+                held_up: rebase(&place.held_up),
+                held_up_by: place
+                    .held_up_by
+                    .iter()
+                    .map(|(by, level)| (*by, rebase(level)))
+                    .collect(),
                 ..PlaceFold::new(&place.spec, from)
             })
             .collect();
@@ -827,6 +868,12 @@ impl KpiFold {
                 dimension,
                 class,
             } => self.assembled(time, (item, main), (dimension, class)),
+            Fact::HeldUp {
+                time,
+                resource,
+                by,
+                begins,
+            } => self.held_up(time, resource, by, begins),
         }
     }
 
@@ -889,12 +936,7 @@ impl KpiFold {
                     }
                 }
             }
-            place.level.advance(end);
-            place.held.advance(end);
-            place.in_progress.advance(end);
-            for level in place.level_by_class.values_mut() {
-                level.advance(end);
-            }
+            place.advance(end);
             if let Some((state, since)) = place.state {
                 add_state_nanos(&mut place.state_nanos, state, since, end);
             }
@@ -942,6 +984,8 @@ impl KpiFold {
                     level_by_class: integrals(place.level_by_class),
                     consumed: place.consumed,
                     made: place.made,
+                    held_up: place.held_up.integral,
+                    held_up_by: integrals(place.held_up_by),
                 })
                 .collect(),
         })
@@ -1179,6 +1223,28 @@ impl KpiFold {
         if in_window {
             *place.changes.entry(change).or_insert(0) += 1;
         }
+        Ok(())
+    }
+
+    /// Its member `by` begins or ceases to hold `resource` up.
+    fn held_up(
+        &mut self,
+        time: SimTime,
+        resource: u32,
+        by: u32,
+        begins: bool,
+    ) -> Result<(), StatsError> {
+        self.clock(time)?;
+        let start = self.start;
+        self.place_mut(by)?;
+        let place = self.place_mut(resource)?;
+        place
+            .held_up_by
+            .entry(by)
+            .or_insert_with(|| Level::new(start))
+            .set(time, u64::from(begins));
+        let any = place.held_up_by.values().any(|level| level.value > 0);
+        place.held_up.set(time, u64::from(any));
         Ok(())
     }
 
@@ -1731,6 +1797,8 @@ pub struct PlaceKpis {
     level_by_class: BTreeMap<u16, u128>,
     consumed: BTreeMap<u16, u64>,
     made: BTreeMap<u16, u64>,
+    held_up: u128,
+    held_up_by: BTreeMap<u32, u128>,
 }
 
 impl PlaceKpis {
@@ -1777,6 +1845,37 @@ impl PlaceKpis {
     #[must_use]
     pub const fn made_by_class(&self) -> &BTreeMap<u16, u64> {
         &self.made
+    }
+
+    /// The share of its planned time in which its member `by` held it up, or any of them
+    /// for `None`; `None` for a window without planned time. Where two members hold it up
+    /// at once the time counts for both, so theirs can sum to more than the whole
+    /// (ADR-0057 §6).
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
+    /// use taktsim_units::SimTime;
+    ///
+    /// // Place 0 has the members 1 and 2: held up for 4 s and for 2 of those.
+    /// let mut fold = KpiFold::new(&vec![PlaceSpec::new(0, Creation::Never, 0); 3], SimTime::START);
+    /// for (time, by, begins) in [("1s", 1, true), ("2s", 2, true), ("4s", 2, false), ("5s", 1, false)] {
+    ///     fold.push(Fact::HeldUp { time: time.parse()?, resource: 0, by, begins })?;
+    /// }
+    /// let report = fold.finish("10s".parse()?)?;
+    /// let place = report.place(0).ok_or("the place")?;
+    /// assert_eq!(place.held_up_share(&report, None), Some(0.4));
+    /// assert_eq!(place.held_up_share(&report, Some(1)), Some(0.4));
+    /// assert_eq!(place.held_up_share(&report, Some(2)), Some(0.2));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn held_up_share(&self, report: &KpiReport, by: Option<u32>) -> Option<f64> {
+        let nanos = match by {
+            Some(by) => self.held_up_by.get(&by).copied().unwrap_or(0),
+            None => self.held_up,
+        };
+        let planned = self.planned_nanos(report);
+        (planned > 0).then(|| to_f64(nanos) / to_f64(u128::from(planned)))
     }
 
     /// The nanoseconds of the window in the state at `position`; 0 for none.

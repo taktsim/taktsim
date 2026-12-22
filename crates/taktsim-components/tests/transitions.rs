@@ -160,7 +160,13 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::Assembled { .. }
         | FlowMessage::Pieces { .. }
         | FlowMessage::OrderName { .. }
-        | FlowMessage::Released { .. } => down,
+        | FlowMessage::Released { .. }
+        | FlowMessage::StationReport(_)
+        | FlowMessage::TaktOver
+        | FlowMessage::ExitOpen { .. }
+        | FlowMessage::Advance
+        | FlowMessage::LineState(_)
+        | FlowMessage::LineStop { .. } => down,
     }
 }
 

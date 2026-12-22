@@ -482,6 +482,7 @@ impl RowPlan {
                 | Kpi::OutcomeShares
                 | Kpi::Oee
                 | Kpi::ChangeoverShare
+                | Kpi::HeldUpShare
                 | Kpi::GroupsOnTime
                 | Kpi::GroupLateness
                 | Kpi::GroupCompletion

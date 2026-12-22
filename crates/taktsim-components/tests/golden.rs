@@ -519,3 +519,26 @@ fn m23_split() {
     assert!(made["board"] > 200 && made["rest"] > 20, "{made:?}");
     assert!(check_inspections(&r) > 100);
 }
+
+/// A paced line with late work, breakdowns and an Assembly, before a station
+/// that is sometimes full (ADR-0057).
+#[test]
+fn m25_paced_line() {
+    let yaml = with_lists(
+        &document(
+            "1h",
+            "  - {id: bodies, type: Source, material: body, interarrival: {dist: exponential, mean: 50s}}\n  \
+             - {id: stock, type: Source, material: wheel, interarrival: 14s}\n  \
+             - {id: trim, type: Machine, cycle_time: {dist: triangular, min: 40s, mode: 50s, max: 70s}}\n  \
+             - {id: wheels, type: Assembly, produces: car, cycle_time: 45s}\n  \
+             - {id: glass, type: Machine, cycle_time: 50s, mtbf: {dist: exponential, mean: 15min}, mttr: 90s}\n  \
+             - {id: line, type: Line, stations: [trim, wheels, glass], takt: 60s}\n  \
+             - {id: test, type: Machine, cycle_time: {dist: exponential, mean: 45s}}\n  \
+             - {id: end, type: Sink}",
+            "  - [bodies, trim, wheels, glass, test, end]\n  - [stock, wheels]",
+        ),
+        "materials:\n  - {id: body, unit: parts}\n  - {id: wheel, unit: parts}\nproducts:\n  \
+         - {id: car, bom: [{material: body, qty: 1 parts}, {material: wheel, qty: 4 parts}]}",
+    );
+    case("m25_paced_line", 57, "1h", &yaml);
+}

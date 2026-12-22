@@ -454,7 +454,13 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::Assembled { .. }
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
-            | FlowMessage::Released { .. }) => return Err(unexpected(message)),
+            | FlowMessage::Released { .. }
+            | FlowMessage::StationReport(_)
+            | FlowMessage::TaktOver
+            | FlowMessage::ExitOpen { .. }
+            | FlowMessage::Advance
+            | FlowMessage::LineState(_)
+            | FlowMessage::LineStop { .. }) => return Err(unexpected(message)),
         }
         self.settle(ctx)
     }

@@ -9,7 +9,7 @@ use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
 use taktsim_units::SimTime;
 
 use crate::quality::{Outcome, OutcomeBounds, Quality, QualityState};
-use crate::state::{CalendarState, MachineState, SourceState};
+use crate::state::{CalendarState, LineState, MachineState, SourceState};
 
 /// An index into a model's sorted variant names, `default` included if some
 /// Source declares no variants. A `VariantName` note gives each id its name
@@ -313,6 +313,74 @@ impl CalendarStateNote {
     pub const fn shift(self) -> Option<ShiftRef> {
         self.shift
     }
+}
+
+/// The unit at a station of a Line, as its report states it (ADR-0057 §7).
+///
+/// ```
+/// use taktsim_components::StationUnit;
+///
+/// assert_ne!(StationUnit::Unfinished, StationUnit::Finished);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StationUnit {
+    /// It holds none.
+    None,
+    /// It holds one that is not finished: in its cycle, or waiting for a part, a
+    /// changeover or a repair.
+    Unfinished,
+    /// It holds a finished one.
+    Finished,
+}
+
+/// Whether a station of a Line is in its working time (ADR-0057 §5, §7).
+///
+/// ```
+/// assert_ne!(taktsim_components::Rest::Off, taktsim_components::Rest::Stopped);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rest {
+    /// In working time, or on no calendar.
+    Working,
+    /// Outside working time, but for a planned stop that counts as a loss.
+    Off,
+    /// In a planned stop that counts as a loss.
+    Stopped,
+}
+
+impl Rest {
+    const fn code(self) -> u8 {
+        match self {
+            Self::Working => 0,
+            Self::Off => 1,
+            Self::Stopped => 2,
+        }
+    }
+}
+
+/// What a station tells its Line, when it changed (ADR-0057 §7).
+///
+/// ```
+/// use taktsim_components::{Rest, StationReport, StationUnit};
+///
+/// let report = StationReport {
+///     unit: StationUnit::Finished,
+///     down: false,
+///     rest: Rest::Working,
+///     entry: false,
+/// };
+/// assert_eq!(report.unit, StationUnit::Finished);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StationReport {
+    /// The unit here.
+    pub unit: StationUnit,
+    /// It is down.
+    pub down: bool,
+    /// Whether it is in its working time.
+    pub rest: Rest,
+    /// A unit waits to enter the line here: only at the first station.
+    pub entry: bool,
 }
 
 /// What a target tells an upstream that uses a rule on it, at the end of any event
@@ -817,6 +885,29 @@ pub enum FlowMessage {
         /// The order's place in the model's list, from 0.
         order: u32,
     },
+    /// Station → its Line: what changed there (ADR-0057 §7).
+    StationReport(StationReport),
+    /// Timer: a Line decides whether to advance, as its takt ends or when something
+    /// changed after that. It comes before every `Pick`, so a station with a rule still
+    /// picks among all offers of the instant.
+    TaktOver,
+    /// Line → its last station: it may offer its unit, or no longer.
+    ExitOpen {
+        /// Whether it may.
+        open: bool,
+    },
+    /// Line → each other station, from the last to the first: pass your unit on; the
+    /// first takes a new one.
+    Advance,
+    /// Note: a Line's state, at the start and when it changed.
+    LineState(LineState),
+    /// Note: a station begins or ends to stop its Line (ADR-0057 §6).
+    LineStop {
+        /// The station.
+        station: ComponentId,
+        /// Whether it begins (`true`) or ends.
+        begins: bool,
+    },
 }
 
 impl Message for FlowMessage {
@@ -833,10 +924,15 @@ impl Message for FlowMessage {
             | Self::StopEnds => 2,
             Self::CycleDone { .. } | Self::SetupDone => 3,
             Self::NextArrival => 4,
-            Self::Arrive(_) | Self::Status(_) | Self::Return(_) => 5,
+            Self::Arrive(_)
+            | Self::Status(_)
+            | Self::Return(_)
+            | Self::StationReport(_)
+            | Self::ExitOpen { .. }
+            | Self::Advance => 5,
             Self::Accept => 6,
             Self::Decline => 7,
-            Self::Offer | Self::Withdraw | Self::OfferOf(_) => 8,
+            Self::Offer | Self::Withdraw | Self::OfferOf(_) | Self::TaktOver => 8,
             // `Pick` is the only one of these that is delivered: the notes and decisions
             // never enter the queue, so it comes after every offer of its instant.
             Self::Pick
@@ -856,7 +952,9 @@ impl Message for FlowMessage {
             | Self::Assembled { .. }
             | Self::Pieces { .. }
             | Self::OrderName { .. }
-            | Self::Released { .. } => 9,
+            | Self::Released { .. }
+            | Self::LineState(_)
+            | Self::LineStop { .. } => 9,
         }
     }
 }
@@ -901,6 +999,83 @@ const ASSEMBLED: u8 = 36;
 const PIECES: u8 = 37;
 const ORDER_NAME: u8 = 38;
 const RELEASED: u8 = 39;
+const STATION_REPORT: u8 = 40;
+const TAKT_OVER: u8 = 41;
+const EXIT_OPEN: u8 = 42;
+const ADVANCE: u8 = 43;
+const LINE_STATE: u8 = 44;
+const LINE_STOP: u8 = 45;
+
+/// A tag with one byte: a state's code or a flag.
+fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
+    out.u8(tag);
+    out.u8(code);
+}
+
+fn encode_machine_state(note: MachineStateNote, out: &mut Encoder<'_>) {
+    encode_code(MACHINE_STATE, note.state.code(), out);
+    out.u32(note.units_in_cycle);
+    out.bool(note.setup_variant.is_some());
+    out.u16(note.setup_variant.map_or(0, VariantId::get));
+}
+
+fn decode_source_state(input: &mut Decoder<'_>) -> Result<SourceStateNote, DecodeError> {
+    let code = input.u8()?;
+    let Some(state) = SourceState::from_code(code) else {
+        return Err(input.invalid("source state", code.into(), "0 to 3"));
+    };
+    Ok(SourceStateNote {
+        state,
+        held: input.u32()?,
+    })
+}
+
+fn decode_line_state(input: &mut Decoder<'_>) -> Result<LineState, DecodeError> {
+    let code = input.u8()?;
+    LineState::from_code(code).ok_or_else(|| input.invalid("line state", code.into(), "0 to 6"))
+}
+
+fn encode_line_stop(station: ComponentId, begins: bool, out: &mut Encoder<'_>) {
+    out.u8(LINE_STOP);
+    out.component(station);
+    out.u8(u8::from(begins));
+}
+
+fn encode_report(report: StationReport, out: &mut Encoder<'_>) {
+    out.u8(STATION_REPORT);
+    out.u8(u8::from(report.unit != StationUnit::None));
+    out.u8(u8::from(report.unit == StationUnit::Finished));
+    out.u8(u8::from(report.down));
+    out.u8(report.rest.code());
+    out.u8(u8::from(report.entry));
+}
+
+/// Tag 40: a finished unit is one it holds (ADR-0057 §7).
+fn decode_report(input: &mut Decoder<'_>) -> Result<StationReport, DecodeError> {
+    let holds = flag(input, "flag of a unit held")?;
+    let finished = flag(input, "finished flag")?;
+    let unit = match (holds, finished) {
+        (false, false) => StationUnit::None,
+        (true, false) => StationUnit::Unfinished,
+        (true, true) => StationUnit::Finished,
+        (false, true) => {
+            return Err(input.invalid("finished flag of a station that holds no unit", 1, 0));
+        }
+    };
+    let down = flag(input, "down flag")?;
+    let rest = match input.u8()? {
+        0 => Rest::Working,
+        1 => Rest::Off,
+        2 => Rest::Stopped,
+        other => return Err(input.invalid("rest of a station", other.into(), "0 to 2")),
+    };
+    Ok(StationReport {
+        unit,
+        down,
+        rest,
+        entry: flag(input, "entry flag")?,
+    })
+}
 
 /// Tag 28: a changeover between two variants, never from one to itself (ADR-0039 §7).
 fn decode_changeover(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
@@ -1469,16 +1644,9 @@ impl TraceMessage for FlowMessage {
             Self::Decline => out.u8(DECLINE),
             Self::Offer => out.u8(OFFER),
             Self::Withdraw => out.u8(WITHDRAW),
-            Self::MachineState(note) => {
-                out.u8(MACHINE_STATE);
-                out.u8(note.state.code());
-                out.u32(note.units_in_cycle);
-                out.bool(note.setup_variant.is_some());
-                out.u16(note.setup_variant.map_or(0, VariantId::get));
-            }
+            Self::MachineState(note) => encode_machine_state(*note, out),
             Self::SourceState(note) => {
-                out.u8(SOURCE_STATE);
-                out.u8(note.state.code());
+                encode_code(SOURCE_STATE, note.state.code(), out);
                 out.u32(note.held);
             }
             Self::VariantName { id, name } => encode_name(VARIANT_NAME, id.get(), name, out),
@@ -1550,6 +1718,12 @@ impl TraceMessage for FlowMessage {
             } => encode_pieces((*first, *count), (*from, *material), out),
             Self::OrderName { order, id } => encode_order_name(*order, id, out),
             Self::Released { item, order } => encode_released(*item, *order, out),
+            Self::StationReport(report) => encode_report(*report, out),
+            Self::TaktOver => out.u8(TAKT_OVER),
+            Self::ExitOpen { open } => encode_code(EXIT_OPEN, u8::from(*open), out),
+            Self::Advance => out.u8(ADVANCE),
+            Self::LineState(state) => encode_code(LINE_STATE, state.code(), out),
+            Self::LineStop { station, begins } => encode_line_stop(*station, *begins, out),
         }
     }
 
@@ -1569,16 +1743,7 @@ impl TraceMessage for FlowMessage {
             OFFER => Self::Offer,
             WITHDRAW => Self::Withdraw,
             MACHINE_STATE => Self::MachineState(decode_machine_state(input)?),
-            SOURCE_STATE => {
-                let code = input.u8()?;
-                let Some(state) = SourceState::from_code(code) else {
-                    return Err(input.invalid("source state", code.into(), "0 to 3"));
-                };
-                Self::SourceState(SourceStateNote {
-                    state,
-                    held: input.u32()?,
-                })
-            }
+            SOURCE_STATE => Self::SourceState(decode_source_state(input)?),
             VARIANT_NAME => Self::VariantName {
                 id: VariantId::new(input.u16()?),
                 name: input.str()?.to_owned(),
@@ -1642,7 +1807,18 @@ impl TraceMessage for FlowMessage {
                 item: input.item()?,
                 order: input.u32()?,
             },
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 39")),
+            STATION_REPORT => Self::StationReport(decode_report(input)?),
+            TAKT_OVER => Self::TaktOver,
+            EXIT_OPEN => Self::ExitOpen {
+                open: flag(input, "open flag")?,
+            },
+            ADVANCE => Self::Advance,
+            LINE_STATE => Self::LineState(decode_line_state(input)?),
+            LINE_STOP => Self::LineStop {
+                station: input.component()?,
+                begins: flag(input, "begins flag")?,
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 45")),
         })
     }
 }

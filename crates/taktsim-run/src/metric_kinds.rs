@@ -185,13 +185,14 @@ mod tests {
                 "Assembly" => "join",
                 "Buffer" => "buffer",
                 "Inspection" => "check",
+                "Line" => "pair",
                 "Machine" => "cut",
                 "Source" => "source",
                 _ => "sink",
             };
             let named = kind.forms[0].replace("<id>", id);
             let model = format!(
-                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\nmaterials: [{{id: part, unit: parts}}]\nproducts: [{{id: unit, bom: [{{material: part, qty: 2 parts}}]}}]\ncomponents:\n  - {{id: source, type: Source, material: part, interarrival: 1min}}\n  - {{id: join, type: Assembly, produces: unit, cycle_time: 20s}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, buffer, join, check, sink]]\nobserve: [\"{named}\"]\n"
+                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\nmaterials: [{{id: part, unit: parts}}]\nproducts: [{{id: unit, bom: [{{material: part, qty: 2 parts}}]}}]\ncomponents:\n  - {{id: source, type: Source, material: part, interarrival: 1min}}\n  - {{id: join, type: Assembly, produces: unit, cycle_time: 20s}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: press, type: Machine, cycle_time: 40s}}\n  - {{id: pair, type: Line, stations: [cut, press], takt: 50s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, press, buffer, join, check, sink]]\nobserve: [\"{named}\"]\n"
             );
             // The metrics of orders need a list of them.
             let model = if kpis

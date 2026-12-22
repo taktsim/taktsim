@@ -1,0 +1,25 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0(["bodies<br/>Source"])
+    c1["trim<br/>Machine<br/>cycle_time: 52s<br/>line: final"]
+    c2["wiring<br/>Machine<br/>cycle_time: {dist: triangular, max: 64s, min: 42s, mode: 50s}<br/>line: final"]
+    c3["cockpit<br/>Machine<br/>cycle_time: 55s<br/>mtbf: {dist: exponential, mean: 6h}<br/>mttr: {dist: exponential, mean: 5min}<br/>line: final"]
+    c4["marriage<br/>Machine<br/>cycle_time: 56s<br/>mtbf: {dist: exponential, mean: 3h}<br/>mttr: {dist: exponential, mean: 6min}<br/>line: final"]
+    c5["glass<br/>Machine<br/>cycle_time: 48s<br/>mtbf: {dist: exponential, mean: 8h}<br/>mttr: {dist: exponential, mean: 4min}<br/>line: final"]
+    c6["seats<br/>Machine<br/>cycle_time: 50s<br/>line: final"]
+    c7["doors<br/>Machine<br/>cycle_time: {dist: triangular, max: 70s, min: 40s, mode: 48s}<br/>line: final"]
+    c8["fluids<br/>Machine<br/>cycle_time: 54s<br/>mtbf: {dist: exponential, mean: 5h}<br/>mttr: {dist: exponential, mean: 3min}<br/>line: final"]
+    c9{{"final<br/>Line<br/>stations: [trim, wiring, cockpit, marriage, glass, seats, doors, fluids]<br/>takt: 1min"}}
+    c10(["finished<br/>Sink"])
+    c0 --> c1
+    c1 --> c2
+    c2 --> c3
+    c3 --> c4
+    c4 --> c5
+    c5 --> c6
+    c6 --> c7
+    c7 --> c8
+    c8 --> c10

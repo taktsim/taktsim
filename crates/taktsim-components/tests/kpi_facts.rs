@@ -2,9 +2,10 @@
 
 use taktsim_components::{
     CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain, Flow,
-    FlowMessage, InspectionDecision, ItemAttrs, Kpi, MachineState, MachineStateNote, MaterialId,
-    MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, RouteDecision, RouteRule, ShiftRef,
-    Sink, Source, SourceState, SourceStateNote, TargetStatus, VariantId, standard,
+    FlowMessage, InspectionDecision, ItemAttrs, Kpi, LineState, MachineState, MachineStateNote,
+    MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, Rest, RouteDecision,
+    RouteRule, ShiftRef, Sink, Source, SourceState, SourceStateNote, StationReport, StationUnit,
+    TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
@@ -148,6 +149,20 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             item: ItemId::from_raw(3),
             order: 1,
         },
+        FlowMessage::StationReport(StationReport {
+            unit: StationUnit::Finished,
+            down: true,
+            rest: Rest::Working,
+            entry: false,
+        }),
+        FlowMessage::TaktOver,
+        FlowMessage::ExitOpen { open: true },
+        FlowMessage::Advance,
+        FlowMessage::LineState(LineState::Overrun),
+        FlowMessage::LineStop {
+            station: ComponentId::from_index(2),
+            begins: true,
+        },
     ];
     messages
         .into_iter()
@@ -179,7 +194,19 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::StopBegins
                 | FlowMessage::StopEnds
                 | FlowMessage::PlannedStopEdge { .. }
-                | FlowMessage::PlannedStopName { .. } => vec![],
+                | FlowMessage::PlannedStopName { .. }
+                // What a Line and its stations tell each other states nothing; the
+                // Line's notes do (ADR-0057 §7).
+                | FlowMessage::StationReport(_)
+                | FlowMessage::TaktOver
+                | FlowMessage::ExitOpen { .. }
+                | FlowMessage::Advance => vec![],
+                FlowMessage::LineState(_) => {
+                    vec!["State { name: \"overrun\", in_progress: 0 }".to_owned()]
+                }
+                FlowMessage::LineStop { .. } => {
+                    vec!["HeldUp { by: 2, begins: true }".to_owned()]
+                }
                 FlowMessage::CalendarState(_) => {
                     vec!["State { name: \"break\", in_progress: 0 }".to_owned()]
                 }
@@ -385,12 +412,15 @@ fn the_standard_kpis_of_adr_0025() {
                 words(&[
                     "Assembly",
                     "Inspection",
+                    "Line",
                     "Machine",
                     "ShiftCalendar",
                     "Source",
                     "Split"
                 ])
             ),
+            // ADR-0057 §6.
+            ("stop_share", Kpi::HeldUpShare, words(&["Line"])),
             ("throughput", Kpi::Deliveries, words(&["Sink"])),
             (
                 "utilization",

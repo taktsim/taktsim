@@ -109,7 +109,8 @@ finished when the takt was over. Time in which the line is `off` counts nowhere.
 - **Where two stations hold the line at once, the time counts for both,** so the rows can sum to
   more than the total.
 - The total can be a target of `precision` and is the default row of a what-if. `compare` does not
-  take it yet. Time behind a full exit is `blocked` in `state_shares`, not here.
+  take it yet. Time behind a full exit is `blocked` in `state_shares`, not here. A line
+  whose last unit is taken at once is `blocked` for zero time, as a Machine is.
 
 ### 7. Messages and trace
 

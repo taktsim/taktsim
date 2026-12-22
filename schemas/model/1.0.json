@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Machine, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit.",
+  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Line, Machine, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit.",
   "if": {
     "not": {
       "required": [
@@ -508,6 +508,36 @@
             "id",
             "type",
             "inspection_time"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/ComponentId"
+            },
+            "stations": {
+              "description": "Its stations, at least two, in the order of the flow: Machines and Assemblies with room for one unit, each with one edge to the next. They pass their units on together.",
+              "items": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "minItems": 2,
+              "type": "array"
+            },
+            "takt": {
+              "$ref": "#/$defs/Duration",
+              "description": "The time from one advance of the line to the next, a constant duration above zero. It stands still while a station is down or outside its working time. A station that is not finished when it is over makes the line wait, and the next takt counts from then: lost time is not caught up."
+            },
+            "type": {
+              "const": "Line"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "stations",
+            "takt"
           ],
           "type": "object"
         },
@@ -1620,8 +1650,8 @@
       "type": "object"
     },
     "Observable": {
-      "description": "An observable: a call of completion, held, inspected, lateness, lead_time, oee, on_time, order_lead_time, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, throughput, utilization, wip on component ids, e.g. `completion(<id>)`. The loader checks its arguments and type.",
-      "pattern": "^[ \\t]*(completion|held|inspected|lateness|lead_time|oee|on_time|order_lead_time|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|throughput|utilization|wip)[ \\t]*\\(",
+      "description": "An observable: a call of completion, held, inspected, lateness, lead_time, oee, on_time, order_lead_time, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_share, throughput, utilization, wip on component ids, e.g. `completion(<id>)`. The loader checks its arguments and type.",
+      "pattern": "^[ \\t]*(completion|held|inspected|lateness|lead_time|oee|on_time|order_lead_time|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|stop_share|throughput|utilization|wip)[ \\t]*\\(",
       "type": "string"
     },
     "ObservableRef": {
