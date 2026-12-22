@@ -120,9 +120,9 @@ expression language (ADR-0015) over the fields of a record, in three-valued logi
 | `taktsim trace query <run-id>` | one page of a trace |
 | `taktsim compare <id> <observations> --checks <file>` | a run or experiment against measured data (ADR-0036 §11) |
 | `taktsim what-if <base> [<other>]` | two runs compared, or the share that reaches a target (ADR-0038) |
-| `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>`, `explain <run-id> <metric>` | planned (v0.4, v0.5) |
+| `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>`, `explain <run-id> <metric>` | planned (v0.5, v0.6) |
 | `taktsim view focus <component> --at <time>` | planned: talks to a running `taktsim view` on this machine only |
-| `taktsim share --preview <model>` | planned (v0.4) |
+| `taktsim share --preview <model>` | planned (v0.5) |
 
 ### 8. Sharing needs a person
 
@@ -135,7 +135,7 @@ An agent can never share data on its own (spec §12).
   needing a person.
 - **Its limit, stated plainly:** an agent with the user's rights and a pseudo-terminal can
   read and type the code. So the library service also keeps a payload pending until the
-  contributor approves it there, signed in as themselves (the parameter-library ADR, v0.4).
+  contributor approves it there, signed in as themselves (the parameter-library ADR, v0.5).
 
 ### 9. Contracts from spec §5, unchanged
 
@@ -150,7 +150,7 @@ error bound and why (ADR-0024 §4); actionable errors; mandatory budgets.
    same command prints the same in a terminal, a pipe and CI.
 3. The exit codes of item 3.
 4. The place of the run store, as in item 5.
-5. The terminal code of item 8 from v0.4, and approval at the service as well.
+5. The terminal code of item 8 from v0.5, and approval at the service as well.
 6. "An agent completes the tutorial from the CLI alone" is gated on every pull request by a
    scripted walk-through that uses only what `describe` prints. The nightly run with a real
    language model, at a fixed version and with a recorded transcript, starts when the owner

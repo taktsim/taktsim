@@ -145,7 +145,7 @@ unit released by such a Source has an order.
 | Decision | Reversing costs |
 | --- | --- |
 | `orders`, its keys, `from`, the CSV header, `releases: orders`; a day as a due date is its end | a model format migration |
-| Not in the system hash | every calibration certificate, from v0.4 |
+| Not in the system hash | every calibration certificate, from v0.5 |
 | The release sequence; units per order; what "complete" means | every result with orders |
 | The metric names, their rows, who counts in them; `binomial`; `standstill` | a result format change |
 | Tags 38 and 39 | a new message format |

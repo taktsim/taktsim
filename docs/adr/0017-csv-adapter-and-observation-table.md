@@ -60,7 +60,7 @@ For taktsim's own tests, hidden from the published interface; users have no CSV 
 ## Not now
 
 Judging a signal's meaning: counters that fall, gaps, duplicates, stuck values. They belong to the
-data-quality report of Calibrate, v0.4.
+data-quality report of Calibrate, v0.5.
 
 ## Hard to reverse
 

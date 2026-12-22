@@ -264,7 +264,7 @@ Use the label when a change could behave differently on Windows
 (paths, files, processes, terminals, numerics). A failure on `main` opens an
 issue, "CI failed on main"; fixing it comes first. Prebuilt wheels for
 the three latest Python versions, so `pip install` never needs a compiler.
-Nightly: fuzzing, `cargo deny`; from v0.4 the full calibration benchmark.
+Nightly: fuzzing, `cargo deny`; from v0.5 the full calibration benchmark.
 
 Before calling work done, run locally what CI runs:
 

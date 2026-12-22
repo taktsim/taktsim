@@ -1,8 +1,8 @@
 # ADR-0002: Model language and canonical hashing
 
 - Status: accepted (2026-10-25);
-  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
-  Plant v0.6; each was one lower when this was written)
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.5, Optimize v0.6,
+  Plant v0.7; each was two lower when this was written)
 - Date: 2026-10-25
 - Blocks: M4 (model format and loader)
 - Spec: §15 "Model language", §4 Rules, §5 Contracts (run id is a hash)
@@ -22,7 +22,7 @@ billion-laughs expansion), custom tags, duplicate keys silently overwritten
 by many parsers, and multi-document streams. `serde_yaml` is archived and
 unmaintained since 2024; the Rust YAML ecosystem is fragmented.
 
-Spec §14 (v0.5) requires parameter edits to round-trip to the model file
+Spec §14 (v0.6) requires parameter edits to round-trip to the model file
 "without other changes", so the source text itself must stay editable,
 not only its parsed form.
 
@@ -66,7 +66,7 @@ not only its parsed form.
 - **Parser crate:** chosen in M4 among maintained YAML 1.2 parsers that
   expose spans and reject duplicates (candidates: `saphyr`, `yaml-rust2`);
   wrapped in one module so it can be replaced.
-- **Write-back (v0.5):** edits are applied to the source text by span, not
+- **Write-back (v0.6):** edits are applied to the source text by span, not
   by re-serializing, so comments and layout survive. That is why the
   pipeline keeps spans from the start.
 

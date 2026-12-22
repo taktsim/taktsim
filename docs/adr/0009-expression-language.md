@@ -3,8 +3,8 @@
 - Status: accepted (2026-10-25); call arguments, the `30 parts`
   example, `==` on counts and list elements amended by ADR-0015
   (2026-10-26);
-  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.4, Optimize v0.5,
-  Plant v0.6; each was one lower when this was written)
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.5, Optimize v0.6,
+  Plant v0.7; each was two lower when this was written)
 - Date: 2026-10-25
 - Blocks: M6 (routing: edge conditions)
 - Spec: §15 "Expression language", §4 Routing and Observables, §6
@@ -19,8 +19,8 @@ Typed expressions appear in several places:
 - **Observable references** (v0.1): `throughput(sink)`, `wip(buf1)` in
   `observe` and `precision`.
 - **User-defined KPIs** (v0.2+), **objectives and constraints**
-  (`wip(buf1) <= 30`, v0.5), **decision variables** (`buf1.capacity in
-  [5, 50]`, v0.5).
+  (`wip(buf1) <= 30`, v0.6), **decision variables** (`buf1.capacity in
+  [5, 50]`, v0.6).
 
 The spec requires: parsed and type-checked at load time; no loops, no I/O,
 no user functions; small enough to verify exhaustively. Errors must name
