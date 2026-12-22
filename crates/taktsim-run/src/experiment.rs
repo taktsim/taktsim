@@ -1353,7 +1353,7 @@ impl<'r, D: Domain> Work<'r, D> {
                         } else {
                             // This run, those after it, and the next phase's.
                             let runs = u64::from(self.seeds.len() - index) + u64::from(later);
-                            self.space.check(trace, runs);
+                            self.space.before_the_others(trace, runs);
                             by_memory
                         });
                     }

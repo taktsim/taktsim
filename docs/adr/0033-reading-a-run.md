@@ -101,12 +101,14 @@ flag.
 - The result names a trace file either way, so `store show` warns when the store lacks it
   (`store.traces_missing`), and `run` says so in the progress line `run.traces_missing`.
 - The metrics are read from the trace, so a run without traces still writes one to `tmp/` and
-  deletes it once it is folded, before the run waits to be committed. At most 4 GiB of them exist
-  at once (ADR-0025 §8), or one trace if it alone is larger.
+  deletes it once it is folded, before the run waits to be committed. About 4 GiB of them exist
+  at once at most, by the size of the first run's (ADR-0025 §8), or one trace if it alone is
+  larger.
 - A call that keeps its traces says `run.large_traces` once, when they may take 1 GiB or more in
   the store. No model states its trace's size beforehand, so the first run a call computes gives
   it, and the warning comes before the others start (for one run, after it). It names
-  `--no-traces`, or a fixed warm-up where W1 refuses that. It stops nothing.
+  `--no-traces`, or a fixed warm-up where W1 refuses that. It stops nothing. In Rust,
+  `run_with_early_warnings` hands it over while the call runs; `run` returns it at the end.
 - `--no-reuse` gives a trace back after comparing the run. Nothing else does, and
   `trace query` names that command.
 
