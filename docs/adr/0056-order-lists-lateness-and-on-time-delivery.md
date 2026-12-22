@@ -31,7 +31,8 @@ or `orders: {from: orders/week-10.csv}`, whose first line is
 - An order has an `id` (as a component's, but it may begin with a digit; unique ignoring case),
   `quantity` (1 to 4,294,967,295 parts), `release` and `due`, and may have `variant` (absent:
   `default`) and `priority` (0 to 255, absent 0). `product` is required in a model with materials
-  and refused in one without. At most 65,535 orders. `due` is not before `release`.
+  and refused in one without. At most 65,535 orders. `due` is not before `release`,
+  nor its day before the day of `release`.
 - **Dates are local**, read as a calendar's are (ADR-0037 §3): `"2026-03-03T14:00"`, or a day,
   which as a release is its start and as a due date its end. So `experiment.start` is required.
   Both may lie outside the run.

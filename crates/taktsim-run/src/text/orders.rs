@@ -364,7 +364,7 @@ impl<'a> Orders<'a> {
             let in_runs = if self.runs > 1 { " in some runs" } else { "" };
             notes.push(format!(
                 "The time from release to finish leaves out the orders that were released and \
-                 not finished at the end{in_runs}: they take longer than shown."
+                 not finished at the end{in_runs}."
             ));
         }
         let at_rest = result

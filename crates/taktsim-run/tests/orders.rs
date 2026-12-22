@@ -254,7 +254,7 @@ fn an_order_not_finished_and_not_due_is_said_to_be_left_out() {
     for detail in [Detail::Plain, Detail::Full] {
         let text = text::run(&one, &registry, detail);
         let note = "The time from release to finish leaves out the orders that were released and \
-                    not finished at the end: they take longer than shown.";
+                    not finished at the end.";
         assert!(text.contains(note), "{text}");
         assert!(!text.contains("due were not finished"), "{text}");
     }

@@ -1364,8 +1364,8 @@ impl Accuracy {
             "an order that is due and not complete counts up to the end, so its lateness is \
              larger than this"
         } else {
-            "the time covers complete orders only, so it understates while a released order is \
-             not complete at the end"
+            "the time covers complete orders only: a released order that is not complete at the \
+             end is left out"
         };
         Self {
             kind: AccuracyKind::Censored {
