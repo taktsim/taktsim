@@ -349,6 +349,48 @@ fn a_missing_part_makes_the_line_wait() {
     assert_eq!(stops(&r, "line"), ["wheels 1min 140s", "wheels 200s 4min"]);
 }
 
+/// Each station joins a wheel, and its changeover, before every second unit on, is part of
+/// its work: 30 + 40 s at the first station, which begins as the main part is there.
+#[test]
+fn an_assembly_of_a_line_changes_over() {
+    let station = |id: &str, makes: &str| {
+        format!(
+            "  - {{id: {id}, type: Assembly, produces: {makes}, cycle_time: 40s, \
+             setup: {{per_variant: 30s}}}}\n  - {{id: for-{id}, type: Source, material: wheel}}\n"
+        )
+    };
+    let yaml = with_lists(
+        &document(
+            "5min",
+            &format!(
+                "  - {{id: bodies, type: Source, material: body, sequence: [plain, rush]}}\n\
+                 {}{}  - {{id: line, type: Line, stations: [front, rear], takt: 60s}}\n  \
+                 - {{id: end, type: Sink}}",
+                station("front", "half"),
+                station("rear", "car")
+            ),
+            "  - [bodies, front, rear, end]\n  - [for-front, front]\n  - [for-rear, rear]",
+        ),
+        "materials:\n  - {id: body, unit: parts}\n  - {id: wheel, unit: parts}\nproducts:\n  \
+         - {id: half, bom: [{material: body, qty: 1 parts}, {material: wheel, qty: 1 parts}]}\n  \
+         - {id: car, bom: [{material: half, qty: 1 parts}, {material: wheel, qty: 1 parts}]}",
+    );
+    let model = load(&yaml);
+    let r = run_model(&model, 1);
+    check_materials(&r, &model);
+    assert_eq!(arrived(&r, "end"), ["130s", "200s", "270s"]);
+    assert_eq!(
+        stops(&r, "line"),
+        [
+            "front 2min 130s",
+            "front 190s 200s",
+            "rear 190s 200s",
+            "front 260s 270s",
+            "rear 260s 270s"
+        ]
+    );
+}
+
 /// Every unit fails its first test behind the line and enters it again, before a new one:
 /// tested at 130, it enters at the advance of 180.
 #[test]
@@ -433,6 +475,10 @@ struct Station {
     cycle: String,
     failures: Option<(u32, u32)>,
     rests: bool,
+    /// Its changeover, in seconds.
+    setup: Option<u32>,
+    /// It is an Assembly, and the part it joins comes every so many seconds.
+    joins: Option<u32>,
 }
 
 /// A generated line and what stands around it.
@@ -452,10 +498,19 @@ impl Paced {
     fn yaml(&self) -> String {
         let name = |i: usize| format!("m{i}");
         let names: Vec<String> = (0..self.stations.len()).map(name).collect();
-        let source = self.every.map_or(String::new(), |mean| {
-            format!(", interarrival: {{dist: exponential, mean: {mean}s}}")
-        });
+        let lists = self.lists();
+        let mut source = ", variants: {plain: 50%, rush: 50%}".to_owned();
+        if let Some(mean) = self.every {
+            let _ = write!(
+                source,
+                ", interarrival: {{dist: exponential, mean: {mean}s}}"
+            );
+        }
+        if !lists.is_empty() {
+            source.push_str(", material: body");
+        }
         let mut components = format!("  - {{id: src, type: Source{source}}}\n");
+        let mut supplies = String::new();
         for (id, station) in names.iter().zip(&self.stations) {
             let failures = station.failures.map_or(String::new(), |(up, down)| {
                 format!(
@@ -463,9 +518,24 @@ impl Paced {
                      mttr: {{dist: exponential, mean: {down}s}}"
                 )
             });
+            let setup = station.setup.map_or(String::new(), |time| {
+                format!(", setup: {{per_variant: {time}s}}")
+            });
+            let kind = match station.joins {
+                None => "Machine".to_owned(),
+                Some(every) => {
+                    let _ = writeln!(
+                        components,
+                        "  - {{id: for-{id}, type: Source, material: part, \
+                         interarrival: {every}s}}"
+                    );
+                    let _ = writeln!(supplies, "  - [for-{id}, {id}]");
+                    format!("Assembly, produces: u-{id}")
+                }
+            };
             let _ = writeln!(
                 components,
-                "  - {{id: {id}, type: Machine, cycle_time: {}{failures}}}",
+                "  - {{id: {id}, type: {kind}, cycle_time: {}{failures}{setup}}}",
                 station.cycle
             );
         }
@@ -519,9 +589,31 @@ impl Paced {
         format!(
             "format: \"1.0\"\nmodel: {{name: test}}\n\
              experiment: {{type: terminating, start: \"2026-03-02T06:00:00+01:00\", horizon: 2h}}\n\
-             components:\n{components}  - {{id: end, type: Sink}}\n\
-             flow:\n  - [src, {}, {exit}]\n{shifts}",
+             {lists}components:\n{components}  - {{id: end, type: Sink}}\n\
+             flow:\n  - [src, {}, {exit}]\n{supplies}{shifts}",
             names.join(", ")
+        )
+    }
+
+    /// The parts lists of its Assemblies: each joins a part to what the one before it
+    /// makes.
+    fn lists(&self) -> String {
+        let mut main = "body".to_owned();
+        let mut products = String::new();
+        for (n, _) in (0..).zip(&self.stations).filter(|(_, s)| s.joins.is_some()) {
+            let _ = writeln!(
+                products,
+                "  - {{id: u-m{n}, bom: [{{material: {main}, qty: 1 parts}}, \
+                 {{material: part, qty: 1 parts}}]}}"
+            );
+            main = format!("u-m{n}");
+        }
+        if products.is_empty() {
+            return products;
+        }
+        format!(
+            "materials:\n  - {{id: body, unit: parts}}\n  - {{id: part, unit: parts}}\n\
+             products:\n{products}"
         )
     }
 }
@@ -532,13 +624,15 @@ prop_compose! {
         kind in 0..3,
         failures in proptest::option::weighted(0.4, (100_u32..2000, 1_u32..300)),
         rests in proptest::bool::weighted(0.3),
+        setup in proptest::option::weighted(0.3, 1_u32..40),
+        joins in proptest::option::weighted(0.3, 10_u32..100),
     ) -> Station {
         let cycle = match kind {
             0 => format!("{mean}s"),
             1 => format!("{{dist: exponential, mean: {mean}s}}"),
             _ => "{dist: uniform, min: 0s, max: 0.000000001s}".to_owned(),
         };
-        Station { cycle, failures, rests }
+        Station { cycle, failures, rests, setup, joins }
     }
 }
 
@@ -634,7 +728,7 @@ fn check_line(r: &Run, stations: usize, takt: u64) -> usize {
                     target,
                     message: FlowMessage::Arrive(_),
                     ..
-                } => {
+                } if !r.name(*from).starts_with("for-") => {
                     let (from, to) = (position(*from), position(*target));
                     if let Some(from) = from {
                         moved += 1;

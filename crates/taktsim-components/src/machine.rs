@@ -1047,9 +1047,11 @@ impl MachineBehaviour {
         }
     }
 
-    /// Places taken at a station of a Line, with an Assembly's main part.
+    /// Places taken at a station of a Line, with an Assembly's main part: a changeover
+    /// begun for one is that one.
     fn taken_in_line(&self) -> u64 {
-        self.taken() + self.assembler.as_deref().map_or(0, Assembler::main_taken)
+        let beside = self.assembler.as_deref().map_or(0, Assembler::main_taken);
+        self.taken() - u64::from(self.claimed()) + beside
     }
 
     /// The unit of its Line that it holds.
