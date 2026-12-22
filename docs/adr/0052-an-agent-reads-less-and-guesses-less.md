@@ -81,6 +81,26 @@ silence as a fact:
 A value that cannot be judged today (no row of its signal, one seed) stays `not_judged`;
 that is tested first.
 
+Settled when it was built (M21b):
+
+- `failed_because` holds `differs`, `not_judged`, `readings_fall_short` and
+  `too_few_readings`, each once.
+- **`next_step`**, on a value that is `cannot_tell_yet` or `not_judged`, where data would
+  help: `needs` lists what would, any one of `more_seeds`, `more_periods` and
+  `more_readings`; `seeds` how many, `seeds_are` whether that is `about` or `at_least`;
+  `run_arguments` what `taktsim run` accepts for them; `readings` (`from`, `to`) the time
+  the data should cover.
+- Also new: `gap.lower` and `gap.upper`; `over`, the value's window; `against.observations.readings`,
+  what rule 2 counts; `periods_left_out` in a warning's `coverage`; and `check` in an error
+  line, the value a warning is about (`index`, `metric`, `row`, `data`). A relative
+  threshold without a measured value has no `threshold.value`, where it said 0.
+- Rule 1 names the periods it leaves out one by one: each that a too long silence at an
+  end of the file covers in part. A period it leaves out is undefined with the reason
+  `readings_fall_short`.
+- `taktsim-comparison-summary/1` (`taktsim schema comparison-summary`) leaves out the
+  `compare.not_shown_within` warnings, whose facts are in their value's fields, and the
+  `found`, `allowed` and `example` of the others.
+
 **What it costs.** A line that really stopped early reads "can't tell yet", not "doesn't
 match", until the file has a reading at the end of the shift. On a slow line, chance
 sets aside a complete shift now and then (3 of 200 measured, and up to 9 with rule 2 when
@@ -127,7 +147,7 @@ stations that act together (M25): ADR-0050 has the note.
 | `fix`, and what `example` promises | agents that repair models by it break |
 
 0.3.0 breaks, for its changelog: `describe`'s output, the comparison document, some
-verdicts and exit codes, and four Rust types. No model, trace, run id or stored result
+verdicts and exit codes, and the Rust types of the comparison and of a diagnostic. No model, trace, run id or stored result
 changes.
 
 ## Acceptance criteria (spec §11, v0.3 Lines)

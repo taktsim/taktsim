@@ -286,6 +286,8 @@ The rest, each a proposed issue:
    text says "agrees, but these data cannot show it is within 5 %". That is
    correct by ADR-0036's rule, but a reader takes "agrees" as "fine". Proposed:
    print the interval's ends ("+1.6 % to +12.7 %") beside the verdict.
+   *Done:* `--details` prints them, and since v0.3 the document has them as
+   `lower` and `upper` and says `cannot_tell_yet`, not `agrees`.
 8. **Two codes cannot name one state.** The converter first marked the end of
    the shift with its own code, 8, which also meant "off". The error
    (`checks.duplicate`) was clear, but real data often have several codes for

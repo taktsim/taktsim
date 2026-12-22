@@ -54,7 +54,7 @@ stdout and one JSON line per progress report, warning or error on stderr: read
 those, not the text, when a program reads the output. The document of a run
 lists every seed. `--format json-summary` prints the part that answers the
 question, each value with its unit and its interval, and stays short however
-many seeds there are; `run` and `what-if` have one. Read stdout and stderr
+many seeds there are; `run`, `compare` and `what-if` have one. Read stdout and stderr
 apart: a shell that merges the two (`2>&1`) gets text that no JSON parser
 accepts.
 
@@ -300,12 +300,16 @@ It passes on data it was not fitted on: exit 0. Read the "but" too. For four
 values the gap fits the threshold, yet so would a larger one, so these data
 cannot show that the model is that close: a pass is a statement with its
 accuracy, not a certificate. In the JSON document each such value has
-`verdict: agrees` with `shown_within_threshold: false`, and comes as a warning,
-`compare.not_shown_within`, on stderr and in the document's `warnings`, with
-what more data would do (as text, `--details` says the same): for the packing
-station's busy share, at least 18 seeds (`--seed 1..18`) could show it within,
-if the gap and the spreads stay where they are; more weeks of data narrow the
-measured side.
+`verdict: cannot_tell_yet`, and its `next_step` says as fields what would
+decide it (as text, `--details` says it in words): for the packing station's
+busy share it `needs` `more_seeds`, `seeds` is 18 and `seeds_are` is `at_least`,
+if the gap and the spreads stay where they are, and `run_arguments` is what to
+give `taktsim run`, `--seed 1..18`. More weeks of data narrow the measured side.
+
+A file that holds almost nothing does not pass. When the readings stop in the
+middle of every shift they reach, or are fewer than ten, `compare` exits with
+code 5, `failed_because` says why, and `next_step.readings` gives the dates the
+data should cover.
 (The interval is wider than 95 %: the comparison spreads its 5 % error rate
 over the values it judges, so that the verdict holds for all of them
 together.)

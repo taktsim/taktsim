@@ -60,6 +60,7 @@ RFC 3339 in the start's offset.
 | `longest_between` | the longest compared time between two readings that follow each other |
 | `periods_compared` | how many periods or shifts are compared |
 | `periods_without_readings` | the compared periods, by number, with no reading of any checked signal: left out (`no_rows`) |
+| `periods_left_out` | from v0.3 (ADR-0052 §2): the periods, by number, left out because the readings stop, or start, in the middle of them |
 | `checks_affected` | the checks whose compared time reaches beyond the readings: `index`, `metric`, `data` |
 | `wanted` | the time readings of those checks' data would have to span: `from` the first compared period's start, `to` the last one's end |
 
@@ -68,12 +69,13 @@ RFC 3339 in the start's offset.
 `compare`'s view says it once, right after the answer and before the table, in plain words:
 where the readings run, the time compared, how many periods have no readings, how much of the
 rest lies beyond the readings, and what was read there, per check (no parts counted, a state
-kept as last read). The notes do not repeat it; `--details` keeps the warning's message.
+kept as last read) or, from v0.3, which periods are left out for it (ADR-0052 §2). The notes
+do not repeat it; `--details` keeps the warning's message.
 
 ### 5. What does not change
 
-No verdict, value or count. The format stays `taktsim-comparison/1`, and a comparison that
-does not trigger the warning keeps its bytes. What is left out, and why, stays ADR-0036 §5's.
+This warning alone changed no verdict, value, count or format (ADR-0052 §2 did, from v0.3),
+and a comparison that does not trigger it is as it was. What is left out, and why, stays ADR-0036 §5's.
 
 ### 6. The cases
 
@@ -94,8 +96,9 @@ does not trigger the warning keeps its bytes. What is left out, and why, stays A
   then still true.
 - **The blind spot: readings that are sparse everywhere.** The rule asks whether the readings
   stop short, not whether there are too few. A missing warning does not mean the data cover
-  the time compared. Three tests named `blind_spot_…` pin this as it is: two readings far
-  apart, one reading a day, and a long breakdown that hides a cut.
+  the time compared. Until v0.3, three cases misled: two readings far apart, one reading a day,
+  and a long breakdown that hides a cut. The first two are now too few readings (ADR-0052 §2);
+  the third still misleads, and a test named `blind_spot_…` pins it.
 
 ## Not decided here
 
