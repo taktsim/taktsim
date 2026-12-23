@@ -241,6 +241,7 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
     // How far to the right the row behind is taken, and by what.
     let taken = -Infinity;
     let last: readonly number[] = [];
+    const placed: Place[] = [];
     spine.forEach((k, i) => {
       const place = places[k]!;
       if (i > 0) {
@@ -253,15 +254,17 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
         const reach = (place.shape === null ? BENCH : place.shape.depth / 2) - (shape?.depth ?? 0) / 2 - PLATE.gap;
         x += places[before]!.right + clear([before], Math.min(tall(k), reach), usual) + place.left;
       }
-      const chains = own ? behind.get(k) : undefined;
-      if (chains !== undefined) {
+      const chains = behind.get(k);
+      const itsOwn = (chains?.all ?? []).map((c) => places[c]!);
+      if (chains !== undefined && own) {
         x = Math.max(x, taken + clear(last, tallest(chains.all), 0.9) + chains.left);
         taken = x + chains.right;
         last = chains.all;
-      }
+      } else x += overlap([place, ...itsOwn], x, placed);
       place.x = x;
+      for (const one of itsOwn) one.x += x;
+      placed.push(place, ...itsOwn);
     });
-    for (const [to, { all }] of behind) for (const k of all) places[k]!.x += places[to]!.x;
 
     // What leaves the row, or joins it from elsewhere, stands in rows in front. Shapes push them on.
     const onRows: [number, number][][] = [];
@@ -556,6 +559,22 @@ function crossings(points: Points, places: readonly Place[]): number {
       if (!apart) count++;
     }
   return count;
+}
+
+/**
+ * How much farther to the right some places have to go, if one of them would overlap one that stands there already: past
+ * all that is as far back as they are. Their own x counts from `x`.
+ */
+function overlap(some: readonly Place[], x: number, standing: readonly Place[]): number {
+  let [overlaps, past] = [false, 0];
+  for (const place of some)
+    for (const other of standing) {
+      if (place.z - place.back >= other.z + other.front || other.z - other.back >= place.z + place.front) continue;
+      const missing = other.x + other.right - (x + place.x - place.left);
+      if (missing > 1e-6) overlaps = true;
+      past = Math.max(past, missing + 0.9);
+    }
+  return overlaps ? past : 0;
 }
 
 /** Finds the places at whose x a way runs: with hundreds of them, looking at all for every way takes too long. */

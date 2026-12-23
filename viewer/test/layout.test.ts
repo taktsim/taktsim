@@ -202,6 +202,50 @@ test('what has no shape, and is connected with none, stands as if there were no 
   assert.ok(wide[model.byId.get('k2')!.index]!.x > 10.41);
 });
 
+test('sources that feed stations side by side do not overlap, and no station moves farther than that takes', () => {
+  // How many of them feed each of three assemblies, and where the assemblies stand.
+  const cases: [number[], string[]][] = [
+    [
+      [1, 1, 1],
+      ['5.20', '10.40', '15.60'],
+    ],
+    [
+      [3, 0, 3],
+      ['5.20', '10.40', '15.60'],
+    ],
+    [
+      [2, 1, 1],
+      ['5.20', '12.00', '17.20'],
+    ],
+    [
+      [3, 3, 1],
+      ['5.20', '15.40', '25.60'],
+    ],
+  ];
+  for (const [feeds, expected] of cases) {
+    const sources = feeds.flatMap((count, k) =>
+      Array.from({ length: count }, (_, n) => ({ id: `f${String(k)}${String(n)}`, to: `k${String(k)}` })),
+    );
+    const model = read(`
+model: {name: fed}
+components:
+  - {id: s, type: Source}
+${sources.map(({ id }) => `  - {id: ${id}, type: Source}`).join('\n')}
+${feeds.map((_, k) => `  - {id: k${String(k)}, type: Assembly, cycle_time: 1min}`).join('\n')}
+  - {id: out, type: Sink}
+flow:
+  - [s, k0, k1, k2, out]
+${sources.map(({ id, to }) => `  - [${id}, ${to}]`).join('\n')}
+`);
+    const { places } = layOut(model);
+    for (const a of model.parts)
+      for (const b of model.parts)
+        if (a.index < b.index) assert.ok(!overlap(places[a.index]!, places[b.index]!), `${a.id} and ${b.id}`);
+    const at = feeds.map((_, k) => places[model.byId.get(`k${String(k)}`)!.index]!.x.toFixed(2));
+    assert.deepEqual(at, expected, feeds.join());
+  }
+});
+
 test('without shapes, the way between stations that a hand put close together stays a short one', () => {
   const ids = ['m0', 'm1', 'm2', 'm3', 'm4'];
   const model = read(`
