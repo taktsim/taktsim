@@ -21,7 +21,8 @@ const text = positionals[0] === undefined ? load() : readFileSync(positionals[0]
 async function edit(file: string): Promise<void> {
   while (!existsSync(file.replace(/\.yaml$/, '.layout.json'))) await pause(100);
   for (let i = 1; i <= 3; i++) {
-    await pause(4000);
+    // Longer than the moment takes to return in a very large line, or the next edit takes the place of this one.
+    await pause(8000);
     const seeded = text.replace(/seed: \d+/, `seed: ${String(100 + i)}`);
     writeFileSync(file, seeded.replace(/name: ([\w-]+)/, `name: $1-${String(Date.now())}`));
   }

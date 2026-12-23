@@ -289,6 +289,7 @@ export class Check {
 
     next();
     const turn = (ms: number): number => (ms / 2000) * 2 * Math.PI;
+    this.#nothingSelected();
     point(stage, 'pointerdown', width / 2, height / 2);
     phases.push(
       await this.#phase('drag', 4000, (ms) => {
@@ -486,7 +487,7 @@ export class Check {
     while (found.length < EDITS) {
       const { name, goal, time } = page;
       const since = performance.now();
-      while (page.name === name && performance.now() - since < 12_000) await picture();
+      while (page.name === name && performance.now() - since < 20_000) await picture();
       const at = written(page.name);
       if (page.name === name || Number.isNaN(at)) break;
       const shown = Date.now() - at;
