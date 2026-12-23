@@ -43,10 +43,10 @@ Colours and fonts come from `website/theme`.
 
 ## Pictures
 
-`pictures/` holds the page with every reference model, 500 stations, the light theme, German, a phone and the
-presentation, and in `work.txt` what drawing each one costs. CI takes them again, with the browser that Playwright brings
-and without a graphics card. A picture that looks different fails, as does one that costs over 10 % more. If a change
-means it:
+`pictures/` holds the page with every reference model, 500 stations, a line with shapes of its own, the light theme,
+German, a phone and the presentation, and in `work.txt` what drawing each one costs. CI takes them again, with the browser
+that Playwright brings and without a graphics card. A picture that looks different fails, as does one that costs over 10 %
+more. If a change means it:
 
 ```sh
 npx playwright install chromium   # once
