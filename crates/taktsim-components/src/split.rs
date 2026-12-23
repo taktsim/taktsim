@@ -18,7 +18,7 @@ use crate::message::{FlowMessage, ItemAttrs, MaterialId, VariantId};
 use crate::params::{ByVariant, MAX_UNITS, MaterialRef, VariantKey};
 use crate::quality::{Quality, SHARE_TOLERANCE};
 use crate::route::split_target;
-use crate::run::{BuildError, ComponentType, Creation, TimeRoles, Wiring};
+use crate::run::{BuildError, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
 use crate::state::MachineState;
 
 const LINES: &str = "[{material: board, qty: 8 parts}, {material: frame, qty: 2 parts}]";
@@ -643,6 +643,7 @@ impl ComponentType<Flow> for Split {
         "setup",
     ];
     const TIME_ROLES: TimeRoles = <Machine as ComponentType<Flow>>::TIME_ROLES;
+    const WAIT_ROLES: WaitRoles = <Machine as ComponentType<Flow>>::WAIT_ROLES;
     /// A piece takes over the release time of its unit (ADR-0055 §2).
     const CREATION: Creation = Creation::InSystem;
 

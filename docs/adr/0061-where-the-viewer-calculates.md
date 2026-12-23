@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
   (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23.
-  §7 settled by a trial, 2026-12-23; the recorder made §2 (the number) and §7 (a block's end)
-  exact, 2026-12-23
+  §7 settled by a trial; the recorder made §2 (the number) and §7 (a block's end) exact; why a
+  station waits is now in the recording (§3 to §5, PR #264), all 2026-12-23
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
@@ -38,8 +38,8 @@ starts. Each recording has a number in its header, and the stream keeps two apar
 It starts with the full state at its first moment and continues with the changes. Several events
 can fall in one instant, so a change also carries the number of its event. The state holds:
 
-- per station: its state and since when, the variant it is changing over to, the time in each
-  state so far, and what it scrapped or delivered so far;
+- per station: its state and since when, why it waits, the variant it is changing over to, the time
+  in each state so far, and what it scrapped or delivered so far;
 - per unit: place, variant, material, orders, arrival, the place before, its position in the buffer
   or tray, and, while it is worked on, the start of its cycle, the planned working time and how
   much of it is done;
@@ -58,9 +58,10 @@ what the drawing needs, and offered as a public, typed state at a moment. It liv
 `taktsim-run`. The page finds a value, moves a unit between two times and chooses the words. Its
 own rules are about display only, such as a station's light at high speed or the rows of the strip.
 
-The results, the reason a station waits (a state in its context and a list of components with
-theirs, not a sentence) and the last events come from the same Rust API, in the recording or on
-request. What is asked on request is missing once the server is gone, and the panel says so.
+The same Rust API gives the reason a station waits: what for, and the components it waits on with
+their states, not a sentence. It is in the recording and names what holds between two instants, no
+cause over a run; what holds up a whole Line stands once, at the Line. The results and the last events come from it too, in the recording or on
+request; the panel says if the server is gone.
 
 **Proof (D4):** for every reference model, at every event, the page's reading of the recording, both
 played forward and reached by a jump, is compared with the state the Rust API gives. That state is
@@ -79,8 +80,8 @@ read from the trace, so each of its fields has a check of its own:
 Page and program ship together. The recording carries the build it comes from, the page refuses
 another one, and no recording is kept on disk or published. So its format can change in any
 release. The types of the page are generated from the Rust types, by way of a schema as everywhere
-else, and committed. Making the recording public, for example as one file to send to a colleague,
-is a decision of its own.
+else, and committed. Making the recording public, such as one file for a
+colleague, is a decision of its own.
 
 The code that writes it uses no files, threads or clock. An engine in the browser could then
 produce the same blocks later, for the same page.
@@ -124,5 +125,5 @@ says so.
 | The notes of a cycle's and a takt's start (§7) | a new message format; stored traces are run again |
 | The state at a moment, as a public Rust interface, and the public enums it extends | a breaking change of the crates, which may change before 1.0 |
 
-A new number in the panel means a change on both sides. If that grows too far, the code that reads
-the trace can move into the page as WebAssembly while the engine stays native.
+A new number in the panel changes both sides. If that grows too far, the reader of the trace can
+move into the page as WebAssembly.

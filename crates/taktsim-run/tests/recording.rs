@@ -10,14 +10,17 @@
     clippy::cast_sign_loss
 )]
 
+mod support;
+
 use std::path::PathBuf;
 
+use support::plants::drawn;
 use taktsim_components::{Flow, FlowMessage, MaterialId, standard};
 use taktsim_core::{ComponentId, Disposal, ItemId, NoTrace, TraceRecord, TraceSink};
 use taktsim_model::{Format, Json, Loader, Model};
 use taktsim_run::{
     Failure, FailureClass, Moment, Recorder, RecordingRequest, UnitNow, UnstoredRequest,
-    run_unstored,
+    WaitReason, run_unstored,
 };
 use taktsim_units::SimTime;
 
@@ -63,6 +66,41 @@ impl Bytes<'_> {
     }
 
     /// A table: its rows, the event as a position and a unit's number whole.
+    /// The seven tables that follow the events.
+    fn tables(&mut self) -> Vec<Vec<Vec<u64>>> {
+        [
+            (5, false),
+            (3, true),
+            (5, true),
+            (3, true),
+            (2, true),
+            (3, true),
+            (2, false),
+        ]
+        .into_iter()
+        .map(|(columns, unit)| self.table(columns, unit))
+        .collect()
+    }
+
+    /// The last table, whose last column has a list per row.
+    fn waits(&mut self) -> Vec<Vec<u64>> {
+        let rows = self.u32();
+        let mut columns = self.columns(5);
+        let mut lists = columns.pop().unwrap().into_iter();
+        assert!(columns.iter().all(|column| column.len() == rows));
+        sum(&mut columns[0]);
+        let rows = (0..rows)
+            .map(|row| {
+                let mut numbers = columns[2..].iter().map(|c| c[row]).chain(&mut lists);
+                let mut found = vec![columns[0][row], columns[1][row]];
+                found.append(&mut wait(&mut numbers));
+                found
+            })
+            .collect();
+        assert_eq!(lists.next(), None);
+        rows
+    }
+
     fn table(&mut self, count: usize, unit: bool) -> Vec<Vec<u64>> {
         let rows = self.u32();
         let mut columns = self.columns(count);
@@ -75,6 +113,15 @@ impl Bytes<'_> {
             .map(|row| columns.iter().map(|column| column[row]).collect())
             .collect()
     }
+}
+
+/// Reads a list of reasons: before each its number and how many components follow.
+fn wait(numbers: &mut impl Iterator<Item = u64>) -> Vec<u64> {
+    let (reason, count) = (numbers.next().unwrap(), numbers.next().unwrap());
+    let mut wait = vec![reason];
+    wait.extend(numbers.take(usize::try_from(count).unwrap()));
+    assert_eq!(wait.len() as u64, count + 1);
+    wait
 }
 
 fn sum(column: &mut [u64]) {
@@ -125,6 +172,8 @@ struct Component {
     takt: Option<u64>,
     times: Vec<u64>,
     shift: u64,
+    /// The number of the reason it waits for, 0 if it does not, and those it waits on.
+    wait: Vec<u64>,
     /// In the order they came.
     units: Vec<(u64, Unit)>,
 }
@@ -176,30 +225,22 @@ impl Block {
             .zip(&numbers)
             .map(|(time, number)| (first + time, before + number))
             .collect();
-        let mut tables: Vec<_> = [
-            (5, false),
-            (3, true),
-            (5, true),
-            (3, true),
-            (2, true),
-            (3, true),
-            (2, false),
-        ]
-        .into_iter()
-        .map(|(columns, unit)| bytes.table(columns, unit))
-        .collect();
+        let mut tables = bytes.tables();
         let length = bytes.u32();
         let shifts = bytes.column(length);
         tables.push(bytes.table(3, false));
         let length = bytes.u32();
         let orders = bytes.column(length);
         tables.push(bytes.table(3, true));
+        let length = bytes.u32();
+        let mut waits = bytes.column(length).into_iter();
+        tables.push(bytes.waits());
         assert!(bytes.0.is_empty(), "{} bytes left", bytes.0.len());
 
         let mut changes = vec![Vec::new(); count];
         // Within an event: where units are, what they are, their orders, cycles, states, takts, shifts,
         // and last the units that leave.
-        for table in [1, 2, 8, 4, 3, 0, 6, 7, 5] {
+        for table in [1, 2, 8, 4, 3, 0, 6, 7, 5, 9] {
             for row in &tables[table] {
                 changes[usize::try_from(row[0]).unwrap()].push((table, row[1..].to_vec()));
             }
@@ -217,6 +258,7 @@ impl Block {
                 takt: s[6][i].checked_sub(1).map(|ago| first - ago),
                 times: times.by_ref().take(states[i]).collect(),
                 shift: shifts[i],
+                wait: wait(&mut waits),
                 units: (0..s[8][i])
                     .map(|_| {
                         let cycle = (s[15][unit] == 1).then(|| Cycle {
@@ -236,6 +278,7 @@ impl Block {
                     .collect(),
             })
             .collect();
+        assert_eq!(waits.next(), None);
         assert_eq!((times.next(), cycles.next(), unit), (None, None, units));
         let mut block = Self {
             index,
@@ -362,6 +405,7 @@ impl Block {
             }
             (6, &[place]) => self.components[index(place)].takt = Some(now),
             (7, &[place, shift]) => self.components[index(place)].shift = shift,
+            (9, [place, wait @ ..]) => wait.clone_into(&mut self.components[index(*place)].wait),
             other => panic!("{other:?}"),
         }
     }
@@ -482,6 +526,30 @@ impl<'a> Follow<'a> {
         }
     }
 
+    /// Between two instants the blocks say why each component waits.
+    fn agree_on_waits(&self) {
+        for (index, read) in self.block.components.iter().enumerate() {
+            let held = self.moment.waiting(ComponentId::from_index(index));
+            let held = held.map_or(vec![0], |waiting| {
+                let reason = match waiting.reason {
+                    WaitReason::Units => 1,
+                    WaitReason::Room => 2,
+                    WaitReason::Advance => 3,
+                    WaitReason::LateStation => 4,
+                    WaitReason::LineEmpty => 5,
+                    WaitReason::LineChangeover => 6,
+                };
+                let on = waiting
+                    .on
+                    .iter()
+                    .map(|other| other.component.index() as u64);
+                std::iter::once(reason).chain(on).collect()
+            });
+            let at = || format!("{}, component {index}, event {}", self.name, self.event);
+            assert_eq!(read.wait, held, "{}", at());
+        }
+    }
+
     fn agree(&self) {
         let now = self.moment.time();
         for (index, read) in self.block.components.iter().enumerate() {
@@ -570,8 +638,11 @@ fn name_of(names: &[String], number: u64) -> Option<&str> {
 
 impl TraceSink<FlowMessage> for Follow<'_> {
     fn record(&mut self, record: &TraceRecord<'_, FlowMessage>) {
-        if matches!(record, TraceRecord::Event { .. }) {
+        if let TraceRecord::Event { time, .. } = record {
             self.compare();
+            if *time > self.moment.time() {
+                self.agree_on_waits();
+            }
             self.event += 1;
         }
         self.moment.push(record).unwrap();
@@ -603,7 +674,7 @@ fn joined(name: &str, recorded: &Recorded) -> Vec<Block> {
 }
 
 /// For every reference model, up to 100,000 events: after each event the blocks say what a
-/// moment of the run says. 16 of the models give more than one block, and theirs join.
+/// moment of the run says. 17 of the models give more than one block, and theirs join.
 #[test]
 fn the_blocks_of_every_reference_model_say_what_happens() {
     let models = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/models");
@@ -630,6 +701,8 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
                     };
                     run_unstored(&standard().unwrap(), &model, &request, &mut follow).unwrap();
                     follow.compare();
+                    // The last instant too, after which no event comes.
+                    follow.agree_on_waits();
                     assert_eq!(follow.block.index + 1, recorded.blocks.len(), "{name}");
                     let blocks = joined(&name, &recorded);
                     let last = blocks.last().unwrap();
@@ -656,10 +729,54 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
             })
             .collect();
         let joins: Vec<usize> = threads.into_iter().map(|t| t.join().unwrap()).collect();
-        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 16);
+        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 17);
         joins.iter().sum()
     });
     assert!(joins > 20, "only {joins} joins");
+}
+
+/// The same in plants no one has drawn up by hand: what a change at one station means for
+/// the reasons of the others.
+#[test]
+fn the_blocks_of_drawn_plants_say_what_happens() {
+    for seed in 0..60 {
+        let name = format!("plant {seed}");
+        let model = load(&drawn(seed));
+        let recorded = record(&model, seed, Some(4_000));
+        let mut follow = Follow::new(&name, &model, &recorded);
+        let request = UnstoredRequest {
+            seed: Some(seed),
+            max_events: Some(4_000),
+            cancel: None,
+        };
+        run_unstored(&standard().unwrap(), &model, &request, &mut follow).unwrap();
+        follow.compare();
+        follow.agree_on_waits();
+    }
+}
+
+/// 2 h of a Line with a takt of 60 s and cycle times from 20 to 70 s, so that it is late at
+/// every takt: four times the stations make at most about four times the bytes.
+#[test]
+fn a_recording_grows_with_a_line_and_not_with_its_square() {
+    let size = |stations: usize| -> usize {
+        let ids: Vec<_> = (0..stations).map(|at| format!("s{at}")).collect();
+        let ids = ids.join(", ");
+        let machine = |at: usize| {
+            let time = 20 + (at * 17) % 51;
+            format!("- {{id: s{at}, type: Machine, cycle_time: {time}s}}")
+        };
+        let machines: Vec<_> = (0..stations).map(machine).collect();
+        let machines = machines.join("\n");
+        let model = load(&format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{type: terminating, horizon: 2h}}\ncomponents:\n\
+             - {{id: source, type: Source}}\n{machines}\n- {{id: line, type: Line, stations: [{ids}], takt: 60s}}\n\
+             - {{id: sink, type: Sink}}\nflow: [[source, {ids}, sink]]\n"
+        ));
+        record(&model, 1, None).blocks.iter().map(Vec::len).sum()
+    };
+    let (short, long) = (size(25), size(100));
+    assert!(long < 5 * short, "{short} bytes, then {long}");
 }
 
 #[test]

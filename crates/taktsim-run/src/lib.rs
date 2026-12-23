@@ -66,6 +66,7 @@ mod summary;
 pub mod text;
 mod trace_space;
 mod unstored;
+mod waiting;
 mod warm_up;
 mod what_if;
 mod what_if_document;
@@ -131,6 +132,7 @@ pub use summary::{
     comparison_summary_schema, document_says, result_summary_schema, what_if_summary_schema,
 };
 pub use unstored::{UnstoredRequest, run_unstored};
+pub use waiting::{WaitReason, Waiting, WaitsOn};
 pub use what_if::{
     MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,
     parse_what_if_args, what_if,

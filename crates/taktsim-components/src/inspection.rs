@@ -22,7 +22,7 @@ use crate::params::{
     VariantKey, draws,
 };
 use crate::quality::{Outcome, OutcomeBounds, QualityState, SHARE_TOLERANCE};
-use crate::run::{BuildError, ComponentType, Creation, TimeRoles, Wiring};
+use crate::run::{BuildError, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
 use crate::state::MachineState;
 
 /// The example of a whole entry, for an error at the entry.
@@ -670,6 +670,11 @@ impl ComponentType<Flow> for Inspection {
         productive: Some(MachineState::Busy.as_str()),
         changeover: None,
         off: Some(MachineState::Off.as_str()),
+    };
+    const WAIT_ROLES: WaitRoles = WaitRoles {
+        items: &[MachineState::Idle.as_str(), MachineState::Starved.as_str()],
+        room: Some(MachineState::Blocked.as_str()),
+        members: None,
     };
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",

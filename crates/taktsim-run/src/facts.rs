@@ -321,6 +321,13 @@ pub(crate) enum Stated<'m> {
         /// The resource.
         resource: u32,
     },
+    /// Whether an item waits to come into its line at `station`.
+    Entry {
+        /// The station.
+        station: u32,
+        /// Whether one waits.
+        waits: bool,
+    },
     /// A calendar is in this shift from now on, or in none.
     Shift {
         /// The calendar.
@@ -345,6 +352,7 @@ pub(crate) struct Reading {
 struct Source {
     time: SimTime,
     resource: ComponentId,
+    from: ComponentId,
     item: Option<u64>,
 }
 
@@ -389,6 +397,7 @@ impl Reading {
                 let source = Source {
                     time: *time,
                     resource: *target,
+                    from: *from,
                     item: carried,
                 };
                 self.message::<D>(places, message, source, out)?;
@@ -430,6 +439,7 @@ impl Reading {
                 let source = Source {
                     time: *time,
                     resource: *by,
+                    from: *by,
                     item: None,
                 };
                 self.message::<D>(places, message, source, out)?;
@@ -465,6 +475,7 @@ impl Reading {
         let Source {
             time,
             resource,
+            from: sender,
             item,
         } = source;
         let stated = match fact {
@@ -535,6 +546,7 @@ impl Reading {
                     number,
                 });
             }
+            MessageFact::Entry { waits } => return out(entry(sender, waits)),
             MessageFact::Finished { item } => Fact::Finished {
                 time,
                 item,
@@ -560,6 +572,12 @@ impl Reading {
         };
         out(Stated::Fact(stated))
     }
+}
+
+/// What a station says of the unit that waits to come in there.
+fn entry(station: ComponentId, waits: bool) -> Stated<'static> {
+    let station = place(station);
+    Stated::Entry { station, waits }
 }
 
 /// What a component's type declares by name.
@@ -601,6 +619,15 @@ impl Places {
         let place = self.0.get(index)?;
         let name = place.roles.changeover?;
         place.states.iter().position(|known| *known == name)
+    }
+
+    /// The classes of `dimension` that can be at the component at `index`.
+    pub(crate) fn classes_there(&self, index: usize, dimension: &str) -> &[u16] {
+        self.3
+            .as_ref()
+            .filter(|there| there.dimension == dimension)
+            .and_then(|there| there.places.get(index))
+            .map_or(&[], |place| &place.present)
     }
 
     /// How many components there are.
@@ -708,7 +735,10 @@ impl<'a> Bridge<'a> {
                 Stated::Grouped { item, group } => groups.join(item, group)?,
                 // The KPIs count the end of a cycle; the shift folds have the shifts'
                 // windows from the model.
-                Stated::Started { .. } | Stated::TaktStarted { .. } | Stated::Shift { .. } => {}
+                Stated::Started { .. }
+                | Stated::TaktStarted { .. }
+                | Stated::Entry { .. }
+                | Stated::Shift { .. } => {}
             }
             Ok(())
         })

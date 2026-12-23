@@ -31,7 +31,7 @@ use crate::params::{
 use crate::port::{Inlet, Outlet, TargetView};
 use crate::quality::Outcome;
 use crate::route::{Part, Route};
-use crate::run::{BuildError, ClockEnd, ComponentType, Creation, TimeRoles, Wiring};
+use crate::run::{BuildError, ClockEnd, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
 use crate::shifts::Follow;
 use crate::split::Splitter;
 use crate::state::MachineState;
@@ -664,6 +664,11 @@ impl ComponentType<Flow> for Machine {
         productive: Some(MachineState::Busy.as_str()),
         changeover: Some(MachineState::Setup.as_str()),
         off: Some(MachineState::Off.as_str()),
+    };
+    const WAIT_ROLES: WaitRoles = WaitRoles {
+        items: &[MachineState::Idle.as_str(), MachineState::Starved.as_str()],
+        room: Some(MachineState::Blocked.as_str()),
+        members: None,
     };
     const CREATION: Creation = Creation::Never;
 
