@@ -11,6 +11,7 @@
     "test": "vitest run",
     "compare": "node scripts/compare.ts",
     "measure": "node scripts/measure.ts",
+    "follow": "node scripts/follow.ts",
     "build": "vite build",
     "format": "oxfmt"
   },
