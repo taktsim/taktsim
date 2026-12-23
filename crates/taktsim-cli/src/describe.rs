@@ -113,6 +113,11 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
             allowed: "a model hash, as `taktsim store list --format json` or `taktsim validate --format json` gives it: 64 lowercase hex digits",
             example: "0000000000000000000000000000000000000000000000000000000000000000",
         }),
+        b"PORT" => Some(ValueType {
+            word: "integer",
+            allowed: "a whole number from 1 to 65535: a free port of this machine",
+            example: "8300",
+        }),
         b"LIMIT" => Some(ValueType {
             word: "integer",
             allowed: "a whole number from 1 to 10000",
@@ -371,6 +376,16 @@ const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `view`, with the error types of each. It ends with 0 when a signal
+/// comes; a model that does not load, or a run that fails, is said on stderr and does not
+/// end it.
+const VIEW_EXITS: &[(u32, &[&str])] = &[
+    (0, &["model.*", "run.*", "set.*", "view.recording_too_long"]),
+    (1, &["args.*", "model.*", "set.*"]),
+    (7, &["io.stdout", "model.io", "view.port"]),
+    INTERNAL,
+];
+
 /// The exit codes of `trace query`, with the error types of each.
 const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -471,6 +486,16 @@ fn facts(command: &Command) -> Facts {
             example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
         },
         Command::Store { command } => store_facts(command),
+        Command::View(_) => Facts {
+            writes: "nothing",
+            long_running: true,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[("<model>", "taktsim schema model")],
+            results: Vec::new(),
+            exits: VIEW_EXITS,
+            example: "taktsim view line.yaml",
+        },
         Command::Compare(_) => compare_facts(),
         Command::WhatIf(_) => what_if_facts(),
         Command::Describe { .. } => Facts {
@@ -583,6 +608,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         Command::Validate { .. }
         | Command::Run(_)
         | Command::Render { .. }
+        | Command::View(_)
         | Command::Compare(_)
         | Command::WhatIf(_)
         | Command::Trace { .. }
@@ -607,6 +633,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.seed_unused",
             "run.no_signal_handler",
         ],
+        Command::View(_) => &["run.no_signal_handler"],
         Command::WhatIf(_) => &[
             "what_if.not_judged",
             "what_if.windows_differ",
@@ -717,6 +744,12 @@ pub(crate) fn every_command() -> Vec<Command> {
             model: std::path::PathBuf::new(),
             set: Vec::new(),
         },
+        Command::View(crate::args::ViewArgs {
+            model: std::path::PathBuf::new(),
+            set: Vec::new(),
+            port: None,
+            no_open: false,
+        }),
     ];
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
         commands.push(Command::Compare(crate::args::CompareArgs {
@@ -782,6 +815,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::Validate { .. } => "validate",
         Command::Run(_) => "run",
         Command::Render { .. } => "render",
+        Command::View(_) => "view",
         Command::Compare(_) => "compare",
         Command::WhatIf(_) => "what-if",
         Command::Trace {
@@ -1386,6 +1420,7 @@ const fn takes_metrics(command: &Command) -> bool {
         | Command::Validate { .. }
         | Command::Run(_)
         | Command::Render { .. }
+        | Command::View(_)
         | Command::Trace { .. }
         | Command::Store { .. } => false,
     }
@@ -1576,21 +1611,21 @@ mod tests {
         }
     }
 
-    /// `run` is long-running from M8 on, and states its budget (ADR-0025 §9); nothing
-    /// needs a person.
+    /// `run` is long-running from M8 on, and states its budget (ADR-0025 §9); `view` goes on
+    /// until it is ended, so it has none (ADR-0063 §6); nothing needs a person.
     #[test]
-    fn only_run_is_long_running_and_nothing_needs_a_person() {
+    fn run_and_view_are_long_running_and_nothing_needs_a_person() {
         for command in describe(&taktsim_components::standard().unwrap(), &Topic::All).commands {
             let detail = command.detail.unwrap();
             assert_eq!(
                 detail.long_running,
-                command.name == "run",
+                matches!(command.name.as_str(), "run" | "view"),
                 "{}",
                 command.name
             );
             assert_eq!(
                 detail.budget.is_some(),
-                detail.long_running,
+                command.name == "run",
                 "{}",
                 command.name
             );

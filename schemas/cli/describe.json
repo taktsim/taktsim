@@ -26,6 +26,11 @@
       "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check that it is their line"
     },
     {
+      "example": "taktsim view line.yaml",
+      "name": "view",
+      "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C"
+    },
+    {
       "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary",
       "name": "compare",
       "purpose": "Compare a stored run or experiment with measured data, check by check"

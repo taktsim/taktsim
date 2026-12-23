@@ -339,7 +339,7 @@ they may change in any release before 1.0.
 | [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |
 | [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Inspection, Sink and ShiftCalendar, and the routing between them |
 | [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `compare` and `what-if` |
-| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `compare`, `what-if`, `trace query` and `store` |
+| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `view`, `compare`, `what-if`, `trace query` and `store` |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
 The Python bindings will live in [`python/`](python), once users ask for them. Supported

@@ -77,6 +77,8 @@ pub(crate) enum Command {
         #[arg(long = "set", value_name = "OVERRIDE")]
         set: Vec<String>,
     },
+    /// Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C.
+    View(ViewArgs),
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
     /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
@@ -189,6 +191,28 @@ pub(crate) struct TraceQueryArgs {
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,
+}
+
+/// The arguments of `view`.
+#[derive(Debug, Args)]
+pub(crate) struct ViewArgs {
+    /// The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its
+    /// orders are followed too.
+    #[arg(value_name = "MODEL")]
+    pub(crate) model: PathBuf,
+    /// A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as
+    /// `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more.
+    /// `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`,
+    /// cannot be set: edit the file.
+    #[arg(long = "set", value_name = "OVERRIDE")]
+    pub(crate) set: Vec<String>,
+    /// The port of this machine that the page is on, for a fixed address; otherwise any
+    /// free one.
+    #[arg(long, value_name = "PORT", value_parser = clap::value_parser!(u16).range(1..))]
+    pub(crate) port: Option<u16>,
+    /// Only say the page's address, and open no browser.
+    #[arg(long)]
+    pub(crate) no_open: bool,
 }
 
 /// The arguments of `compare`.

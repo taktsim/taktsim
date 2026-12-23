@@ -11,6 +11,7 @@ mod describe;
 mod parse_error;
 mod render;
 mod signal;
+mod view;
 
 use std::cell::RefCell;
 use std::ffi::OsString;
@@ -118,6 +119,7 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),
         Command::Render { model, set } => render(model, set, cli.format),
+        Command::View(args) => view::view(args, cli.format),
         Command::Compare(args) => compare(args, cli.format),
         Command::WhatIf(args) => what_if(args, cli.format),
         Command::Trace {

@@ -1,0 +1,320 @@
+//! What the open pages show: the recording of the newest model that loaded, and the
+//! errors of the last edit, as the frames of ADR-0063 §2. One thread writes, and each
+//! page reads at its own pace.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+/// What a frame holds: its second part, after its length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub(super) enum Kind {
+    /// A run starts: the recording's header.
+    Header = 0,
+    /// A block of the recording.
+    Block = 1,
+    /// The run has ended: the recording's end.
+    End = 2,
+    /// The errors of the last edit; none once the file loads again as shown.
+    Errors = 3,
+    /// Nothing: whoever writes notices that the page is gone.
+    Alive = 4,
+}
+
+/// A frame: the length of what follows as a little-endian `u32`, the kind, the payload.
+pub(super) fn frame(kind: Kind, payload: &[u8]) -> Arc<[u8]> {
+    // A payload is a block or a document, far below 4 GiB; a run ends before it.
+    let length = u32::try_from(payload.len() + 1).unwrap_or(u32::MAX);
+    let mut bytes = Vec::with_capacity(payload.len() + 5);
+    bytes.extend_from_slice(&length.to_le_bytes());
+    bytes.push(kind as u8);
+    bytes.extend_from_slice(payload);
+    bytes.into()
+}
+
+#[derive(Debug, Default)]
+struct State {
+    /// The number of the recording shown, from 1; 0 before the first.
+    recording: u32,
+    /// Its frames so far.
+    frames: Vec<Arc<[u8]>>,
+    /// The size of `frames`.
+    bytes: usize,
+    /// How often `errors` was said during this recording.
+    edits: u32,
+    /// What the pages were last told of errors during this recording.
+    errors: Option<Arc<[u8]>>,
+    /// Whether the last edit does not load, or cannot be run.
+    broken: bool,
+    /// Why the run failed, if it did.
+    failed: Option<Arc<[u8]>>,
+}
+
+/// The frames, shared by the run that makes them and the pages that show them.
+#[derive(Debug, Default)]
+pub(super) struct Shown {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+/// How far a page has read.
+#[derive(Debug, Default)]
+pub(super) struct Place {
+    recording: u32,
+    frames: usize,
+    edits: u32,
+}
+
+impl Shown {
+    /// The state. No code panics while it holds the lock, so a poisoned one is whole.
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Begins a recording, unless a newer one is shown: what was shown before is gone. The
+    /// errors of an edit made since this one loaded stay.
+    pub(super) fn begin(&self, recording: u32, header: &[u8]) {
+        let header = frame(Kind::Header, header);
+        let mut state = self.lock();
+        if recording <= state.recording {
+            return;
+        }
+        let errors = state.errors.take().filter(|_| state.broken);
+        *state = State {
+            recording,
+            bytes: header.len(),
+            frames: vec![header],
+            edits: u32::from(errors.is_some()),
+            broken: errors.is_some(),
+            errors,
+            failed: None,
+        };
+        drop(state);
+        self.changed.notify_all();
+    }
+
+    /// Notes that the last edit loads. The pages hear of it once its run begins.
+    pub(super) fn loaded(&self) {
+        self.lock().broken = false;
+    }
+
+    /// Says why the last edit, which loads, cannot be run, unless a newer one is broken:
+    /// what is shown stays.
+    pub(super) fn refused(&self, errors: &[u8]) {
+        if !self.lock().broken {
+            self.broken(errors);
+        }
+    }
+
+    /// Adds a frame to `recording`: its size so far, or `None` once a newer one is shown.
+    pub(super) fn add(&self, recording: u32, kind: Kind, payload: &[u8]) -> Option<usize> {
+        let frame = frame(kind, payload);
+        let mut state = self.lock();
+        if state.recording != recording {
+            return None;
+        }
+        state.bytes += frame.len();
+        state.frames.push(frame);
+        let bytes = state.bytes;
+        drop(state);
+        self.changed.notify_all();
+        Some(bytes)
+    }
+
+    /// Says what is wrong with the last edit.
+    pub(super) fn broken(&self, errors: &[u8]) {
+        let mut state = self.lock();
+        state.broken = true;
+        self.say(state, frame(Kind::Errors, errors));
+    }
+
+    /// Says that the last edit loads and is what is shown: with `none`, an empty list of
+    /// errors, or with why its run failed.
+    pub(super) fn mended(&self, none: &[u8]) {
+        let mut state = self.lock();
+        state.broken = false;
+        let errors = state.failed.clone();
+        self.say(state, errors.unwrap_or_else(|| frame(Kind::Errors, none)));
+    }
+
+    /// Says why the run of `recording` failed, once the last edit has no errors.
+    pub(super) fn failed(&self, recording: u32, errors: &[u8]) {
+        let frame = frame(Kind::Errors, errors);
+        let mut state = self.lock();
+        if state.recording != recording {
+            return;
+        }
+        state.failed = Some(Arc::clone(&frame));
+        if !state.broken {
+            self.say(state, frame);
+        }
+    }
+
+    fn say(&self, mut state: MutexGuard<'_, State>, errors: Arc<[u8]>) {
+        state.edits += 1;
+        state.errors = Some(errors);
+        drop(state);
+        self.changed.notify_all();
+    }
+
+    /// The next frame for a page that has read up to `place`; `None` if there is none
+    /// within `patience`. The recording comes first, and the errors once the page has
+    /// all of it that there is.
+    pub(super) fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
+        let nothing_new = |state: &mut State| {
+            state.recording == place.recording
+                && state.frames.len() == place.frames
+                && state.edits == place.edits
+        };
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), patience, nothing_new)
+            .unwrap_or_else(PoisonError::into_inner);
+        if state.recording != place.recording {
+            *place = Place {
+                recording: state.recording,
+                ..Place::default()
+            };
+        }
+        if let Some(frame) = state.frames.get(place.frames) {
+            place.frames += 1;
+            return Some(Arc::clone(frame));
+        }
+        if state.edits == place.edits {
+            return None;
+        }
+        place.edits = state.edits;
+        state.errors.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: Duration = Duration::ZERO;
+
+    /// The kinds and payloads a page gets that has read up to `place`.
+    fn read(shown: &Shown, place: &mut Place) -> Vec<(u8, String)> {
+        std::iter::from_fn(|| shown.next(place, NOW))
+            .map(|frame| {
+                let length = u32::from_le_bytes(frame[..4].try_into().unwrap());
+                assert_eq!(length as usize, frame.len() - 4);
+                (frame[4], String::from_utf8(frame[5..].to_vec()).unwrap())
+            })
+            .collect()
+    }
+
+    fn text(frames: &[(u8, &str)]) -> Vec<(u8, String)> {
+        frames.iter().map(|(k, t)| (*k, (*t).to_owned())).collect()
+    }
+
+    #[test]
+    fn a_page_gets_each_frame_once_and_a_new_one_gets_them_all() {
+        let shown = Shown::default();
+        let mut early = Place::default();
+        assert_eq!(read(&shown, &mut early), []);
+        shown.begin(1, b"h");
+        assert_eq!(shown.add(1, Kind::Block, b"b0"), Some(6 + 7));
+        assert_eq!(read(&shown, &mut early), text(&[(0, "h"), (1, "b0")]));
+        shown.add(1, Kind::End, b"e").unwrap();
+        assert_eq!(read(&shown, &mut early), text(&[(2, "e")]));
+        let mut late = Place::default();
+        assert_eq!(
+            read(&shown, &mut late),
+            text(&[(0, "h"), (1, "b0"), (2, "e")])
+        );
+    }
+
+    #[test]
+    fn a_new_recording_takes_over_and_the_old_one_adds_nothing() {
+        let shown = Shown::default();
+        let mut place = Place::default();
+        shown.begin(1, b"h1");
+        shown.add(1, Kind::Block, b"old").unwrap();
+        assert_eq!(shown.next(&mut place, NOW).unwrap()[4], 0);
+        shown.begin(2, b"h2");
+        assert_eq!(shown.add(1, Kind::Block, b"late"), None);
+        shown.add(2, Kind::Block, b"new").unwrap();
+        assert_eq!(read(&shown, &mut place), text(&[(0, "h2"), (1, "new")]));
+    }
+
+    #[test]
+    fn the_errors_of_an_edit_come_after_the_recording_and_end_with_it() {
+        let shown = Shown::default();
+        let mut first = Place::default();
+        shown.broken(b"not yet");
+        assert_eq!(read(&shown, &mut first), text(&[(3, "not yet")]));
+        shown.loaded();
+        shown.begin(1, b"h");
+        assert_eq!(read(&shown, &mut first), text(&[(0, "h")]));
+        shown.broken(b"broken");
+        assert_eq!(read(&shown, &mut first), text(&[(3, "broken")]));
+        let mut second = Place::default();
+        assert_eq!(read(&shown, &mut second), text(&[(0, "h"), (3, "broken")]));
+        shown.mended(b"none");
+        assert_eq!(read(&shown, &mut first), text(&[(3, "none")]));
+        shown.begin(2, b"h2");
+        assert_eq!(read(&shown, &mut second), text(&[(0, "h2")]));
+    }
+
+    /// The run of an edit begins after the next edit is there already, and is broken.
+    #[test]
+    fn a_recording_that_begins_late_keeps_the_errors_of_the_next_edit() {
+        let shown = Shown::default();
+        let mut place = Place::default();
+        shown.loaded();
+        shown.broken(b"broken");
+        shown.begin(2, b"h2");
+        assert_eq!(read(&shown, &mut place), text(&[(0, "h2"), (3, "broken")]));
+        shown.begin(1, b"h1");
+        assert_eq!(read(&shown, &mut place), []);
+    }
+
+    /// What cannot be run leaves the last recording, and says nothing over a newer edit.
+    #[test]
+    fn a_model_that_cannot_be_run_leaves_what_is_shown() {
+        let shown = Shown::default();
+        let mut place = Place::default();
+        shown.begin(1, b"h");
+        shown.loaded();
+        shown.refused(b"no seed");
+        assert_eq!(read(&shown, &mut place), text(&[(0, "h"), (3, "no seed")]));
+        shown.broken(b"broken");
+        shown.refused(b"no seed");
+        assert_eq!(read(&shown, &mut place), text(&[(3, "broken")]));
+    }
+
+    /// The errors of an edit go before those of the run it did not replace, which are
+    /// said again once the edit is taken back.
+    #[test]
+    fn a_failed_run_says_why() {
+        let shown = Shown::default();
+        let mut place = Place::default();
+        shown.begin(1, b"h");
+        shown.add(1, Kind::End, b"e").unwrap();
+        shown.failed(1, b"stalled");
+        // The page tells a failed run from a broken file by the end that came before.
+        let whole = text(&[(0, "h"), (2, "e"), (3, "stalled")]);
+        assert_eq!(read(&shown, &mut place), whole);
+        assert_eq!(read(&shown, &mut Place::default()), whole);
+        shown.broken(b"broken");
+        shown.failed(1, b"stalled");
+        assert_eq!(read(&shown, &mut place), text(&[(3, "broken")]));
+        shown.mended(b"none");
+        assert_eq!(read(&shown, &mut place), text(&[(3, "stalled")]));
+        shown.begin(2, b"h2");
+        shown.failed(1, b"stalled");
+        assert_eq!(read(&shown, &mut place), text(&[(0, "h2")]));
+    }
+
+    #[test]
+    fn a_waiting_page_wakes() {
+        let shown = Shown::default();
+        std::thread::scope(|scope| {
+            let page = scope.spawn(|| shown.next(&mut Place::default(), Duration::from_mins(1)));
+            shown.begin(1, b"h");
+            assert_eq!(page.join().unwrap().unwrap()[5..], *b"h");
+        });
+    }
+}

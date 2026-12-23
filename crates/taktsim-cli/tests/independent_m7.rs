@@ -2099,6 +2099,14 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
+    // M30b (ADR-0063 §6): it goes on until it is ended, so it has no budget.
+    CommandRow {
+        name: "view",
+        flags: &["<model>", "--set", "--port", "--no-open", "--format"],
+        codes: &[0, 1, 7, 101],
+        writes: false,
+        long_running: true,
+    },
     CommandRow {
         name: "trace query",
         flags: &[
@@ -2300,7 +2308,7 @@ fn describe_states_the_table_of_commands() {
             .collect();
         assert_eq!(have_codes, *codes, "{name}");
         assert_eq!(entry["long_running"], *long_running, "{name}");
-        if *long_running {
+        if *long_running && *name != "view" {
             let budget: Vec<&str> = entry["budget"]["flags"]
                 .as_array()
                 .unwrap()
@@ -2317,6 +2325,10 @@ fn describe_states_the_table_of_commands() {
         let example = example_here(&dir, entry["example"].as_str().unwrap());
         let words = shell_words(&example);
         assert_eq!(words[0], "taktsim", "{name}");
+        if *name == "view" {
+            // It would not end: `view.rs` runs it.
+            continue;
+        }
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let out = taktsim(&dir, &words[1..]);
         assert_eq!(out.code, 0, "{example}: {}", out.stderr);

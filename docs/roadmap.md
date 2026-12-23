@@ -600,7 +600,7 @@ In this order:
 | No function gives the reason a station waits | its shape in ADR-0061 §4, the reasons in M31 |
 | The loader does not say which files to watch | M30b |
 | `trace query` leaves out what a record says (its order, unit, variant) | M31 |
-| Error messages exist only in English, and D7 asks for every text in both languages | **open: the owner decides before M32** |
+| Error messages exist only in English, and D7 asks for every text in both languages | they stay in English, under a heading in the viewer's language (owner, 2026-12-23) |
 | An included file cannot bring its own materials and products | v0.5 |
 | The domain framework in a crate of its own | when the first component package that is not a production line comes, not before v0.4 |
 | Which other internals the crates export, and a rule for `#[non_exhaustive]` | before v1.0 |
@@ -620,7 +620,7 @@ means, fit beside any milestone.
 | D4 | The viewer shows the same state as the engine at any replayed event, shown at every event of every reference model, and `view focus` brings it to the named component at the stated time | the recording in M29, the viewer in M31; `view focus` in M32 |
 | D5 | The smoothness targets (spec §14, scrubbing among them) are met, or revised in an ADR, with measurements on the laptop ADR-0010 names | M31, M33 |
 | D6 | The viewer works with outside network access blocked, asks no other address than its own local server, and that server answers this machine only | M30b |
-| D7 | Every state can be told apart without colour, in the light and the dark theme, and every text exists in German and English | M32 |
+| D7 | Every state can be told apart without colour, in the light and the dark theme, and every text of the viewer exists in German and English; an error about a model file stays in English under a heading in the viewer's language (owner, 2026-12-23) | M32 |
 | D8 | With a release rule by priority, of the orders whose release date has come the one with the highest priority starts first, on a hand-computed case; a due order delivered short does not count as on time and in full | M27 |
 
 ---
@@ -715,11 +715,9 @@ parallel track.
   nothing else to install, and nothing leaves the machine.
 
 **Depends on:** M28 and the owner's verdict on it, M29.
-**ADR:** the async boundary and the local server: whether it needs `tokio` or
-does without, how it refuses other machines and other web pages, how the
-viewer gets into the program, and which crate holds it, as the engine crates
-have no network code. It also settles the format of `*.layout.json`, with its
-schema, and amends 0019 for `taktsim view`.
+**ADR:** 0063, the local server: no async runtime, who is answered, how the
+viewer gets into the program, and where it lives. The format of
+`*.layout.json`, with its schema, is still to be settled, with M30a.
 **Proves:** D2, D3 but for the moment shown, D6. **Size:** large.
 **Try it:** `taktsim view` on the Try it's line; then ask an agent to add a
 station and watch it appear.
@@ -760,10 +758,8 @@ Claude Code Desktop; the presentation view (spec §14); German and English
 complete; states told apart by pattern and icon; use by keyboard; lower quality before dropped frames.
 **Depends on:** M31; the plugin's first half.
 **ADR:** amends 0019 for `view focus`.
-**Open, for the owner, before it starts:** the loader's error messages exist
-only in English, about 50 kinds. The review proposes German for everything the
-viewer itself says, and an error's own sentence in English under a German
-heading; D7 and spec §14 would say so. The other way is to translate them all.
+**Decided (owner, 2026-12-23):** the loader's error messages stay in English,
+under a German heading when the viewer is in German.
 **Proves:** D7, D4 in full. **Size:** medium.
 **Try it:** in Claude Code Desktop, ask what holds the line up, and be shown
 it.

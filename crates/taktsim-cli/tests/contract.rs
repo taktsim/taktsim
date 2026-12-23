@@ -355,6 +355,7 @@ fn describe_carries_its_format_version_and_schema() {
             "store show",
             "trace query",
             "validate",
+            "view",
             "what-if"
         ])
     );

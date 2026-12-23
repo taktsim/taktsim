@@ -1272,6 +1272,10 @@
         },
         "type": {
           "type": "string"
+        },
+        "url": {
+          "description": "For view.ready: the address of the page, on this machine only.",
+          "type": "string"
         }
       },
       "required": [

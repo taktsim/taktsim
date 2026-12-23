@@ -1,0 +1,386 @@
+//! `taktsim view` as a process (ADR-0063): what a page gets while its model is edited,
+//! what everyone else gets, and when the command does not start.
+
+mod support;
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::process::{Child, ChildStderr, Command, Stdio};
+use std::time::Duration;
+
+use support::Dir;
+use taktsim_model::{Format, Json, parse};
+
+const LINE: &str = "format: \"1.0\"\nmodel: {name: line, seed: 7}\n\
+    experiment: {type: terminating, horizon: 1h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+    include: [cut.yaml]\norders: {from: orders.csv}\n\
+    components:\n  - {id: source, type: Source, releases: orders}\n  - {id: sink, type: Sink}\n\
+    flow: [[source, cut, sink]]\n";
+const CUT: &str = "components: [{id: cut, type: Machine, cycle_time: 1min}]\n";
+const ORDERS: &str = "id,quantity,release,due\nA,4 parts,2026-03-02T06:00,2026-03-02T10:00\n";
+
+/// A run whose clock stops: a cycle time whose draws almost all round to 0 ns.
+const CLOCK_STOPS: &str = "format: \"1.0\"\nmodel: {name: line, seed: 1}\n\
+    experiment: {type: terminating, horizon: 1h}\n\
+    components:\n  - {id: source, type: Source}\n\
+    \x20 - {id: cut, type: Machine, cycle_time: {dist: gamma, mean: 1s, cv: 1000000}}\n\
+    \x20 - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n";
+
+/// Longer than any answer takes, so that a test that would hang fails.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+fn dir() -> Dir {
+    let dir = Dir::new();
+    dir.write("line.yaml", LINE);
+    dir.write("cut.yaml", CUT);
+    dir.write("orders.csv", ORDERS);
+    dir
+}
+
+/// A running `taktsim view`, stopped when dropped.
+struct View {
+    process: Child,
+    port: u16,
+    /// Kept open, so that what it says later has somewhere to go.
+    said: BufReader<ChildStderr>,
+}
+
+#[allow(clippy::unwrap_used)] // test helper
+impl View {
+    /// Starts it and waits until it says where the page is; what it said before, by type.
+    fn start(dir: &Dir) -> (Self, Vec<String>) {
+        Self::start_with(dir, &[])
+    }
+
+    fn start_with(dir: &Dir, sets: &[&str]) -> (Self, Vec<String>) {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_taktsim"))
+            .args(["view", "line.yaml", "--no-open", "--format", "json"])
+            .args(sets.iter().flat_map(|set| ["--set", set]))
+            .current_dir(dir.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let said = BufReader::new(process.stderr.take().unwrap());
+        let mut view = Self {
+            process,
+            port: 0,
+            said,
+        };
+        let mut before = Vec::new();
+        while view.port == 0 {
+            let line = view.line();
+            if line["type"] == "view.ready" {
+                let url = line["url"].as_str().unwrap();
+                let port = url.strip_prefix("http://127.0.0.1:").unwrap();
+                view.port = port.strip_suffix('/').unwrap().parse().unwrap();
+            } else {
+                before.push(line["type"].as_str().unwrap().to_owned());
+            }
+        }
+        (view, before)
+    }
+
+    /// The next line on stderr.
+    fn line(&mut self) -> Json {
+        let mut line = String::new();
+        assert_ne!(self.said.read_line(&mut line).unwrap(), 0, "it ended");
+        json(line.as_bytes())
+    }
+
+    /// The type of the next line on stderr.
+    fn says(&mut self) -> String {
+        self.line()["type"].as_str().unwrap().to_owned()
+    }
+
+    fn ask(&self, path: &str, headers: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        stream.set_read_timeout(Some(PATIENCE)).unwrap();
+        let request = format!("GET {path} HTTP/1.1\r\n{headers}\r\n");
+        stream.write_all(request.as_bytes()).unwrap();
+        stream
+    }
+
+    /// The status, the head and the body of a whole answer.
+    fn get(&self, path: &str, headers: &str) -> (u16, String, Vec<u8>) {
+        let mut answer = Vec::new();
+        self.ask(path, headers).read_to_end(&mut answer).unwrap();
+        let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let head = String::from_utf8(answer[..end].to_vec()).unwrap();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        (status, head, answer[end + 4..].to_vec())
+    }
+
+    fn own(&self) -> String {
+        format!("Host: 127.0.0.1:{}\r\n", self.port)
+    }
+
+    /// A page that has asked for the recording.
+    fn page(&self) -> Page {
+        let mut stream = BufReader::new(self.ask("/recording", &self.own()));
+        let mut status = String::new();
+        stream.read_line(&mut status).unwrap();
+        assert_eq!(status, "HTTP/1.1 200 OK\r\n");
+        let mut line = status;
+        while line != "\r\n" {
+            line.clear();
+            stream.read_line(&mut line).unwrap();
+        }
+        Page(stream)
+    }
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+struct Page(BufReader<TcpStream>);
+
+#[allow(clippy::unwrap_used)] // test helper
+impl Page {
+    /// The next frame that says something: its kind and its payload.
+    fn next(&mut self) -> (u8, Vec<u8>) {
+        loop {
+            let mut length = [0; 4];
+            self.0.read_exact(&mut length).unwrap();
+            let mut frame = vec![0; u32::from_le_bytes(length) as usize];
+            self.0.read_exact(&mut frame).unwrap();
+            let payload = frame.split_off(1);
+            if frame != [4] {
+                return (frame[0], payload);
+            }
+        }
+    }
+
+    /// A whole recording that starts here: its header and its end.
+    fn recording(&mut self) -> (Json, Json) {
+        let (kind, header) = self.next();
+        assert_eq!(kind, 0);
+        let mut blocks = 0;
+        let end = loop {
+            let (kind, payload) = self.next();
+            if kind == 2 {
+                break json(&payload);
+            }
+            assert_eq!(kind, 1, "only blocks come between a header and an end");
+            blocks += 1;
+        };
+        assert_eq!(end["blocks"], Json::from(blocks));
+        (json(&header), end)
+    }
+
+    /// The types of the errors it is told of.
+    fn errors(&mut self) -> Vec<String> {
+        let (kind, payload) = self.next();
+        assert_eq!(kind, 3);
+        let said = json(&payload);
+        assert_eq!(said["file"], "line.yaml");
+        let errors = said["errors"].as_array().unwrap();
+        errors
+            .iter()
+            .map(|e| e["type"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+#[allow(clippy::unwrap_used)] // test helper
+fn json(bytes: &[u8]) -> Json {
+    let text = std::str::from_utf8(bytes).unwrap();
+    parse(text, Format::Json).unwrap().to_json()
+}
+
+/// Every file the model is made of is followed. A file that does not load leaves the
+/// recording in place, and taking the mistake back starts no new one.
+#[test]
+fn a_page_follows_the_model_while_it_is_edited() {
+    let dir = dir();
+    let (mut view, before) = View::start(&dir);
+    assert_eq!(before, [""; 0]);
+    let mut page = view.page();
+    let (header, end) = page.recording();
+    assert_eq!(header["run"], Json::from(1));
+    assert_eq!(header["file"], "line.yaml");
+    assert_eq!(end["complete"], true);
+
+    // An included file, then the orders: each a new recording on the same connection.
+    dir.write("cut.yaml", &CUT.replace("1min", "2min"));
+    let (header, _) = page.recording();
+    assert_eq!(header["run"], Json::from(2));
+    dir.write("orders.csv", &ORDERS.replace("4 parts", "5 parts"));
+    let (header, _) = page.recording();
+    assert_eq!(header["run"], Json::from(3));
+
+    dir.write("line.yaml", &LINE.replace("type: Sink", "type: Sinc"));
+    assert_eq!(page.errors(), ["model.unknown_value"]);
+    assert_eq!(view.says(), "model.unknown_value");
+    // A page opened now gets the last recording and what is wrong since.
+    let mut late = view.page();
+    assert_eq!(late.recording().0["run"], Json::from(3));
+    assert_eq!(late.errors(), ["model.unknown_value"]);
+
+    dir.write("line.yaml", LINE);
+    assert_eq!(page.errors(), [""; 0]);
+    dir.write("line.yaml", &LINE.replace("horizon: 1h", "horizon: 2h"));
+    assert_eq!(page.recording().0["run"], Json::from(4));
+}
+
+/// The first version may be broken: the page shows why, and then the line.
+#[test]
+fn a_model_that_does_not_load_yet_is_waited_for() {
+    let dir = dir();
+    std::fs::remove_file(dir.path().join("cut.yaml")).unwrap();
+    let (view, before) = View::start(&dir);
+    assert_eq!(before, ["model.io"]);
+    let mut page = view.page();
+    assert_eq!(page.errors(), ["model.io"]);
+    dir.write("cut.yaml", CUT);
+    assert_eq!(page.recording().0["run"], Json::from(1));
+}
+
+/// A value set on the command line holds for each version of the file.
+#[test]
+fn a_value_that_is_set_stays_set() {
+    let dir = dir();
+    let (view, _) = View::start_with(&dir, &["experiment.horizon=3h"]);
+    let mut page = view.page();
+    assert_eq!(page.recording().0["doc"]["experiment"]["horizon"], "3h");
+    dir.write("cut.yaml", &CUT.replace("1min", "2min"));
+    let (header, _) = page.recording();
+    assert_eq!(header["doc"]["experiment"]["horizon"], "3h");
+}
+
+/// A run that stops is shown up to there and says why: first in its end, then as errors.
+/// By that order, and by their being the same, the page tells it from a file that does
+/// not load.
+#[test]
+fn a_run_that_stops_says_why_after_its_end() {
+    let dir = Dir::new();
+    dir.write("line.yaml", CLOCK_STOPS);
+    let (view, _) = View::start(&dir);
+    for mut page in [view.page(), view.page()] {
+        let (_, end) = page.recording();
+        assert_eq!(end["complete"], false);
+        let (kind, payload) = page.next();
+        assert_eq!(kind, 3);
+        assert_eq!(json(&payload)["errors"], end["errors"]);
+    }
+}
+
+/// A model that cannot be run at all leaves the last recording: here one without a seed.
+#[test]
+fn a_model_that_cannot_be_run_leaves_the_last_one() {
+    let dir = dir();
+    let random = "cycle_time: {dist: exponential, mean: 1min}";
+    dir.write("cut.yaml", &CUT.replace("cycle_time: 1min", random));
+    let (view, _) = View::start(&dir);
+    let mut page = view.page();
+    let (first, _) = page.recording();
+    dir.write("line.yaml", &LINE.replace(", seed: 7", ""));
+    assert_eq!(page.errors(), ["run.no_seed"]);
+    dir.write("line.yaml", "format: [");
+    assert_eq!(page.errors().len(), 1);
+    dir.write("line.yaml", &LINE.replace(", seed: 7", ""));
+    assert_eq!(page.errors(), ["run.no_seed"]);
+    let mut late = view.page();
+    assert_eq!(late.recording().0, first);
+    assert_eq!(late.errors(), ["run.no_seed"]);
+    dir.write("line.yaml", LINE);
+    page.recording();
+}
+
+/// The program holds every file its page names, and forbids it every other address.
+#[test]
+fn the_page_is_whole_and_asks_nobody_else() {
+    let (view, _) = View::start(&dir());
+    let (status, head, index) = view.get("/", &view.own());
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Security-Policy: default-src 'none';"));
+    assert!(head.contains("connect-src 'self'"));
+    assert!(!head.contains("Access-Control"));
+    // An old page would take a recording of another build for its own.
+    assert!(head.contains("Cache-Control: no-store"));
+    let (_, _, style) = view.get("/viewer.css", &view.own());
+    let text = String::from_utf8([index, style].concat()).unwrap();
+    let named = regex::Regex::new(r#"(?:src=|href=|url\()["']?(?:\./)?([^"')]+)"#).unwrap();
+    let mut files = 0;
+    for name in named.captures_iter(&text).map(|c| c[1].to_owned()) {
+        if name.starts_with("data:") {
+            continue;
+        }
+        let (status, _, body) = view.get(&format!("/{name}"), &view.own());
+        assert_eq!((status, body.is_empty()), (200, false), "{name}");
+        files += 1;
+    }
+    assert!(files >= 2, "{text}");
+}
+
+/// Another machine cannot reach the port, and another page on this one gets nothing.
+#[test]
+fn nobody_else_is_answered() {
+    let (view, _) = View::start(&dir());
+    // Another address, though of this machine: it listens on 127.0.0.1 alone.
+    let other = SocketAddr::from(([127, 0, 0, 2], view.port));
+    assert!(TcpStream::connect_timeout(&other, Duration::from_secs(1)).is_err());
+    let own = view.own();
+    for (path, headers, status) in [
+        ("/recording", "Host: evil.example\r\n".to_owned(), 403),
+        ("/recording", String::new(), 403),
+        (
+            "/recording",
+            format!("{own}Origin: http://evil.example\r\n"),
+            403,
+        ),
+        (
+            "/viewer.js",
+            format!("{own}Sec-Fetch-Site: same-site\r\n"),
+            403,
+        ),
+        ("/line.yaml", own.clone(), 404),
+        ("/../line.yaml", own.clone(), 404),
+        ("/", own, 200),
+    ] {
+        let (got, _, body) = view.get(path, &headers);
+        assert_eq!(got, status, "{path} {headers}");
+        assert_eq!(body.is_empty(), status != 200);
+    }
+}
+
+#[test]
+fn it_does_not_start_without_a_model_or_a_port() {
+    let dir = dir();
+    let (view, _) = View::start(&dir);
+    let port = view.port.to_string();
+    for (args, code, error) in [
+        (vec!["view", "none.yaml"], 7, "model.io"),
+        (vec!["view", "orders.csv"], 1, "model.not_allowed"),
+        (vec!["view", "line.yaml", "--port", &port], 7, "view.port"),
+        (vec!["view", "line.yaml", "--port", "0"], 1, "args."),
+        (vec!["view", "line.yaml", "--set", "x"], 1, "set."),
+    ] {
+        let mut args = args;
+        args.extend(["--no-open", "--format", "json"]);
+        let outcome = dir.taktsim(&args);
+        assert_eq!(outcome.code, code, "{args:?}: {}", outcome.stderr);
+        assert!(
+            outcome.stderr.contains(error),
+            "{args:?}: {}",
+            outcome.stderr
+        );
+        assert_eq!(outcome.stdout, "");
+    }
+}
+
+/// Ctrl+C is how it ends, so that is no failure.
+#[cfg(unix)]
+#[test]
+fn it_ends_with_0_when_a_signal_comes() {
+    let (mut view, _) = View::start(&dir());
+    let pid = view.process.id().to_string();
+    let sent = Command::new("kill").args(["-INT", &pid]).status().unwrap();
+    assert!(sent.success());
+    assert_eq!(view.process.wait().unwrap().code(), Some(0));
+}
