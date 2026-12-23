@@ -2549,17 +2549,33 @@ fn short_ratio(v: f64) -> String {
     }
 }
 
-/// The error rates measured for `prediction_both_spreads` with `m` shifts (ADR-0042 §2,
-/// amended by ADR-0043): under campaigns, at correlation 0.5 between neighbours and at
-/// 0.8; and with independent extra variation when the model's own shifts offset each
-/// other within a run (lag-1 correlation −0.5; more when stronger, 13 % at −0.8 with 9
-/// shifts, as the review of PR #146 measured).
-const fn campaign_rates(m: usize) -> (&'static str, &'static str, &'static str) {
-    match m {
-        0..=2 => ("26 %", "not measured at 0.8", "18 %"),
-        3 => ("21 %", "not measured at 0.8", "8.8 %"),
-        4..=16 => ("24 %", "52 % at 0.8, measured at 9 shifts", "9 %"),
-        17.. => ("8.9 %", "20 % at 0.8, measured at 29 shifts", "6.7 %"),
+/// The error rates measured for `prediction_both_spreads` over some number of shifts, each
+/// the worst found over the plant's extra variation, rounded (ADR-0043's table).
+struct ShiftRates {
+    /// Extra variation in campaigns, neighbouring shifts correlated 0.5.
+    campaigns: &'static str,
+    /// The same, correlated 0.8.
+    strong_campaigns: &'static str,
+    /// Independent extra variation, the model's own shifts offsetting each other within
+    /// a run: lag-1 correlation −0.5.
+    offsetting: &'static str,
+    /// The same, −0.8.
+    strong_offsetting: &'static str,
+}
+
+/// The rates with `m` shifts.
+const fn shift_rates(m: usize) -> ShiftRates {
+    let (campaigns, strong_campaigns, offsetting, strong_offsetting) = match m {
+        0..=2 => ("29 %", "37 %", "20 %", "28 %"),
+        3 => ("21 %", "35 %", "13 %", "15 %"),
+        4..=16 => ("26 %", "54 %", "11 %", "18 %"),
+        17.. => ("11 %", "25 %", "7 %", "10 %"),
+    };
+    ShiftRates {
+        campaigns,
+        strong_campaigns,
+        offsetting,
+        strong_offsetting,
     }
 }
 
@@ -2568,29 +2584,35 @@ const fn campaign_rates(m: usize) -> (&'static str, &'static str, &'static str) 
 fn shift_assumption(method: Method, m: usize) -> Option<String> {
     match method {
         Method::PredictionBothSpreads => {
-            let (half, strong, offset) = campaign_rates(m);
+            let ShiftRates {
+                campaigns,
+                strong_campaigns,
+                offsetting,
+                strong_offsetting,
+            } = shift_rates(m);
             let offsetting = if m == 2 {
                 format!(
-                    "; with two shifts the plant's spread rests on one degree of freedom: measured up to 13 % even with independent shifts, and up to {offset} if the model's shifts offset each other within a run (work carried from one shift to the next; lag-1 correlation −0.5, more when stronger)"
+                    "; with two shifts the plant's spread rests on one degree of freedom: measured up to 13 % even with independent shifts, and up to {offsetting} if the model's shifts offset each other within a run (work carried from one shift to the next; lag-1 correlation −0.5; {strong_offsetting} at −0.8)"
                 )
             } else {
                 format!(
-                    "; if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to {offset} even with independent shifts (lag-1 correlation −0.5; more when stronger, e.g. 13 % at −0.8 with 9 shifts)"
+                    "; if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to {offsetting} even with independent shifts (lag-1 correlation −0.5; {strong_offsetting} at −0.8)"
                 )
             };
             Some(format!(
-                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 ({strong}){offsetting}"
+                "the plant's variation beyond the model's is taken as independent from shift to shift (between batches of about √m shifts, from 17 shifts); if it runs in campaigns the error rate is higher: with {m} shifts, measured up to {campaigns} with neighbouring shifts correlated 0.5 and {strong_campaigns} at 0.8{offsetting}"
             ))
         }
         Method::MeasuredOnly => Some(if m >= 17 {
-            "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): measured up to 8 % if neighbouring shifts are correlated 0.5 and 20 % at 0.8".to_owned()
-        } else if m < 3 {
-            format!(
-                "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): not measured with {m} shifts; from 3 to 16 shifts, measured up to 25 % if neighbouring shifts are correlated 0.5 and 53 % at 0.8"
-            )
+            "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): measured up to 10 % if neighbouring shifts are correlated 0.5 and 25 % at 0.8".to_owned()
         } else {
+            let (half, strong) = if m <= 2 {
+                ("9 %", "15 %")
+            } else {
+                ("26 %", "54 %")
+            };
             format!(
-                "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): with {m} shifts, measured up to 25 % if neighbouring shifts are correlated 0.5 and 53 % at 0.8"
+                "the model holds this value constant, so the measured shifts are taken as independent (between batches of about √m shifts, from 17 shifts): with {m} shifts, measured up to {half} if neighbouring shifts are correlated 0.5 and {strong} at 0.8"
             )
         }),
         Method::Welch
@@ -3353,8 +3375,42 @@ fn internal(error: &taktsim_stats::StatsError) -> Failure {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{PeriodUndefined, fixed, secs, short, side_accuracy};
+    use taktsim_stats::Method;
+
+    use super::{PeriodUndefined, fixed, secs, shift_assumption, short, side_accuracy};
     use crate::result::AccuracyKind;
+
+    /// The rates of ADR-0043's table and ADR-0042 §4 at the edges of each band of shifts:
+    /// correlated 0.5, correlated 0.8, offsetting −0.5 and −0.8; then a constant model's.
+    #[test]
+    fn the_stated_rates_are_those_measured() {
+        let few = ["26 %", "54 %", "11 %", "18 %"];
+        let many = ["11 %", "25 %", "7 %", "10 %"];
+        for (m, [half, strong, offset, more], [constant, constant_strong]) in [
+            (2, ["29 %", "37 %", "20 %", "28 %"], ["9 %", "15 %"]),
+            (3, ["21 %", "35 %", "13 %", "15 %"], ["26 %", "54 %"]),
+            (4, few, ["26 %", "54 %"]),
+            (16, few, ["26 %", "54 %"]),
+            (17, many, ["10 %", "25 %"]),
+            (60, many, ["10 %", "25 %"]),
+        ] {
+            let both = shift_assumption(Method::PredictionBothSpreads, m).unwrap();
+            for part in [
+                format!(
+                    "with {m} shifts, measured up to {half} with neighbouring shifts correlated 0.5 and {strong} at 0.8;"
+                ),
+                format!("up to {offset} "),
+                format!("lag-1 correlation −0.5; {more} at −0.8)"),
+            ] {
+                assert!(both.contains(&part), "{m}: {part} in {both}");
+            }
+            let alone = shift_assumption(Method::MeasuredOnly, m).unwrap();
+            let part = format!(
+                "measured up to {constant} if neighbouring shifts are correlated 0.5 and {constant_strong} at 0.8"
+            );
+            assert!(alone.contains(&part), "{m}: {part} in {alone}");
+        }
+    }
 
     /// Values whose spread no number can hold have no interval; that is said.
     #[test]

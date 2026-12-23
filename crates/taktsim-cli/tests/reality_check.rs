@@ -219,8 +219,8 @@ fn the_reality_check_is_judged() {
     let assumes = document["error_rate"]["assumes"].as_array().unwrap();
     assert!(
         assumes.iter().filter_map(|a| a.as_str()).any(|a| {
-            a.contains("with 5 shifts, measured up to 24 % with neighbouring shifts correlated 0.5 (52 % at 0.8, measured at 9 shifts)")
-                && a.contains("if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to 9 % even with independent shifts")
+            a.contains("with 5 shifts, measured up to 26 % with neighbouring shifts correlated 0.5 and 54 % at 0.8")
+                && a.contains("if the model's shifts offset each other within a run (work carried from one shift to the next), measured up to 11 % even with independent shifts (lag-1 correlation −0.5; 18 % at −0.8)")
         }),
         "{assumes:?}"
     );
