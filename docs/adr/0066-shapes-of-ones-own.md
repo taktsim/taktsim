@@ -101,7 +101,8 @@ count as they are drawn, with 24 corners. Limits, which only rise within a versi
 
 Machine, Assembly, Split and Inspection can have a shape. The others keep their symbols: a Source has
 no work to show, a rack shows by its places how full it is, a Sink by its pile what was delivered. An
-id of one of these, or one not in the model, is no error; `taktsim shapes` says so.
+id of one of these, or one not in the model, is no error, as an edit may bring it back; `taktsim
+shapes` says so.
 
 ### 4. The state belongs to the viewer
 
