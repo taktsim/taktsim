@@ -6,9 +6,9 @@ It calculates nothing about the run; that is Rust's part.
 Needs Node 22.18 or later.
 
 ```sh
-npm ci
-npm run check    # types, ESLint, formatting, and that src/generated is fresh
-npm test         # node --test
+npm ci --ignore-scripts
+npm run check    # types, Oxlint, Oxfmt, and that src/generated is fresh
+npm test         # Vitest
 npm run build    # writes the page into crates/taktsim-cli/viewer, which is committed
 npm run types    # writes src/generated/model.ts again after a change of schemas/model
 ```
