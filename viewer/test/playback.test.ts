@@ -10,7 +10,7 @@ import { english } from '../src/words.ts';
 const FILE = 'line.yaml';
 const typo: LoadError[] = [{ type: 'model.value', message: 'no such type' }];
 const stalled: LoadError[] = [{ type: 'run.stalled', message: 'nothing moves' }];
-const run = (end: number, complete = false): { end: number; complete: boolean } => ({ end, complete });
+const run = (end: number, complete = false): Playable & { end: number } => ({ end, complete, again: () => undefined });
 
 /** A page that plays a whole run of 1,000 s and stands at 500 s. */
 function watching(): { play: Playback<Playable>; lines: () => string[] } {
@@ -77,6 +77,47 @@ test('an edited model whose run fails: the reason stays, and the page does not w
   play.play(true);
   play.advance(10);
   assert.deepEqual([play.playing, lines()], [false, reason]);
+});
+
+test('the same run once more: the moment stays, and so does the error until the server speaks of it', () => {
+  const play = new Playback<Playable>();
+  const log: string[] = [];
+  const begin = (header: string): void => {
+    const recording = { ...run(1000), again: () => log.push(`${header} again`) };
+    play.begin(
+      header,
+      () => {
+        log.push(header);
+        return recording;
+      },
+      0,
+    );
+  };
+  const lines = (): string[] => noticeLines(english, play);
+  const error = ['line.yaml does not load. You see the last version that did.', 'no such type'];
+  begin('first');
+  const first = play.change(0);
+  play.finish([]);
+  play.seek(500);
+  play.report(FILE, typo);
+  begin('first');
+  assert.deepEqual(
+    [log, play.newest, play.time, play.stale, lines()],
+    [['first', 'first again'], first, 500, true, error],
+  );
+  // Its blocks and its end come again: the server has not spoken of the file yet.
+  play.finish([]);
+  assert.deepEqual([play.stale, lines()], [true, error]);
+  play.report(FILE, []);
+  assert.deepEqual([play.stale, lines()], [false, []]);
+  // A version that is still waited for is the newest run too.
+  begin('second');
+  begin('second');
+  assert.deepEqual(log.slice(2), ['second', 'second again']);
+  // Another run is a new version of the file, which loaded.
+  play.report(FILE, typo);
+  begin('third');
+  assert.deepEqual([log.at(-1), play.stale, lines()], ['third', false, []]);
 });
 
 test('an old drawing that plays to its end keeps the error', () => {

@@ -11,6 +11,8 @@ export interface Playable {
   readonly end: number;
   /** Nothing more comes. */
   complete: boolean;
+  /** The same run comes from its start once more. */
+  again(): void;
 }
 
 /** What is wrong with the last edit. It holds until the server says otherwise, whatever else happens. */
@@ -35,6 +37,8 @@ export class Playback<R extends Playable> {
   remark: Remark | null = null;
   /** A new version whose moment has not arrived yet, and since when it is waited for. */
   #next: { recording: R; since: number } | null = null;
+  /** The header of the newest run. */
+  #header = '';
   /** The errors the newest run ended with, as text; none while it goes on. */
   #failed = '';
 
@@ -48,14 +52,23 @@ export class Playback<R extends Playable> {
     return this.problem !== null && !this.problem.ofRun && this.shown !== null;
   }
 
+  /**
+   * A run comes from its start. After a lost connection, or when a hidden page is seen again, it is the one that the page
+   * has: a run follows from what its header says. What has arrived then stays, and the page goes on where it was. So do
+   * the errors of the last edit: the server speaks of them again only behind the blocks, which can take many seconds.
+   */
+  begin(header: string, recording: () => R, now: number): void {
+    if (header === this.#header && this.newest !== null) {
+      this.newest.again();
+      return;
+    }
+    this.#header = header;
+    this.start(recording(), now);
+  }
+
   start(recording: R, now: number): void {
     this.#next = { recording, since: now };
     this.#failed = '';
-    this.problem = null;
-  }
-
-  /** The newest run comes once more, after the connection was lost. The errors of the last edit follow, if any hold. */
-  again(): void {
     this.problem = null;
   }
 
