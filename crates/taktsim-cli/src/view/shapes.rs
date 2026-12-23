@@ -69,6 +69,8 @@ impl ShapesFile {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, SystemTime};
+
     use super::*;
     use crate::args::Format;
 
@@ -81,9 +83,16 @@ mod tests {
         let mut file = ShapesFile::beside(&dir.join("line.yaml"));
         let shown = Shown::new(b"");
         let voice = Voice::new(std::io::sink(), Format::Text);
+        // Each one is a second later, as two that follow at once can have the same time.
+        let mut time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
         let mut said = |text: Option<&str>| {
+            time += Duration::from_secs(1);
             match text {
-                Some(text) => std::fs::write(&file.path, text).unwrap(),
+                Some(text) => {
+                    std::fs::write(&file.path, text).unwrap();
+                    let written = std::fs::File::options().write(true).open(&file.path);
+                    written.unwrap().set_modified(time).unwrap();
+                }
                 None => std::fs::remove_file(&file.path).unwrap_or_default(),
             }
             // Two looks alike, as a file is not read while it is written.

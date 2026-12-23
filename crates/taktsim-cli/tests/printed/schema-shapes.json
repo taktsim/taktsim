@@ -250,7 +250,7 @@
       "properties": {
         "at": {
           "$ref": "#/$defs/Place",
-          "description": "Where the middle of its underside is. The middle of the station on the floor, if left out. Not for a `bar`."
+          "description": "Where the middle of its underside is; 0 in each direction, if left out. Not for a `bar`."
         },
         "bar": {
           "$ref": "#/$defs/Bar"
@@ -479,7 +479,7 @@
       "properties": {
         "at": {
           "$ref": "#/$defs/Place",
-          "description": "Where the middle of its underside is. The middle of the station on the floor, if left out. Not for a `bar`."
+          "description": "Where the middle of its underside is; 0 in each direction, if left out. Not for a `bar`."
         },
         "bar": {
           "$ref": "#/$defs/Bar"

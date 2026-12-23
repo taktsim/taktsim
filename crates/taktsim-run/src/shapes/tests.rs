@@ -93,16 +93,22 @@ fn a_part_is_one_solid() {
             .1
             .contains("`box`, `cylinder`, `wedge` or `bar`")
     );
+    // Of a second key no value would do, so it is the part that is wrong.
     let two = part(&format!("{{box: {size}, cylinder: {size}}}"));
-    assert_eq!(two[0].0, ".cylinder");
+    assert_eq!(two[0].0, "");
+    assert!(two[0].1.contains("`cylinder` beside `box`"), "{two:?}");
     let bar = "bar: {from: {}, to: {up: 1}, thick: 0.1}";
-    assert_eq!(part(&format!("{{{bar}, at: {{up: 1}}}}"))[0].0, ".at");
+    let two = part(&format!("{{{bar}, at: {{up: 1}}}}"));
+    assert_eq!(two[0].0, "");
+    assert!(two[0].1.contains("`at` beside `bar`"), "{two:?}");
     assert_eq!(
         part("{bar: {from: {right: 1}, to: {right: 1}, thick: 0.1}}")[0].0,
         ".bar"
     );
     let both = format!("{{box: {size}, row: {{count: 2, step: {{}}}}, ring: {{count: 2}}}}");
-    assert_eq!(part(&both)[0].0, ".ring");
+    let two = part(&both);
+    assert_eq!(two[0].0, "");
+    assert!(two[0].1.contains("`ring` beside `row`"), "{two:?}");
 }
 
 /// Each number has its limits, and each word its few choices.
@@ -280,7 +286,7 @@ fn a_motion_is_a_slide_or_a_turn() {
     let moving = |motion: &str| paths(&with(TABLE, &format!("    motions: {{m: {motion}}}\n")));
     assert_eq!(moving("{course: swing}"), ["shapes.s.motions.m"]);
     let both = "{slide: {right: 1}, turn: {axis: right, degrees: 9}}";
-    assert_eq!(moving(both), ["shapes.s.motions.m.turn"]);
+    assert_eq!(moving(both), ["shapes.s.motions.m"]);
     assert_eq!(
         moving("{turn: {axis: up, degrees: 361}}"),
         ["shapes.s.motions.m.turn.degrees"]
@@ -306,6 +312,218 @@ fn names_that_are_used_are_described() {
     let (path, message) = wrong(&stations).remove(0);
     assert_eq!(path, "stations[\"b 1\"]");
     assert!(message.contains("unknown shape `t`"), "{message}");
+}
+
+/// `text` with the example of its only error in the place where that is.
+fn pasted(text: &str) -> String {
+    let errors = decode_str::<Shapes>(text, Format::Yaml).unwrap_err();
+    let error = errors.iter().next().unwrap();
+    assert_eq!(errors.iter().count(), 1, "{errors:?}");
+    let example = error.example().unwrap();
+    // One such as `size: …` says what to write at another key around it.
+    let keys = error.path().segments().iter().map(|segment| match segment {
+        Segment::Key(key) => key.clone(),
+        Segment::Index(at) => panic!("a list at {at}"),
+    });
+    let mut keys: Vec<String> = keys.collect();
+    let mut value = taktsim_model::parse(&example, Format::Yaml)
+        .unwrap()
+        .to_json();
+    let elsewhere = ["size", "motions", "shapes"].into_iter().find_map(|key| {
+        example.strip_prefix(key)?.strip_prefix(':')?;
+        Some((key, value.as_object()?.get(key)?.clone()))
+    });
+    if let Some((key, there)) = elsewhere {
+        keys.truncate(if key == "shapes" { 0 } else { 2 });
+        keys.push(key.to_owned());
+        value = there;
+    }
+    let file = taktsim_model::parse(text, Format::Yaml).unwrap().to_json();
+    placed(&file, &keys, value).to_string()
+}
+
+fn placed(file: &Json, keys: &[String], value: Json) -> Json {
+    let Some((key, others)) = keys.split_first() else {
+        return value;
+    };
+    let mut entries = file.as_object().unwrap().clone();
+    let old = entries.get(key).cloned().unwrap_or(Json::Null);
+    entries.insert(key.clone(), placed(&old, others, value));
+    Json::Object(entries)
+}
+
+/// Files with one error each, most of them in the smallest station.
+fn files_with_an_error() -> Vec<String> {
+    let small = |parts: &str| {
+        format!(
+            "{{oven: {{size: {{width: 0.2, depth: 0.2, height: 0.2}}, work: {{}}, parts: {{{parts}}}}}}}"
+        )
+    };
+    let body = "body: {box: {width: 0.2, depth: 0.2, height: 0.2}}";
+    let whole = small(body);
+    let shapes = |shapes: &str| format!("format: \"0.1\"\nshapes: {shapes}\n");
+    let many = |count: u32, of: &dyn Fn(u32) -> String| {
+        let all: Vec<String> = (0..count).map(of).collect();
+        all.join(", ")
+    };
+    vec![
+        "{}".to_owned(),
+        "shapes: {}\n".to_owned(),
+        "format: 0.1\n".to_owned(),
+        "format: \"0.2\"\n".to_owned(),
+        // Entries by name.
+        shapes("3"),
+        shapes(&whole) + "stations: [oven]\n",
+        shapes(&whole) + "stations: {weld: ovn}\n",
+        "format: \"0.1\"\nstations: {weld: oven}\n".to_owned(),
+        "format: \"0.1\"\nstations: {weld: \"new oven\"}\n".to_owned(),
+        "format: \"0.1\"\nunits: 3\n".to_owned(),
+        "format: \"0.1\"\nother_units: 3\n".to_owned(),
+        // Too many of them.
+        shapes(&format!(
+            "{{{}}}",
+            many(65, &|n| format!("s{n}: {}", &whole[7..whole.len() - 1]))
+        )),
+        format!(
+            "format: \"0.1\"\nunits: {{{}}}\n",
+            many(65, &|n| format!("u{n}: {{parts: {{{body}}}}}"))
+        ),
+        shapes(&small(&many(65, &|n| {
+            body.replace("body", &format!("p{n}"))
+        }))),
+        shapes(&small(&format!(
+            "{body}}}, motions: {{{}",
+            many(9, &|n| format!("m{n}: {{slide: {{up: 0.1}}}}"))
+        ))),
+        // A shape, and its room.
+        shapes("{oven: 3}"),
+        shapes(&small("")),
+        shapes(&small("body: 3")),
+        shapes(&whole.replace(
+            "depth: 0.2, height: 0.2}, work",
+            "depth: 0.2, height: 9}, work",
+        )),
+        shapes(&whole.replace("work: {}", "work: {right: 0.4, front: -0.05, up: -3}")),
+        shapes(&small("body: {box: {width: 0.2, depth: 0.2, height: 0.7}}")),
+        shapes(&small(
+            "body: {box: {width: 0.2, depth: 0.2, height: 0.2}, at: {up: -0.1}}",
+        )),
+        shapes(&small("body: {box: {width: 9, depth: 0.2, height: 0.2}}")),
+        // Motions.
+        shapes(&small(
+            "body: {box: {width: 0.2, depth: 0.2, height: 0.1}, moves: dip}",
+        )),
+        shapes(&small(&format!("{body}}}, motions: 3")).replace("3}}}", "3}}")),
+    ]
+}
+
+/// The same for a part of a unit.
+fn parts_with_an_error() -> Vec<String> {
+    let size = "{width: 0.1, depth: 0.1, height: 0.1}";
+    let bar = "bar: {from: {}, to: {up: 0.5}, thick: 0.1}";
+    let parts = [
+        "3",
+        "{}",
+        "{box: 3}",
+        "{cylinder: 3}",
+        "{wedge: 3}",
+        "{bar: 3}",
+        &format!("{{box: {size}, bar: {{from: {{}}, to: {{up: 0.5}}, thick: 0.1}}}}"),
+        &format!("{{{bar}, at: {{}}}}"),
+        &format!("{{box: {size}, row: {{count: 2, step: {{}}}}, ring: {{count: 2}}}}"),
+        &format!("{{box: {size}, row: 3}}"),
+        &format!("{{box: {size}, ring: 3}}"),
+        &format!("{{box: {size}, row: {{count: 1, step: {{}}}}}}"),
+        &format!("{{box: {size}, row: {{count: 9, step: {{}}}}}}"),
+        &format!("{{box: {size}, at: 3}}"),
+        &format!("{{box: {size}, at: {{right: 11}}}}"),
+        &format!("{{box: {size}, at: {{right: 0.4}}}}"),
+        &format!("{{box: {size}, tone: dark}}"),
+        &format!("{{box: {size}, tone: 3}}"),
+        "{box: {width: 0.1, depth: 0.1}}",
+        "{box: {width: 0.1, depth: 0.1, height: 0}}",
+        "{box: {width: 0.1, depth: 0.1, height: 0.1, taper: 5}}",
+        "{cylinder: {width: 0.1, depth: 0.1, height: 0.1, axis: side}}",
+        "{wedge: {width: 0.1, depth: 0.1, height: 0.1}}",
+        "{bar: {from: {up: 0.1}, to: {up: 0.1}, thick: 0.1}}",
+    ];
+    let file = |part: &str| format!("format: \"0.1\"\nunits: {{a: {{parts: {{p: {part}}}}}}}\n");
+    parts.map(file).into()
+}
+
+/// The same for a motion.
+fn motions_with_an_error() -> Vec<String> {
+    let file = |motion: &str| {
+        let moving = "body: {box: {width: 0.2, depth: 0.2, height: 0.2}, moves: m}";
+        let shape = format!("work: {{}}, motions: {{m: {motion}}}, parts: {{{moving}}}");
+        format!(
+            "format: \"0.1\"\nshapes: {{oven: {{size: {{width: 2, depth: 2, height: 2}}, {shape}}}}}\n"
+        )
+    };
+    [
+        "3",
+        "{}",
+        "{slide: 3}",
+        "{slide: {up: 0.1}, turn: {axis: up, degrees: 9}}",
+        "{slide: {up: 0.1}, course: loop}",
+        "{slide: {up: 3}}",
+        "{turn: 3}",
+        "{turn: {axis: up}}",
+        "{turn: {axis: up, degrees: 400}}",
+    ]
+    .map(file)
+    .into()
+}
+
+/// Every error gives an example that is right when it is put where the error is.
+#[test]
+fn every_example_can_be_pasted_in() {
+    let files = [
+        files_with_an_error(),
+        parts_with_an_error(),
+        motions_with_an_error(),
+    ];
+    for text in files.concat() {
+        let whole = pasted(&text);
+        if let Err(failure) = Shapes::read(&whole) {
+            panic!("{text}\n{whole}\n{:?}", failure.diagnostics);
+        }
+    }
+}
+
+/// A file of nothing is told what a file of shapes starts with, not what a model does.
+#[test]
+fn an_empty_file_lacks_its_format() {
+    for text in ["", "# Nothing yet.\n", "{}"] {
+        let (path, message) = wrong(text).remove(0);
+        assert_eq!(path, "format");
+        assert!(message.contains("`format` is missing"), "{message}");
+    }
+}
+
+/// Else a small file could take minutes.
+#[test]
+fn names_are_not_compared_when_there_are_too_many() {
+    let shape = "size: {width: 2, depth: 2, height: 2}, work: {}";
+    let part = "box: {width: 1, depth: 1, height: 1}";
+    let many = |count: u32, name: &str, of: &str| {
+        let all: Vec<String> = (0..count).map(|n| format!("{name}{n}: {{{of}}}")).collect();
+        all.join(", ")
+    };
+    let shapes = many(65, "s", &format!("{shape}, parts: {{p: {{{part}}}}}"));
+    let text = format!("format: \"0.1\"\nshapes: {{{shapes}}}\nstations: {{weld: robot}}");
+    assert_eq!(paths(&text), ["shapes"]);
+    let moving = format!("{part}, moves: dip");
+    assert_eq!(
+        paths(&with(&many(65, "p", &moving), "")),
+        ["shapes.s.parts"]
+    );
+    let motions = many(9, "m", "slide: {up: 0.1}");
+    let motions = format!("    motions: {{{motions}}}\n");
+    assert_eq!(
+        paths(&with(&many(1, "p", &moving), &motions)),
+        ["shapes.s.motions"]
+    );
 }
 
 #[test]

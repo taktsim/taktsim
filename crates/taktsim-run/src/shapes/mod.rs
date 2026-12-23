@@ -23,23 +23,14 @@ use self::solid::{Point, numbers};
 use self::values::{At, Room};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 
-pub use self::check::{
-    SHAPES_CHECK_FORMAT, ShapesCheck, StationShape, UnitShape, check_shapes, shapes_check_schema,
-};
+pub(crate) use self::check::shapes_check_schema;
+pub use self::check::{SHAPES_CHECK_FORMAT, ShapesCheck, StationShape, UnitShape, check_shapes};
 
 /// The format of a file of shapes, the only one that this version reads.
-///
-/// ```
-/// assert_eq!(taktsim_run::SHAPES_FORMAT, "0.1");
-/// ```
-pub const SHAPES_FORMAT: &str = "0.1";
+const SHAPES_FORMAT: &str = "0.1";
 
 /// The largest file that is read, in bytes.
-///
-/// ```
-/// assert_eq!(taktsim_run::MAX_SHAPES_FILE, 1024 * 1024);
-/// ```
-pub const MAX_SHAPES_FILE: usize = 1024 * 1024;
+const MAX_SHAPES_FILE: usize = 1024 * 1024;
 
 /// How many shapes a file has at most, and how many units with one.
 const MOST_SHAPES: usize = 64;
@@ -59,7 +50,7 @@ const ROUNDING: f64 = 1e-3;
 struct ShapesFormat;
 
 impl Decode for ShapesFormat {
-    const EXPECTED: &'static str = SHAPES_FORMAT;
+    const EXPECTED: &'static str = "\"0.1\", in quotes";
     const EXAMPLE: &'static str = "\"0.1\"";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
@@ -104,6 +95,28 @@ fn unknown(node: &Node, cx: &mut Decoder, what: &'static str, found: &str, allow
     cx.error(node.start(), kind);
 }
 
+/// Records a name that is used and not among those described under `under`.
+fn undescribed(
+    node: &Node,
+    cx: &mut Decoder,
+    what: &'static str,
+    under: &str,
+    found: &str,
+    (known, example): (&[&str], &str),
+) {
+    if !known.is_empty() {
+        unknown(node, cx, what, found, known);
+        return;
+    }
+    let name = Json::from(found);
+    cx.not_allowed(
+        node,
+        name.to_string(),
+        format!("the name of a {what} under `{under}`, which has none yet"),
+        format!("{under}: {{{name}: {example}}}"),
+    );
+}
+
 /// `a`, `b` or `c`.
 fn choice(keys: &[&str]) -> String {
     let quoted: Vec<String> = keys.iter().map(|key| format!("`{key}`")).collect();
@@ -120,6 +133,7 @@ fn required(key: &str) -> Json {
 }
 
 /// Whether the mapping has one of `keys` and no second one; `None` with the error if not.
+/// That is an error of the mapping, as no value of the second one would do.
 fn exactly_one(
     fields: &mut Fields<'_, '_>,
     keys: &[&'static str],
@@ -136,24 +150,21 @@ fn exactly_one(
             fields.decoder().not_allowed(node, "none", allowed, example);
             None
         }
-        [_, second, ..] => {
-            let key = second.key().to_owned();
-            let found = format!("`{key}` as a second one");
-            fields.decoder().within(Segment::Key(key), |cx| {
-                cx.not_allowed(second.value(), found, allowed, example);
-            });
+        [first, second, ..] => {
+            let found = format!("`{}` beside `{}`", second.key(), first.key());
+            let node = second.value();
+            fields.decoder().not_allowed(node, found, allowed, example);
             None
         }
     }
 }
 
-/// Whether the mapping has at most one of two keys; `None` with the error, at the second
-/// one, if not.
+/// Whether the mapping has at most one of two keys; `None` with the error if not.
 fn not_both(
     fields: &mut Fields<'_, '_>,
-    one: &'static str,
-    other: &'static str,
+    [one, other]: [&'static str; 2],
     allowed: &str,
+    example: &str,
 ) -> Option<()> {
     let both = Json::Array(vec![Json::from(one), Json::from(other)]);
     fields.rule(Json::object([("not", Json::object([("required", both)]))]));
@@ -161,12 +172,8 @@ fn not_both(
     let (Some(_), Some(entry)) = (fields.entry(one), fields.entry(other)) else {
         return Some(());
     };
-    fields
-        .decoder()
-        .within(Segment::Key(other.to_owned()), |cx| {
-            let found = format!("`{other}` beside `{one}`");
-            cx.not_allowed(entry.value(), found, allowed, format!("{one}: …"));
-        });
+    let (node, found) = (entry.value(), format!("`{other}` beside `{one}`"));
+    fields.decoder().not_allowed(node, found, allowed, example);
     None
 }
 
@@ -191,9 +198,41 @@ impl<T> Named<T> {
     }
 }
 
-impl<T: Decode> Decode for Named<T> {
+/// What entries by name can be.
+trait ByName: Decode {
+    /// One valid mapping by name.
+    const NAMED: &'static str;
+}
+
+impl ByName for Shape {
+    const NAMED: &'static str = "{oven: {size: {width: 2.4, depth: 2.4, height: 1}, work: {up: 0.6}, parts: {body: {box: {width: 2.4, depth: 1.2, height: 0.6}}}}}";
+}
+
+/// The shape of a station, by the id of that.
+impl ByName for String {
+    const NAMED: &'static str = "{weld: oven}";
+}
+
+impl ByName for Unit {
+    const NAMED: &'static str =
+        "{housing: {parts: {body: {box: {width: 0.6, depth: 0.4, height: 0.3}}}}}";
+}
+
+impl ByName for Motion {
+    const NAMED: &'static str = "{lift: {slide: {up: 0.1}}}";
+}
+
+impl ByName for Part {
+    const NAMED: &'static str = "{body: {box: {width: 0.2, depth: 0.2, height: 0.2}}}";
+}
+
+impl ByName for UnitPart {
+    const NAMED: &'static str = Part::NAMED;
+}
+
+impl<T: ByName> Decode for Named<T> {
     const EXPECTED: &'static str = "a mapping by name";
-    const EXAMPLE: &'static str = T::EXAMPLE;
+    const EXAMPLE: &'static str = T::NAMED;
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
         let Value::Map(entries) = node.value() else {
@@ -220,8 +259,8 @@ impl<T: Decode> Decode for Named<T> {
     }
 }
 
-/// Whether the mapping at `key` has at most `most` entries; `None` with the error if not.
-fn at_most(
+/// Whether the entries at `key` are at most `most`; `None` with the error if not.
+fn at_most<T: ByName>(
     fields: &mut Fields<'_, '_>,
     key: &'static str,
     found: usize,
@@ -234,7 +273,7 @@ fn at_most(
     };
     fields.decoder().within(Segment::Key(key.to_owned()), |cx| {
         let found = format!("{found} {what}");
-        cx.not_allowed(node, found, format!("at most {most} {what}"), "fewer");
+        cx.not_allowed(node, found, format!("at most {most} {what}"), T::NAMED);
     });
     None
 }
@@ -274,37 +313,39 @@ impl Record for Shape {
             "What it is made of, by any name; at most 64 solids, each copy of a `row` or a `ring` counted.",
         );
         let motions = motions.map(Option::unwrap_or_default);
-        let known = motions.as_ref().map(Named::names);
-        let few = known
-            .as_ref()
-            .map(|known| at_most(fields, "motions", known.len(), MOST_MOTIONS, "motions"));
+        let few = motions.as_ref().is_none_or(|motions| {
+            let found = motions.0.len();
+            at_most::<Motion>(fields, "motions", found, MOST_MOTIONS, "motions").is_some()
+        });
         let parts = parts?;
-        let names = known.is_none_or(|known| all_known(fields, &parts, &known));
         let solids = parts.0.iter().map(|(_, part)| part.solids.len()).sum();
-        let some = has_parts(fields, solids, MOST_SOLIDS);
+        has_parts::<Part>(fields, solids, MOST_SOLIDS)?;
+        // Names are compared only once there are few of them.
+        if !few {
+            return None;
+        }
+        let known = motions.as_ref().map(Named::names);
+        let names = known.is_none_or(|known| all_known(fields, &parts, &known));
         let shape = Self {
             size: size?.0,
             work: work?.0,
             motions: motions?,
             parts,
         };
-        few??;
-        some?;
         (names && shape.fits(fields)).then_some(shape)
     }
 }
 
 /// Whether there are parts and not too many solids; `None` with the error if not.
-fn has_parts(fields: &mut Fields<'_, '_>, solids: usize, most: usize) -> Option<()> {
+fn has_parts<T: ByName>(fields: &mut Fields<'_, '_>, solids: usize, most: usize) -> Option<()> {
     let node = fields.entry("parts")?.value();
     if solids > 0 {
-        return at_most(fields, "parts", solids, most, "solids, each copy counted");
+        return at_most::<T>(fields, "parts", solids, most, "solids, each copy counted");
     }
     fields
         .decoder()
         .within(Segment::Key("parts".to_owned()), |cx| {
-            let example = format!("{{table: {}}}", <Part as Record>::EXAMPLE);
-            cx.not_allowed(node, "no part", "at least one part", example);
+            cx.not_allowed(node, "no part", "at least one part", T::NAMED);
         });
     None
 }
@@ -336,7 +377,8 @@ fn all_known(fields: &mut Fields<'_, '_>, parts: &Named<Part>, known: &[&str]) -
         let Some(node) = node else { continue };
         within_part(fields, name, |cx| {
             cx.within(Segment::Key("moves".to_owned()), |cx| {
-                unknown(node, cx, "motion", moves, known);
+                let described = (known, <Motion as Record>::EXAMPLE);
+                undescribed(node, cx, "motion", "motions", moves, described);
             });
         });
     }
@@ -399,6 +441,22 @@ impl Reach {
     }
 }
 
+/// The nearest place to `point` in a room of `size`, as it is written.
+fn nearest(point: Point, size: Point) -> String {
+    let [right, front] = [0, 1].map(|axis| point[axis].clamp(-size[axis] / 2.0, size[axis] / 2.0));
+    let place = [
+        ("right", right),
+        ("front", front),
+        ("up", point[2].clamp(0.0, size[2])),
+    ];
+    let named = place.map(|(name, number)| (name, short(number)));
+    let there = named.iter().filter(|(_, number)| number != "0");
+    let there: Vec<String> = there
+        .map(|(name, number)| format!("{name}: {number}"))
+        .collect();
+    format!("{{{}}}", there.join(", "))
+}
+
 /// A number for a person, to three places.
 fn short(number: f64) -> String {
     ((number * 1e3).round() / 1e3 + 0.0).to_string()
@@ -432,12 +490,9 @@ impl Shape {
             fields
                 .decoder()
                 .within(Segment::Key("work".to_owned()), |cx| {
-                    cx.not_allowed(
-                        node,
-                        format!("a place at {found}"),
-                        allowed,
-                        <At as Record>::EXAMPLE,
-                    );
+                    let example = nearest(self.work, self.size);
+                    let allowed = format!("{allowed}, by `size`");
+                    cx.not_allowed(node, format!("a place at {found}"), allowed, example);
                 });
         }
         let parts = self.parts.0.iter();
@@ -509,7 +564,7 @@ impl Record for Unit {
         );
         let parts = parts?;
         let solids = parts.0.iter().map(|(_, part)| part.solids.len()).sum();
-        has_parts(fields, solids, MOST_UNIT_SOLIDS)?;
+        has_parts::<UnitPart>(fields, solids, MOST_UNIT_SOLIDS)?;
         let mut all = true;
         for (name, part) in &parts.0 {
             let reach = Reach::of(part.solids.iter().flat_map(solid::Solid::points));
@@ -606,13 +661,16 @@ impl Record for Shapes {
         let shapes = shapes.map(Option::unwrap_or_default);
         let stations = stations.map(Option::unwrap_or_default);
         let units = units.map(Option::unwrap_or_default);
+        // Names are compared only once there are few of them.
+        let count = shapes.as_ref().map_or(0, |shapes| shapes.0.len());
+        at_most::<Shape>(fields, "shapes", count, MOST_SHAPES, "shapes")?;
+        let count = units.as_ref().map_or(0, |units| units.0.len());
+        at_most::<Unit>(fields, "units", count, MOST_SHAPES, "units")?;
         let named = match (&shapes, &stations) {
             (Some(shapes), Some(stations)) => all_described(fields, stations, &shapes.names()),
             _ => false,
         };
         let (shapes, stations, units) = (shapes?, stations?, units?);
-        at_most(fields, "shapes", shapes.0.len(), MOST_SHAPES, "shapes")?;
-        at_most(fields, "units", units.0.len(), MOST_SHAPES, "units")?;
         named.then_some(Self {
             described: shapes,
             stations,
@@ -624,21 +682,23 @@ impl Record for Shapes {
 
 /// Whether each station has a shape that is described.
 fn all_described(fields: &mut Fields<'_, '_>, stations: &Named<String>, known: &[&str]) -> bool {
-    let Some(node) = fields.entry("stations").map(Entry::value) else {
+    let Some(Value::Map(entries)) = fields.entry("stations").map(|entry| entry.value().value())
+    else {
         return true;
     };
     let mut all = true;
-    for (id, name) in &stations.0 {
+    // `stations` has all entries, in their order.
+    for ((id, name), entry) in stations.0.iter().zip(entries) {
         if known.contains(&name.as_str()) {
             continue;
         }
         all = false;
-        let at = inside(node, id).unwrap_or(node);
         fields
             .decoder()
             .within(Segment::Key("stations".to_owned()), |cx| {
                 cx.within(Segment::Key(id.clone()), |cx| {
-                    unknown(at, cx, "shape", name, known);
+                    let described = (known, <Shape as Record>::EXAMPLE);
+                    undescribed(entry.value(), cx, "shape", "shapes", name, described);
                 });
             });
     }
@@ -657,9 +717,13 @@ impl Shapes {
     /// assert!(taktsim_run::Shapes::read("format: \"0.2\"").is_err());
     /// ```
     pub fn read(text: &str) -> Result<Self, Failure> {
-        decode_str(text, Format::Yaml).map_err(|errors| {
+        decode_str(text, Format::Yaml).or_else(|errors| {
+            // What the loader says of an empty file is about models.
+            if matches!(errors.first().kind(), LoadErrorKind::Empty) {
+                return Self::read("{}");
+            }
             let lines = errors.iter().map(Diagnostic::from).collect();
-            Failure::new(FailureClass::Invalid, lines)
+            Err(Failure::new(FailureClass::Invalid, lines))
         })
     }
 
