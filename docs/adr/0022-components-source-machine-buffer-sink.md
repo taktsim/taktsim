@@ -4,8 +4,8 @@
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
   (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly),
-  ADR-0055 (§5, a Split), ADR-0056 (§7, orders), ADR-0057 (§4, §8, §10, a paced line); the
-  text below is what holds now
+  ADR-0055 (§5, a Split), ADR-0056 (§7, orders), ADR-0057 (§4, §8, §10, a paced line) and
+  PR #279 (§4, §6, a cycle that ends as a breakdown starts); the text below is what holds now
 - Full text, with the questions and the check table that tests cite:
   `git show c6c70f4:docs/adr/0022-components-source-machine-buffer-sink.md`
 
@@ -68,7 +68,8 @@ decides. A merge serves the oldest offer. ADR-0023 adds conditions, rules and lo
 - An `Accept` that crosses a `Withdraw` is answered by what the outlet has now, a part or a
   `Decline`, and the `Withdraw` is sent again.
 - No deadlock: a waiting chain always ends at a component that can act.
-- A failed machine moves nothing, but takes a part it already promised to take.
+- A failed machine moves nothing, but takes a part it already promised to take, and lets go of a
+  unit that needs no `Accept` if its cycle ends as the failure comes (ADR-0037 §5).
 - The stations of a Line with a `takt` move their units only when it advances (ADR-0057 §3, §7).
 
 ### 5. States
@@ -104,7 +105,8 @@ no state.
 ### 6. Failures
 
 - The clock counts up time whatever the machine does, so a machine can fail while idle,
-  blocked or in setup. All its units stop, and each resumes with the time it had left. Up
+  blocked or in setup. All its units stop, and each resumes with the time it had left, but for
+  a cycle that ends at that instant and may let its unit go (ADR-0037 §5). Up
   time starts again at the end of a repair, so availability is MTBF/(MTBF + MTTR) in the
   long run. On a calendar the model says what these clocks do (ADR-0037 §5).
 - A wait that ends past the simulation clock's limit (about 584 years) never ends, and the

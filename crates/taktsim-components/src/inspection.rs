@@ -836,6 +836,21 @@ impl Inspector {
         self.target
     }
 
+    /// The rates that hold for a part with `attrs`, and whether they are the retest's.
+    fn bounds(&self, attrs: &ItemAttrs) -> (OutcomeBounds, bool) {
+        let first = self.by_variant.get(&attrs.variant).unwrap_or(&self.first);
+        match (attrs.quality.state(), self.retest) {
+            (QualityState::Rework, Some(retest)) => (retest, true),
+            (QualityState::Rework, None)
+            | (QualityState::Unchecked | QualityState::Passed, Some(_) | None) => (*first, false),
+        }
+    }
+
+    /// Whether the inspection of a part with `attrs` may end in scrap or rework.
+    pub(crate) fn may_send_away(&self, attrs: &ItemAttrs) -> bool {
+        self.bounds(attrs).0.certain() != Some(Outcome::Pass)
+    }
+
     /// Decides the outcome of `item`'s inspection, writes its record, and gives the
     /// part its new quality: `passed`, or `rework` with one more rework.
     pub(crate) fn decide(
@@ -845,12 +860,7 @@ impl Inspector {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<Outcome, ComponentError> {
         let reworks = attrs.quality.reworks();
-        let first = self.by_variant.get(&attrs.variant).unwrap_or(&self.first);
-        let (bounds, retest) = match (attrs.quality.state(), self.retest) {
-            (QualityState::Rework, Some(retest)) => (retest, true),
-            (QualityState::Rework, None)
-            | (QualityState::Unchecked | QualityState::Passed, Some(_) | None) => (*first, false),
-        };
+        let (bounds, retest) = self.bounds(attrs);
         let (drawn, draw) = if let Some(certain) = bounds.certain() {
             (certain, None)
         } else {

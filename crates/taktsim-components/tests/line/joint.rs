@@ -308,6 +308,33 @@ fn a_changeover_that_ends_as_a_breakdown_starts_is_done() {
     assert_eq!(from_the_changeover(&r, "q"), ["50s setup", "110s down"]);
 }
 
+/// The Inspection scraps the plain unit at 180, as its break starts: the line is empty, and
+/// `p` changes over for the rush unit at once, not at 600 when the break is over. The issue
+/// is #254.
+#[test]
+fn a_unit_scrapped_as_a_break_starts_leaves_the_line_empty() {
+    let text = document(
+        "15min",
+        "  - {id: src, type: Source, sequence: [plain, rush]}\n  \
+         - {id: p, type: Machine, cycle_time: 20s}\n  \
+         - {id: i, type: Inspection, inspection_time: 160s, scrap_rate: 100%}\n  \
+         - {id: line, type: Line, stations: [p, i], setup: {per_variant: 90s}}\n  \
+         - {id: day, type: ShiftCalendar, pattern: [{shift: day, days: [mon], \
+             from: \"06:00\", to: \"07:20\", breaks: [{from: \"06:03\", to: \"06:10\"}]}]}\n  \
+         - {id: end, type: Sink}",
+        "  - [src, p, i, end]\nshifts:\n  - {calendar: day, applies_to: [i], work: pause}",
+    )
+    .replace(
+        "{type: terminating,",
+        "{type: terminating, start: \"2026-03-02T06:00:00+01:00\",",
+    );
+    let r = run(&text, 1);
+    assert_eq!(
+        from_the_changeover(&r, "p"),
+        ["3min setup", "270s busy", "290s blocked"]
+    );
+}
+
 /// Two units of the new variant wait together in a station with room for both, and one
 /// changeover serves them.
 #[test]
