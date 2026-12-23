@@ -35,6 +35,8 @@ export interface Listener {
    * It comes with every change, and on every connection once what has been recorded has been sent.
    */
   errors(file: string, errors: readonly LoadError[]): void;
+  /** `taktsim view focus` points to a component at a moment, in seconds; null leaves that part as it is. */
+  focus(component: string | null, time: number | null): void;
   link(state: Link): void;
 }
 
@@ -42,6 +44,7 @@ const HEADER = 0;
 const BLOCK = 1;
 const END = 2;
 const ERRORS = 3;
+const FOCUS = 6;
 
 /** Cuts a stream of bytes into frames. */
 export class Frames {
@@ -96,6 +99,9 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     else if (kind === ERRORS) {
       const { file, errors } = json(payload) as { file: string; errors: LoadError[] };
       listener.errors(file, errors);
+    } else if (kind === FOCUS) {
+      const { component, time } = json(payload) as { component: string | null; time: number | null };
+      listener.focus(component, time);
     }
   };
 }
