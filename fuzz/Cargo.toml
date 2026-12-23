@@ -4,7 +4,7 @@
 # workspace lints cannot be inherited from here, so they are repeated below.
 [package]
 name = "taktsim-fuzz"
-description = "Fuzz targets for taktsim's loader, expression parser and engine."
+description = "Fuzz targets for taktsim's loader, expression parser, engine and trace reader."
 version = "0.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -16,10 +16,12 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+crc32fast = { version = "1.5.4", default-features = false }
 libfuzzer-sys = "0.4"
 taktsim-components = { path = "../crates/taktsim-components" }
 taktsim-core = { path = "../crates/taktsim-core" }
 taktsim-model = { path = "../crates/taktsim-model" }
+taktsim-trace = { path = "../crates/taktsim-trace" }
 
 # An overflow or a failed debug assertion is a finding, as in the debug tests.
 [profile.release]
@@ -59,6 +61,13 @@ bench = false
 [[bin]]
 name = "engine"
 path = "fuzz_targets/engine.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "trace"
+path = "fuzz_targets/trace.rs"
 test = false
 doc = false
 bench = false

@@ -695,7 +695,7 @@ impl Record for RunEntry {
 /// let trace = TraceRef {
 ///     path: "runs/id/trace.takt".into(),
 ///     bytes: 100,
-///     trace_format: 3,
+///     trace_format: 4,
 ///     record_format: "taktsim-core/2".into(),
 ///     message_format: "taktsim-components/1".into(),
 ///     stream_hash: TraceHash::sha256(b""),
@@ -706,7 +706,7 @@ impl Record for RunEntry {
 pub struct TraceRef {
     /// Where it is, below the store.
     pub path: String,
-    /// Its size.
+    /// Its size as it is stored, packed (ADR-0060).
     pub bytes: u64,
     /// The file format.
     pub trace_format: u32,

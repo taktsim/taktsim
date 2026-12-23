@@ -1839,12 +1839,12 @@ exit: 0
       "seed": 1,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 822148,
+        "bytes": 120122,
         "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "06fc5fd2541755bf0948ebb0ee1d855f1de48a542debead7a718edbbc409f144",
-        "trace_format": 3
+        "trace_format": 4
       }
     }
   ],

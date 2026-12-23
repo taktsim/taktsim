@@ -804,7 +804,7 @@ exp-… · first-line · 20 runs · 20 traces kept · seeds_finished · … KiB 
 2 experiments, 0 runs outside experiments; tmp/ holds 0 entries, 0 bytes; the store …
 ```
 
-Without traces, twenty runs take more than ten times less space, with the same numbers.
+Without traces, twenty runs take less than half the space, with the same numbers.
 Such a run cannot answer `trace query`; the error gives the command that brings its
 trace back, by running it again:
 

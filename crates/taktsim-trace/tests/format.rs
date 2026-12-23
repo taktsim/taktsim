@@ -129,7 +129,7 @@ fn blocks(bytes: &[u8]) -> Vec<usize> {
     let mut at = header_len;
     while bytes[at] == b'C' {
         let len = u32::from_le_bytes(bytes[at + 1..at + 5].try_into().unwrap()) as usize;
-        at += 1 + 28 + len;
+        at += 1 + 32 + len;
         starts.push(at);
     }
     assert_eq!(bytes[at], b'E');
@@ -288,7 +288,7 @@ fn a_trace_spans_chunks_and_the_records_of_complete_chunks_survive_a_cut() {
     assert!(summary.chunks >= 3, "{summary:?}");
     assert_eq!(starts.len() as u64, summary.chunks + 1);
     for chunk in starts.windows(2) {
-        assert!(chunk[1] - chunk[0] <= 1 + 28 + CHUNK_CAPACITY);
+        assert!(chunk[1] - chunk[0] <= 1 + 32 + CHUNK_CAPACITY);
     }
     // Cut inside the third chunk: the first two chunks' records are read.
     let (read, error) = read_all(&bytes[..starts[2] + 30]);
@@ -330,7 +330,7 @@ fn a_damaged_chunk_is_named_with_its_checksums() {
     assert_eq!(offset, starts[1] as u64);
     assert_ne!(stored, computed);
     // Chunk 0 was returned whole before the error, and nothing of chunk 1.
-    let in_chunk_0 = u32::from_le_bytes(bytes[starts[0] + 5..starts[0] + 9].try_into().unwrap());
+    let in_chunk_0 = u32::from_le_bytes(bytes[starts[0] + 9..starts[0] + 13].try_into().unwrap());
     assert_eq!(read.len(), in_chunk_0 as usize);
     assert_eq!(text(&read), text(&records[..read.len()]));
 }
@@ -436,7 +436,7 @@ fn another_format_version_says_what_was_found_and_what_is_allowed() {
     ));
     assert_eq!(
         e.to_string(),
-        "trace format version 1 is not supported: this build reads version 3 only; \
+        "trace format version 1 is not supported: this build reads version 4 only; \
          read the trace with the taktsim release that wrote it"
     );
 }
@@ -560,7 +560,7 @@ impl Write for Failing {
 fn a_failed_write_is_reported_at_finish_and_leaves_a_truncated_trace() {
     let out = Failing {
         written: Arc::default(),
-        limit: 100_000,
+        limit: 20_000,
     };
     let mut writer = TraceWriter::new(out.clone(), &header(1)).unwrap();
     for record in many_records() {
@@ -615,7 +615,7 @@ fn an_abandoned_trace_keeps_its_open_chunk_and_reads_as_cut_off() {
     // A failed write is still reported.
     let out = Failing {
         written: Arc::default(),
-        limit: 100_000,
+        limit: 20_000,
     };
     let mut writer = TraceWriter::new(out, &header(1)).unwrap();
     for record in &records {
@@ -827,7 +827,7 @@ fn header_bytes_are_pinned() {
     let lay_out = |has_seed: u8, seed: u64| {
         let mut expected = Vec::new();
         expected.extend_from_slice(b"TAKT\r\n\x1a\n");
-        expected.extend_from_slice(&3_u16.to_le_bytes());
+        expected.extend_from_slice(&4_u16.to_le_bytes());
         for text in ["0.0.0", "taktsim-core/2", "tick/1"] {
             expected.extend_from_slice(&u16::try_from(text.len()).unwrap().to_le_bytes());
             expected.extend_from_slice(text.as_bytes());
@@ -860,6 +860,33 @@ fn header_bytes_are_pinned() {
         let expected = lay_out(has, stored);
         assert_eq!(&bytes[..expected.len()], expected.as_slice());
     }
+}
+
+/// A chunk, laid out by hand from ADR-0060. What LZ4 makes of a longer one is
+/// pinned by `hashes_are_pinned_for_this_layout` in `golden.rs`.
+#[test]
+fn chunk_bytes_are_pinned() {
+    let one = [Record::ItemCreated {
+        time: SimTime::from_nanos(300),
+        item: ItemId::from_raw(1),
+        by: c(3),
+    }];
+    let (bytes, _) = write(&header(1), &one);
+    let mut expected = vec![b'C'];
+    for length in [7_u32, 6, 1] {
+        expected.extend_from_slice(&length.to_le_bytes());
+    }
+    expected.extend_from_slice(&0_u64.to_le_bytes());
+    expected.extend_from_slice(&300_u64.to_le_bytes());
+    // LZ4: six literals. Kind, 300 in two bytes, length, +1, +3.
+    let packed = [0x60, 2, 0xac, 0x02, 2, 2, 6];
+    let mut crc = crc32fast::Hasher::new();
+    crc.update(&expected);
+    crc.update(&packed);
+    expected.extend_from_slice(&crc.finalize().to_le_bytes());
+    expected.extend_from_slice(&packed);
+    let at = blocks(&bytes)[0];
+    assert_eq!(&bytes[at..at + expected.len()], expected.as_slice());
 }
 
 /// A message format of its own, so the pinned header names no other test's.

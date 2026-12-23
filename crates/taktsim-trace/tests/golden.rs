@@ -101,8 +101,9 @@ fn the_harness_checks_names_and_writes_hash_files() {
 /// record format and system hash in the header), then ADR-0022 (the record
 /// format's name in the header; the stream hashes did not change), then
 /// ADR-0024 §7 (`has seed` in the header, file format 3: the file hashes change,
-/// the stream hashes do not, since the header is not in the stream), recorded
-/// on Linux x86-64. The cross-platform job compares the same hashes from every
+/// the stream hashes do not, since the header is not in the stream), then
+/// ADR-0060 (packed chunks, file format 4: again only the file hashes, so an
+/// `lz4_flex` that packs otherwise fails here), recorded on Linux x86-64. The cross-platform job compares the same hashes from every
 /// tier-1 target, so this test pins the bytes and that job proves they are
 /// the same everywhere. The header's engine version is set to 0.0.0, so a
 /// release does not change these values; a change to any record, the
@@ -116,21 +117,21 @@ fn hashes_are_pinned_for_this_layout() {
             "1h",
             b"toy single server: source 1min, station 45s, sink",
             "208cda594606f9c0962eaf11b248a4aeb5b50ae09093fba036f434c93c01adad",
-            "9ee995ec16c270a1bd15e139e139435415b866ba07977202ca279ab91f6d58fb",
+            "9c0fdc3ace566e4746ca996da3717291802272227e9e8bbbb9f47d84558f2893",
         ),
         (
             || support::tandem(7),
             "4h",
             b"toy tandem: source 1min, cut 40s mtbf 20min mttr 3min, weld 50s scrap 1/7, sink",
             "744ef2b5754faccc360ca0bef9f3300a49163501a3fd7d3db34cc92ddd46d4f9",
-            "5e3cd368c41bd51c64585d48d85a57097a06ffc84c25e36d63c05b0ec9d3ad0d",
+            "13a7fdbe98f44523b2701a7981a2ce2f22e720dddd81073335c5b1a0f1e725be",
         ),
         (
             || support::line(2026, 20),
             "8h",
             b"toy line: source 1min, 20 stations 40s, sink",
             "1e4383e4188daeeb3fc7ca8f44a34b45c348c52d621f0039a40742399bd251f3",
-            "3468f52e113b7db56f0b98ce6d79530ecea1685657e10c1269b6b836a8bf6ea7",
+            "bde5c86c8f6e9a13d5e6e6263c89857a588cbf37b0cf2aa490145fce279e222c",
         ),
     ];
     for (build, until, model, stream, file) in cases {

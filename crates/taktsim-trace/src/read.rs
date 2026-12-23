@@ -14,10 +14,12 @@ use crate::header::{
     CHUNK_CAPACITY, CHUNK_CRC_OVER, CHUNK_HEADER, CHUNK_TAG, END_SIZE, END_TAG, FORMAT_VERSION,
     Header, MAGIC, ModelHash, RECORD_FORMAT, SystemHash, TraceHash,
 };
+use crate::pack::{self, DIFFERENCES_CAPACITY, PACKED_CAPACITY};
 use crate::record::{self, EVENT, Record};
 use crate::write::{RunEnd, Summary};
 
-/// Reads a trace record by record, holding one chunk in memory.
+/// Reads a trace record by record, holding one chunk in memory, packed and
+/// unpacked.
 ///
 /// Every chunk's CRC32 is checked before its records are returned, and the
 /// end marker's counts and stream hash are checked against what was read,
@@ -58,7 +60,11 @@ use crate::write::{RunEnd, Summary};
 pub struct TraceReader<R: Read, M> {
     source: R,
     header: Header,
-    /// The records of the current chunk.
+    /// The current chunk as it is stored.
+    packed: Vec<u8>,
+    /// Its records as differences.
+    differences: Vec<u8>,
+    /// Its records.
     chunk: Vec<u8>,
     /// Where the next record starts in `chunk`.
     pos: usize,
@@ -133,6 +139,8 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
                 seed: None,
                 components: Vec::new(),
             },
+            packed: Vec::new(),
+            differences: Vec::new(),
             chunk: Vec::new(),
             pos: 0,
             chunk_left: 0,
@@ -383,32 +391,40 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
         let mut head = [0; 1 + CHUNK_HEADER];
         head[0] = CHUNK_TAG;
         self.read_exact(&mut head[1..], start)?;
-        let len = le_u32(&head[1..5]);
-        let records = le_u32(&head[5..9]);
-        let first = le_u64(&head[9..17]);
-        let first_time = le_u64(&head[17..25]);
+        let len = length(&head[1..5]);
+        let differences = length(&head[5..9]);
+        let records = le_u32(&head[9..13]);
+        let first = le_u64(&head[13..21]);
+        let first_time = le_u64(&head[21..29]);
         let stored = le_u32(&head[CHUNK_CRC_OVER..]);
-        let len_usize = usize::try_from(len).unwrap_or(usize::MAX);
-        if len_usize == 0 || len_usize > CHUNK_CAPACITY {
-            return Err(ReadError::Invalid {
-                offset: start + 1,
-                what: "chunk length",
-                found: len.to_string(),
-                allowed: format!("1 to {CHUNK_CAPACITY} bytes"),
-            });
+        let invalid = |at, what, found, allowed| ReadError::Invalid {
+            offset: start + at,
+            what,
+            found,
+            allowed,
+        };
+        if !(1..=PACKED_CAPACITY).contains(&len) {
+            return Err(invalid(
+                1,
+                "chunk length",
+                len.to_string(),
+                format!("1 to {PACKED_CAPACITY} bytes"),
+            ));
         }
-        let mut chunk = std::mem::take(&mut self.chunk);
-        chunk.clear();
-        chunk.resize(len_usize, 0);
-        let read = self.read_exact(&mut chunk, start);
-        self.chunk = chunk;
+        // The last chunk's records are used up.
+        self.chunk.clear();
+        self.pos = 0;
+        let mut packed = std::mem::take(&mut self.packed);
+        packed.clear();
+        packed.resize(len, 0);
+        let read = self.read_exact(&mut packed, start);
+        self.packed = packed;
         read?;
         let mut crc = crc32fast::Hasher::new();
         crc.update(&head[..CHUNK_CRC_OVER]);
-        crc.update(&self.chunk);
+        crc.update(&self.packed);
         let computed = crc.finalize();
         if computed != stored {
-            self.chunk.clear();
             return Err(ReadError::Checksum {
                 block: Block::Chunk(self.chunks),
                 offset: start,
@@ -417,7 +433,6 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
             });
         }
         if first != self.records || records == 0 {
-            self.chunk.clear();
             return Err(ReadError::OutOfSequence {
                 chunk: self.chunks,
                 offset: start,
@@ -426,9 +441,30 @@ impl<R: Read, M: TraceMessage> TraceReader<R, M> {
                 records,
             });
         }
+        if !(1..=DIFFERENCES_CAPACITY).contains(&differences) {
+            return Err(invalid(
+                5,
+                "length of a chunk's differences",
+                differences.to_string(),
+                format!("1 to {DIFFERENCES_CAPACITY} bytes"),
+            ));
+        }
+        pack::decompress(&self.packed, differences, &mut self.differences).map_err(|found| {
+            invalid(
+                0,
+                "packed chunk",
+                found,
+                format!("an LZ4 block of {differences} bytes, as its header says"),
+            )
+        })?;
+        pack::restore(&self.differences, &mut self.chunk).map_err(|(before, source)| {
+            ReadError::Record {
+                record: self.records + before,
+                source,
+            }
+        })?;
         self.hasher.update(&self.chunk);
         self.chunks += 1;
-        self.pos = 0;
         self.chunk_left = records;
         self.chunk_first_time = first_time;
         Ok(())
@@ -693,12 +729,12 @@ impl<R: Read + Seek, M: TraceMessage> TraceReader<R, M> {
             let start = self.offset;
             let mut head = [0; 1 + CHUNK_HEADER];
             let got = self.read_up_to(&mut head)?;
-            let len = usize::try_from(le_u32(&head[1..5])).unwrap_or(usize::MAX);
-            let records = le_u32(&head[5..9]);
-            let first = le_u64(&head[9..17]);
+            let len = length(&head[1..5]);
+            let records = le_u32(&head[9..13]);
+            let first = le_u64(&head[13..21]);
             let skip = got == head.len()
                 && head[0] == CHUNK_TAG
-                && (1..=CHUNK_CAPACITY).contains(&len)
+                && (1..=PACKED_CAPACITY).contains(&len)
                 && records > 0
                 && first == self.records
                 && first.saturating_add(u64::from(records)) <= index;
@@ -810,6 +846,12 @@ fn run_end(has_end: u8, time: u64, outcome: u8, at: u64) -> Result<Option<RunEnd
         }
         other => Err(invalid("has end", other.to_string(), "0 or 1")),
     }
+}
+
+/// A length, which is a `u32`; one that a `usize` cannot hold is above every
+/// limit too.
+fn length(bytes: &[u8]) -> usize {
+    usize::try_from(le_u32(bytes)).unwrap_or(usize::MAX)
 }
 
 fn le_u32(bytes: &[u8]) -> u32 {

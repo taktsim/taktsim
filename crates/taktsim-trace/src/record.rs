@@ -304,19 +304,30 @@ impl fmt::Display for Name<'_> {
 /// The largest record: one fits in a chunk (ADR-0021).
 pub(crate) const MAX_RECORD: usize = crate::CHUNK_CAPACITY;
 
-/// Appends `record` to `out`; on an error, `out` is left as it was.
+/// How an item left the model, as its record states it.
+pub(crate) const fn disposal_code(how: Disposal) -> u8 {
+    match how {
+        Disposal::Delivered => 0,
+        Disposal::Scrapped => 1,
+        Disposal::Consumed => 2,
+    }
+}
+
+/// Appends `record` to `out` and returns where in `out` its message starts
+/// (its end for a kind without one); on an error, `out` is left as it was.
 pub(crate) fn encode<M: TraceMessage>(
     record: &TraceRecord<'_, M>,
     out: &mut Vec<u8>,
-) -> Result<(), EncodeError> {
+) -> Result<usize, EncodeError> {
     let start = out.len();
     let mut encoder = Encoder::new(out);
-    let (kind, time) = match record {
-        TraceRecord::Event { time, .. } => (EVENT, *time),
-        TraceRecord::ItemCreated { time, .. } => (ITEM_CREATED, *time),
-        TraceRecord::ItemDisposed { time, .. } => (ITEM_DISPOSED, *time),
-        TraceRecord::Note { time, .. } => (NOTE, *time),
-        TraceRecord::Decision { time, .. } => (DECISION, *time),
+    // The kind, the time, and the bytes of the fields before the message.
+    let (kind, time, fields) = match record {
+        TraceRecord::Event { time, .. } => (EVENT, *time, 8 + 4 + 4 + 1 + 8),
+        TraceRecord::ItemCreated { time, .. } => (ITEM_CREATED, *time, 8 + 4),
+        TraceRecord::ItemDisposed { time, .. } => (ITEM_DISPOSED, *time, 8 + 4 + 1),
+        TraceRecord::Note { time, .. } => (NOTE, *time, 4),
+        TraceRecord::Decision { time, .. } => (DECISION, *time, 4),
     };
     encoder.u8(kind);
     // The length, filled in below.
@@ -345,11 +356,7 @@ pub(crate) fn encode<M: TraceMessage>(
         TraceRecord::ItemDisposed { item, by, how, .. } => {
             encoder.item(*item);
             encoder.component(*by);
-            encoder.u8(match how {
-                Disposal::Delivered => 0,
-                Disposal::Scrapped => 1,
-                Disposal::Consumed => 2,
-            });
+            encoder.u8(disposal_code(*how));
         }
         TraceRecord::Note { by, message, .. } | TraceRecord::Decision { by, message, .. } => {
             encoder.component(*by);
@@ -368,7 +375,7 @@ pub(crate) fn encode<M: TraceMessage>(
         // At most MAX_RECORD - 3, so it fits a u16.
         let length = u16::try_from(bytes - 3).map_err(|_| too_large)?;
         out[start + 1..start + 3].copy_from_slice(&length.to_le_bytes());
-        Ok(())
+        Ok(start + PREFIX + fields)
     });
     if result.is_err() {
         out.truncate(start);
@@ -495,5 +502,34 @@ fn component(input: &mut Decoder<'_>, components: usize) -> Result<ComponentId, 
             id.index() as u64,
             format_args!("below {components}, the number of components in the header"),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A packed chunk cannot say this (ADR-0060), so no trace shows it.
+    #[test]
+    fn an_event_without_an_item_names_none() {
+        let mut event = vec![EVENT, 33, 0];
+        event.resize(PREFIX + 25, 0);
+        assert!(decode::<Nothing>(&event, 1).is_ok());
+        event[28] = 4;
+        assert_eq!(
+            decode::<Nothing>(&event, 1).unwrap_err().to_string(),
+            "invalid item number of an event without an item before byte 36: found 4, allowed 0"
+        );
+    }
+
+    #[derive(Debug)]
+    struct Nothing;
+    impl taktsim_core::Message for Nothing {}
+    impl TraceMessage for Nothing {
+        const FORMAT: &'static str = "nothing/1";
+        fn encode(&self, _: &mut Encoder<'_>) {}
+        fn decode(_: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+            Ok(Self)
+        }
     }
 }

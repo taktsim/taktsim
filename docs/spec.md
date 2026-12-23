@@ -345,7 +345,7 @@ Correctness is enforced in four layers, from the type checker to the physical wo
 | Schema contract | `cargo test`, `pytest` on the bindings | every CLI command and Python function rejects malformed input with a path-level error and accepts every documented example | required |
 | Mutation | `cargo-mutants` | the suite kills ≥ 80 % of mutants in `simcode-core` (initial target) | required for core, advisory elsewhere |
 | Performance | `criterion` locally, instruction counts in CI (`iai-callgrind`) | no regression > 10 % on reference models; instruction counts avoid noisy CI runners | required |
-| Fuzz | `cargo-fuzz` | random model files never crash the loader or engine; they are rejected at load or abort with an invariant report | nightly |
+| Fuzz | `cargo-fuzz` | random model files never crash the loader or engine; they are rejected at load or abort with an invariant report; random bytes never crash the trace reader | nightly |
 | Unsafe code | Miri | only if an `unsafe` exception exists | required when applicable |
 
 Line coverage ≥ 90 % overall and 100 % branch coverage in `simcode-core` (initial targets), measured with `cargo-llvm-cov`. Coverage is a floor, not the goal; the analytical and property tests are what give confidence.

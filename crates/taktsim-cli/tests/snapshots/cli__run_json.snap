@@ -841,12 +841,12 @@ exit: 0
       "seed": 42,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 538954,
+        "bytes": 39333,
         "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "e0955ab2909eeb77831f24804de786f494a7f366afb63b819c98e5f553ec5734",
-        "trace_format": 3
+        "trace_format": 4
       }
     }
   ],

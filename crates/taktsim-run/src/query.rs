@@ -703,11 +703,13 @@ fn fields_of<'a, D: Domain>(
 }
 
 /// The failure of a stored trace that does not read: `trace.format` for another
-/// build's records or messages, `trace.read` for damage (exit 7).
+/// build's trace format, records or messages, `trace.read` for damage (exit 7).
 fn read_failure(path: &std::path::Path, error: &ReadError) -> Failure {
     let other_build = matches!(
         error,
-        ReadError::RecordFormat { .. } | ReadError::MessageFormat { .. }
+        ReadError::UnsupportedVersion { .. }
+            | ReadError::RecordFormat { .. }
+            | ReadError::MessageFormat { .. }
     );
     let type_name = if other_build {
         "trace.format"
@@ -718,7 +720,7 @@ fn read_failure(path: &std::path::Path, error: &ReadError) -> Failure {
         .at("<run-id>")
         .found(error.to_string())
         .allowed(if other_build {
-            "a trace this build wrote: its record and message formats"
+            "a trace this build wrote: its trace, record and message formats"
         } else {
             "an undamaged trace"
         });

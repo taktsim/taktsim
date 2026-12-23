@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-11-05, PR #21), by the owner; condensed 2026-12-21
 - Changed since by ADR-0022 §9 (notes, end time and outcome: format 2), ADR-0023 (decisions),
-  ADR-0024 §7 (a run without a seed: format 3) and ADR-0050 (version numbers of later releases), and ADR-0010
-  on 2026-12-21 (which targets a pull request tests);
+  ADR-0024 §7 (a run without a seed: format 3), ADR-0050 (version numbers of later releases), ADR-0010
+  on 2026-12-21 (which targets a pull request tests) and ADR-0060 (packed chunks: format 4);
   the text below is what holds now
 - Full text, with the options and the memory measurement:
   `git show c6c70f4:docs/adr/0021-trace-format-and-replay.md`
@@ -27,34 +27,34 @@ decoder rejects anything it does not know with a typed `DecodeError`. **Every Na
 
 ### Layout, chunks and integrity
 
-All integers are little-endian and of fixed width.
+All integers are little-endian and of fixed width, except inside a packed chunk (ADR-0060).
 
 | Block | Holds |
 | --- | --- |
 | Header | magic `TAKT\r\n\x1a\n`, format version, engine version, record format, message format, model hash, system hash, whether there is a seed (u8) and the seed (u64, 0 if none), number of components (u32) and their ids, CRC32 (u32); texts as u16 length and UTF-8, hashes as 32 bytes |
-| Chunk | tag `C`, payload length (at most 65,536), number of records, index and time of the first, CRC32, whole records |
+| Chunk | tag `C`, length of the packed records, length of their differences, number of records, index and time of the first, CRC32, then whole records (at most 65,536 bytes of them), packed as ADR-0060 says |
 | End marker | tag `E`, counts of records, events and chunks, end time and outcome, stream SHA-256, CRC32; nothing may follow |
 
-Every record starts with its kind (u8), the length of the rest (u16) and its time (u64), so a
+Unpacked, every record starts with its kind (u8), the length of the rest (u16) and its time (u64), so a
 reader can step over a kind it does not know. Kinds: event, item created, item disposed, note,
 decision. The exact fields are in `taktsim-trace`.
 
 - Damage, or a missing or reordered chunk, is a typed `ReadError`, after the records of every
   intact chunk before it. A trace without an end marker is *truncated*.
-- Lengths read from a file never size an allocation.
+- Lengths read from a file never size an allocation beyond a chunk's limits (ADR-0060 §4).
 - Recording cannot fail a run: the writer keeps its first error and returns it from `finish`.
-- Writer and reader each hold one chunk, so memory does not grow with the run.
+- Writer and reader each hold one chunk, packed and unpacked, so memory does not grow with the run.
 
 ### Versions and hashes
 
 | | Changes when | A reader |
 | --- | --- | --- |
-| Format version | the framing changes | accepts exactly its own |
+| Format version | the framing or the packing changes | accepts exactly its own |
 | Record format, `taktsim-core/N` | a record kind or field changes | refuses another |
 | Message format | a package's messages change | refuses another |
 | Engine version | every release | replay refuses another |
 
-- **Stream hash:** SHA-256 of every record's bytes in order, without header or chunk boundaries.
+- **Stream hash:** SHA-256 of every record's bytes in order, unpacked, without header or chunk boundaries.
   Two runs with the same records have the same hash.
 - **File hash:** SHA-256 of the whole file; the cross-platform check compares it too.
 
@@ -104,7 +104,7 @@ the software bill of materials substantially is not.** It reversed own implement
 ## Measured
 
 10 million events, 1,000 components, CI proxy: writing the trace added about 0.1 MiB of memory
-and reading took 2.5 MiB, at 40 bytes per record.
+and reading took 2.5 MiB, at 40 bytes per record. That was before chunks were packed (ADR-0060).
 
 ## Rejected
 

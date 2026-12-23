@@ -55,6 +55,11 @@ sha2 = { version = "0.11.1", default-features = false }
 # Well-known low-level crates are allowed (owner, 2026-11-05); what is
 # not is a dependency that grows the bill of materials substantially.
 crc32fast = { version = "1.5.4", default-features = false }
+# Packs a trace's chunks (ADR-0060). Only its safe code, and no dependencies of
+# its own. Pinned exactly, like libm: another version may pack the same records
+# into other bytes, and a result states its trace's size, so an update belongs
+# in a release, whose version is in every run id.
+lz4_flex = { version = "=0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 # Benchmarks, in taktsim-bench only (ADR-0016): wall-clock locally, without
 # the plotting and rayon defaults; instruction counts in CI. The
 # gungraun-runner binary must have exactly the version Cargo.lock resolves

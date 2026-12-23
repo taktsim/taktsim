@@ -1610,12 +1610,12 @@ exit: 0
       "seed": 1,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 538848,
+        "bytes": 39181,
         "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "d0127b3cd8907517b3003c0e49caa268fbd4733f4af21c3082b081a48fdf2031",
-        "trace_format": 3
+        "trace_format": 4
       }
     },
     {
@@ -1627,12 +1627,12 @@ exit: 0
       "seed": 2,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 539687,
+        "bytes": 39297,
         "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "e7390e84c8e429a46a63f0125461581d06a11b98e2be63cfddc77ce4a0f401bb",
-        "trace_format": 3
+        "trace_format": 4
       }
     },
     {
@@ -1644,12 +1644,12 @@ exit: 0
       "seed": 3,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 539687,
+        "bytes": 39552,
         "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
         "stream_hash": "2f86ea3e57f150c7c5eace321b131aa2aebf7e7f563d19e00b5df341afc037aa",
-        "trace_format": 3
+        "trace_format": 4
       }
     }
   ],

@@ -344,7 +344,7 @@ press set its pace, and the packing station keeps up with them. Without
 all hold together. Comparing many designs at once, a rack of 4, 8, 16 and 32,
 is not in taktsim yet.
 
-Each experiment of ten runs keeps its traces in the run store, about 40 MB here.
+Each experiment of ten runs keeps its traces in the run store, about 7 MB here.
 `taktsim store list` shows what each would free, and `taktsim store remove`
 frees it. `run` does not yet warn when a trace grows large.
 

@@ -9,6 +9,7 @@ use taktsim_units::SimTime;
 
 use crate::codec::{EncodeError, TraceMessage};
 use crate::header::{CHUNK_CAPACITY, CHUNK_CRC_OVER, CHUNK_TAG, END_TAG, Header, TraceHash};
+use crate::pack::Packer;
 use crate::record;
 
 /// How a run ended, as its trace states it (ADR-0022 §9): the simulation time
@@ -77,9 +78,9 @@ pub struct Summary {
 /// [`finish`](Self::finish).
 ///
 /// Records are collected into one chunk of at most
-/// [`CHUNK_CAPACITY`] bytes, which is written out with its CRC32 when the
-/// next record does not fit, so memory stays at one chunk whatever the
-/// length of the run. Recording cannot fail the run (ADR-0018): the first
+/// [`CHUNK_CAPACITY`] bytes, which is packed and written out with its CRC32
+/// when the next record does not fit, so memory stays at one chunk whatever
+/// the length of the run. Recording cannot fail the run (ADR-0018): the first
 /// error is kept, later records are dropped, and `finish` returns it. A
 /// trace whose writer failed, was [abandoned](Self::abandon) after a failed
 /// run, or was dropped without `finish` has no end marker, so readers report
@@ -125,8 +126,10 @@ pub struct Summary {
 #[derive(Debug)]
 pub struct TraceWriter<W: Write, M> {
     out: W,
-    /// The records of the open chunk.
+    /// The records of the open chunk, for the stream hash.
     chunk: Vec<u8>,
+    /// The same records, to be packed.
+    packer: Packer,
     chunk_records: u32,
     /// The time of the open chunk's first record, in ns.
     chunk_first_time: u64,
@@ -180,6 +183,7 @@ impl<W: Write, M: TraceMessage> TraceWriter<W, M> {
         Ok(Self {
             out,
             chunk: Vec::with_capacity(CHUNK_CAPACITY),
+            packer: Packer::default(),
             chunk_records: 0,
             chunk_first_time: 0,
             closed_records: 0,
@@ -358,52 +362,38 @@ impl<W: Write, M: TraceMessage> TraceWriter<W, M> {
         Ok(self.out)
     }
 
-    /// Writes the open chunk: tag, length, records, first record, its
-    /// time, CRC32, then the records.
+    /// Packs the open chunk and writes it: its header, then the packed
+    /// records. The next record starts a new chunk.
     fn close_chunk(&mut self) {
-        self.close_chunk_at(self.chunk.len());
-    }
-
-    /// Writes the first `len` bytes of the open chunk as a chunk and keeps
-    /// the rest (one record that did not fit) as the start of the next.
-    fn close_chunk_at(&mut self, len: usize) {
-        let records = if len == self.chunk.len() {
-            self.chunk_records
-        } else {
-            self.chunk_records - 1
-        };
-        // At most CHUNK_CAPACITY, which fits a u32 (checked below).
-        let len32 = u32::try_from(len).unwrap_or(u32::MAX);
-        let payload = &self.chunk[..len];
+        self.hasher.update(&self.chunk);
+        let (packed, differences) = self.packer.pack();
+        // Both fit a u32: `pack` checks the most they can be.
+        let length = |bytes: usize| u32::try_from(bytes).unwrap_or(u32::MAX).to_le_bytes();
         let mut head = [0; 1 + crate::header::CHUNK_HEADER];
         head[0] = CHUNK_TAG;
-        head[1..5].copy_from_slice(&len32.to_le_bytes());
-        head[5..9].copy_from_slice(&records.to_le_bytes());
-        head[9..17].copy_from_slice(&self.closed_records.to_le_bytes());
-        head[17..25].copy_from_slice(&self.chunk_first_time.to_le_bytes());
+        head[1..5].copy_from_slice(&length(packed.len()));
+        head[5..9].copy_from_slice(&length(differences));
+        head[9..13].copy_from_slice(&self.chunk_records.to_le_bytes());
+        head[13..21].copy_from_slice(&self.closed_records.to_le_bytes());
+        head[21..29].copy_from_slice(&self.chunk_first_time.to_le_bytes());
         let mut crc = crc32fast::Hasher::new();
         crc.update(&head[..CHUNK_CRC_OVER]);
-        crc.update(payload);
+        crc.update(&packed);
         head[CHUNK_CRC_OVER..].copy_from_slice(&crc.finalize().to_le_bytes());
-        self.hasher.update(payload);
         let offset = self.bytes;
         if let Err(source) = self
             .out
             .write_all(&head)
-            .and_then(|()| self.out.write_all(payload))
+            .and_then(|()| self.out.write_all(&packed))
         {
             self.error = Some(WriteError::Io { offset, source });
             return;
         }
-        self.bytes += (head.len() + len) as u64;
+        self.bytes += (head.len() + packed.len()) as u64;
         self.chunks += 1;
-        self.closed_records += u64::from(records);
-        self.chunk.drain(..len);
-        self.chunk_records -= records;
-        if !self.chunk.is_empty() {
-            // The record that did not fit starts the next chunk.
-            self.chunk_first_time = record::time(&self.chunk).as_nanos();
-        }
+        self.closed_records += u64::from(self.chunk_records);
+        self.chunk.clear();
+        self.chunk_records = 0;
     }
 }
 
@@ -414,16 +404,16 @@ impl<W: Write, M: TraceMessage> TraceSink<M> for TraceWriter<W, M> {
         }
         let index = self.closed_records + u64::from(self.chunk_records);
         let start = self.chunk.len();
-        if start == 0 {
-            self.chunk_first_time = record_time(trace_record).as_nanos();
-        }
-        if let Err(source) = record::encode(trace_record, &mut self.chunk) {
-            self.error = Some(WriteError::Encode {
-                record: index,
-                source,
-            });
-            return;
-        }
+        let mut message = match record::encode(trace_record, &mut self.chunk) {
+            Ok(message) => message,
+            Err(source) => {
+                self.error = Some(WriteError::Encode {
+                    record: index,
+                    source,
+                });
+                return;
+            }
+        };
         let component = highest_component(trace_record).index();
         if component >= self.components {
             self.chunk.truncate(start);
@@ -434,20 +424,29 @@ impl<W: Write, M: TraceMessage> TraceSink<M> for TraceWriter<W, M> {
             });
             return;
         }
+        if self.chunk.len() > CHUNK_CAPACITY {
+            // It does not fit: it starts the next chunk.
+            let record = self.chunk.split_off(start);
+            self.close_chunk();
+            if self.error.is_some() {
+                return;
+            }
+            self.chunk.extend_from_slice(&record);
+            message -= start;
+        }
+        if self.chunk_records == 0 {
+            self.chunk_first_time = record_time(trace_record).as_nanos();
+        }
+        self.packer.add(trace_record, &self.chunk[message..]);
         if let TraceRecord::Event { .. } = trace_record {
             self.events += 1;
         }
         self.chunk_records += 1;
-        if self.chunk.len() > CHUNK_CAPACITY {
-            self.close_chunk_at(start);
-        } else if self.chunk.len() == CHUNK_CAPACITY {
+        if self.chunk.len() == CHUNK_CAPACITY {
             self.close_chunk();
         }
     }
 }
-
-// Chunk lengths are written as u32.
-const _: () = assert!(CHUNK_CAPACITY <= u32::MAX as usize);
 
 /// A record's time.
 fn record_time<M>(record: &TraceRecord<'_, M>) -> SimTime {
