@@ -19,8 +19,8 @@ one that looks at the files. It serves a handful of pages, each with one long an
 off with thousands of connections, and would add over a dozen packages to the program. So everything
 stays synchronous. The boundary of spec §15 is drawn when a network adapter needs one.
 
-A run is cancelled by the flag that `run` already uses (ADR-0025 §9): when a newer version of the
-model has loaded, or when the recording reaches its limit (§4).
+A run is cancelled by the flag that `run` already uses (ADR-0025 §9): when the recording of a newer
+version begins, or when its own reaches the limit (§4). So an edit that cannot be run cuts nothing.
 
 ### 2. One answer that stays open
 
@@ -42,24 +42,34 @@ does not load, or cannot be run (no seed, say), leaves the last one in place; on
 nothing in the model, such as a comment, starts no new one. Like the recording, this is internal:
 page and program ship together, and it may change in any release.
 
+A browser allows about six open answers per address. So a hidden page lets go of its own and asks
+again once it is seen: forgotten tabs keep no new one from loading.
+
 ### 3. Who is answered
 
 | Who | Why they get nothing |
 | --- | --- |
 | Another machine | the server listens on 127.0.0.1 alone; no option changes that |
 | A web page whose own name points to 127.0.0.1 (DNS rebinding) | `Host` must be `127.0.0.1` or `localhost` with this port |
-| Any other web page, also one served on this machine | refused by `Origin` and `Sec-Fetch-Site`, for every file; no CORS header is sent; `Cross-Origin-Resource-Policy: same-origin`; no page can frame it. A link to `/` works |
+| Any other web page, also one served on this machine | refused by `Origin` and `Sec-Fetch-Site`, for every file; no CORS header is sent; no page can frame it. A browser too old to send `Sec-Fetch-Site` may get the bytes for a script or an image; `Cross-Origin-Resource-Policy: same-origin` then keeps them from the page. A link to `/` works |
 | Whoever wants to change something | only `GET` exists, and nothing it does changes a file or a run |
 
-Nothing is kept in the browser's cache (`no-store`), so an old page never meets a newer program. The
-page is held to a Content-Security-Policy that allows its own address and no other, so that even a
-mistake in it cannot send data away (D6). An address names one of the files in the program or the
-recording, never a path on the disk.
+Nothing is kept in the browser's cache (`no-store`). A tab left open can still meet a newer program
+on the same port: the page compares the build in the recording's header with its own, and loads
+itself again if they differ (ADR-0061 §5). The page is held to a Content-Security-Policy that allows
+its own address and no other, so that even a mistake in it cannot send data away (D6). An address
+names one of the files in the program or the recording, never a path on the disk.
 
-**Its limit, stated plainly:** other programs on this machine can ask, those of other people signed
-in on it included. A secret in the address would close that. It would cost the fixed address that
-`--port` gives, and on a computer of one's own it protects nothing. If shared machines matter, it
-can be added without changing the page, whose addresses are all relative.
+**Its limits, stated plainly:**
+
+- Other programs on this machine can ask, those of other people signed in on it included. A secret
+  in the address would close that, at the cost of an address that stays the same; on a computer of
+  one's own it protects nothing. It can be added without changing the page, whose addresses are all
+  relative.
+- Another web page can guess the address and may tell, by how long a refusal takes, that something
+  answers there. It learns no more.
+- Another program can hold the usual port first. What it had the browser store for that address, a
+  service worker included, then meets our page.
 
 ### 4. Following the files
 
@@ -89,9 +99,9 @@ does not load is an error line, and `view` waits for the next version; only one 
 or no model file, ends it. `describe` calls it long-running and states no budget: it ends when the
 person is done.
 
-Without `--port` it takes 8300, and any free port when that one is taken. A browser keeps the page's
-language and theme per address, port included, so a port that changed with every start would lose
-them.
+Without `--port` it takes 8300, and any free port when that one is taken. So the address stays the
+same from one start to the next, and with it what a browser keeps per address, as the page will for
+its language and theme.
 
 ## Rejected
 

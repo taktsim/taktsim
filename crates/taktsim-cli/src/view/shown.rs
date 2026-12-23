@@ -2,6 +2,7 @@
 //! errors of the last edit, as the frames of ADR-0063 §2. One thread writes, and each
 //! page reads at its own pace.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -48,6 +49,23 @@ struct State {
     broken: bool,
     /// Why the run failed, if it did.
     failed: Option<Arc<[u8]>>,
+    /// The number of the last version that loaded, whether or not its recording began.
+    newest: u32,
+    /// The flag that cuts each run which may still go on, by the number of its recording.
+    runs: Vec<(u32, Arc<AtomicBool>)>,
+}
+
+impl State {
+    /// Cuts every run but those that `stay` names.
+    fn cut(&mut self, stay: impl Fn(u32) -> bool) {
+        self.runs.retain(|(number, cancel)| {
+            let stays = stay(*number);
+            if !stays {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            stays
+        });
+    }
 }
 
 /// The frames, shared by the run that makes them and the pages that show them.
@@ -71,14 +89,15 @@ impl Shown {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Begins a recording, unless a newer one is shown: what was shown before is gone. The
-    /// errors of an edit made since this one loaded stay.
+    /// Begins a recording, unless a newer one is shown: what was shown before is gone, and
+    /// its run is cut. The errors of an edit made since this one loaded stay.
     pub(super) fn begin(&self, recording: u32, header: &[u8]) {
         let header = frame(Kind::Header, header);
         let mut state = self.lock();
         if recording <= state.recording {
             return;
         }
+        state.cut(|number| number >= recording);
         let errors = state.errors.take().filter(|_| state.broken);
         *state = State {
             recording,
@@ -88,21 +107,32 @@ impl Shown {
             broken: errors.is_some(),
             errors,
             failed: None,
+            newest: state.newest,
+            runs: std::mem::take(&mut state.runs),
         };
         drop(state);
         self.changed.notify_all();
     }
 
-    /// Notes that the last edit loads. The pages hear of it once its run begins.
-    pub(super) fn loaded(&self) {
-        self.lock().broken = false;
+    /// Notes that the last edit loads and is run as `recording`, which `cancel` cuts. The
+    /// pages hear of it once the recording begins. Until then the one shown goes on, as
+    /// this one may turn out not to run; any other is not needed any more.
+    pub(super) fn loaded(&self, recording: u32, cancel: Arc<AtomicBool>) {
+        let mut state = self.lock();
+        let shown = state.recording;
+        state.cut(|number| number == shown);
+        state.runs.push((recording, cancel));
+        state.newest = recording;
+        state.broken = false;
     }
 
-    /// Says why the last edit, which loads, cannot be run, unless a newer one is broken:
-    /// what is shown stays.
-    pub(super) fn refused(&self, errors: &[u8]) {
-        if !self.lock().broken {
-            self.broken(errors);
+    /// Says why the last edit, which loaded as `recording`, cannot be run, unless there
+    /// was another edit since: what is shown stays.
+    pub(super) fn refused(&self, recording: u32, errors: &[u8]) {
+        let mut state = self.lock();
+        if state.newest == recording && !state.broken {
+            state.broken = true;
+            self.say(state, frame(Kind::Errors, errors));
         }
     }
 
@@ -205,6 +235,13 @@ mod tests {
             .collect()
     }
 
+    /// A version loads: the flag that cuts its run.
+    fn load(shown: &Shown, recording: u32) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        shown.loaded(recording, Arc::clone(&cancel));
+        cancel
+    }
+
     fn text(frames: &[(u8, &str)]) -> Vec<(u8, String)> {
         frames.iter().map(|(k, t)| (*k, (*t).to_owned())).collect()
     }
@@ -245,7 +282,7 @@ mod tests {
         let mut first = Place::default();
         shown.broken(b"not yet");
         assert_eq!(read(&shown, &mut first), text(&[(3, "not yet")]));
-        shown.loaded();
+        load(&shown, 1);
         shown.begin(1, b"h");
         assert_eq!(read(&shown, &mut first), text(&[(0, "h")]));
         shown.broken(b"broken");
@@ -263,7 +300,7 @@ mod tests {
     fn a_recording_that_begins_late_keeps_the_errors_of_the_next_edit() {
         let shown = Shown::default();
         let mut place = Place::default();
-        shown.loaded();
+        load(&shown, 2);
         shown.broken(b"broken");
         shown.begin(2, b"h2");
         assert_eq!(read(&shown, &mut place), text(&[(0, "h2"), (3, "broken")]));
@@ -277,12 +314,32 @@ mod tests {
         let shown = Shown::default();
         let mut place = Place::default();
         shown.begin(1, b"h");
-        shown.loaded();
-        shown.refused(b"no seed");
+        load(&shown, 2);
+        shown.refused(2, b"no seed");
         assert_eq!(read(&shown, &mut place), text(&[(0, "h"), (3, "no seed")]));
         shown.broken(b"broken");
-        shown.refused(b"no seed");
+        shown.refused(2, b"no seed");
         assert_eq!(read(&shown, &mut place), text(&[(3, "broken")]));
+        load(&shown, 3);
+        shown.refused(2, b"no seed");
+        assert_eq!(read(&shown, &mut place), []);
+    }
+
+    /// The run that is shown goes on until the next recording begins, which cuts all
+    /// before it: one that cannot be run cuts none.
+    #[test]
+    fn a_run_is_cut_once_a_newer_recording_begins() {
+        let shown = Shown::default();
+        let is_cut = |run: &Arc<AtomicBool>| run.load(Ordering::Relaxed);
+        let first = load(&shown, 1);
+        shown.begin(1, b"h1");
+        let second = load(&shown, 2);
+        shown.refused(2, b"no seed");
+        assert!(!is_cut(&first));
+        let third = load(&shown, 3);
+        assert_eq!([&first, &second, &third].map(is_cut), [false, true, false]);
+        shown.begin(3, b"h3");
+        assert_eq!([&first, &third].map(is_cut), [true, false]);
     }
 
     /// The errors of an edit go before those of the run it did not replace, which are

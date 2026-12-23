@@ -124,6 +124,8 @@ itself:
   ends.
 - **It does not look for a `.taktsim/` in the folders above,** as the program does. Call it
   from the same folder each time to find your earlier runs.
+- **`taktsim view` needs the program itself.** That command comes with 0.4.0 and shows a
+  line in the browser. Inside a container, its address can't be reached from your browser.
 - **The version is the one you wrote.** For a newer release, change `0.3.1` in the
   function.
 
