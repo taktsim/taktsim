@@ -1,0 +1,47 @@
+// Numbers and times as people read them.
+
+const two = (x: number): string => String(x).padStart(2, '0');
+
+/** A moment of the run, such as `07:30:05`, from the second day on `2d 07:30:05`. */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const days = Math.floor(s / 86400);
+  const text = `${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  return days > 0 ? `${String(days)}d ${text}` : text;
+}
+
+/** A length of time, such as `45 s`, `3 min 20 s` or `2 h 5 min`. */
+export function duration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${String(s)} s`;
+  const minutes = Math.floor(s / 60);
+  if (minutes < 10) return `${String(minutes)} min ${String(s % 60)} s`;
+  if (minutes < 60) return `${String(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  const and = (rest: number, unit: string): string => (rest === 0 ? '' : ` ${String(rest)} ${unit}`);
+  if (hours < 48) return `${String(hours)} h${and(minutes % 60, 'min')}`;
+  return `${String(Math.floor(hours / 24))} d${and(hours % 24, 'h')}`;
+}
+
+export const percent = (share: number): string =>
+  `${share > 0 && share < 0.005 ? '<1' : String(Math.round(share * 100))} %`;
+
+/** A parameter of the model in short, such as `42s` or `5h on average`. */
+export function parameter(value: unknown): string {
+  if (typeof value !== 'object' || value === null) return String(value);
+  const v = value as Record<string, unknown>;
+  const text = (key: string): string => String(v[key]);
+  if ('per_variant' in v) return parameter(v['per_variant']);
+  switch (v['dist']) {
+    case 'triangular':
+      return `${text('min')} to ${text('max')}, mostly ${text('mode')}`;
+    case 'uniform':
+      return `${text('min')} to ${text('max')}`;
+    case 'normal':
+      return `${text('mean')} ± ${text('sd')}`;
+    case undefined:
+      return '…';
+    default:
+      return 'mean' in v ? `${text('mean')} on average` : text('dist');
+  }
+}

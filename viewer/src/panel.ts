@@ -1,0 +1,320 @@
+// The panel beside the drawing: the line in words, or the station or Buffer that is selected.
+import { duration, parameter, percent } from './format.ts';
+import { makeSign, setSign } from './icons.ts';
+import type { Sign } from './icons.ts';
+import { isBuffer } from './layout.ts';
+import type { Part } from './model.ts';
+import { STATION_STATES } from './run.ts';
+import type { ComponentTrack, Recording, Tracks } from './run.ts';
+import {
+  countInside,
+  cycleProgress,
+  delivered,
+  eachInside,
+  openCycle,
+  scrapped,
+  sharesSoFar,
+  stateIndex,
+} from './tracks.ts';
+import type { Words } from './words.ts';
+
+export interface PanelActions {
+  select(part: number): void;
+  goTo(part: number): void;
+  wholeLine(): void;
+}
+
+type Child = Node | string;
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  name: string,
+  ...children: Child[]
+): HTMLElementTagNameMap[K] {
+  const made = document.createElement(tag);
+  if (name !== '') made.className = name;
+  made.append(...children);
+  return made;
+}
+
+/** Sets a text only when it changed, so that a selection or the focus in it stays. */
+function put(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/** A list of names and values that keeps its rows while they stay the same in number. */
+class Rows {
+  readonly node = element('div', 'rows');
+  readonly #title: HTMLElement;
+  readonly #body = element('div', '');
+  readonly #empty: string;
+
+  constructor(title: string, empty = '') {
+    this.#title = element('h2', '', title);
+    this.#empty = empty;
+    this.node.append(this.#title, this.#body);
+  }
+
+  set(rows: readonly (readonly [string, string])[]): void {
+    const shown: readonly (readonly [string, string])[] =
+      rows.length === 0 && this.#empty !== '' ? [[this.#empty, '']] : rows;
+    this.node.hidden = shown.length === 0;
+    while (this.#body.childElementCount > shown.length) this.#body.lastElementChild!.remove();
+    while (this.#body.childElementCount < shown.length)
+      this.#body.append(element('div', 'row', element('span', ''), element('span', '')));
+    shown.forEach(([name, value], i) => {
+      const row = this.#body.children[i]!;
+      put(row.children[0] as HTMLElement, name);
+      put(row.children[1] as HTMLElement, value);
+    });
+  }
+}
+
+interface View {
+  readonly node: HTMLElement;
+  update(tracks: Tracks | null, time: number): void;
+}
+
+export class Panel {
+  readonly #host: HTMLElement;
+  readonly #recording: Recording;
+  readonly #words: Words;
+  readonly #actions: PanelActions;
+  #view: View;
+
+  constructor(host: HTMLElement, recording: Recording, words: Words, actions: PanelActions) {
+    this.#host = host;
+    this.#recording = recording;
+    this.#words = words;
+    this.#actions = actions;
+    this.#view = this.#whole();
+    host.replaceChildren(this.#view.node);
+  }
+
+  /** Shows one component, or with -1 the whole line. */
+  show(part: number): void {
+    const chosen = this.#recording.model.parts[part];
+    this.#view = chosen === undefined ? this.#whole() : this.#one(chosen);
+    this.#host.replaceChildren(this.#view.node);
+  }
+
+  update(tracks: Tracks | null, time: number): void {
+    this.#view.update(tracks, time);
+  }
+
+  #whole(): View {
+    const words = this.#words;
+    const { parts } = this.#recording.model;
+    const total = element('b', '');
+    const rate = element('small', '');
+    const inside = element('b', '');
+    const down = element('b', '');
+    const list = element('ul', '');
+    const stations = parts.filter((part) => part.type !== 'Buffer' && part.type !== 'Sink' && part.type !== 'Source');
+    const sinks = parts.filter((part) => part.type === 'Sink');
+    const entries = stations.map((part) => {
+      const sign = makeSign();
+      const share = element('span', 'share');
+      const state = element('em', '');
+      const button = element('button', 'station', sign, element('b', '', part.id), share, state);
+      button.addEventListener('click', () => {
+        this.#actions.select(part.index);
+      });
+      button.addEventListener('dblclick', () => {
+        this.#actions.goTo(part.index);
+      });
+      list.append(element('li', '', button));
+      return { part, sign, share, state, button };
+    });
+    const node = element(
+      'div',
+      'view',
+      element('div', 'big', total, element('small', '', words.delivered), rate),
+      element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
+      element('div', '', element('h2', '', words.stations), list),
+      element('p', 'note', words.noErrorBar),
+    );
+    const update = (tracks: Tracks | null, time: number): void => {
+      if (tracks === null) return;
+      const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
+      put(total, String(count));
+      put(rate, time > 600 ? words.perHour(((count / time) * 3600).toFixed(1)) : '');
+      let units = 0;
+      let broken = 0;
+      for (const part of parts) {
+        const track = tracks.components[part.index]!;
+        if (part.type !== 'Sink' && part.type !== 'Source') units += countInside(track, time);
+        if (track.station !== null && track.station.state[stateIndex(track.station, time)] === 'down') broken++;
+      }
+      put(inside, String(units));
+      put(down, String(broken));
+      for (const { part, sign, share, state, button } of entries) {
+        const track = tracks.components[part.index]!;
+        const now = this.#state(track, time);
+        if (now === null) continue;
+        setSign(sign, now.sign);
+        button.classList.toggle('down', now.sign === 'down');
+        put(state, now.quiet ? now.words : words.since(now.words, duration(time - now.since)));
+        if (track.station !== null) put(share, words.working(percent(sharesSoFar(tracks, track, time).busy)));
+      }
+    };
+    return { node, update };
+  }
+
+  #one(part: Part): View {
+    const words = this.#words;
+    const { model } = this.#recording;
+    const sign = makeSign();
+    const sentence = element('p', 'why');
+    const big = element('div', 'big');
+    const inside = new Rows(words.inside, words.nothingInside);
+    const makes = part.type === 'Assembly' && part.makes >= 0 ? model.materials[part.makes]! : '';
+    const trays = new Rows(words.needs(makes));
+    const front = new Rows(words.waitingInFront);
+    const shares = element('div', 'shares');
+    const bars = new Map(
+      STATION_STATES.map((state) => {
+        const bar = element('i', `bar ${state}`);
+        const value = element('span', '');
+        const row = element('div', 'row', element('span', '', words.station[state]), bar, value);
+        shares.append(row);
+        return [state, { row, bar, value }] as const;
+      }),
+    );
+    const given = new Rows(words.fromTheModel);
+    given.set(this.#parameters(part));
+    const back = element('button', '', words.wholeLine);
+    back.addEventListener('click', () => {
+      this.#actions.wholeLine();
+    });
+    const time = element('div', '', element('h2', '', words.timeSoFar), shares);
+    const note = element('p', 'note', words.noErrorBar);
+    const head = element('div', 'head', element('b', '', sign, part.id), back);
+    const node = element(
+      'div',
+      'view',
+      head,
+      big,
+      sentence,
+      trays.node,
+      front.node,
+      inside.node,
+      given.node,
+      time,
+      note,
+    );
+    const before = model.flows
+      .filter((flow) => flow.to === part.index && !flow.rework && isBuffer(model.parts[flow.from]!))
+      .map((flow) => model.parts[flow.from]!);
+
+    const update = (tracks: Tracks | null, at: number): void => {
+      if (tracks === null) return;
+      const track = tracks.components[part.index]!;
+      const now = this.#state(track, at);
+      setSign(sign, now?.sign ?? null);
+      head.classList.toggle('down', now?.sign === 'down');
+      big.hidden = !isBuffer(part) && part.type !== 'Sink' && part.type !== 'Inspection';
+      if (isBuffer(part)) put(big, words.unitsOf(countInside(track, at), part.capacity));
+      else if (part.type === 'Sink') put(big, `${String(delivered(track, at))} ${words.delivered}`);
+      else if (part.type === 'Inspection') put(big, `${String(scrapped(track, at))} ${words.scrapped}`);
+      put(sentence, this.#sentence(tracks, track, at));
+      sentence.hidden = sentence.textContent === '';
+      if (isBuffer(part)) {
+        const rows: [string, string][] = [];
+        eachInside(track, at, (i) => {
+          if (rows.length < 20)
+            rows.push([this.#unit(tracks, track.visits.unit[i]!), duration(at - track.visits.arrived[i]!)]);
+        });
+        inside.set(rows);
+      } else inside.set([]);
+      inside.node.hidden = !isBuffer(part);
+      trays.set(makes === '' ? [] : this.#trays(tracks, track, part, at));
+      front.set(
+        before.map((buffer) => [
+          buffer.id,
+          words.unitsOf(countInside(tracks.components[buffer.index]!, at), buffer.capacity),
+        ]),
+      );
+      time.hidden = track.station === null || part.type === 'Source';
+      if (!time.hidden) {
+        const so = sharesSoFar(tracks, track, at);
+        for (const [state, { row, bar, value }] of bars) {
+          row.hidden = so[state] <= 0;
+          bar.style.setProperty('--share', String(so[state]));
+          put(value, percent(so[state]));
+        }
+      }
+    };
+    return { node, update };
+  }
+
+  #state(track: ComponentTrack, time: number): { sign: Sign; words: string; since: number; quiet: boolean } | null {
+    const { station, line, calendar } = track;
+    if (station !== null) {
+      const i = stateIndex(station, time);
+      const state = station.state[i]!;
+      return { sign: state, words: this.#words.station[state], since: station.since[i]!, quiet: state === 'busy' };
+    }
+    if (line !== null) {
+      const i = stateIndex(line, time);
+      const state = line.state[i]!;
+      return { sign: state, words: this.#words.line[state], since: line.since[i]!, quiet: state === 'running' };
+    }
+    if (calendar !== null) {
+      const i = stateIndex(calendar, time);
+      const state = calendar.state[i]!;
+      return { sign: state, words: this.#words.calendar[state], since: calendar.since[i]!, quiet: false };
+    }
+    return null;
+  }
+
+  #sentence(tracks: Tracks, track: ComponentTrack, time: number): string {
+    const now = this.#state(track, time);
+    if (now === null) return '';
+    const cycle = now.sign === 'busy' ? openCycle(track, time) : -1;
+    if (cycle >= 0)
+      return this.#words.workingOn(
+        this.#unit(tracks, track.cycles.unit[cycle]!),
+        percent(cycleProgress(tracks, track, cycle, time)),
+      );
+    const text = this.#words.since(now.words, duration(time - now.since));
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  }
+
+  /** What a unit is called: its material, variant and order, as far as it has them. */
+  #unit(tracks: Tracks, unit: number): string {
+    const { names } = this.#recording;
+    const { material, variant, order } = tracks.units;
+    const parts = [
+      names.material[material[unit]! - 1] ?? this.#words.unit,
+      variant[unit]! > 0 ? this.#words.variant(names.variant[variant[unit]! - 1] ?? String(variant[unit]!)) : '',
+      order[unit]! > 0 ? this.#words.order(names.order[order[unit]! - 1] ?? String(order[unit]!)) : '',
+    ];
+    return parts.filter((text) => text !== '').join(', ');
+  }
+
+  #trays(tracks: Tracks, track: ComponentTrack, part: Part, time: number): [string, string][] {
+    const { materials, needs } = this.#recording.model;
+    const have = new Map<number, number>();
+    eachInside(track, time, (i) => {
+      const material = tracks.units.material[track.visits.unit[i]!]! - 1;
+      have.set(material, (have.get(material) ?? 0) + 1);
+    });
+    return (needs[part.makes] ?? []).map((need) => [
+      materials[need.material] ?? '',
+      this.#words.has(have.get(need.material) ?? 0, need.quantity),
+    ]);
+  }
+
+  #parameters(part: Part): [string, string][] {
+    const document = part.document as unknown as Record<string, unknown>;
+    const rows: [string, string][] = [];
+    for (const [key, name] of Object.entries(this.#words.parameters)) {
+      const value = document[key];
+      if (value === undefined || (key === 'capacity' && isBuffer(part))) continue;
+      rows.push([name, parameter(value)]);
+    }
+    if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
+    return rows;
+  }
+}

@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { seconds } from '../src/model.ts';
+import { read } from './models.ts';
+
+test('durations are read in every unit of the format', () => {
+  assert.deepEqual(['500ms', '42s', '1.5min', '8h', '2d'].map(seconds), [0.5, 42, 90, 28800, 172800]);
+  assert.ok(Number.isNaN(seconds('fast')));
+});
+
+test('a flow is read as a chain, from lists, and as a split; rework goes back', () => {
+  const model = read(`
+components:
+  - {id: a, type: Source}
+  - {id: b, type: Machine, cycle_time: 1s}
+  - {id: c, type: Machine, cycle_time: 1s}
+  - {id: q, type: Inspection, inspection_time: 1s, rework_rate: 5%, rework_to: b}
+  - {id: s, type: Sink}
+flow:
+  - {from: a, split: {b: 50%, c: 50%}}
+  - {from: [b, c], to: q}
+  - [q, s]
+model: {name: x}
+`);
+  assert.deepEqual(
+    model.flows.map((flow) => [model.parts[flow.from]!.id, model.parts[flow.to]!.id, flow.rework]),
+    [
+      ['a', 'b', false],
+      ['a', 'c', false],
+      ['b', 'q', false],
+      ['c', 'q', false],
+      ['q', 's', false],
+      ['q', 'b', true],
+    ],
+  );
+});
+
+test('a Line knows its stations and its takt, and they know it', () => {
+  const model = read(`
+components:
+  - {id: a, type: Machine, cycle_time: 1s}
+  - {id: b, type: Machine, cycle_time: 1s}
+  - {id: l, type: Line, stations: [a, b], takt: 2min}
+flow: [[a, b]]
+model: {name: x}
+`);
+  assert.deepEqual(model.parts[2]!.stations, [0, 1]);
+  assert.equal(model.parts[2]!.takt, 120);
+  assert.deepEqual([model.parts[0]!.line, model.parts[1]!.line, model.parts[2]!.line], [2, 2, -1]);
+});

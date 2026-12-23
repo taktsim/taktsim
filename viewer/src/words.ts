@@ -1,0 +1,129 @@
+// Every text the page shows, in one place, so that another language is another object of this type.
+import type { CalendarState, LineState, StationState } from './run.ts';
+
+export interface Words {
+  readonly station: Readonly<Record<StationState, string>>;
+  readonly line: Readonly<Record<LineState, string>>;
+  readonly calendar: Readonly<Record<CalendarState, string>>;
+  readonly oneRun: (seed: number | null) => string;
+  readonly delivered: string;
+  readonly perHour: (rate: string) => string;
+  readonly onTheLine: string;
+  readonly brokenDown: string;
+  readonly stations: string;
+  readonly noErrorBar: string;
+  readonly wholeLine: string;
+  readonly working: (share: string) => string;
+  readonly since: (state: string, duration: string) => string;
+  readonly workingOn: (unit: string, percent: string) => string;
+  readonly unit: string;
+  readonly variant: (name: string) => string;
+  readonly order: (name: string) => string;
+  readonly unitsOf: (count: number, capacity: number) => string;
+  readonly inside: string;
+  readonly nothingInside: string;
+  readonly needs: (product: string) => string;
+  readonly has: (count: number, needed: number) => string;
+  readonly waitingInFront: string;
+  readonly timeSoFar: string;
+  readonly fromTheModel: string;
+  readonly takt: string;
+  readonly scrapped: string;
+  readonly parameters: Readonly<Record<string, string>>;
+  readonly play: string;
+  readonly pause: string;
+  readonly speed: string;
+  readonly time: string;
+  readonly toLight: string;
+  readonly toDark: string;
+  readonly waitingForRun: string;
+  readonly waitingForMoment: (time: string) => string;
+  readonly runEnds: (time: string) => string;
+  readonly runEndsBefore: (time: string) => string;
+  readonly doesNotLoad: (file: string) => string;
+  readonly lastDrawing: string;
+  readonly connected: (file: string) => string;
+  readonly serverGone: string;
+  readonly noWebGl: string;
+}
+
+export const english: Words = {
+  station: {
+    idle: 'idle',
+    busy: 'working',
+    blocked: 'stuck: next station full',
+    starved: 'waiting for parts',
+    down: 'broken down',
+    setup: 'changing over',
+    stopped: 'in a planned stop',
+    off: 'planned time off',
+    waiting: 'releasing parts',
+    held: 'waiting for the line to move',
+  },
+  line: {
+    empty: 'empty',
+    running: 'running',
+    overrun: 'waiting for a late station',
+    blocked: 'stuck: next station full',
+    down: 'broken down',
+    setup: 'changing over together',
+    stopped: 'in a planned stop',
+    off: 'planned time off',
+  },
+  calendar: {
+    working: 'working time',
+    break: 'on a break',
+    off: 'planned time off',
+    planned_stop: 'in a planned stop',
+  },
+  oneRun: (seed) => (seed === null ? 'one run' : `one run, seed ${String(seed)}`),
+  delivered: 'delivered so far',
+  perHour: (rate) => `${rate} per hour so far, in one run`,
+  onTheLine: 'units on the line',
+  brokenDown: 'stations broken down',
+  stations: 'Stations',
+  noErrorBar: 'One run, so these numbers have no error bar. For one: taktsim run <model> --seed 1..20',
+  wholeLine: 'Whole line',
+  working: (share) => `${share} working`,
+  since: (state, duration) => `${state}, for ${duration}`,
+  workingOn: (unit, percent) => `Working on ${unit}, ${percent} done.`,
+  unit: 'a unit',
+  variant: (name) => `variant ${name}`,
+  order: (name) => `order ${name}`,
+  unitsOf: (count, capacity) => `${String(count)} of ${String(capacity)}`,
+  inside: 'In it, next to leave first',
+  nothingInside: 'Nothing at the moment.',
+  needs: (product) => `On its trays, for one ${product}`,
+  has: (count, needed) => `${String(count)}, needs ${String(needed)}`,
+  waitingInFront: 'Waiting in front',
+  timeSoFar: 'Time so far',
+  fromTheModel: 'From the model',
+  takt: 'Takt',
+  scrapped: 'scrapped so far',
+  parameters: {
+    cycle_time: 'Cycle time',
+    inspection_time: 'Inspection time',
+    interarrival: 'Time between arrivals',
+    mtbf: 'Time between failures',
+    mttr: 'Repair time',
+    setup: 'Changeover',
+    capacity: 'Units at once',
+    scrap_rate: 'Scrap',
+    rework_rate: 'Rework',
+  },
+  play: 'Play',
+  pause: 'Pause',
+  speed: 'Speed',
+  time: 'Time in the run',
+  toLight: 'Light',
+  toDark: 'Dark',
+  waitingForRun: 'Waiting for the run…',
+  waitingForMoment: (time) => `The new run has not reached ${time} yet.`,
+  runEnds: (time) => `The run ends here, at ${time}.`,
+  runEndsBefore: (time) => `The new run ends before the moment you were watching, at ${time}.`,
+  doesNotLoad: (file) => `${file} does not load.`,
+  lastDrawing: 'You see the last version that did.',
+  connected: (file) => `follows ${file}`,
+  serverGone: 'taktsim view is no longer running: changes to the file are not seen',
+  noWebGl: 'This browser cannot draw the line: WebGL2 is switched off or not supported.',
+};

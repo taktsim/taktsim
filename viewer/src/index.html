@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>taktsim view</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="viewer.css" />
+    <script type="module" src="viewer.js"></script>
+  </head>
+  <body>
+    <header>
+      <svg id="mark" viewBox="0 0 100 100" aria-hidden="true"></svg>
+      <h1 id="name">taktsim view</h1>
+      <span id="run" class="meta"></span>
+      <span id="link" class="meta"></span>
+      <button id="theme"></button>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <main>
+      <section id="stage">
+        <canvas id="drawing"></canvas>
+        <div id="labels"></div>
+        <p id="waiting" class="meta"></p>
+      </section>
+      <aside id="panel"></aside>
+    </main>
+    <footer>
+      <button id="play"></button>
+      <output id="clock">00:00:00</output>
+      <div id="speeds" role="group"></div>
+      <div id="time" role="slider" tabindex="0" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0">
+        <div class="arrived"></div>
+        <div class="played"></div>
+        <div class="head"></div>
+      </div>
+      <span id="horizon" class="meta"></span>
+    </footer>
+  </body>
+</html>
