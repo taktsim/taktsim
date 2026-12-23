@@ -170,7 +170,7 @@
           }
         }
       ],
-      "description": "What the parts that name it do in each cycle: `slide`, `turn` or `grow`, from where they are described. Without a unit in work they are as at the start of a cycle. In a station that works on several units at once, a cycle goes from one that is ready to the next.",
+      "description": "What the parts that name it do in each cycle: `slide`, `turn` or `grow`, from where they are described. Every place is given with all motions at their start, also `around` of a joint that hangs on another. Without a unit in work they are as at the start of a cycle. In a station that works on several units at once, a cycle goes from one that is ready to the next.",
       "properties": {
         "course": {
           "description": "`swing`: out and back. `hold`: out, stays there, and back at the end. `round`: steadily to the end, and the next cycle begins at the start, as for a wheel. `swing` if left out.",
@@ -182,7 +182,7 @@
         },
         "grow": {
           "additionalProperties": false,
-          "description": "From a part of its size to the size described, such as sparks or a bar on a screen.",
+          "description": "From a part of its size to the size described, alike in all directions, such as sparks, or a bar on a screen that fills up with `course: round`.",
           "properties": {
             "around": {
               "$ref": "#/$defs/Place",
@@ -206,7 +206,7 @@
           "description": "How far it goes along each axis."
         },
         "steps": {
-          "description": "In place of `course`, exactly when it is where: 2 to 16 steps `[when, how far]`, both from 0 to 1. `when` is the share of the cycle; `how far` is 0 where the part is described and 1 at the end of the way. It glides from step to step, and stays before the first and after the last. A press that waits, strikes and lifts: `[[0.5, 0], [0.55, 1], [0.7, 1], [0.9, 0]]`.",
+          "description": "In place of `course`, exactly when it is where: 2 to 16 steps `[when, how far]`, both from 0 to 1. `when` is the share of the cycle; `how far` is 0 at the start of the way, where the part is described, and 1 at its end; for `grow`, 0 is the size `from` and 1 the size described. From step to step it sets off slowly and arrives slowly, and it stays before the first and after the last. A press that waits, strikes and lifts: `[[0.5, 0], [0.55, 1], [0.7, 1], [0.9, 0]]`.",
           "items": {
             "items": {
               "maximum": 1.0,
@@ -320,7 +320,7 @@
           "$ref": "#/$defs/Cylinder"
         },
         "lit": {
-          "description": "Whether the part shines while the station works, such as its tool or what is hot in it; with the name of a motion, only as far as that is out, such as a flash when a press strikes. A motion that goes nowhere, `slide: {up: 0}`, is for light alone. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
+          "description": "Whether the part shines while the station works, such as its tool or what is hot in it; with the name of a motion, only as far as that is out, such as a flash when a press strikes. A motion that goes nowhere, `slide: {up: 0}`, is for light alone. When the run plays so fast that it would flash, it shines evenly. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
           "type": [
             "boolean",
             "string"
@@ -484,7 +484,7 @@
         },
         "work": {
           "$ref": "#/$defs/Place",
-          "description": "Where a unit lies while it is worked on: the middle of its underside."
+          "description": "Where a unit lies while it is worked on: the middle of its underside. It stays there until its cycle is over: no part can carry it."
         }
       },
       "required": [

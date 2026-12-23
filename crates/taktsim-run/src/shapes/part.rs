@@ -293,7 +293,7 @@ impl Record for Part {
         let lit = fields.optional::<Lit>("lit");
         fields.describe_key(
             "lit",
-            "Whether the part shines while the station works, such as its tool or what is hot in it; with the name of a motion, only as far as that is out, such as a flash when a press strikes. A motion that goes nowhere, `slide: {up: 0}`, is for light alone. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
+            "Whether the part shines while the station works, such as its tool or what is hot in it; with the name of a motion, only as far as that is out, such as a flash when a press strikes. A motion that goes nowhere, `slide: {up: 0}`, is for light alone. When the run plays so fast that it would flash, it shines evenly. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
         );
         let signal = fields.optional::<bool>("signal");
         fields.describe_key(
