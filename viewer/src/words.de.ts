@@ -104,6 +104,8 @@ export const german: Words = {
     ['P', 'Präsentation'],
     ['?', 'diese Liste'],
   ],
+  copy: 'Kopieren',
+  copied: 'Kopiert',
   movedBy: (to) => `taktsim view focus hat die Ansicht bewegt: ${to}.`,
   goBack: 'Zurück, wo ich war',
   stay: 'Hier bleiben',

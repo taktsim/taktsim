@@ -25,6 +25,8 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/positions.ts`                 | where a person put them, and keeping it in the file beside the model                          |
 | `src/scene.ts`                     | everything drawn at a moment, as plain arrays of boxes                                        |
 | `src/draw.ts`, `src/shaders.ts`    | the only part that knows three.js                                                             |
+| `src/quality.ts`, `src/timer.ts`   | less for the graphics chip before pictures are dropped, and what it says it needs             |
+| `src/measure.ts`                   | the numbers of a page opened with `?measure`                                                  |
 | `src/labels.ts`, `src/panel.ts`    | the names and the panel                                                                       |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |
 | `src/settings.ts`                  | the language and the theme the person chose, kept by the browser                              |
@@ -33,3 +35,14 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/app.ts`                       | the page itself: pictures, hands, and what the parts above say                                |
 
 Colours and fonts come from `website/theme`.
+
+## What drawing costs on a machine
+
+Open the page with `?measure` behind its address and let the line play: it shows the time between pictures, the time of
+the script, and how long the graphics chip works on a picture. Chrome and Edge tell the last one; Firefox doesn't. On
+Linux with an AMD chip, the load is also in a file, whatever the browser; this reads it for 30 seconds, and the other
+programs on the screen count too:
+
+```sh
+for i in $(seq 300); do cat /sys/class/drm/card*/device/gpu_busy_percent; sleep 0.1; done | sort -n | awk '{ a[NR] = $1; s += $1 } END { print "mean", s / NR, "p95", a[int(NR * 0.95)] }'
+```

@@ -11,12 +11,15 @@ import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
 import { canMove, isBuffer, layOut, nudged, settle } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
+import { Measure } from './measure.ts';
 import type { Part } from './model.ts';
+import { copyText } from './copy.ts';
 import { layoutLines, noticeLines } from './notice.ts';
 import { Panel } from './panel.ts';
 import { Playback } from './playback.ts';
 import { ByHand, save } from './positions.ts';
 import type { LayoutFile } from './positions.ts';
+import { Quality, steps } from './quality.ts';
 import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
 import { lightMap, SceneBuilder } from './scene.ts';
@@ -35,9 +38,6 @@ export const SPEEDS = [1, 10, 60, 600, 3600] as const;
 /** How long the line takes to rise, and when it starts to play, in milliseconds. */
 const RISE = 1000;
 const START = 1700;
-/** Pixels per point, best first: a slow machine gets fewer, then no halo. */
-const RATIOS = [2, 1.5, 1.25, 1];
-const SLOW = 0.026;
 
 /** One version of the model, with everything that draws it. */
 interface Shown {
@@ -98,10 +98,10 @@ export class App implements Listener {
   #panelAt = 0;
   /** The step under way: a long quiet time takes more than one turn to search. */
   #found: { readonly search: ReturnType<typeof findEvent>; readonly direction: 1 | -1 } | null = null;
-  #quality = 0;
-  #halo = true;
-  #slow = 0.016;
-  #judged = 0;
+  readonly #quality = new Quality(steps(devicePixelRatio, true));
+  /** Only for a page that is opened with `?measure`. */
+  readonly #measure = new URLSearchParams(location.search).has('measure') ? new Measure() : null;
+  #measuredAt = 0;
   readonly #view: View = {
     camera: [0, 0, 1, 1],
     middle: [0, 0, 1, 1],
@@ -320,6 +320,7 @@ export class App implements Listener {
     this.#slider.setAttribute('aria-label', words.time);
     byId('keys-title').textContent = words.keys;
     byId('close').textContent = words.close;
+    byId('copy').textContent = this.#words.copy;
     byId('keys')
       .querySelector('dl')!
       .replaceChildren(
@@ -401,6 +402,7 @@ export class App implements Listener {
   // ---------- one picture ----------
 
   #tick(now: number): void {
+    const started = performance.now();
     requestAnimationFrame((next) => {
       this.#tick(next);
     });
@@ -420,14 +422,16 @@ export class App implements Listener {
     if (this.#shown === null || (!this.#playback.playing && now > this.#awake)) {
       this.#say();
       this.#before = 0;
+      this.#quality.rest();
       return;
     }
-    const passed = this.#before === 0 ? 0.016 : (now - this.#before) / 1000;
+    const before = this.#before;
+    const passed = before === 0 ? 0.016 : (now - before) / 1000;
     this.#before = now;
     this.#playback.advance(Math.min(0.1, passed));
     this.#say();
     this.picture(now, Math.min(0.1, passed));
-    this.#judge(now, passed);
+    if (before > 0) this.#judge(now, now - before, performance.now() - started);
   }
 
   /** Follows `taktsim view focus`, once the newest version is on the page. */
@@ -600,20 +604,25 @@ export class App implements Listener {
       ring += (1 - ring) * 0.2;
     }
     view.options = [floor, ring, this.#theme === 'light' ? 1 : 0];
-    view.halo = this.#halo && this.#theme === 'dark';
+    view.halo = this.#quality.step.halo;
   }
 
-  /** A slow machine gets fewer pixels first, then no halo. */
-  #judge(now: number, passed: number): void {
-    if (passed > 0.5 || document.hidden) return;
-    this.#slow = this.#slow * 0.95 + passed * 0.05;
-    if (this.#slow < SLOW || now - this.#judged < 2000) return;
-    this.#judged = now;
-    this.#slow = 0.016;
-    if (this.#quality < RATIOS.length - 1) {
-      this.#quality++;
-      this.#resize();
-    } else this.#halo = false;
+  /** After each picture: what it cost, and whether the next ones are to cost less. */
+  #judge(now: number, passed: number, script: number): void {
+    const picture = { passed, chip: this.#drawing.chip.read() };
+    // The first one after a pause, or after the machine slept.
+    if (passed > 500) this.#quality.rest();
+    else if (this.#quality.drawn(picture)) this.#resize();
+    if (this.#measure === null) return;
+    this.#measure.add({ ...picture, script });
+    if (now - this.#measuredAt < 1000) return;
+    this.#measuredAt = now;
+    const measured = byId('measured');
+    measured.hidden = false;
+    // Somebody marks the text to copy it.
+    if (measured.contains(getSelection()?.anchorNode ?? null) && getSelection()?.isCollapsed === false) return;
+    const lines = this.#measure.lines(this.#drawing.work, this.#quality.step, this.#size);
+    measured.querySelector('pre')!.textContent = lines.join('\n');
   }
 
   /** Keeps drawing for a moment, although nothing plays. */
@@ -626,7 +635,8 @@ export class App implements Listener {
   #resize(): void {
     const { width, height } = this.#stage.getBoundingClientRect();
     this.#size = { width: Math.max(50, width), height: Math.max(50, height) };
-    this.#drawing.resize(this.#size.width, this.#size.height, Math.min(devicePixelRatio, RATIOS[this.#quality]!));
+    this.#quality.offer(steps(devicePixelRatio, this.#theme === 'dark'));
+    this.#drawing.resize(this.#size.width, this.#size.height, this.#quality.step.ratio);
     if (!this.#moved) this.#fit();
     this.#shown?.strip.change(this.#selected);
     this.#wake();
@@ -691,6 +701,7 @@ export class App implements Listener {
     document.documentElement.dataset['theme'] = name;
     byId('theme').textContent = name === 'dark' ? this.#words.toLight : this.#words.toDark;
     this.#drawing.colours(THEMES[name]);
+    this.#resize();
     this.#shown?.strip.change(this.#selected);
     this.#wake();
   }
@@ -756,6 +767,13 @@ export class App implements Listener {
   // ---------- hands ----------
 
   #controls(): void {
+    const copy = byId('copy');
+    copy.addEventListener('click', () => {
+      void copyText(byId('measured').querySelector('pre')!).then((done) => {
+        copy.textContent = done ? this.#words.copied : this.#words.copy;
+        setTimeout(() => (copy.textContent = this.#words.copy), 2000);
+      });
+    });
     byId('play').addEventListener('click', () => {
       this.#startAt = Infinity;
       this.#setPlaying(!this.#playback.playing);
@@ -901,7 +919,7 @@ export class App implements Listener {
       return [event.clientX - left, event.clientY - top];
     };
     const onLabel = (event: Event): boolean =>
-      event.target instanceof Element && event.target.closest('.label') !== null;
+      event.target instanceof Element && event.target.closest('.label, #measured') !== null;
     const letGo = (): void => {
       if (this.#dragged === null) return;
       this.#dragged = null;

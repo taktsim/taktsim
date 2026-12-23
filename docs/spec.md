@@ -656,7 +656,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 - **Draw only what is visible.** Off-screen elements are culled with a spatial index. Only the current zoom level is drawn in full; higher levels show units as counts or density. The detail of the next level is prepared in the background as the zoom approaches it, and levels crossfade instead of switching abruptly.
 - **No garbage-collection pauses.** No allocations per frame in the render loop: object pools and preallocated typed arrays.
 - **No work while nothing moves.** A paused view at rest and a hidden one draw no frames; the pulse of a breakdown rests with them. Playing is smooth and still leaves most of the graphics chip idle, so that a laptop stays quiet: M31 measures the load on the graphics chip while the line plays, beside the time per frame (added 2026-12-22, after a first drawing made the owner's laptop fan ramp up; moved from M28, which has only an upper limit, by ADR-0062).
-- **Adaptive quality.** If the frame budget is exceeded, the viewer first lowers glow quality, then shows units as density, and only then drops frames. The current quality level is visible in a debug overlay.
+- **Adaptive quality.** If the frame budget is exceeded, the viewer first leaves out the halo, then draws fewer pixels, and only then drops frames (fewer pixels in place of units as density: that relieves a graphics chip that has too much to fill, which is what a large window does; density comes with the plant level). The current quality level is visible in a debug overlay: the page opened with `?measure`.
 
 **Tests**
 
