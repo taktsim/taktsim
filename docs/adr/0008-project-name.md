@@ -1,6 +1,7 @@
 # ADR-0008: Project name
 
-- Status: accepted (2026-10-25)
+- Status: accepted (2026-10-25); amended 2026-12-23: no PyPI name for now
+  (owner)
 - Date: 2026-10-25
 - Blocks: M0 (crate and package names, repository, `README`)
 - Spec: §15 "Project name"
@@ -73,3 +74,5 @@ Decided:
 - Still to do before the first publish (v0.1): the trademark search
   (needs a person), and reserving the crates.io / PyPI names and the
   GitHub organisation (outward-facing, so it needs the owner's go-ahead).
+  *Amended 2026-12-23:* no name on PyPI until there are Python bindings
+  (owner).
