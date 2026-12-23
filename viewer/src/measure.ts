@@ -16,12 +16,18 @@ export function spread(values: readonly number[]): string {
 
 export class Measure {
   readonly #pictures: (Picture & { readonly script: number })[] = [];
-  /** Longer than half a second between two: the page was hidden, the machine slept, or something was very slow. */
+  /** Longer than half a second between two: the window was covered, the machine slept, or something was very slow. */
   #gaps = 0;
+  /** The longest of them, and how long the script worked on the picture it began with. */
+  #longest = { passed: 0, script: 0 };
+  #script = 0;
 
   add(picture: Picture & { readonly script: number }): void {
+    const script = this.#script;
+    this.#script = picture.script;
     if (picture.passed > 500) {
       this.#gaps++;
+      if (picture.passed > this.#longest.passed) this.#longest = { passed: picture.passed, script };
       return;
     }
     this.#pictures.push(picture);
@@ -30,15 +36,18 @@ export class Measure {
 
   /** Lines to read and to copy. They are for a report, so they are the same in every language. */
   lines(work: Work, step: Step, size: { readonly width: number; readonly height: number }): string[] {
+    const { passed: longest, script } = this.#longest;
     const chips = this.#pictures.flatMap(({ chip }) => (chip === null ? [] : [chip]));
     const passed = this.#pictures.map((picture) => picture.passed);
     const total = passed.reduce((sum, one) => sum + one, 0);
     const share = ((chips.reduce((sum, one) => sum + one, 0) / chips.length / total) * passed.length * 100).toFixed(0);
     return [
       `${String(passed.length)} pictures, ms: p50 / p95 / p99`,
-      ...(this.#gaps > 0 ? [`and ${String(this.#gaps)} gaps of more than 500 ms`] : []),
+      ...(this.#gaps > 0
+        ? [`${String(this.#gaps)} gaps over 500 ms, longest ${longest.toFixed(0)}, script ${script.toFixed(1)}`]
+        : []),
       `between pictures  ${spread(passed)}`,
-      `script            ${spread(this.#pictures.map(({ script }) => script))}`,
+      `script            ${spread(this.#pictures.map((picture) => picture.script))}`,
       chips.length === 0
         ? 'graphics chip     not told by this browser'
         : `graphics chip     ${spread(chips)}, busy ${share} %`,

@@ -142,6 +142,10 @@ export const german: Words = {
     ['P', 'Präsentation'],
     ['?', 'diese Liste'],
   ],
+  beforeMeasuring:
+    'Misst eine Minute lang, wie flüssig diese Seite hier läuft.\nBitte das Fenster so groß wie den Bildschirm machen und die Seite dann in Ruhe lassen.',
+  startMeasuring: 'Messen',
+  measuring: (done, of) => `Misst: ${String(done)} von ${String(of)} fertig. Bitte die Seite in Ruhe lassen.`,
   copy: 'Kopieren',
   copied: 'Kopiert',
   movedBy: (to) => `taktsim view focus hat die Ansicht bewegt: ${to}.`,

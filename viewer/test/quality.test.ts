@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { spread } from '../src/measure.ts';
+import { Measure, spread } from '../src/measure.ts';
 import { Quality, steps } from '../src/quality.ts';
 import type { Step } from '../src/quality.ts';
 
@@ -154,4 +154,18 @@ test('a screen that shows 120 pictures a second is kept at its rate', () => {
 test('the numbers of a measurement', () => {
   assert.equal(spread(Array.from({ length: 100 }, (_, i) => i)), '50.0 / 95.0 / 99.0');
   assert.equal(spread([]), '0.0 / 0.0 / 0.0');
+  const measure = new Measure();
+  for (const [passed, script] of [
+    [17, 1],
+    [17, 420],
+    [900, 2],
+    [17, 1],
+    [600, 1],
+  ] as const)
+    measure.add({ passed, script, chip: null });
+  const work = { calls: 1, boxes: 1, bytes: 1, pixels: [1] };
+  assert.deepEqual(measure.lines(work, ALL[0]!, { width: 1, height: 1 }).slice(0, 2), [
+    '3 pictures, ms: p50 / p95 / p99',
+    '2 gaps over 500 ms, longest 900, script 420.0',
+  ]);
 });

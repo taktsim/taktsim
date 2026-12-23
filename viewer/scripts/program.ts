@@ -1,0 +1,110 @@
+// What pictures.ts and pace.ts share: the real program with a model, and a browser on its page.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import type { Browser } from 'playwright';
+import { parse } from 'yaml';
+import { seconds } from '../src/model.ts';
+
+const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+
+export const MODELS = here('../../benchmarks/models');
+export const PICTURES = here('../pictures');
+/** `cargo build -p taktsim-cli`, or another build of it. */
+const PROGRAM = process.env['TAKTSIM'] ?? here('../../target/debug/taktsim');
+
+export const referenceModels = (): string[] =>
+  readdirSync(MODELS)
+    .filter((file) => file.endsWith('.yaml'))
+    .map((file) => basename(file, '.yaml'))
+    .sort();
+
+/** Spec §14's reference load: 500 stations in 20 lines, slower towards the end, so that the buffers between them fill. */
+export function load(): string {
+  const [lines, stations] = [20, 25];
+  const components: string[] = [];
+  const flow: string[] = [];
+  for (let line = 1; line <= lines; line++) {
+    const way = [`in-${String(line)}`];
+    components.push(`  - {id: in-${String(line)}, type: Source}`);
+    for (let station = 1; station <= stations; station++) {
+      const id = `${String(line)}-${String(station)}`;
+      if (station > 1) {
+        components.push(`  - {id: b${id}, type: Buffer, capacity: 14 parts}`);
+        way.push(`b${id}`);
+      }
+      const mean = (40 + line * 0.4 + station * 1.6).toFixed(1);
+      components.push(
+        `  - {id: s${id}, type: Machine, cycle_time: {dist: lognormal, mean: ${mean}s, sigma: 0.2}, ` +
+          'mtbf: {dist: exponential, mean: 4h}, mttr: {dist: exponential, mean: 8min}}',
+      );
+      way.push(`s${id}`);
+    }
+    components.push(`  - {id: out-${String(line)}, type: Sink}`);
+    flow.push(`  - [${[...way, `out-${String(line)}`].join(', ')}]`);
+  }
+  return [
+    'format: "1.0"',
+    'model: {name: reference-load, seed: 5}',
+    'experiment: {type: terminating, horizon: 9h}',
+    'components:',
+    ...components,
+    'flow:',
+    ...flow,
+    '',
+  ].join('\n');
+}
+
+/** A browser that draws letters alike on every machine: how wide they are moves what stands beside them. */
+export const browse = async (): Promise<Browser> => chromium.launch({ args: ['--font-render-hinting=none'] });
+
+/** A reference model, or a model as text. */
+export type Shown = string | { readonly text: string };
+
+const fileOf = (name: string): string => join(MODELS, `${name}.yaml`);
+
+/** The moment that is so far into the run of a model, in whole seconds. */
+export function moment(model: Shown, part: number): number {
+  const text = typeof model === 'string' ? readFileSync(fileOf(model), 'utf8') : model.text;
+  const { experiment } = parse(text) as { experiment: { horizon: string } };
+  return Math.round(seconds(experiment.horizon) * part);
+}
+
+/** `taktsim view` with a model, for as long as `use` takes. With a time the page opens at that moment and stands. */
+export async function view<T>(model: Shown, use: (url: string, file: string) => Promise<T>, at?: number): Promise<T> {
+  const folder = mkdtempSync(join(tmpdir(), 'taktsim-view-'));
+  let file = typeof model === 'string' ? fileOf(model) : join(folder, 'line.yaml');
+  if (typeof model !== 'string') writeFileSync(file, model.text);
+  file = file.replaceAll('\\', '/');
+  const program = spawn(
+    PROGRAM,
+    ['view', file, '--no-open', '--format', 'json', ...(at === undefined ? [] : ['--at', `${String(at)}s`])],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  try {
+    const url = await new Promise<string>((resolve, reject) => {
+      let said = '';
+      const hear = (bytes: Buffer): void => {
+        said += bytes.toString();
+        const found = /"url":"([^"]+)"/.exec(said);
+        if (found !== null) resolve(found[1]!);
+      };
+      program.stdout.on('data', hear);
+      program.stderr.on('data', hear);
+      program.on('error', reject);
+      program.on('exit', () => {
+        reject(new Error(`taktsim view has ended: ${said}`));
+      });
+    });
+    return await use(url, file);
+  } finally {
+    program.kill();
+    // Windows lets go of the file a little later.
+    rmSync(folder, { recursive: true, maxRetries: 10 });
+  }
+}
