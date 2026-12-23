@@ -554,7 +554,7 @@ next free number on.
 | --- | --- | --- |
 | M27 | say which order goes first, and count only complete orders as on time | small |
 | M28 | open a prototype of two larger lines, moving, and say whether the agreed look holds | medium |
-| M29 | nothing visible: the engine runs in a browser, with the same results | medium |
+| M29 | nothing visible: a run becomes a recording that a page can play | medium |
 | M30 | see any model as a drawing that follows the file while an agent edits it | large, two PRs |
 | M31 | play the run: pause, change the speed, jump to any moment | large, two PRs |
 | M32 | be shown a station by an agent, in Claude Code Desktop too; read it in German, in the dark, without colour | medium |
@@ -588,7 +588,7 @@ In this order:
 3. **A full review of the architecture**, by an agent that did not write the
    code: done (2026-12-22). The structure carries the viewer, and no rebuild is
    needed. In a trial, a WebAssembly build gave the same traces as the desktop
-   program for three models: evidence for D1, not its proof. Three findings were
+   program for three models. Three findings were
    fixed at once: text for people kept in two places, columns with the same
    heading, and a comparison's value that could lose its accuracy statement. The others have their places in the
    table below. What stays of issue #162 is under "Left by the review of the
@@ -598,9 +598,9 @@ In this order:
 | --- | --- |
 | Uneven names of the order results (`on_time`, `lateness` and `completion` beside `order_status`); a one-way door | M27 |
 | The state of a run at a moment has no public interface, and a run needs a store on disk; two internals exported without need | first step of M29 |
-| The trace does not say when a unit's cycle starts | M29's ADR decides; a change of the trace ships in 0.4.0 |
-| A run cannot be paused, and spec §14 asks for snapshots of the engine | M29's ADR |
-| No function gives the reason a station waits | its shape in M29's ADR, the reasons in M31 |
+| The trace does not say when a unit's cycle starts | M29 decides, in ADR-0061; a change of the trace ships in 0.4.0 |
+| A run cannot be paused, and spec §14 asks for snapshots of the engine | neither is needed: the page pauses, and each block starts with the full state (ADR-0061) |
+| No function gives the reason a station waits | its shape in ADR-0061 §4, the reasons in M31 |
 | The loader does not say which files to watch | M30b |
 | `trace query` leaves out what a record says (its order, unit, variant) | M31 |
 | Error messages exist only in English, and D7 asks for every text in both languages | **open: the owner decides before M32** |
@@ -617,10 +617,10 @@ means, fit beside any milestone.
 
 | # | Criterion (spec §11) | Proven in |
 | --- | --- | --- |
-| D1 | For every reference model, the engine in the browser gives the same trace as on the desktop, byte for byte | M29 |
+| D1 | Dropped with the engine in the browser (owner, 2026-12-23; ADR-0061); the others keep their numbers | |
 | D2 | The viewer renders every reference model with a symbol for every component type and passes visual regression tests | M30 |
-| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
-| D4 | The viewer shows the same state as the engine at any replayed event, and `view focus` brings it to the named component at the stated time | M31; `view focus` in M32 |
+| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; in a run longer than 8 h the moment returns as soon as the new run has reached it; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
+| D4 | The viewer shows the same state as the engine at every event of every reference model, and `view focus` brings it to the named component at the stated time | the recording in M29, the viewer in M31; `view focus` in M32 |
 | D5 | The smoothness targets (spec §14, scrubbing among them) are met, or revised in an ADR, with measurements on the laptop ADR-0010 names | M31, M33 |
 | D6 | The viewer works with outside network access blocked, asks no other address than its own local server, and that server answers this machine only | M30b |
 | D7 | Every state can be told apart without colour, in the light and the dark theme, and every text exists in German and English | M32 |
@@ -673,33 +673,30 @@ watches the time per frame, since its free machines have no graphics card.
 **Try it:** open the prototype, watch the line for a minute, and say what you
 like and what you don't. M30 starts after that verdict.
 
-### M29 — The engine in the browser
+### M29 — The recording
 
-**Goal:** the viewer needs no server that computes: the same engine runs in
-the page.
-**Scope:** the crate `taktsim-wasm`, a thin layer over the public Rust API;
-the engine in a Web Worker; what the drawing needs at a moment (each station's
-state, each buffer's fill, where each unit is) as a typed interface, with its
-TypeScript types generated. The WebAssembly build becomes a step of CI. The
-engine crates already compile for WebAssembly (checked 2026-12-22); running
-them there, without files and threads, is this milestone.
+**Goal:** a run can be played in a page: taktsim calculates, the page plays
+(owner, 2026-12-23; ADR-0061).
+**Scope:** the recording of what the drawing needs, in blocks that each start
+with the full state, written while the run goes on or from a stored run; the
+reader in TypeScript, with its types generated. No engine in the browser.
 **Depends on:** "Before v0.4".
-**First step,** a pull request of its own before the crate: a run without a
+**First step,** a pull request of its own: a run without a
 store, which returns its result document, and a public, typed state of the
 line at a moment, built from the same facts as the KPIs, so that no client
 reads the trace a second way. In it, `mermaid_escape` and
 `paired_window_start`, which only tests use from outside, stop being public.
-**ADR:** the interface between engine and drawing. It also settles:
-- how a jump in time works: spec §14 keeps snapshots of the engine, and
-  recording what is drawn at intervals may do with less;
-- how a run is paused: running it for a number of events at a time;
+**Second step,** before the format is fixed: a trial in which blocks reach a
+page while it plays, with the joins between them.
+**ADR:** 0061, which M29 completes with:
+- the fields and the encoding of a block;
 - whether the trace notes the start of a unit's cycle. With it the progress of
   each unit can be drawn exactly; it changes the trace format and the run ids,
   and adds 4 % to 10 % more records (counted by the review on three models);
-- the shape of the reason a station waits: typed, a state in its context and a
-  list of components with theirs, not a sentence. The reasons are built in M31.
+- how much of a long run the page holds.
 
-**Proves:** D1. **Size:** medium. It can run beside M28 as a parallel track.
+**Proves:** D4 for the recording. **Size:** medium. It can run beside M28 as a
+parallel track.
 **Try it:** none of its own; it is tried with M30.
 
 ### M30 — See the line
@@ -745,11 +742,11 @@ While a line plays on the owner's laptop, it also measures the load on the
 graphics chip, beside the time per frame (ADR-0062).
 
 With them, from the public Rust API: the reason a station waits, in the shape
-M29's ADR gives it, and in `trace query` what a record says (its order, unit,
+ADR-0061 gives it, and in `trace query` what a record says (its order, unit,
 variant), as optional fields.
 
 **Depends on:** M30.
-**ADR:** none of its own expected; what it changes in M29's goes there.
+**ADR:** none of its own expected; what it changes in ADR-0061 goes there.
 **Proves:** D4, D3 in full, D5's measurements. **Size:** large.
 **Try it:** play a shift of the Try it's line, find the station that holds it
 up, and jump to its longest stop.
@@ -775,7 +772,7 @@ it.
 
 ### M33 — v0.4 release
 
-- Acceptance checklist `docs/v0.4-acceptance.md`: each of D1 to D8, linked to
+- Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D8, linked to
   its test or report.
 - The smoothness targets measured on the laptop, with what a pass there does
   not cover (ADR-0010).
@@ -811,7 +808,8 @@ decision.
   on, and part of the look the owner agreed to;
 - the detail level (parameters, simulated against observed values): with the
   fit it shows, in v0.5 (proposed);
-- a hosted viewer, accounts, or a viewer that several people share;
+- a hosted viewer, accounts, or a viewer that several people share; running a
+  model in a browser without taktsim installed (ADR-0061);
 - `calibrate` and what comes with it (v0.5).
 
 ---

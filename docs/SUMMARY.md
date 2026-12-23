@@ -104,4 +104,5 @@
   - [0057 A paced line](adr/0057-a-paced-line.md)
   - [0058 A changeover a line makes together](adr/0058-a-changeover-a-line-makes-together.md)
   - [0059 A container image, published to GitHub's registry](adr/0059-a-container-image.md)
+  - [0061 taktsim calculates, the viewer plays a recording](adr/0061-where-the-viewer-calculates.md)
   - [0062 What draws the viewer](adr/0062-what-draws-the-viewer.md)
