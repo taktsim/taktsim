@@ -423,3 +423,24 @@ needs it.
    recorded the owner's approval. It was green at 22:10: the nine crates are on
    crates.io at 0.3.0.
 5. The release was published at 22:11.
+
+**How 0.3.1 went, on 2026-12-23:**
+
+1. The release pull request #242 merged at 06:28 UTC. Its commit on `main`,
+   `f135a68`, was green, Windows included, and was tagged.
+2. The tag's `release` run
+   ([51269169657](https://github.com/taktsim/taktsim/actions/runs/51269169657))
+   was green after seven minutes, with the five files on the draft and only
+   0.3.1's notes.
+3. The `publish` run
+   ([51270538359](https://github.com/taktsim/taktsim/actions/runs/51270538359)),
+   with **auth: trusted**, had the owner's approval and was green at 06:57: the
+   nine crates are on crates.io at 0.3.1. The release was published at 06:58.
+4. The `publish-image` run
+   ([51271177357](https://github.com/taktsim/taktsim/actions/runs/51271177357)),
+   approved by the owner, was green at 07:25. The image, pulled without signing
+   in, printed `taktsim 0.3.1`.
+
+The pull request that adds such a record also raises the image's version in
+[Install, with Docker](install.md#with-docker) and the crates' versions in
+`fuzz/Cargo.lock`.
