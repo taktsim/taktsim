@@ -2,6 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #98); question 1 by the owner, explicitly, the rest by review;
   condensed 2026-12-21
+- Amended 2026-12-23: after the crates, `publish.yml` may also publish the GitHub release and the
+  container image, under the same approval (owner, PR #244); §2
 - Changed since by ADR-0036 (nine crates, with `taktsim-adapters`); the text below is what holds
   now
 - Full text, with the guard's every condition:
@@ -47,6 +49,14 @@ and there it requires:
   and the guard itself;
 - only the steps of §1, every action pinned by commit SHA, and no secret but `CRATES_IO_TOKEN`;
 - a form it can read: a structure it does not recognise fails.
+
+After the crates, `publish.yml` may also make the draft release public and publish the container
+image (ADR-0059), only in two jobs, `release` and `image`, that are word for word the text in
+`ci/publish-jobs.sh`. That text needs the job `publish`, so **one approval covers all three**, and
+neither job has the crates' token. With them, the job `publish` must start with the fixed keys
+there, its environment among them. A comment that GitHub or YAML could read as more than a comment
+fails, anywhere in the file. No other job may write anything, and the workflow's own environment
+variables are limited to the five it uses.
 
 It matches text, so it is a second line of defence. **It does not catch another program that a
 step starts**, such as `curl … | sh`. Review does: every change to `publish.yml` is a
