@@ -74,9 +74,9 @@ const QUAD_INDEX = new Uint16Array([0, 1, 2, 0, 2, 3]);
 function visibleFaces(): { corners: Float32Array; faces: Float32Array; index: Uint16Array } {
   const h = 0.5;
   const faces: number[][][] = [
-    [[-h, 1, -h], [-h, 1, h], [h, 1, h], [h, 1, -h]], // prettier-ignore
-    [[-h, 0, h], [h, 0, h], [h, 1, h], [-h, 1, h]], // prettier-ignore
-    [[h, 0, h], [h, 0, -h], [h, 1, -h], [h, 1, h]], // prettier-ignore
+    [[-h, 1, -h], [-h, 1, h], [h, 1, h], [h, 1, -h]], // oxfmt-ignore
+    [[-h, 0, h], [h, 0, h], [h, 1, h], [-h, 1, h]], // oxfmt-ignore
+    [[h, 0, h], [h, 0, -h], [h, 1, -h], [h, 1, h]], // oxfmt-ignore
   ];
   return {
     corners: new Float32Array(faces.flat(2)),

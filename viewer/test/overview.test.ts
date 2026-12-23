@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { canStop, findEvent, lastStops, stopBeside } from '../src/events.ts';
 import { tick } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';

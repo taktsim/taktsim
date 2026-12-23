@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test, vi } from 'vitest';
 import { deliver, Frames, listen } from '../src/connection.ts';
 import type { Listener } from '../src/connection.ts';
 
@@ -37,6 +37,12 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 /** A document that can be hidden. */
 class Page extends EventTarget {
   hidden = false;
@@ -46,12 +52,12 @@ class Page extends EventTarget {
   }
 }
 
-test('a hidden page lets go of its answer, says nothing of it, and asks again when it is seen', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+test('a hidden page lets go of its answer, says nothing of it, and asks again when it is seen', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
   const open = new Set<AbortSignal>();
   let asked = 0;
-  t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => {
+  vi.stubGlobal('fetch', (_: string, { signal }: { signal: AbortSignal }) => {
     asked++;
     open.add(signal);
     const body = new ReadableStream({
@@ -76,13 +82,13 @@ test('a hidden page lets go of its answer, says nothing of it, and asks again wh
   assert.deepEqual([asked, open.size], [1, 1]);
   // A glance at another tab changes nothing.
   page.show(false);
-  t.mock.timers.tick(500);
+  vi.advanceTimersByTime(500);
   page.show(true);
-  t.mock.timers.tick(5000);
+  vi.advanceTimersByTime(5000);
   await turn();
   assert.deepEqual([asked, open.size], [1, 1]);
   page.show(false);
-  t.mock.timers.tick(1000);
+  vi.advanceTimersByTime(1000);
   await turn();
   await turn();
   assert.deepEqual([asked, open.size], [1, 0]);
@@ -93,11 +99,11 @@ test('a hidden page lets go of its answer, says nothing of it, and asks again wh
   assert.deepEqual(links, ['connected', 'connected']);
 });
 
-test('an answer the page cannot read is closed, said, and not asked for again', async (t) => {
+test('an answer the page cannot read is closed, said, and not asked for again', async () => {
   let cancelled = false;
   let asked = 0;
-  t.mock.method(console, 'warn', () => undefined);
-  t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => {
+  vi.spyOn(console, 'warn').mockReturnValue(undefined);
+  vi.stubGlobal('fetch', (_: string, { signal }: { signal: AbortSignal }) => {
     asked++;
     signal.addEventListener('abort', () => (cancelled = true));
     const body = new ReadableStream({

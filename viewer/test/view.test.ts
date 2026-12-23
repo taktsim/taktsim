@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { makeBatches } from '../src/batch.ts';
 import { project, toPixels, unproject, zoomAt } from '../src/camera.ts';
 import { clock, duration, parameter, percent } from '../src/format.ts';

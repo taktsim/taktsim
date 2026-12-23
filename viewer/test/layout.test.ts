@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { layOut } from '../src/layout.ts';
 import type { Place } from '../src/layout.ts';
 import { read, referenceModels } from './models.ts';

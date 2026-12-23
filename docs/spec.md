@@ -362,7 +362,7 @@ Line coverage ≥ 90 % overall and 100 % branch coverage in `simcode-core` (init
 
 **Tooling baseline**
 
-- `rustfmt`, `clippy` pedantic, `cargo-deny` for licenses, duplicate crates and advisories; TypeScript in strict mode with ESLint (default) for the viewer.
+- `rustfmt`, `clippy` pedantic, `cargo-deny` for licenses, duplicate crates and advisories; TypeScript in strict mode with Oxlint, type-aware rules included, for the viewer.
 - `#![deny(missing_docs)]` in every crate and a doc test for every public item (`cargo test --doc`).
 - CI on Linux and Windows (Windows on `main`, not on every pull request: ADR-0010, amendment of 2026-12-21; no macOS: owner, 2026-12-22, ADR-0010).
 
