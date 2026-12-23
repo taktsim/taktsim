@@ -14,7 +14,7 @@ use crate::result::{diagnostic_schema, result_schema, validation_schema};
 /// ```
 /// assert_eq!(taktsim_run::SCHEMA_NAMES[0], "all");
 /// ```
-pub const SCHEMA_NAMES: [&str; 16] = [
+pub const SCHEMA_NAMES: [&str; 17] = [
     "all",
     "model",
     "result",
@@ -26,6 +26,7 @@ pub const SCHEMA_NAMES: [&str; 16] = [
     "removal",
     "checks",
     "observations",
+    "layout",
     "comparison",
     "what-if",
     "result-summary",
@@ -76,6 +77,7 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
         "removal" => Some(removal_schema()),
         "checks" => Some(crate::checks::checks_schema()),
         "observations" => Some(crate::comparison::observations_schema()),
+        "layout" => Some(crate::layout::layout_schema()),
         "comparison" => Some(crate::comparison::comparison_schema()),
         "what-if" => Some(crate::what_if_document::what_if_schema()),
         "result-summary" => Some(crate::summary::result_summary_schema()),
@@ -147,8 +149,8 @@ fn refs(value: &Json, out: &mut Vec<String>) {
 /// ```
 /// let model = taktsim_components::standard_schema()?;
 /// let names = taktsim_run::schema_names(&model);
-/// assert_eq!(names[..16], taktsim_run::SCHEMA_NAMES);
-/// assert_eq!(names[16..], ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
+/// assert_eq!(names[..17], taktsim_run::SCHEMA_NAMES);
+/// assert_eq!(names[17..], ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
 #[must_use]

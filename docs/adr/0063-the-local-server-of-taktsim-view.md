@@ -1,7 +1,7 @@
 # ADR-0063: `taktsim view` serves one page, to this machine only
 
 - Status: accepted (2026-12-23, PR #266); §2, §3 and §6 extended by ADR-0064 (`view focus`, stored
-  runs)
+  runs), §2 and §3 by ADR-0065 (the layout file)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
@@ -34,6 +34,7 @@ endian, of what follows), a kind (one byte), and the payload.
 | 1 | a block, as soon as it is done |
 | 2 | the run has ended: the recording's end |
 | 3 | `{file, errors}`: why the last edit does not load or cannot be run, or why the run stopped, after its end; an empty list if none holds |
+| 5 | where a person put the components (ADR-0065) |
 | 6 | where the page is to go (ADR-0064) |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
@@ -47,8 +48,7 @@ model, such as a comment, starts no new one. Like the recording, this is interna
 ship together, and it may change in any release.
 
 A browser allows about six open answers per address. So a hidden page lets go of its own and asks
-again once it is seen: forgotten tabs keep no new one from loading. Six windows in sight at once
-still do.
+again once it is seen: only six windows in sight at once keep a new one from loading.
 
 ### 3. Who is answered
 
@@ -57,7 +57,7 @@ still do.
 | Another machine | the server listens on 127.0.0.1 alone; no option changes that |
 | A web page whose own name points to 127.0.0.1 (DNS rebinding) | `Host` must be `127.0.0.1` or `localhost` with this port |
 | Any other web page, also one served on this machine | refused by `Origin` and `Sec-Fetch-Site`, for every file; no CORS header is sent; no page can frame it. A browser too old to send `Sec-Fetch-Site` may get the bytes for a script or an image; `Cross-Origin-Resource-Policy: same-origin` then keeps them from the page. A link to `/` works |
-| Whoever wants to change something | nothing that is asked changes a file or a run. All is `GET` but `POST /focus`, which moves the page and is refused to every browser (ADR-0064) |
+| Whoever wants to change something | all is `GET` but `POST /focus`, which moves the page and is refused to every browser (ADR-0064), and `PUT layout`, which writes one file, for this page only (ADR-0065) |
 
 Nothing is kept in the browser's cache (`no-store`). A tab left open can still meet a newer program
 on the same port: the page compares the build in the recording's header with its own, and loads
@@ -69,10 +69,9 @@ names one of the files in the program or the recording, never a path on the disk
 
 - Other programs on this machine can ask, those of other people signed in on it included. A secret
   in the address would close that, at the cost of an address that stays the same; on a computer of
-  one's own it protects nothing. It can be added without changing the page, whose addresses are all
-  relative.
+  one's own it protects nothing. It can be added without changing the page.
 - Another web page can guess the address and may tell, by how long a refusal takes, that something
-  answers there. It learns no more.
+  answers there.
 - Another program can hold the usual port first. What it had the browser store for that address, a
   service worker included, then meets our page.
 

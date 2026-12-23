@@ -540,7 +540,7 @@ The glow is the guide: red at plant level means something inside is down, and fo
 - Isometric fine-line drawings in which activity is light: a working machine glows, an idle one is dark, a failed one glows red and is the only one that pulses (amended 2026-12-22, PR #233: a blocked buffer pulsed too). The iso-glow skill (MIT license) is the reference for this style.
 - Every component type has a symbol in the library, drawn once and reused; a component proposal must include its symbol. Symbols scale with the zoom level: a simple glyph from far away, the full drawing up close.
 - Colour is never the only signal: states also differ in pattern and icon, for colour-blind users and for printouts. Light and dark themes. All interface text is translatable from the start; German and English ship with the first viewer release; an error about a model file stays in English, under a heading in the viewer's language (owner, 2026-12-23).
-- Layout is computed automatically from the flow graph (a layout of our own: ADR-0062) and can be adjusted by hand; positions are stored in a separate `*.layout.json` file so the model itself stays clean.
+- Layout is computed automatically from the flow graph (a layout of our own: ADR-0062) and can be adjusted by hand; positions are stored in a separate `*.layout.json` file beside the model, so the model itself stays clean (ADR-0065).
 
 **What the first viewer shows (v0.4)**
 

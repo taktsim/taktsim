@@ -2114,7 +2114,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "--format",
         ],
         codes: &[0, 1, 2, 7, 101],
-        writes: false,
+        // ADR-0065: the layout file, when a person moves something.
+        writes: true,
         long_running: true,
     },
     CommandRow {

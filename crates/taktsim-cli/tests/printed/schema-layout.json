@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Where a person put the components of `line.yaml` in the viewer: the file `line.layout.json` beside it. No run reads it.",
+  "properties": {
+    "format": {
+      "const": "1.0"
+    },
+    "positions": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "description": "Where the middle of the component stands, in the viewer's unit of length: a station takes about 2.5 by 2.5.",
+        "properties": {
+          "x": {
+            "description": "How far along the flow.",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "type": "number"
+          },
+          "y": {
+            "description": "How far to the front.",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "description": "The components that were put somewhere, by `id`; all others stand where the viewer puts them. An `id` that the model does not have is ignored.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "format",
+    "positions"
+  ],
+  "type": "object"
+}

@@ -8,6 +8,7 @@
 mod focus;
 mod focused;
 mod http;
+mod layout;
 mod page;
 mod say;
 mod server;
@@ -30,6 +31,7 @@ use taktsim_run::{
 use taktsim_units::SimDuration;
 
 use self::focus::past_the_end;
+use self::layout::LayoutFile;
 use self::say::Voice;
 use self::shown::{Contents, Kind, Shown, Source};
 use self::watch::Watch;
@@ -72,7 +74,8 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         return fail(&failure, format);
     }
     let file = file_name(model);
-    let serving = match Serving::start(&file, args, format) {
+    let layout = Arc::new(LayoutFile::beside(model));
+    let serving = match Serving::start(&file, Some(&layout), args, format) {
         Ok(serving) => serving,
         Err(code) => return code,
     };
@@ -88,8 +91,10 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         broken: false,
         said: Vec::new(),
     };
+    layout.look(&serving.shown, &serving.voice);
     follower.take(&mut watch, opened, began);
     serving.go_on(args, format, || {
+        layout.look(&serving.shown, &serving.voice);
         if watch.changed() {
             let began = watch.before_reading();
             let opened = read_model(&follower.registry, model, &overrides);
@@ -114,7 +119,7 @@ pub(crate) fn view_stored(id: &RunId, args: &ViewArgs, format: Format) -> u8 {
         Err(failure) => return fail(&failure, format),
     };
     let name = id.to_string();
-    let serving = match Serving::start(&name, args, format) {
+    let serving = match Serving::start(&name, None, args, format) {
         Ok(serving) => serving,
         Err(code) => return code,
     };
@@ -164,8 +169,13 @@ struct Serving {
 
 impl Serving {
     /// Starts it, or says why it cannot and gives the exit code. The first page opens at
-    /// the moment that `args` name.
-    fn start(name: &str, args: &ViewArgs, format: Format) -> Result<Self, u8> {
+    /// the moment that `args` name. A stored run has no `layout` file.
+    fn start(
+        name: &str,
+        layout: Option<&Arc<LayoutFile>>,
+        args: &ViewArgs,
+        format: Format,
+    ) -> Result<Self, u8> {
         let (listener, port) =
             server::listen(args.port).map_err(|error| fail(&no_port(args.port, &error), format))?;
         let voice = Voice::new(std::io::stderr(), format);
@@ -184,8 +194,8 @@ impl Serving {
         if let Some(at) = args.at {
             shown.open_at(at.as_secs_f64(), focus::wish(None, Some(at)).as_bytes());
         }
-        let pages = Arc::clone(&shown);
-        std::thread::spawn(move || server::serve(&listener, port, &pages));
+        let (pages, layout) = (Arc::clone(&shown), layout.cloned());
+        std::thread::spawn(move || server::serve(&listener, port, &pages, layout.as_ref()));
         Ok(Self {
             name: name.to_owned(),
             url: format!("http://127.0.0.1:{port}/"),

@@ -100,6 +100,7 @@
             "removal",
             "checks",
             "observations",
+            "layout",
             "comparison",
             "what-if",
             "result-summary",
@@ -767,7 +768,7 @@
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
-      "writes": "nothing"
+      "writes": "the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`)"
     },
     {
       "arguments": [

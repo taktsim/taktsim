@@ -5,4 +5,4 @@ expression: dir.masked(&outcome)
 exit: 1
 --- stdout ---
 --- stderr ---
-{"allowed":"all, model, result, validation, error, trace-page, diagram, store-listing, removal, checks, observations, comparison, what-if, result-summary, comparison-summary, what-if-summary, view-focus, describe, Assembly, Buffer, Inspection, Line, Machine, ShiftCalendar, Sink, Source, Split","example":"Machine","found":"Conveyor","kind":"error","message":"no schema of `Conveyor`","path":"<type>","type":"args.unknown_schema"}
+{"allowed":"all, model, result, validation, error, trace-page, diagram, store-listing, removal, checks, observations, layout, comparison, what-if, result-summary, comparison-summary, what-if-summary, view-focus, describe, Assembly, Buffer, Inspection, Line, Machine, ShiftCalendar, Sink, Source, Split","example":"Machine","found":"Conveyor","kind":"error","message":"no schema of `Conveyor`","path":"<type>","type":"args.unknown_schema"}

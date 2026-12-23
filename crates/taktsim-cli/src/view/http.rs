@@ -6,11 +6,19 @@ use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::time::Instant;
 
+use super::layout::MAX_LAYOUT;
+
 /// The longest head of a request, in bytes. A browser's is under 2 KiB.
 const MAX_HEAD: usize = 16 * 1024;
 
 /// The longest body: what `view focus` says is under 1 KiB.
 const MAX_BODY: usize = 16 * 1024;
+
+/// The longest one that asks to write the layout file, a little more than the file.
+const MAX_LAYOUT_BODY: usize = MAX_LAYOUT + 1024;
+
+/// Where the layout file is written.
+const LAYOUT: &str = "/layout";
 
 /// What the page may do: ask its own address, and nothing else (D6). A browser refuses
 /// everything not named here, so a mistake in the page cannot send anything away.
@@ -36,6 +44,8 @@ pub(super) enum Asked<'a> {
     Recording,
     /// That the page moves: `taktsim view focus`, with this body.
     Focus(&'a [u8]),
+    /// That the layout file is written, as this body says.
+    Layout(&'a [u8]),
 }
 
 /// Why a request is not answered.
@@ -117,7 +127,12 @@ impl Request {
         let length = self.header("content-length").ok()?.unwrap_or("0");
         let length: usize = length.parse().ok()?;
         let missing = length.checked_sub(self.body.len())?;
-        if length > MAX_BODY {
+        let most = if self.path() == LAYOUT {
+            MAX_LAYOUT_BODY
+        } else {
+            MAX_BODY
+        };
+        if length > most {
             return None;
         }
         let read = stream
@@ -125,6 +140,11 @@ impl Request {
             .read_to_end(&mut self.body)
             .ok()?;
         (read == missing).then_some(self)
+    }
+
+    /// What it asks for, without what follows a question mark.
+    fn path(&self) -> &str {
+        self.target.split('?').next().unwrap_or_default()
     }
 
     /// The value of header `name`, if it has one; a request that says it twice is refused.
@@ -158,7 +178,7 @@ impl Request {
         if !host.is_some_and(ours) {
             return Err(Refusal::OtherHost);
         }
-        let path = self.target.split('?').next().unwrap_or_default();
+        let path = self.path();
         if path == "/focus" {
             return self.focus();
         }
@@ -174,6 +194,9 @@ impl Request {
         if !matches!(site, None | Some("same-origin" | "none")) && !opens_the_page {
             return Err(Refusal::OtherPage);
         }
+        if path == LAYOUT {
+            return self.layout(origin.is_some());
+        }
         if self.method != "GET" {
             return Err(Refusal::Method("GET"));
         }
@@ -181,6 +204,22 @@ impl Request {
             "/recording" => Asked::Recording,
             file => Asked::File(file),
         })
+    }
+
+    /// Only the page itself may have the file written: a browser says `Origin` where
+    /// something is sent, so a request without one is not the page's. That it is this
+    /// server's was looked at before.
+    fn layout(&self, has_origin: bool) -> Result<Asked<'_>, Refusal> {
+        if self.method != "PUT" {
+            return Err(Refusal::Method("PUT"));
+        }
+        if !has_origin {
+            return Err(Refusal::OtherPage);
+        }
+        if self.header("content-type")? != Some("application/json") {
+            return Err(Refusal::Malformed);
+        }
+        Ok(Asked::Layout(&self.body))
     }
 
     fn focus(&self) -> Result<Asked<'_>, Refusal> {
@@ -212,7 +251,17 @@ fn head(status: &str, kind: &str, length: Option<usize>, allow: Option<&str>) ->
 
 /// Sends a whole file.
 pub(super) fn send(stream: &mut impl Write, kind: &str, body: &[u8]) -> io::Result<()> {
-    stream.write_all(head("200 OK", kind, Some(body.len()), None).as_bytes())?;
+    answer(stream, "200 OK", kind, body)
+}
+
+/// Answers with `status`, its code and words.
+pub(super) fn answer(
+    stream: &mut impl Write,
+    status: &str,
+    kind: &str,
+    body: &[u8],
+) -> io::Result<()> {
+    stream.write_all(head(status, kind, Some(body.len()), None).as_bytes())?;
     stream.write_all(body)?;
     stream.flush()
 }
@@ -268,6 +317,7 @@ mod tests {
             Asked::File(path) => path.to_owned(),
             Asked::Recording => "/recording".to_owned(),
             Asked::Focus(body) => format!("focus {}", body.len()),
+            Asked::Layout(body) => format!("layout {}", body.len()),
         })
     }
 
@@ -370,7 +420,7 @@ mod tests {
             let request = read_request(&mut text.as_bytes()).ok_or(Refusal::Malformed)?;
             request.allowed(8300).map(|asked| match asked {
                 Asked::Focus(body) => body.to_vec(),
-                Asked::File(_) | Asked::Recording => Vec::new(),
+                Asked::File(_) | Asked::Recording | Asked::Layout(_) => Vec::new(),
             })
         };
         let focus = |more: &str| ask(format!("{head}{more}Content-Length: 2\r\n\r\n{{}}"));
@@ -407,6 +457,44 @@ mod tests {
             let text = format!("{head}Content-Length: {length}\r\n\r\n{body}");
             assert_eq!(ask(text), Err(Refusal::Malformed), "{length}");
         }
+    }
+
+    /// The page has the layout file written; no other page can, nor who says nothing of
+    /// where it comes from.
+    #[test]
+    fn only_the_page_itself_writes_the_layout() {
+        const OWN: &str = "Origin: http://127.0.0.1:8300";
+        const JSON: &str = "Content-Type: application/json";
+        let put = |more: &[&str]| {
+            let more = more.join("\n");
+            asked(&format!(
+                "PUT /layout HTTP/1.1\nHost: 127.0.0.1:8300\n{more}"
+            ))
+        };
+        let own = put(&[OWN, "Sec-Fetch-Site: same-origin", JSON]);
+        assert_eq!(own.as_deref(), Ok("layout 0"));
+        for (more, refusal) in [
+            (&[JSON][..], Refusal::OtherPage),
+            (&["Origin: null", JSON], Refusal::OtherPage),
+            (&["Origin: http://evil.example", JSON], Refusal::OtherPage),
+            (&["Origin: http://127.0.0.1:3000", JSON], Refusal::OtherPage),
+            (
+                &[OWN, "Sec-Fetch-Site: same-site", JSON],
+                Refusal::OtherPage,
+            ),
+            (&[OWN], Refusal::Malformed),
+            (&[OWN, "Content-Type: text/plain"], Refusal::Malformed),
+            (&[OWN, JSON, "Host: evil.example"], Refusal::Malformed),
+        ] {
+            assert_eq!(put(more), Err(refusal), "{more:?}");
+        }
+        for method in ["GET", "POST", "DELETE"] {
+            let request = format!("{method} /layout HTTP/1.1\nHost: 127.0.0.1:8300\n{OWN}\n{JSON}");
+            assert_eq!(asked(&request), Err(Refusal::Method("PUT")), "{method}");
+        }
+        let elsewhere = "PUT /line.yaml HTTP/1.1\nHost: 127.0.0.1:8300\n";
+        let refused = asked(&format!("{elsewhere}{OWN}\n{JSON}"));
+        assert_eq!(refused, Err(Refusal::Method("GET")));
     }
 
     #[test]

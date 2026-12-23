@@ -21,6 +21,8 @@ pub(super) enum Kind {
     Errors = 3,
     /// Nothing: whoever writes notices that the page is gone.
     Alive = 4,
+    /// Where a person put the components: what the layout file says (ADR-0065).
+    Layout = 5,
     /// Where the page is to go: to a component, and to a moment unless it stays at its own.
     Focus = 6,
 }
@@ -110,6 +112,9 @@ struct State {
     /// The pages that are open, by number, and how many there ever were.
     pages: BTreeSet<u64>,
     opened: u64,
+    /// What the layout file says, and how often that was new.
+    layout: Option<Arc<[u8]>>,
+    layouts: u32,
     /// Where the pages were last sent, and how often they were sent anywhere.
     focus: Option<Goal>,
     focuses: u32,
@@ -156,6 +161,8 @@ pub(super) struct Place {
     /// The page's number; `None` in a test without one.
     page: Option<u64>,
     focuses: u32,
+    /// How often `layout` was said during this recording or before it.
+    layouts: u32,
 }
 
 /// An open page.
@@ -226,6 +233,8 @@ impl Shown {
             opened: state.opened,
             waits: state.waits,
             focus: state.focus.take(),
+            layout: state.layout.take(),
+            layouts: state.layouts,
             focuses: state.focuses,
         };
         state.drop_what_is_gone();
@@ -308,6 +317,15 @@ impl Shown {
         }
         drop(state);
         self.add(recording, Kind::End, payload);
+    }
+
+    /// Says where a person put the components, as the layout file has it now.
+    pub(super) fn lay_out(&self, payload: &[u8]) {
+        let mut state = self.lock();
+        state.layouts += 1;
+        state.layout = Some(frame(Kind::Layout, payload));
+        drop(state);
+        self.changed.notify_all();
     }
 
     /// Sends the first page that opens to `time`.
@@ -399,15 +417,16 @@ impl Shown {
     /// within `patience`. Right after the header comes what is wrong with the last edit, an
     /// empty list if nothing is: a page that comes back need not wait for a long recording
     /// to know it. Why the run failed comes after its end, and no empty list before it: a
-    /// page that comes back keeps the reason it knows. Where to go comes with the errors, as
-    /// the page waits for the moment by itself.
+    /// page that comes back keeps the reason it knows. Where the components stand comes next,
+    /// after each header, and then where to go, as the page waits for the moment by itself.
     fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
         let nothing_new = |state: &mut State| {
             place.page.is_none_or(|page| state.pages.contains(&page))
                 && state.recording == place.recording
                 && state.frames.len() == place.frames
                 && state.edits == place.edits
-                && (state.focuses == place.focuses || state.recording == 0)
+                && ((state.focuses, state.layouts) == (place.focuses, place.layouts)
+                    || state.recording == 0)
         };
         let (state, _) = self
             .changed
@@ -425,6 +444,10 @@ impl Shown {
         if place.frames > 0 && state.edits != place.edits && !of_the_run {
             place.edits = state.edits;
             return state.errors.clone();
+        }
+        if place.frames > 0 && state.layouts != place.layouts {
+            place.layouts = state.layouts;
+            return state.layout.clone();
         }
         if place.frames > 0 && state.focuses != place.focuses {
             place.focuses = state.focuses;
@@ -514,6 +537,24 @@ mod tests {
         shown.end(2, b"e", 10.0);
         assert!(!all(&mut shown.open()).iter().any(|(kind, _)| *kind == 6));
         assert_eq!(go("cut", Some(10.5)), Moved::Beyond(10.0));
+    }
+
+    /// Where the components stand comes after each header, and when the file changed.
+    #[test]
+    fn the_layout_comes_with_each_recording() {
+        let shown = Shown::new(b"well");
+        shown.lay_out(b"l1");
+        let mut place = Place::default();
+        assert_eq!(read(&shown, &mut place), []);
+        begin(&shown, 1, b"h");
+        shown.add(1, Kind::Block, b"b").unwrap();
+        let whole = text(&[(0, "h"), (3, "well"), (5, "l1"), (1, "b")]);
+        assert_eq!(read(&shown, &mut place), whole);
+        shown.lay_out(b"l2");
+        assert_eq!(read(&shown, &mut place), text(&[(5, "l2")]));
+        begin(&shown, 2, b"h2");
+        let whole = text(&[(0, "h2"), (3, "well"), (5, "l2")]);
+        assert_eq!(read(&shown, &mut place), whole);
     }
 
     /// What waits for a page is dropped when an edit takes the station or the moment away.
