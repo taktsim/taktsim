@@ -139,6 +139,9 @@ main {
   touch-action: none;
   cursor: grab;
 }
+#stage.movable {
+  cursor: move;
+}
 #stage.dragging {
   cursor: grabbing;
 }
@@ -489,6 +492,11 @@ footer {
   white-space: pre;
   pointer-events: none;
   transform: translateX(-50%);
+}
+.place {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
 }
 .happened {
   display: flex;

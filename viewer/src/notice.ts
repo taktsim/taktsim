@@ -2,6 +2,7 @@
 import type { FixStep, LoadError } from './connection.ts';
 import { clock } from './format.ts';
 import type { Playable, Playback } from './playback.ts';
+import type { ByHand } from './positions.ts';
 import type { Words } from './words.ts';
 
 const name = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
@@ -51,5 +52,16 @@ export function noticeLines<R extends Playable>(words: Words, playback: Playback
   }
   if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(clock(shown.end)));
   if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(clock(shown.end)));
+  return lines;
+}
+
+/** What is wrong with the file of the positions, and with keeping the last move. */
+export function layoutLines(words: Words, { file, failed }: Pick<ByHand, 'file' | 'failed'>): string[] {
+  const lines: string[] = [];
+  if (file !== null && file.errors.length > 0) {
+    lines.push(words.layoutNotRead(file.file));
+    for (const error of file.errors) lines.push(...describe(words, file.file, error));
+  }
+  if (failed !== null) lines.push(failed === 'changed' ? words.layoutChanged : words.notSaved(failed.message));
   return lines;
 }

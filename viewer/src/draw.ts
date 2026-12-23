@@ -243,6 +243,11 @@ export class Drawing {
       ),
     );
     this.#lamps = still(mesh(lamps.geometry, this.#material(shaders.lamp, this.#uniforms, false, true), 0));
+    this.light(map);
+  }
+
+  /** Another piece of floor to be lit. */
+  light(map: LightMap): void {
     this.#lightTarget?.dispose();
     this.#lightTarget = new WebGLRenderTarget(map.columns, map.rows, {
       depthBuffer: false,
