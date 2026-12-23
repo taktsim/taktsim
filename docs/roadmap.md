@@ -842,7 +842,9 @@ the spec's table says when for each.
   PyO3 and maturin, abi3 wheels for every tier-1 target so `pip install`
   never needs a compiler, API shape per ADR-0005; `.pyi` stubs generated,
   committed and checked; `pyright` strict and `ruff`; a `pytest`
-  schema-contract suite with the same results as the Rust API.
+  schema-contract suite with the same results as the Rust API. The
+  unfinished package was removed from the repository (owner, 2026-12-23);
+  it is in Git: `git show b5b68ca:python/`.
 
 Where an ADR or a comment in the code says "v0.2"
 for one of these, read "when it is placed". For Assembly, Split and

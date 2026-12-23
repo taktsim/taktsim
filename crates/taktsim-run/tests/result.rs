@@ -611,8 +611,8 @@ fn diagnostic_lines_match_their_schema() {
     assert_eq!(read, run);
 }
 
-/// `taktsim schema` and the Python bindings pick a schema by name in this crate, so
-/// the two cannot drift (ADR-0024 §1, §10): every name listed gives a schema, and a
+/// `taktsim schema` and any other client pick a schema by name in this crate, so
+/// they cannot drift (ADR-0024 §1, §10): every name listed gives a schema, and a
 /// component type gives its entry with the `$defs` its references need.
 #[test]
 fn every_listed_schema_name_gives_a_schema() {

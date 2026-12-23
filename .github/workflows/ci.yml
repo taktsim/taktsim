@@ -1,6 +1,6 @@
 # Quality gates (spec §7, §10; ADR-0007, ADR-0010, ADR-0011).
 # Order follows spec §10: rustfmt → clippy → cargo-deny → tests → coverage →
-# Python → docs. Steps for crates that do not exist yet (WebAssembly, viewer,
+# docs. Steps for crates that do not exist yet (WebAssembly, viewer,
 # benchmarks) are added with the milestone that creates them.
 # The gates run only when a change can affect them (job changes,
 # ci/changes.sh): a pull request that touches only documentation skips them.
@@ -35,10 +35,10 @@ env:
 
 jobs:
   # Can this change affect the gates below? Skipped jobs count as passed for
-  # the required checks of main; if this job fails, the test and python
+  # the required checks of main; if this job fails, the test and readme
   # checks are never reported, so the pull request cannot be merged.
   changes:
-    name: changes (do the Rust and Python gates apply?)
+    name: changes (do the Rust gates apply?)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -87,10 +87,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # PyO3's build script needs Python >= 3.13 (abi3-py313) to compile python/.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -129,16 +125,16 @@ jobs:
       - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with:
           tool: cargo-nextest@0.9.149
-      # The Python binding crate is tested by pytest (job python). Golden-trace
-      # cases also write their hashes, for job trace-hashes (ADR-0021). The
-      # statistical tests run in job statistics instead (ci/statistics-filter.sh).
+      # Golden-trace cases also write their hashes, for job trace-hashes
+      # (ADR-0021). The statistical tests run in job statistics instead
+      # (ci/statistics-filter.sh).
       - shell: bash
         run: |
           filter=$(ci/statistics-filter.sh --others)
-          cargo nextest run --workspace --exclude taktsim-python --all-features --locked -E "$filter"
+          cargo nextest run --workspace --all-features --locked -E "$filter"
         env:
           TAKTSIM_TRACE_HASHES: ${{ runner.temp }}/trace-hashes
-      - run: cargo test --workspace --exclude taktsim-python --all-features --doc --locked
+      - run: cargo test --workspace --all-features --doc --locked
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -279,10 +275,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # PyO3's build script needs Python >= 3.13 (abi3-py313) to compile python/.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
       - run: rustup toolchain install "$MSRV" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo +"$MSRV" check --workspace --all-targets --all-features --locked
@@ -316,53 +308,9 @@ jobs:
       # they cover no line that the other tests leave uncovered.
       - run: |
           filter=$(ci/statistics-filter.sh --others)
-          cargo +"$NIGHTLY" llvm-cov nextest --workspace --exclude taktsim-python --all-features --locked \
+          cargo +"$NIGHTLY" llvm-cov nextest --workspace --all-features --locked \
             --branch --json --summary-only --output-path coverage.json -E "$filter"
       - run: ci/coverage-gate.sh coverage.json
-
-  python:
-    name: python (${{ matrix.python }}; pytest, ruff, pyright strict)
-    needs: lint
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        # The three latest Python versions (spec §7, ADR-0005).
-        python: ["3.13", "3.14", "3.15"]
-    defaults:
-      run:
-        working-directory: python
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt
-      - run: .venv/bin/maturin develop --locked
-        env:
-          VIRTUAL_ENV: ${{ github.workspace }}/python/.venv
-      - run: .venv/bin/ruff check .
-      - run: .venv/bin/ruff format --check .
-      - run: .venv/bin/pyright --warnings --pythonpath .venv/bin/python
-      - run: .venv/bin/pytest -q
-
-  # As test-not-needed, for the required check of each Python version. Keep
-  # the versions in step with python.
-  python-not-needed:
-    name: python (${{ matrix.python }}; pytest, ruff, pyright strict)
-    needs: changes
-    if: needs.changes.outputs.rust == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        python: ["3.13", "3.14", "3.15"]
-    steps:
-      - run: echo "Not run on Python $PYTHON; only files no test reads changed (see the changes job)." | tee -a "$GITHUB_STEP_SUMMARY"
-        env:
-          PYTHON: ${{ matrix.python }}
 
   docs:
     name: docs (every public item documented, with an example)
@@ -371,10 +319,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # PyO3's build script needs Python >= 3.13 (abi3-py313) to compile python/.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
       - run: rustup toolchain install "$NIGHTLY" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: rustdoc, warnings denied
@@ -392,7 +336,7 @@ jobs:
       # Stable rustdoc only checks that a compile_fail example fails; nightly
       # also checks its error code (e.g. E0308), so it fails for the right reason.
       - name: doc tests with compile_fail error codes checked
-        run: cargo +"$NIGHTLY" test --workspace --exclude taktsim-python --all-features --doc --locked
+        run: cargo +"$NIGHTLY" test --workspace --all-features --doc --locked
 
   mutants:
     name: mutants (core, changed code, advisory)

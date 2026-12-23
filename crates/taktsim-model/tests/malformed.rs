@@ -6,8 +6,8 @@
 //! included file; errors without one are in the model file.
 //!
 //! The expectations are at the end of each file, so they do not move the
-//! lines the errors point at. The files are also meant for the CLI (M7)
-//! and Python (M12) contract tests.
+//! lines the errors point at. The files are also meant for the CLI's
+//! contract tests (M7).
 
 mod support;
 

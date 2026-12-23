@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Every crate under crates/ (and python/) is a workspace member, uses the workspace lints and
+# Every crate under crates/ is a workspace member, uses the workspace lints and
 # license, and declares forbid(unsafe_code) and deny(missing_docs) at its root
 # (spec §7 Layer 1). Workspace crates depend in one direction only, dev
 # dependencies included (ADR-0022 §2, ADR-0024 §1): units <- core <- model, trace
-# <- components <- run <- cli, python; units <- adapters <- run (ADR-0036 §2), and a
+# <- components <- run <- cli; units <- adapters <- run (ADR-0036 §2), and a
 # crate that uses adapters switches on only the features it is allowed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,7 +13,7 @@ err() { echo "error: $*" >&2; fail=1; }
 
 members=$(cargo metadata --no-deps --format-version 1 | jq -r '.workspace_members[]')
 
-for dir in crates/*/ python/; do
+for dir in crates/*/; do
   dir=${dir%/}
   name=$(basename "$dir")
   manifest="$dir/Cargo.toml"

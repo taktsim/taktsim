@@ -1,6 +1,5 @@
 /target
 .taktsim/
-/python/.venv
 /mutants.out*
 *.profraw
 __pycache__/

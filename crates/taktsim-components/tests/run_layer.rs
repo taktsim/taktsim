@@ -52,7 +52,7 @@ fn no_seed_is_an_error() {
     };
     assert_eq!(path.to_string(), "model.seed");
     assert!(failure.to_string().contains("seed: 42"), "{failure}");
-    // The same as fields, for the CLI and the bindings: no parsing of the text.
+    // The same as fields, for the CLI and any other client: no parsing of the text.
     assert_eq!(
         failure.path().map(ToString::to_string).as_deref(),
         Some("model.seed")

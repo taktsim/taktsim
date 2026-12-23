@@ -2,7 +2,7 @@
 
 Oct 25, 2026 · @Jerome
 
-This document specifies an open-source library, built on a Rust core with Python bindings, that lets humans and AI agents build, run, calibrate and optimize discrete-event simulations of production systems as code. It is written for the agent that will turn it into a roadmap and ship it.
+This document specifies an open-source library, built on a Rust core, that lets humans and AI agents build, run, calibrate and optimize discrete-event simulations of production systems as code. It is written for the agent that will turn it into a roadmap and ship it.
 
 **How to read this spec.** Rust for the core is the one fixed technology decision. Every other named tool or library is marked *default*: a recommendation the implementing agent confirms or replaces in an architecture decision record (ADR). Every number is an *initial target* to be validated with a prototype before the release that depends on it.
 
@@ -14,7 +14,7 @@ The software is a typed, code-first toolkit for discrete-event simulation of pro
 
 - AI agents that build, run and refine models on behalf of a person, through the same CLI that people use (section 5).
 - Engineers who write or review models in an editor, run them from a CLI and inspect results in CI.
-- Developers who embed the engine in their own tools through the Rust crates or the Python bindings.
+- Developers who embed the engine in their own tools through the Rust crates.
 
 **In scope for v1**
 
@@ -49,7 +49,7 @@ The crates share one data flow: a model file is validated and typed, the engine 
 
 &#91;embedded content: crate architecture · one calibration loop\]
 
-`simcode-core` has no I/O and depends only on the units crate; every other crate depends on the core, never the other way round. The Python bindings and the CLI are thin layers over the same public Rust API, so every client sees identical behaviour.
+`simcode-core` has no I/O and depends only on the units crate; every other crate depends on the core, never the other way round. The CLI, like any later client, is a thin layer over the public Rust API, so every client sees identical behaviour.
 
 ## 4. Model format and component library
 
@@ -171,7 +171,7 @@ Across the whole model the engine checks conservation at every event, per materi
 - **Stations that act together (v0.3).** A group of stations may form a paced line: one takt, its units advance together, and a breakdown or a planned stop at one station stops the group. A group of stations may also make a changeover together, where today each Machine changes over on its own when the first unit of a new variant reaches it. *Amended by ADR-0057:* a `Line` component names its stations, a chain of Machines and Assemblies with room for one unit each, and its `takt`. The line advances when the takt is over, every station is up, in working time and finished or empty, and the component behind has room; the takt stands still while a station is down, stopped or off, and an empty place travels down the line. `stop_share` says which station kept it from moving. *Amended by ADR-0058:* a `Line` may have a `setup`, as a Machine has, with a `takt` or without one, and without one may also hold Buffers, Inspections and stations with room for several units: at a change of variant the line runs empty, all its stations change over at once for one time, and only then does work on the new variant start.
 - **Shared resources (v0.6).** A resource in limited number that a station must hold while it works, possibly across several steps, and that returns when it is released: pallets, fixtures, kiln cars and racks, jigs, a shared cleaning unit. Whether a shared resource and the Operator are one mechanism is decided by the Operator's ADR.
 
-**Extensibility.** A component is a Rust type implementing a `Component` trait: a typed parameter struct, a behaviour expressed as a state machine over engine events, and a list of invariants. Components register at compile time through a registry (default: the `inventory` crate), and the schema generator picks them up automatically. Python users can prototype components through the bindings, but a component ships in the library only as Rust code with its tests.
+**Extensibility.** A component is a Rust type implementing a `Component` trait: a typed parameter struct, a behaviour expressed as a state machine over engine events, and a list of invariants. Components register at compile time through a registry (default: the `inventory` crate), and the schema generator picks them up automatically. A component ships in the library only as Rust code with its tests.
 
 **Routing and control logic**
 
@@ -330,9 +330,8 @@ Correctness is enforced in four layers, from the type checker to the physical wo
 - `clippy` with `pedantic` lints and `-D warnings`. `unwrap`, `expect` and `panic!` are denied in library code; panics are reserved for violated internal invariants.
 - Units are types (default: newtypes over `uom`), so `Duration + Rate` does not compile.
 - Component states are enums handled with exhaustive `match` and no wildcard arms: adding a state forces every handler to be updated.
-- Errors are typed enums (default: `thiserror`), never strings; each variant maps to a field-path error in the CLI's JSON output and in the Python bindings.
-- The Rust model types are the single source of truth. JSON Schema and Python type stubs (`.pyi`) are generated from them and committed; CI fails if either is stale.
-- The Python bindings (default: PyO3 with maturin) are checked with `pyright` in strict mode against the generated stubs.
+- Errors are typed enums (default: `thiserror`), never strings; each variant maps to a field-path error in the CLI's JSON output.
+- The Rust model types are the single source of truth. JSON Schema is generated from them and committed; CI fails if it is stale.
 
 **Layer 2: tests**
 
@@ -342,7 +341,7 @@ Correctness is enforced in four layers, from the type checker to the physical wo
 | Property-based | `proptest` | invariants hold for generated models: conservation, bounds, ordering, determinism under replay | required |
 | Analytical reference | `cargo test` with `rstest` | M/M/1, M/M/c, tandem queues and serial lines with closed-form throughput and WIP; simulation within the confidence interval of theory | required |
 | Golden traces | `insta` snapshots | reference models reproduce stored event traces byte for byte for a given engine version | required |
-| Schema contract | `cargo test`, `pytest` on the bindings | every CLI command and Python function rejects malformed input with a path-level error and accepts every documented example | required |
+| Schema contract | `cargo test` | every CLI command rejects malformed input with a path-level error and accepts every documented example | required |
 | Mutation | `cargo-mutants` | the suite kills ≥ 80 % of mutants in `simcode-core` (initial target) | required for core, advisory elsewhere |
 | Performance | `criterion` locally, instruction counts in CI (`iai-callgrind`) | no regression > 10 % on reference models; instruction counts avoid noisy CI runners | required |
 | Fuzz | `cargo-fuzz` | random model files never crash the loader or engine; they are rejected at load or abort with an invariant report | nightly |
@@ -363,9 +362,9 @@ Line coverage ≥ 90 % overall and 100 % branch coverage in `simcode-core` (init
 
 **Tooling baseline**
 
-- `rustfmt`, `clippy` pedantic, `cargo-deny` for licenses, duplicate crates and advisories; `ruff` and `pyright` strict for the Python package; TypeScript in strict mode with ESLint (default) for the viewer.
+- `rustfmt`, `clippy` pedantic, `cargo-deny` for licenses, duplicate crates and advisories; TypeScript in strict mode with ESLint (default) for the viewer.
 - `#![deny(missing_docs)]` in every crate and a doc test for every public item (`cargo test --doc`).
-- CI on Linux and Windows (Windows on `main`, not on every pull request: ADR-0010, amendment of 2026-12-21; no macOS: owner, 2026-12-22, ADR-0010); Python wheels built and tested for the three latest Python versions.
+- CI on Linux and Windows (Windows on `main`, not on every pull request: ADR-0010, amendment of 2026-12-21; no macOS: owner, 2026-12-22, ADR-0010).
 
 ## 8. Data adapters and standards
 
@@ -403,15 +402,15 @@ Adapters convert outside data into one internal observation format, so calibrati
 | Model size | 1,000 components and 10 million events in a run within 2 GB of memory (confirmed on the CI proxy runner in ADR-0040: the run completes in a 2 GB memory limit, page cache included, without swap). Traces stream to disk, never fully in memory. |
 | Observability | Structured logs and spans (default: `tracing` with an OpenTelemetry exporter) for runs and tool calls; a progress stream for long calibrations. |
 | Security | No network access from the engine crates. Adapters are opt-in Cargo features. Models are data, never executed as code; components are compiled in, never loaded from model files. |
-| Documentation | Every public item documented; a tutorial that builds, calibrates and optimizes one line end to end in Rust and in Python; the CLI reference generated from `simcode describe` and the schemas. |
+| Documentation | Every public item documented; a tutorial that builds, calibrates and optimizes one line end to end in Rust; the CLI reference generated from `simcode describe` and the schemas. |
 | Licensing | Apache-2.0 for the open core (default; see section 13); CC-BY-4.0 for documentation and benchmark data. `cargo-deny` rejects incompatible dependency licenses in CI. |
-| Compatibility | Semantic versioning for crates and the Python package. The model format version is independent of the package version; the engine reads every format version back to 1.0 and migrates on request. *Amended by ADR-0047 §6:* the format version changes only on a breaking change (a key removed or renamed, a meaning changed, a model that loads refused or read differently); an additive change (a new optional key, a component type, a value in a closed list) keeps it, and an older engine refuses a key it does not know, with its path, never ignoring it. |
+| Compatibility | Semantic versioning for crates. The model format version is independent of the package version; the engine reads every format version back to 1.0 and migrates on request. *Amended by ADR-0047 §6:* the format version changes only on a breaking change (a key removed or renamed, a meaning changed, a model that loads refused or read differently); an additive change (a new optional key, a component type, a value in a closed list) keeps it, and an older engine refuses a key it does not know, with its path, never ignoring it. |
 | Accessibility for agents | Every error, report and result is machine-readable first and human-readable second. An agent must be able to complete the end-to-end tutorial from the CLI alone, starting from `simcode describe`, with no access to the docs. |
 | Viewer smoothness | Frame time p95 ≤ 16.7 ms and p99 ≤ 25 ms on the reference load, no main-thread task over 50 ms, scrubbing within 200 ms (initial targets; details in section 14). |
 
 ## 10. Repository and delivery
 
-One Cargo workspace plus one Python package, published to crates.io and PyPI on every tagged release.
+One Cargo workspace, published to crates.io on every tagged release.
 
 ```text
 simcode/
@@ -426,22 +425,21 @@ simcode/
     simcode-adapters/    csv, parquet, opcua, mqtt, automationml (each a Cargo feature)
     simcode-share/       opt-in sharing client: preview, send, withdraw, receipts
     simcode-wasm/        WebAssembly build of the engine for the browser (not in v0.4: ADR-0061)
-    simcode-run/         run a model into the run store, result document, typed errors: what the CLI and the Python bindings share (ADR-0024 §1)
+    simcode-run/         run a model into the run store, result document, typed errors: what every client shares (ADR-0024 §1)
     simcode-cli/         `simcode describe | schema | validate | run | trace | store | compare | what-if | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6; `what-if` amended by ADR-0038 §1, written here 2026-12-08)
-  python/                PyO3 bindings, generated .pyi stubs, pytest suite
   viewer/                TypeScript web app, component symbols, visual regression tests
   plugins/               the Claude Code plugin: one skill, instructions only
   benchmarks/            reference models, analytical cases, anonymized datasets
-  docs/                  tutorial and guides; rustdoc and Python reference generated
+  docs/                  tutorial and guides; rustdoc generated
   schemas/               committed JSON Schemas, one per format version
 ```
 
 **Tooling**
 
-- Shared `Cargo.lock`; workspace-level lint configuration so every crate runs the same `clippy` rules. Python wheels built with maturin as abi3 wheels for Linux and Windows (default).
+- Shared `Cargo.lock`; workspace-level lint configuration so every crate runs the same `clippy` rules.
 - Conventional Commits; changelog generated from them (default: `git-cliff`). A commit that touches `simcode-core` must reference a test.
-- CI pipeline order: rustfmt → clippy → cargo-deny → unit and property tests → analytical and golden tests → schema and stub freshness → coverage gate → Python binding tests → WebAssembly build (not in v0.4: ADR-0061) → viewer type check and tests → mutation (core only) → engine benchmarks and the viewer's work per picture (amended by ADR-0062) → docs build. Every step is a required check on `main`.
-- Releases are cut by tag: crates to crates.io, wheels to PyPI with trusted publishing, docs deployed (default: mdBook plus rustdoc), benchmark report attached to the GitHub release. For v0.1 (ADR-0031, question 1, as amended by ADR-0032): the tag runs the rehearsal and drafts the GitHub release with the changelog and the benchmark report; the owner starts the publishing workflow on the tag and approves it, which publishes the crates from GitHub (the first version with a token kept as a secret of the `crates-io` environment, later versions by trusted publishing), and then publishes the draft; no wheels; the docs deploy from `main` and docs.rs. *Amended by ADR-0048:* from v0.2 the draft release also holds the prebuilt `taktsim` program for each tier-1 target, as `taktsim-<version>-<target>.tar.gz` (`.zip` for Windows), and their `SHA256SUMS`; the rehearsal proves on each target's runner that the program in the archive gives the golden traces' hashes; the programs are not signed yet (owner, 2026-12-08). *Amended by ADR-0059:* the publishing workflow also makes the draft public and publishes a container image of its Linux programs, for x86-64 and ARM64, to GitHub's registry, after the crates and under the same approval.
+- CI pipeline order: rustfmt → clippy → cargo-deny → unit and property tests → analytical and golden tests → schema freshness → coverage gate → WebAssembly build (not in v0.4: ADR-0061) → viewer type check and tests → mutation (core only) → engine benchmarks and the viewer's work per picture (amended by ADR-0062) → docs build. Every step is a required check on `main`.
+- Releases are cut by tag: crates to crates.io, docs deployed (default: mdBook plus rustdoc), benchmark report attached to the GitHub release. For v0.1 (ADR-0031, question 1, as amended by ADR-0032): the tag runs the rehearsal and drafts the GitHub release with the changelog and the benchmark report; the owner starts the publishing workflow on the tag and approves it, which publishes the crates from GitHub (the first version with a token kept as a secret of the `crates-io` environment, later versions by trusted publishing), and then publishes the draft; the docs deploy from `main` and docs.rs. *Amended by ADR-0048:* from v0.2 the draft release also holds the prebuilt `taktsim` program for each tier-1 target, as `taktsim-<version>-<target>.tar.gz` (`.zip` for Windows), and their `SHA256SUMS`; the rehearsal proves on each target's runner that the program in the archive gives the golden traces' hashes; the programs are not signed yet (owner, 2026-12-08). *Amended by ADR-0059:* the publishing workflow also makes the draft public and publishes a container image of its Linux programs, for x86-64 and ARM64, to GitHub's registry, after the crates and under the same approval.
 - Nightly jobs: fuzzing, `cargo deny` (in place of `cargo audit`; owner, 2026-12-21), and from v0.5 the full calibration benchmark set.
 
 **Open-source hygiene**
@@ -473,7 +471,7 @@ Each tier is shippable on its own and is accepted only when every criterion in i
 | --- | --- | --- | --- |
 | Line vocabulary | BatchProcess, Conveyor, Store with replenishment, material units (`kg`, `l`, `m`), lineage and with it scrap and rework rates per material, release control (push, Kanban, CONWIP), and what of materials and parts lists Assembly does not need (amended by ADR-0050) | WIP never exceeds a CONWIP cap; lineage holds on a reference model with a three-level BOM, scrap and rework (per-material conservation moved to v0.3 with Assembly); every KPI matches hand-computed reference cases | when a line being modelled needs a part of it; the parts can come one at a time |
 | Data sources beyond CSV | Parquet, OPC UA and MQTT adapters | adapters pass fixture tests | when the data of a line being modelled needs one |
-| Python bindings | `validate` and `run` (moved from v0.1) | the same results as the Rust API in a schema-contract suite; stubs generated, committed and fresh; `pyright` strict passes; prebuilt wheels for every tier-1 target | when early users ask for them |
+| Python bindings | `validate` and `run` (moved from v0.1), checked with `ruff` and built as abi3 wheels with PyO3 and maturin (default); Python users can prototype components through them, but a component ships only as Rust code; the unfinished package was removed (owner, 2026-12-23) | the same results as the Rust API in a schema-contract suite; stubs generated, committed and fresh; `pyright` strict passes; prebuilt wheels for every tier-1 target | when early users ask for them |
 
 After v1.0: FMI co-simulation, AAS import, 3D views built from manufacturers' machine models (glTF). A hosted run service is out of scope unless separately funded.
 
@@ -513,7 +511,7 @@ Agents can run `simcode share --preview`, but sending requires a person: `simcod
 
 Everything is free for every user. The project charges for nothing; what it gains is the parameter library, which grows with every contribution.
 
-- All code (engine, components, CLI, Python bindings, adapters, viewer) is open source (default: Apache-2.0). Documentation and the public subset of the parameter library are CC-BY-4.0.
+- All code (engine, components, CLI, adapters, viewer) is open source (default: Apache-2.0). Documentation and the public subset of the parameter library are CC-BY-4.0.
 - The full parameter library is free for contributors (give to get); the public subset is free for everyone.
 - There are no paid tiers, no paid adapters and no features held back. Everything needed to build, run, calibrate, optimize and view a model stays in the open project.
 - Running costs (the library service, CI, the legal review of the contribution terms) are covered by open-source grants or donations. The core never depends on a commercial partner or a hosted service to work.

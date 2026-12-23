@@ -5,7 +5,8 @@
   amended by ADR-0048: what "a single static binary" means;
   amended 2026-12-21: Windows tests run on `main`, not on pull requests;
   amended 2026-12-22: macOS is no longer a target (owner, PR #234);
-  amended 2026-12-22: the laptop the viewer is measured on (PR #233)
+  amended 2026-12-22: the laptop the viewer is measured on (PR #233);
+  amended 2026-12-23: no Python wheels until the bindings are built (owner)
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
@@ -42,7 +43,7 @@ tested.
 
 | Tier | Targets | What CI does |
 | --- | --- | --- |
-| 1 | `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | full test suite, cross-platform golden-trace hash comparison, release binaries and Python wheels (on a pull request, the two Linux targets only: amended 2026-12-21) |
+| 1 | `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | full test suite, cross-platform golden-trace hash comparison, release binaries (on a pull request, the two Linux targets only: amended 2026-12-21) |
 | — | `aarch64-apple-darwin` and `x86_64-apple-darwin` (Macs), `aarch64-pc-windows-msvc` (Windows on ARM), musl Linux x86-64 | not supported and not built (amended 2026-10-25 and 2026-12-22); added back as tier 1 when a user needs one |
 
 Minimum OS versions: Windows 10, Linux with glibc ≥ 2.28
@@ -54,7 +55,7 @@ targets, which covers both CPU architectures.
 
 ### Portable builds
 
-- Shipped binaries and wheels use the Rust default CPU baseline for each
+- Shipped binaries use the Rust default CPU baseline for each
   target. No `-C target-cpu=native` or similar in committed
   configuration.
 - SIMD or other CPU-specific code only with runtime feature detection and
@@ -64,10 +65,10 @@ targets, which covers both CPU architectures.
   it falls back to slow software, and keeping one arithmetic path keeps
   traces simple to reason about. Rust never fuses multiply and add on its
   own, so ordinary arithmetic is the same on x86-64 and ARM64.
-- Install without compilers: `pip install taktsim` uses a prebuilt wheel
-  on every tier-1 target; the CLI ships as a single static
-  binary per target. *Amended by ADR-0048:* a single program per target
-  that needs only the operating system: the C runtime linked in on
+- Install without compilers: the CLI ships as a single static
+  binary per target. Python bindings, when they are built, come as
+  prebuilt wheels for every tier-1 target. *Amended by ADR-0048:* a
+  single program per target that needs only the operating system: the C runtime linked in on
   Windows; on Linux, glibc linked dynamically, 2.28 or newer (built in
   the manylinux_2_28 container).
 
@@ -130,8 +131,7 @@ they were asked:
 The owner dropped tier 2. Intel Macs are no longer sold, Windows on ARM is
 rare in companies, and musl only matters for very small containers; none of
 the expected users needs them yet. The three CI jobs are removed. A target
-comes back as tier 1, with a must-pass CI job and wheels, as soon as a user
-needs it. Cross-architecture determinism stays covered: x86-64 (Linux,
+comes back as tier 1, with a must-pass CI job, as soon as a user needs it. Cross-architecture determinism stays covered: x86-64 (Linux,
 Windows) against ARM64 (Linux).
 
 ## Amendment (2026-12-05)

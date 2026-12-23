@@ -52,8 +52,6 @@ cargo install --locked cargo-nextest@0.9.149 cargo-deny@0.20.2 \
   cargo-llvm-cov@0.9.1 cargo-mutants@27.1.0
 ```
 
-The Python commands below create their own virtual environment.
-
 ## Every commit
 
 - **Conventional Commits** subject: `feat(core): add event queue`,
@@ -77,7 +75,6 @@ CI runs these gates; all must be green:
 | msrv | the workspace builds with the minimum supported Rust version |
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas`, `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, `cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json` and `cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json`, and commit them with the types) |
 | coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
-| python | pytest, ruff, pyright strict (warnings fail) on Python 3.13, 3.14, 3.15 |
 | docs | rustdoc without warnings; a code example on every public item; `compile_fail` examples fail with the stated error code |
 | site | the documentation site builds with mdBook, every formula renders, and no link or anchor between its pages is broken (see "Working on the docs") |
 | commits | Conventional Commits, DCO, core changes come with tests |
@@ -87,7 +84,7 @@ CI runs these gates; all must be green:
 
 A pull request that changes only files no build or test reads (`docs/`,
 `website/`, the top-level Markdown files, licences, the site and PR
-workflows) skips lint, test, statistics, msrv, coverage, python, docs,
+workflows) skips lint, test, statistics, msrv, coverage, docs,
 mutants and benchmarks; the `changes` job says why, and the skipped checks
 count as passed. Any other file runs them all. The list is in
 `ci/changes.sh`, its tests in `ci/changes-test.sh`.
@@ -119,27 +116,21 @@ ci/check-schemas.sh
 # every test but the statistical ones, then those in release with the
 # checks of a debug build, as CI splits them (a plain `cargo nextest run`
 # runs both, the statistical ones slowly):
-cargo nextest run --workspace --exclude taktsim-python --all-features \
+cargo nextest run --workspace --all-features \
   -E "$(ci/statistics-filter.sh --others)"
 CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true \
   CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   cargo nextest run -p "$(ci/statistics-filter.sh --package)" --all-features --release \
   -E "$(ci/statistics-filter.sh)"
-cargo test --workspace --exclude taktsim-python --all-features --doc
+cargo test --workspace --all-features --doc
 # coverage (needs the pinned nightly from .github/workflows/ci.yml):
-cargo +nightly-2026-10-24 llvm-cov nextest --workspace --exclude taktsim-python \
+cargo +nightly-2026-10-24 llvm-cov nextest --workspace \
   --all-features --branch \
   --json --summary-only --output-path target/coverage.json \
   -E "$(ci/statistics-filter.sh --others)"
 ci/coverage-gate.sh target/coverage.json
 # compile_fail doc tests with their error codes checked (nightly only):
-cargo +nightly-2026-10-24 test --workspace --exclude taktsim-python --all-features --doc
-# Python (from python/):
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop
-.venv/bin/ruff check . && .venv/bin/ruff format --check .
-.venv/bin/pyright --warnings --pythonpath .venv/bin/python
-.venv/bin/pytest -q
+cargo +nightly-2026-10-24 test --workspace --all-features --doc
 ```
 
 Never weaken a test, snapshot or gate to make CI pass. Every gate change

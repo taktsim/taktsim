@@ -1,5 +1,5 @@
-//! The one flag a signal sets (ADR-0025 §9). Only this lives in the binary, so the
-//! Python bindings can set the same flag: SIGINT, SIGTERM, Ctrl+C and Ctrl+Break cut
+//! The one flag a signal sets (ADR-0025 §9). Only this lives in the binary, so
+//! another client can set the same flag: SIGINT, SIGTERM, Ctrl+C and Ctrl+Break cut
 //! the running replications at once, and only finished ones count.
 
 use std::sync::atomic::{AtomicBool, Ordering};

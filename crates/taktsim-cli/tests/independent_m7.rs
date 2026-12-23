@@ -2656,7 +2656,7 @@ fn walk(schema: &Json, root: &Json, value: &Json, at: &str, missing: &mut String
     }
 }
 
-/// The result of a run read through the library's reader: an agent's Rust or Python client gets the same
+/// The result of a run read through the library's reader: an agent's Rust client gets the same
 /// value. Every key this test finds at a level of the run's output was either required or declared in the
 /// schema, so nothing is printed that the schema does not state.
 #[test]

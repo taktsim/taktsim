@@ -1,6 +1,8 @@
 # ADR-0011: Toolchain, MSRV and CI tooling
 
-- Status: accepted (2026-10-25, M0 pull request #1 merged)
+- Status: accepted (2026-10-25, M0 pull request #1 merged); amended
+  2026-12-23: the Python tools and CI job left with the unfinished package
+  `python/` (owner)
 - Date: 2026-10-25
 - Blocks: M0
 - Spec: §7 Layer 1 and Tooling baseline, §10 Tooling; ADR-0007, ADR-0010
@@ -17,8 +19,6 @@ building M0:
   with nightly rustdoc (`rustdoc::missing_doc_code_examples` is unstable).
   Tested both ways: an item without an example fails, one with an example
   passes.
-- PyO3 0.30 compiles under `#![forbid(unsafe_code)]`, so the binding crate
-  needs no `unsafe` exception.
 
 ## Decision
 
@@ -43,23 +43,16 @@ root). Tests may unwrap, expect, panic and print (`clippy.toml`).
 
 **Tools** (spec defaults, now confirmed): `cargo-nextest` 0.9.149,
 `cargo-deny` 0.20.2, `cargo-llvm-cov` 0.9.1, `cargo-mutants` 27.1.0,
-`git-cliff` for the changelog. Python: `maturin` 1.15.0, `pytest` 9.1.1,
-`ruff` 0.17.2 (all rules except conflicting docstring styles, formatter
-conflicts and per-file copyright headers), `pyright` 1.1.414 strict with
-warnings as errors. Versions are pinned in the workflow and in
-`python/requirements-dev.txt`. *Added 2026-12-21:* `cargo-fuzz` 0.13.2, in
-`nightly.yml`: a third use of the pinned nightly, and compiled in CI (owner;
+`git-cliff` for the changelog. Versions are pinned in the workflow.
+*Added 2026-12-21:* `cargo-fuzz` 0.13.2, in `nightly.yml`: a third use of the pinned nightly, and compiled in CI (owner;
 `docs/roadmap.md`, "Before v0.3").
 
 **CI**
 
 - GitHub Actions pinned by commit SHA, kept current by Dependabot (actions,
-  cargo, pip), so a moved tag cannot change what CI runs.
+  cargo), so a moved tag cannot change what CI runs.
 - Tool binaries installed with `taiki-e/install-action`; caching with
   `Swatinem/rust-cache`.
-- The Python binding crate (`python/`) is a workspace member, linted by
-  clippy and checked by the MSRV job, but excluded from `cargo test` and
-  coverage: it is tested through pytest on Python 3.13, 3.14 and 3.15.
 - `ci/check-gates.sh` requires the `gate-change` label for changes to lints,
   toolchain, MSRV, `deny.toml`, `.gitattributes`, workflows or `ci/`; those
   paths also need the owner's review (`CODEOWNERS`).

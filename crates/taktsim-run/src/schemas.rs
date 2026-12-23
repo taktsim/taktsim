@@ -1,5 +1,5 @@
 //! The schemas a client prints by name (ADR-0024 §10): the CLI's `taktsim schema`
-//! and the Python bindings pick them here, the same way.
+//! and any other client pick them here, the same way.
 
 use taktsim_model::Json;
 
