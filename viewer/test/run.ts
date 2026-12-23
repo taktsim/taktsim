@@ -52,7 +52,7 @@ export const BLOCKS: readonly Uint8Array[] = [
 ];
 
 /** One unit is made at 1 s, reaches the machine at 2 s, which works 20 s on it and is down from 10 s to 15 s. */
-export function run(): BlockRecording {
+export function run(given: readonly Uint8Array[] = BLOCKS): BlockRecording {
   const doc = parse(`
 components:
   - {id: source, type: Source}
@@ -73,7 +73,7 @@ model: {name: x}
     materials: [],
     orders: [],
   });
-  for (const bytes of BLOCKS) recording.add(bytes);
+  for (const bytes of given) recording.add(bytes);
   recording.complete = true;
   return recording;
 }

@@ -345,11 +345,13 @@ export class Panel {
   /** What a unit is called: its material, variant and order, as far as it has them. */
   #unit(tracks: Tracks, unit: number): string {
     const { names } = this.#recording;
-    const { material, variant, order } = tracks.units;
+    const { material, variant, orders } = tracks.units;
     const parts = [
       names.material[material[unit]! - 1] ?? this.#words.unit,
       variant[unit]! > 0 ? this.#words.variant(names.variant[variant[unit]! - 1] ?? String(variant[unit]!)) : '',
-      order[unit]! > 0 ? this.#words.order(names.order[order[unit]! - 1] ?? String(order[unit]!)) : '',
+      orders[unit]!.length > 0
+        ? this.#words.order(orders[unit]!.map((order) => names.order[order - 1] ?? String(order)).join(', '))
+        : '',
     ];
     return parts.filter((text) => text !== '').join(', ');
   }

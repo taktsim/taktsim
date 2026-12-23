@@ -9,10 +9,19 @@ export const CYCLE_START = 3;
 export const CYCLE_END = 4;
 export const UNIT_END = 5;
 export const ADVANCE = 6;
+/** The shift of a calendar, which the page does not draw. */
+const SHIFT = 7;
+/** One more order of a unit made of parts of several. */
+export const FURTHER_ORDER = 8;
+/** Why a component waits. Its last column holds the lists of all rows; the one before says where each ends. */
+export const WAIT = 9;
 
 /** Within one event the changes apply in this order. */
-const ORDER = [MOVE, ATTRIBUTES, CYCLE_END, CYCLE_START, STATE, ADVANCE, UNIT_END] as const;
-const COLUMNS = [5, 3, 5, 3, 2, 3, 2] as const;
+const ORDER = [MOVE, ATTRIBUTES, FURTHER_ORDER, CYCLE_END, CYCLE_START, STATE, ADVANCE, UNIT_END, WAIT] as const;
+/** The columns of each table, the first of which is the event. Before the last three stands what holds at the start. */
+const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5] as const;
+/** The tables whose second column is a unit, as a difference; the others name a component there. */
+const OF_UNITS: readonly number[] = [MOVE, ATTRIBUTES, CYCLE_START, CYCLE_END, UNIT_END, FURTHER_ORDER];
 const STATE_COLUMNS = 17;
 
 type Column = Float64Array;
@@ -26,6 +35,10 @@ export interface Block {
   readonly end: number;
   /** The full state, one column per field; `FullState` names them. */
   readonly full: readonly Column[];
+  /** Each further order of a unit at the start: the unit's number and the order, in turn. */
+  readonly orders: Column;
+  /** Per component why it waits at the start: the reason, how many others it waits on, and those. */
+  readonly waits: Column;
   readonly eventTimes: Column;
   readonly tables: readonly (readonly Column[])[];
 }
@@ -112,16 +125,19 @@ export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
   const numberBytes = u32();
   const eventTimes = addUp(column(timeBytes));
   column(numberBytes, false);
+  const atStart: [shifts: Column, orders: Column, waits: Column] = [NONE, NONE, NONE];
   const tables = COLUMNS.map((columns, table) => {
+    if (table >= SHIFT) atStart[table - SHIFT] = column(u32(), only === undefined && table !== SHIFT);
     u32(); // rows
-    const wanted = only === undefined || only.includes(table);
+    const wanted = only === undefined ? table !== SHIFT : only.includes(table);
     const read = lengths(columns).map((length) => column(length, wanted));
     addUp(read[0]!);
-    // The unit, as a difference; states and advances name a component there.
-    if (table !== STATE && table !== ADVANCE) addUp(unzigzag(read[1]!));
+    if (OF_UNITS.includes(table)) addUp(unzigzag(read[1]!));
+    if (table === WAIT) addUp(read[3]!);
     return read;
   });
-  return { index, origin, start: moments(origin)(0), end, full, eventTimes, tables };
+  const [, orders, waits] = atStart;
+  return { index, origin, start: moments(origin)(0), end, full, orders, waits, eventTimes, tables };
 }
 
 /** Calls `change` for every change in the order it happened; `time` is in seconds from the start of the run. */

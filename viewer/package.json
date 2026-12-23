@@ -9,6 +9,7 @@
     "types": "node scripts/types.ts",
     "check": "tsc -p . && oxlint && oxfmt --check && node scripts/types.ts --check",
     "test": "vitest run",
+    "compare": "node scripts/compare.ts",
     "build": "vite build",
     "format": "oxfmt"
   },

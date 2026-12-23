@@ -75,6 +75,7 @@ const component = (visits: Partial<Visits>): ComponentTrack => ({
   line: null,
   calendar: null,
   before: noTime(),
+  waits: { at: [0], wait: [null] },
   visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },
   cycles: { start: [], work: [], done: [], end: [], unit: [] },
   deliveredBefore: 0,
@@ -122,7 +123,7 @@ model: {name: x}
       from: 0,
       till: 1000,
       components: [component(visits), component(delivered)],
-      units: { material: [1, 2], variant: [0, 0], order: [0, 0] },
+      units: { material: [1, 2], variant: [0, 0], orders: [[], []] },
       passes: new Map(),
     };
     new SceneBuilder(model, layOut(model), batches).build(tracks, { ...FRAME, time: 10.5, born: [0, 0] });
@@ -158,7 +159,7 @@ model: {name: x}
       from: 0,
       till: 1000,
       components: [component(inside), component({})],
-      units: { material: [1, 2], variant: [0, 0], order: [0, 0] },
+      units: { material: [1, 2], variant: [0, 0], orders: [[], []] },
       passes: new Map(),
     };
     new SceneBuilder(model, layOut(model), batches).build(tracks, { ...FRAME, time: 900, born: [0, 0] });

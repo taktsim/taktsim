@@ -9,6 +9,7 @@ Needs Node 22.18 or later.
 npm ci --ignore-scripts
 npm run check    # types, Oxlint, Oxfmt, and that src/generated is fresh
 npm test         # Vitest
+npm run compare  # what the page reads of every reference model against the engine; needs cargo
 npm run build    # writes the page into crates/taktsim-cli/viewer, which is committed
 npm run types    # writes src/generated/model.ts again after a change of schemas/model
 ```
@@ -17,6 +18,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 
 | Part                               | What it does                                                                                  |
 | ---------------------------------- | --------------------------------------------------------------------------------------------- |
+| `src/waits.ts`                     | why a component waits at a moment                                                             |
 | `src/run.ts`                       | the contract: what the drawing knows about a run                                              |
 | `src/recording/`                   | reads the blocks of a recording into it                                                       |
 | `src/strip.ts`, `src/events.ts`    | the strip of the run (its data: `src/recording/overview.ts`), and the moments worth a jump    |

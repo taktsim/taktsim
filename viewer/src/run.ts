@@ -59,6 +59,29 @@ export interface Cycles {
   unit: number[];
 }
 
+/**
+ * What a component waits for: a unit or a part, room behind it, the next advance of its Line, a station of the Line (a
+ * Line only: one that is late, or the first, if it does not work and the Line is empty), its Line to run empty, or the
+ * changeover of its Line. In the order of their numbers in the recording, from 1.
+ */
+export const WAIT_REASONS = ['unit', 'room', 'advance', 'lateStation', 'lineEmpty', 'lineChangeover'] as const;
+export type WaitReason = (typeof WAIT_REASONS)[number];
+
+/**
+ * Why a component waits, and the components it waits on, the nearest first; for its own Line, the Line first. For
+ * `advance` it is the Line alone: what holds that up is in the Line's own state and wait.
+ */
+export interface Wait {
+  readonly reason: WaitReason;
+  readonly on: readonly number[];
+}
+
+/** Why one component waits, oldest first; `null` while it does not. `waitAt` finds the one at a moment. */
+export interface WaitTrack {
+  at: number[];
+  wait: (Wait | null)[];
+}
+
 export interface ComponentTrack {
   /** `null` for a Buffer and a Sink, which have no state, and for a Line and a ShiftCalendar. */
   station: StateTrack<StationState> | null;
@@ -66,6 +89,7 @@ export interface ComponentTrack {
   calendar: StateTrack<CalendarState> | null;
   /** Seconds in each state from the start of the run to the start of the window. */
   before: Record<StationState, number>;
+  waits: WaitTrack;
   visits: Visits;
   cycles: Cycles;
   /** Units that ended here before the window. */
@@ -79,7 +103,8 @@ export interface ComponentTrack {
 export interface Units {
   material: number[];
   variant: number[];
-  order: number[];
+  /** All orders of the unit: one made of parts of several orders is of each of them. Empty for none. */
+  orders: number[][];
 }
 
 /** A stretch of the run, as the drawing reads it. It grows at its end while the run plays. */
