@@ -48,11 +48,11 @@ tag's.
 
 ### 5. Where they are built and where they go
 
-In `release.yml`: `binary` builds and checks each one, without a cache; `binary-check` checks the
-uploaded file on a fresh runner; `report` writes `SHA256SUMS`. On a tag the **draft** release
-holds them, and the owner publishes it (ADR-0032 §7). They are attached by the same
-`gh release create --draft`, so the guard needed no change. Tools that write their own release
-workflow, such as `cargo-dist`, would fight it.
+In `release.yml`: `binary` builds and checks each one, without a cache; `binary-check` checks
+the uploaded file on a fresh runner; `report` writes `SHA256SUMS`. On a tag the **draft**
+release holds them, and `publish.yml` publishes it once the owner approves (ADR-0032 §7). They
+are attached by the same `gh release create --draft`, so the guard needed no change. Tools that
+write their own release workflow, such as `cargo-dist`, would fight it.
 
 ### 6. The proof that each download works
 
