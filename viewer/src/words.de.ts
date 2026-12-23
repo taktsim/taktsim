@@ -68,6 +68,7 @@ export const german: Words = {
       : count >= capacity
         ? `${name} ist voll.`
         : `${name} hat ${String(count)} von ${String(capacity)}.`,
+  nextAdvance: 'Das nächste Teil kommt mit dem nächsten Takt.',
   andMore: (others) => (others === 1 ? 'Und 1 weitere.' : `Und ${String(others)} weitere.`),
   oneRun: (seed) => (seed === null ? 'ein Lauf' : `ein Lauf, Seed ${String(seed)}`),
   delivered: 'bisher geliefert',

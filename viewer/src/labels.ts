@@ -81,11 +81,12 @@ export class Labels {
         label.button.className = name;
         label.half = 0;
       }
-      // The words of the selected one stay in view as far as they fit, also on a phone.
+      // The words of the selected one stay in view as far as they fit, also on a phone. They leave with their station.
       let left = x;
-      if (selected === part.index && part.type !== 'Line' && x > 0 && x < size.width) {
-        label.half ||= label.button.offsetWidth / 2;
-        left = Math.max(label.half, Math.min(size.width - label.half, x));
+      if (selected === part.index && part.type !== 'Line') {
+        const half = (label.half ||= label.button.offsetWidth / 2);
+        const inside = Math.max(0, Math.min(size.width, x));
+        left = Math.max(half, Math.min(size.width - half, inside)) + x - inside;
       }
       label.button.style.transform = `translate(${String(Math.round(left))}px, ${String(Math.round(y + 3))}px) ${this.#anchor(part)}`;
     }

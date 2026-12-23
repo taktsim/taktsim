@@ -104,6 +104,19 @@ test('a station that waits for the line to move names what holds the Line up', (
   assert.equal(held({ line: 'running' }, 'busy'), '...');
 });
 
+test('an empty Line with a part in front of it waits only for its takt', () => {
+  const empty = (words: Words, feed: Given): string =>
+    say(words, { id: 'final', line: 'empty', wait: { reason: 'unit', on: [1] } }, feed, {
+      id: 'body',
+      station: 'starved',
+      on: 0,
+    });
+  const stuck: Given = { id: 'panels', station: 'blocked', wait: { reason: 'room', on: [2] } };
+  assert.equal(empty(english, stuck), 'Empty, for 1 min 0 s. The next part enters with the next takt.');
+  assert.equal(empty(german, stuck), 'Leer, seit 1 min 0 s. Das nächste Teil kommt mit dem nächsten Takt.');
+  assert.match(empty(english, { id: 'panels', station: 'busy' }), /panels is still working\.$/);
+});
+
 test('a Line that is down names the station that stops it', () => {
   const said = say(
     english,

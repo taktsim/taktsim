@@ -17,6 +17,8 @@ export interface Words {
   readonly stationDoes: Readonly<Record<Does, (name: string) => string>>;
   readonly lineDoes: Readonly<Record<LineState, (name: string) => string>>;
   readonly holds: (name: string, count: number, capacity: number) => string;
+  /** What an empty Line waits for that has a unit in front of it. */
+  readonly nextAdvance: string;
   readonly andMore: (others: number) => string;
   readonly oneRun: (seed: number | null) => string;
   readonly delivered: string;
@@ -174,6 +176,7 @@ export const english: Words = {
       : count >= capacity
         ? `${name} is full.`
         : `${name} holds ${String(count)} of ${String(capacity)}.`,
+  nextAdvance: 'The next part enters with the next takt.',
   andMore: (others) => `And ${String(others)} more.`,
   oneRun: (seed) => (seed === null ? 'one run' : `one run, seed ${String(seed)}`),
   delivered: 'delivered so far',

@@ -126,6 +126,15 @@ function waitsOn(parts: readonly Part[], part: Part, tracks: Tracks, time: numbe
   return held.filter((on) => on !== part.index && !inTurn(on));
 }
 
+/** A Line without a unit has one waiting in front of it, and only its takt is missing. */
+function onlyTakt(part: Part, tracks: Tracks, time: number): boolean {
+  const track = tracks.components[part.index]!;
+  const wait = waitAt(track, time);
+  if (track.line === null || wait?.reason !== 'unit') return false;
+  const inFront = wait.on.flatMap((on) => waitAt(tracks.components[on]!, time)?.on ?? []);
+  return inFront.some((on) => on === part.index || part.stations.includes(on));
+}
+
 function isDown(tracks: Tracks, index: number, time: number): boolean {
   const { station } = tracks.components[index]!;
   return station !== null && station.state[stateIndex(station, time)] === 'down';
@@ -136,9 +145,11 @@ export function sentence(words: Words, parts: readonly Part[], part: Part, track
   const doing = doingAt(words, part, tracks, time);
   if (doing === null) return '';
   const text = words.since(doing.words, lasted(words, doing, time));
+  const first = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  if (onlyTakt(part, tracks, time)) return `${first} ${words.nextAdvance}`;
   const others = waitsOn(parts, part, tracks, time);
   return [
-    `${text.charAt(0).toUpperCase()}${text.slice(1)}.`,
+    first,
     ...others.slice(0, NAMED).map((on) => other(words, parts[on]!, tracks, time)),
     ...(others.length > NAMED ? [words.andMore(others.length - NAMED)] : []),
   ].join(' ');

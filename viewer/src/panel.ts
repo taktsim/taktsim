@@ -18,6 +18,7 @@ import {
   sharesSoFar,
   stateIndex,
 } from './tracks.ts';
+import { waitAt } from './waits.ts';
 import type { Words } from './words.ts';
 
 export interface PanelActions {
@@ -295,9 +296,14 @@ export class Panel {
   #tell(host: HTMLElement, part: Part, tracks: Tracks, happened: readonly Happening[]): void {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['time'] : undefined;
     host.replaceChildren();
-    if (happened.length === 0) return;
+    // On a Line the reason can have changed since. What began before the tracks do, and then waited for something that
+    // cannot be read here, is left out rather than called by the wrong name.
+    const reasonKnown = ({ time }: Happening): boolean =>
+      part.line < 0 || time >= tracks.from || waitAt(tracks.components[part.index]!, tracks.from) === null;
+    const known = happened.filter(reasonKnown);
+    if (known.length === 0) return;
     host.append(element('h2', '', this.#words.stopsAndWaits));
-    for (const { time } of happened) {
+    for (const { time } of known) {
       // What began before the tracks do is told as they begin.
       const then = doingAt(this.#words, part, tracks, Math.max(time, tracks.from));
       const button = element('button', 'happened', element('time', '', clock(time)), then?.brief ?? '');
