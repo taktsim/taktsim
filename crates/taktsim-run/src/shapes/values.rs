@@ -41,11 +41,11 @@ macro_rules! number {
 
 number!(
     /// A place along an axis, or a way along it.
-    Coordinate, -10.0, 10.0, "a number from -10 to 10", "0.5"
+    Coordinate, -10.0, 10.0, "a number from -10 to 10", "0.1"
 );
 number!(
     /// How wide, deep, high or thick a part is.
-    Extent, 0.01, 10.0, "a number from 0.01 to 10", "0.4"
+    Extent, 0.01, 10.0, "a number from 0.01 to 10", "0.2"
 );
 number!(
     /// How wide a station is.
@@ -141,8 +141,8 @@ words!(Side, "side", "`left`, `right`, `front` or `back`", "front", [
 pub(super) struct At(pub(super) Point);
 
 impl Record for At {
-    const EXPECTED: &'static str = "a place such as `{right: 0.5, up: 1.2}`";
-    const EXAMPLE: &'static str = "{right: 0.5, up: 1.2}";
+    const EXPECTED: &'static str = "a place such as `{right: 0.1, up: 0.2}`";
+    const EXAMPLE: &'static str = "{right: 0.1, up: 0.2}";
     const SCHEMA_NAME: Option<&'static str> = Some("Place");
     const DESCRIPTION: Option<&'static str> = Some(
         "How far to the right, to the front and up; a number below 0 goes the other way, and what is left out is 0. In a station, 0 is its middle, on the floor; in a unit, the middle of its underside. A station without a shape of its own is about 2.4 wide and deep.",

@@ -252,13 +252,7 @@ impl Record for ShapesCheck {
 }
 
 /// The JSON Schema of a [`ShapesCheck`].
-///
-/// ```
-/// let schema = taktsim_run::shapes_check_schema();
-/// assert_eq!(schema["properties"]["format"]["const"], "taktsim-shapes-check/0");
-/// ```
-#[must_use]
-pub fn shapes_check_schema() -> Json {
+pub(crate) fn shapes_check_schema() -> Json {
     record_schema::<ShapesCheck>().with("title", &SHAPES_CHECK_FORMAT)
 }
 

@@ -39,8 +39,8 @@ pub(super) struct UnitPart {
 struct Cuboid(Solid);
 
 impl Record for Cuboid {
-    const EXPECTED: &'static str = "a box such as `{width: 1.2, depth: 0.8, height: 0.5}`";
-    const EXAMPLE: &'static str = "{width: 1.2, depth: 0.8, height: 0.5}";
+    const EXPECTED: &'static str = "a box such as `{width: 0.4, depth: 0.3, height: 0.2}`";
+    const EXAMPLE: &'static str = "{width: 0.4, depth: 0.3, height: 0.2}";
     const SCHEMA_NAME: Option<&'static str> = Some("Box");
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
@@ -58,8 +58,8 @@ impl Record for Cuboid {
 struct Cylinder(Solid);
 
 impl Record for Cylinder {
-    const EXPECTED: &'static str = "a cylinder such as `{width: 0.6, depth: 0.6, height: 1}`";
-    const EXAMPLE: &'static str = "{width: 0.6, depth: 0.6, height: 1}";
+    const EXPECTED: &'static str = "a cylinder such as `{width: 0.3, depth: 0.3, height: 0.5}`";
+    const EXAMPLE: &'static str = "{width: 0.3, depth: 0.3, height: 0.5}";
     const SCHEMA_NAME: Option<&'static str> = Some("Cylinder");
     const DESCRIPTION: Option<&'static str> =
         Some("It fills a box of this size: `width`, `depth` and `height` are those of the box.");
@@ -86,8 +86,8 @@ struct Wedge(Solid);
 
 impl Record for Wedge {
     const EXPECTED: &'static str =
-        "a wedge such as `{width: 1, depth: 1, height: 0.6, low: front}`";
-    const EXAMPLE: &'static str = "{width: 1, depth: 1, height: 0.6, low: front}";
+        "a wedge such as `{width: 0.4, depth: 0.3, height: 0.2, low: front}`";
+    const EXAMPLE: &'static str = "{width: 0.4, depth: 0.3, height: 0.2, low: front}";
     const SCHEMA_NAME: Option<&'static str> = Some("Wedge");
     const DESCRIPTION: Option<&'static str> =
         Some("A box whose top falls to its underside at the side `low`.");
@@ -103,8 +103,8 @@ struct Bar(Solid);
 
 impl Record for Bar {
     const EXPECTED: &'static str =
-        "a bar such as `{from: {up: 0.5}, to: {right: 1, up: 1.5}, thick: 0.1}`";
-    const EXAMPLE: &'static str = "{from: {up: 0.5}, to: {right: 1, up: 1.5}, thick: 0.1}";
+        "a bar such as `{from: {up: 0.1}, to: {right: 0.2, up: 0.5}, thick: 0.1}`";
+    const EXAMPLE: &'static str = "{from: {up: 0.1}, to: {right: 0.2, up: 0.5}, thick: 0.1}";
     const SCHEMA_NAME: Option<&'static str> = Some("Bar");
     const DESCRIPTION: Option<&'static str> = Some(
         "A straight bar between two places, such as an arm, a strut or a pipe; with `wide`, a leaning plate. They are the middles of its ends.",
@@ -143,8 +143,8 @@ struct Row {
 }
 
 impl Record for Row {
-    const EXPECTED: &'static str = "a row such as `{count: 3, step: {right: 0.4}}`";
-    const EXAMPLE: &'static str = "{count: 3, step: {right: 0.4}}";
+    const EXPECTED: &'static str = "a row such as `{count: 3, step: {right: 0.1}}`";
+    const EXAMPLE: &'static str = "{count: 3, step: {right: 0.1}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Row");
     const DESCRIPTION: Option<&'static str> =
         Some("The part, `count` times: the first where `at` says, each next one a `step` further.");
@@ -168,7 +168,7 @@ struct Ring {
 
 impl Record for Ring {
     const EXPECTED: &'static str = "a ring such as `{count: 6}`";
-    const EXAMPLE: &'static str = "{count: 6, around: {right: 0.5}}";
+    const EXAMPLE: &'static str = "{count: 6}";
     const SCHEMA_NAME: Option<&'static str> = Some("Ring");
     const DESCRIPTION: Option<&'static str> = Some(
         "The part, `count` times, spread evenly over the full round about a line: the first where `at` says, each next one turned further about that line.",
@@ -209,13 +209,23 @@ fn solids(fields: &mut Fields<'_, '_>, example: &'static str) -> Option<Vec<Soli
     };
     fields.describe_key(
         "at",
-        "Where the middle of its underside is. The middle of the station on the floor, if left out. Not for a `bar`.",
+        "Where the middle of its underside is; 0 in each direction, if left out. Not for a `bar`.",
     );
     let row = fields.optional::<Row>("row");
     let ring = fields.optional::<Ring>("ring");
     let one = exactly_one(fields, &SOLIDS, example);
-    let no_place = not_both(fields, "bar", "at", "`from` and `to`, without `at`");
-    let one_way = not_both(fields, "row", "ring", "`row` or `ring`, or neither");
+    let no_place = not_both(
+        fields,
+        ["bar", "at"],
+        "a `bar`, whose `from` and `to` say where it is, without `at`",
+        "{bar: {from: {up: 0.1}, to: {right: 0.2, up: 0.5}, thick: 0.1}}",
+    );
+    let one_way = not_both(
+        fields,
+        ["row", "ring"],
+        "`row` or `ring`, or neither",
+        "{box: {width: 0.1, depth: 0.1, height: 0.1}, row: {count: 3, step: {right: 0.1}}}",
+    );
     let at = at?.map_or([0.0; 3], |at| at.0);
     let bar = bar?.map(|bar| bar.0);
     let standing = [
@@ -256,8 +266,9 @@ fn tone(fields: &mut Fields<'_, '_>) -> Option<Tone> {
 }
 
 impl Record for Part {
-    const EXPECTED: &'static str = "a part such as `{box: {width: 1, depth: 1, height: 0.5}}`";
-    const EXAMPLE: &'static str = "{box: {width: 1, depth: 1, height: 0.5}, at: {up: 0.5}}";
+    const EXPECTED: &'static str = "a part such as `{box: {width: 0.2, depth: 0.2, height: 0.2}}`";
+    /// It fits in the smallest station.
+    const EXAMPLE: &'static str = "{box: {width: 0.2, depth: 0.2, height: 0.2}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Part");
     const DESCRIPTION: Option<&'static str> =
         Some("One solid, `box`, `cylinder`, `wedge` or `bar`, or several alike.");

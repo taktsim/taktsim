@@ -47,7 +47,7 @@ pub(super) struct Motion {
 
 impl Record for Turn {
     const EXPECTED: &'static str = "a turn such as `{axis: up, degrees: 90}`";
-    const EXAMPLE: &'static str = "{axis: up, around: {right: 0.5}, degrees: 90}";
+    const EXAMPLE: &'static str = "{axis: up, degrees: 90}";
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let axis = fields.required::<Along>("axis");
@@ -68,8 +68,8 @@ impl Record for Turn {
 }
 
 impl Record for Motion {
-    const EXPECTED: &'static str = "a motion such as `{slide: {up: -0.6}}`";
-    const EXAMPLE: &'static str = "{slide: {up: -0.6}, course: swing}";
+    const EXPECTED: &'static str = "a motion such as `{slide: {up: 0.1}}`";
+    const EXAMPLE: &'static str = "{slide: {up: 0.1}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Motion");
     const DESCRIPTION: Option<&'static str> = Some(
         "What the parts that name it do in each cycle: `slide` or `turn`, from where they are described.",
