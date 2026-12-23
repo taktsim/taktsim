@@ -1,6 +1,7 @@
 # ADR-0058: A changeover a line makes together
 
-- Status: accepted (2026-12-22, PR #225), by review
+- Status: accepted (2026-12-22, PR #225), by review; §3 amended 2026-12-23 (PR #252): a changeover
+  that ends as a break or a breakdown starts is done
 - Blocks: M25b
 - Amends: spec §4; ADR-0022 §5, §7; ADR-0023 §6; ADR-0039 §7; ADR-0054 §3; ADR-0057 §1, §3,
   §5 to §8
@@ -56,7 +57,10 @@ With a `takt`, as in ADR-0057 §2. Without one:
 2. Then every Machine and Assembly of the line changes over, all from the same instant, each
    for the time drawn. A breakdown or the end of a shift holds that station's changeover, as
    today (ADR-0022 §6, ADR-0037), and not the others'. A station that is down or outside its
-   working time at that instant begins its own when it is up and in working time.
+   working time at that instant begins its own when it is up and in working time. One whose time
+   is over at the very instant its station stops is done, and does not hold up the start
+   of the unit's work. (A Machine that changes over alone ends its changeover when it is
+   back, in the order of ADR-0022 §8; only its own unit waits for it.)
 3. When the last of them has finished, the unit's work starts.
 
 So the line makes one changeover per change, and none of its stations works the new variant
@@ -132,6 +136,7 @@ hashes and results.
 | `setup` on `Line`, `takt` optional | a model format migration |
 | The line runs empty; one time; where the new unit waits | every result of such a line |
 | The rules of §2 | relaxing is free, tightening breaks models |
+| A changeover that ends as its station stops is done (§3) | the results of a line with such a tie |
 | State 7 and its place; `setup_share` and `setups` of a Line | every such trace and result |
 | Tags 46 to 49 | a new message format |
 | The Line's stream `setup`, one draw for each changeover | every run with random times |

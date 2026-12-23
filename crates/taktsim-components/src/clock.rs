@@ -60,8 +60,15 @@ pub(crate) fn schedule(
 /// moves an end later, so it stays that way.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Timer {
-    Running { event: EventId, ends: SimTime },
-    Paused { remaining: SimDuration },
+    Running {
+        event: EventId,
+        ends: SimTime,
+    },
+    Paused {
+        remaining: SimDuration,
+    },
+    /// It ended at this very instant, and its message is still to come.
+    Due,
     Never,
 }
 
@@ -97,6 +104,21 @@ impl Timer {
             };
         }
         Ok(())
+    }
+
+    /// Pauses the timer unless it ends now: then nothing remains to be paused, and its
+    /// message still comes at this instant.
+    pub(crate) fn pause_unless_due(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if let Self::Running { ends, .. } = *self
+            && ends == ctx.now()
+        {
+            *self = Self::Due;
+            return Ok(());
+        }
+        self.pause(ctx)
     }
 
     /// Schedules what remains again with `message`.

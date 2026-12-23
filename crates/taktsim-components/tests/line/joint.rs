@@ -220,6 +220,94 @@ fn a_breakdown_holds_the_changeover_of_its_station_only() {
     assert_eq!(arrived(&r, "q").last().map(String::as_str), Some("4min"));
 }
 
+/// Two units of `plain` and one of `rush` on a line that changes over; `line` is the
+/// rest of its keys, and the station `resting` has a break from 3 to 10 min.
+fn with_a_break(resting: &str, line: &str) -> Run {
+    let text = document(
+        "15min",
+        &format!(
+            "  - {{id: src, type: Source, sequence: [plain, plain, rush]}}\n  \
+             - {{id: p, type: Machine, cycle_time: 20s}}\n  \
+             - {{id: q, type: Machine, cycle_time: 20s}}\n  \
+             - {{id: line, type: Line, stations: [p, q], {line}}}\n  \
+             - {{id: day, type: ShiftCalendar, pattern: [{{shift: day, days: [mon], \
+                 from: \"06:00\", to: \"07:20\", breaks: [{{from: \"06:03\", to: \"06:10\"}}]}}]}}\n  \
+             - {{id: end, type: Sink}}"
+        ),
+        &format!(
+            "  - [src, p, q, end]\nshifts:\n  \
+             - {{calendar: day, applies_to: [{resting}], work: pause}}"
+        ),
+    )
+    .replace(
+        "{type: terminating,",
+        "{type: terminating, start: \"2026-03-02T06:00:00+01:00\",",
+    );
+    run(&text, 1)
+}
+
+/// The states of the Machine `name` from its first changeover on, three at most.
+fn from_the_changeover(r: &Run, name: &str) -> Vec<String> {
+    let states = machine_states(r, name).into_iter();
+    states
+        .skip_while(|state| !state.ends_with(" setup"))
+        .take(3)
+        .collect()
+}
+
+/// The changeover runs from 90 to 180, when the break of `q` starts: it is done, and `p`
+/// works from 180. A nanosecond longer, and that is left until the break is over.
+#[test]
+fn a_changeover_that_ends_as_a_break_starts_is_done() {
+    let r = with_a_break("q", "setup: {per_variant: 90s}, takt: 30s");
+    assert_eq!(
+        from_the_changeover(&r, "p"),
+        ["90s setup", "3min busy", "200s blocked"]
+    );
+    assert_eq!(
+        from_the_changeover(&r, "q"),
+        ["90s setup", "3min off", "10min starved"]
+    );
+    let r = with_a_break("q", "setup: {per_variant: 90.000000001s}, takt: 30s");
+    assert_eq!(
+        from_the_changeover(&r, "p"),
+        ["90s setup", "180.000000001s blocked", "600.000000001s busy"]
+    );
+
+    // Without a takt the line is empty at 60 s.
+    let r = with_a_break("q", "setup: {per_variant: 2min}");
+    assert_eq!(
+        from_the_changeover(&r, "p"),
+        ["1min setup", "3min busy", "200s blocked"]
+    );
+}
+
+/// `p`, or both stations, start their break at 180 as the changeover ends: the unit starts
+/// at 600, when the break is over, with nothing left to change over.
+#[test]
+fn the_first_station_starts_after_its_own_break() {
+    for resting in ["p", "p, q"] {
+        let r = with_a_break(resting, "setup: {per_variant: 90s}, takt: 30s");
+        assert_eq!(
+            from_the_changeover(&r, "p"),
+            ["90s setup", "3min off", "10min busy"],
+            "{resting}"
+        );
+    }
+}
+
+/// `q` breaks down at 110, as its changeover ends: `p` starts at once.
+#[test]
+fn a_changeover_that_ends_as_a_breakdown_starts_is_done() {
+    let q = "cycle_time: 20s, mtbf: 110s, mttr: 30s";
+    let r = run(&two("125s", "cycle_time: 10s", q, ""), 1);
+    assert_eq!(
+        from_the_changeover(&r, "p"),
+        ["50s setup", "110s busy", "2min blocked"]
+    );
+    assert_eq!(from_the_changeover(&r, "q"), ["50s setup", "110s down"]);
+}
+
 /// Two units of the new variant wait together in a station with room for both, and one
 /// changeover serves them.
 #[test]
