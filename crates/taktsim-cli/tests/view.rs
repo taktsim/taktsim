@@ -152,6 +152,7 @@ impl View {
             answer: stream,
             at_first: Vec::new(),
             layout: Json::Null,
+            shapes: Json::Null,
         }
     }
 }
@@ -167,8 +168,10 @@ struct Page {
     answer: BufReader<TcpStream>,
     /// The errors it was told of right after the last header.
     at_first: Vec<String>,
-    /// What it was told of the layout file since; null for a stored run.
+    /// What it was told of the layout file and of the file of shapes since; null for a
+    /// stored run.
     layout: Json,
+    shapes: Json,
 }
 
 #[allow(clippy::unwrap_used)] // test helper
@@ -194,11 +197,16 @@ impl Page {
         assert_eq!(kind, 0);
         self.at_first = self.errors();
         self.layout = Json::Null;
+        self.shapes = Json::Null;
         let mut blocks = 0;
         let end = loop {
             let (kind, payload) = self.next();
             if kind == 2 {
                 break json(&payload);
+            }
+            if kind == 7 && blocks == 0 {
+                self.shapes = json(&payload);
+                continue;
             }
             if kind == 5 && blocks == 0 {
                 self.layout = json(&payload);
@@ -371,6 +379,49 @@ fn a_station_that_is_moved_stays_there() {
     let mut page = view.page();
     assert_eq!(page.recording().0["run"], Json::from(1));
     assert_eq!(page.layout["positions"]["cut"]["x"], Json::from(7.0));
+}
+
+/// The shapes beside the model (ADR-0066): a page has them before anything is drawn, and
+/// hears of a change without a new run. While the file does not load, the last ones stay.
+#[test]
+fn the_shapes_beside_the_model_are_followed() {
+    let dir = dir();
+    let (mut view, _) = View::start(&dir);
+    let mut page = view.page();
+    page.recording();
+    assert_eq!(page.shapes["file"], "line.shapes.yaml");
+    assert_eq!(page.shapes["shapes"], Json::object([]));
+
+    let text = "format: \"0.1\"
+shapes:
+  saw:
+    size: {width: 2, depth: 2, height: 1}
+    work: {up: 0.5}
+    parts: {table: {box: {width: 2, depth: 2, height: 0.5}}}
+stations: {cut: saw}
+";
+    save(&dir, "line.shapes.yaml", text);
+    let (kind, payload) = page.next();
+    let told = json(&payload);
+    assert_eq!((kind, &told["stations"]["cut"]), (7, &Json::from("saw")));
+    assert_eq!(told["errors"], Json::Array(Vec::new()));
+
+    save(
+        &dir,
+        "line.shapes.yaml",
+        &text.replace("height: 0.5", "height: 1.5"),
+    );
+    let (kind, payload) = page.next();
+    let told = json(&payload);
+    assert_eq!((kind, &told["stations"]["cut"]), (7, &Json::from("saw")));
+    assert_eq!(told["errors"][0]["path"], "shapes.saw.parts.table");
+    assert_eq!(told["errors"][0]["file"], "line.shapes.yaml");
+    assert_eq!(view.says(), "model.not_allowed");
+
+    // A page that opens later has them at once.
+    let mut late = view.page();
+    assert_eq!(late.recording().0["run"], Json::from(1));
+    assert_eq!(late.shapes, told);
 }
 
 /// The first version may be broken: the page shows why, and then the line.
@@ -569,7 +620,7 @@ fn an_edit_that_cannot_be_run_does_not_cut_the_run_shown() {
     dir.write("line.yaml", model);
     let (view, _) = View::start(&dir);
     let mut page = view.page();
-    assert_eq!([(); 4].map(|()| page.next().0), [0, 3, 5, 1]);
+    assert_eq!([(); 5].map(|()| page.next().0), [0, 3, 7, 5, 1]);
     save(&dir, "line.yaml", &model.replace(", seed: 7", ""));
     let refused = loop {
         let (kind, payload) = page.next();
@@ -900,7 +951,7 @@ fn a_model_opens_at_a_moment() {
     let dir = dir();
     let (view, _) = View::showing(&dir, &["line.yaml", "--at", "1h"], Duration::ZERO);
     let mut page = view.page();
-    assert_eq!([(); 4].map(|()| page.next().0), [0, 3, 5, 6]);
+    assert_eq!([(); 5].map(|()| page.next().0), [0, 3, 7, 5, 6]);
     let said = dir.taktsim(&["view", "line.yaml", "--at", "2h", "--format", "json"]);
     let error = json(said.stderr.as_bytes());
     assert_eq!(

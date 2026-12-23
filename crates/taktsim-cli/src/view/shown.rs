@@ -25,6 +25,24 @@ pub(super) enum Kind {
     Layout = 5,
     /// Where the page is to go: to a component, and to a moment unless it stays at its own.
     Focus = 6,
+    /// The shapes that stations and units have of their own (ADR-0066).
+    Shapes = 7,
+}
+
+/// What a file beside the model says, for every page, also one that opens later.
+#[derive(Debug, Default)]
+struct Beside {
+    said: Option<Arc<[u8]>>,
+    /// How often that was new.
+    news: u32,
+}
+
+/// The files beside the model, in the order in which a page hears of them: the shapes say
+/// how much room a station needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum File {
+    Shapes = 0,
+    Layout = 1,
 }
 
 /// A frame: the length of what follows as a little-endian `u32`, the kind, the payload.
@@ -112,9 +130,8 @@ struct State {
     /// The pages that are open, by number, and how many there ever were.
     pages: BTreeSet<u64>,
     opened: u64,
-    /// What the layout file says, and how often that was new.
-    layout: Option<Arc<[u8]>>,
-    layouts: u32,
+    /// What the files beside the model say, by [`File`].
+    beside: [Beside; 2],
     /// Where the pages were last sent, and how often they were sent anywhere.
     focus: Option<Goal>,
     focuses: u32,
@@ -123,6 +140,11 @@ struct State {
 }
 
 impl State {
+    /// How often each file beside the model was new.
+    fn news(&self) -> [u32; 2] {
+        self.beside.each_ref().map(|beside| beside.news)
+    }
+
     /// The next page is not sent to what is gone.
     fn drop_what_is_gone(&mut self) {
         let contents = &self.contents;
@@ -161,8 +183,9 @@ pub(super) struct Place {
     /// The page's number; `None` in a test without one.
     page: Option<u64>,
     focuses: u32,
-    /// How often `layout` was said during this recording or before it.
-    layouts: u32,
+    /// How often each file beside the model was new as this page heard of it, during this
+    /// recording.
+    beside: [u32; 2],
 }
 
 /// An open page.
@@ -233,8 +256,7 @@ impl Shown {
             opened: state.opened,
             waits: state.waits,
             focus: state.focus.take(),
-            layout: state.layout.take(),
-            layouts: state.layouts,
+            beside: std::mem::take(&mut state.beside),
             focuses: state.focuses,
         };
         state.drop_what_is_gone();
@@ -319,11 +341,16 @@ impl Shown {
         self.add(recording, Kind::End, payload);
     }
 
-    /// Says where a person put the components, as the layout file has it now.
-    pub(super) fn lay_out(&self, payload: &[u8]) {
+    /// Says what a file beside the model has now.
+    pub(super) fn says(&self, file: File, payload: &[u8]) {
+        let kind = match file {
+            File::Shapes => Kind::Shapes,
+            File::Layout => Kind::Layout,
+        };
         let mut state = self.lock();
-        state.layouts += 1;
-        state.layout = Some(frame(Kind::Layout, payload));
+        let beside = &mut state.beside[file as usize];
+        beside.news += 1;
+        beside.said = Some(frame(kind, payload));
         drop(state);
         self.changed.notify_all();
     }
@@ -417,16 +444,17 @@ impl Shown {
     /// within `patience`. Right after the header comes what is wrong with the last edit, an
     /// empty list if nothing is: a page that comes back need not wait for a long recording
     /// to know it. Why the run failed comes after its end, and no empty list before it: a
-    /// page that comes back keeps the reason it knows. Where the components stand comes next,
-    /// after each header, and then where to go, as the page waits for the moment by itself.
+    /// page that comes back keeps the reason it knows. Next, after each header, come the
+    /// shapes and where the components stand, before anything is drawn, and then where to go,
+    /// as the page waits for the moment by itself.
     fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
         let nothing_new = |state: &mut State| {
             place.page.is_none_or(|page| state.pages.contains(&page))
                 && state.recording == place.recording
                 && state.frames.len() == place.frames
                 && state.edits == place.edits
-                && ((state.focuses, state.layouts) == (place.focuses, place.layouts)
-                    || state.recording == 0)
+                && (state.recording == 0
+                    || state.focuses == place.focuses && state.news() == place.beside)
         };
         let (state, _) = self
             .changed
@@ -445,9 +473,11 @@ impl Shown {
             place.edits = state.edits;
             return state.errors.clone();
         }
-        if place.frames > 0 && state.layouts != place.layouts {
-            place.layouts = state.layouts;
-            return state.layout.clone();
+        if place.frames > 0
+            && let Some(file) = (0..2).find(|file| state.news()[*file] != place.beside[*file])
+        {
+            place.beside[file] = state.news()[file];
+            return state.beside[file].said.clone();
         }
         if place.frames > 0 && state.focuses != place.focuses {
             place.focuses = state.focuses;
@@ -539,21 +569,25 @@ mod tests {
         assert_eq!(go("cut", Some(10.5)), Moved::Beyond(10.0));
     }
 
-    /// Where the components stand comes after each header, and when the file changed.
+    /// The shapes and where the components stand come after each header, and when a file
+    /// changed.
     #[test]
-    fn the_layout_comes_with_each_recording() {
+    fn the_files_beside_the_model_come_with_each_recording() {
         let shown = Shown::new(b"well");
-        shown.lay_out(b"l1");
+        shown.says(File::Layout, b"l1");
+        shown.says(File::Shapes, b"s1");
         let mut place = Place::default();
         assert_eq!(read(&shown, &mut place), []);
         begin(&shown, 1, b"h");
         shown.add(1, Kind::Block, b"b").unwrap();
-        let whole = text(&[(0, "h"), (3, "well"), (5, "l1"), (1, "b")]);
+        let whole = text(&[(0, "h"), (3, "well"), (7, "s1"), (5, "l1"), (1, "b")]);
         assert_eq!(read(&shown, &mut place), whole);
-        shown.lay_out(b"l2");
+        shown.says(File::Layout, b"l2");
         assert_eq!(read(&shown, &mut place), text(&[(5, "l2")]));
+        shown.says(File::Shapes, b"s2");
+        assert_eq!(read(&shown, &mut place), text(&[(7, "s2")]));
         begin(&shown, 2, b"h2");
-        let whole = text(&[(0, "h2"), (3, "well"), (5, "l2")]);
+        let whole = text(&[(0, "h2"), (3, "well"), (7, "s2"), (5, "l2")]);
         assert_eq!(read(&shown, &mut place), whole);
     }
 

@@ -12,6 +12,7 @@ mod layout;
 mod page;
 mod say;
 mod server;
+mod shapes;
 mod shown;
 mod watch;
 
@@ -33,6 +34,7 @@ use taktsim_units::SimDuration;
 use self::focus::past_the_end;
 use self::layout::LayoutFile;
 use self::say::Voice;
+use self::shapes::ShapesFile;
 use self::shown::{Contents, Kind, Shown, Source};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
@@ -91,9 +93,12 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         broken: false,
         said: Vec::new(),
     };
+    let mut shapes = ShapesFile::beside(model);
+    shapes.look(&serving.shown, &serving.voice);
     layout.look(&serving.shown, &serving.voice);
     follower.take(&mut watch, opened, began);
     serving.go_on(args, format, || {
+        shapes.look(&serving.shown, &serving.voice);
         layout.look(&serving.shown, &serving.voice);
         if watch.changed() {
             let began = watch.before_reading();
