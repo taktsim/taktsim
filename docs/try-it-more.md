@@ -1343,18 +1343,21 @@ stations with a shape: press, coat (oven), wind (winder), assemble (bench), test
 units with a shape: carton, element, housing, boxed_toaster, toaster
 ```
 
-Then run `taktsim view toaster-line.yaml`, which opens the line in your browser. Zoom in
-on a machine: it moves with its cycle, and the plate in front of it shows its state, as
-the light on the usual symbols does. Leave the page open and change a number in the file
-of shapes, such as the `width` of the oven's `roof`. The page follows when you save. If
-the file has a mistake, the page names the line, and keeps the last shapes that loaded.
+Then run `taktsim view toaster-line.yaml`, which opens the line in your browser. Choose 10
+as the speed and zoom in on a machine. Each part moves at its own time in the cycle: the
+press waits, strikes and lifts, the robot takes a screw and drives it in, and the toast
+jumps out of the toaster. The plate in front of the machine shows its state, as the
+light on the usual symbols does. Leave the page open and change a number in the file of
+shapes, such as the `width` of the press's `bed`. The page follows when you save. If the
+file has a mistake, the page names the line, and keeps the last shapes that loaded.
 
 For a line of your own, let an AI agent write the file. Describe each machine as you would
-to a new colleague, for example:
+to a new colleague, and say what happens in a cycle, for example:
 
 > Read `taktsim schema shapes`. Then write `line.shapes.yaml` for my `line.yaml`. The saw
-> is a long table with a blade that comes up from below. The oven is a tunnel, open at both
-> ends, with a chimney. Check it with `taktsim shapes line.yaml`.
+> is a long table with a glass hood. The blade comes up from below, cuts from left to
+> right, and goes down again. The oven is a tunnel, open at both ends, with a chimney. Each
+> has a signal lamp. Check the file with `taktsim shapes line.yaml`.
 
-**Look for:** Do you recognise each machine without its name? Does a colleague recognise
-the machine that the agent drew for you?
+**Look for:** Do you recognise each machine without its name, and do you see what it does?
+Does a colleague recognise the machine that the agent drew for you?

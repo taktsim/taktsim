@@ -2,245 +2,643 @@
 format: "0.1"
 
 shapes:
-  # An eccentric press, open to the front: a flywheel at its right side, and the ram strikes the sheet.
+  # A press fed from a coil: it waits, strikes, and lifts, while the coil turns on by one sheet.
+  # The flash and the sparks belong to the stroke; the light curtain guards the opening.
   press:
-    size: {width: 2.6, depth: 2.4, height: 3.1}
-    work: {up: 0.6}
+    size: {width: 5, depth: 2.4, height: 4}
+    work: {right: 0.35, up: 1}
     motions:
-      strike: {slide: {up: -0.5}}
-      wheel: {turn: {axis: right, degrees: 360, around: {front: -0.48, up: 2.3}}, course: round}
+      # From the upper end of its way: waits, strikes, springs back a little, and lifts.
+      strike:
+        slide: {up: -0.62}
+        steps: [[0, 0.1], [0.3, 0], [0.5, 0], [0.55, 1], [0.585, 0.9], [0.62, 1], [0.7, 1], [0.92, 0.1]]
+      wheel: {turn: {axis: right, degrees: 360, around: {front: -0.2, up: 3.05}}, course: round}
+      # Only the light of this one is used: bright at the stroke, then the sheet cools.
+      flash: {slide: {up: 0}, steps: [[0.54, 0], [0.56, 1], [0.62, 0.9], [0.95, 0]]}
+      burst:
+        grow: {from: 0, around: {right: 0.35, front: -0.05, up: 0.99}}
+        steps: [[0.54, 0], [0.6, 1], [0.64, 1], [0.74, 0]]
+      unroll: {turn: {axis: front, degrees: 60, around: {right: -1.85, up: 1.05}}, steps: [[0.72, 0], [0.95, 1]]}
     parts:
-      bed: {box: {width: 2.2, depth: 2.2, height: 0.5}, tone: soft}
-      die: {box: {width: 1.1, depth: 0.8, height: 0.1}, at: {up: 0.5}, tone: strong}
-      column: {box: {width: 1.4, depth: 0.7, height: 1.6}, at: {front: -0.75, up: 0.5}}
-      head: {box: {width: 1.4, depth: 1.5, height: 0.8}, at: {front: -0.35, up: 2.1}, tone: soft}
-      motor: {cylinder: {width: 0.7, depth: 0.7, height: 0.2}, at: {right: -0.1, front: -0.5, up: 2.9}}
-      wheel: {cylinder: {width: 0.25, depth: 1.4, height: 1.4, axis: right}, at: {right: 1, front: -0.48, up: 1.6}, tone: soft, moves: wheel}
+      bed: {box: {width: 2.4, depth: 1.7, height: 0.75}, at: {right: 0.35, front: -0.2}, tone: soft}
+      columns_front:
+        box: {width: 0.34, depth: 0.34, height: 1.95}
+        at: {right: -0.68, front: 0.48, up: 0.75}
+        row: {count: 2, step: {right: 2.06}}
+      columns_back:
+        box: {width: 0.42, depth: 0.42, height: 1.95}
+        at: {right: -0.64, front: -0.84, up: 0.75}
+        row: {count: 2, step: {right: 1.98}}
+      crown: {box: {width: 2.4, depth: 1.7, height: 0.85}, at: {right: 0.35, front: -0.2, up: 2.7}}
+      bolster: {box: {width: 1.15, depth: 1.2, height: 0.12}, at: {right: 0.35, front: -0.1, up: 0.75}, tone: strong}
+      lower_die: {box: {width: 0.8, depth: 0.8, height: 0.12}, at: {right: 0.35, front: -0.05, up: 0.87}, tone: soft}
+      sheet: {box: {width: 1.26, depth: 1.5, height: 0.04}, at: {right: 0.35, front: 0.1, up: 0.87}, lit: flash}
+      sparks:
+        box: {width: 0.34, depth: 0.03, height: 0.03}
+        at: {right: 1.25, front: -0.05, up: 0.98}
+        ring: {count: 12, around: {right: 0.35, front: -0.05}}
+        lit: flash
+        moves: burst
+      # It reaches up into the crown, so that it stays there at the lower end of its way.
+      slide:
+        box: {width: 1.2, depth: 1.1, height: 0.65}
+        at: {right: 0.35, front: -0.1, up: 2.05}
+        tone: strong
+        moves: strike
+      upper_die:
+        box: {width: 0.8, depth: 0.8, height: 0.2}
+        at: {right: 0.35, front: -0.05, up: 1.85}
+        lit: flash
+        moves: strike
+      flywheel:
+        cylinder: {width: 0.28, depth: 1.15, height: 1.15, axis: right}
+        at: {right: 1.7, front: -0.2, up: 2.475}
+        tone: soft
+        moves: wheel
       spokes:
-        box: {width: 0.04, depth: 0.14, height: 0.6}
-        at: {right: 1.14, front: -0.48, up: 2.35}
-        ring: {count: 3, axis: right, around: {front: -0.48, up: 2.3}}
+        box: {width: 0.03, depth: 0.12, height: 0.42}
+        at: {right: 1.85, front: -0.2, up: 3.1}
+        ring: {count: 4, axis: right, around: {front: -0.2, up: 3.05}}
         tone: strong
         moves: wheel
-      # The slide reaches up into the head, so that it stays there at the lower end of its way.
-      slide: {box: {width: 0.5, depth: 0.5, height: 0.8}, at: {front: 0.05, up: 1.85}, tone: strong, moves: strike}
-      ram: {box: {width: 0.8, depth: 0.7, height: 0.35}, at: {front: 0.05, up: 1.5}, lit: true, moves: strike}
-
-  # A powder-coating oven, cut open at the front: the housings hang on a chain and pass the heaters.
-  oven:
-    size: {width: 5.6, depth: 2.4, height: 3.4}
-    work: {up: 0.85}
-    motions:
-      chain: {slide: {right: 0.55}, course: round}
-    parts:
-      base: {box: {width: 3.4, depth: 1.3, height: 0.5}, tone: soft}
-      back: {box: {width: 3.4, depth: 0.15, height: 1.3}, at: {front: -0.575, up: 0.5}, lit: true}
-      heaters:
-        box: {width: 3, depth: 0.14, height: 0.1}
-        at: {front: -0.25, up: 0.5}
-        row: {count: 3, step: {front: 0.3}}
-        lit: true
-      posts:
-        box: {width: 0.14, depth: 0.14, height: 1.3}
-        at: {right: -1.63, front: 0.45, up: 0.5}
-        row: {count: 2, step: {right: 3.26}}
+      motor:
+        cylinder: {width: 0.7, depth: 0.42, height: 0.42, axis: right}
+        at: {right: 0.05, front: -0.55, up: 3.55}
         tone: soft
-      roof: {box: {width: 3.4, depth: 1.17, height: 0.45}, at: {front: -0.065, up: 1.8}, tone: soft}
-      hood: {box: {width: 0.9, depth: 0.8, height: 0.3, taper: 0.6}, at: {right: 0.6, front: -0.05, up: 2.25}, tone: strong}
-      chimney: {cylinder: {width: 0.45, depth: 0.45, height: 0.75}, at: {right: 0.6, front: -0.05, up: 2.55}, tone: soft}
-      cap: {cylinder: {width: 0.65, depth: 0.65, height: 0.1}, at: {right: 0.6, front: -0.05, up: 3.3}, tone: strong}
-      stands:
-        box: {width: 0.12, depth: 0.12, height: 1.75}
-        at: {right: -2.7, front: -0.95}
-        row: {count: 2, step: {right: 5.4}}
-      # The chain goes through the oven and back behind it.
-      ways:
-        bar: {from: {right: -2.75, up: 1.65}, to: {right: 2.75, up: 1.65}, thick: 0.08}
-        row: {count: 2, step: {front: -0.95}}
+      motor_box: {box: {width: 0.3, depth: 0.3, height: 0.42}, at: {right: 0.7, front: -0.55, up: 3.55}, tone: strong}
+      air_tank:
+        cylinder: {width: 1.3, depth: 0.34, height: 0.34, axis: right}
+        at: {right: 0.25, front: 0.25, up: 3.55}
+        tone: soft
+      coil_stand: {box: {width: 0.7, depth: 0.8, height: 0.5}, at: {right: -1.85}, tone: soft}
+      coil: {cylinder: {width: 1.2, depth: 0.55, height: 1.2, axis: front}, at: {right: -1.85, up: 0.45}, tone: soft}
+      coil_core: {cylinder: {width: 0.5, depth: 0.62, height: 0.5, axis: front}, at: {right: -1.85, up: 0.8}, tone: strong}
+      coil_marks:
+        box: {width: 0.36, depth: 0.02, height: 0.05}
+        at: {right: -1.52, front: 0.285, up: 1.03}
+        ring: {count: 3, axis: front, around: {right: -1.85, up: 1.05}}
         tone: strong
-      bends:
-        bar: {from: {right: -2.7, front: -0.95, up: 1.65}, to: {right: -2.7, up: 1.65}, thick: 0.08}
-        row: {count: 2, step: {right: 5.4}}
+        moves: unroll
+      strip: {box: {width: 1.5, depth: 0.5, height: 0.04}, at: {right: -0.8, up: 1}, tone: strong}
+      feeder: {box: {width: 0.4, depth: 0.7, height: 0.5}, at: {right: -0.95, up: 0.8}, tone: soft}
+      feeder_legs: {box: {width: 0.4, depth: 0.6, height: 0.8}, at: {right: -0.95}}
+      side_guard: {box: {width: 0.05, depth: 0.86, height: 1.6}, at: {right: 1.45, front: -0.2, up: 0.85}, tone: soft}
+      light_curtain:
+        box: {width: 0.08, depth: 0.08, height: 1.2}
+        at: {right: -0.65, front: 0.78, up: 0.75}
+        row: {count: 2, step: {right: 2}}
+        tone: strong
+      desk_post: {box: {width: 0.1, depth: 0.1, height: 0.95}, at: {right: 2.1, front: 0.75}}
+      desk: {box: {width: 0.5, depth: 0.35, height: 0.16}, at: {right: 2.1, front: 0.75, up: 0.95}, tone: strong}
+      buttons:
+        cylinder: {width: 0.1, depth: 0.1, height: 0.05}
+        at: {right: 1.95, front: 0.75, up: 1.11}
+        row: {count: 2, step: {right: 0.3}}
+        tone: soft
+      cabinet: {box: {width: 0.6, depth: 0.5, height: 1.7}, at: {right: 2.18, front: -0.85}, tone: soft}
+      feet:
+        box: {width: 0.3, depth: 0.3, height: 0.08}
+        at: {right: -0.85, front: 0.75}
+        row: {count: 2, step: {right: 2.4}}
+        tone: strong
+      lamp_pole: {box: {width: 0.06, depth: 0.06, height: 0.25}, at: {right: 1.25, front: 0.5, up: 3.55}, tone: strong}
+      lamp: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: 1.25, front: 0.5, up: 3.8}, signal: true}
+
+  # Powder-coating: the housings hang on a chain, are sprayed in the booth at the left, and pass the heaters
+  # behind the windows. The station takes six, so a cycle goes from one that is ready to the next: the chain moves by one hook.
+  oven:
+    size: {width: 8, depth: 2.4, height: 3.6}
+    work: {right: -3.4, up: 0.3}
+    motions:
+      # By the step of the row: the next cycle goes on where this one ends.
+      chain: {slide: {right: 1}, course: round}
+      gun: {slide: {up: -0.55}, steps: [[0.05, 0], [0.3, 1], [0.4, 1], [0.65, 0]]}
+      mist:
+        grow: {from: 0.1, around: {right: -2.5, front: 0.37, up: 1.64}}
+        steps: [[0.05, 0], [0.12, 0.9], [0.2, 0.7], [0.35, 0.9], [0.5, 0.7], [0.58, 0.9], [0.65, 0]]
+      # Only its light is used.
+      heat: {slide: {up: 0}, steps: [[0, 0.65], [0.5, 1], [1, 0.65]]}
+      fan_a: {turn: {axis: up, degrees: 360, around: {right: -0.9, front: 0.1}}, course: round}
+      fan_b: {turn: {axis: up, degrees: 360, around: {right: 0.3, front: 0.1}}, course: round}
+    parts:
+      base: {box: {width: 7.6, depth: 1.5, height: 0.6}, tone: soft}
+      gate_in: {box: {width: 0.7, depth: 1.5, height: 2.05}, at: {right: -3.6, up: 0.6}}
+      gate_out: {box: {width: 0.7, depth: 1.5, height: 1.65}, at: {right: 3.3, up: 0.6}}
+      back: {box: {width: 6.2, depth: 0.1, height: 1.65}, at: {right: -0.15, front: -0.7, up: 0.6}}
+      booth_roof: {box: {width: 1.6, depth: 1.5, height: 0.4}, at: {right: -2.45, up: 2.25}, tone: soft}
+      wall: {box: {width: 0.12, depth: 1.5, height: 1.65}, at: {right: -1.6, up: 0.6}, tone: soft}
+      oven_roof: {box: {width: 4.6, depth: 1.5, height: 0.35}, at: {right: 0.68, up: 1.9}, tone: soft}
+      rail:
+        bar: {from: {right: -3.3, front: 0.15, up: 1.83}, to: {right: 3, front: 0.15, up: 1.83}, thick: 0.06}
         tone: strong
       hooks:
-        bar: {from: {right: -2.45, up: 1.65}, to: {right: -2.45, up: 1.4}, thick: 0.05}
-        row: {count: 9, step: {right: 0.55}}
+        bar: {from: {right: -3.6, front: 0.15, up: 1.83}, to: {right: -3.6, front: 0.15, up: 1.42}, thick: 0.04}
+        row: {count: 7, step: {right: 1}}
         tone: strong
         moves: chain
+      housings:
+        box: {width: 0.56, depth: 0.32, height: 0.32}
+        at: {right: -3.6, front: 0.15, up: 1.12}
+        row: {count: 7, step: {right: 1}}
+        tone: strong
+        moves: chain
+      gun_post: {box: {width: 0.08, depth: 0.08, height: 1.55}, at: {right: -2.9, front: 0.52, up: 0.6}, tone: soft}
+      gun_arm:
+        box: {width: 0.46, depth: 0.08, height: 0.08}
+        at: {right: -2.72, front: 0.52, up: 1.6}
+        tone: strong
+        moves: gun
+      gun: {box: {width: 0.13, depth: 0.26, height: 0.13}, at: {right: -2.5, front: 0.5, up: 1.575}, tone: strong, moves: gun}
+      mist:
+        cylinder: {width: 0.5, depth: 0.24, height: 0.5, axis: front, taper: 0.25}
+        at: {right: -2.5, front: 0.25, up: 1.39}
+        lit: mist
+        moves: [mist, gun]
+      heaters:
+        box: {width: 4.3, depth: 0.07, height: 0.06}
+        at: {right: 0.68, front: -0.3, up: 0.6}
+        row: {count: 4, step: {front: 0.24}}
+        lit: heat
+      booth_window: {box: {width: 1.4, depth: 0.04, height: 1.6}, at: {right: -2.45, front: 0.72, up: 0.62}, tone: glass}
+      windows: {box: {width: 4.3, depth: 0.04, height: 1.25}, at: {right: 0.68, front: 0.72, up: 0.62}, tone: glass}
+      posts:
+        box: {width: 0.08, depth: 0.08, height: 1.3}
+        at: {right: -0.4, front: 0.74, up: 0.6}
+        row: {count: 3, step: {right: 1.08}}
+        tone: strong
+      blades_a:
+        box: {width: 0.26, depth: 0.1, height: 0.05}
+        at: {right: -0.75, front: 0.1, up: 2.34}
+        ring: {count: 3, around: {right: -0.9, front: 0.1}}
+        tone: strong
+        moves: fan_a
+      blades_b:
+        box: {width: 0.26, depth: 0.1, height: 0.05}
+        at: {right: 0.45, front: 0.1, up: 2.34}
+        ring: {count: 3, around: {right: 0.3, front: 0.1}}
+        tone: strong
+        moves: fan_b
+      fan_rims:
+        cylinder: {width: 0.64, depth: 0.64, height: 0.09}
+        at: {right: -0.9, front: 0.1, up: 2.25}
+        row: {count: 2, step: {right: 1.2}}
+      burner: {box: {width: 0.8, depth: 0.7, height: 0.5}, at: {right: 1.6, front: -0.2, up: 2.25}}
+      stack: {cylinder: {width: 0.4, depth: 0.4, height: 1.1}, at: {right: 2.5, front: -0.2, up: 2.25}, tone: soft}
+      cap: {cylinder: {width: 0.58, depth: 0.58, height: 0.1}, at: {right: 2.5, front: -0.2, up: 3.4}, tone: strong}
+      neck: {cylinder: {width: 0.2, depth: 0.2, height: 0.05}, at: {right: 2.5, front: -0.2, up: 3.35}, tone: strong}
+      duct: {bar: {from: {right: 2, front: -0.2, up: 2.5}, to: {right: 2.35, front: -0.2, up: 2.5}, thick: 0.26}, tone: soft}
+      filter: {cylinder: {width: 0.6, depth: 0.6, height: 0.7}, at: {right: -2.7, front: -0.2, up: 2.65}, tone: soft}
+      gas_pipe:
+        bar: {from: {right: -1.4, front: 0.8, up: 0.45}, to: {right: 3.4, front: 0.8, up: 0.45}, thick: 0.06}
+        tone: strong
+      cabinet: {box: {width: 0.6, depth: 0.3, height: 1.5}, at: {right: -3.45, front: 0.95}, tone: soft}
+      screen: {box: {width: 0.36, depth: 0.03, height: 0.26}, at: {right: -3.45, front: 1.11, up: 1.08}, lit: true}
+      lamp_pole: {box: {width: 0.06, depth: 0.06, height: 0.25}, at: {right: -3.35, front: 0.55, up: 2.65}, tone: strong}
+      lamp: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: -3.35, front: 0.55, up: 2.9}, signal: true}
 
-  # A winder on a small bench: a spool of wire turns, and a guide lays the wire along the element.
+  # A winder: the flyer turns around the card and lays the wire on it while the card comes out of the head;
+  # then the element drops onto the belt.
   winder:
-    size: {width: 2, depth: 1.8, height: 2.2}
-    work: {up: 0.6}
+    size: {width: 3.2, depth: 2.3, height: 2.9}
+    work: {right: 0.4, front: 0.4, up: 0.72}
     motions:
-      lay: {slide: {right: 0.5}}
-      spool: {turn: {axis: right, degrees: 360, around: {front: -0.3, up: 1.62}}, course: round}
+      feed: {slide: {right: 1.15}, steps: [[0.05, 0], [0.8, 1]]}
+      drop: {slide: {up: -0.34}, steps: [[0.9, 0], [0.98, 1]]}
+      flyer: {turn: {axis: right, degrees: 360, around: {front: 0.35, up: 1.3}}, course: round}
+      spool: {turn: {axis: right, degrees: -360, around: {front: -0.55, up: 1.85}}, course: round}
+      # The arm that keeps the wire tight.
+      dancer:
+        turn: {axis: front, degrees: 22, around: {right: -0.75, front: -0.55, up: 1.95}}
+        steps: [[0, 0.5], [0.2, 0], [0.45, 1], [0.7, 0.2], [1, 0.5]]
     parts:
-      bench: {box: {width: 2, depth: 1.7, height: 0.6}, tone: soft}
+      cabinet: {box: {width: 3, depth: 1.9, height: 0.6}, at: {front: -0.05, up: 0.05}, tone: soft}
+      plate: {box: {width: 3.1, depth: 2, height: 0.07}, at: {front: -0.05, up: 0.65}, tone: strong}
+      head: {box: {width: 1, depth: 0.95, height: 1.35}, at: {right: -0.95, front: 0.35, up: 0.72}}
+      head_top: {box: {width: 0.7, depth: 0.65, height: 0.16}, at: {right: -0.95, front: 0.35, up: 2.07}, tone: soft}
+      ring:
+        cylinder: {width: 0.12, depth: 1, height: 1, axis: right}
+        at: {right: -0.36, front: 0.35, up: 0.8}
+        tone: soft
+        moves: flyer
+      ring_marks:
+        box: {width: 0.02, depth: 0.09, height: 0.3}
+        at: {right: -0.29, front: 0.35, up: 1.44}
+        ring: {count: 4, axis: right, around: {front: 0.35, up: 1.3}}
+        tone: strong
+        moves: flyer
+      wire_guides:
+        cylinder: {width: 0.24, depth: 0.14, height: 0.14, axis: right}
+        at: {right: -0.2, front: 0.35, up: 1.6}
+        ring: {count: 2, axis: right, around: {front: 0.35, up: 1.3}}
+        lit: true
+        moves: flyer
+      card:
+        box: {width: 0.86, depth: 0.04, height: 0.32}
+        at: {right: -0.85, front: 0.35, up: 1.14}
+        tone: soft
+        moves: [feed, drop]
+      windings:
+        box: {width: 0.035, depth: 0.09, height: 0.38}
+        at: {right: -1.2, front: 0.35, up: 1.11}
+        row: {count: 9, step: {right: 0.088}}
+        lit: true
+        moves: [feed, drop]
+      belt: {box: {width: 1.5, depth: 0.6, height: 0.06}, at: {right: 0.75, front: 0.4, up: 0.72}}
+      belt_sides:
+        box: {width: 1.5, depth: 0.04, height: 0.12}
+        at: {right: 0.75, front: 0.1, up: 0.72}
+        row: {count: 2, step: {front: 0.6}}
+        tone: strong
       stands:
-        box: {width: 0.1, depth: 0.2, height: 1.05}
-        at: {right: -0.58, front: -0.3, up: 0.6}
-        row: {count: 2, step: {right: 1.16}}
-      axle: {cylinder: {width: 1.4, depth: 0.12, height: 0.12, axis: right}, at: {front: -0.3, up: 1.56}, tone: strong}
+        box: {width: 0.1, depth: 0.3, height: 1.3}
+        at: {right: -0.35, front: -0.55, up: 0.72}
+        row: {count: 2, step: {right: 1.3}}
+      axle:
+        cylinder: {width: 1.5, depth: 0.12, height: 0.12, axis: right}
+        at: {right: 0.3, front: -0.55, up: 1.79}
+        tone: strong
       flanges:
-        cylinder: {width: 0.08, depth: 1, height: 1, axis: right}
-        at: {right: -0.42, front: -0.3, up: 1.12}
+        cylinder: {width: 0.08, depth: 1.2, height: 1.2, axis: right}
+        at: {right: -0.2, front: -0.55, up: 1.25}
+        row: {count: 2, step: {right: 1}}
+        tone: soft
+        moves: spool
+      flange_marks:
+        box: {width: 0.02, depth: 0.1, height: 0.4}
+        at: {right: 0.85, front: -0.55, up: 1.99}
+        ring: {count: 3, axis: right, around: {front: -0.55, up: 1.85}}
+        tone: strong
+        moves: spool
+      wire:
+        cylinder: {width: 0.92, depth: 0.86, height: 0.86, axis: right}
+        at: {right: 0.3, front: -0.55, up: 1.42}
+        lit: true
+      arm:
+        bar: {from: {right: -0.75, front: -0.55, up: 1.95}, to: {right: -0.75, front: -0.55, up: 2.7}, thick: 0.08}
+        tone: strong
+        moves: dancer
+      pulley:
+        cylinder: {width: 0.24, depth: 0.1, height: 0.24, axis: front}
+        at: {right: -0.75, front: -0.55, up: 2.55}
+        tone: soft
+        moves: dancer
+      arm_post: {box: {width: 0.12, depth: 0.12, height: 1.3}, at: {right: -0.75, front: -0.65, up: 0.72}}
+      guard: {box: {width: 1.75, depth: 0.03, height: 1.25}, at: {right: 0.6, front: 0.82, up: 0.72}, tone: glass}
+      guard_edge: {box: {width: 1.75, depth: 0.05, height: 0.05}, at: {right: 0.6, front: 0.82, up: 1.95}, tone: strong}
+      screen_box: {box: {width: 0.5, depth: 0.12, height: 0.4}, at: {right: -0.95, front: 0.88, up: 1.4}, tone: soft}
+      screen: {box: {width: 0.38, depth: 0.03, height: 0.28}, at: {right: -0.95, front: 0.95, up: 1.46}, lit: true}
+      doors:
+        box: {width: 0.03, depth: 0.03, height: 0.45}
+        at: {right: -0.5, front: 0.91, up: 0.12}
+        row: {count: 3, step: {right: 0.5}}
+        tone: strong
+      feet:
+        box: {width: 0.18, depth: 0.18, height: 0.05}
+        at: {right: -1.3, front: 0.7}
+        row: {count: 2, step: {right: 2.6}}
+        tone: strong
+      lamp_pole: {box: {width: 0.06, depth: 0.06, height: 0.3}, at: {right: -1.25, front: 0.1, up: 2.07}, tone: strong}
+      lamp: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: -1.25, front: 0.1, up: 2.37}, signal: true}
+
+  # A robot takes screws from the bowl and drives two into each toaster. Each part of its arm hangs on the joints
+  # before it; the wrist turns back as far as the elbow turns down, so the driver stays upright.
+  bench:
+    size: {width: 3.8, depth: 2.6, height: 3.1}
+    work: {right: -0.12, front: 0.25, up: 0.8}
+    motions:
+      # From the bowl to the first screw, back, and to the second.
+      base:
+        turn: {axis: up, degrees: 56, around: {right: -0.8, front: -0.55}}
+        steps: [[0.06, 0], [0.18, 0.84], [0.38, 0.84], [0.48, 0], [0.58, 0], [0.7, 1], [0.9, 1], [1, 0]]
+      elbow:
+        turn: {axis: front, degrees: 14, around: {right: -0.95, front: -0.55, up: 2.32}}
+        steps: [[0, 0], [0.03, 0.8], [0.08, 0], [0.18, 0], [0.24, 1], [0.34, 1], [0.39, 0], [0.48, 0], [0.53, 0.8], [0.58, 0], [0.7, 0], [0.76, 1], [0.86, 1], [0.91, 0]]
+      wrist:
+        turn: {axis: front, degrees: -14, around: {right: 0.25, front: -0.55, up: 2.22}}
+        steps: [[0, 0], [0.03, 0.8], [0.08, 0], [0.18, 0], [0.24, 1], [0.34, 1], [0.39, 0], [0.48, 0], [0.53, 0.8], [0.58, 0], [0.7, 0], [0.76, 1], [0.86, 1], [0.91, 0]]
+      # Only its light is used: the screwdriver is on.
+      drive: {slide: {up: 0}, steps: [[0.22, 0], [0.25, 1], [0.33, 1], [0.36, 0], [0.74, 0], [0.77, 1], [0.85, 1], [0.88, 0]]}
+      clamp: {slide: {right: 0.13}, steps: [[0, 0], [0.1, 1], [0.93, 1], [1, 0]]}
+      done_a: {grow: {from: 0, around: {right: 1.32, front: -0.62, up: 1.72}}, steps: [[0.3, 0], [0.34, 1], [0.98, 1], [1, 0]]}
+      done_b: {grow: {from: 0, around: {right: 1.52, front: -0.62, up: 1.72}}, steps: [[0.82, 0], [0.86, 1], [0.98, 1], [1, 0]]}
+    parts:
+      top: {box: {width: 3.6, depth: 2.2, height: 0.12}, at: {up: 0.65}, tone: soft}
+      legs: {box: {width: 0.14, depth: 0.14, height: 0.65}, at: {right: -1.7, front: 0.95}, row: {count: 2, step: {right: 3.4}}}
+      legs_back:
+        box: {width: 0.14, depth: 0.14, height: 0.65}
+        at: {right: -1.7, front: -0.95}
+        row: {count: 2, step: {right: 3.4}}
+      shelf: {box: {width: 3.3, depth: 1.6, height: 0.06}, at: {up: 0.2}}
+      drawers: {box: {width: 0.9, depth: 0.9, height: 0.42}, at: {right: 1.15, front: 0.3, up: 0.23}}
+      foot: {cylinder: {width: 0.7, depth: 0.7, height: 0.25}, at: {right: -0.8, front: -0.55, up: 0.77}, tone: strong}
+      turret:
+        cylinder: {width: 0.56, depth: 0.56, height: 0.24}
+        at: {right: -0.8, front: -0.55, up: 1.02}
+        tone: soft
+        moves: base
+      shoulder:
+        cylinder: {width: 0.4, depth: 0.5, height: 0.4, axis: front}
+        at: {right: -0.8, front: -0.55, up: 1.18}
+        tone: strong
+        moves: base
+      lower_arm:
+        bar: {from: {right: -0.8, front: -0.55, up: 1.38}, to: {right: -0.95, front: -0.55, up: 2.32}, thick: 0.24}
+        moves: base
+      elbow:
+        cylinder: {width: 0.38, depth: 0.46, height: 0.38, axis: front}
+        at: {right: -0.95, front: -0.55, up: 2.13}
+        tone: strong
+        moves: base
+      forearm:
+        bar: {from: {right: -0.95, front: -0.55, up: 2.32}, to: {right: 0.25, front: -0.55, up: 2.22}, thick: 0.18}
+        moves: [elbow, base]
+      arm_motor:
+        box: {width: 0.26, depth: 0.26, height: 0.26}
+        at: {right: -1.07, front: -0.55, up: 2.42}
+        tone: soft
+        moves: [elbow, base]
+      wrist:
+        cylinder: {width: 0.24, depth: 0.32, height: 0.24, axis: front}
+        at: {right: 0.25, front: -0.55, up: 2.1}
+        tone: strong
+        moves: [elbow, base]
+      screwdriver:
+        cylinder: {width: 0.18, depth: 0.18, height: 0.5}
+        at: {right: 0.25, front: -0.55, up: 1.62}
+        tone: soft
+        moves: [wrist, elbow, base]
+      bit:
+        cylinder: {width: 0.07, depth: 0.07, height: 0.24}
+        at: {right: 0.25, front: -0.55, up: 1.4}
+        lit: drive
+        moves: [wrist, elbow, base]
+      ring_light:
+        box: {width: 0.26, depth: 0.26, height: 0.05}
+        at: {right: 0.25, front: -0.55, up: 1.6}
+        lit: drive
+        moves: [wrist, elbow, base]
+      bowls:
+        cylinder: {width: 0.3, depth: 0.3, height: 0.34, taper: 1.7}
+        at: {right: 0.25, front: -0.55, up: 0.93}
+        row: {count: 2, step: {right: 0.62}}
+        tone: soft
+      bowl_feet:
+        box: {width: 0.3, depth: 0.3, height: 0.16}
+        at: {right: 0.25, front: -0.55, up: 0.77}
+        row: {count: 2, step: {right: 0.62}}
+      nest: {box: {width: 0.95, depth: 0.6, height: 0.04}, at: {right: -0.12, front: 0.25, up: 0.77}, tone: strong}
+      clamp:
+        box: {width: 0.1, depth: 0.34, height: 0.16}
+        at: {right: -0.6, front: 0.25, up: 0.81}
+        tone: strong
+        moves: clamp
+      stop: {box: {width: 0.08, depth: 0.34, height: 0.16}, at: {right: 0.26, front: 0.25, up: 0.81}, tone: strong}
+      posts:
+        box: {width: 0.1, depth: 0.1, height: 2.05}
+        at: {right: -1.7, front: -1, up: 0.77}
+        row: {count: 2, step: {right: 3.4}}
+        tone: strong
+      beam: {bar: {from: {right: -1.75, front: -1, up: 2.8}, to: {right: 1.75, front: -1, up: 2.8}, thick: 0.12}, tone: soft}
+      light: {box: {width: 2.6, depth: 0.1, height: 0.05}, at: {front: -0.95, up: 2.7}, lit: true}
+      fence_rail:
+        bar: {from: {right: -1.65, front: -1, up: 2.2}, to: {right: 1.65, front: -1, up: 2.2}, thick: 0.06}
+        tone: strong
+      fence: {box: {width: 3.3, depth: 0.02, height: 1.42}, at: {front: -1, up: 0.77}, tone: mesh}
+      bins:
+        wedge: {width: 0.4, depth: 0.36, height: 0.24, low: front}
+        at: {right: 0.7, front: 0.75, up: 0.77}
+        row: {count: 3, step: {right: 0.44}}
+        tone: strong
+      screen_box: {box: {width: 0.7, depth: 0.1, height: 0.55}, at: {right: 1.4, front: -0.7, up: 1.6}, tone: soft}
+      screen_arm:
+        bar: {from: {right: 1.4, front: -0.75, up: 1.85}, to: {right: 1.4, front: -1, up: 1.85}, thick: 0.08}
+        tone: strong
+      done_a:
+        box: {width: 0.14, depth: 0.03, height: 0.3}
+        at: {right: 1.32, front: -0.63, up: 1.72}
+        lit: true
+        moves: done_a
+      done_b:
+        box: {width: 0.14, depth: 0.03, height: 0.3}
+        at: {right: 1.52, front: -0.63, up: 1.72}
+        lit: true
+        moves: done_b
+      lamp: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: 1.7, front: -1, up: 2.86}, signal: true}
+
+  # The test: a gripper lets two slices of bread down into the toaster and goes; the heat rises, the gauge follows it,
+  # and the toast jumps out in front of the camera.
+  toast-test:
+    size: {width: 3.8, depth: 2.4, height: 3.5}
+    work: {right: -0.35, front: 0.1, up: 0.95}
+    motions:
+      # At 0 it is at the top of its jump.
+      bread: {slide: {up: -0.62}, steps: [[0, 0.3], [0.12, 1], [0.78, 1], [0.82, 0], [0.87, 0.34], [0.91, 0.24], [0.95, 0.3]]}
+      gripper: {slide: {up: -0.62}, steps: [[0, 0.3], [0.12, 1], [0.17, 1], [0.3, 0], [0.9, 0], [1, 0.3]]}
+      # It turns the needle, and the bread shines with it.
+      heat:
+        turn: {axis: front, degrees: 220, around: {right: 1.35, up: 1.72}}
+        steps: [[0.14, 0], [0.72, 1], [0.85, 0.9], [1, 0]]
+      camera: {slide: {up: 0}, steps: [[0.85, 0], [0.88, 1], [0.95, 1], [0.98, 0]]}
+      bar_a: {grow: {from: 0, around: {right: 1.08, front: 0.97, up: 1.1}}, steps: [[0.18, 0], [0.3, 1], [0.98, 1], [1, 0]]}
+      bar_b: {grow: {from: 0, around: {right: 1.22, front: 0.97, up: 1.1}}, steps: [[0.33, 0], [0.45, 1], [0.98, 1], [1, 0]]}
+      bar_c: {grow: {from: 0, around: {right: 1.36, front: 0.97, up: 1.1}}, steps: [[0.48, 0], [0.6, 1], [0.98, 1], [1, 0]]}
+      bar_d: {grow: {from: 0, around: {right: 1.5, front: 0.97, up: 1.1}}, steps: [[0.63, 0], [0.75, 1], [0.98, 1], [1, 0]]}
+    parts:
+      cabinet: {box: {width: 2.1, depth: 1.4, height: 0.8}, at: {right: -0.35, front: -0.1, up: 0.08}, tone: soft}
+      table: {box: {width: 2.3, depth: 1.55, height: 0.07}, at: {right: -0.35, front: -0.1, up: 0.88}, tone: strong}
+      slices:
+        box: {width: 0.42, depth: 0.09, height: 0.34}
+        at: {right: -0.35, up: 1.68}
+        row: {count: 2, step: {front: 0.18}}
+        lit: heat
+        moves: bread
+      crusts:
+        cylinder: {width: 0.48, depth: 0.09, height: 0.48, axis: front}
+        at: {right: -0.35, up: 1.86}
+        row: {count: 2, step: {front: 0.18}}
+        lit: heat
+        moves: bread
+      fingers:
+        box: {width: 0.05, depth: 0.34, height: 0.3}
+        at: {right: -0.63, front: 0.09, up: 2}
+        row: {count: 2, step: {right: 0.56}}
+        tone: strong
+        moves: gripper
+      hand: {box: {width: 0.66, depth: 0.34, height: 0.1}, at: {right: -0.35, front: 0.09, up: 2.3}, tone: soft, moves: gripper}
+      rod:
+        cylinder: {width: 0.1, depth: 0.1, height: 0.75}
+        at: {right: -0.35, front: 0.09, up: 2.4}
+        tone: strong
+        moves: gripper
+      posts_back:
+        box: {width: 0.1, depth: 0.1, height: 1.65}
+        at: {right: -1.3, front: -0.7, up: 0.95}
+        row: {count: 2, step: {right: 1.9}}
+        tone: strong
+      posts_front:
+        box: {width: 0.1, depth: 0.1, height: 1.65}
+        at: {right: -1.3, front: 0.5, up: 0.95}
+        row: {count: 2, step: {right: 1.9}}
+        tone: strong
+      back: {box: {width: 1.8, depth: 0.04, height: 1.6}, at: {right: -0.35, front: -0.72, up: 0.95}}
+      rim: {box: {width: 2.1, depth: 1.4, height: 0.1}, at: {right: -0.35, front: -0.1, up: 2.6}, tone: strong}
+      hood: {box: {width: 2.1, depth: 1.4, height: 0.35, taper: 0.45}, at: {right: -0.35, front: -0.1, up: 2.7}, tone: soft}
+      duct: {cylinder: {width: 0.4, depth: 0.4, height: 0.4}, at: {right: -0.35, front: -0.1, up: 3.05}, tone: strong}
+      front_glass: {box: {width: 1.8, depth: 0.03, height: 1.6}, at: {right: -0.35, front: 0.52, up: 0.97}, tone: glass}
+      side_glass: {box: {width: 0.03, depth: 1.1, height: 1.6}, at: {right: 0.6, front: -0.1, up: 0.97}, tone: glass}
+      camera_post: {box: {width: 0.07, depth: 0.07, height: 0.4}, at: {right: 0.37, front: -0.4, up: 0.95}, tone: strong}
+      camera: {box: {width: 0.24, depth: 0.3, height: 0.2}, at: {right: 0.37, front: -0.4, up: 1.35}, tone: soft}
+      ring_light: {box: {width: 0.3, depth: 0.05, height: 0.26}, at: {right: 0.37, front: -0.23, up: 1.32}, lit: camera}
+      panel: {box: {width: 0.8, depth: 0.5, height: 2.1}, at: {right: 1.35, front: -0.4}}
+      gauge:
+        cylinder: {width: 0.6, depth: 0.06, height: 0.6, axis: front}
+        at: {right: 1.35, front: -0.12, up: 1.42}
+        tone: soft
+      needle:
+        bar: {from: {right: 1.35, front: -0.07, up: 1.72}, to: {right: 1.2, front: -0.07, up: 1.54}, thick: 0.05}
+        lit: true
+        moves: heat
+      gauge_marks:
+        box: {width: 0.03, depth: 0.03, height: 0.08}
+        at: {right: 1.35, front: -0.08, up: 1.92}
+        ring: {count: 8, axis: front, around: {right: 1.35, up: 1.72}}
+        tone: strong
+      knobs:
+        cylinder: {width: 0.13, depth: 0.07, height: 0.13, axis: front}
+        at: {right: 1.13, front: -0.12, up: 1.12}
+        row: {count: 3, step: {right: 0.22}}
+        tone: strong
+      desk: {box: {width: 0.8, depth: 0.25, height: 0.95}, at: {right: 1.3, front: 0.8}, tone: soft}
+      screen_box: {box: {width: 0.74, depth: 0.12, height: 0.5}, at: {right: 1.3, front: 0.88, up: 1}, tone: strong}
+      bar_a: {box: {width: 0.09, depth: 0.03, height: 0.18}, at: {right: 1.08, front: 0.96, up: 1.1}, lit: true, moves: bar_a}
+      bar_b: {box: {width: 0.09, depth: 0.03, height: 0.26}, at: {right: 1.22, front: 0.96, up: 1.1}, lit: true, moves: bar_b}
+      bar_c: {box: {width: 0.09, depth: 0.03, height: 0.31}, at: {right: 1.36, front: 0.96, up: 1.1}, lit: true, moves: bar_c}
+      bar_d: {box: {width: 0.09, depth: 0.03, height: 0.34}, at: {right: 1.5, front: 0.96, up: 1.1}, lit: true, moves: bar_d}
+      drawers:
+        box: {width: 0.75, depth: 0.03, height: 0.03}
+        at: {right: -0.85, front: 0.61, up: 0.3}
+        row: {count: 3, step: {up: 0.2}}
+        tone: strong
+      door: {box: {width: 0.03, depth: 0.03, height: 0.65}, at: {right: -0.25, front: 0.61, up: 0.14}, tone: strong}
+      feet:
+        box: {width: 0.14, depth: 0.14, height: 0.08}
+        at: {right: -1.25, front: 0.45}
+        row: {count: 2, step: {right: 1.8}}
+        tone: strong
+      lamp_pole: {box: {width: 0.06, depth: 0.06, height: 0.25}, at: {right: 1.6, front: -0.5, up: 2.1}, tone: strong}
+      lamp: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: 1.6, front: -0.5, up: 2.35}, signal: true}
+
+  # The packing station: a head presses the toaster into the carton, the flaps close one pair after the other,
+  # and the tape runs over them. The next cycle begins with an open carton.
+  packer:
+    size: {width: 5, depth: 2.4, height: 3.1}
+    work: {right: -0.4, front: 0.1, up: 0.75}
+    motions:
+      press: {slide: {up: -0.72}, steps: [[0.06, 0], [0.18, 1], [0.24, 1], [0.36, 0]]}
+      flap_left: {turn: {axis: front, degrees: 130, around: {right: -0.82, up: 1.3}}, steps: [[0.36, 0], [0.46, 1]]}
+      flap_right: {turn: {axis: front, degrees: -130, around: {right: 0.02, up: 1.3}}, steps: [[0.36, 0], [0.46, 1]]}
+      flap_back: {turn: {axis: right, degrees: -130, around: {front: -0.21, up: 1.32}}, steps: [[0.46, 0], [0.58, 1]]}
+      flap_front: {turn: {axis: right, degrees: 130, around: {front: 0.41, up: 1.32}}, steps: [[0.46, 0], [0.58, 1]]}
+      taper: {slide: {right: 1.4}, steps: [[0.6, 0], [0.82, 1], [0.88, 1], [1, 0]]}
+      tape: {grow: {from: 0, around: {right: -0.82, front: 0.1, up: 1.33}}, steps: [[0.63, 0], [0.8, 1]]}
+      # The magazine moves up by one.
+      blanks: {slide: {right: 0.1}, steps: [[0.4, 0], [0.6, 1]]}
+    parts:
+      body: {box: {width: 3, depth: 1.3, height: 0.6}, at: {right: -0.2, up: 0.08}, tone: soft}
+      table: {box: {width: 3.1, depth: 1.4, height: 0.06}, at: {right: -0.2, up: 0.68}, tone: strong}
+      walls:
+        box: {width: 0.84, depth: 0.03, height: 0.55}
+        at: {right: -0.4, front: -0.21, up: 0.75}
+        row: {count: 2, step: {front: 0.62}}
+        tone: soft
+      ends:
+        box: {width: 0.03, depth: 0.62, height: 0.55}
+        at: {right: -0.82, front: 0.1, up: 0.75}
         row: {count: 2, step: {right: 0.84}}
         tone: soft
-        moves: spool
-      marks:
-        box: {width: 0.02, depth: 0.1, height: 0.42}
-        at: {right: 0.47, front: -0.3, up: 1.66}
-        ring: {count: 3, axis: right, around: {front: -0.3, up: 1.62}}
+      flap_left:
+        bar: {from: {right: -0.82, front: 0.1, up: 1.3}, to: {right: -1.02, front: 0.1, up: 1.52}, thick: 0.02, wide: 0.58}
         tone: strong
-        moves: spool
-      wire: {cylinder: {width: 0.76, depth: 0.76, height: 0.76, axis: right}, at: {front: -0.3, up: 1.24}, lit: true}
-      posts:
-        box: {width: 0.1, depth: 0.1, height: 0.6}
-        at: {right: -0.85, front: 0.4, up: 0.6}
-        row: {count: 2, step: {right: 1.7}}
-      rail: {bar: {from: {right: -0.9, front: 0.4, up: 1.16}, to: {right: 0.9, front: 0.4, up: 1.16}, thick: 0.06}, tone: strong}
-      guide: {box: {width: 0.14, depth: 0.3, height: 0.16}, at: {right: -0.25, front: 0.3, up: 1.06}, lit: true, moves: lay}
-      thread: {bar: {from: {right: -0.25, front: 0.17, up: 1.12}, to: {right: -0.25, front: 0.05, up: 0.8}, thick: 0.04}, tone: strong, moves: lay}
-
-  # A workbench with a robot that drives the screws; bowls with screws beside it, tools on a rail above.
-  bench:
-    size: {width: 2.8, depth: 2.4, height: 2.8}
-    work: {up: 0.75}
-    motions:
-      screw: {slide: {up: -0.3}, course: hold}
-    parts:
-      top: {box: {width: 2.8, depth: 2.2, height: 0.15}, at: {up: 0.6}, tone: soft}
-      legs:
-        box: {width: 0.16, depth: 0.16, height: 0.6}
-        at: {right: 1.28, front: 0.98}
-        ring: {count: 2}
-      legs_too:
-        box: {width: 0.16, depth: 0.16, height: 0.6}
-        at: {right: -1.28, front: 0.98}
-        ring: {count: 2}
-      foot: {cylinder: {width: 0.6, depth: 0.6, height: 0.3, taper: 0.75}, at: {right: -0.1, front: -0.65, up: 0.75}, tone: strong}
-      shoulder: {cylinder: {width: 0.34, depth: 0.36, height: 0.34, axis: front}, at: {right: -0.1, front: -0.65, up: 1}, tone: soft}
-      upper_arm: {bar: {from: {right: -0.1, front: -0.65, up: 1.17}, to: {right: -0.2, front: -0.7, up: 2.2}, thick: 0.2}, lit: true}
-      elbow: {cylinder: {width: 0.32, depth: 0.34, height: 0.32, axis: front}, at: {right: -0.2, front: -0.7, up: 2.04}, tone: strong}
-      forearm: {bar: {from: {right: -0.2, front: -0.7, up: 2.2}, to: {up: 1.8}, thick: 0.16}, lit: true}
-      wrist: {cylinder: {width: 0.28, depth: 0.28, height: 0.28}, at: {up: 1.66}, tone: strong}
-      driver: {cylinder: {width: 0.14, depth: 0.14, height: 0.65}, at: {up: 1.5}, tone: strong, moves: screw}
-      chuck: {box: {width: 0.36, depth: 0.26, height: 0.08}, at: {up: 1.46}, lit: true, moves: screw}
-      posts:
-        box: {width: 0.1, depth: 0.1, height: 1.95}
-        at: {right: -1.3, front: -1.03, up: 0.75}
+        moves: flap_left
+      flap_right:
+        bar: {from: {right: 0.02, front: 0.1, up: 1.3}, to: {right: 0.22, front: 0.1, up: 1.52}, thick: 0.02, wide: 0.58}
+        tone: strong
+        moves: flap_right
+      flap_back:
+        bar: {from: {right: -0.4, front: -0.21, up: 1.32}, to: {right: -0.4, front: -0.41, up: 1.54}, thick: 0.02, wide: 0.84}
+        tone: strong
+        moves: flap_back
+      flap_front:
+        bar: {from: {right: -0.4, front: 0.41, up: 1.32}, to: {right: -0.4, front: 0.61, up: 1.54}, thick: 0.02, wide: 0.84}
+        tone: strong
+        moves: flap_front
+      tape: {box: {width: 0.84, depth: 0.12, height: 0.015}, at: {right: -0.4, front: 0.1, up: 1.345}, lit: true, moves: tape}
+      press_head: {box: {width: 0.56, depth: 0.4, height: 0.12}, at: {right: -0.4, front: 0.1, up: 2}, lit: true, moves: press}
+      press_rod:
+        cylinder: {width: 0.12, depth: 0.12, height: 0.85}
+        at: {right: -0.4, front: 0.1, up: 2.12}
+        tone: strong
+        moves: press
+      taper_arm:
+        box: {width: 0.14, depth: 0.85, height: 0.14}
+        at: {right: -1.15, front: -0.3, up: 1.75}
+        tone: strong
+        moves: taper
+      tape_roll:
+        cylinder: {width: 0.42, depth: 0.12, height: 0.42, axis: front}
+        at: {right: -1.15, front: 0.12, up: 1.5}
+        tone: soft
+        moves: taper
+      taper_foot:
+        box: {width: 0.1, depth: 0.16, height: 0.2}
+        at: {right: -1.02, front: 0.12, up: 1.38}
+        lit: true
+        moves: taper
+      taper_rail:
+        bar: {from: {right: -1.6, front: -0.62, up: 1.82}, to: {right: 1.2, front: -0.62, up: 1.82}, thick: 0.1}
+        tone: strong
+      posts_back:
+        box: {width: 0.1, depth: 0.1, height: 1.7}
+        at: {right: -1.6, front: -0.65, up: 0.74}
+        row: {count: 2, step: {right: 2.8}}
+        tone: strong
+      posts_front:
+        box: {width: 0.1, depth: 0.1, height: 1.7}
+        at: {right: -1.6, front: 0.6, up: 0.74}
+        row: {count: 2, step: {right: 2.8}}
+        tone: strong
+      beams:
+        box: {width: 2.9, depth: 0.1, height: 0.1}
+        at: {right: -0.2, front: -0.65, up: 2.4}
+        row: {count: 2, step: {front: 1.25}}
+        tone: soft
+      cross: {box: {width: 0.5, depth: 1.3, height: 0.14}, at: {right: -0.4, up: 2.4}, tone: soft}
+      press_cylinder: {cylinder: {width: 0.26, depth: 0.26, height: 0.4}, at: {right: -0.4, front: 0.1, up: 2.54}, tone: strong}
+      front_glass: {box: {width: 2.7, depth: 0.03, height: 1.6}, at: {right: -0.2, front: 0.62, up: 0.76}, tone: glass}
+      side_glass: {box: {width: 0.03, depth: 1.15, height: 1.6}, at: {right: 1.2, front: -0.02, up: 0.76}, tone: glass}
+      magazine: {box: {width: 0.9, depth: 0.7, height: 0.06}, at: {right: -2, front: -0.3, up: 0.9}, tone: soft}
+      magazine_foot: {box: {width: 0.3, depth: 0.4, height: 0.9}, at: {right: -2, front: -0.3}}
+      blanks:
+        box: {width: 0.04, depth: 0.6, height: 0.7}
+        at: {right: -2.35, front: -0.3, up: 0.96}
+        row: {count: 6, step: {right: 0.1}}
+        tone: strong
+        moves: blanks
+      outfeed: {box: {width: 1, depth: 0.8, height: 0.68}, at: {right: 1.85, front: 0.1}}
+      rollers:
+        cylinder: {width: 0.12, depth: 0.74, height: 0.12, axis: front}
+        at: {right: 1.46, front: 0.1, up: 0.64}
+        row: {count: 5, step: {right: 0.2}}
+        tone: strong
+      screen_box: {box: {width: 0.6, depth: 0.12, height: 0.45}, at: {right: 0.88, front: 0.75, up: 0.95}, tone: soft}
+      screen: {box: {width: 0.48, depth: 0.03, height: 0.32}, at: {right: 0.88, front: 0.82, up: 1.02}, lit: true}
+      feet:
+        box: {width: 0.16, depth: 0.16, height: 0.08}
+        at: {right: -1.5, front: 0.5}
         row: {count: 2, step: {right: 2.6}}
-      rail: {bar: {from: {right: -1.35, front: -1, up: 2.65}, to: {right: 1.35, front: -1, up: 2.65}, thick: 0.12}, tone: soft}
-      tools:
-        cylinder: {width: 0.14, depth: 0.14, height: 0.45}
-        at: {front: -1, up: 2.15}
-        row: {count: 3, step: {right: 0.4}}
         tone: strong
-      bowl_posts:
-        box: {width: 0.16, depth: 0.16, height: 0.4}
-        at: {right: 0.55, front: -0.65, up: 0.75}
-        row: {count: 2, step: {right: 0.55}}
-      bowls:
-        cylinder: {width: 0.25, depth: 0.25, height: 0.4, taper: 1.9}
-        at: {right: 0.55, front: -0.65, up: 1.15}
-        row: {count: 2, step: {right: 0.55}}
-        tone: soft
-      bin: {wedge: {width: 0.6, depth: 0.35, height: 0.2, low: front}, at: {right: -0.8, front: 0.75, up: 0.75}, tone: strong}
-
-  # The test: two slices of bread go down into the toaster, stay, and come up again, under a hood.
-  toast-test:
-    size: {width: 3, depth: 2.2, height: 3.5}
-    work: {up: 0.7}
-    motions:
-      dip: {slide: {up: -0.36}, course: hold}
-      heat: {turn: {axis: front, degrees: 200, around: {right: 1.1, up: 1.55}}, course: hold}
-    parts:
-      table: {box: {width: 3, depth: 1.4, height: 0.7}, at: {front: 0.1}, tone: soft}
-      bread:
-        box: {width: 0.44, depth: 0.09, height: 0.36}
-        at: {front: -0.11, up: 1.2}
-        row: {count: 2, step: {front: 0.22}}
-        lit: true
-        moves: dip
-      crust:
-        cylinder: {width: 0.52, depth: 0.09, height: 0.24, axis: front}
-        at: {front: -0.11, up: 1.46}
-        row: {count: 2, step: {front: 0.22}}
-        lit: true
-        moves: dip
-      # The rods reach up into the hood, so that they still hang from it when the bread is down.
-      rods:
-        bar: {from: {front: -0.11, up: 1.68}, to: {front: -0.11, up: 2.85}, thick: 0.04}
-        row: {count: 2, step: {front: 0.22}}
-        tone: strong
-        moves: dip
-      posts:
-        box: {width: 0.12, depth: 0.12, height: 1.75}
-        at: {right: -0.6, front: -0.48, up: 0.7}
-        row: {count: 2, step: {right: 1.1}}
-      rim: {box: {width: 1.6, depth: 1.3, height: 0.1}, at: {up: 2.4}, tone: strong}
-      hood: {box: {width: 1.6, depth: 1.3, height: 0.5, taper: 0.3}, at: {up: 2.5}, tone: soft}
-      duct: {cylinder: {width: 0.36, depth: 0.36, height: 0.5}, at: {up: 3}, tone: strong}
-      panel: {box: {width: 0.7, depth: 0.4, height: 1.9}, at: {right: 1.1, front: -0.85}}
-      gauge: {cylinder: {width: 0.5, depth: 0.06, height: 0.5, axis: front}, at: {right: 1.1, front: -0.62, up: 1.3}, lit: true}
-      needle: {bar: {from: {right: 1.1, front: -0.57, up: 1.55}, to: {right: 0.96, front: -0.57, up: 1.41}, thick: 0.05}, moves: heat}
-      buttons:
-        cylinder: {width: 0.12, depth: 0.06, height: 0.12, axis: front}
-        at: {right: 0.92, front: -0.62, up: 1.08}
-        row: {count: 3, step: {right: 0.18}}
-        tone: strong
-
-  # The packing station: a head presses the toaster into an open carton; tape, and packed cartons at the right.
-  packer:
-    size: {width: 3.6, depth: 2.4, height: 2.6}
-    work: {right: -0.4, up: 0.6}
-    motions:
-      press: {slide: {up: -0.45}, course: hold}
-      tape: {turn: {axis: front, degrees: 120, around: {right: 0.6, up: 1.72}}, course: round}
-    parts:
-      belt: {box: {width: 3.6, depth: 1.1, height: 0.45}, at: {front: 0.05}}
-      carton: {box: {width: 0.9, depth: 0.66, height: 0.14}, at: {right: -0.4, up: 0.45}, tone: strong}
-      walls:
-        box: {width: 0.9, depth: 0.04, height: 0.24}
-        at: {right: -0.4, front: -0.31, up: 0.59}
-        row: {count: 2, step: {front: 0.62}}
-        tone: strong
-      flaps:
-        box: {width: 0.22, depth: 0.66, height: 0.03}
-        at: {right: -0.96, up: 0.56}
-        row: {count: 2, step: {right: 1.12}}
-        tone: strong
-      posts:
-        box: {width: 0.14, depth: 0.14, height: 2.3}
-        at: {right: -1.1, front: -0.65}
-        row: {count: 2, step: {right: 1.7}}
-        tone: soft
-      arms:
-        bar: {from: {right: -1.1, front: -0.65, up: 2.2}, to: {right: -1.1, front: 0.07, up: 2.2}, thick: 0.14}
-        row: {count: 2, step: {right: 1.7}}
-        tone: soft
-      beam: {bar: {from: {right: -1.17, up: 2.2}, to: {right: 0.67, up: 2.2}, thick: 0.16}, tone: soft}
-      rod: {bar: {from: {right: -0.4, up: 1.6}, to: {right: -0.4, up: 2.48}, thick: 0.1}, tone: strong, moves: press}
-      head: {box: {width: 0.56, depth: 0.36, height: 0.14}, at: {right: -0.4, up: 1.48}, lit: true, moves: press}
-      hanger: {bar: {from: {right: 0.6, up: 2.15}, to: {right: 0.6, up: 1.72}, thick: 0.08}}
-      tape: {cylinder: {width: 0.56, depth: 0.2, height: 0.56, axis: front}, at: {right: 0.6, front: 0.06, up: 1.44}, lit: true, moves: tape}
-      core:
-        box: {width: 0.08, depth: 0.04, height: 0.14}
-        at: {right: 0.6, front: 0.18, up: 1.76}
-        ring: {count: 3, axis: front, around: {right: 0.6, up: 1.72}}
-        moves: tape
-      packed:
-        box: {width: 0.8, depth: 0.6, height: 0.7}
-        at: {right: 1.35, front: -0.85}
-        row: {count: 2, step: {up: 0.7}}
-        tone: soft
-      strips:
-        box: {width: 0.14, depth: 0.02, height: 0.25}
-        at: {right: 1.35, front: -0.54, up: 0.45}
-        row: {count: 2, step: {up: 0.7}}
-        tone: strong
-      strip: {box: {width: 0.14, depth: 0.6, height: 0.02}, at: {right: 1.35, front: -0.85, up: 1.4}, tone: strong}
+      lamp_pole: {box: {width: 0.06, depth: 0.06, height: 0.25}, at: {right: 1.1, front: -0.65, up: 2.5}, tone: strong}
+      lamp: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: 1.1, front: -0.65, up: 2.75}, signal: true}
 
 stations:
   press: press
