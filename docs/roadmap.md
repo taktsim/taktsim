@@ -576,9 +576,8 @@ In this order:
    - **a run no longer fills the disk** (issue #137, first): it warns before a
      large trace, and the temporary files of parallel replications stay within
      a stated limit;
-   - **the memory estimate counts orders** (part of issue #219; that an
-     experiment keeps about 15 KB per order and run is still to be looked at:
-     the review below did not cover speed and memory);
+   - **the memory estimate counts orders** (part of issue #219; what an
+     experiment keeps per order and run was cut after 0.3.1);
    - from the last comment of issue #181: the advice on more seeds that never
      ends, then the wrong examples and next steps, and the run folder without
      a result that blocks its seed.

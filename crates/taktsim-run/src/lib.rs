@@ -44,6 +44,7 @@ mod checks;
 mod compare;
 mod compare_advice;
 mod comparison;
+mod counted;
 mod coverage;
 mod diagnostic;
 mod diagram;
