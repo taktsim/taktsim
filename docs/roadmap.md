@@ -635,7 +635,7 @@ because it adds a key and a result, which a patch may not (ADR-0031 §7).
 starts first (the release date and the place in the list do), and an order
 delivered short because of scrap counts as on time.
 **Scope:** a release rule for the order list, as a new key; and the share of
-orders on time and in full, as a new result beside `on_time()`. What 0.3.0
+orders on time and in full, as a new result beside `order_on_time()`. What 0.3.0
 writes keeps its meaning. And one pattern for the names of the order results
 (`order_on_time`, `order_lateness`, `order_completion`): an old name
 in a model is an error that names the new one, and the ADR says what happens

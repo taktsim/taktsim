@@ -415,6 +415,26 @@ fn a_result_stored_under_the_old_names_reads_as_a_new_one() {
         new
     );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+
+    // Nor did 0.3 have the share in full: asked for it, a what-if suggests no other.
+    let in_full = "\"order_on_time_in_full()\"";
+    assert!(old.contains(in_full));
+    std::fs::write(&path, old.replace(in_full, "\"another()\"")).unwrap();
+    let (metrics, _) = parse_what_if_args::<_, &str>(&["order_on_time_in_full()"], &[]).unwrap();
+    let request = WhatIfRequest {
+        base: &base,
+        other: Some(&faster),
+        metrics: &metrics,
+        targets: &[],
+    };
+    let failure = what_if(&standard().unwrap(), &store, &request).unwrap_err();
+    let line = &failure.diagnostics[0];
+    assert!(
+        line.message.contains("run its model again"),
+        "{}",
+        line.message
+    );
+    assert_eq!(line.example, None);
 }
 
 /// The files called `name` below `dir`.

@@ -157,7 +157,8 @@ impl Decode for Priority {
             (
                 "description",
                 Json::from(
-                    "The priority of its parts where a station takes the highest first. Default 0.",
+                    "Higher goes first: the order where the Source says `release_rule: priority`, \
+                     and its parts where a station or a buffer goes by priority. Default 0.",
                 ),
             ),
         ])

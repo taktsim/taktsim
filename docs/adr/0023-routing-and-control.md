@@ -54,7 +54,9 @@ own route, so a part for a free target passes one that waits for a full target.
 
 ### 4. Split
 
-One edge holds the shares. One draw per part on the `route` stream, over sorted target ids.
+One edge holds the shares. One draw per part that leaves, on the `route` stream, over sorted
+target ids. A part drawn ahead that gives way to a more urgent order (ADR-0056 §2) hands its draw
+to the next part on the edge.
 
 ### 5. Choice rules
 

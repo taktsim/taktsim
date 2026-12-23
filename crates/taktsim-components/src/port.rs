@@ -164,6 +164,8 @@ struct Routed {
     table: Arc<RouteTable>,
     /// The `route` stream, with a split on a leaving edge.
     stream: Option<Stream>,
+    /// By edge: the draw of a part that gave way, for the next part on it (`unroute`).
+    given_back: Vec<Option<f64>>,
     /// Parts whose route names each target.
     meant: Vec<u32>,
     /// Parts on each edge whose route names no target.
@@ -225,6 +227,7 @@ impl Routed {
         Self {
             table,
             stream,
+            given_back: vec![None; edges],
             meant: vec![0; targets],
             on_edge: vec![0; edges],
             known: vec![Known::START; targets],
@@ -495,7 +498,10 @@ impl Outlet {
         let (target, draw) = match &edge.pick {
             Pick::One => (edge.targets.first().copied(), 0),
             Pick::Split { cumulative, .. } => {
-                let draw = routed.stream.as_mut().map_or(1.0, Stream::next_open01);
+                let draw = routed.given_back[index]
+                    .take()
+                    .or_else(|| routed.stream.as_mut().map(Stream::next_open01))
+                    .unwrap_or(1.0);
                 (
                     edge.targets.get(split_target(cumulative, draw)).copied(),
                     draw.to_bits(),
@@ -515,10 +521,18 @@ impl Outlet {
     }
 
     /// Takes back the route of a part that will not come after all: an on-demand Source
-    /// drew it ahead, and another goes before it (ADR-0056 §2).
+    /// drew it ahead, and another goes before it (ADR-0056 §2). The next part on its split
+    /// takes its draw, so the k-th to leave by an edge has that edge's k-th draw: thrown
+    /// away, the draws for a target that is busy would be so most often, since a part for
+    /// it waits longest, and the split would miss its shares.
     pub(crate) fn unroute(&mut self, route: Route) {
-        if let Some(routed) = self.routed.as_deref_mut() {
-            routed.forget(route);
+        let Some(routed) = self.routed.as_deref_mut() else {
+            return;
+        };
+        let index = routed.forget(route);
+        match routed.table.edges[index].pick {
+            Pick::Split { .. } => routed.given_back[index] = Some(f64::from_bits(route.draw)),
+            Pick::One | Pick::FirstFree | Pick::Status(_) => {}
         }
     }
 

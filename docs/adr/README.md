@@ -70,7 +70,7 @@ measurements.
 | [0053](0053-repair-beside-the-line-and-rates-per-variant.md) | Repair beside the line, and inspection per variant | accepted | M22 |
 | [0054](0054-materials-parts-lists-and-assembly.md) | Materials, parts lists and Assembly | accepted | M23a |
 | [0055](0055-split-and-pieces-grouped-into-loads.md) | Split, and pieces grouped into loads | accepted | M23b |
-| [0056](0056-order-lists-lateness-and-on-time-delivery.md) | Order lists, lateness and on-time delivery | accepted | M24 |
+| [0056](0056-order-lists-lateness-and-on-time-delivery.md) | Order lists, lateness and on-time delivery | accepted | M24, M27 |
 | [0057](0057-a-paced-line.md) | A paced line | accepted | M25a |
 | [0058](0058-a-changeover-a-line-makes-together.md) | A changeover a line makes together | accepted | M25b |
 | [0059](0059-a-container-image.md) | A container image, published to GitHub's registry | accepted | after 0.3.0 |
