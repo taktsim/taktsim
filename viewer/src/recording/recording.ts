@@ -1,5 +1,5 @@
 // One run that arrives in blocks, and the tracks around the moment shown.
-import { readModel } from '../model.ts';
+import { movesWithLine, readModel } from '../model.ts';
 import type { Model } from '../model.ts';
 import type { ModelDocument } from '../generated/model.ts';
 import { pathKey } from '../run.ts';
@@ -268,11 +268,10 @@ export class BlockRecording implements Recording {
     }
   }
 
-  /** A finished station of a Line is not stuck, it waits for the Line to move. */
+  /** A finished station of a Line with a takt is not stuck, it waits for the Line to move. */
   #station(component: number, state: string): StationState {
     const part = this.model.parts[component]!;
-    const held = state === 'blocked' && part.line >= 0 && part.type !== 'Source';
-    return held ? 'held' : (state as StationState);
+    return state === 'blocked' && movesWithLine(this.model, part) ? 'held' : (state as StationState);
   }
 }
 

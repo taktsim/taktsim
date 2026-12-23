@@ -1,6 +1,6 @@
 import { App } from './app.ts';
 import { listen } from './connection.ts';
-import { setting } from './settings.ts';
+import { firstLanguage } from './settings.ts';
 import { german } from './words.de.ts';
 import { english } from './words.ts';
 
@@ -16,9 +16,10 @@ document.getElementById('mark')?.replaceChildren(
   }),
 );
 
-const wanted = setting('language') ?? navigator.language;
-const words = wanted.startsWith('de') ? german : english;
+const words = firstLanguage(navigator.language) === 'de' ? german : english;
 document.documentElement.lang = words.language;
 const canvas = document.createElement('canvas');
-if (canvas.getContext('webgl2') === null) document.getElementById('waiting')!.textContent = words.noWebGl;
-else void listen('recording', new App(words));
+if (canvas.getContext('webgl2') === null) {
+  document.body.classList.add('bare');
+  document.getElementById('waiting')!.textContent = words.noWebGl;
+} else void listen('recording', new App(words));

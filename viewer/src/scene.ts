@@ -23,7 +23,7 @@ import {
   stateIndex,
 } from './tracks.ts';
 
-/** Units drawn at most on their way to one component that keeps none. */
+/** Of the units that have left a component, how many of the latest are drawn on their way at most. */
 const MOST_GLIDING = 400;
 /** From this speed on, a station's light is its share of working time over the last half second of watching. */
 export const FAST = 600;
@@ -558,9 +558,7 @@ export class SceneBuilder {
     const p = this.#position;
     let before = 0;
     const last = lastAt(visits.arrived, time);
-    let first = lastAt(visits.leftMax, time - glide) + 1;
-    // What rushes through in one instant must not take the room of the line itself.
-    if (!buffer && place.trayOf.size === 0) first = Math.max(first, last - MOST_GLIDING);
+    const first = lastAt(visits.leftMax, time - glide) + 1;
     // Units stand in the order in which they leave, the next one at the exit.
     const back = part.leaves === 'last';
     for (let n = first; n <= last; n++) {
@@ -603,6 +601,8 @@ export class SceneBuilder {
           continue;
         }
       } else if (gone) {
+        // What rushes through in one instant must not take the room of the line itself. What is still here stays.
+        if (n < last - MOST_GLIDING) continue;
         if (visits.end[i] === 'scrapped' && leaving < 1) {
           p[0] = place.x;
           p[1] = place.z - 3.1 * leaving;

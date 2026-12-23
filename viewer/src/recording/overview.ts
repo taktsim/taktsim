@@ -1,5 +1,6 @@
 // The whole run at a glance: how every component spent each stretch of it, for the strip, and where the stops began.
 // It takes the blocks one by one as they arrive, and keeps a few bytes per stretch however long the run is.
+import { movesWithLine } from '../model.ts';
 import type { Model } from '../model.ts';
 import type { CalendarState, LineState, StationState } from '../run.ts';
 import * as blocks from './blocks.ts';
@@ -106,8 +107,7 @@ export class Overview {
     this.lost = new Float64Array(count);
     this.#looks = model.parts.map((part, i) =>
       states[i]!.map((name) => {
-        const held = name === 'blocked' && part.line >= 0 && part.type !== 'Source';
-        return LOOKS.indexOf(held ? 'held' : LOOK_OF[name as StationState]);
+        return LOOKS.indexOf(name === 'blocked' && movesWithLine(model, part) ? 'held' : LOOK_OF[name as StationState]);
       }),
     );
     this.#places = model.parts.map((part) => (part.type === 'Buffer' ? part.capacity : 0));

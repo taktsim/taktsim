@@ -1,29 +1,29 @@
 /* The colours are the design tokens of website/theme/tokens.json; the build writes them here. */
 :root {
   color-scheme: dark;
-  --ground: #0a0a0a;
+  --ground: #0A0A0A;
   --surface: #141414;
-  --unlit: #2a2a2a;
+  --unlit: #2A2A2A;
   --line: #333333;
-  --ink: #e8e8e3;
-  --ink-muted: #8a8a85;
-  --acid: #d4ff00;
-  --keyline: #d4ff00;
-  --signal: #ff6b4a;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
-  --sans: 'Inter', system-ui, sans-serif;
+  --ink: #E8E8E3;
+  --ink-muted: #8A8A85;
+  --acid: #D4FF00;
+  --keyline: #D4FF00;
+  --signal: #FF6B4A;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --sans: "Inter", system-ui, sans-serif;
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --ground: #ffffff;
-  --surface: #f2f2ef;
-  --unlit: #d9d9d3;
-  --line: #c9c9c2;
-  --ink: #0a0a0a;
-  --ink-muted: #55554f;
-  --acid: #d4ff00;
-  --keyline: #0a0a0a;
-  --signal: #c2410c;
+  --ground: #FFFFFF;
+  --surface: #F2F2EF;
+  --unlit: #D9D9D3;
+  --line: #C9C9C2;
+  --ink: #0A0A0A;
+  --ink-muted: #55554F;
+  --acid: #D4FF00;
+  --keyline: #0A0A0A;
+  --signal: #C2410C;
 }
 
 @font-face {
@@ -108,6 +108,13 @@ h1 {
   margin: 0;
   font: 700 15px/20px var(--mono);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A browser that cannot draw the line has nothing to set. */
+.bare header button,
+.bare footer {
+  display: none;
 }
 #present {
   margin-left: auto;
@@ -510,7 +517,9 @@ footer {
   color: var(--ink-muted);
 }
 
-#count {
+#count,
+#note,
+#hands #leave {
   display: none;
 }
 #count b {
@@ -542,6 +551,19 @@ footer {
   display: block;
   color: var(--ink-muted);
   font: 700 20px/26px var(--mono);
+}
+.presenting #note {
+  display: block;
+  max-width: 260px;
+  color: var(--ink-muted);
+  font: 13px/18px var(--mono);
+}
+.presenting #hands #leave {
+  display: block;
+  width: auto;
+  height: auto;
+  padding: 2px 8px;
+  color: var(--ink-muted);
 }
 #keys {
   max-width: calc(100vw - 32px);
@@ -599,6 +621,20 @@ footer {
   }
   #speeds button {
     padding: 4px 5px;
+  }
+}
+@media (max-width: 460px) {
+  #present {
+    display: none;
+  }
+  #language {
+    margin-left: auto;
+  }
+  footer {
+    grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
+  }
+  #speeds {
+    justify-self: start;
   }
 }
 

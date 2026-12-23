@@ -16,3 +16,10 @@ export function keep(name: Name, value: string): void {
     // Not kept.
   }
 }
+
+/** The language to start in: the one that was chosen, else that of the browser. Anything unknown counts as not chosen. */
+export function firstLanguage(browser: string): 'de' | 'en' {
+  const chosen = setting('language');
+  if (chosen === 'de' || chosen === 'en') return chosen;
+  return /^de\b/i.test(browser) ? 'de' : 'en';
+}

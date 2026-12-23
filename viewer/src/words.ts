@@ -48,6 +48,7 @@ export interface Words {
   readonly toLight: string;
   readonly toDark: string;
   readonly present: string;
+  readonly leave: string;
   readonly otherLanguage: string;
   /** In that language. */
   readonly otherLanguageName: string;
@@ -158,6 +159,7 @@ export const english: Words = {
   toLight: 'Light',
   toDark: 'Dark',
   present: 'Present',
+  leave: 'Leave (Esc)',
   otherLanguage: 'DE',
   otherLanguageName: 'Sprache: Deutsch',
   keys: 'Keys and clicks',
@@ -168,8 +170,8 @@ export const english: Words = {
     ['Esc, empty floor', 'clear, then the whole line'],
     ['Drag, wheel, pinch', 'move and zoom'],
     ['Space', 'play or pause'],
-    ['← →', 'event before, event after'],
-    ['Shift ← →', 'breakdown, changeover or planned stop before, after'],
+    ['Arrow left, right', 'event before, event after'],
+    ['Shift with an arrow', 'breakdown, changeover or planned stop before, after'],
     ['+ −', 'faster, slower'],
     ['Tab', 'next station'],
     ['F', 'whole line'],
