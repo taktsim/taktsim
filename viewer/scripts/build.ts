@@ -44,3 +44,5 @@ for (const font of [
   'LICENSE-jetbrains-mono.txt',
 ])
   copyFileSync(here(`../../website/theme/fonts/${font}`), `${target}/${font}`);
+// The bundle keeps only three.js's copyright line; its licence asks for the whole text.
+copyFileSync(here('../node_modules/three/LICENSE'), `${target}/LICENSE-three.txt`);
