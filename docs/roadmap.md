@@ -615,7 +615,7 @@ means, fit beside any milestone.
 | --- | --- | --- |
 | D1 | Dropped with the engine in the browser (owner, 2026-12-23; ADR-0061); the others keep their numbers | |
 | D2 | The viewer renders every reference model with a symbol for every component type and passes visual regression tests | M30 |
-| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; in a run longer than 8 h the moment returns as soon as the block that holds it has arrived; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
+| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; in a very large line or a run longer than 8 h the moment returns as soon as the block that holds it has arrived, and the page says that it waits; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
 | D4 | The viewer shows the same state as the engine at any replayed event, shown at every event of every reference model, and `view focus` brings it to the named component at the stated time | the recording in M29, the viewer in M31; `view focus` in M32 |
 | D5 | The smoothness targets (spec §14, scrubbing among them) are met, or revised in an ADR, with measurements on the laptop ADR-0010 names | M31, M33 |
 | D6 | The viewer works with outside network access blocked, asks no other address than its own local server, and that server answers this machine only | M30b |

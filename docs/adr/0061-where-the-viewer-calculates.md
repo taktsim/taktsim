@@ -1,7 +1,7 @@
 # ADR-0061: taktsim calculates, the viewer plays a recording
 
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
-  (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23.
+  (§1), that D1 falls away, and what D3 promises for long runs and very large lines (§6), by the owner on 2026-12-23.
   §7 settled by a trial; the recorder made §2 (the number) and §7 (a block's end) exact; why a
   station waits is in the recording (§3, §4, PR #264), all 2026-12-23
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
@@ -87,10 +87,11 @@ produce the same blocks later, for the same page.
 
 ### 6. After an edit, the drawing first, then the moment
 
-The changed drawing appears within 1 s, and with it the moment shown, for a run of up to 8 h as in
-the target for jumps. In a longer run the moment returns as soon as the block that holds it has
-arrived, and the viewer says so while it waits: late in a run of weeks that can take more than 1 s,
-wherever the engine runs. If the new run ends before the moment, the viewer goes to its end and
+The changed drawing appears within 1 s, and with it the moment shown, on every reference model of
+up to 8 h. The engine has to play the changed line up to that moment again. Where more happens
+before it, the moment returns as soon as the block that holds it has arrived, and the viewer says
+so while it waits: 2.6 to 3.5 s with 500 stations on the laptop ADR-0010 names, longer late in a
+run of weeks. If the new run ends before the moment, the viewer goes to its end and
 says so.
 
 ### 7. What the trial settled
