@@ -90,6 +90,8 @@ export class App implements Listener {
   #said = '';
   #theme: ThemeName = 'dark';
   #startAt = Infinity;
+  /** When the first drawing was shown. */
+  #opened = Infinity;
   #selected = -1;
   #camera: Camera = { x: 0, z: 0, zoom: 20 };
   #goal: Camera = { x: 0, z: 0, zoom: 20 };
@@ -231,6 +233,7 @@ export class App implements Listener {
     this.#slider.setAttribute('aria-valuemax', String(Math.round(recording.horizon)));
     if (this.#link !== null) this.link(this.#link);
     if (old === null) {
+      this.#opened = now;
       this.#fit();
       Object.assign(this.#camera, this.#goal);
       if (!this.#calm.matches) {
@@ -451,6 +454,8 @@ export class App implements Listener {
     if (this.#pointed === null || recording === undefined || recording !== this.#playback.newest) return;
     const { component, time } = this.#pointed;
     this.#pointed = null;
+    // A page that opens at a moment, such as with `--at`: the person was nowhere before.
+    const opens = performance.now() - this.#opened < 1000 && this.#selected < 0 && !this.#moved;
     // Who has moved on by themselves since the last time wants to come back to here.
     if (this.#playback.movedOn || this.#brought !== this.#stands()) this.#stay();
     this.#left ??= {
@@ -472,6 +477,7 @@ export class App implements Listener {
       this.#goTo(part.index);
     }
     this.#brought = this.#stands();
+    if (opens) this.#stay();
   }
 
   /** What is selected, and where a person has put the view. */
