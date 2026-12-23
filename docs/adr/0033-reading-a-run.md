@@ -4,8 +4,8 @@
 - Changed since by PR #108 (details of §6 and §7), ADR-0035, ADR-0037, ADR-0039 and ADR-0041
   (message and state names), ADR-0047 (exit codes), ADR-0053 (§5, the dotted arrow) and
   issues #137 (§7, disk space) and #181 (§6, the id over one run; from v0.3 also §5, §6 and §7: calendars and times per
-  variant in the diagram, the store's place, selection, dry run, what is missing); the text
-  below is what holds now
+  variant in the diagram, the store's place, selection, dry run, what is missing), and in
+  v0.4 §2 (what a record says); the text below is what holds now
 - Full text, with the measurements and tests: `git show c6c70f4:docs/adr/0033-reading-a-run.md`
 
 Code and other records cite the section numbers and labels, so they stay as they were.
@@ -26,8 +26,13 @@ Every command is a function of `taktsim-run`. A domain names its messages
 ### 2. `trace query`: what a filter can name
 
 - A filter is a condition in the expression language over one record's fields: `index`,
-  `kind`, `time`, `component`, `from`, `seq`, `item`, `age`, `how`, `message`, `state`.
+  `kind`, `time`, `component`, `from`, `seq`, `item`, `age`, `how`, `message`, `state`,
+  `variant`, `order`.
 - It is checked against the run's stored model before the trace is opened.
+- **Only what the record itself says.** `item` is the unit it moves or its message names;
+  `variant` stands where a unit arrives and at a changeover, `order` where a unit is
+  released. Repeating them later would read every page from the start of the trace. A
+  model without variants or orders has no such field.
 - `age` counts from the item's creation, so it is not `lead_time`.
 - **U2.** A field a record lacks is unknown, in three-valued logic, so
   `kind == 'note' or item == 5` finds every note too.

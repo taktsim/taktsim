@@ -14,7 +14,7 @@ use std::num::NonZeroU32;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 use support::TempDir;
-use taktsim_components::{Flow, Registry, standard};
+use taktsim_components::{Flow, FlowMessage, Registry, standard};
 use taktsim_core::Disposal;
 use taktsim_model::Format;
 use taktsim_run::{
@@ -417,7 +417,9 @@ fn a_missing_field_is_unknown() {
     let or = records(&stored.walk(Some("kind == 'note' or item == 3"), &[10_000]));
     assert_eq!(
         or.len(),
-        notes + all.iter().filter(|r| r.item == Some(3)).count()
+        all.iter()
+            .filter(|r| r.kind == "note" || r.item == Some(3))
+            .count()
     );
     let not = records(&stored.walk(Some("not (item == 3)"), &[10_000]));
     assert!(not.iter().all(|r| r.item.is_some_and(|i| i != 3)));
@@ -427,8 +429,16 @@ fn a_missing_field_is_unknown() {
             .filter(|r| r.item.is_some_and(|i| i != 3))
             .count()
     );
+    // A note that names no unit is unknown in both, so neither finds it.
+    let silent = notes
+        - all
+            .iter()
+            .filter(|r| r.kind == "note" && r.item.is_some())
+            .count();
+    assert!(silent > 0);
     let and = records(&stored.walk(Some("kind == 'note' and item == 3"), &[10_000]));
-    assert_eq!(and, [] as [PageRecord; 0]);
+    let and_not = records(&stored.walk(Some("kind == 'note' and item != 3"), &[10_000]));
+    assert_eq!(and.len() + and_not.len() + silent, notes);
 }
 
 /// A cursor is valid only for its run, its filter and its index; garbage, another
@@ -499,8 +509,7 @@ fn a_cursor_past_the_end_is_refused() {
 fn age_is_the_time_since_creation() {
     let stored = Stored::new(LINE);
     let file = File::open(stored.trace_path()).unwrap();
-    let reader =
-        TraceReader::<_, taktsim_components::FlowMessage>::new(BufReader::new(file)).unwrap();
+    let reader = TraceReader::<_, FlowMessage>::new(BufReader::new(file)).unwrap();
     let mut born = BTreeMap::new();
     let mut expected = Vec::new();
     for (index, record) in reader.enumerate() {
@@ -514,8 +523,18 @@ fn age_is_the_time_since_creation() {
                 assert_eq!(*how, Disposal::Delivered);
                 Some(item.as_u64())
             }
-            Record::Event { item, .. } => item.map(taktsim_core::ItemId::as_u64),
-            Record::Note { .. } | Record::Decision { .. } => None,
+            Record::Event {
+                item: Some(item), ..
+            }
+            | Record::Event {
+                message: FlowMessage::CycleDone { item },
+                ..
+            }
+            | Record::Note {
+                message: FlowMessage::CycleStarted { item, .. } | FlowMessage::CycleDone { item },
+                ..
+            } => Some(item.as_u64()),
+            Record::Event { .. } | Record::Note { .. } | Record::Decision { .. } => None,
         };
         if let Some(item) = item {
             let age = record.time().as_nanos() - born[&item].as_nanos();
@@ -533,6 +552,113 @@ fn age_is_the_time_since_creation() {
         .map(|r| (r.index, r.age.unwrap()))
         .collect();
     assert_eq!(paged, expected);
+}
+
+/// Two orders of two variants through a machine that changes over, and an assembly.
+const ORDERED: &str = "format: \"1.0\"\nmodel: {name: ordered, seed: 7}\n\
+    experiment: {type: terminating, horizon: 4h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+    materials: [{id: bottle, unit: parts}]\n\
+    products: [{id: carton, bom: [{material: bottle, qty: 2 parts}]}]\n\
+    orders:\n\
+    - {id: A-1, product: carton, variant: still, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02T09:00\"}\n\
+    - {id: B-1, product: carton, variant: sparkling, quantity: 4 parts, release: \"2026-03-02\", due: \"2026-03-02T10:00\"}\n\
+    components:\n\
+    - {id: bottles, type: Source, material: bottle, releases: orders, variants: [still, sparkling]}\n\
+    - {id: fill, type: Machine, cycle_time: 24s, setup: {per_variant: 5min}}\n\
+    - {id: pack, type: Assembly, produces: carton, cycle_time: 45s}\n\
+    - {id: sink, type: Sink}\n\
+    flow: [[bottles, fill, pack, sink]]\n";
+
+/// A record gives the order, the variant and the unit its message states, by name, and
+/// they can be filtered on: checked against the messages in the trace itself.
+#[test]
+fn a_record_says_its_order_variant_and_unit() {
+    let stored = Stored::new(ORDERED);
+    let file = File::open(stored.trace_path()).unwrap();
+    let reader = TraceReader::<_, FlowMessage>::new(BufReader::new(file)).unwrap();
+    let mut variants = BTreeMap::new();
+    let mut orders = BTreeMap::new();
+    let mut expected = Vec::new();
+    for record in reader {
+        let record = record.unwrap();
+        let (message, carried) = match &record {
+            Record::Event { message, item, .. } => (Some(message), *item),
+            Record::Note { message, .. } | Record::Decision { message, .. } => {
+                (Some(message), None)
+            }
+            Record::ItemCreated { item, .. } | Record::ItemDisposed { item, .. } => {
+                (None, Some(*item))
+            }
+        };
+        let (mut item, mut variant, mut order) = (carried, None, None);
+        match message {
+            Some(FlowMessage::VariantName { id, name }) => {
+                variants.insert(*id, name.clone());
+                variant = Some(name.clone());
+            }
+            Some(FlowMessage::OrderName { order: number, id }) => {
+                orders.insert(*number, id.clone());
+                order = Some(id.clone());
+            }
+            Some(FlowMessage::Arrive(attrs)) => variant = Some(variants[&attrs.variant].clone()),
+            Some(FlowMessage::Changeover { to, .. }) => variant = Some(variants[to].clone()),
+            Some(FlowMessage::Released {
+                item: named,
+                order: number,
+            }) => {
+                item = Some(*named);
+                order = Some(orders[number].clone());
+            }
+            Some(
+                FlowMessage::CycleStarted { item: named, .. }
+                | FlowMessage::CycleDone { item: named }
+                | FlowMessage::Assembled { item: named, .. },
+            ) => item = Some(*named),
+            _ => {}
+        }
+        expected.push((item.map(taktsim_core::ItemId::as_u64), variant, order));
+    }
+    let said = |r: PageRecord| (r.item, r.variant, r.order);
+    let found: Vec<_> = records(&stored.walk(None, &[500]))
+        .into_iter()
+        .map(said)
+        .collect();
+    assert_eq!(found, expected);
+
+    // An order's units are the ones released for it: 2 bottles for each carton.
+    let released = |order: &str| {
+        let filter = format!("message == 'released' and order == '{order}'");
+        records(&stored.walk(Some(&filter), &[3])).len()
+    };
+    assert_eq!((released("A-1"), released("B-1")), (10, 8));
+    let changes = records(&stored.walk(
+        Some("message == 'changeover' and variant == 'sparkling'"),
+        &[10],
+    ));
+    assert_ne!(changes, [] as [PageRecord; 0]);
+    assert!(changes.iter().all(|r| r.component == "fill"));
+    // A cursor reads on without the start of the trace, and says the same.
+    let whole = records(&stored.walk(Some("variant == 'still'"), &[10_000]));
+    assert_eq!(
+        records(&stored.walk(Some("variant == 'still'"), &[4])),
+        whole
+    );
+
+    let failure = stored.page(Some("order == 'C-1'"), 5, None).unwrap_err();
+    assert_eq!(type_of(&failure), "trace.filter");
+}
+
+/// A model without variants or orders has neither field: no record repeats `default`,
+/// and a filter that names one is refused before the trace is opened.
+#[test]
+fn a_model_without_variants_or_orders_has_no_such_field() {
+    let stored = Stored::new(LINE);
+    let all = records(&stored.walk(None, &[10_000]));
+    assert!(all.iter().all(|r| r.variant.is_none() && r.order.is_none()));
+    for filter in ["variant == 'default'", "order == 'A-1'"] {
+        let failure = stored.page(Some(filter), 5, None).unwrap_err();
+        assert_eq!(type_of(&failure), "trace.filter", "{filter}");
+    }
 }
 
 /// `age` is printed only when the filter names it.

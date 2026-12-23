@@ -172,9 +172,10 @@ pub(crate) struct TraceQueryArgs {
     #[arg(value_name = "RUN_ID")]
     pub(crate) run_id: RunId,
     /// Which records: a condition over index, kind, time, component, from, seq, item,
-    /// age, how, message and state, such as `kind == 'item_disposed' and age > 20min`.
+    /// age, how, message, state, variant and order, such as `kind == 'item_disposed' and age > 20min`.
     /// A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every
-    /// note, `not (item == 5)` for no note. Without a filter, the page holds every record.
+    /// note, `not (item == 5)` for no record without an item. Without a filter, the page
+    /// holds every record.
     #[arg(long, value_name = "FILTER")]
     pub(crate) filter: Option<String>,
     /// The most records on the page, from 1 to 10000.
