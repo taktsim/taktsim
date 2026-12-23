@@ -356,16 +356,58 @@ fn expression_errors_in_scalars_with_escapes_point_at_the_scalar() {
     let catalog = support::catalog();
     let model = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 8h}\n\
                  components: [{id: s, type: Sink}, {id: t, type: Sink}]\nflow: [[s, t]]\n\
-                 observe:\n  - \"thr\\x6Fughput(snk)\"\n  - >-\n    throughput(\n    tt)\n";
+                 observe:\n  - \"thr\\x6Fughput(snk)\"\n  - >-\n    throughput(\n    tt)\n  - >- # why\n    throughput(uu)\n";
     let errors = Loader::new(&catalog)
         .load_str(model, Format::Yaml)
         .unwrap_err();
-    // Exact columns where the text is as written; the scalar's start
-    // where escapes or folding change it (for a block scalar, the start of
-    // its content).
+    // Exact columns where the text is as written, also below a `>`; the
+    // scalar's start where escapes or folding change it (for a block scalar,
+    // its `|` or `>`).
     assert_eq!(
         summary(&errors),
-        ["observe[0] @ 7:5 Expression", "observe[1] @ 9:5 Expression"]
+        [
+            "observe[0] @ 7:5 Expression",
+            "observe[1] @ 8:5 Expression",
+            "observe[2] @ 12:16 Expression"
+        ]
+    );
+}
+
+#[test]
+fn expression_errors_in_block_scalars_point_into_the_text() {
+    let catalog = support::catalog();
+    let head = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 8h}\n\
+                components: [{id: s, type: Sink}, {id: t, type: Sink}]\nflow: [[s, t]]\nobserve:\n";
+    let at = |observe: &str| {
+        let errors = Loader::new(&catalog)
+            .load_str(&format!("{head}{observe}"), Format::Yaml)
+            .unwrap_err();
+        summary(&errors)
+    };
+    for (observe, place) in [
+        ("  - >\n    throughput(uu)\n", "8:16"),
+        ("  - |\n    throughput(uu)\n", "8:16"),
+        ("  - |+\n    throughput(uu)\n\n", "8:16"),
+        ("  - >\r\n    throughput(uu)\r\n", "8:16"),
+        // Two spaces of the text's own, below an indent of four.
+        ("  - >2-\n      throughput(uu)\n", "8:18"),
+        // Nothing to point into: the indicator, not the line below.
+        ("  - >-\n", "7:5"),
+        ("  - |\n\n", "7:5"),
+        ("  - >\n\n    throughput(uu)\n", "7:5"),
+    ] {
+        assert_eq!(
+            at(observe),
+            [format!("observe[0] @ {place} Expression")],
+            "{observe:?}"
+        );
+    }
+    assert_eq!(
+        at("  - >-\n  - throughput(uu)\n"),
+        [
+            "observe[0] @ 7:5 Expression",
+            "observe[1] @ 8:16 Expression"
+        ]
     );
 }
 
