@@ -1,7 +1,7 @@
 //! The metrics a run reports, by kind, for an agent writing a checks file before it
 //! has a run (issue #133, ADR-0045): `taktsim describe` lists them under `metrics`.
 
-use taktsim_components::{Domain, Registry};
+use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_model::expr::Arity;
 use taktsim_model::{Encode, Fields, Json, Record};
 
@@ -25,6 +25,8 @@ const ITEMS_ALIVE: &str = "items_alive";
 /// assert_eq!(throughput.forms, ["throughput(<id>)"]);
 /// assert_eq!(throughput.unit, "items/s");
 /// assert!(throughput.comparable);
+/// let lead_time = kinds.iter().find(|k| k.name == "lead_time").ok_or("lead_time")?;
+/// assert!(lead_time.meaning.as_ref().is_some_and(|m| m.starts_with("From when the first station")));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +42,9 @@ pub struct MetricKind {
     pub takes: Vec<String>,
     /// The unit of its values.
     pub unit: String,
+    /// What its name does not say, where a reader could take it for something else: from
+    /// when it counts, or over which time.
+    pub meaning: Option<String>,
     /// Whether a checks file can name it, so that `compare` checks it (ADR-0036).
     pub comparable: bool,
     /// Whether a model can name it in `observe` and `experiment.precision`; one of the
@@ -54,6 +59,7 @@ impl Encode for MetricKind {
             .with("forms", &self.forms)
             .with("takes", &self.takes)
             .with("unit", &self.unit)
+            .with_optional("meaning", self.meaning.as_ref())
             .with("comparable", &self.comparable)
             .with("observable", &self.observable)
     }
@@ -64,7 +70,7 @@ impl Record for MetricKind {
     const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true, observable: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("MetricKind");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`order_on_time()` and the like) only in `observe`, in a model with `orders`.",
+        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type; `meaning` what its name does not say, such as from when it counts. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`order_on_time()` and the like) only in `observe`, in a model with `orders`.",
     );
     const OPEN: bool = true;
 
@@ -73,6 +79,7 @@ impl Record for MetricKind {
         let forms = fields.required("forms");
         let takes = fields.required("takes");
         let unit = fields.required("unit");
+        let meaning = fields.optional("meaning");
         let comparable = fields.required("comparable");
         let observable = fields.required("observable");
         Some(Self {
@@ -80,6 +87,7 @@ impl Record for MetricKind {
             forms: forms?,
             takes: takes?,
             unit: unit?,
+            meaning: meaning?,
             comparable: comparable?,
             observable: observable?,
         })
@@ -104,6 +112,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         forms: vec![format!("{name}(<id>)")],
         takes: vec![],
         unit: ITEMS.to_owned(),
+        meaning: None,
         comparable: false,
         observable: false,
     });
@@ -112,6 +121,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         forms: vec![ITEMS_ALIVE.to_owned()],
         takes: vec![],
         unit: ITEMS.to_owned(),
+        meaning: None,
         comparable: false,
         observable: false,
     };
@@ -123,10 +133,43 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
             .map(|types| types.iter().cloned().collect())
             .unwrap_or_default(),
         unit: kpi_unit(kpi).to_owned(),
+        meaning: meaning(kpi).map(str::to_owned),
         comparable: is_comparable(kpi),
         observable: true,
     });
     counts.chain([alive]).chain(kpis).collect()
+}
+
+/// What a KPI's name does not say, for a reader who has only the program: what agents
+/// took for a mistake in their model (issue #181). ADR-0025 §2 and §3, ADR-0022 §4,
+/// ADR-0039 and ADR-0056 §5 define them.
+const fn meaning(kpi: Kpi) -> Option<&'static str> {
+    match kpi {
+        Kpi::Transit => Some(
+            "From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source.",
+        ),
+        Kpi::AwaitingRelease => {
+            Some("Units created that nothing has room for yet; not in `wip()` nor `lead_time`.")
+        }
+        Kpi::StateShares => Some(
+            "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
+        ),
+        Kpi::InProgress => Some("Of the whole time, nights too; units in a cycle over places."),
+        Kpi::Oee => Some("Of planned time, without `off`. Waiting and `setup` lower it."),
+        Kpi::ChangeoverShare | Kpi::HeldUpShare => Some("Of planned time, without `off`."),
+        Kpi::GroupLeadTime => Some("From the release date, not the first unit's start."),
+        Kpi::Deliveries
+        | Kpi::Occupancy
+        | Kpi::Outcomes
+        | Kpi::OutcomeShares
+        | Kpi::Changeovers
+        | Kpi::GroupStatuses
+        | Kpi::GroupLateness
+        | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
+        | Kpi::GroupCompletion
+        | Kpi::GroupLosses => None,
+    }
 }
 
 /// How a run names a KPI called `name` that takes `arity` components: `name(<id>)` and

@@ -43,12 +43,35 @@ fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
         .filter_map(|entry| Some((entry["properties"]["type"]["const"].as_str()?, entry)))
 }
 
+/// The sections of a model file that have a schema of their own (issue #181): the
+/// top-level keys of the model schema `model`, in its order, but for `format`, a fixed
+/// word, and `model`, the name of the whole schema.
+fn sections(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
+    model["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, schema)| (key.as_str(), schema))
+        .filter(|(key, _)| !["format", "model"].contains(key))
+}
+
+/// A part of the model schema `model` as a schema of its own, with only the `$defs` it
+/// reaches.
+fn part(model: &Json, name: &str, schema: &Json) -> Json {
+    schema
+        .clone()
+        .with("$schema", &"https://json-schema.org/draft/2020-12/schema")
+        .with("title", &name)
+        .with("$defs", &reached_defs(schema, &model["$defs"]))
+}
+
 /// The schema called `name`, given the model schema `model` of a package (for the
 /// standard catalog, `taktsim_components::standard_schema`): `all` and `model` give
 /// `model` itself; `result`, `validation`, `error`, `trace-page`, `diagram`,
 /// `store-listing` and `removal` the documents of this crate;
-/// a component type its entry of `$defs.Component`, with only the `$defs` its
-/// references reach, directly or through each other (ADR-0045 §4). `None` for any
+/// a component type its entry of `$defs.Component`, and a section of a model file, such
+/// as `orders`, what stands under that key, each with only the `$defs` its references
+/// reach, directly or through each other (ADR-0045 §4). `None` for any
 /// other name; [`schema_names`] lists those there are.
 ///
 /// ```
@@ -60,6 +83,8 @@ fn component_entries(model: &Json) -> impl Iterator<Item = (&str, &Json)> {
 /// assert!(machine["$defs"]["Distribution"].as_object().is_some());
 /// // Only what Machine reaches: not the other components' entries.
 /// assert!(machine["$defs"]["Component"].as_object().is_none());
+/// let orders = schema_named(&model, "orders").ok_or("a section")?;
+/// assert!(orders["$defs"]["Order"].as_object().is_some());
 /// assert_eq!(schema_named(&model, "all"), Some(model.clone()));
 /// assert_eq!(schema_named(&model, "Conveyor"), None);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -83,15 +108,10 @@ pub fn schema_named(model: &Json, name: &str) -> Option<Json> {
         "result-summary" => Some(crate::summary::result_summary_schema()),
         "comparison-summary" => Some(crate::summary::comparison_summary_schema()),
         "what-if-summary" => Some(crate::summary::what_if_summary_schema()),
-        type_name => component_entries(model)
-            .find(|(found, _)| *found == type_name)
-            .map(|(_, entry)| {
-                entry
-                    .clone()
-                    .with("$schema", &"https://json-schema.org/draft/2020-12/schema")
-                    .with("title", &type_name)
-                    .with("$defs", &reached_defs(entry, &model["$defs"]))
-            }),
+        name => component_entries(model)
+            .chain(sections(model))
+            .find(|(found, _)| *found == name)
+            .map(|(_, schema)| part(model, name, schema)),
     }
 }
 
@@ -144,19 +164,25 @@ fn refs(value: &Json, out: &mut Vec<String>) {
 }
 
 /// Every name [`schema_named`] answers for the model schema `model`:
-/// [`SCHEMA_NAMES`], then its component types in its order.
+/// [`SCHEMA_NAMES`], then its component types and the sections of a model file, each in
+/// its order.
 ///
 /// ```
 /// let model = taktsim_components::standard_schema()?;
 /// let names = taktsim_run::schema_names(&model);
 /// assert_eq!(names[..17], taktsim_run::SCHEMA_NAMES);
-/// assert_eq!(names[17..], ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
+/// assert_eq!(names[17..26], ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
+/// assert!(names[26..].contains(&"orders"));
 /// # Ok::<(), taktsim_model::CatalogError>(())
 /// ```
 #[must_use]
 pub fn schema_names(model: &Json) -> Vec<&str> {
     SCHEMA_NAMES
         .into_iter()
-        .chain(component_entries(model).map(|(name, _)| name))
+        .chain(
+            component_entries(model)
+                .chain(sections(model))
+                .map(|(name, _)| name),
+        )
         .collect()
 }

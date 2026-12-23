@@ -116,7 +116,17 @@
             "ShiftCalendar",
             "Sink",
             "Source",
-            "Split"
+            "Split",
+            "components",
+            "control",
+            "experiment",
+            "flow",
+            "include",
+            "materials",
+            "observe",
+            "orders",
+            "products",
+            "shifts"
           ],
           "help": "What to print the schema of",
           "name": "<type>",
@@ -171,7 +181,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -2067,6 +2077,7 @@
       "forms": [
         "held(<id>)"
       ],
+      "meaning": "Units created that nothing has room for yet; not in `wip()` nor `lead_time`.",
       "name": "held",
       "observable": true,
       "takes": [
@@ -2091,6 +2102,7 @@
       "forms": [
         "lead_time(<id>)"
       ],
+      "meaning": "From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source.",
       "name": "lead_time",
       "observable": true,
       "takes": [
@@ -2103,6 +2115,7 @@
       "forms": [
         "oee(<id>)"
       ],
+      "meaning": "Of planned time, without `off`. Waiting and `setup` lower it.",
       "name": "oee",
       "observable": true,
       "takes": [
@@ -2138,6 +2151,7 @@
       "forms": [
         "order_lead_time()"
       ],
+      "meaning": "From the release date, not the first unit's start.",
       "name": "order_lead_time",
       "observable": true,
       "takes": [],
@@ -2200,6 +2214,7 @@
       "forms": [
         "setup_share(<id>)"
       ],
+      "meaning": "Of planned time, without `off`.",
       "name": "setup_share",
       "observable": true,
       "takes": [
@@ -2230,6 +2245,7 @@
       "forms": [
         "state_shares(<id>)"
       ],
+      "meaning": "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
       "name": "state_shares",
       "observable": true,
       "takes": [
@@ -2248,6 +2264,7 @@
       "forms": [
         "stop_share(<id>)"
       ],
+      "meaning": "Of planned time, without `off`.",
       "name": "stop_share",
       "observable": true,
       "takes": [
@@ -2272,6 +2289,7 @@
       "forms": [
         "utilization(<id>)"
       ],
+      "meaning": "Of the whole time, nights too; units in a cycle over places.",
       "name": "utilization",
       "observable": true,
       "takes": [
@@ -2463,7 +2481,7 @@
         "type": "object"
       },
       "MetricKind": {
-        "description": "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`order_on_time()` and the like) only in `observe`, in a model with `orders`.",
+        "description": "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type; `meaning` what its name does not say, such as from when it counts. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`order_on_time()` and the like) only in `observe`, in a model with `orders`.",
         "properties": {
           "comparable": {
             "type": "boolean"
@@ -2473,6 +2491,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "meaning": {
+            "type": "string"
           },
           "name": {
             "type": "string"

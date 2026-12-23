@@ -151,7 +151,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -1496,8 +1496,8 @@ fn exit_code_help(codes: impl Iterator<Item = (u8, &'static str)>) -> String {
 }
 
 /// The names `taktsim schema` takes, as its error for another name lists them: the
-/// documents `taktsim-run` has a schema of, `describe`, then the component types of
-/// `model`, a model schema. `describe` lists them as the allowed values of `<type>`
+/// documents `taktsim-run` has a schema of, `describe`, then the component types and
+/// the sections of `model`, a model schema. `describe` lists them as the allowed values of `<type>`
 /// from here too, so the two cannot drift apart.
 pub(crate) fn schema_type_names(model: &Json) -> Vec<&str> {
     let mut names = schema_names(model);

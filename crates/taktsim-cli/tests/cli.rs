@@ -625,7 +625,34 @@ fn describe_lists_every_name_schema_takes() {
     for name in accepted {
         assert!(listed.iter().any(|l| l == name), "{name} is not listed");
     }
-    for name in ["machine", "Describe", "trace_page", "Conveyor", "ALL"] {
+    // Each section of a model file, small enough for an agent's shell, which cuts at
+    // 30,000 characters (issue #181); `format` has nothing to say, and `model` is all.
+    let model = dir.taktsim(&["schema", "model"]).json();
+    for (key, section) in model["properties"].as_object().unwrap() {
+        if ["format", "model"].contains(&key.as_str()) {
+            continue;
+        }
+        assert!(listed.contains(key), "{key} is not listed");
+        let printed = dir.taktsim(&["schema", key]);
+        assert!(
+            printed.stdout.len() < 30_000 || key == "components",
+            "{key}"
+        );
+        let printed = printed.json();
+        assert_eq!(printed["title"].as_str(), Some(key.as_str()));
+        for (name, value) in section.as_object().unwrap() {
+            assert_eq!(&printed[name.as_str()], value, "{key}.{name}");
+        }
+    }
+    for name in [
+        "machine",
+        "Orders",
+        "format",
+        "Describe",
+        "trace_page",
+        "Conveyor",
+        "ALL",
+    ] {
         assert_eq!(dir.taktsim(&["schema", name]).code, 1, "{name}");
         assert!(!listed.iter().any(|l| l == name), "{name}");
     }

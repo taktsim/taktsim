@@ -22,39 +22,39 @@ With `--format json`, an error is one JSON line on stderr, with its `type`, `pat
 
 ## Metrics
 
-What a run reports, by kind: its forms, the component types it takes, its unit, and whether `compare` can check it. A check names one form, such as `throughput(sink)`.
+What a run reports, by kind: its forms, the component types it takes, its unit, whether `compare` can check it, and what its name does not say. A check names one form, such as `throughput(sink)`.
 
-| Metric | Forms | Takes | Unit | Comparable |
-| --- | --- | --- | --- | --- |
-| `created` | `created(<id>)` | any | items | no |
-| `delivered` | `delivered(<id>)` | any | items | no |
-| `scrapped` | `scrapped(<id>)` | any | items | no |
-| `consumed` | `consumed(<id>)` | any | items | no |
-| `items_alive` | `items_alive` | any | items | no |
-| `held` | `held(<id>)` | `Source` | items | no |
-| `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |
-| `lead_time` | `lead_time(<id>)` | `Sink` | s | yes |
-| `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes |
-| `order_completion` | `order_completion()` | any | s | no |
-| `order_lateness` | `order_lateness()` | any | s | no |
-| `order_lead_time` | `order_lead_time()` | any | s | no |
-| `order_on_time` | `order_on_time()` | any | share | no |
-| `order_on_time_in_full` | `order_on_time_in_full()` | any | share | no |
-| `order_scrapped` | `order_scrapped()` | any | items | no |
-| `order_status` | `order_status()` | any | orders | no |
-| `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |
-| `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes |
-| `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |
-| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes |
-| `stop_share` | `stop_share(<id>)` | `Line` | share | no |
-| `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |
-| `utilization` | `utilization(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | no |
-| `wip` | `wip(<id>)`, `wip()` | `Assembly`, `Buffer`, `Inspection`, `Machine`, `Split` | items | yes |
+| Metric | Forms | Takes | Unit | Comparable | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `created` | `created(<id>)` | any | items | no |  |
+| `delivered` | `delivered(<id>)` | any | items | no |  |
+| `scrapped` | `scrapped(<id>)` | any | items | no |  |
+| `consumed` | `consumed(<id>)` | any | items | no |  |
+| `items_alive` | `items_alive` | any | items | no |  |
+| `held` | `held(<id>)` | `Source` | items | no | Units created that nothing has room for yet; not in `wip()` nor `lead_time`. |
+| `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |  |
+| `lead_time` | `lead_time(<id>)` | `Sink` | s | yes | From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source. |
+| `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes | Of planned time, without `off`. Waiting and `setup` lower it. |
+| `order_completion` | `order_completion()` | any | s | no |  |
+| `order_lateness` | `order_lateness()` | any | s | no |  |
+| `order_lead_time` | `order_lead_time()` | any | s | no | From the release date, not the first unit's start. |
+| `order_on_time` | `order_on_time()` | any | share | no |  |
+| `order_on_time_in_full` | `order_on_time_in_full()` | any | share | no |  |
+| `order_scrapped` | `order_scrapped()` | any | items | no |  |
+| `order_status` | `order_status()` | any | orders | no |  |
+| `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |  |
+| `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time, without `off`. |
+| `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |  |
+| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. |
+| `stop_share` | `stop_share(<id>)` | `Line` | share | no | Of planned time, without `off`. |
+| `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |  |
+| `utilization` | `utilization(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | no | Of the whole time, nights too; units in a cycle over places. |
+| `wip` | `wip(<id>)`, `wip()` | `Assembly`, `Buffer`, `Inspection`, `Machine`, `Split` | items | yes |  |
 
 ## Commands
 
 - [`describe`](#taktsim-describe): Print the list of commands and the exit codes, or all about one command, as one JSON document
-- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
+- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
 - [`validate`](#taktsim-validate): Check a model without running it; with `--set`, return the new version
 - [`run`](#taktsim-run): Run a model and keep the run in the run store
 - [`render`](#taktsim-render): Draw a model's flow as a Mermaid diagram, for a person to check that it is their line
@@ -95,7 +95,7 @@ taktsim describe run
 
 ## `taktsim schema`
 
-Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
 
 - Writes: nothing.
 - Long-running: no.
@@ -103,7 +103,7 @@ Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`,
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
