@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io::Read;
 
 use taktsim_components::{Domain, Kpi, Ports, RENAMED_KPIS, Registry, Roles};
-use taktsim_core::{Disposal, ItemCounts};
+use taktsim_core::{Disposal, ItemCounts, TraceRecord};
 use taktsim_model::Document;
 use taktsim_model::expr::ExprKind;
 use taktsim_stats::{LeadTimes, PlaceKpis};
@@ -221,10 +221,127 @@ pub(crate) enum FoldError {
 }
 
 /// The type of an error line for what the bridge found.
-const fn bridge_type(error: &BridgeError) -> &'static str {
+pub(crate) const fn bridge_type(error: &BridgeError) -> &'static str {
     match error {
-        BridgeError::Stats(_) => "run.kpi_conservation",
+        BridgeError::Stats(_) | BridgeError::Unknown { .. } => "run.kpi_conservation",
         BridgeError::UndeclaredState { .. } => "run.kpi_undeclared_state",
+    }
+}
+
+/// The fold of a run, record by record: from a stored trace ([`fold`]), or while the run
+/// goes on (`unstored.rs`).
+pub(crate) struct Folding<'a> {
+    bridge: Bridge<'a>,
+    rows: Vec<Row>,
+    last_event: SimTime,
+    alive: u64,
+    peak_alive: u64,
+    shifts: Vec<Vec<ShiftRows>>,
+    cursor: ShiftCursor,
+}
+
+impl<'a> Folding<'a> {
+    /// Of a run of the components `places`, its KPIs over `window`.
+    pub(crate) fn new(places: &'a Places, window: Window) -> Result<Self, BridgeError> {
+        let rows = vec![Row::default(); places.len()];
+        let shifts: Vec<Vec<ShiftRows>> = places
+            .shift_windows(window.start)
+            .into_iter()
+            .map(|calendar| {
+                calendar
+                    .into_iter()
+                    .map(|(index, window)| ShiftRows {
+                        index,
+                        window,
+                        rows: rows.clone(),
+                    })
+                    .collect()
+            })
+            .collect();
+        Ok(Self {
+            bridge: Bridge::new(places, window)?,
+            rows,
+            last_event: SimTime::START,
+            alive: 0,
+            peak_alive: 0,
+            cursor: ShiftCursor(vec![0; shifts.len()]),
+            shifts,
+        })
+    }
+
+    /// Folds one record.
+    pub(crate) fn push<D: Domain>(
+        &mut self,
+        record: &TraceRecord<'_, D::Message>,
+    ) -> Result<(), BridgeError> {
+        match record {
+            TraceRecord::Event { time, .. } => self.last_event = *time,
+            TraceRecord::ItemCreated { by, time, .. } => {
+                if let Some(row) = self.rows.get_mut(by.index()) {
+                    row.created += 1;
+                }
+                self.cursor.each_at(&mut self.shifts, *time, |shift| {
+                    if let Some(row) = shift.get_mut(by.index()) {
+                        row.created += 1;
+                    }
+                });
+                self.alive = self.alive.saturating_add(1);
+                self.peak_alive = self.peak_alive.max(self.alive);
+            }
+            TraceRecord::ItemDisposed { by, how, time, .. } => {
+                self.alive = self.alive.saturating_sub(1);
+                if let Some(row) = self.rows.get_mut(by.index()) {
+                    row.dispose(*how);
+                }
+                self.cursor.each_at(&mut self.shifts, *time, |shift| {
+                    if let Some(row) = shift.get_mut(by.index()) {
+                        row.dispose(*how);
+                    }
+                });
+            }
+            // A note or a decision moves no unit.
+            TraceRecord::Note { .. } | TraceRecord::Decision { .. } => {}
+        }
+        self.bridge.push::<D>(record)
+    }
+
+    /// What `error`, found by this fold, says of the run, with its last records `recent`.
+    pub(crate) fn failed(&self, error: &BridgeError, recent: Vec<String>) -> FoldError {
+        FoldError::Kpi {
+            type_name: bridge_type(error),
+            message: error.to_string(),
+            last_event: self.last_event,
+            recent,
+        }
+    }
+
+    /// The fold of a run that ended at `end`, with its last records `recent`.
+    pub(crate) fn finish(self, end: SimTime, recent: Vec<String>) -> Result<Fold, FoldError> {
+        let last_event = self.last_event;
+        let kpis = self.bridge.finish(end).map_err(|error| FoldError::Kpi {
+            type_name: bridge_type(&error),
+            message: error.to_string(),
+            last_event,
+            recent: recent.clone(),
+        })?;
+        Ok(Fold {
+            rows: self.rows,
+            last_event,
+            recent,
+            kpis,
+            peak_alive: self.peak_alive,
+            shifts: self.shifts,
+        })
+    }
+}
+
+/// The failure of a fold that could not begin: a bug in the window it was asked for.
+pub(crate) fn no_fold(error: &BridgeError) -> FoldError {
+    FoldError::Kpi {
+        type_name: "internal.stats",
+        message: error.to_string(),
+        last_event: SimTime::START,
+        recent: Vec::new(),
     }
 }
 
@@ -237,31 +354,8 @@ pub(crate) fn fold<R: Read, D: Domain>(
     window: Window,
 ) -> Result<Fold, FoldError> {
     let names = reader.header().components.clone();
-    let mut rows = vec![Row::default(); names.len()];
-    let mut last_event = SimTime::START;
     let mut recent = VecDeque::with_capacity(RECENT);
-    let mut bridge = Bridge::new(places, window).map_err(|error| FoldError::Kpi {
-        type_name: "internal.stats",
-        message: error.to_string(),
-        last_event,
-        recent: Vec::new(),
-    })?;
-    let (mut alive, mut peak_alive) = (0_u64, 0_u64);
-    let mut shifts: Vec<Vec<ShiftRows>> = places
-        .shift_windows(window.start)
-        .into_iter()
-        .map(|calendar| {
-            calendar
-                .into_iter()
-                .map(|(index, window)| ShiftRows {
-                    index,
-                    window,
-                    rows: vec![Row::default(); names.len()],
-                })
-                .collect()
-        })
-        .collect();
-    let mut cursor = ShiftCursor(vec![0; shifts.len()]);
+    let mut folding = Folding::new(places, window).map_err(|error| no_fold(&error))?;
     let as_text = |recent: &VecDeque<Record<D::Message>>| -> Vec<String> {
         recent
             .iter()
@@ -269,73 +363,27 @@ pub(crate) fn fold<R: Read, D: Domain>(
             .collect()
     };
     while let Some(record) = reader.next_record().map_err(FoldError::Read)? {
-        match &record {
-            Record::Event { time, .. } => last_event = *time,
-            Record::ItemCreated { by, time, .. } => {
-                if let Some(row) = rows.get_mut(by.index()) {
-                    row.created += 1;
-                }
-                cursor.each_at(&mut shifts, *time, |shift| {
-                    if let Some(row) = shift.get_mut(by.index()) {
-                        row.created += 1;
-                    }
-                });
-                alive = alive.saturating_add(1);
-                peak_alive = peak_alive.max(alive);
-            }
-            Record::ItemDisposed { by, how, time, .. } => {
-                alive = alive.saturating_sub(1);
-                if let Some(row) = rows.get_mut(by.index()) {
-                    row.dispose(*how);
-                }
-                cursor.each_at(&mut shifts, *time, |shift| {
-                    if let Some(row) = shift.get_mut(by.index()) {
-                        row.dispose(*how);
-                    }
-                });
-            }
-            // A note or a decision moves no unit.
-            Record::Note { .. } | Record::Decision { .. } => {}
-        }
-        let pushed = bridge.push::<D>(&record);
+        let pushed = folding.push::<D>(&record.as_trace());
         if recent.len() == RECENT {
             recent.pop_front();
         }
         recent.push_back(record);
         if let Err(error) = pushed {
-            return Err(FoldError::Kpi {
-                type_name: bridge_type(&error),
-                message: error.to_string(),
-                last_event,
-                recent: as_text(&recent),
-            });
+            return Err(folding.failed(&error, as_text(&recent)));
         }
     }
-    let recent_text = as_text(&recent);
+    let recent = as_text(&recent);
     let Some(end) = reader.summary().and_then(|summary| summary.end) else {
         return Err(FoldError::Kpi {
             type_name: "run.kpi_no_end",
             message:
                 "the trace does not state how the run ended, so a time-weighted value has no window"
                     .to_owned(),
-            last_event,
-            recent: recent_text,
+            last_event: folding.last_event,
+            recent,
         });
     };
-    let kpis = bridge.finish(end.time).map_err(|error| FoldError::Kpi {
-        type_name: bridge_type(&error),
-        message: error.to_string(),
-        last_event,
-        recent: recent_text.clone(),
-    })?;
-    Ok(Fold {
-        rows,
-        last_event,
-        recent: recent_text,
-        kpis,
-        peak_alive,
-        shifts,
-    })
+    folding.finish(end.time, recent)
 }
 
 impl Row {

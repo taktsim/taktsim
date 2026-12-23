@@ -73,7 +73,7 @@ pub use difference::{
     VerdictInterval, paired_difference, verdict, welch_difference,
 };
 pub use error::StatsError;
-pub use groups::{GroupFold, GroupKpis};
+pub use groups::{GroupChange, GroupFold, GroupKpis, ItemGroups};
 pub use interval::{ConfidenceInterval, Summary};
 pub use judge::{
     Basis, GapInterval, Judgement, Method, NotJudged, Side, Verdict, basis, judge, welch_df,

@@ -112,12 +112,7 @@ pub fn diagram_schema() -> Json {
 
 /// Text in a quoted Mermaid label: `"`, `#`, `<`, `>`, `&` and the backtick as
 /// entities, a line break as `<br/>` (ADR-0033 §5).
-///
-/// ```
-/// assert_eq!(taktsim_run::mermaid_escape("a < \"b\" #1"), "a #lt; #quot;b#quot; #35;1");
-/// ```
-#[must_use]
-pub fn mermaid_escape(text: &str) -> String {
+fn mermaid_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -409,4 +404,48 @@ pub fn render_with<D: Domain>(
         system_hash: model.system_hash(),
         text: diagram_of(registry, &model)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::mermaid_escape;
+
+    #[test]
+    fn an_escaped_label_reads_so() {
+        assert_eq!(mermaid_escape("a < \"b\" #1"), "a #lt; #quot;b#quot; #35;1");
+    }
+
+    /// Undoes [`mermaid_escape`], to show that it loses nothing.
+    fn unescape(text: &str) -> String {
+        text.replace("<br/>", "\n")
+            .replace("#quot;", "\"")
+            .replace("#lt;", "<")
+            .replace("#gt;", ">")
+            .replace("#amp;", "&")
+            .replace("#96;", "`")
+            .replace("#35;", "#")
+    }
+
+    proptest! {
+        /// A label holds no `"`, `<`, `>`, `&` or backtick of its own, every `#` starts
+        /// an entity, and the text can be read back.
+        #[test]
+        fn labels_are_escaped(text in "[a-z0-9 \"#<>&`'=.-]{0,40}") {
+            let escaped = mermaid_escape(&text);
+            let bare = escaped.replace("<br/>", "");
+            for c in ['"', '<', '>', '&', '`'] {
+                prop_assert!(!bare.contains(c), "{:?} -> {:?}", text, escaped);
+            }
+            for (at, _) in escaped.match_indices('#') {
+                let rest = &escaped[at..];
+                prop_assert!(
+                    ["#quot;", "#35;", "#lt;", "#gt;", "#amp;", "#96;"].iter().any(|e| rest.starts_with(e)),
+                    "{:?}", escaped
+                );
+            }
+            prop_assert_eq!(unescape(&escaped), text);
+        }
+    }
 }
