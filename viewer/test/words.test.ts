@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { firstLanguage, keep, setting } from '../src/settings.ts';
 import { german } from '../src/words.de.ts';
 import { english } from '../src/words.ts';
 
@@ -17,15 +18,7 @@ function texts(value: unknown, path = ''): Map<string, string> {
 }
 
 /** The same in both languages. */
-const ALIKE = new Set([
-  '.takt',
-  '.keyList.5.0',
-  '.keyList.7.0',
-  '.keyList.8.0',
-  '.keyList.9.0',
-  '.keyList.10.0',
-  '.keyList.11.0',
-]);
+const ALIKE = new Set(['.takt', '.keyList.7.0', '.keyList.8.0', '.keyList.9.0', '.keyList.10.0', '.keyList.11.0']);
 
 test('every text exists in both languages, and says everything it is given', () => {
   const [en, de] = [texts(english), texts(german)];
@@ -38,4 +31,30 @@ test('every text exists in both languages, and says everything it is given', () 
     assert.deepEqual((other.match(/⟨\d⟩/g) ?? []).sort(), (text.match(/⟨\d⟩/g) ?? []).sort(), path);
   }
   assert.deepEqual([english.number(1234.56, 1), german.number(1234.56, 1)], ['1234.6', '1234,6']);
+});
+
+test('the page keeps what was chosen, and an unknown language counts as none', () => {
+  const store = new Map<string, string>();
+  const browser = (localStorage: unknown): void => {
+    Object.defineProperty(globalThis, 'localStorage', { value: localStorage, configurable: true });
+  };
+  browser({
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+  });
+  assert.deepEqual(['de-AT', 'de', 'en-GB', 'fr', 'den'].map(firstLanguage), ['de', 'de', 'en', 'en', 'en']);
+  keep('language', 'en');
+  keep('theme', 'light');
+  assert.equal(setting('theme'), 'light');
+  assert.equal(firstLanguage('de-DE'), 'en');
+  keep('language', 'tlh');
+  assert.equal(firstLanguage('de-DE'), 'de');
+  // A browser that refuses to keep anything.
+  const refuse = (): never => {
+    throw new Error('no');
+  };
+  browser({ getItem: refuse, setItem: refuse });
+  keep('theme', 'dark');
+  assert.equal(setting('theme'), null);
+  assert.equal(firstLanguage('en'), 'en');
 });

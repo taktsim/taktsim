@@ -167,3 +167,7 @@ function shapes(needs: readonly (readonly Need[])[]): number[] {
     return most[material]! >= 4 ? 0 : most[material]! >= 2 ? 1 : 2;
   });
 }
+
+/** Whether a finished unit leaves this station only when its Line moves. Without a takt each station passes on by itself. */
+export const movesWithLine = (model: Model, part: Part): boolean =>
+  part.type !== 'Source' && (model.parts[part.line]?.takt ?? 0) > 0;

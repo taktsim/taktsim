@@ -31,8 +31,12 @@ const colours = (theme: 'dark' | 'light'): string =>
 const fonts = Object.entries(tokens.font)
   .map(([name, value]) => `  --${name}: ${value};\n`)
   .join('');
-const css = readFileSync(here('../src/viewer.css'), 'utf8').replace(
-  '/* tokens */',
+const source = readFileSync(here('../src/viewer.css'), 'utf8');
+const PLACE = '/* tokens */';
+if (source.split(PLACE).length !== 2)
+  throw new Error(`src/viewer.css needs the line ${PLACE} once: the colours go there`);
+const css = source.replace(
+  PLACE,
   `:root {\n  color-scheme: dark;\n${colours('dark')}${fonts}}\n:root[data-theme='light'] {\n  color-scheme: light;\n${colours('light')}}`,
 );
 writeFileSync(`${target}/viewer.css`, css);

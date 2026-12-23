@@ -70,6 +70,72 @@ for (const [name, model] of referenceModels)
     assert.ok(batches.boxes.count < batches.boxes.most);
   });
 
+const component = (visits: Partial<Visits>): ComponentTrack => ({
+  station: null,
+  line: null,
+  calendar: null,
+  before: noTime(),
+  visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },
+  cycles: { start: [], work: [], done: [], end: [], unit: [] },
+  deliveredBefore: 0,
+  scrappedBefore: 0,
+  advances: [],
+});
+
+/** The boxes of a width, as [x, height above the floor]. */
+const boxesOf = ({ boxes }: ReturnType<typeof makeBatches>, width: number): [number, number][] =>
+  Array.from({ length: boxes.count }, (_, i) => i)
+    .filter((i) => Math.abs(boxes.sizes![i * 3]! - width) < 1e-6 && boxes.origins[i * 4 + 1]! > 0.09)
+    .map((i) => [boxes.origins[i * 4]!, boxes.origins[i * 4 + 1]!]);
+
+test('of thousands that rush through at once some hundred are drawn, and what stays is not lost', () => {
+  const model = read(`
+materials: [{id: p, unit: parts}, {id: q, unit: parts}]
+products: [{id: x, bom: [{material: p, qty: 9 parts}]}]
+components:
+  - {id: m, type: Machine, cycle_time: 1s, capacity: 2 parts}
+  - {id: s, type: Sink}
+flow: [[m, s]]
+model: {name: x}
+`);
+  // One long unit, and beside it thousands of another size in the same instant.
+  const build = (many: number): ReturnType<typeof makeBatches> => {
+    const batches = makeBatches(model.parts.length);
+    const rushed = Array.from({ length: many }, () => 10);
+    const visits = {
+      arrived: [1, ...rushed],
+      left: [Infinity, ...rushed],
+      leftMax: [Infinity, ...rushed.map(() => Infinity)],
+      unit: [0, ...rushed.map(() => 1)],
+      from: [-1, ...rushed.map(() => -1)],
+      end: [null, ...rushed.map(() => 'moved' as const)],
+    };
+    const delivered = {
+      arrived: rushed,
+      left: rushed,
+      leftMax: rushed,
+      unit: rushed.map(() => 1),
+      from: rushed.map(() => 0),
+      end: rushed.map(() => 'delivered' as const),
+    };
+    const tracks: Tracks = {
+      from: 0,
+      till: 1000,
+      components: [component(visits), component(delivered)],
+      units: { material: [1, 2], variant: [0, 0], order: [0, 0] },
+      passes: new Map(),
+    };
+    new SceneBuilder(model, layOut(model), batches).build(tracks, { ...FRAME, time: 10.5, born: [0, 0] });
+    return batches;
+  };
+  const [none, some, thousands] = [0, 100, 5000].map(build);
+  assert.deepEqual(boxesOf(thousands!, 0.2), boxesOf(none!, 0.2));
+  assert.equal(boxesOf(none!, 0.2).length, 1);
+  const more = (batches: ReturnType<typeof makeBatches>): number => batches.boxes.count - none!.boxes.count;
+  assert.ok(more(some!) >= 100, String(more(some!)));
+  assert.ok(more(thousands!) >= 400 && more(thousands!) < 500, String(more(thousands!)));
+});
+
 test('in a Buffer the unit that leaves next stands at the exit', () => {
   for (const [discipline, exit] of [
     ['fifo', 0],
@@ -86,17 +152,6 @@ model: {name: x}
 `);
     // Two units, of materials drawn in different sizes; the second came later.
     const batches = makeBatches(model.parts.length);
-    const component = (visits: Partial<Visits>): ComponentTrack => ({
-      station: null,
-      line: null,
-      calendar: null,
-      before: noTime(),
-      visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },
-      cycles: { start: [], work: [], done: [], end: [], unit: [] },
-      deliveredBefore: 0,
-      scrappedBefore: 0,
-      advances: [],
-    });
     const far = [Infinity, Infinity];
     const inside = { arrived: [1, 2], left: far, leftMax: far, unit: [0, 1], from: [-1, -1], end: [null, null] };
     const tracks: Tracks = {

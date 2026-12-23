@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { seconds } from '../src/model.ts';
+import { movesWithLine, seconds } from '../src/model.ts';
 import { read } from './models.ts';
 
 test('durations are read in every unit of the format', () => {
@@ -68,4 +68,22 @@ ${rest}`).byId.get('b')!.leaves;
   assert.equal(leaves('', '[a, b], {from: b, split: {m: 50%, n: 50%}}'), null);
   assert.equal(leaves('', '[a, b, m], [b, n]'), null);
   assert.equal(leaves('', '[a, b, m, s]', 'control: {dispatch: {m: priority_class}}'), null);
+});
+
+test('a finished station waits for its Line to move only where the Line has a takt', () => {
+  const waits = (line: string): boolean[] => {
+    const model = read(`
+components:
+  - {id: a, type: Source}
+  - {id: b, type: Machine, cycle_time: 1s}
+  - {id: c, type: Machine, cycle_time: 1s}
+  - {id: l, type: Line, stations: [b], ${line}}
+  - {id: s, type: Sink}
+flow: [[a, b, c, s]]
+model: {name: x}
+`);
+    return model.parts.map((part) => movesWithLine(model, part));
+  };
+  assert.deepEqual(waits('takt: 60s'), [false, true, false, false, false]);
+  assert.deepEqual(waits('setup: 5min'), [false, false, false, false, false]);
 });

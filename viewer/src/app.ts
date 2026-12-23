@@ -62,7 +62,10 @@ export class App implements Listener {
   readonly #calm = matchMedia('(prefers-reduced-motion: reduce)');
   #shown: Shown | null = null;
   readonly #playback = new Playback<BlockRecording>();
-  #link: Link = 'lost';
+  /** None before the first answer. */
+  #link: Link | null = null;
+  /** What had the focus before the presentation. */
+  #focused: HTMLElement | null = null;
   /** The build of the program that sent this page. */
   #build: string | undefined;
   /** The lines above the drawing, to see when they change. */
@@ -150,7 +153,7 @@ export class App implements Listener {
     this.#link = state;
     const file = this.#shown?.recording.file ?? '';
     const words = this.#words;
-    byId('link').textContent =
+    const text =
       state === 'lost'
         ? words.serverGone
         : state === 'unreadable'
@@ -158,6 +161,8 @@ export class App implements Listener {
           : file === ''
             ? ''
             : words.connected(file);
+    byId('link').textContent = text;
+    this.#note();
   }
 
   // ---------- versions of the model ----------
@@ -191,9 +196,8 @@ export class App implements Listener {
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
     byId('name').textContent = model.name;
     document.title = `${model.name} · taktsim view`;
-    byId('run').textContent = this.#words.oneRun(recording.seed);
     this.#slider.setAttribute('aria-valuemax', String(Math.round(recording.horizon)));
-    this.link(this.#link);
+    if (this.#link !== null) this.link(this.#link);
     if (old === null) {
       this.#fit();
       Object.assign(this.#camera, this.#goal);
@@ -236,12 +240,21 @@ export class App implements Listener {
     this.#name();
     this.#said = '';
     this.#setTheme(this.#theme);
+    if (this.#link !== null) this.link(this.#link);
     const shown = this.#shown;
     if (shown === null) return;
     Object.assign(shown, this.#wordy(shown.recording, shown.layout));
     this.#select(this.#selected);
-    byId('run').textContent = words.oneRun(shown.recording.seed);
-    this.link(this.#link);
+    this.#note();
+  }
+
+  /** What the numbers are of; and, while presenting, that they no longer follow the file. */
+  #note(): void {
+    const { recording } = this.#shown ?? {};
+    const run = recording === undefined ? '' : this.#words.oneRun(recording.seed);
+    byId('run').textContent = run;
+    const lost = this.#link === 'connected' ? '' : byId('link').textContent;
+    byId('note').textContent = [run, lost].filter((text) => text !== '').join('. ');
   }
 
   /** The words that never change while the page speaks one language. */
@@ -252,6 +265,7 @@ export class App implements Listener {
       byId(id).setAttribute('aria-label', name);
     };
     say('present', words.present);
+    say('leave', words.leave);
     say('language', words.otherLanguage, words.otherLanguageName);
     byId('help').setAttribute('aria-label', words.keys);
     byId('help').title = words.keys;
@@ -282,8 +296,14 @@ export class App implements Listener {
   /** Hides everything but the line, the clock, what was delivered and the strip. */
   #present(yes: boolean): void {
     document.body.classList.toggle('presenting', yes);
-    // What had the focus may be hidden now.
-    if (yes && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // What had the focus may be hidden meanwhile.
+    if (yes) {
+      this.#focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.#focused?.blur();
+    } else {
+      this.#focused?.focus();
+      this.#focused = null;
+    }
     this.#moved = false;
     this.#panelAt = 0;
     this.#wake();
@@ -602,6 +622,9 @@ export class App implements Listener {
     byId('present').addEventListener('click', () => {
       this.#present(true);
     });
+    byId('leave').addEventListener('click', () => {
+      this.#present(false);
+    });
     const keys = byId('keys') as HTMLDialogElement;
     byId('help').addEventListener('click', () => {
       keys.showModal();
@@ -680,6 +703,7 @@ export class App implements Listener {
         break;
       case 'p':
       case 'P':
+        if (event.repeat) break;
         this.#present(!document.body.classList.contains('presenting'));
         break;
       case '?':
