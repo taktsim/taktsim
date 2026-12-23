@@ -1,6 +1,7 @@
 # ADR-0062: What draws the viewer
 
-- Status: accepted (2026-12-23, PR #246); §6 says how CI copes with noise since M30
+- Status: accepted (2026-12-23, PR #246); §6 says how CI copes with noise since M30, and
+  since v0.4 that the smoothness targets hold for a laptop that is plugged in (owner, 2026-12-23)
 - Changes: spec §10 (the last CI step), §14 (layout, labels, what CI watches, when the load on the
   graphics chip is measured) and §15 (viewer rendering stack)
 
@@ -85,7 +86,11 @@ of Linux; on Windows CI compares only the counts, because letters are drawn diff
 The price: a shader that costs more for the same pixels passes CI and is found only on the
 laptop.
 
-Frame times are measured on the laptop ADR-0010 names, before each release.
+Frame times are measured on the laptop ADR-0010 names, before each release, plugged in and on
+battery. The targets of spec §14 hold for the laptop plugged in; the release states the numbers on
+battery beside them (owner, 2026-12-23). In v0.4, in Chromium, it met them all plugged in, and on battery missed
+the time between pictures at the highest speed, while zooming and while scrubbing
+(`docs/v0.4-acceptance.md`, with Firefox). Rejected: more tuning for battery before v0.4.
 
 ## Results
 
@@ -120,8 +125,7 @@ The owner watched both lines play on this laptop: the look holds, and the fan st
   tools in the check before a release. Nothing stands in for Intel graphics; the release says so.
 
 The choice of library does not rest on these gaps: its reasons in §1 are not about speed. They can
-change §4. Acceptance criterion D5, the smoothness targets, stays open until playback (M31) and the
-release (M33).
+change §4.
 
 ## Rejected
 

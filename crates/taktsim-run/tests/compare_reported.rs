@@ -775,7 +775,7 @@ fn try_it(name: &str) -> std::path::PathBuf {
 }
 
 /// The welder's OEE and availability "as the plant reports them", for docs/try-it.md
-/// step 7: five runs of that step's line, one per day from Monday 2 March 2026, in which
+/// step 8: five runs of that step's line, one per day from Monday 2 March 2026, in which
 /// the plant counts the welder's speed against a rated 40 s (`ideal_cycle_time: 40s`),
 /// each figure rounded to a tenth of a point and stamped at the shift's end, 14:00.
 /// Set `TAKTSIM_RECORD=1` to write it again after an intended engine change.

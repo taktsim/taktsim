@@ -1,5 +1,5 @@
 //! `taktsim compare` through the real binary (ADR-0036): the main tour's measured week
-//! (`docs/try-it.md` step 4) as snapshots and its plant OEE (step 7), followed as a
+//! (`docs/try-it.md` step 5) as snapshots and its plant OEE (step 8), followed as a
 //! reader does, and the table of B2, each malformed checks file, table and id with its
 //! typed error, field path and exit code.
 
@@ -35,15 +35,15 @@ fn experiment(dir: &Dir, seeds: &str) -> String {
     outcome.json()["experiment_id"].as_str().unwrap().to_owned()
 }
 
-/// Tour step 7: the OEE table shown; the plant's reported OEE of the welder differs
+/// Tour step 8: the OEE table shown; the plant's reported OEE of the welder differs
 /// from the model's while its availability agrees, and the comparison states the
 /// ideal time it assumes; with the rated time the page gives, the welder's row is the
 /// one shown and the comparison passes (ADR-0039 §10). The walk runs the page's
 /// commands and finds each line it shows.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
-fn tour_7_the_oee_and_the_plants_own_figure() {
-    let step = Page::Tour.step(7);
+fn tour_8_the_oee_and_the_plants_own_figure() {
+    let step = Page::Tour.step(8);
     let walk = walk(&step);
     let rated = walk.output("taktsim compare");
     let ran = &walk.ran;
@@ -138,15 +138,15 @@ fn tour_7_the_oee_and_the_plants_own_figure() {
     assert_eq!(above.lines()[0]["type"], "model.not_allowed");
 }
 
-/// Tour step 4: the week names the welder's share waiting for parts; with the
+/// Tour step 5: the week names the welder's share waiting for parts; with the
 /// welder's time the page gives, it passes, and the values the week cannot show within
 /// their thresholds are under "can't tell yet", with no warning repeated on stderr
 /// (ADR-0049); the JSON keeps a warning for each. The walk runs the page's commands and
 /// finds each line it shows.
 #[test]
 #[allow(clippy::unwrap_used)] // A test.
-fn tour_4_compare_the_model_with_a_week_measured_on_the_line() {
-    let walk = walk(&Page::Tour.step(4));
+fn tour_5_compare_the_model_with_a_week_measured_on_the_line() {
+    let walk = walk(&Page::Tour.step(5));
     let compares: Vec<_> = walk
         .ran
         .iter()

@@ -13,14 +13,14 @@ fn line() -> String {
     read(&repo(&["benchmarks", "try-it", "first-line", "line.yaml"]))
 }
 
-/// Tour step 5, run from the page's own commands: `run`, `run --set` and `what-if`
+/// Tour step 6, run from the page's own commands: `run`, `run --set` and `what-if`
 /// with a metric and a target print the lines it shows (the walk checks them), and
 /// the what-if is pinned whole, plain and with `--details` (ADR-0049). The answer
 /// comes first; `--details` adds the technical lines and changes nothing of the JSON,
 /// on stdout or stderr.
 #[test]
-fn tour_5_a_bigger_buffer() {
-    let walk = walk(&Page::Tour.step(5));
+fn tour_6_a_bigger_buffer() {
+    let walk = walk(&Page::Tour.step(6));
     assert_eq!(walk.experiments.len(), 2);
     assert_ne!(walk.experiments[0], walk.experiments[1]);
     let outcome = walk.output("taktsim what-if ");

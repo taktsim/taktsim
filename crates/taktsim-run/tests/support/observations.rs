@@ -36,7 +36,7 @@ pub const LINE: Naming<'static> = Naming {
     states: &["busy", "idle", "starved", "blocked", "down"],
 };
 
-/// The line of `benchmarks/try-it/measured-week/line.yaml` (docs/try-it.md step 4): its
+/// The line of `benchmarks/try-it/measured-week/line.yaml` (docs/try-it.md step 5): its
 /// throughput, lead times and the welder's states.
 pub const TRY_IT: Naming<'static> = Naming {
     sink: ("sink", "Line 1"),

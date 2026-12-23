@@ -72,16 +72,18 @@ it would make about 576. Page 7 of the concepts,
 ## Where it stands
 
 taktsim runs the model above, from the command line and from Rust;
-`cargo install --locked taktsim-cli` installs the command (0.3.1); each release
+`cargo install --locked taktsim-cli` installs the command (0.4.0); each release
 also has the program ready to download, with no Rust needed ([Install](install.md)).
 v0.2 adds shift calendars with planned stops, inspection with
 scrap and rework, OEE, `compare` against a plant's measured data, and `what-if`
 between two runs. v0.3 adds parts lists, splitting, repair beside the line, order lists
-with due dates, and stations that act together. [The agent tutorial](tutorial.md) takes a model from a description
+with due dates, and stations that act together. v0.4 adds `taktsim view`, which shows the line
+running in your browser and follows the file while you edit it, and, as a trial, shapes of your own for its
+machines and products. [The agent tutorial](tutorial.md) takes a model from a description
 of a line to a comparison that passes. [Try it](try-it.md) walks through it in half
 an hour, and [Explore more](try-it-more.md) has the rest. The [roadmap](roadmap.md) tracks what comes next, the acceptance
-checklists of [v0.1](v0.1-acceptance.md), [v0.2](v0.2-acceptance.md) and
-[v0.3](v0.3-acceptance.md) link each
+checklists of [v0.1](v0.1-acceptance.md), [v0.2](v0.2-acceptance.md),
+[v0.3](v0.3-acceptance.md) and [v0.4](v0.4-acceptance.md) link each
 criterion to its test, and the [README](https://github.com/taktsim/taktsim#readme)
 has the current status and a 30-second start.
 
