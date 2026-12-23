@@ -74,7 +74,7 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
             None
         }
     };
-    let shown = Arc::new(Shown::default());
+    let shown = Arc::new(Shown::new(&errors(&file_name(&args.model), &[])));
     let pages = Arc::clone(&shown);
     std::thread::spawn(move || server::serve(&listener, port, &pages));
     let mut follower = Follower {
@@ -92,6 +92,7 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
     let url = format!("http://127.0.0.1:{port}/");
     let said = say_where(&follower.file, &url, &follower.voice, format);
     if said != 0 {
+        follower.voice.finish();
         return said;
     }
     if !args.no_open {
@@ -143,7 +144,7 @@ fn say_where(file: &str, url: &str, voice: &Voice, format: Format) -> u8 {
     if format.is_json() {
         let mut line = Diagnostic::progress("view.ready", format!("{file} is shown at {url}"));
         line.url = Some(url.to_owned());
-        voice.say(&[line]);
+        voice.say_surely(&line);
         return 0;
     }
     print(
@@ -219,7 +220,7 @@ impl Follower {
                 if !same {
                     self.record(model);
                 } else if self.broken {
-                    self.shown.mended(&errors(&self.file, &[]));
+                    self.shown.mended();
                 }
                 self.broken = false;
             }
@@ -381,7 +382,7 @@ mod tests {
         let model = Loader::new(registry.catalog())
             .load_str(text, taktsim_model::Format::Yaml)
             .unwrap();
-        let shown = Arc::new(Shown::default());
+        let shown = Arc::new(Shown::new(b""));
         let recording = Recording {
             registry,
             number: 1,
@@ -392,6 +393,7 @@ mod tests {
             voice: Voice::new(std::io::sink(), Format::Text),
             limit: MIB,
         };
+        shown.loaded(1, Arc::clone(&recording.cancel));
         recording.make(&model);
         let mut place = Place::default();
         let frames: Vec<_> =

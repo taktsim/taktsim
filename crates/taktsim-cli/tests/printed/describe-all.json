@@ -681,6 +681,7 @@
             "model.*",
             "run.*",
             "set.*",
+            "view.lines_left_out",
             "view.recording_too_long"
           ]
         },

@@ -32,18 +32,20 @@ endian, of what follows), a kind (one byte), and the payload.
 | 0 | a run starts: the recording's header, with its number |
 | 1 | a block, as soon as it is done |
 | 2 | the run has ended: the recording's end |
-| 3 | `{file, errors}`: why the last edit does not load or cannot be run, or why the run stopped, after its end; an empty list once none holds |
+| 3 | `{file, errors}`: why the last edit does not load or cannot be run, or why the run stopped, after its end; an empty list if none holds |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
 heading in the viewer's language (owner, 2026-12-23). A page that connects late gets the current
-recording from its start, then the errors. A recording begins with its first block. So an edit that
-does not load, or cannot be run (no seed, say), leaves the last one in place; one that changes
-nothing in the model, such as a comment, starts no new one. Like the recording, this is internal:
-page and program ship together, and it may change in any release.
+recording from its start. Right after each header it hears of the errors, or that there are none, so
+a page that comes back to a long recording does not wait for that. A recording begins with its first
+block. So an edit that does not load, or cannot be run (no seed, say), leaves the last one in place;
+one that changes nothing in the model, such as a comment, starts no new one. Like the recording,
+this is internal: page and program ship together, and it may change in any release.
 
 A browser allows about six open answers per address. So a hidden page lets go of its own and asks
-again once it is seen: forgotten tabs keep no new one from loading.
+again once it is seen: forgotten tabs keep no new one from loading. Six windows in sight at once
+still do.
 
 ### 3. Who is answered
 
@@ -96,8 +98,9 @@ which another client can call.
 on until Ctrl+C, which is exit 0. As text it prints the address on stdout; with `--format json` the
 address is `url` in a progress line `view.ready` on stderr, and stdout stays empty. A model that
 does not load is an error line, and `view` waits for the next version; only one that is not there,
-or no model file, ends it. `describe` calls it long-running and states no budget: it ends when the
-person is done.
+or no model file, ends it. Lines on stderr that nobody reads in time are left out and counted
+(`view.lines_left_out`), but never the address. `describe` calls it long-running and states no
+budget: it ends when the person is done.
 
 Without `--port` it takes 8300, and any free port when that one is taken. So the address stays the
 same from one start to the next, and with it what a browser keeps per address, as the page will for
@@ -119,6 +122,6 @@ its language and theme.
 
 | Decision | Reversing costs |
 | --- | --- |
-| The command, its flags, 8300 as the first port, `view.ready` with `url`, `view.port`, `view.recording_too_long` | a breaking change for scripts and agents |
+| The command, its flags, 8300 as the first port, `view.ready` with `url`, `view.port`, `view.recording_too_long`, `view.lines_left_out` | a breaking change for scripts and agents |
 | This machine only | a promise about people's data withdrawn |
 | No runtime, frames, the committed page, the module | nothing outside the program: all internal |
