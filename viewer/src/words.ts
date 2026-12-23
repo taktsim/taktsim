@@ -42,6 +42,7 @@ export interface Words {
   readonly runEndsBefore: (time: string) => string;
   readonly doesNotLoad: (file: string) => string;
   readonly lastDrawing: string;
+  readonly runStopped: (file: string) => string;
   readonly connected: (file: string) => string;
   readonly serverGone: string;
   readonly noWebGl: string;
@@ -123,6 +124,7 @@ export const english: Words = {
   runEndsBefore: (time) => `The new run ends before the moment you were watching, at ${time}.`,
   doesNotLoad: (file) => `${file} does not load.`,
   lastDrawing: 'You see the last version that did.',
+  runStopped: (file) => `${file} loads, but its run stopped.`,
   connected: (file) => `follows ${file}`,
   serverGone: 'taktsim view is no longer running: changes to the file are not seen',
   noWebGl: 'This browser cannot draw the line: WebGL2 is switched off or not supported.',

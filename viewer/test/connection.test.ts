@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deliver, Frames } from '../src/connection.ts';
+import { aboutRun, deliver, Frames } from '../src/connection.ts';
 import type { Listener } from '../src/connection.ts';
 
 const frame = (kind: number, payload: string): number[] => {
@@ -35,4 +35,12 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
   assert.deepEqual(heard([bytes]), expected);
   assert.deepEqual(heard([...bytes].map((byte) => new Uint8Array([byte]))), expected);
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
+});
+
+test('an error of the run is not taken for one of the file', () => {
+  assert.equal(aboutRun([{ type: 'run.stalled', message: 'no' }]), true);
+  assert.equal(aboutRun([{ type: 'view.recording_too_long', message: 'no' }]), true);
+  assert.equal(aboutRun([{ type: 'model.value', message: 'no' }]), false);
+  assert.equal(aboutRun([{ message: 'no' }]), false);
+  assert.equal(aboutRun([]), false);
 });

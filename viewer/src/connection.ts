@@ -1,6 +1,7 @@
 // The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks.
 
 export interface LoadError {
+  readonly type?: string;
   readonly message: string;
   readonly path?: string;
   readonly file?: string;
@@ -13,11 +14,15 @@ export interface Listener {
   block(bytes: Uint8Array): void;
   /** The run ended. */
   end(end: unknown): void;
-  /** The file does not load, or, with an empty list, loads again. */
+  /** The file does not load or its run failed (`aboutRun`); with an empty list, all is well again. */
   errors(file: string, errors: readonly LoadError[]): void;
   /** Whether the server answers. */
   connected(yes: boolean): void;
 }
+
+/** Whether the errors are about the run shown, which failed or grew too long, and not about a file that does not load. */
+export const aboutRun = (errors: readonly LoadError[]): boolean =>
+  errors.some(({ type }) => type !== undefined && /^(run|view)\./.test(type));
 
 const HEADER = 0;
 const BLOCK = 1;
