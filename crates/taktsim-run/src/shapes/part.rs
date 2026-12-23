@@ -3,7 +3,7 @@
 use taktsim_model::{Encode, Fields, Json, Record};
 
 use super::solid::{Along, Point, Side, Solid, Turn, scaled};
-use super::values::{At, Count, Extent, Taper, extents, words};
+use super::values::{At, Count, Extent, Lit, Moves, Taper, extents, words};
 use super::{exactly_one, not_both};
 
 /// How far a part stands out from the others, in the light theme and in the dark one.
@@ -20,13 +20,31 @@ words!(Tone, "tone", "`plain`, `soft` or `strong`", "soft", [
     "strong" => Tone::Strong,
 ]);
 
+/// What a part of a station is like: a body that stands out so far, or something to look
+/// through, of which only the edges and a little more are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Face {
+    Body(Tone),
+    Glass,
+    Mesh,
+}
+
+words!(Face, "tone", "`plain`, `soft`, `strong`, `glass` or `mesh`", "soft", [
+    "plain" => Face::Body(Tone::Plain),
+    "soft" => Face::Body(Tone::Soft),
+    "strong" => Face::Body(Tone::Strong),
+    "glass" => Face::Glass,
+    "mesh" => Face::Mesh,
+]);
+
 /// A part of a station.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Part {
     pub(super) solids: Vec<Solid>,
-    tone: Tone,
-    lit: bool,
-    pub(super) moves: Option<String>,
+    face: Face,
+    pub(super) lit: Lit,
+    signal: bool,
+    pub(super) moves: Vec<String>,
 }
 
 /// A part of a unit: it neither shines nor moves.
@@ -257,15 +275,6 @@ fn solids(fields: &mut Fields<'_, '_>, example: &'static str) -> Option<Vec<Soli
     Some(vec![first])
 }
 
-fn tone(fields: &mut Fields<'_, '_>) -> Option<Tone> {
-    let tone = fields.optional::<Tone>("tone");
-    fields.describe_key(
-        "tone",
-        "How far the part stands out from the plain body. `plain` if left out.",
-    );
-    tone.map(|tone| tone.unwrap_or(Tone::Plain))
-}
-
 impl Record for Part {
     const EXPECTED: &'static str = "a part such as `{box: {width: 0.2, depth: 0.2, height: 0.2}}`";
     /// It fits in the smallest station.
@@ -276,19 +285,40 @@ impl Record for Part {
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let solids = solids(fields, Self::EXAMPLE);
-        let tone = tone(fields);
-        let lit = fields.optional::<bool>("lit");
+        let face = fields.optional::<Face>("tone");
+        fields.describe_key(
+            "tone",
+            "How far the part stands out from the plain body; or `glass` or `mesh`, to look through at what stands behind it. `plain` if left out.",
+        );
+        let lit = fields.optional::<Lit>("lit");
         fields.describe_key(
             "lit",
-            "Whether the part shines while the station works, such as its tool or what is hot in it. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
+            "Whether the part shines while the station works, such as its tool or what is hot in it; with the name of a motion, only as far as that is out, such as a flash when a press strikes. A motion that goes nowhere, `slide: {up: 0}`, is for light alone. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
         );
-        let moves = fields.optional::<String>("moves");
-        fields.describe_key("moves", "The name of the motion that the part follows.");
+        let signal = fields.optional::<bool>("signal");
+        fields.describe_key(
+            "signal",
+            "Whether the part is a signal lamp: it always has the light and the colour of the station's state, also of a breakdown. No, if left out.",
+        );
+        let moves = fields.optional::<Moves>("moves");
+        fields.describe_key(
+            "moves",
+            "The name of the motion that the part follows; or, for what hangs on something that moves too, up to three names from the nearest joint to the farthest, such as `[elbow, shoulder, base]` for the hand of a robot, `[shoulder, base]` for its upper arm.",
+        );
+        let one = not_both(
+            fields,
+            ["lit", "signal"],
+            "`lit` or `signal`, or neither",
+            "{box: {width: 0.1, depth: 0.1, height: 0.1}, signal: true}",
+        );
+        let (solids, face, lit, signal, moves) = (solids?, face?, lit?, signal?, moves?);
+        one?;
         Some(Self {
-            solids: solids?,
-            tone: tone?,
-            lit: lit?.unwrap_or(false),
-            moves: moves?,
+            solids,
+            face: face.unwrap_or(Face::Body(Tone::Plain)),
+            lit: lit.unwrap_or(Lit::Never),
+            signal: signal.unwrap_or(false),
+            moves: moves.map_or_else(Vec::new, |moves| moves.0),
         })
     }
 }
@@ -302,20 +332,26 @@ impl Record for UnitPart {
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let solids = solids(fields, Self::EXAMPLE);
-        let tone = tone(fields);
+        let tone = fields.optional::<Tone>("tone");
+        fields.describe_key(
+            "tone",
+            "How far the part stands out from the plain body. `plain` if left out.",
+        );
         Some(Self {
             solids: solids?,
-            tone: tone?,
+            tone: tone?.unwrap_or(Tone::Plain),
         })
     }
 }
 
 /// What the page draws of some solids alike.
-fn drawn(solids: &[Solid], tone: Tone) -> Json {
-    let tone = match tone {
-        Tone::Plain => 0,
-        Tone::Soft => 1,
-        Tone::Strong => 2,
+fn drawn(solids: &[Solid], face: Face) -> Json {
+    let tone = match face {
+        Face::Body(Tone::Plain) => 0,
+        Face::Body(Tone::Soft) => 1,
+        Face::Body(Tone::Strong) => 2,
+        Face::Glass => 3,
+        Face::Mesh => 4,
     };
     let solids = solids.iter().map(Encode::encode).collect();
     Json::object([("solids", Json::Array(solids)), ("tone", Json::from(tone))])
@@ -324,18 +360,28 @@ fn drawn(solids: &[Solid], tone: Tone) -> Json {
 impl Part {
     /// What the page draws: `motions` are the names of the motions, in their order.
     pub(super) fn drawn(&self, motions: &[&str]) -> Json {
-        let moves = self.moves.as_ref();
-        let moves = moves.and_then(|name| motions.iter().position(|known| known == name));
-        // There are at most 8.
-        let moves = moves.and_then(|at| u32::try_from(at).ok());
-        drawn(&self.solids, self.tone)
-            .with("lit", &self.lit)
-            .with_optional("moves", moves.as_ref())
+        let at = |name: &String| {
+            let found = motions.iter().position(|known| known == name);
+            // There are at most 8.
+            found.and_then(|at| u32::try_from(at).ok()).map(Json::from)
+        };
+        let lit = match &self.lit {
+            Lit::Never => Json::from(false),
+            Lit::Works => Json::from(true),
+            Lit::With(name) => at(name).unwrap_or(Json::from(true)),
+        };
+        drawn(&self.solids, self.face)
+            .with("lit", &lit)
+            .with("signal", &self.signal)
+            .with(
+                "moves",
+                &Json::Array(self.moves.iter().filter_map(at).collect()),
+            )
     }
 }
 
 impl UnitPart {
     pub(super) fn drawn(&self) -> Json {
-        drawn(&self.solids, self.tone)
+        drawn(&self.solids, Face::Body(self.tone))
     }
 }

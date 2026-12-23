@@ -6,8 +6,8 @@ exit: 1
 --- stdout ---
 misshapen.shapes.yaml: invalid; errors: 1
 --- stderr ---
-error[model.wrong_type] shapes.saw.parts.blade.lit: expected true or false, found the text `red`
+error[model.not_allowed] shapes.saw.parts.blade.lit: "red" is not allowed; allowed: true, false, or the name of a motion under `motions`, which has none yet
   at: misshapen.shapes.yaml:16:110
-  found: the text `red`
-  allowed: true or false
+  found: "red"
+  allowed: true, false, or the name of a motion under `motions`, which has none yet
   example: true

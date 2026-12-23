@@ -58,20 +58,31 @@ impl Turn {
         turned
     }
 
-    fn point(&self, point: Point) -> Point {
+    pub(super) fn point(&self, point: Point) -> Point {
         add(self.around, self.way(sub(point, self.around)))
     }
 
-    /// The places where `point` is farthest out on its way: both ends, and wherever it
-    /// passes an axis.
-    pub(super) fn farthest(&self, point: Point) -> impl Iterator<Item = Point> {
+    /// The same turn as far as a share of it.
+    pub(super) fn part(&self, share: f64) -> Self {
+        let degrees = self.degrees * share;
+        Self { degrees, ..*self }
+    }
+
+    /// The places where `point` is farthest out between two shares of its way: at both, and
+    /// wherever it passes an axis.
+    pub(super) fn farthest(
+        &self,
+        point: Point,
+        least: f64,
+        most: f64,
+    ) -> impl Iterator<Item = Point> {
         let (_, from, to) = self.axis.axes();
         let out = sub(point, self.around);
         let stands = libm::atan2(out[to], out[from]).to_degrees();
         let quarters = (-8_i32..=8).map(move |quarter| f64::from(quarter) * 90.0 - stands);
-        let end = self.degrees;
-        let passed = quarters.filter(move |at| (end.min(0.0)..=end.max(0.0)).contains(at));
-        [0.0, end]
+        let [one, other] = [least, most].map(|share| self.degrees * share);
+        let passed = quarters.filter(move |at| (one.min(other)..=one.max(other)).contains(at));
+        [one, other]
             .into_iter()
             .chain(passed)
             .map(move |degrees| Self { degrees, ..*self }.point(point))
@@ -82,7 +93,7 @@ pub(super) fn add(a: Point, b: Point) -> Point {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn sub(a: Point, b: Point) -> Point {
+pub(super) fn sub(a: Point, b: Point) -> Point {
     add(a, scaled(b, -1.0))
 }
 
@@ -399,7 +410,7 @@ mod tests {
                 around: [0.0; 3],
                 degrees,
             };
-            reach(&turn.farthest(point).collect::<Vec<_>>())
+            reach(&turn.farthest(point, 0.0, 1.0).collect::<Vec<_>>())
         };
         let left_up = [-HALF, 0.0, HALF];
         assert_near(
