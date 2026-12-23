@@ -26,6 +26,7 @@ import {
 import type { Material, Texture } from 'three';
 import type { Batch, Batches } from './batch.ts';
 import * as shaders from './shaders.ts';
+import { ChipTimer } from './timer.ts';
 
 export type Colour = readonly [number, number, number];
 
@@ -64,7 +65,8 @@ export interface Work {
   calls: number;
   boxes: number;
   bytes: number;
-  pixels: number;
+  /** Of each pass, in their order. */
+  pixels: number[];
 }
 
 const QUAD = new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]);
@@ -142,8 +144,10 @@ interface Pass {
 const HALO = [4, 8, 16, 32, 16, 8];
 
 export class Drawing {
-  readonly work: Work = { calls: 0, boxes: 0, bytes: 0, pixels: 0 };
+  readonly work: Work = { calls: 0, boxes: 0, bytes: 0, pixels: [] };
   readonly #renderer: WebGLRenderer;
+  /** What the chip needs for a picture. */
+  readonly chip: ChipTimer;
   readonly #camera = new Camera();
   readonly #uniforms = {
     camera: { value: new Vector4() },
@@ -178,9 +182,11 @@ export class Drawing {
     this.#renderer.info.autoReset = false;
     this.#renderer.setPixelRatio(1);
     this.#clear();
+    this.chip = new ChipTimer(this.#renderer.getContext() as WebGL2RenderingContext);
     // The colour to clear with is lost with the context, and three.js does not set it again.
     canvas.addEventListener('webglcontextrestored', () => {
       this.#clear();
+      this.chip.again();
     });
     this.#quad.setAttribute('corner', new BufferAttribute(QUAD, 2));
     this.#quad.setIndex(new BufferAttribute(QUAD_INDEX, 1));
@@ -274,7 +280,8 @@ export class Drawing {
     info.reset();
     this.work.bytes = this.#instances.reduce((sum, instances) => sum + instances.send(), 0);
     this.work.boxes = this.#instances.reduce((sum, instances) => sum + instances.geometry.instanceCount, 0);
-    this.work.pixels = 0;
+    this.work.pixels = [];
+    this.chip.begin();
     this.#render(this.#lamps, this.#lightTarget, true);
     u.glowPass.value = 0;
     this.#render(this.#main, null, true);
@@ -289,6 +296,7 @@ export class Drawing {
       });
       this.#render(this.#halo.scene, null, false);
     }
+    this.chip.end();
     this.work.calls = info.render.calls;
   }
 
@@ -297,7 +305,7 @@ export class Drawing {
     if (clear) this.#renderer.clear();
     this.#renderer.render(scene, this.#camera);
     const { width, height } = target ?? this.#renderer.domElement;
-    this.work.pixels += width * height;
+    this.work.pixels.push(width * height);
   }
 
   #pass(shader: { vertex: string; fragment: string }, add: boolean): Pass {

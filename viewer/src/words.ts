@@ -54,6 +54,8 @@ export interface Words {
   readonly otherLanguageName: string;
   readonly keys: string;
   readonly close: string;
+  readonly copy: string;
+  readonly copied: string;
   /** What to press or do, and what it does. */
   readonly keyList: readonly (readonly [string, string])[];
   readonly movedBy: (to: string) => string;
@@ -191,6 +193,8 @@ export const english: Words = {
     ['P', 'presentation'],
     ['?', 'this list'],
   ],
+  copy: 'Copy',
+  copied: 'Copied',
   movedBy: (to) => `taktsim view focus has brought you to ${to}.`,
   goBack: 'Back to where I was',
   stay: 'Stay here',
