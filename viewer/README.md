@@ -44,7 +44,9 @@ Colours and fonts come from `website/theme`.
 `npm run measure` checks all targets of spec §14 at once, in your own browser and with 500 stations: open the address it
 prints, press "Measure", leave the page alone for a minute and press "Copy". Do this with a build of the program that is
 to be released (`cargo build --release -p taktsim-cli`, then `TAKTSIM=../target/release/taktsim npm run measure`). With
-`-- --slow 4` it runs in Playwright's browser, with the processor four times slower and without drawing.
+`-- --slow 4` it runs in Playwright's browser, with the processor four times slower and without drawing. The script edits
+a copy of the model; your own page with `?measure=all` behind its address measures the same but for the edits, and
+changes no file.
 
 To look at one line, open the page with `?measure` behind its address and let the line play: it shows the time between pictures, the time of
 the script, and how long the graphics chip works on a picture. Chrome and Edge tell the last one; Firefox doesn't. On

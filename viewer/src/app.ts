@@ -36,6 +36,8 @@ import { english } from './words.ts';
 import type { Words } from './words.ts';
 
 export const SPEEDS = [1, 10, 60, 600, 3600] as const;
+/** What the page is to measure, if anything. */
+const asked = new URLSearchParams(location.search).get('measure');
 /** How long the line takes to rise, and when it starts to play, in milliseconds. */
 const RISE = 1000;
 const START = 1700;
@@ -96,6 +98,8 @@ export class App implements Listener {
   #selected = -1;
   #camera: Camera = { x: 0, z: 0, zoom: 20 };
   #goal: Camera = { x: 0, z: 0, zoom: 20 };
+  /** Where the last picture had it. */
+  #pictured: Camera = { x: 0, z: 0, zoom: 20 };
   /** The person moved the view: an edit must not move it back. */
   #moved = false;
   #size: Size = { width: 800, height: 500 };
@@ -106,9 +110,9 @@ export class App implements Listener {
   #found: { readonly search: ReturnType<typeof findEvent>; readonly direction: 1 | -1 } | null = null;
   readonly #quality = new Quality(steps(devicePixelRatio, true));
   /** Only for a page that is opened with `?measure`. */
-  readonly #measure = new URLSearchParams(location.search).has('measure') ? new Measure() : null;
-  /** Only for one that is opened with `?measure=all`. */
-  readonly #check = new URLSearchParams(location.search).get('measure') === 'all' ? this.#checked() : null;
+  readonly #measure = asked === null ? null : new Measure();
+  /** Only for one that is opened with `?measure=all`, or `=edits` by scripts/measure.ts. */
+  readonly #check = asked === 'all' || asked === 'edits' ? this.#checked(asked === 'edits') : null;
   /** It waits for the person. */
   #toStart = this.#check !== null;
   /** The moment that the last picture showed; none if it had not arrived. */
@@ -603,6 +607,7 @@ export class App implements Listener {
     scene.build(tracks, frame);
     this.#aim(layout, theme.floor);
     this.#drawing.draw(this.#view);
+    this.#pictured = { ...camera };
     labels.update(tracks, this.#playback.time, camera, this.#size, this.#selected, (part) => now - born[part]! > 700);
     if (now - this.#panelAt > (this.#playback.playing && this.#playback.speed >= 600 ? 250 : 120)) {
       this.#panelAt = now;
@@ -681,47 +686,85 @@ export class App implements Listener {
   }
 
   /** What the check of the targets asks of the page (check.ts). */
-  #checked(): Check {
+  #checked(edits: boolean): Check {
     const parts = (): readonly Part[] => this.#shown?.recording.model.parts ?? [];
-    const { stringify } = JSON;
     // oxlint-disable-next-line typescript/no-this-alias
     const app = this;
-    return new Check({
-      get name() {
-        return app.#shown?.recording.model.name ?? '';
+    return new Check(
+      {
+        get name() {
+          return app.#shown?.recording.model.name ?? '';
+        },
+        get stations() {
+          return parts().filter(canStop).length;
+        },
+        get units() {
+          const tracks = app.#shown?.recording.at(app.#playback.time);
+          const inside = parts().filter(({ type }) => type !== 'Source' && type !== 'Sink');
+          return inside.reduce(
+            (sum, { index }) => sum + countInside(tracks!.components[index]!, app.#playback.time),
+            0,
+          );
+        },
+        get whole() {
+          return app.#whole();
+        },
+        get there() {
+          return app.#drawn === app.#playback.time && app.#found === null;
+        },
+        get time() {
+          return app.#playback.time;
+        },
+        get playing() {
+          return app.#playback.playing;
+        },
+        get goal() {
+          return { ...app.#goal };
+        },
+        get camera() {
+          return app.#pictured;
+        },
+        get horizon() {
+          return app.#shown?.recording.horizon ?? 0;
+        },
+        get selected() {
+          return app.#selected;
+        },
+        get places() {
+          return app.#someStations();
+        },
+        get drawing() {
+          const { ratio, halo } = app.#quality.step;
+          const [width, height] = [app.#size.width, app.#size.height].map(Math.round);
+          return `${String(width)} x ${String(height)} points at ${ratio.toFixed(2)}, halo ${halo ? 'on' : 'off'}`;
+        },
+        get lowered() {
+          const { step, best } = app.#quality;
+          return step === best
+            ? null
+            : `${step.ratio.toFixed(2)} pixels a point${best.halo && !step.halo ? ', without the halo' : ''}`;
+        },
       },
-      get stations() {
-        return parts().filter(canStop).length;
-      },
-      get units() {
-        const tracks = app.#shown?.recording.at(app.#playback.time);
-        const inside = parts().filter(({ type }) => type !== 'Source' && type !== 'Sink');
-        return inside.reduce((sum, { index }) => sum + countInside(tracks!.components[index]!, app.#playback.time), 0);
-      },
-      get whole() {
-        return app.#whole();
-      },
-      get there() {
-        return app.#drawn === app.#playback.time && app.#found === null;
-      },
-      get time() {
-        return app.#playback.time;
-      },
-      get playing() {
-        return app.#playback.playing;
-      },
-      get goal() {
-        return stringify(app.#goal);
-      },
-      get camera() {
-        return stringify(app.#camera);
-      },
-      get drawing() {
-        const { ratio, halo } = app.#quality.step;
-        const [width, height] = [app.#size.width, app.#size.height].map(Math.round);
-        return `${String(width)} x ${String(height)} points at ${ratio.toFixed(2)}, halo ${halo ? 'on' : 'off'}`;
-      },
-    });
+      edits,
+    );
+  }
+
+  /** Where five stations are on the drawing, spread over the line; those that a hand can move, if there are any. */
+  #someStations(): { station: number; x: number; y: number }[] {
+    if (this.#shown === null) return [];
+    const { recording, layout } = this.#shown;
+    const stations = recording.model.parts.filter(
+      (part) => canStop(part) && part.type !== 'Line' && part.type !== 'ShiftCalendar',
+    );
+    const movable = stations.filter(canMove);
+    const seen = (movable.length > 0 ? movable : stations)
+      .map(({ index }) => {
+        const place = layout.places[index]!;
+        const [x, y] = toPixels(this.#camera, this.#size, place.x, place.z, 0.8);
+        return { station: index, x, y };
+      })
+      .filter(({ x, y }) => x > 0 && y > 0 && x < this.#size.width && y < this.#size.height);
+    return [0.5, 0.3, 0.7, 0.1, 0.9].flatMap((part) => seen[Math.floor(seen.length * part)] ?? []);
   }
 
   /** Keeps drawing for a moment, although nothing plays. */
@@ -881,11 +924,18 @@ export class App implements Listener {
         };
         void this.#check!.run((done, of) => {
           says(this.#words.measuring(done, of));
-        }).then((found) => {
-          says(report(found).join('\n'));
-          copy.hidden = false;
-          copy.textContent = this.#words.copy;
-        });
+        }).then(
+          (found) => {
+            says(report(found).join('\n'));
+            copy.hidden = false;
+            copy.textContent = this.#words.copy;
+          },
+          (error: unknown) => {
+            says(this.#words.notMeasured(String(error)));
+            this.#toStart = true;
+            copy.hidden = false;
+          },
+        );
         return;
       }
       void copyText(byId('measured').querySelector('pre')!).then((done) => {

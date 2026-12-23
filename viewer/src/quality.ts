@@ -91,6 +91,11 @@ export class Quality {
     return this.#steps[this.#at]!;
   }
 
+  /** What the screen and the theme can do. */
+  get best(): Step {
+    return this.#steps[0]!;
+  }
+
   /** Another screen, or another theme: it begins again. */
   offer(all: readonly Step[]): void {
     if (JSON.stringify(all) === JSON.stringify(this.#steps)) return;

@@ -28,7 +28,7 @@ async function edit(file: string): Promise<void> {
 }
 
 await view({ text }, async (url, file) => {
-  const address = `${url}?measure=all`;
+  const address = `${url}?measure=edits`;
   if (values.slow === undefined) {
     console.log(`Open ${address}, press the button, and leave the page alone. Ctrl+C ends this.`);
     await edit(file);

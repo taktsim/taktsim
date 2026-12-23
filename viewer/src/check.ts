@@ -1,6 +1,9 @@
 // The whole check of spec §14's targets for smoothness, for a page that is opened with `?measure=all`: one press, a
 // minute with the hands off, and numbers to copy. It uses the page as a person does, by its own buttons and events.
-// It moves a station, which changes the file beside the model, so it is for a copy of a model: scripts/measure.ts.
+// With `?measure=edits` it also moves a station, which changes the file beside the model, and waits for edits of the
+// model: that is for the copy that scripts/measure.ts makes.
+import { project } from './camera.ts';
+import type { Camera } from './camera.ts';
 import { spread } from './measure.ts';
 import type { Picture } from './quality.ts';
 
@@ -17,11 +20,19 @@ export interface Page {
   readonly there: boolean;
   readonly time: number;
   readonly playing: boolean;
+  /** How long the run lasts, in seconds. */
+  readonly horizon: number;
   /** Where the view is to stand, and where the last picture had it. */
-  readonly goal: string;
-  readonly camera: string;
+  readonly goal: Readonly<Camera>;
+  readonly camera: Readonly<Camera>;
+  /** The station that is selected, or -1. */
+  readonly selected: number;
+  /** Where some stations are on the drawing, from its left and its top, spread over the line. */
+  readonly places: readonly { readonly station: number; readonly x: number; readonly y: number }[];
   /** How large the drawing is, and how good. */
   readonly drawing: string;
+  /** How it is drawn, if the page has lowered that to keep up. */
+  readonly lowered: string | null;
 }
 
 export type Timed = Picture & { readonly script: number };
@@ -32,12 +43,16 @@ export interface Phase {
   readonly pictures: readonly Timed[];
   /** Milliseconds of each long piece of script, as far as the browser tells. */
   readonly long: readonly number[];
+  /** What the page has lowered the drawing to meanwhile, to keep up. */
+  readonly lowered: string | null;
 }
 
 export interface Reload {
   /** Milliseconds from writing the file to a picture of the new line, and to one of it at the moment that was watched. */
   readonly shown: number;
   readonly moment: number;
+  /** The moment is to be back with the new line, as with every reference model of up to 8 hours. */
+  readonly together: boolean;
   /** The view stood still, and the clock did not go back. */
   readonly kept: boolean;
 }
@@ -49,13 +64,21 @@ export interface Found {
   readonly clicks: readonly { readonly name: string; readonly took: number }[];
   /** A drag and a turn of the wheel were in the picture after them. */
   readonly nextPicture: boolean;
-  readonly reloads: readonly Reload[];
+  /** None if nobody was to edit the model. */
+  readonly reloads: readonly Reload[] | null;
   /** The page was covered or in the background meanwhile. */
   readonly hidden: boolean;
 }
 
 /** Spec §14, in milliseconds. A screen of 60 pictures a second has 16.7 between two, which browsers round up to 17. */
 const TARGET = { p95: 17, p99: 25, long: 50, jump: 200, click: 100, reload: 1000 } as const;
+/** A longer run, or a larger line, comes back to its moment when the engine has played up to it. */
+const SHORT = 8 * 3600;
+const LARGE = 100;
+/** A longer gap between two pictures says nothing about the page: the window was covered, or the machine slept. */
+const GAP = 500;
+/** So many edits are waited for. */
+export const EDITS = 3;
 
 /** Where the clock stands while the line plays: the reference load has 5,000 units there, in hour 7.6. */
 const FULL = 0.85;
@@ -65,19 +88,40 @@ const quantile = (values: readonly number[], part: number): number =>
 const most = (values: readonly number[]): number => values.reduce((a, b) => Math.max(a, b), 0);
 const whole = (value: number): string => value.toFixed(0);
 
+/** How the floor moved from one picture to the next, in pixels, and how many times larger it is drawn. */
+export function movement(from: Camera, to: Camera): { right: number; down: number; larger: number } {
+  const [a, b] = [project(from.x, from.z), project(to.x, to.z)];
+  return { right: (a[0] - b[0]) * from.zoom, down: (b[1] - a[1]) * from.zoom, larger: to.zoom / from.zoom };
+}
+
+/** The edge of a drawing of this width stands still, to a tenth of a pixel. */
+export function still(from: Camera, to: Camera, width: number): boolean {
+  const { right, down, larger } = movement(from, to);
+  return Math.max(Math.abs(right), Math.abs(down), Math.abs(larger - 1) * width) < 0.1;
+}
+
 /** Lines to read and to copy, with a word on each target. They are for a report, so they are the same in every language. */
 export function report(found: Found): string[] {
   const says = (good: boolean): string => (good ? 'ok' : 'MISSED');
-  const lines = [...found.machine, '', 'ms: p50 / p95 / p99'];
-  for (const { name, pictures, long } of found.phases) {
+  const lines = [
+    ...found.machine,
+    '',
+    'Milliseconds: the middle one / 95 of 100 are below / 99 of 100 are below. "chip" is what the graphics chip worked.',
+  ];
+  let gaps = found.hidden;
+  for (const { name, pictures, long, lowered } of found.phases) {
     const passed = pictures.map((picture) => picture.passed);
     const chips = pictures.flatMap(({ chip }) => (chip === null ? [] : [chip]));
     const good = quantile(passed, 0.95) <= TARGET.p95 && quantile(passed, 0.99) <= TARGET.p99;
+    const gap = most(passed);
+    gaps ||= gap > GAP;
     const longest = most(long);
     lines.push(
-      `${name.padEnd(11)} ${spread(passed)}, script ${spread(pictures.map((picture) => picture.script))}` +
-        `${chips.length === 0 ? '' : `, chip ${spread(chips)}`}: ${says(good)}; longest pause ` +
-        `${longest === 0 ? `under ${String(TARGET.long)}` : whole(longest)}: ${says(longest <= TARGET.long)}`,
+      `${name.padEnd(11)} ${spread(passed)}, longest ${whole(gap)}: ${gap > GAP ? 'MEASURE AGAIN' : says(good)}; ` +
+        `script ${spread(pictures.map((picture) => picture.script))}` +
+        `${chips.length === 0 ? '' : `, chip ${spread(chips)}`}; longest pause ` +
+        `${longest === 0 ? `under ${String(TARGET.long)}` : whole(longest)}: ${says(longest <= TARGET.long)}` +
+        (lowered === null ? '' : `; THE PAGE HAS LOWERED ITS DRAWING to ${lowered}`),
     );
   }
   const slowest = found.clicks.toSorted((a, b) => b.took - a.took);
@@ -91,18 +135,30 @@ export function report(found: Found): string[] {
       ),
     )}, slowest ${slowest
       .slice(0, 3)
-      .map(({ name, took }) => `${name} ${whole(took)}`)
+      .map(({ name, took }) => (Number.isFinite(took) ? `${name} ${whole(took)}` : `${name} DID NOTHING`))
       .join(', ')} of ${String(TARGET.click)}: ${says((slowest[0]?.took ?? Infinity) <= TARGET.click)}`,
-    `drag and wheel in the next picture: ${says(found.nextPicture)}`,
-    found.reloads.length === 0
-      ? 'live reload: nobody changed the file, not measured'
-      : `live reload: ${found.reloads.map(({ shown }) => whole(shown)).join(', ')} of ${String(TARGET.reload)}: ` +
-          `${says(found.reloads.every(({ shown }) => shown <= TARGET.reload))}; at the same moment after ` +
-          `${found.reloads.map(({ moment }) => whole(moment)).join(', ')}; view and clock kept: ` +
-          says(found.reloads.every(({ kept }) => kept)),
+    `drag and wheel seen in the next picture: ${says(found.nextPicture)}`,
+    ...edits(found.reloads),
   );
-  if (found.hidden) lines.push('THE WINDOW WAS HIDDEN MEANWHILE: please measure again');
+  if (gaps) lines.push('THE WINDOW WAS COVERED OR HIDDEN MEANWHILE, or the machine stood still: please measure again');
   return lines;
+}
+
+function edits(reloads: readonly Reload[] | null): string[] {
+  if (reloads === null) return ['edits of the model: not measured, that is only for `npm run measure`'];
+  const says = (good: boolean): string => (good ? 'ok' : 'MISSED');
+  const all = `${String(reloads.length)} of ${String(EDITS)} edits`;
+  if (reloads.length === 0) return [`${all} of the model have arrived: MISSED`];
+  const each = (key: 'shown' | 'moment'): string => reloads.map((one) => whole(one[key])).join(', ');
+  return [
+    `${all} seen after ${each('shown')} of ${String(TARGET.reload)}: ` +
+      says(reloads.length === EDITS && reloads.every(({ shown }) => shown <= TARGET.reload)),
+    `  at the moment that was watched after ${each('moment')}: ` +
+      (reloads.every(({ together }) => together)
+        ? says(reloads.every(({ moment }) => moment <= TARGET.reload))
+        : 'no target for a line this large or a run this long'),
+    `  view and clock kept: ${says(reloads.every(({ kept }) => kept))}; whether something flickers is not measured`,
+  ];
 }
 
 const pause = async (milliseconds: number): Promise<void> =>
@@ -148,27 +204,51 @@ export class Check {
   #pictures: Timed[] = [];
   /** Pieces of script that took long: when each began, and its milliseconds. */
   readonly #long: { readonly from: number; readonly took: number }[] = [];
+  #lowered: string | null = null;
   #hidden = false;
+  /** Whether scripts/measure.ts waits for a station to be moved, to edit the model then. */
+  readonly #edits: boolean;
 
-  constructor(page: Page) {
+  constructor(page: Page, edits: boolean) {
     this.#page = page;
+    this.#edits = edits;
   }
 
   /** The page has drawn a picture. */
   add(one: Timed): void {
     this.#pictures.push(one);
+    this.#lowered = this.#page.lowered ?? this.#lowered;
   }
 
   /** Everything, one after the other. `says` hears how many parts of how many are done. */
   async run(says: (done: number, of: number) => void): Promise<Found> {
-    const page = this.#page;
     const [stage, slider] = [this.#stage, this.#slider];
+    const hide = (): void => {
+      this.#hidden = true;
+    };
     // A pointer that no hand holds cannot be captured.
     stage.setPointerCapture = () => undefined;
     slider.setPointerCapture = () => undefined;
-    document.addEventListener('visibilitychange', () => (this.#hidden = true));
+    document.addEventListener('visibilitychange', hide);
     this.#hidden = document.hidden;
     const stop = this.#listen();
+    try {
+      return await this.#all(says);
+    } finally {
+      stop();
+      document.removeEventListener('visibilitychange', hide);
+      for (const type of ['pointerup', 'pointercancel']) {
+        point(stage, type, 0, 0);
+        point(slider, type, 0, 0);
+      }
+      Reflect.deleteProperty(stage, 'setPointerCapture');
+      Reflect.deleteProperty(slider, 'setPointerCapture');
+    }
+  }
+
+  async #all(says: (done: number, of: number) => void): Promise<Found> {
+    const page = this.#page;
+    const [stage, slider] = [this.#stage, this.#slider];
     while (!page.whole) await picture();
 
     const at = (part: number): void => {
@@ -190,7 +270,7 @@ export class Check {
     };
 
     next();
-    press('Escape');
+    this.#nothingSelected();
     press('f');
     speed(60);
     at(FULL);
@@ -253,29 +333,12 @@ export class Check {
 
     next();
     const clicks = await this.#clicks();
-    let nextPicture = true;
-    for (const move of [
-      (): void => {
-        point(stage, 'pointerdown', 40, 40);
-        point(stage, 'pointermove', 60, 50);
-      },
-      (): void => {
-        point(stage, 'pointerup', 60, 50);
-        wheel(stage, -100);
-      },
-    ]) {
-      await pause(600);
-      const { camera } = page;
-      move();
-      await picture();
-      nextPicture &&= page.camera !== camera;
-    }
+    const nextPicture = (await this.#dragged()) && (await this.#wheeled());
 
     next();
-    const reloads = await this.#reloads();
-    stop();
-    Reflect.deleteProperty(stage, 'setPointerCapture');
-    Reflect.deleteProperty(slider, 'setPointerCapture');
+    // The clicks have moved the clock.
+    at(FULL);
+    const reloads = this.#edits ? await this.#reloads() : null;
     const machine = [
       `${new Date().toISOString().slice(0, 16)}Z, ${navigator.userAgent}`,
       `${chipName()}, ${String(navigator.hardwareConcurrency)} threads`,
@@ -310,42 +373,89 @@ export class Check {
   async #phase(name: string, milliseconds: number, act: (ms: number) => void = () => undefined): Promise<Phase> {
     await pause(400);
     this.#pictures = [];
+    this.#lowered = this.#page.lowered;
     const from = performance.now();
     for (let ms = 0; ms < milliseconds; ms = performance.now() - from) {
       act(ms);
       await picture();
     }
     const till = performance.now();
-    const pictures = this.#pictures;
+    const [pictures, lowered] = [this.#pictures, this.#lowered];
     // The browser tells long pieces a little later.
     await pause(200);
     const long = this.#long.filter((one) => one.from >= from && one.from < till).map(({ took }) => took);
-    return { name, pictures, long };
+    return { name, pictures, long, lowered };
   }
 
-  /** The milliseconds from something a person does to the picture that answers it, at any moment between two pictures. */
-  async #answer(nth: number, act: () => void): Promise<number> {
+  /**
+   * The milliseconds from something a person does to the picture that answers it, at any moment between two pictures;
+   * endless if `act` says that there was nothing to do it to.
+   */
+  async #answer(nth: number, act: () => unknown): Promise<number> {
     await pause(250 + ((nth * 7) % 17));
     const from = performance.now();
-    act();
+    const did = act();
     do await picture();
     while (!this.#page.there && performance.now() - from < 5000);
-    return performance.now() - from;
+    return did === false ? Infinity : performance.now() - from;
+  }
+
+  /** So that a drag moves the floor and no station, and the page is not in its presentation. */
+  #nothingSelected(): void {
+    for (let i = 0; i < 3 && (this.#page.selected >= 0 || document.body.classList.contains('presenting')); i++)
+      press('Escape');
+  }
+
+  /** The view has come to where it was to go. */
+  async #settled(): Promise<Readonly<Camera>> {
+    const { width } = this.#stage.getBoundingClientRect();
+    const since = performance.now();
+    // One picture in any case: what was just done has not been drawn yet.
+    do await picture();
+    while (!still(this.#page.camera, this.#page.goal, width) && performance.now() - since < 5000);
+    return this.#page.camera;
+  }
+
+  /** A hand that moves the floor sees it at its new place in the next picture. */
+  async #dragged(): Promise<boolean> {
+    this.#nothingSelected();
+    const before = await this.#settled();
+    point(this.#stage, 'pointerdown', 40, 40);
+    point(this.#stage, 'pointermove', 100, 70);
+    await picture();
+    const { right, down } = movement(before, this.#page.camera);
+    point(this.#stage, 'pointerup', 100, 70);
+    return Math.abs(right - 60) < 1 && Math.abs(down - 30) < 1;
+  }
+
+  /** The wheel makes the drawing larger; it glides there, and the next picture shows the first step of that. */
+  async #wheeled(): Promise<boolean> {
+    const before = await this.#settled();
+    const { width } = this.#stage.getBoundingClientRect();
+    wheel(this.#stage, -100);
+    await picture();
+    // At least a pixel at the edge.
+    return (movement(before, this.#page.camera).larger - 1) * (width / 2) >= 1;
+  }
+
+  /** Clicks where the drawing has a station; whether it is selected then. */
+  #tap(nth: number): boolean {
+    const { places } = this.#page;
+    const place = places[nth % places.length];
+    if (place === undefined) return false;
+    point(this.#stage, 'pointerdown', place.x, place.y);
+    point(this.#stage, 'pointerup', place.x, place.y);
+    return this.#page.selected === place.station;
   }
 
   async #clicks(): Promise<{ name: string; took: number }[]> {
-    const { width, height } = this.#stage.getBoundingClientRect();
-    const tap = (x: number, y: number) => (): void => {
-      point(this.#stage, 'pointerdown', width * x, height * y);
-      point(this.#stage, 'pointerup', width * x, height * y);
-    };
     const click =
       (id: string, more: MouseEventInit = {}) =>
       (): void => {
         byId(id).dispatchEvent(new MouseEvent('click', { bubbles: true, ...more }));
       };
-    const all: [name: string, act: () => void][] = [
-      ...[0.5, 0.45, 0.55, 0.4, 0.6].map((x): [string, () => void] => ['station', tap(x, 0.5)]),
+    const all: [name: string, act: () => unknown][] = [
+      ...[0, 1, 2, 3, 4].map((nth): [string, () => boolean] => ['station', () => this.#tap(nth)]),
       ['pause', click('play')],
       ['next event', click('on')],
       ['event before', click('back')],
@@ -367,17 +477,13 @@ export class Check {
 
   /** Moves a station, for which scripts/measure.ts waits, and then sees its edits of the model arrive. */
   async #reloads(): Promise<Reload[]> {
-    const { width, height } = this.#stage.getBoundingClientRect();
     if (!this.#page.playing) byId('play').click();
-    for (let i = 0; i < 60 && !document.body.classList.contains('selecting'); i++) {
-      const [x, y] = [width * (0.3 + ((i * 0.618) % 1) * 0.4), height * (0.4 + i * 0.004)];
-      point(this.#stage, 'pointerdown', x, y);
-      point(this.#stage, 'pointerup', x, y);
-    }
+    for (let nth = 0; nth < 5 && !this.#tap(nth); nth++);
+    await this.#settled();
     press('ArrowRight', { ctrlKey: true });
     const found: Reload[] = [];
     const page = this.#page;
-    while (found.length < 3) {
+    while (found.length < EDITS) {
       const { name, goal, time } = page;
       const since = performance.now();
       while (page.name === name && performance.now() - since < 12_000) await picture();
@@ -385,7 +491,10 @@ export class Check {
       if (page.name === name || Number.isNaN(at)) break;
       const shown = Date.now() - at;
       while (!page.there && Date.now() - at < 10_000) await picture();
-      found.push({ shown, moment: Date.now() - at, kept: page.goal === goal && page.time >= time });
+      const { x, z, zoom } = page.goal;
+      const together = page.horizon <= SHORT && page.stations < LARGE;
+      const kept = x === goal.x && z === goal.z && zoom === goal.zoom && page.time >= time;
+      found.push({ shown, moment: Date.now() - at, together, kept });
     }
     return found;
   }
