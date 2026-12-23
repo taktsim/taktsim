@@ -11,6 +11,7 @@ import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import type { Flow } from '../src/model.ts';
 import { peek } from '../src/recording/blocks.ts';
 import { BlockRecording, LOOK_BACK } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
@@ -79,6 +80,8 @@ type Say = (what: string, page: unknown, engine: unknown) => void;
 type Tell = (where: string, time: number, what: string, page: unknown, engine: unknown) => void;
 /** When visits ended, by the component and how, and when units passed, by the path; in the order of time. */
 type Ends = Map<string, number[]>;
+/** The name of a path here; the page has its own. */
+const path = (from: number, to: number): string => `${String(from)}>${String(to)}`;
 
 function compareState(
   tracks: Tracks,
@@ -192,7 +195,7 @@ function compareAll(
   });
   if (cycle !== now.done.length || state !== now.times.length) throw new Error('a moment has numbers left over');
   if (ends !== null)
-    compareEnds(tracks, ends, time, (where, ...rest) => {
+    compareEnds(tracks, recording.model.flows, ends, time, (where, ...rest) => {
       tell(where, time, ...rest);
     });
 }
@@ -213,14 +216,21 @@ function compareCounts(track: ComponentTrack, isSink: boolean, engine: Component
 /** Every visit that ended since the tracks began, and every unit that passed along a path. */
 function compareEnds(
   tracks: Tracks,
+  flows: readonly Flow[],
   engine: Ends,
   time: number,
   say: (where: string, ...rest: Parameters<Say>) => void,
 ) {
   const after = tracks.from === 0 ? -1 : tracks.from + EDGE;
-  const page: Ends = new Map(
-    [...tracks.passes].map(([path, times]) => [path, times.filter((t) => t > after && t <= time)]),
-  );
+  const page: Ends = new Map();
+  for (const { from, to } of flows) {
+    const times = tracks.passes.get(pathKey(from, to));
+    if (times !== undefined)
+      page.set(
+        path(from, to),
+        times.filter((t) => t > after && t <= time),
+      );
+  }
   tracks.components.forEach(({ visits }, i) => {
     for (const end of ENDS) page.set(`${String(i)} ${end}`, []);
     visits.end.forEach((end, visit) => {
@@ -329,7 +339,7 @@ class Comparison {
   #compare({ time, put, times, done, gone }: Moment, isLast: boolean): void {
     for (const [index, component] of put) this.#components[index] = component;
     for (const [from, at, how, to] of gone)
-      for (const key of [`${String(from)} ${how}`, ...(to < 0 ? [] : [pathKey(from, to)])]) {
+      for (const key of [`${String(from)} ${how}`, ...(to < 0 ? [] : [path(from, to)])]) {
         const known = this.#ends.get(key);
         if (known === undefined) this.#ends.set(key, [at]);
         else known.push(at);
