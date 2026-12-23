@@ -1,6 +1,6 @@
 # ADR-0063: `taktsim view` serves one page, to this machine only
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-23, PR #266)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
