@@ -1109,7 +1109,13 @@ impl MachineBehaviour {
                 timer.pause(ctx)?;
             }
             if let Some(changeover) = &mut self.changeover {
-                changeover.timer.pause(ctx)?;
+                // Its Line waits for the end of a joint one, so one that ends now ends
+                // (ADR-0058 §3).
+                if self.line.as_deref().is_some_and(InLine::is_joint) {
+                    changeover.timer.pause_unless_due(ctx)?;
+                } else {
+                    changeover.timer.pause(ctx)?;
+                }
             }
         }
         Ok(())
