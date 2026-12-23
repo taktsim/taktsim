@@ -145,8 +145,8 @@ Line's `TaktOver`, 9 `Pick`. A Line's other messages go with 5 (ADR-0057 §7).
 - States reach the trace as notes (`Context::note`, record kind 4), one at the start and one
   per change, so replay checks them. Units in cycle are 0 while down.
 - The end marker states the run's end time and outcome.
-- Message tags and fields are in `message.rs`, format `taktsim-components/3`. A tag or a
-  field never changes its meaning.
+- Message tags and fields are in `message.rs`, format `taktsim-components/4` (ADR-0061 §7). A
+  tag or a field never changes its meaning.
 
 ### 10. Runtime invariants
 

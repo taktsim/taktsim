@@ -1252,6 +1252,24 @@ struct SourceBehaviour {
 }
 
 impl SourceBehaviour {
+    /// A release date has come.
+    fn release_date(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let mut first = None;
+        if let Some(book) = &mut self.orders {
+            book.wait = Timer::Never;
+            book.wait(&self.clock_end, ctx)?;
+            first = book.next();
+        }
+        if self.outlet.is_routed() && self.next.is_none_or(|next| next.order != first) {
+            // None was offered, or one of an order that now goes later.
+            if let Some(late) = self.next.take() {
+                self.outlet.unroute(late.route);
+            }
+            self.draw_next(ctx.now())?;
+        }
+        Ok(())
+    }
+
     /// Its next batch, which waits here until it is taken.
     fn make_batch(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.interval = Timer::Never;
@@ -1570,22 +1588,7 @@ impl Component<FlowMessage> for SourceBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         match d.message {
-            FlowMessage::NextArrival if self.orders.is_some() => {
-                // A release date has come.
-                let mut first = None;
-                if let Some(book) = &mut self.orders {
-                    book.wait = Timer::Never;
-                    book.wait(&self.clock_end, ctx)?;
-                    first = book.next();
-                }
-                if self.outlet.is_routed() && self.next.is_none_or(|next| next.order != first) {
-                    // None was offered, or one of an order that now goes later.
-                    if let Some(late) = self.next.take() {
-                        self.outlet.unroute(late.route);
-                    }
-                    self.draw_next(ctx.now())?;
-                }
-            }
+            FlowMessage::NextArrival if self.orders.is_some() => self.release_date(ctx)?,
             FlowMessage::NextArrival => self.make_batch(ctx)?,
             FlowMessage::Status(status) => self.outlet.status(d.from, status, ctx.now()),
             // Working time ends at `OffBegins` or `StopBegins`; between `off` and
@@ -1657,6 +1660,8 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
             | FlowMessage::Released { .. }
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::ExitOpen { .. }

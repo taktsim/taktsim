@@ -170,6 +170,8 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::SetupWanted { .. }
         | FlowMessage::SetupTogether(_)
         | FlowMessage::SetupOver
+        | FlowMessage::CycleStarted { .. }
+        | FlowMessage::TaktStarted
         | FlowMessage::StartWork => down,
     }
 }

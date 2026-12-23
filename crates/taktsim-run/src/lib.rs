@@ -105,7 +105,7 @@ pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
 pub use metric_kinds::{MetricKind, metric_kinds};
-pub use moment::{ComponentNow, Moment, StateNow, UnitNow};
+pub use moment::{ComponentNow, CycleNow, Moment, StateNow, UnitNow};
 pub use query::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, PageRecord, Scanned, TRACE_FIELDS, TRACE_PAGE_FORMAT,
     TracePage, TraceQuery, query_trace, trace_page_schema,

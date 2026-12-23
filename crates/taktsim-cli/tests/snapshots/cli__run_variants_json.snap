@@ -1834,16 +1834,16 @@ exit: 0
       "complete": true,
       "end_time": "8h",
       "events": 10928,
-      "records": 19485,
+      "records": 21345,
       "run_id": "<run id>",
       "seed": 1,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 760739,
-        "message_format": "taktsim-components/3",
+        "bytes": 822148,
+        "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
-        "stream_hash": "5bbf595b64b8174b3dc6faa859635dfa14baaa0ebb9ca053bd1f1b765c88d79d",
+        "stream_hash": "06fc5fd2541755bf0948ebb0ee1d855f1de48a542debead7a718edbbc409f144",
         "trace_format": 3
       }
     }

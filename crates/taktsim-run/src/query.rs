@@ -613,6 +613,8 @@ fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
         | MessageFact::Assembled { .. }
         | MessageFact::GroupName { .. }
         | MessageFact::Grouped { .. }
+        | MessageFact::Started { .. }
+        | MessageFact::TaktStarted
         | MessageFact::Finished { .. }
         | MessageFact::Change { .. }
         | MessageFact::Shift { .. }

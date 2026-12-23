@@ -1,7 +1,8 @@
 # ADR-0061: taktsim calculates, the viewer plays a recording
 
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
-  (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23
+  (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23.
+  §7 settled by a trial, 2026-12-23
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
@@ -26,7 +27,7 @@ One piece of Rust receives every trace record as the engine writes it (a trace s
 records into a recording of what the drawing needs. A stored run goes through the same code. The
 server sends the recording in blocks, each a stretch of the run, as they are done, so that the page
 starts before the run has ended. The page plays, pauses and jumps by itself; a jump into what it
-holds asks nobody. That blocks can arrive while a page plays is expected, not tested yet (§7).
+holds asks nobody.
 
 When the file changes, the run is cancelled once the new version loads, and a new recording
 starts. Each recording has a number, so that the page never mixes two.
@@ -38,7 +39,7 @@ can fall in one instant, so a change also carries the number of its event. The s
 
 - per station: its state and since when, the variant it is changing over to, the time in each
   state so far, and what it scrapped or delivered so far;
-- per unit: place, variant, material, order, arrival, the place before, its position in the buffer
+- per unit: place, variant, material, orders, arrival, the place before, its position in the buffer
   or tray, and, while it is worked on, the start of its cycle, the planned working time and how
   much of it is done;
 - per Line: its state and its last advance; per ShiftCalendar: its state and shift.
@@ -91,15 +92,19 @@ arrived, and the viewer says so while it waits: late in a run of weeks that can 
 wherever the engine runs. If the new run ends before the moment, the viewer goes to its end and
 says so.
 
-### 7. What M29 still settles, here
+### 7. What the trial settled
 
-- The fields, the encoding and the largest length of a block, after a trial of what is not
-  tested yet: blocks that arrive in a page while it plays, and the joins between them.
-- Whether the trace notes the start of a unit's cycle. §3 needs it: without it, a
-  cycle's planned time is known only once the cycle has ended, and a station with several places
-  cannot show the progress of each. It changes the trace format and the run ids.
-- How long runs are held in the page: six weeks of the brick line took about 200 MB there, in a
-  trial whose recording was smaller than a real one.
+- **Blocks.** They arrived in a page while it played without a late frame, and each ends
+  exactly as the next begins. A block ends between two events, once it has as many changes
+  as its state at the start has entries, and at least 16,384. So the states together never weigh
+  more than the changes.
+- **The trace notes the start of a cycle**, with the working time it takes, and the start of a
+  Line's takt. §3 needs both: without the first, a cycle's planned time is known only once it has
+  ended. How much is done follows from the notes of the station's state, which say when work
+  pauses. The message format is `taktsim-components/4`: every run id and trace hash changes, no
+  result does. Records written before stay as they were, between the new ones.
+- **Long runs in the page.** It holds blocks as they came and unpacks those around the moment
+  shown: 133 MB for six weeks of the brick line, 142 MB for 1,000 components over 50 h.
 
 ## Rejected
 
@@ -116,7 +121,7 @@ says so.
 | --- | --- |
 | The local program calculates | little for the page, which would get the same blocks; the browser build, its step in CI and the proof that it agrees (the former D1) |
 | The recording's format | nothing while it is internal; a format version once it is public |
-| A record for the start of a cycle, if M29 adds one (§7) | a new trace format; stored traces are run again |
+| The notes of a cycle's and a takt's start (§7) | a new message format; stored traces are run again |
 | The state at a moment, as a public Rust interface, and the public enums it extends | a breaking change of the crates, which may change before 1.0 |
 
 A new number in the panel means a change on both sides. If that grows too far, the code that reads

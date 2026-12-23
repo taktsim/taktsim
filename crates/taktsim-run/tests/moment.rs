@@ -15,7 +15,7 @@ use taktsim_core::{
 };
 use taktsim_model::{Format, Loader, Model};
 use taktsim_run::{FailureClass, Moment, ResultDocument, Scalar, UnstoredRequest, run_unstored};
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 /// The events of a model that are compared one by one.
 const EVENTS: u64 = 6_000;
@@ -124,6 +124,10 @@ impl Notes {
 struct Both {
     moment: Moment<Flow>,
     notes: Notes,
+    /// The cycles under way: their start and working time, as noted.
+    cycles: BTreeMap<u64, (SimTime, Option<SimDuration>)>,
+    /// How many cycles ended.
+    ended: u64,
     /// Units that moved in the last event, with where from.
     moved: Vec<(u64, usize)>,
 }
@@ -138,8 +142,40 @@ impl TraceSink<FlowMessage> for Both {
         {
             self.moved.push((item.as_u64(), from.index()));
         }
+        // As a cycle ends, exactly its working time is done, however often it paused.
+        if let TraceRecord::Event {
+            time,
+            message: FlowMessage::CycleDone { item },
+            ..
+        } = record
+        {
+            let (started, work) = self.cycles.remove(&item.as_u64()).unwrap();
+            let unit = self.moment.unit(*item).unwrap();
+            let cycle = self.moment.cycle(unit, *time).unwrap();
+            assert_eq!((cycle.started, cycle.work), (started, work));
+            assert_eq!(Some(cycle.done), work, "{item:?} at {time}");
+            self.ended += 1;
+        }
+        if let TraceRecord::Note {
+            time,
+            message: FlowMessage::CycleStarted { item, work },
+            ..
+        } = record
+        {
+            let again = self.cycles.insert(item.as_u64(), (*time, *work));
+            assert_eq!(again, None, "{item:?} at {time}");
+        }
         self.moment.push(record).unwrap();
         self.notes.read(record);
+        if let TraceRecord::Event { time, .. } = record {
+            let under_way = self
+                .moment
+                .units()
+                .filter_map(|(id, unit)| Some((id.as_u64(), self.moment.cycle(unit, *time)?)))
+                .map(|(id, cycle)| (id, (cycle.started, cycle.work)))
+                .collect::<BTreeMap<_, _>>();
+            assert_eq!(under_way, self.cycles, "at {time}");
+        }
     }
 }
 
@@ -147,6 +183,8 @@ fn both(model: &Model) -> Both {
     Both {
         moment: Moment::new(&standard().unwrap(), model.document()),
         notes: Notes::default(),
+        cycles: BTreeMap::new(),
+        ended: 0,
         moved: Vec::new(),
     }
 }
@@ -327,6 +365,10 @@ fn the_end_agrees_with_the_kpis_and_the_engine() {
                     }
                 }
                 assert!(!whole || shares > 0, "{name}: no share was compared");
+                let works = components
+                    .iter()
+                    .any(|entry| entry.type_name() == "Machine");
+                assert!(!works || read.ended > 0, "{name}: no cycle ended");
                 let options = match result.runs[0].seed {
                     Some(seed) => RunOptions::new().seed(seed),
                     None => RunOptions::new().no_seed(),
@@ -427,6 +469,25 @@ fn units_carry_their_order_variant_and_way() {
     };
     assert_eq!(describe(bars), []);
     assert_eq!(describe(cut), [unit(1, "b", "bar", Some(bars), minutes(9))]);
+    // Half of its minute is done. Of the packing hour, begun at 1 min, 8.5 min are; the
+    // part beside it is not worked on.
+    let now = SimTime::from_nanos(570_000_000_000);
+    let cycles = |id| -> Vec<Option<(SimTime, Option<String>, String)>> {
+        moment
+            .units_at(id)
+            .map(|(_, unit)| {
+                let cycle = moment.cycle(unit, now)?;
+                let work = cycle.work.map(|work| work.to_string());
+                Some((cycle.started, work, cycle.done.to_string()))
+            })
+            .collect()
+    };
+    let cycle = |started, work: &str, done: &str| {
+        Some((minutes(started), Some(work.to_owned()), done.to_owned()))
+    };
+    assert_eq!(cycles(cut), [cycle(9, "1min", "30s")]);
+    assert_eq!(cycles(belt), [None, None]);
+    assert_eq!(cycles(pack), [cycle(1, "1h", "510s"), None]);
     let from_cut = |minute| unit(1, "b", "bar", Some(cut), minutes(minute));
     assert_eq!(describe(belt), [from_cut(8), from_cut(9)]);
     // What it makes takes over the order and variant of its main part, and is a `part`.
@@ -437,7 +498,8 @@ fn units_carry_their_order_variant_and_way() {
 
 /// Computed by hand. Unit 0 is of order 2, unit 1 of order 0, unit 2 of order 2 and unit 3
 /// of none. An Assembly makes box 4 of all four, with unit 0 as its main part: it is of
-/// orders 2 and 0. A part it takes later adds nothing. A Split cuts the box into units 6
+/// orders 2 and 0. Unit 5, of order 1, comes from another component a minute later: what the
+/// Assembly takes then does not go into the box. A Split cuts the box into units 6
 /// and 7: each is of both orders.
 #[test]
 fn what_is_made_of_units_is_of_the_orders_of_all_of_them() {
@@ -447,7 +509,7 @@ fn what_is_made_of_units_is_of_the_orders_of_all_of_them() {
          flow: [[source, cut, sink]]\n",
     );
     let mut moment = both(&model).moment;
-    let by = ComponentId::from_index(1);
+    let [source, by] = [0, 1].map(ComponentId::from_index);
     let unit = ItemId::from_raw;
     let material = MaterialId::new(0);
     let mut push = |minute: u64, records: &[Step]| {
@@ -458,6 +520,19 @@ fn what_is_made_of_units_is_of_the_orders_of_all_of_them() {
                     time,
                     item: unit(*item),
                     by,
+                },
+                Step::MadeBefore(item) => TraceRecord::ItemCreated {
+                    time,
+                    item: unit(*item),
+                    by: source,
+                },
+                Step::Came(item) => TraceRecord::Event {
+                    seq: 0,
+                    time,
+                    target: by,
+                    from: source,
+                    message: &FlowMessage::Pick,
+                    item: Some(unit(*item)),
                 },
                 Step::Consumed(item) => TraceRecord::ItemDisposed {
                     time,
@@ -509,8 +584,8 @@ fn what_is_made_of_units_is_of_the_orders_of_all_of_them() {
         ],
     );
     assert_eq!(made, [of(4, &[2, 0])]);
-    push(2, &[Step::Made(5), released(5, 1)]);
-    let later = push(3, &[Step::Consumed(5)]);
+    push(2, &[Step::MadeBefore(5), released(5, 1)]);
+    let later = push(3, &[Step::Came(5), Step::Consumed(5)]);
     assert_eq!(later, [of(4, &[2, 0])]);
     let pieces = Step::Note(FlowMessage::Pieces {
         first: unit(6),
@@ -527,7 +602,12 @@ fn what_is_made_of_units_is_of_the_orders_of_all_of_them() {
 
 /// One record of a run written by hand.
 enum Step {
+    /// Made by the Machine.
     Made(u64),
+    /// Made by the Source.
+    MadeBefore(u64),
+    /// Moved from the Source to the Machine.
+    Came(u64),
     Consumed(u64),
     Note(FlowMessage),
 }
@@ -700,4 +780,36 @@ fn a_calendar_says_its_shift() {
     assert_eq!(shift("210min"), Some(0));
     assert_eq!(shift("9h"), None);
     assert_eq!(shift("25h"), Some(1));
+}
+
+/// Computed by hand. `weld` takes 40 s and `test` 90 s, in a Line with a takt of 1 min. The
+/// first unit enters at 0 and moves on at 60 s, as the second enters. `test` needs longer
+/// than the takt, so they move on at 150 s, and the second leaves at 240 s. The next is of
+/// another variant: the Line is empty, so instead of moving on it changes over, for 5 min,
+/// and its next takt begins at 540 s (ADR-0058 §3).
+#[test]
+fn a_line_says_when_its_last_takt_began() {
+    let model = |horizon: u64| {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\n\
+             experiment: {{type: terminating, horizon: {horizon}s}}\n\
+             components:\n\
+             - {{id: source, type: Source, sequence: [{{variant: a, count: 2 parts}}, {{variant: b, count: 5 parts}}]}}\n\
+             - {{id: weld, type: Machine, cycle_time: 40s}}\n\
+             - {{id: test, type: Machine, cycle_time: 90s}}\n\
+             - {{id: line, type: Line, stations: [weld, test], takt: 1min, setup: {{per_variant: 5min}}}}\n\
+             - {{id: sink, type: Sink}}\n\
+             flow: [[source, weld, test, sink]]\n"
+        )
+    };
+    for (at, began) in [(59, 0), (149, 60), (239, 150), (539, 150), (599, 540)] {
+        let moment = at_the_end(&model(at));
+        let began_at = |index| {
+            let component = moment.component(ComponentId::from_index(index)).unwrap();
+            component.takt_started()
+        };
+        let expected = SimTime::from_nanos(began * 1_000_000_000);
+        assert_eq!(began_at(3), Some(expected), "at {at} s");
+        assert_eq!(began_at(1), None);
+    }
 }

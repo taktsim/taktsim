@@ -127,6 +127,8 @@ fn priority_gives_the_highest_then_the_first_into_the_buffer() {
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StartWork => None,
         })
         .collect();

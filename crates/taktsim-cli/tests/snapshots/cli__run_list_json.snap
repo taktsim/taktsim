@@ -1605,16 +1605,16 @@ exit: 0
       "complete": true,
       "end_time": "8h",
       "events": 8982,
-      "records": 14117,
+      "records": 15401,
       "run_id": "<run id>",
       "seed": 1,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 496447,
-        "message_format": "taktsim-components/3",
+        "bytes": 538848,
+        "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
-        "stream_hash": "e703e6793e7008b0c57644922a1c7d8e5ab364ab6b0ad5f5a52b87f340b4e932",
+        "stream_hash": "d0127b3cd8907517b3003c0e49caa268fbd4733f4af21c3082b081a48fdf2031",
         "trace_format": 3
       }
     },
@@ -1622,16 +1622,16 @@ exit: 0
       "complete": true,
       "end_time": "8h",
       "events": 8996,
-      "records": 14139,
+      "records": 15425,
       "run_id": "<run id>",
       "seed": 2,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 497220,
-        "message_format": "taktsim-components/3",
+        "bytes": 539687,
+        "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
-        "stream_hash": "4d1859cbde1a66e9e54f190f469562a6fa296da6e1c96eb20c9ea34722fd931e",
+        "stream_hash": "e7390e84c8e429a46a63f0125461581d06a11b98e2be63cfddc77ce4a0f401bb",
         "trace_format": 3
       }
     },
@@ -1639,16 +1639,16 @@ exit: 0
       "complete": true,
       "end_time": "8h",
       "events": 8996,
-      "records": 14139,
+      "records": 15425,
       "run_id": "<run id>",
       "seed": 3,
       "stop_reason": "horizon",
       "trace": {
-        "bytes": 497220,
-        "message_format": "taktsim-components/3",
+        "bytes": 539687,
+        "message_format": "taktsim-components/4",
         "path": "runs/<run id>/trace.takt",
         "record_format": "taktsim-core/3",
-        "stream_hash": "7f8d8f31e0e2782d1cb86148c3595c991a3a81ddff4c2d2139965597fdd4a11b",
+        "stream_hash": "2f86ea3e57f150c7c5eace321b131aa2aebf7e7f563d19e00b5df341afc037aa",
         "trace_format": 3
       }
     }

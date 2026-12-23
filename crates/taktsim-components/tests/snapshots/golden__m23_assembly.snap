@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: m23_assembly
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 516b3068b71485279ffd3c1af417238af00b6e51ad3b8ba43e0e07ef66a12dc4
 system hash: 68678be543a3077580ed0c74d51ca175cc0f1bc9ecc0e34a89a3f7b349359b61
 seed: 54
 components: frames, bolts, doors, asm, buf, marry, qc, sink
-records: 4438 (2256 events) in 3 chunks
-stream sha256: d1ecc435c10324d06122a9b3ce39f7396316b14b6509585043aa8b351e03b30e
+records: 4596 (2256 events) in 3 chunks
+stream sha256: 1c18996381b726e851ac876df03b52a17a3e862f17bccbc24b31c1e4e2516204
 end: 2h (horizon)
 ---
 0s note by frames VariantName { id: VariantId(1), name: "heavy" }
@@ -113,6 +113,7 @@ end: 2h (horizon)
 5min item 7 consumed by asm
 5min item 8 consumed by asm
 5min item 9 consumed by asm
+5min note by asm CycleStarted { item: ItemId(34), work: Some(SimDuration(112781167615)) }
 5min note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 5min event #35 asm -> frames Accept
 5min note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
@@ -168,6 +169,7 @@ end: 2h (horizon)
 412.781167615s item 34 consumed by marry
 412.781167615s item 0 consumed by marry
 412.781167615s item 1 consumed by marry
+412.781167615s note by marry CycleStarted { item: ItemId(35), work: Some(SimDuration(70000000000)) }
 412.781167615s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 412.781167615s event #73 marry -> doors Accept
 412.781167615s item 36 created by doors
@@ -190,6 +192,7 @@ end: 2h (horizon)
 442.781167615s item 16 consumed by asm
 442.781167615s item 17 consumed by asm
 442.781167615s item 18 consumed by asm
+442.781167615s note by asm CycleStarted { item: ItemId(38), work: Some(SimDuration(153097039970)) }
 442.781167615s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 442.781167615s event #80 asm -> bolts Accept
 442.781167615s note by bolts SourceState(SourceStateNote { state: Blocked, held: 14 })
@@ -240,6 +243,7 @@ end: 2h (horizon)
 482.781167615s event #112 qc -> marry Accept
 482.781167615s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 482.781167615s event #113 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 35
+482.781167615s note by qc CycleStarted { item: ItemId(35), work: Some(SimDuration(20000000000)) }
 482.781167615s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 487.320506264s event #110 frames -> frames NextArrival
 487.320506264s item 40 created by frames
@@ -267,6 +271,7 @@ end: 2h (horizon)
 595.878207585s item 38 consumed by marry
 595.878207585s item 36 consumed by marry
 595.878207585s item 37 consumed by marry
+595.878207585s note by marry CycleStarted { item: ItemId(41), work: Some(SimDuration(70000000000)) }
 595.878207585s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 595.878207585s event #127 marry -> doors Accept
 595.878207585s item 42 created by doors
@@ -286,6 +291,7 @@ end: 2h (horizon)
 625.878207585s item 22 consumed by asm
 625.878207585s item 23 consumed by asm
 625.878207585s item 24 consumed by asm
+625.878207585s note by asm CycleStarted { item: ItemId(44), work: Some(SimDuration(132789598582)) }
 625.878207585s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 625.878207585s event #134 asm -> frames Accept
 625.878207585s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
@@ -319,6 +325,7 @@ end: 2h (horizon)
 665.878207585s event #156 qc -> marry Accept
 665.878207585s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 665.878207585s event #157 marry -> qc Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(4) }), item 41
+665.878207585s note by qc CycleStarted { item: ItemId(41), work: Some(SimDuration(20000000000)) }
 665.878207585s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 678.211100594s event #137 frames -> frames NextArrival
 678.211100594s item 45 created by frames
@@ -346,6 +353,7 @@ end: 2h (horizon)
 758.667806167s item 44 consumed by marry
 758.667806167s item 42 consumed by marry
 758.667806167s item 43 consumed by marry
+758.667806167s note by marry CycleStarted { item: ItemId(46), work: Some(SimDuration(70000000000)) }
 758.667806167s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 758.667806167s event #171 marry -> doors Accept
 758.667806167s item 47 created by doors
@@ -368,6 +376,7 @@ end: 2h (horizon)
 788.667806167s item 31 consumed by asm
 788.667806167s item 32 consumed by asm
 788.667806167s item 33 consumed by asm
+788.667806167s note by asm CycleStarted { item: ItemId(49), work: Some(SimDuration(105603839274)) }
 788.667806167s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 788.667806167s event #178 asm -> frames Accept
 788.667806167s note by frames SourceState(SourceStateNote { state: Waiting, held: 0 })
@@ -378,6 +387,7 @@ end: 2h (horizon)
 828.667806167s event #182 qc -> marry Accept
 828.667806167s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 828.667806167s event #183 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 46
+828.667806167s note by qc CycleStarted { item: ItemId(46), work: Some(SimDuration(20000000000)) }
 828.667806167s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 844.88501003s event #180 frames -> frames NextArrival
 844.88501003s item 50 created by frames
@@ -403,22 +413,8 @@ end: 2h (horizon)
 894.271645441s item 51 created by marry
 894.271645441s note by marry Assembled { item: ItemId(51), main: ItemId(49), material: MaterialId(4) }
 894.271645441s item 49 consumed by marry
-894.271645441s item 47 consumed by marry
-894.271645441s item 48 consumed by marry
-894.271645441s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-894.271645441s event #196 marry -> doors Accept
-894.271645441s item 52 created by doors
-894.271645441s event #197 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 52
-894.271645441s event #198 doors -> marry Offer
-894.271645441s event #199 marry -> doors Accept
-894.271645441s item 53 created by doors
-894.271645441s event #200 doors -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 53
-... 3938 records not shown ...
-6988.516625276s item 561 created by marry
-6988.516625276s note by marry Assembled { item: ItemId(561), main: ItemId(560), material: MaterialId(4) }
-6988.516625276s item 560 consumed by marry
-6988.516625276s item 557 consumed by marry
-6988.516625276s item 558 consumed by marry
+... 4096 records not shown ...
+6988.516625276s note by marry CycleStarted { item: ItemId(561), work: Some(SimDuration(70000000000)) }
 6988.516625276s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 6988.516625276s event #2215 marry -> doors Accept
 6988.516625276s item 562 created by doors
@@ -446,8 +442,10 @@ end: 2h (horizon)
 7058.516625276s item 559 consumed by marry
 7058.516625276s item 562 consumed by marry
 7058.516625276s item 563 consumed by marry
+7058.516625276s note by marry CycleStarted { item: ItemId(564), work: Some(SimDuration(70000000000)) }
 7058.516625276s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7058.516625276s event #2229 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 561
+7058.516625276s note by qc CycleStarted { item: ItemId(561), work: Some(SimDuration(20000000000)) }
 7058.516625276s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7058.516625276s event #2231 marry -> doors Accept
 7058.516625276s item 565 created by doors
@@ -471,6 +469,7 @@ end: 2h (horizon)
 7128.516625276s event #2242 qc -> marry Accept
 7128.516625276s note by marry MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 7128.516625276s event #2243 marry -> qc Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None, material: MaterialId(4) }), item 564
+7128.516625276s note by qc CycleStarted { item: ItemId(564), work: Some(SimDuration(20000000000)) }
 7128.516625276s note by qc MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7144.461967733s event #2164 frames -> frames NextArrival
 7144.461967733s item 567 created by frames
@@ -502,6 +501,7 @@ end: 2h (horizon)
 7174.461967733s item 548 consumed by asm
 7174.461967733s item 549 consumed by asm
 7174.461967733s item 550 consumed by asm
+7174.461967733s note by asm CycleStarted { item: ItemId(568), work: Some(SimDuration(86199539896)) }
 7174.461967733s note by asm MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7174.461967733s event #2254 asm -> bolts Accept
 7174.461967733s note by bolts SourceState(SourceStateNote { state: Blocked, held: 2 })

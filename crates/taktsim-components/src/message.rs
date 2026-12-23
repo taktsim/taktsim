@@ -908,6 +908,17 @@ pub enum FlowMessage {
         /// The order's place in the model's list, from 0.
         order: u32,
     },
+    /// Note: a unit's cycle begins, with the working time drawn for it (ADR-0061 §7).
+    CycleStarted {
+        /// The unit.
+        item: ItemId,
+        /// The time its cycle takes without its pauses; `None` past the end of the
+        /// clock.
+        work: Option<SimDuration>,
+    },
+    /// Note: a Line with a takt begins one, as its units move on or its changeover ends
+    /// (ADR-0061 §7).
+    TaktStarted,
     /// Station → its Line: what changed there (ADR-0057 §7).
     StationReport(StationReport),
     /// Timer: a Line decides whether to advance, as its takt ends or when something
@@ -994,6 +1005,8 @@ impl Message for FlowMessage {
             | Self::Pieces { .. }
             | Self::OrderName { .. }
             | Self::Released { .. }
+            | Self::CycleStarted { .. }
+            | Self::TaktStarted
             | Self::LineState(_)
             | Self::LineStop { .. } => 9,
         }
@@ -1050,6 +1063,8 @@ const SETUP_WANTED: u8 = 46;
 const SETUP_TOGETHER: u8 = 47;
 const SETUP_OVER: u8 = 48;
 const START_WORK: u8 = 49;
+const CYCLE_STARTED: u8 = 50;
+const TAKT_STARTED: u8 = 51;
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
@@ -1666,6 +1681,32 @@ fn encode_released(item: ItemId, order: u32, out: &mut Encoder<'_>) {
     out.u32(order);
 }
 
+fn encode_cycle_started(item: ItemId, work: Option<SimDuration>, out: &mut Encoder<'_>) {
+    out.u8(CYCLE_STARTED);
+    out.item(item);
+    out.bool(work.is_some());
+    out.u64(work.map_or(0, SimDuration::as_nanos));
+}
+
+fn optional_work(input: &mut Decoder<'_>) -> Result<Option<SimDuration>, DecodeError> {
+    let has_work = input.bool()?;
+    let raw = input.u64()?;
+    if has_work {
+        Ok(Some(SimDuration::from_nanos(raw)))
+    } else if raw == 0 {
+        Ok(None)
+    } else {
+        Err(input.invalid("working time of a cycle without one", raw, 0))
+    }
+}
+
+fn encode_stop_edge((entry, stop): (u16, u16), begins: bool, out: &mut Encoder<'_>) {
+    out.u8(PLANNED_STOP_EDGE);
+    out.u16(entry);
+    out.u16(stop);
+    out.u8(u8::from(begins));
+}
+
 fn encode_stop_name((entry, stop): (u16, u16), name: &str, out: &mut Encoder<'_>) {
     out.u8(PLANNED_STOP_NAME);
     out.u16(entry);
@@ -1675,7 +1716,7 @@ fn encode_stop_name((entry, stop): (u16, u16), name: &str, out: &mut Encoder<'_>
 
 impl TraceMessage for FlowMessage {
     /// The encoding of ADR-0022 §9 and ADR-0023 §10: a tag `u8`, then its fields.
-    const FORMAT: &'static str = "taktsim-components/3";
+    const FORMAT: &'static str = "taktsim-components/4";
 
     fn encode(&self, out: &mut Encoder<'_>) {
         match self {
@@ -1741,12 +1782,7 @@ impl TraceMessage for FlowMessage {
                 entry,
                 stop,
                 begins,
-            } => {
-                out.u8(PLANNED_STOP_EDGE);
-                out.u16(*entry);
-                out.u16(*stop);
-                out.u8(u8::from(*begins));
-            }
+            } => encode_stop_edge((*entry, *stop), *begins, out),
             Self::PlannedStopName { entry, stop, name } => {
                 encode_stop_name((*entry, *stop), name, out);
             }
@@ -1777,6 +1813,8 @@ impl TraceMessage for FlowMessage {
             }
             Self::SetupOver => out.u8(SETUP_OVER),
             Self::StartWork => out.u8(START_WORK),
+            Self::CycleStarted { item, work } => encode_cycle_started(*item, *work, out),
+            Self::TaktStarted => out.u8(TAKT_STARTED),
         }
     }
 
@@ -1896,6 +1934,11 @@ fn decode_line_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, 
         }
         SETUP_OVER => FlowMessage::SetupOver,
         START_WORK => FlowMessage::StartWork,
-        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 49")),
+        CYCLE_STARTED => FlowMessage::CycleStarted {
+            item: input.item()?,
+            work: optional_work(input)?,
+        },
+        TAKT_STARTED => FlowMessage::TaktStarted,
+        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 51")),
     })
 }

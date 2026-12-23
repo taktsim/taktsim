@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: m5_branch_merge
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 282346086f92e170c6592284037474eb9b637f6c3aef864b3b13350bf925b9c6
 system hash: 0e6f6303820c3e4787c4022056ec378c7503611626f09e71d21eb8ab21f15c76
 seed: 3
 components: s1, s2, a, b, buf, c, sink1, sink2
-records: 11665 (7412 events) in 7 chunks
-stream sha256: 1c97ac22537507598df1dbddee4dba7a15b615da1df942c20db4c0930c33b413
+records: 12383 (7412 events) in 7 chunks
+stream sha256: c5792bc0ac0fd18ddfb3346e46e59af89de634762e32377cbe679378d4b68d46
 end: 2h (horizon)
 ---
 0s note by s1 VariantName { id: VariantId(0), name: "blue" }
@@ -29,6 +29,7 @@ end: 2h (horizon)
 5.985792278s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(0), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 5.985792278s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 5.985792278s event #6 s1 -> a Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+5.985792278s note by a CycleStarted { item: ItemId(0), work: Some(SimDuration(5438938921)) }
 5.985792278s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 5.985792278s event #4 s1 -> b Offer
 5.985792278s event #10 b -> s1 Accept
@@ -43,6 +44,7 @@ end: 2h (horizon)
 6.008457488s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(1), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 6.008457488s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 6.008457488s event #15 s1 -> b Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 1
+6.008457488s note by b CycleStarted { item: ItemId(1), work: Some(SimDuration(119447168266)) }
 6.008457488s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 6.008457488s event #17 s1 -> a Withdraw
 11.424731199s event #9 a -> a CycleDone { item: ItemId(0) }
@@ -54,6 +56,7 @@ end: 2h (horizon)
 11.424731199s event #22 buf -> c Offer
 11.424731199s event #23 c -> buf Accept
 11.424731199s event #24 buf -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+11.424731199s note by c CycleStarted { item: ItemId(0), work: Some(SimDuration(20464006595)) }
 11.424731199s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 11.555923074s event #16 s1 -> s1 NextArrival
 11.555923074s item 2 created by s1
@@ -63,6 +66,7 @@ end: 2h (horizon)
 11.555923074s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(2), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 11.555923074s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 11.555923074s event #29 s1 -> a Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 2
+11.555923074s note by a CycleStarted { item: ItemId(2), work: Some(SimDuration(20408553158)) }
 11.555923074s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 11.555923074s event #27 s1 -> b Offer
 11.555923074s event #31 s1 -> b Withdraw
@@ -93,10 +97,12 @@ end: 2h (horizon)
 31.964476232s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(3), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 31.964476232s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 31.964476232s event #47 s1 -> a Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 3
+31.964476232s note by a CycleStarted { item: ItemId(3), work: Some(SimDuration(989789410)) }
 31.964476232s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 31.964476232s event #46 buf -> c Offer
 31.964476232s event #51 c -> buf Accept
 31.964476232s event #52 buf -> c Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 2
+31.964476232s note by c CycleStarted { item: ItemId(2), work: Some(SimDuration(19511978725)) }
 31.964476232s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 31.964476232s event #49 s1 -> b Withdraw
 32.496926113s event #1 s2 -> s2 NextArrival
@@ -120,6 +126,7 @@ end: 2h (horizon)
 51.476454957s item 2 delivered by sink1
 51.476454957s event #63 c -> buf Accept
 51.476454957s event #65 buf -> c Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 3
+51.476454957s note by c CycleStarted { item: ItemId(3), work: Some(SimDuration(15000529353)) }
 51.476454957s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 51.476454957s event #60 c -> sink2 Offer
 51.476454957s event #67 sink2 -> c Accept
@@ -133,6 +140,7 @@ end: 2h (horizon)
 65.933949533s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(5), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 65.933949533s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 65.933949533s event #72 s1 -> a Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 5
+65.933949533s note by a CycleStarted { item: ItemId(5), work: Some(SimDuration(10702581275)) }
 65.933949533s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 65.933949533s event #70 s1 -> b Offer
 65.933949533s event #74 s1 -> b Withdraw
@@ -157,6 +165,7 @@ end: 2h (horizon)
 76.636530808s event #86 buf -> c Offer
 76.636530808s event #87 c -> buf Accept
 76.636530808s event #88 buf -> c Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 5
+76.636530808s note by c CycleStarted { item: ItemId(5), work: Some(SimDuration(21570486156)) }
 76.636530808s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 93.386901557s event #73 s1 -> s1 NextArrival
 93.386901557s item 6 created by s1
@@ -166,6 +175,7 @@ end: 2h (horizon)
 93.386901557s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(6), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 93.386901557s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 93.386901557s event #93 s1 -> a Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+93.386901557s note by a CycleStarted { item: ItemId(6), work: Some(SimDuration(76161440452)) }
 93.386901557s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 93.386901557s event #91 s1 -> b Offer
 93.386901557s event #95 s1 -> b Withdraw
@@ -195,10 +205,12 @@ end: 2h (horizon)
 125.455625754s event #109 b -> s2 Accept
 125.455625754s note by s2 SourceState(SourceStateNote { state: Waiting, held: 0 })
 125.455625754s event #111 s2 -> b Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+125.455625754s note by b CycleStarted { item: ItemId(4), work: Some(SimDuration(12181275637)) }
 125.455625754s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 125.455625754s event #110 buf -> c Offer
 125.455625754s event #114 c -> buf Accept
 125.455625754s event #115 buf -> c Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 1
+125.455625754s note by c CycleStarted { item: ItemId(1), work: Some(SimDuration(80717839297)) }
 125.455625754s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 137.636901391s event #113 b -> b CycleDone { item: ItemId(4) }
 137.636901391s note by b MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -210,6 +222,7 @@ end: 2h (horizon)
 137.636901391s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(7), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 137.636901391s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 137.636901391s event #122 s1 -> b Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+137.636901391s note by b CycleStarted { item: ItemId(7), work: Some(SimDuration(42143199352)) }
 137.636901391s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 137.636901391s event #121 buf -> c Offer
 137.636901391s event #124 s1 -> a Withdraw
@@ -232,6 +245,7 @@ end: 2h (horizon)
 169.548342009s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(8), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 169.548342009s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 169.548342009s event #133 s1 -> a Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+169.548342009s note by a CycleStarted { item: ItemId(8), work: Some(SimDuration(63289926735)) }
 169.548342009s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 169.548342009s event #135 s1 -> b Withdraw
 179.780100743s event #125 b -> b CycleDone { item: ItemId(7) }
@@ -252,6 +266,7 @@ end: 2h (horizon)
 206.173465051s item 1 delivered by sink1
 206.173465051s event #144 c -> buf Accept
 206.173465051s event #146 buf -> c Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+206.173465051s note by c CycleStarted { item: ItemId(4), work: Some(SimDuration(748057773)) }
 206.173465051s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 206.173465051s event #147 buf -> b Accept
 206.173465051s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
@@ -259,6 +274,7 @@ end: 2h (horizon)
 206.173465051s event #151 b -> s2 Accept
 206.173465051s note by s2 SourceState(SourceStateNote { state: Waiting, held: 0 })
 206.173465051s event #152 s2 -> b Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 9
+206.173465051s note by b CycleStarted { item: ItemId(9), work: Some(SimDuration(2207407763)) }
 206.173465051s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 206.173465051s event #141 c -> sink2 Offer
 206.173465051s event #155 sink2 -> c Accept
@@ -275,6 +291,7 @@ end: 2h (horizon)
 206.921522824s item 4 delivered by sink1
 206.921522824s event #161 c -> buf Accept
 206.921522824s event #163 buf -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+206.921522824s note by c CycleStarted { item: ItemId(6), work: Some(SimDuration(64591299877)) }
 206.921522824s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 206.921522824s event #158 c -> sink2 Offer
 206.921522824s event #166 sink2 -> c Accept
@@ -291,6 +308,7 @@ end: 2h (horizon)
 208.380872814s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(10), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 208.380872814s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 208.380872814s event #172 s1 -> b Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+208.380872814s note by b CycleStarted { item: ItemId(10), work: Some(SimDuration(33733871982)) }
 208.380872814s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 208.380872814s event #174 s1 -> a Withdraw
 232.838268744s event #136 a -> a CycleDone { item: ItemId(8) }
@@ -318,6 +336,7 @@ end: 2h (horizon)
 271.512822701s item 6 delivered by sink1
 271.512822701s event #185 c -> buf Accept
 271.512822701s event #187 buf -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+271.512822701s note by c CycleStarted { item: ItemId(7), work: Some(SimDuration(347648283)) }
 271.512822701s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 271.512822701s event #188 buf -> a Accept
 271.512822701s note by a MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
@@ -326,6 +345,7 @@ end: 2h (horizon)
 271.512822701s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(12), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 271.512822701s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 271.512822701s event #193 s1 -> a Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 12
+271.512822701s note by a CycleStarted { item: ItemId(12), work: Some(SimDuration(9499118020)) }
 271.512822701s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 271.512822701s event #182 c -> sink2 Offer
 271.512822701s event #197 sink2 -> c Accept
@@ -343,6 +363,7 @@ end: 2h (horizon)
 271.860470984s item 7 delivered by sink1
 271.860470984s event #203 c -> buf Accept
 271.860470984s event #205 buf -> c Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 9
+271.860470984s note by c CycleStarted { item: ItemId(9), work: Some(SimDuration(10645172853)) }
 271.860470984s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 271.860470984s event #206 buf -> b Accept
 271.860470984s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
@@ -350,6 +371,7 @@ end: 2h (horizon)
 271.860470984s event #210 b -> s2 Accept
 271.860470984s note by s2 SourceState(SourceStateNote { state: Waiting, held: 0 })
 271.860470984s event #211 s2 -> b Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 11
+271.860470984s note by b CycleStarted { item: ItemId(11), work: Some(SimDuration(30656430074)) }
 271.860470984s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 271.860470984s event #200 c -> sink2 Offer
 271.860470984s event #214 sink2 -> c Accept
@@ -369,6 +391,7 @@ end: 2h (horizon)
 282.505643837s item 9 delivered by sink1
 282.505643837s event #221 c -> buf Accept
 282.505643837s event #223 buf -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+282.505643837s note by c CycleStarted { item: ItemId(8), work: Some(SimDuration(14186536840)) }
 282.505643837s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 282.505643837s event #224 buf -> a Accept
 282.505643837s note by a MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
@@ -386,39 +409,11 @@ end: 2h (horizon)
 291.449742371s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(13), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 291.449742371s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 291.449742371s event #233 s1 -> a Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+291.449742371s note by a CycleStarted { item: ItemId(13), work: Some(SimDuration(27092685227)) }
 291.449742371s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 291.449742371s event #231 s1 -> b Offer
 291.449742371s event #235 s1 -> b Withdraw
-296.692180677s event #226 c -> c CycleDone { item: ItemId(8) }
-296.692180677s note by c MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-296.692180677s event #237 c -> sink1 Offer
-296.692180677s event #239 sink1 -> c Accept
-296.692180677s decision by c RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(8), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 6, room: None, key: 0 }, RouteCandidate { id: 7, room: None, key: 0 }] })
-296.692180677s note by c MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-296.692180677s event #240 c -> sink1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
-296.692180677s item 8 delivered by sink1
-296.692180677s event #241 c -> buf Accept
-296.692180677s event #243 buf -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
-296.692180677s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-296.692180677s event #238 c -> sink2 Offer
-296.692180677s event #246 sink2 -> c Accept
-296.692180677s event #247 c -> sink2 Decline
-296.692180677s event #242 c -> sink2 Withdraw
-296.692180677s event #244 buf -> c Offer
-302.516901058s event #213 b -> b CycleDone { item: ItemId(11) }
-302.516901058s note by b MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-302.516901058s event #248 b -> buf Offer
-302.516901058s event #249 buf -> b Accept
-302.516901058s note by b MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-302.516901058s event #250 b -> buf Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 11
-311.414061302s event #234 s1 -> s1 NextArrival
-311.414061302s item 14 created by s1
-... 11165 records not shown ...
-7109.252048058s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
-7109.252048058s event #7365 s1 -> a Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 357
-7109.252048058s note by a MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-7109.252048058s event #7364 buf -> c Offer
-7109.252048058s event #7367 s1 -> b Withdraw
+... 11883 records not shown ...
 7109.363113533s event #7366 s1 -> s1 NextArrival
 7109.363113533s item 358 created by s1
 7109.363113533s note by s1 SourceState(SourceStateNote { state: Blocked, held: 1 })
@@ -434,6 +429,7 @@ end: 2h (horizon)
 7125.580905637s item 355 delivered by sink1
 7125.580905637s event #7375 c -> buf Accept
 7125.580905637s event #7377 buf -> c Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 356
+7125.580905637s note by c CycleStarted { item: ItemId(356), work: Some(SimDuration(12724045598)) }
 7125.580905637s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7125.580905637s event #7372 c -> sink2 Offer
 7125.580905637s event #7379 sink2 -> c Accept
@@ -465,10 +461,12 @@ end: 2h (horizon)
 7138.773331074s decision by s1 RouteDecision(RouteDecision { rule: FirstFree, item: ItemId(358), edge: 0, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 2, room: None, key: 0 }, RouteCandidate { id: 3, room: None, key: 0 }] })
 7138.773331074s note by s1 SourceState(SourceStateNote { state: Waiting, held: 0 })
 7138.773331074s event #7394 s1 -> b Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 358
+7138.773331074s note by b CycleStarted { item: ItemId(358), work: Some(SimDuration(42736261228)) }
 7138.773331074s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7138.773331074s event #7393 buf -> c Offer
 7138.773331074s event #7398 c -> buf Accept
 7138.773331074s event #7399 buf -> c Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 352
+7138.773331074s note by c CycleStarted { item: ItemId(352), work: Some(SimDuration(14713669271)) }
 7138.773331074s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7138.773331074s event #7396 s1 -> a Withdraw
 7153.280464724s event #7395 s1 -> s1 NextArrival
@@ -497,10 +495,12 @@ end: 2h (horizon)
 7181.509592302s event #7413 b -> s2 Accept
 7181.509592302s note by s2 SourceState(SourceStateNote { state: Waiting, held: 0 })
 7181.509592302s event #7415 s2 -> b Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 359
+7181.509592302s note by b CycleStarted { item: ItemId(359), work: Some(SimDuration(46881390967)) }
 7181.509592302s note by b MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7181.509592302s event #7414 buf -> c Offer
 7181.509592302s event #7418 c -> buf Accept
 7181.509592302s event #7419 buf -> c Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 358
+7181.509592302s note by c CycleStarted { item: ItemId(358), work: Some(SimDuration(2093030046)) }
 7181.509592302s note by c MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7183.602622348s event #7420 c -> c CycleDone { item: ItemId(358) }
 7183.602622348s note by c MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })

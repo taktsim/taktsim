@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_tandem_rho90
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 4c3b3195e30578497292f5dc389631e2994b85dacc97a5bdb46423f57e797e0f
 system hash: d7a32bbf59757e8641931a93f3c04a0e3eaa3f2202637c89fa28484694470cbd
 seed: 1
 components: source, q1, s1, q2, s2, q3, s3, sink
-records: 665441 (437789 events) in 358 chunks
-stream sha256: 08b3048afaf6a2d7c9d2a0989f089cdef80be874a5a107737e7ef85dd689cd95
+records: 717974 (437789 events) in 385 chunks
+stream sha256: bec1daebc83da1af30b98a8d44957f234b5b0ea7415336640c8f5cbdfce903f1
 end: 2d (horizon)
 ---
 0s note by source VariantName { id: VariantId(0), name: "default" }
@@ -28,6 +28,7 @@ end: 2d (horizon)
 4.319136706s event #5 q1 -> s1 Offer
 4.319136706s event #6 s1 -> q1 Accept
 4.319136706s event #7 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s note by s1 CycleStarted { item: ItemId(0), work: Some(SimDuration(5969894094)) }
 4.319136706s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 10.2890308s event #8 s1 -> s1 CycleDone { item: ItemId(0) }
 10.2890308s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -38,6 +39,7 @@ end: 2d (horizon)
 10.2890308s event #12 q2 -> s2 Offer
 10.2890308s event #13 s2 -> q2 Accept
 10.2890308s event #14 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+10.2890308s note by s2 CycleStarted { item: ItemId(0), work: Some(SimDuration(292794783)) }
 10.2890308s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 10.581825583s event #15 s2 -> s2 CycleDone { item: ItemId(0) }
 10.581825583s note by s2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -48,6 +50,7 @@ end: 2d (horizon)
 10.581825583s event #19 q3 -> s3 Offer
 10.581825583s event #20 s3 -> q3 Accept
 10.581825583s event #21 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+10.581825583s note by s3 CycleStarted { item: ItemId(0), work: Some(SimDuration(8324702854)) }
 10.581825583s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 17.303764703s event #4 source -> source NextArrival
 17.303764703s item 1 created by source
@@ -59,6 +62,7 @@ end: 2d (horizon)
 17.303764703s event #27 q1 -> s1 Offer
 17.303764703s event #28 s1 -> q1 Accept
 17.303764703s event #29 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s note by s1 CycleStarted { item: ItemId(1), work: Some(SimDuration(2323948675)) }
 17.303764703s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 18.906528437s event #22 s3 -> s3 CycleDone { item: ItemId(0) }
 18.906528437s note by s3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -76,6 +80,7 @@ end: 2d (horizon)
 19.627713378s event #37 q2 -> s2 Offer
 19.627713378s event #38 s2 -> q2 Accept
 19.627713378s event #39 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+19.627713378s note by s2 CycleStarted { item: ItemId(1), work: Some(SimDuration(10695526464)) }
 19.627713378s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 20.601190904s event #26 source -> source NextArrival
 20.601190904s item 2 created by source
@@ -87,6 +92,7 @@ end: 2d (horizon)
 20.601190904s event #45 q1 -> s1 Offer
 20.601190904s event #46 s1 -> q1 Accept
 20.601190904s event #47 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+20.601190904s note by s1 CycleStarted { item: ItemId(2), work: Some(SimDuration(4215441638)) }
 20.601190904s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 24.816632542s event #48 s1 -> s1 CycleDone { item: ItemId(2) }
 24.816632542s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -103,10 +109,12 @@ end: 2d (horizon)
 30.323239842s event #55 s2 -> q3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
 30.323239842s event #56 s2 -> q2 Accept
 30.323239842s event #58 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+30.323239842s note by s2 CycleStarted { item: ItemId(2), work: Some(SimDuration(4111918730)) }
 30.323239842s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 30.323239842s event #57 q3 -> s3 Offer
 30.323239842s event #60 s3 -> q3 Accept
 30.323239842s event #61 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+30.323239842s note by s3 CycleStarted { item: ItemId(1), work: Some(SimDuration(2829673170)) }
 30.323239842s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 33.152913012s event #62 s3 -> s3 CycleDone { item: ItemId(1) }
 33.152913012s note by s3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -124,6 +132,7 @@ end: 2d (horizon)
 34.435158572s event #69 q3 -> s3 Offer
 34.435158572s event #70 s3 -> q3 Accept
 34.435158572s event #71 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+34.435158572s note by s3 CycleStarted { item: ItemId(2), work: Some(SimDuration(4196468382)) }
 34.435158572s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 38.631626954s event #72 s3 -> s3 CycleDone { item: ItemId(2) }
 38.631626954s note by s3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -142,6 +151,7 @@ end: 2d (horizon)
 42.835743625s event #80 q1 -> s1 Offer
 42.835743625s event #81 s1 -> q1 Accept
 42.835743625s event #82 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s note by s1 CycleStarted { item: ItemId(3), work: Some(SimDuration(1466131255)) }
 42.835743625s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 44.30187488s event #83 s1 -> s1 CycleDone { item: ItemId(3) }
 44.30187488s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -152,6 +162,7 @@ end: 2d (horizon)
 44.30187488s event #87 q2 -> s2 Offer
 44.30187488s event #88 s2 -> q2 Accept
 44.30187488s event #89 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+44.30187488s note by s2 CycleStarted { item: ItemId(3), work: Some(SimDuration(10728091195)) }
 44.30187488s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 48.071513709s event #79 source -> source NextArrival
 48.071513709s item 4 created by source
@@ -163,6 +174,7 @@ end: 2d (horizon)
 48.071513709s event #95 q1 -> s1 Offer
 48.071513709s event #96 s1 -> q1 Accept
 48.071513709s event #97 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s note by s1 CycleStarted { item: ItemId(4), work: Some(SimDuration(2195055596)) }
 48.071513709s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 50.266569305s event #98 s1 -> s1 CycleDone { item: ItemId(4) }
 50.266569305s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -181,6 +193,7 @@ end: 2d (horizon)
 51.878465721s event #107 q1 -> s1 Offer
 51.878465721s event #108 s1 -> q1 Accept
 51.878465721s event #109 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s note by s1 CycleStarted { item: ItemId(5), work: Some(SimDuration(3234770296)) }
 51.878465721s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 55.029966075s event #90 s2 -> s2 CycleDone { item: ItemId(3) }
 55.029966075s note by s2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -190,10 +203,12 @@ end: 2d (horizon)
 55.029966075s event #113 s2 -> q3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
 55.029966075s event #114 s2 -> q2 Accept
 55.029966075s event #116 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+55.029966075s note by s2 CycleStarted { item: ItemId(4), work: Some(SimDuration(4991184910)) }
 55.029966075s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 55.029966075s event #115 q3 -> s3 Offer
 55.029966075s event #118 s3 -> q3 Accept
 55.029966075s event #119 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+55.029966075s note by s3 CycleStarted { item: ItemId(3), work: Some(SimDuration(222462355)) }
 55.029966075s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 55.113236017s event #110 s1 -> s1 CycleDone { item: ItemId(5) }
 55.113236017s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -217,10 +232,12 @@ end: 2d (horizon)
 60.021150985s event #130 s2 -> q3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
 60.021150985s event #131 s2 -> q2 Accept
 60.021150985s event #133 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+60.021150985s note by s2 CycleStarted { item: ItemId(5), work: Some(SimDuration(6992259861)) }
 60.021150985s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 60.021150985s event #132 q3 -> s3 Offer
 60.021150985s event #135 s3 -> q3 Accept
 60.021150985s event #136 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+60.021150985s note by s3 CycleStarted { item: ItemId(4), work: Some(SimDuration(4286959328)) }
 60.021150985s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 64.308110313s event #137 s3 -> s3 CycleDone { item: ItemId(4) }
 64.308110313s note by s3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -238,6 +255,7 @@ end: 2d (horizon)
 67.013410846s event #144 q3 -> s3 Offer
 67.013410846s event #145 s3 -> q3 Accept
 67.013410846s event #146 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+67.013410846s note by s3 CycleStarted { item: ItemId(5), work: Some(SimDuration(14341645040)) }
 67.013410846s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 81.355055886s event #147 s3 -> s3 CycleDone { item: ItemId(5) }
 81.355055886s note by s3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -256,6 +274,7 @@ end: 2d (horizon)
 85.037394303s event #155 q1 -> s1 Offer
 85.037394303s event #156 s1 -> q1 Accept
 85.037394303s event #157 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s note by s1 CycleStarted { item: ItemId(6), work: Some(SimDuration(8671043351)) }
 85.037394303s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 88.200062974s event #154 source -> source NextArrival
 88.200062974s item 7 created by source
@@ -287,10 +306,12 @@ end: 2d (horizon)
 93.708437654s event #174 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
 93.708437654s event #175 s1 -> q1 Accept
 93.708437654s event #177 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+93.708437654s note by s1 CycleStarted { item: ItemId(7), work: Some(SimDuration(4254609425)) }
 93.708437654s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 93.708437654s event #176 q2 -> s2 Offer
 93.708437654s event #180 s2 -> q2 Accept
 93.708437654s event #181 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+93.708437654s note by s2 CycleStarted { item: ItemId(6), work: Some(SimDuration(7631505829)) }
 93.708437654s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 93.708437654s event #178 q1 -> s1 Offer
 97.963047079s event #179 s1 -> s1 CycleDone { item: ItemId(7) }
@@ -301,6 +322,7 @@ end: 2d (horizon)
 97.963047079s event #185 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
 97.963047079s event #186 s1 -> q1 Accept
 97.963047079s event #188 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+97.963047079s note by s1 CycleStarted { item: ItemId(8), work: Some(SimDuration(9420279574)) }
 97.963047079s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 97.963047079s event #187 q2 -> s2 Offer
 97.963047079s event #189 q1 -> s1 Offer
@@ -312,10 +334,12 @@ end: 2d (horizon)
 101.339943483s event #193 s2 -> q3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
 101.339943483s event #194 s2 -> q2 Accept
 101.339943483s event #196 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+101.339943483s note by s2 CycleStarted { item: ItemId(7), work: Some(SimDuration(4411823018)) }
 101.339943483s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 101.339943483s event #195 q3 -> s3 Offer
 101.339943483s event #198 s3 -> q3 Accept
 101.339943483s event #199 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+101.339943483s note by s3 CycleStarted { item: ItemId(6), work: Some(SimDuration(3878739017)) }
 101.339943483s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 103.765317246s event #171 source -> source NextArrival
 103.765317246s item 10 created by source
@@ -340,6 +364,7 @@ end: 2d (horizon)
 105.751766501s event #211 q3 -> s3 Offer
 105.751766501s event #212 s3 -> q3 Accept
 105.751766501s event #213 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+105.751766501s note by s3 CycleStarted { item: ItemId(7), work: Some(SimDuration(13475887311)) }
 105.751766501s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 107.105068086s event #204 source -> source NextArrival
 107.105068086s item 11 created by source
@@ -356,10 +381,12 @@ end: 2d (horizon)
 107.383326653s event #221 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
 107.383326653s event #222 s1 -> q1 Accept
 107.383326653s event #224 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+107.383326653s note by s1 CycleStarted { item: ItemId(9), work: Some(SimDuration(5582748957)) }
 107.383326653s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 107.383326653s event #223 q2 -> s2 Offer
 107.383326653s event #227 s2 -> q2 Accept
 107.383326653s event #228 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+107.383326653s note by s2 CycleStarted { item: ItemId(8), work: Some(SimDuration(12483055541)) }
 107.383326653s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 107.383326653s event #225 q1 -> s1 Offer
 109.449447995s event #218 source -> source NextArrival
@@ -377,6 +404,7 @@ end: 2d (horizon)
 112.96607561s event #236 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
 112.96607561s event #237 s1 -> q1 Accept
 112.96607561s event #239 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+112.96607561s note by s1 CycleStarted { item: ItemId(10), work: Some(SimDuration(3392148217)) }
 112.96607561s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 112.96607561s event #238 q2 -> s2 Offer
 112.96607561s event #240 q1 -> s1 Offer
@@ -385,47 +413,12 @@ end: 2d (horizon)
 116.358223827s event #242 s1 -> q2 Offer
 116.358223827s event #243 q2 -> s1 Accept
 116.358223827s note by s1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-116.358223827s event #244 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
-116.358223827s event #245 s1 -> q1 Accept
-116.358223827s event #246 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
-116.358223827s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-116.358223827s event #247 q1 -> s1 Offer
-119.227653812s event #214 s3 -> s3 CycleDone { item: ItemId(7) }
-119.227653812s note by s3 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-119.227653812s event #249 s3 -> sink Offer
-119.227653812s event #250 sink -> s3 Accept
-119.227653812s note by s3 MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-119.227653812s event #251 s3 -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
-119.227653812s item 7 delivered by sink
-119.473178663s event #248 s1 -> s1 CycleDone { item: ItemId(11) }
-119.473178663s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-119.473178663s event #252 s1 -> q2 Offer
-119.473178663s event #253 q2 -> s1 Accept
-119.473178663s note by s1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-119.473178663s event #254 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
-119.473178663s event #255 s1 -> q1 Accept
-119.473178663s event #256 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
-119.473178663s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-119.866382194s event #229 s2 -> s2 CycleDone { item: ItemId(8) }
-119.866382194s note by s2 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-119.866382194s event #258 s2 -> q3 Offer
-119.866382194s event #259 q3 -> s2 Accept
-119.866382194s note by s2 MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-119.866382194s event #260 s2 -> q3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
-119.866382194s event #261 s2 -> q2 Accept
-... 664941 records not shown ...
-172768.154224093s event #437726 s2 -> q2 Accept
-172768.154224093s event #437727 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17510
-172768.154224093s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-172768.154224093s event #437724 q1 -> s1 Offer
-172772.514216703s event #437725 s1 -> s1 CycleDone { item: ItemId(17511) }
-172772.514216703s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-172772.514216703s event #437729 s1 -> q2 Offer
-172772.514216703s event #437730 q2 -> s1 Accept
+... 717474 records not shown ...
 172772.514216703s note by s1 MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 172772.514216703s event #437731 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17511
 172772.514216703s event #437732 s1 -> q1 Accept
 172772.514216703s event #437734 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17512
+172772.514216703s note by s1 CycleStarted { item: ItemId(17512), work: Some(SimDuration(458800663)) }
 172772.514216703s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172772.514216703s event #437733 q2 -> s2 Offer
 172772.514216703s event #437735 q1 -> s1 Offer
@@ -438,6 +431,7 @@ end: 2d (horizon)
 172772.804648691s item 17501 delivered by sink
 172772.804648691s event #437740 s3 -> q3 Accept
 172772.804648691s event #437741 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17502
+172772.804648691s note by s3 CycleStarted { item: ItemId(17502), work: Some(SimDuration(2429166182)) }
 172772.804648691s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172772.804648691s event #437742 q3 -> s3 Offer
 172772.973017366s event #437736 s1 -> s1 CycleDone { item: ItemId(17512) }
@@ -448,6 +442,7 @@ end: 2d (horizon)
 172772.973017366s event #437746 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17512
 172772.973017366s event #437747 s1 -> q1 Accept
 172772.973017366s event #437748 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17513
+172772.973017366s note by s1 CycleStarted { item: ItemId(17513), work: Some(SimDuration(4695915567)) }
 172772.973017366s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172772.973017366s event #437749 q1 -> s1 Offer
 172775.233814873s event #437743 s3 -> s3 CycleDone { item: ItemId(17502) }
@@ -459,6 +454,7 @@ end: 2d (horizon)
 172775.233814873s item 17502 delivered by sink
 172775.233814873s event #437754 s3 -> q3 Accept
 172775.233814873s event #437755 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17503
+172775.233814873s note by s3 CycleStarted { item: ItemId(17503), work: Some(SimDuration(13979094297)) }
 172775.233814873s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172775.233814873s event #437756 q3 -> s3 Offer
 172777.668932933s event #437750 s1 -> s1 CycleDone { item: ItemId(17513) }
@@ -469,6 +465,7 @@ end: 2d (horizon)
 172777.668932933s event #437760 s1 -> q2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17513
 172777.668932933s event #437761 s1 -> q1 Accept
 172777.668932933s event #437762 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17514
+172777.668932933s note by s1 CycleStarted { item: ItemId(17514), work: Some(SimDuration(8086643886)) }
 172777.668932933s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172785.755576819s event #437763 s1 -> s1 CycleDone { item: ItemId(17514) }
 172785.755576819s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -484,6 +481,7 @@ end: 2d (horizon)
 172786.900823572s event #437769 s2 -> q3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17510
 172786.900823572s event #437770 s2 -> q2 Accept
 172786.900823572s event #437771 q2 -> s2 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17511
+172786.900823572s note by s2 CycleStarted { item: ItemId(17511), work: Some(SimDuration(16364183062)) }
 172786.900823572s note by s2 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172786.900823572s event #437772 q2 -> s2 Offer
 172789.21290917s event #437757 s3 -> s3 CycleDone { item: ItemId(17503) }
@@ -495,6 +493,7 @@ end: 2d (horizon)
 172789.21290917s item 17503 delivered by sink
 172789.21290917s event #437777 s3 -> q3 Accept
 172789.21290917s event #437778 q3 -> s3 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17504
+172789.21290917s note by s3 CycleStarted { item: ItemId(17504), work: Some(SimDuration(32917521745)) }
 172789.21290917s note by s3 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172789.21290917s event #437779 q3 -> s3 Offer
 172791.535962548s event #437701 source -> source NextArrival
@@ -507,6 +506,7 @@ end: 2d (horizon)
 172791.535962548s event #437785 q1 -> s1 Offer
 172791.535962548s event #437786 s1 -> q1 Accept
 172791.535962548s event #437787 q1 -> s1 Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17515
+172791.535962548s note by s1 CycleStarted { item: ItemId(17515), work: Some(SimDuration(744177637)) }
 172791.535962548s note by s1 MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 172792.280140185s event #437788 s1 -> s1 CycleDone { item: ItemId(17515) }
 172792.280140185s note by s1 MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })

@@ -925,6 +925,8 @@ impl Domain for Ward {
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StartWork => {}
         }
     }

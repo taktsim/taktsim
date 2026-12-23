@@ -138,6 +138,8 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
             | FlowMessage::Released { .. }
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::ExitOpen { .. }

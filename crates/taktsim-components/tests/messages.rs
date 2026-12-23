@@ -294,7 +294,7 @@ fn priorities_are_pinned() {
 
 #[test]
 fn messages_round_trip() {
-    assert_eq!(FlowMessage::FORMAT, "taktsim-components/3");
+    assert_eq!(FlowMessage::FORMAT, "taktsim-components/4");
     for (message, _, tag) in every_message() {
         let bytes = encode_message(&message).unwrap();
         assert_eq!(bytes[0], tag, "{message:?}");
@@ -514,7 +514,12 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[50], "FlowMessage tag");
+    reject(&[52], "FlowMessage tag");
+    // A cycle without a working time that states one, and a flag of 2.
+    reject(
+        &[50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+        "working time of a cycle without one",
+    );
     // The last instant of the clock is no due date (ADR-0023 §7).
     reject(
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
@@ -727,6 +732,8 @@ fn priorities_keep_their_order() {
                         | FlowMessage::SetupWanted { .. }
                         | FlowMessage::SetupTogether(_)
                         | FlowMessage::SetupOver
+                        | FlowMessage::CycleStarted { .. }
+                        | FlowMessage::TaktStarted
                         | FlowMessage::StartWork
                 )
         })
@@ -887,8 +894,8 @@ fn tags_33_to_39_round_trip() {
             assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
         }
     }
-    let e = decode_message::<FlowMessage>(&[50]).unwrap_err();
-    assert!(e.to_string().contains("0 to 49"), "{e}");
+    let e = decode_message::<FlowMessage>(&[52]).unwrap_err();
+    assert!(e.to_string().contains("0 to 51"), "{e}");
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to
@@ -951,6 +958,23 @@ fn tags_40_to_49_round_trip() {
         ),
         (FlowMessage::SetupOver, 5, vec![48]),
         (FlowMessage::StartWork, 5, vec![49]),
+        (
+            FlowMessage::CycleStarted {
+                item: ItemId::from_raw(258),
+                work: Some(SimDuration::from_nanos(772)),
+            },
+            9,
+            vec![50, 2, 1, 0, 0, 0, 0, 0, 0, 1, 4, 3, 0, 0, 0, 0, 0, 0],
+        ),
+        (
+            FlowMessage::CycleStarted {
+                item: ItemId::from_raw(1),
+                work: None,
+            },
+            9,
+            vec![50, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        ),
+        (FlowMessage::TaktStarted, 9, vec![51]),
     ] {
         assert_eq!(message.priority(), priority, "{message:?}");
         assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
@@ -1270,7 +1294,7 @@ impl TraceMessage for Released {
 }
 
 /// A trace written under `taktsim-components/2` is refused at its header, naming both
-/// formats (ADR-0035 §6): this build reads `/3` only.
+/// formats (ADR-0035 §6): this build reads `/4` only.
 #[test]
 fn a_trace_of_another_message_format_is_refused() {
     let header = Header::new::<Released>(
@@ -1286,7 +1310,7 @@ fn a_trace_of_another_message_format_is_refused() {
     };
     let text = e.to_string();
     assert!(
-        text.contains("taktsim-components/2") && text.contains("taktsim-components/3"),
+        text.contains("taktsim-components/2") && text.contains("taktsim-components/4"),
         "{text}"
     );
 }

@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_fired_in_loads
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 4aac440c5b592df07870f7609d2d0129ac2942eeed71a01e900dc3b6155ae986
 system hash: 82d99bac5e6125bc2e9c295e3a8b91f840890c0bf9f4e50d137241e1816990df
 seed: 1
 components: press, dry, set, kiln, unload, check, yard, panels, cut, sand, stock
-records: 358337 (192508 events) in 193 chunks
-stream sha256: ced39fecb8786df5961a234a2095705f987f15abf80cf53c6132572dcdca8e13
+records: 386264 (192508 events) in 207 chunks
+stream sha256: 3c3110d13148d209a1e642a05d77ca0b5dfe81a0a59a6b91100aedbc521cfbc9
 end: 12h (horizon)
 ---
 0s note by press VariantName { id: VariantId(0), name: "default" }
@@ -75,6 +75,7 @@ end: 12h (horizon)
 1min event #4 dry -> press Accept
 1min note by press SourceState(SourceStateNote { state: Blocked, held: 39 })
 1min event #5 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 0
+1min note by dry CycleStarted { item: ItemId(0), work: Some(SimDuration(1000000000)) }
 1min note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1min event #6 press -> dry Offer
 61s event #7 dry -> dry CycleDone { item: ItemId(0) }
@@ -86,6 +87,7 @@ end: 12h (horizon)
 61s event #11 dry -> press Accept
 61s note by press SourceState(SourceStateNote { state: Blocked, held: 38 })
 61s event #12 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 1
+61s note by dry CycleStarted { item: ItemId(1), work: Some(SimDuration(1000000000)) }
 61s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 61s event #13 press -> dry Offer
 62s event #14 dry -> dry CycleDone { item: ItemId(1) }
@@ -97,6 +99,7 @@ end: 12h (horizon)
 62s event #18 dry -> press Accept
 62s note by press SourceState(SourceStateNote { state: Blocked, held: 37 })
 62s event #19 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 2
+62s note by dry CycleStarted { item: ItemId(2), work: Some(SimDuration(1000000000)) }
 62s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 62s event #20 press -> dry Offer
 63s event #21 dry -> dry CycleDone { item: ItemId(2) }
@@ -108,6 +111,7 @@ end: 12h (horizon)
 63s event #25 dry -> press Accept
 63s note by press SourceState(SourceStateNote { state: Blocked, held: 36 })
 63s event #26 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 3
+63s note by dry CycleStarted { item: ItemId(3), work: Some(SimDuration(1000000000)) }
 63s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 63s event #27 press -> dry Offer
 64s event #28 dry -> dry CycleDone { item: ItemId(3) }
@@ -119,6 +123,7 @@ end: 12h (horizon)
 64s event #32 dry -> press Accept
 64s note by press SourceState(SourceStateNote { state: Blocked, held: 35 })
 64s event #33 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 4
+64s note by dry CycleStarted { item: ItemId(4), work: Some(SimDuration(1000000000)) }
 64s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 64s event #34 press -> dry Offer
 65s event #35 dry -> dry CycleDone { item: ItemId(4) }
@@ -130,6 +135,7 @@ end: 12h (horizon)
 65s event #39 dry -> press Accept
 65s note by press SourceState(SourceStateNote { state: Blocked, held: 34 })
 65s event #40 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 5
+65s note by dry CycleStarted { item: ItemId(5), work: Some(SimDuration(1000000000)) }
 65s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 65s event #41 press -> dry Offer
 66s event #42 dry -> dry CycleDone { item: ItemId(5) }
@@ -141,6 +147,7 @@ end: 12h (horizon)
 66s event #46 dry -> press Accept
 66s note by press SourceState(SourceStateNote { state: Blocked, held: 33 })
 66s event #47 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 6
+66s note by dry CycleStarted { item: ItemId(6), work: Some(SimDuration(1000000000)) }
 66s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 66s event #48 press -> dry Offer
 67s event #49 dry -> dry CycleDone { item: ItemId(6) }
@@ -152,6 +159,7 @@ end: 12h (horizon)
 67s event #53 dry -> press Accept
 67s note by press SourceState(SourceStateNote { state: Blocked, held: 32 })
 67s event #54 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 7
+67s note by dry CycleStarted { item: ItemId(7), work: Some(SimDuration(1000000000)) }
 67s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 67s event #55 press -> dry Offer
 68s event #56 dry -> dry CycleDone { item: ItemId(7) }
@@ -163,6 +171,7 @@ end: 12h (horizon)
 68s event #60 dry -> press Accept
 68s note by press SourceState(SourceStateNote { state: Blocked, held: 31 })
 68s event #61 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 8
+68s note by dry CycleStarted { item: ItemId(8), work: Some(SimDuration(1000000000)) }
 68s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 68s event #62 press -> dry Offer
 69s event #63 dry -> dry CycleDone { item: ItemId(8) }
@@ -174,6 +183,7 @@ end: 12h (horizon)
 69s event #67 dry -> press Accept
 69s note by press SourceState(SourceStateNote { state: Blocked, held: 30 })
 69s event #68 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 9
+69s note by dry CycleStarted { item: ItemId(9), work: Some(SimDuration(1000000000)) }
 69s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 69s event #69 press -> dry Offer
 70s event #70 dry -> dry CycleDone { item: ItemId(9) }
@@ -185,6 +195,7 @@ end: 12h (horizon)
 70s event #74 dry -> press Accept
 70s note by press SourceState(SourceStateNote { state: Blocked, held: 29 })
 70s event #75 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 10
+70s note by dry CycleStarted { item: ItemId(10), work: Some(SimDuration(1000000000)) }
 70s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 70s event #76 press -> dry Offer
 71s event #77 dry -> dry CycleDone { item: ItemId(10) }
@@ -196,6 +207,7 @@ end: 12h (horizon)
 71s event #81 dry -> press Accept
 71s note by press SourceState(SourceStateNote { state: Blocked, held: 28 })
 71s event #82 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 11
+71s note by dry CycleStarted { item: ItemId(11), work: Some(SimDuration(1000000000)) }
 71s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 71s event #83 press -> dry Offer
 72s event #84 dry -> dry CycleDone { item: ItemId(11) }
@@ -207,6 +219,7 @@ end: 12h (horizon)
 72s event #88 dry -> press Accept
 72s note by press SourceState(SourceStateNote { state: Blocked, held: 27 })
 72s event #89 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 12
+72s note by dry CycleStarted { item: ItemId(12), work: Some(SimDuration(1000000000)) }
 72s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 72s event #90 press -> dry Offer
 73s event #91 dry -> dry CycleDone { item: ItemId(12) }
@@ -218,6 +231,7 @@ end: 12h (horizon)
 73s event #95 dry -> press Accept
 73s note by press SourceState(SourceStateNote { state: Blocked, held: 26 })
 73s event #96 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 13
+73s note by dry CycleStarted { item: ItemId(13), work: Some(SimDuration(1000000000)) }
 73s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 73s event #97 press -> dry Offer
 74s event #98 dry -> dry CycleDone { item: ItemId(13) }
@@ -229,6 +243,7 @@ end: 12h (horizon)
 74s event #102 dry -> press Accept
 74s note by press SourceState(SourceStateNote { state: Blocked, held: 25 })
 74s event #103 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 14
+74s note by dry CycleStarted { item: ItemId(14), work: Some(SimDuration(1000000000)) }
 74s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 74s event #104 press -> dry Offer
 75s event #105 dry -> dry CycleDone { item: ItemId(14) }
@@ -240,6 +255,7 @@ end: 12h (horizon)
 75s event #109 dry -> press Accept
 75s note by press SourceState(SourceStateNote { state: Blocked, held: 24 })
 75s event #110 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 15
+75s note by dry CycleStarted { item: ItemId(15), work: Some(SimDuration(1000000000)) }
 75s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 75s event #111 press -> dry Offer
 76s event #112 dry -> dry CycleDone { item: ItemId(15) }
@@ -251,6 +267,7 @@ end: 12h (horizon)
 76s event #116 dry -> press Accept
 76s note by press SourceState(SourceStateNote { state: Blocked, held: 23 })
 76s event #117 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 16
+76s note by dry CycleStarted { item: ItemId(16), work: Some(SimDuration(1000000000)) }
 76s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 76s event #118 press -> dry Offer
 77s event #119 dry -> dry CycleDone { item: ItemId(16) }
@@ -262,6 +279,7 @@ end: 12h (horizon)
 77s event #123 dry -> press Accept
 77s note by press SourceState(SourceStateNote { state: Blocked, held: 22 })
 77s event #124 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 17
+77s note by dry CycleStarted { item: ItemId(17), work: Some(SimDuration(1000000000)) }
 77s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 77s event #125 press -> dry Offer
 78s event #126 dry -> dry CycleDone { item: ItemId(17) }
@@ -273,6 +291,7 @@ end: 12h (horizon)
 78s event #130 dry -> press Accept
 78s note by press SourceState(SourceStateNote { state: Blocked, held: 21 })
 78s event #131 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 18
+78s note by dry CycleStarted { item: ItemId(18), work: Some(SimDuration(1000000000)) }
 78s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 78s event #132 press -> dry Offer
 79s event #133 dry -> dry CycleDone { item: ItemId(18) }
@@ -284,6 +303,7 @@ end: 12h (horizon)
 79s event #137 dry -> press Accept
 79s note by press SourceState(SourceStateNote { state: Blocked, held: 20 })
 79s event #138 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 19
+79s note by dry CycleStarted { item: ItemId(19), work: Some(SimDuration(1000000000)) }
 79s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 79s event #139 press -> dry Offer
 80s event #140 dry -> dry CycleDone { item: ItemId(19) }
@@ -295,6 +315,7 @@ end: 12h (horizon)
 80s event #144 dry -> press Accept
 80s note by press SourceState(SourceStateNote { state: Blocked, held: 19 })
 80s event #145 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 20
+80s note by dry CycleStarted { item: ItemId(20), work: Some(SimDuration(1000000000)) }
 80s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 80s event #146 press -> dry Offer
 81s event #147 dry -> dry CycleDone { item: ItemId(20) }
@@ -306,6 +327,7 @@ end: 12h (horizon)
 81s event #151 dry -> press Accept
 81s note by press SourceState(SourceStateNote { state: Blocked, held: 18 })
 81s event #152 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 21
+81s note by dry CycleStarted { item: ItemId(21), work: Some(SimDuration(1000000000)) }
 81s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 81s event #153 press -> dry Offer
 82s event #154 dry -> dry CycleDone { item: ItemId(21) }
@@ -317,6 +339,7 @@ end: 12h (horizon)
 82s event #158 dry -> press Accept
 82s note by press SourceState(SourceStateNote { state: Blocked, held: 17 })
 82s event #159 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 22
+82s note by dry CycleStarted { item: ItemId(22), work: Some(SimDuration(1000000000)) }
 82s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 82s event #160 press -> dry Offer
 83s event #161 dry -> dry CycleDone { item: ItemId(22) }
@@ -328,6 +351,7 @@ end: 12h (horizon)
 83s event #165 dry -> press Accept
 83s note by press SourceState(SourceStateNote { state: Blocked, held: 16 })
 83s event #166 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 23
+83s note by dry CycleStarted { item: ItemId(23), work: Some(SimDuration(1000000000)) }
 83s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 83s event #167 press -> dry Offer
 84s event #168 dry -> dry CycleDone { item: ItemId(23) }
@@ -339,6 +363,7 @@ end: 12h (horizon)
 84s event #172 dry -> press Accept
 84s note by press SourceState(SourceStateNote { state: Blocked, held: 15 })
 84s event #173 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 24
+84s note by dry CycleStarted { item: ItemId(24), work: Some(SimDuration(1000000000)) }
 84s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 84s event #174 press -> dry Offer
 85s event #175 dry -> dry CycleDone { item: ItemId(24) }
@@ -350,6 +375,7 @@ end: 12h (horizon)
 85s event #179 dry -> press Accept
 85s note by press SourceState(SourceStateNote { state: Blocked, held: 14 })
 85s event #180 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 25
+85s note by dry CycleStarted { item: ItemId(25), work: Some(SimDuration(1000000000)) }
 85s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 85s event #181 press -> dry Offer
 86s event #182 dry -> dry CycleDone { item: ItemId(25) }
@@ -361,6 +387,7 @@ end: 12h (horizon)
 86s event #186 dry -> press Accept
 86s note by press SourceState(SourceStateNote { state: Blocked, held: 13 })
 86s event #187 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 26
+86s note by dry CycleStarted { item: ItemId(26), work: Some(SimDuration(1000000000)) }
 86s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 86s event #188 press -> dry Offer
 87s event #189 dry -> dry CycleDone { item: ItemId(26) }
@@ -372,6 +399,7 @@ end: 12h (horizon)
 87s event #193 dry -> press Accept
 87s note by press SourceState(SourceStateNote { state: Blocked, held: 12 })
 87s event #194 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27
+87s note by dry CycleStarted { item: ItemId(27), work: Some(SimDuration(1000000000)) }
 87s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 87s event #195 press -> dry Offer
 88s event #196 dry -> dry CycleDone { item: ItemId(27) }
@@ -383,51 +411,16 @@ end: 12h (horizon)
 88s event #200 dry -> press Accept
 88s note by press SourceState(SourceStateNote { state: Blocked, held: 11 })
 88s event #201 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 28
+88s note by dry CycleStarted { item: ItemId(28), work: Some(SimDuration(1000000000)) }
 88s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-88s event #202 press -> dry Offer
-89s event #203 dry -> dry CycleDone { item: ItemId(28) }
-89s note by dry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-89s event #204 dry -> set Offer
-89s event #205 set -> dry Accept
-89s note by dry MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-89s event #206 dry -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 28
-89s event #207 dry -> press Accept
-89s note by press SourceState(SourceStateNote { state: Blocked, held: 10 })
-89s event #208 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 29
-89s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-89s event #209 press -> dry Offer
-90s event #210 dry -> dry CycleDone { item: ItemId(29) }
-90s note by dry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-90s event #211 dry -> set Offer
-90s event #212 set -> dry Accept
-90s note by dry MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-90s event #213 dry -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 29
-90s event #214 dry -> press Accept
-90s note by press SourceState(SourceStateNote { state: Blocked, held: 9 })
-90s event #215 press -> dry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 30
-90s note by dry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-90s event #216 press -> dry Offer
-91s event #217 dry -> dry CycleDone { item: ItemId(30) }
-91s note by dry MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-91s event #218 dry -> set Offer
-91s event #219 set -> dry Accept
-91s note by dry MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-91s event #220 dry -> set Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 30
-... 357837 records not shown ...
-43192s event #192472 check -> unload Accept
-43192s event #192473 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27222
-43192s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-43192s event #192474 unload -> check Offer
-43193s event #192475 check -> check CycleDone { item: ItemId(27222) }
-43193s decision by check InspectionDecision(InspectionDecision { item: ItemId(27222), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.07 }, draw: Some(0.5607250080572396) })
-43193s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-43193s event #192476 check -> yard Offer
+... 385764 records not shown ...
 43193s event #192477 yard -> check Accept
 43193s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 43193s event #192478 check -> yard Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(1) }), item 27222
 43193s item 27222 delivered by yard
 43193s event #192479 check -> unload Accept
 43193s event #192480 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27223
+43193s note by check CycleStarted { item: ItemId(27223), work: Some(SimDuration(1000000000)) }
 43193s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43193s event #192481 unload -> check Offer
 43194s event #192482 check -> check CycleDone { item: ItemId(27223) }
@@ -440,6 +433,7 @@ end: 12h (horizon)
 43194s item 27223 delivered by yard
 43194s event #192486 check -> unload Accept
 43194s event #192487 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27224
+43194s note by check CycleStarted { item: ItemId(27224), work: Some(SimDuration(1000000000)) }
 43194s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43194s event #192488 unload -> check Offer
 43195s event #192489 check -> check CycleDone { item: ItemId(27224) }
@@ -452,6 +446,7 @@ end: 12h (horizon)
 43195s item 27224 delivered by yard
 43195s event #192493 check -> unload Accept
 43195s event #192494 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27225
+43195s note by check CycleStarted { item: ItemId(27225), work: Some(SimDuration(1000000000)) }
 43195s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43195s event #192495 unload -> check Offer
 43196s event #192496 check -> check CycleDone { item: ItemId(27225) }
@@ -464,6 +459,7 @@ end: 12h (horizon)
 43196s item 27225 delivered by yard
 43196s event #192500 check -> unload Accept
 43196s event #192501 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27226
+43196s note by check CycleStarted { item: ItemId(27226), work: Some(SimDuration(1000000000)) }
 43196s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43196s event #192502 unload -> check Offer
 43197s event #192503 check -> check CycleDone { item: ItemId(27226) }
@@ -476,6 +472,7 @@ end: 12h (horizon)
 43197s item 27226 delivered by yard
 43197s event #192507 check -> unload Accept
 43197s event #192508 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27227
+43197s note by check CycleStarted { item: ItemId(27227), work: Some(SimDuration(1000000000)) }
 43197s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43197s event #192509 unload -> check Offer
 43198s event #192510 check -> check CycleDone { item: ItemId(27227) }
@@ -488,6 +485,7 @@ end: 12h (horizon)
 43198s item 27227 delivered by yard
 43198s event #192514 check -> unload Accept
 43198s event #192515 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27228
+43198s note by check CycleStarted { item: ItemId(27228), work: Some(SimDuration(1000000000)) }
 43198s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43198s event #192516 unload -> check Offer
 43199s event #192517 check -> check CycleDone { item: ItemId(27228) }
@@ -500,6 +498,7 @@ end: 12h (horizon)
 43199s item 27228 delivered by yard
 43199s event #192521 check -> unload Accept
 43199s event #192522 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27229
+43199s note by check CycleStarted { item: ItemId(27229), work: Some(SimDuration(1000000000)) }
 43199s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 43199s event #192523 unload -> check Offer
 12h event #192524 check -> check CycleDone { item: ItemId(27229) }
@@ -512,5 +511,6 @@ end: 12h (horizon)
 12h item 27229 delivered by yard
 12h event #192528 check -> unload Accept
 12h event #192529 unload -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 27230
+12h note by check CycleStarted { item: ItemId(27230), work: Some(SimDuration(1000000000)) }
 12h note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 12h event #192530 unload -> check Offer

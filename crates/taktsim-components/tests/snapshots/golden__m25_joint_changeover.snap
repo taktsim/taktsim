@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: m25_joint_changeover
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 6fa0049052f8b68b68ffcb374ef9585253e35085e00830ce326173b5106c5512
 system hash: 05a75c447df27354cbca64e590919200157122b67cc4cf83d4ae3e5752c3252d
 seed: 58
 components: panels, printer, gap, placer, check, oven, smt, end
-records: 1350 (857 events) in 1 chunks
-stream sha256: 370585f0afa090e3905b9dea000d47701fd852544444bffa110d5ac6cba1c7af
+records: 1439 (857 events) in 1 chunks
+stream sha256: 9b7e8943d54f5dde8f66d721eccd15e11651ca73e1d490d69f9bf77a1df2b462
 end: 2h (horizon)
 ---
 0s note by panels VariantName { id: VariantId(0), name: "control" }
@@ -28,6 +28,7 @@ end: 2h (horizon)
 0.076283701s event #3 printer -> panels Accept
 0.076283701s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
 0.076283701s event #4 panels -> printer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+0.076283701s note by printer CycleStarted { item: ItemId(0), work: Some(SimDuration(24000000000)) }
 0.076283701s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 0.076283701s event #7 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 0.076283701s event #8 smt -> smt TaktOver
@@ -43,6 +44,7 @@ end: 2h (horizon)
 24.076283701s event #13 gap -> placer Offer
 24.076283701s event #16 placer -> gap Accept
 24.076283701s event #17 gap -> placer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+24.076283701s note by placer CycleStarted { item: ItemId(0), work: Some(SimDuration(34288437880)) }
 24.076283701s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 24.076283701s event #18 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 24.076283701s event #20 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -53,6 +55,7 @@ end: 2h (horizon)
 58.364721581s event #22 check -> placer Accept
 58.364721581s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 58.364721581s event #23 placer -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+58.364721581s note by check CycleStarted { item: ItemId(0), work: Some(SimDuration(5000000000)) }
 58.364721581s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 58.364721581s event #24 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 58.364721581s event #26 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -64,6 +67,7 @@ end: 2h (horizon)
 63.364721581s event #29 oven -> check Accept
 63.364721581s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 63.364721581s event #30 check -> oven Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+63.364721581s note by oven CycleStarted { item: ItemId(0), work: Some(SimDuration(300000000000)) }
 63.364721581s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 63.364721581s event #31 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 63.364721581s event #33 oven -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -75,6 +79,7 @@ end: 2h (horizon)
 123.31176187s event #36 printer -> panels Accept
 123.31176187s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
 123.31176187s event #37 panels -> printer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+123.31176187s note by printer CycleStarted { item: ItemId(1), work: Some(SimDuration(24000000000)) }
 123.31176187s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 123.31176187s event #40 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 147.31176187s event #39 printer -> printer CycleDone { item: ItemId(1) }
@@ -88,6 +93,7 @@ end: 2h (horizon)
 147.31176187s event #45 gap -> placer Offer
 147.31176187s event #47 placer -> gap Accept
 147.31176187s event #48 gap -> placer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+147.31176187s note by placer CycleStarted { item: ItemId(1), work: Some(SimDuration(38202864123)) }
 147.31176187s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 147.31176187s event #49 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 147.31176187s event #51 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -98,6 +104,7 @@ end: 2h (horizon)
 152.781283381s event #53 printer -> panels Accept
 152.781283381s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
 152.781283381s event #54 panels -> printer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+152.781283381s note by printer CycleStarted { item: ItemId(2), work: Some(SimDuration(24000000000)) }
 152.781283381s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 152.781283381s event #57 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 176.781283381s event #56 printer -> printer CycleDone { item: ItemId(2) }
@@ -115,11 +122,13 @@ end: 2h (horizon)
 185.514625993s event #65 check -> placer Accept
 185.514625993s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 185.514625993s event #66 placer -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+185.514625993s note by check CycleStarted { item: ItemId(1), work: Some(SimDuration(5000000000)) }
 185.514625993s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 185.514625993s event #68 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 185.514625993s event #70 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 185.514625993s event #67 placer -> gap Accept
 185.514625993s event #71 gap -> placer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+185.514625993s note by placer CycleStarted { item: ItemId(2), work: Some(SimDuration(37292775233)) }
 185.514625993s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 185.514625993s event #72 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 185.514625993s event #74 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -130,6 +139,7 @@ end: 2h (horizon)
 190.514625993s event #76 oven -> check Accept
 190.514625993s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 190.514625993s event #77 check -> oven Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+190.514625993s note by oven CycleStarted { item: ItemId(1), work: Some(SimDuration(300000000000)) }
 190.514625993s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 2, setup_variant: None })
 190.514625993s event #78 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 222.807401226s event #73 placer -> placer CycleDone { item: ItemId(2) }
@@ -138,6 +148,7 @@ end: 2h (horizon)
 222.807401226s event #81 check -> placer Accept
 222.807401226s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 222.807401226s event #82 placer -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+222.807401226s note by check CycleStarted { item: ItemId(2), work: Some(SimDuration(5000000000)) }
 222.807401226s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 222.807401226s event #83 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 222.807401226s event #85 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -148,6 +159,7 @@ end: 2h (horizon)
 227.807401226s event #87 oven -> check Accept
 227.807401226s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 227.807401226s event #88 check -> oven Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 2
+227.807401226s note by oven CycleStarted { item: ItemId(2), work: Some(SimDuration(300000000000)) }
 227.807401226s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 3, setup_variant: None })
 227.807401226s event #89 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 330.169187409s event #55 panels -> panels NextArrival
@@ -212,6 +224,7 @@ end: 2h (horizon)
 767.807401226s event #120 placer -> smt SetupOver
 767.807401226s event #121 oven -> smt SetupOver
 767.807401226s event #122 smt -> printer StartWork
+767.807401226s note by printer CycleStarted { item: ItemId(3), work: Some(SimDuration(24000000000)) }
 767.807401226s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 767.807401226s event #123 smt -> smt TaktOver
 767.807401226s note by smt LineState(Running)
@@ -226,11 +239,13 @@ end: 2h (horizon)
 791.807401226s event #128 printer -> panels Accept
 791.807401226s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
 791.807401226s event #133 panels -> printer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+791.807401226s note by printer CycleStarted { item: ItemId(4), work: Some(SimDuration(24000000000)) }
 791.807401226s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 791.807401226s event #136 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 791.807401226s event #130 gap -> placer Offer
 791.807401226s event #137 placer -> gap Accept
 791.807401226s event #138 gap -> placer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 3
+791.807401226s note by placer CycleStarted { item: ItemId(3), work: Some(SimDuration(33229922209)) }
 791.807401226s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 791.807401226s event #139 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 791.807401226s event #141 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -250,11 +265,13 @@ end: 2h (horizon)
 825.037323435s event #149 check -> placer Accept
 825.037323435s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 825.037323435s event #150 placer -> check Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 3
+825.037323435s note by check CycleStarted { item: ItemId(3), work: Some(SimDuration(5000000000)) }
 825.037323435s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 825.037323435s event #152 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 825.037323435s event #154 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 825.037323435s event #151 placer -> gap Accept
 825.037323435s event #155 gap -> placer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+825.037323435s note by placer CycleStarted { item: ItemId(4), work: Some(SimDuration(37369872721)) }
 825.037323435s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 825.037323435s event #156 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 825.037323435s event #158 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -263,6 +280,7 @@ end: 2h (horizon)
 830.037323435s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 830.037323435s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 830.037323435s event #159 check -> printer Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3
+830.037323435s note by printer CycleStarted { item: ItemId(3), work: Some(SimDuration(24000000000)) }
 830.037323435s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 830.037323435s event #160 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 830.037323435s event #162 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -281,11 +299,13 @@ end: 2h (horizon)
 862.407196156s event #170 check -> placer Accept
 862.407196156s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 862.407196156s event #171 placer -> check Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 4
+862.407196156s note by check CycleStarted { item: ItemId(4), work: Some(SimDuration(5000000000)) }
 862.407196156s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 862.407196156s event #173 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 862.407196156s event #175 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 862.407196156s event #172 placer -> gap Accept
 862.407196156s event #176 gap -> placer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3
+862.407196156s note by placer CycleStarted { item: ItemId(3), work: Some(SimDuration(36018513966)) }
 862.407196156s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 862.407196156s event #177 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 862.407196156s event #179 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -296,6 +316,7 @@ end: 2h (horizon)
 867.407196156s event #181 oven -> check Accept
 867.407196156s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 867.407196156s event #182 check -> oven Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+867.407196156s note by oven CycleStarted { item: ItemId(4), work: Some(SimDuration(300000000000)) }
 867.407196156s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 867.407196156s event #183 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 867.407196156s event #185 oven -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -305,6 +326,7 @@ end: 2h (horizon)
 898.425710122s event #187 check -> placer Accept
 898.425710122s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 898.425710122s event #188 placer -> check Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3
+898.425710122s note by check CycleStarted { item: ItemId(3), work: Some(SimDuration(5000000000)) }
 898.425710122s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 898.425710122s event #189 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 898.425710122s event #191 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -313,6 +335,7 @@ end: 2h (horizon)
 903.425710122s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 903.425710122s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 903.425710122s event #192 check -> printer Return(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 3
+903.425710122s note by printer CycleStarted { item: ItemId(3), work: Some(SimDuration(24000000000)) }
 903.425710122s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 903.425710122s event #193 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 903.425710122s event #195 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -337,6 +360,7 @@ end: 2h (horizon)
 927.425710122s event #202 gap -> placer Offer
 927.425710122s event #208 placer -> gap Accept
 927.425710122s event #209 gap -> placer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 3
+927.425710122s note by placer CycleStarted { item: ItemId(3), work: Some(SimDuration(29369133801)) }
 927.425710122s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 927.425710122s event #210 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 927.425710122s event #212 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -346,6 +370,7 @@ end: 2h (horizon)
 956.794843923s event #214 check -> placer Accept
 956.794843923s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 956.794843923s event #215 placer -> check Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Rework, reworks: 2 } }), item 3
+956.794843923s note by check CycleStarted { item: ItemId(3), work: Some(SimDuration(5000000000)) }
 956.794843923s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 956.794843923s event #216 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 956.794843923s event #218 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -356,6 +381,7 @@ end: 2h (horizon)
 961.794843923s event #220 oven -> check Accept
 961.794843923s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 961.794843923s event #221 check -> oven Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 2 } }), item 3
+961.794843923s note by oven CycleStarted { item: ItemId(3), work: Some(SimDuration(300000000000)) }
 961.794843923s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 2, setup_variant: None })
 961.794843923s event #222 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 990.006426549s event #205 panels -> panels NextArrival
@@ -387,39 +413,7 @@ end: 2h (horizon)
 1261.794843923s note by placer MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 1261.794843923s event #235 smt -> oven SetupTogether(JointSetup { from: VariantId(1), to: VariantId(0), duration: SimDuration(466490606716) })
 1261.794843923s note by oven Changeover { from: VariantId(1), to: VariantId(0) }
-1261.794843923s note by oven MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
-1728.285450639s event #236 printer -> printer SetupDone
-1728.285450639s note by printer MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-1728.285450639s event #237 placer -> placer SetupDone
-1728.285450639s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-1728.285450639s event #238 oven -> oven SetupDone
-1728.285450639s note by oven MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-1728.285450639s event #239 printer -> smt SetupOver
-1728.285450639s event #240 placer -> smt SetupOver
-1728.285450639s event #241 oven -> smt SetupOver
-1728.285450639s event #242 smt -> printer StartWork
-1728.285450639s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-1728.285450639s event #243 smt -> smt TaktOver
-1728.285450639s note by smt LineState(Running)
-1752.285450639s event #244 printer -> printer CycleDone { item: ItemId(5) }
-1752.285450639s note by printer MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-1752.285450639s event #245 printer -> gap Offer
-1752.285450639s event #246 gap -> printer Accept
-1752.285450639s note by printer MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-1752.285450639s event #247 printer -> gap Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
-1752.285450639s event #249 printer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
-1752.285450639s event #251 gap -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-1752.285450639s event #248 printer -> panels Accept
-1752.285450639s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
-1752.285450639s event #253 panels -> printer Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
-1752.285450639s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-... 850 records not shown ...
-6683.998262449s event #799 oven -> end Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 15
-6683.998262449s item 15 delivered by end
-6722.26299477s event #768 oven -> oven CycleDone { item: ItemId(16) }
-6722.26299477s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-6722.26299477s event #800 oven -> end Offer
-6722.26299477s event #801 end -> oven Accept
+... 939 records not shown ...
 6722.26299477s event #802 oven -> end Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 16
 6722.26299477s item 16 delivered by end
 6765.161204266s event #796 oven -> oven CycleDone { item: ItemId(17) }
@@ -458,6 +452,7 @@ end: 2h (horizon)
 7125.161204266s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 7125.161204266s event #821 placer -> smt SetupOver
 7125.161204266s event #822 smt -> printer StartWork
+7125.161204266s note by printer CycleStarted { item: ItemId(18), work: Some(SimDuration(24000000000)) }
 7125.161204266s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7125.161204266s event #823 smt -> smt TaktOver
 7125.161204266s note by smt LineState(Running)
@@ -472,11 +467,13 @@ end: 2h (horizon)
 7149.161204266s event #828 printer -> panels Accept
 7149.161204266s note by panels SourceState(SourceStateNote { state: Waiting, held: 0 })
 7149.161204266s event #833 panels -> printer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 19
+7149.161204266s note by printer CycleStarted { item: ItemId(19), work: Some(SimDuration(24000000000)) }
 7149.161204266s note by printer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7149.161204266s event #836 printer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 7149.161204266s event #830 gap -> placer Offer
 7149.161204266s event #837 placer -> gap Accept
 7149.161204266s event #838 gap -> placer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 18
+7149.161204266s note by placer CycleStarted { item: ItemId(18), work: Some(SimDuration(32158650440)) }
 7149.161204266s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7149.161204266s event #839 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 7149.161204266s event #841 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -496,11 +493,13 @@ end: 2h (horizon)
 7181.319854706s event #849 check -> placer Accept
 7181.319854706s note by placer MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 7181.319854706s event #850 placer -> check Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 18
+7181.319854706s note by check CycleStarted { item: ItemId(18), work: Some(SimDuration(5000000000)) }
 7181.319854706s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7181.319854706s event #852 placer -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 7181.319854706s event #854 check -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 7181.319854706s event #851 placer -> gap Accept
 7181.319854706s event #855 gap -> placer Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 19
+7181.319854706s note by placer CycleStarted { item: ItemId(19), work: Some(SimDuration(32646221651)) }
 7181.319854706s note by placer MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7181.319854706s event #856 gap -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 7181.319854706s event #858 placer -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -511,6 +510,7 @@ end: 2h (horizon)
 7186.319854706s event #860 oven -> check Accept
 7186.319854706s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 7186.319854706s event #861 check -> oven Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 18
+7186.319854706s note by oven CycleStarted { item: ItemId(18), work: Some(SimDuration(300000000000)) }
 7186.319854706s note by oven MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7186.319854706s event #862 check -> smt StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 7186.319854706s event #864 oven -> smt StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })

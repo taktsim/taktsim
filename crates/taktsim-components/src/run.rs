@@ -409,6 +409,16 @@ pub enum MessageFact<'a> {
         /// Its class there.
         value: u16,
     },
+    /// The resource begins a cycle of `item`, which takes this long without its pauses.
+    Started {
+        /// The item.
+        item: u64,
+        /// The working time; `None` past the end of the clock.
+        work: Option<taktsim_units::SimDuration>,
+    },
+    /// The resource begins a takt: its items move on together, or a changeover it made
+    /// as one has ended.
+    TaktStarted,
     /// The resource ended a cycle of `item`: one per finished cycle, never for a
     /// paused cycle's cancelled timer (ADR-0039 §8).
     Finished {

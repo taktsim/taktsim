@@ -126,6 +126,8 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StartWork) => {
                 return Err(ComponentError::Unexpected {
                     state: "pass-on",

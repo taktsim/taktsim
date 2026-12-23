@@ -1039,11 +1039,14 @@ fn equal_warm_ups_without_traces_say_the_floor_was_not_applied() {
 /// The version the pinned run ids were computed under (b4f897d).
 const PINNED_VERSION: &str = "0.1.0";
 
+/// The message format they were computed under; ADR-0061 §7 moved it on.
+const PINNED_MESSAGES: &str = "taktsim-components/3";
+
 /// The run id of `model` with `request`, as it was under [`PINNED_VERSION`]: the id
 /// of the same inputs (formats, model hash, seed) with the engine's and the
-/// package's version set to it. A release changes the version in every run id, and
-/// nothing else in them; the inputs that `--set` could change are all still
-/// compared. First checks that the run reports the id of its own inputs.
+/// package's version set to it, and the message format to [`PINNED_MESSAGES`]. A
+/// release changes the version in every run id, and a new format the format, and nothing
+/// else in them; the inputs that `--set` could change are all still compared. First checks that the run reports the id of its own inputs.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn run_id(model: &Path, request: &RunRequest<'_>) -> String {
     let dir = TempDir::new();
@@ -1066,6 +1069,7 @@ fn run_id(model: &Path, request: &RunRequest<'_>) -> String {
     let pinned = RunIdInputs {
         engine_version: PINNED_VERSION,
         package_version: PINNED_VERSION,
+        message_format: PINNED_MESSAGES,
         ..inputs
     };
     RunId::of(&pinned).unwrap().as_str().to_owned()

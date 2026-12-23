@@ -615,7 +615,7 @@ fn line_five_components() -> String {
     )
 }
 
-/// ADR-0022 §4 and §9: 15 events and 8 notes per part on this line, with no
+/// ADR-0022 §4 and §9, ADR-0061 §7: 15 events and 10 notes per part on this line, with no
 /// blocking. A part arrives every 100 s and is gone 20 s later.
 ///
 /// Events: `NextArrival`, 3 for each of 4 hops, 2 `CycleDone` = 15. The tenth part
@@ -624,17 +624,18 @@ fn line_five_components() -> String {
 ///
 /// Notes: start notes for source, cut and weld, and one `VariantName`, `default`
 /// = 4. Per part: Source blocked and waiting (2); each machine busy, blocked for
-/// zero time, then back to waiting (3 x 2) = 8. The tenth part: Source blocked
-/// and waiting, cut busy = 3. So 4 + 9 x 8 + 3 = 79.
+/// zero time, then back to waiting (3 x 2); each machine's cycle start (2) = 10. The
+/// tenth part: Source blocked and waiting, cut busy, its cycle start = 4. So
+/// 4 + 9 x 10 + 4 = 98.
 #[test]
-fn five_component_line_costs_fifteen_events_and_eight_notes_per_part() {
+fn five_component_line_costs_fifteen_events_and_ten_notes_per_part() {
     let r = run(&line_five_components());
     assert_eq!(
         r.deliveries(),
         [120, 220, 320, 420, 520, 620, 720, 820, 920]
     );
     assert_eq!(r.event_count(), 139);
-    assert_eq!(r.note_count(), 79);
+    assert_eq!(r.note_count(), 98);
     assert_eq!(
         r.arrivals_at("buf1"),
         [110, 210, 310, 410, 510, 610, 710, 810, 910]
@@ -2235,7 +2236,7 @@ fn priorities_tags_and_sizes_are_the_adrs() {
     };
     assert_eq!(name.priority(), 9);
     assert_eq!(encode_message(&name).unwrap()[0], 11);
-    assert_eq!(FlowMessage::FORMAT, "taktsim-components/3");
+    assert_eq!(FlowMessage::FORMAT, "taktsim-components/4");
 }
 
 /// ADR-0022 §7: names sort, `default` is one of them when a Source declares none,
@@ -3060,6 +3061,12 @@ fn trails(run: &Run) -> BTreeMap<String, Vec<(u64, String)>> {
             }
             Record::ItemCreated { by, .. } => (*by, "created".to_string()),
             Record::ItemDisposed { by, .. } => (*by, "disposed".to_string()),
+            // The item id again.
+            Record::Note {
+                by,
+                message: FlowMessage::CycleStarted { work, .. },
+                ..
+            } => (*by, format!("CycleStarted {work:?}")),
             Record::Note { by, message, .. } | Record::Decision { by, message, .. } => {
                 (*by, format!("{message:?}"))
             }
@@ -4626,6 +4633,8 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StartWork => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }
@@ -5030,7 +5039,7 @@ fn a_trace_accounts_for_itself() {
     assert_eq!(summary.bytes, u64::try_from(r.bytes.len()).unwrap());
     assert_eq!(r.names, ["source", "cut", "buf1", "weld", "sink"]);
     let reader = TraceReader::<_, FlowMessage>::new(r.bytes.as_slice()).unwrap();
-    assert_eq!(reader.header().message_format, "taktsim-components/3");
+    assert_eq!(reader.header().message_format, "taktsim-components/4");
     assert_eq!(reader.header().seed, Some(1));
 }
 

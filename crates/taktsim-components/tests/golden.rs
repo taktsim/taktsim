@@ -10,9 +10,9 @@ use support::{
     with_lists,
 };
 use taktsim_components::FlowMessage;
-use taktsim_core::EngineConfig;
+use taktsim_core::{EngineConfig, TraceSink};
 use taktsim_trace::golden::{self, Case};
-use taktsim_trace::{ModelHash, Record, SystemHash, TraceHash};
+use taktsim_trace::{Header, ModelHash, Record, SystemHash, TraceHash, TraceWriter};
 
 /// The SHA-256 of every record's line of case `name`, by the code of M5
 /// (ADR-0022), before any decision was written. A record of M5 keeps its line for
@@ -47,7 +47,8 @@ const M5_EVENT_LINES: [(&str, &str); 6] = [
 /// The SHA-256 of every record's line and the stream hash of each case, as written
 /// under `taktsim-components/2`, before ADR-0035 added the Inspection. A model
 /// without one keeps its records under `taktsim-components/3`: only the header names
-/// the new format (ADR-0035 §6).
+/// the new format (ADR-0035 §6). `taktsim-components/4` adds the notes of [`is_start`]
+/// and changes nothing else, so without them every hash still holds (ADR-0061 §7).
 const KEPT_RECORDS: [(&str, &str, &str); 9] = [
     (
         "m5_branch_merge",
@@ -110,6 +111,31 @@ fn is_changeover(record: &Record<FlowMessage>) -> bool {
     )
 }
 
+/// Whether `record` is a note that ADR-0061 §7 added under `taktsim-components/4`: the
+/// start of a cycle or of a takt.
+fn is_start(record: &Record<FlowMessage>) -> bool {
+    matches!(
+        record,
+        Record::Note {
+            message: FlowMessage::CycleStarted { .. } | FlowMessage::TaktStarted,
+            ..
+        }
+    )
+}
+
+/// The stream hash of `records`, written again.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn stream_hash<'a>(
+    header: &Header,
+    records: impl Iterator<Item = &'a Record<FlowMessage>>,
+) -> String {
+    let mut writer = TraceWriter::new(std::io::sink(), header).unwrap();
+    for record in records {
+        writer.record(&record.as_trace());
+    }
+    writer.finish().unwrap().1.hash.to_string()
+}
+
 /// Records case `name` from `yaml` with `seed` and compares its snapshot.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
@@ -134,12 +160,30 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
     // Every record but a changeover's note, which ADR-0039 §7 adds to a model with
     // setups: the rest keeps its lines.
     let mut all = String::new();
-    for record in run.records.iter().filter(|record| !is_changeover(record)) {
+    let mut starts = 0;
+    for record in &run.records {
+        if is_start(record) {
+            starts += 1;
+        }
+        if is_changeover(record) || is_start(record) {
+            continue;
+        }
         all.push_str(&record.display(&run.names).to_string());
         all.push('\n');
     }
     let lines = TraceHash::sha256(all.as_bytes()).to_string();
-    let stream = golden.summary().hash.to_string();
+    assert!(starts > 0, "{name}: no cycle starts");
+    // The stream without the notes of `taktsim-components/4`, and that they are all that
+    // is left out: with them it is the golden one.
+    let header = Header::new::<FlowMessage>(
+        case.model_hash,
+        case.system_hash,
+        Some(seed),
+        run.names.clone(),
+    );
+    let whole = stream_hash(&header, run.records.iter());
+    assert_eq!(whole, golden.summary().hash.to_string(), "{name}");
+    let stream = stream_hash(&header, run.records.iter().filter(|r| !is_start(r)));
     let kept = KEPT_RECORDS.iter().find(|(case, _, _)| *case == name);
     if let Some((_, pinned_lines, pinned_stream)) = kept {
         assert_eq!(lines, *pinned_lines, "{name}: a record's line changed");
@@ -149,7 +193,10 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
         let mut lines = String::new();
         for record in &run.records {
             // A decision is what M6 adds; everything else stays as it was.
-            if !matches!(record, Record::Decision { .. }) && !is_changeover(record) {
+            if !matches!(record, Record::Decision { .. })
+                && !is_changeover(record)
+                && !is_start(record)
+            {
                 lines.push_str(&record.display(&run.names).to_string());
                 lines.push('\n');
             }

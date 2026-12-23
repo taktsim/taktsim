@@ -174,6 +174,11 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
         }),
         FlowMessage::SetupOver,
         FlowMessage::StartWork,
+        FlowMessage::CycleStarted {
+            item: ItemId::from_raw(3),
+            work: Some(SimDuration::from_nanos(7)),
+        },
+        FlowMessage::TaktStarted,
     ];
     messages
         .into_iter()
@@ -216,6 +221,11 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::SetupTogether(_)
                 | FlowMessage::SetupOver
                 | FlowMessage::StartWork => vec![],
+                // A cycle begins, and a line's takt (ADR-0061 §7).
+                FlowMessage::CycleStarted { .. } => {
+                    vec!["Started { item: 3, work: Some(SimDuration(7)) }".to_owned()]
+                }
+                FlowMessage::TaktStarted => vec!["TaktStarted".to_owned()],
                 FlowMessage::LineState(_) => {
                     vec!["State { name: \"overrun\", in_progress: 0 }".to_owned()]
                 }

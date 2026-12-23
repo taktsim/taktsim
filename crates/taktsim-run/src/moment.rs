@@ -103,6 +103,11 @@ pub struct ComponentNow {
     delivered: u64,
     scrapped: u64,
     shift: Option<u32>,
+    /// The time in which work went on at it, up to `works_since`.
+    worked: SimDuration,
+    /// Since when work goes on, while it does.
+    works_since: Option<SimTime>,
+    takt_started: Option<SimTime>,
 }
 
 /// The state a component is in.
@@ -144,6 +149,37 @@ pub struct UnitNow {
     groups: Vec<u32>,
     /// Its class in each dimension in which it has one.
     classes: Vec<(u16, u16)>,
+    cycle: Option<Cycle>,
+}
+
+/// A cycle that has begun and not ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Cycle {
+    started: SimTime,
+    work: Option<SimDuration>,
+    /// What its component had worked as it began.
+    before: SimDuration,
+}
+
+/// The cycle of a unit that is worked on, at a moment.
+///
+/// ```
+/// use taktsim_run::CycleNow;
+/// use taktsim_units::{SimDuration, SimTime};
+///
+/// let work = Some(SimDuration::from_nanos(60));
+/// let cycle = CycleNow { started: SimTime::START, work, done: SimDuration::from_nanos(15) };
+/// assert!(cycle.done < SimDuration::from_nanos(60));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CycleNow {
+    /// When it began.
+    pub started: SimTime,
+    /// The working time it takes, without its pauses; `None` if it lasts past the end of
+    /// the clock, about 584 years.
+    pub work: Option<SimDuration>,
+    /// How much of that is done.
+    pub done: SimDuration,
 }
 
 impl ComponentNow {
@@ -228,8 +264,36 @@ impl ComponentNow {
         self.shift
     }
 
+    /// When its last takt began: for a Line with a takt, when its units last moved on
+    /// together or, if later, when a unit entered it empty or its changeover ended. `None`
+    /// before the first, and for every other component.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    /// use taktsim_units::SimTime;
+    ///
+    /// fn has_begun(line: &ComponentNow) -> bool {
+    ///     line.takt_started().is_some()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn takt_started(&self) -> Option<SimTime> {
+        self.takt_started
+    }
+
+    /// The time in which work went on at it up to `at`, which is not before the last
+    /// record. All its cycles run while it does, and pause while it does not.
+    fn worked(&self, at: SimTime) -> SimDuration {
+        let open = self
+            .works_since
+            .map_or(0, |since| at.as_nanos().saturating_sub(since.as_nanos()));
+        SimDuration::from_nanos(self.worked.as_nanos().saturating_add(open))
+    }
+
     /// Moves on to `state`, the one at `position`.
     fn enter(&mut self, position: usize, time: SimTime, in_progress: u32) {
+        self.worked = self.worked(time);
+        self.works_since = (in_progress > 0).then_some(time);
         let Some(name) = self.names.get(position).copied() else {
             return;
         };
@@ -361,6 +425,9 @@ impl<D: Domain> Moment<D> {
                 delivered: 0,
                 scrapped: 0,
                 shift: None,
+                worked: SimDuration::ZERO,
+                works_since: None,
+                takt_started: None,
             })
             .collect();
         Self {
@@ -426,25 +493,32 @@ impl<D: Domain> Moment<D> {
             | TraceRecord::Decision { time, .. } => *time,
         };
         reading
-            .record::<D>(places, record, &mut |stated| match stated {
-                Stated::Fact(fact) => now.fact(fact),
-                Stated::ClassName {
-                    dimension,
-                    class,
-                    name,
-                } => {
-                    names.insert((dimension, class), name.to_owned());
-                    Ok(())
+            .record::<D>(places, record, &mut |stated| {
+                match stated {
+                    Stated::Fact(fact) => now.fact(fact)?,
+                    Stated::ClassName {
+                        dimension,
+                        class,
+                        name,
+                    } => {
+                        names.insert((dimension, class), name.to_owned());
+                    }
+                    Stated::Grouped { item, group } => {
+                        now.unit(item)?;
+                        now.join(item, group);
+                    }
+                    Stated::Started {
+                        resource,
+                        item,
+                        work,
+                    } => now.start(resource, item, work)?,
+                    Stated::TaktStarted { resource } => {
+                        let started = now.time;
+                        now.component(resource)?.takt_started = Some(started);
+                    }
+                    Stated::Shift { calendar, number } => now.component(calendar)?.shift = number,
                 }
-                Stated::Grouped { item, group } => {
-                    now.unit(item)?;
-                    now.join(item, group);
-                    Ok(())
-                }
-                Stated::Shift { calendar, number } => {
-                    now.component(calendar)?.shift = number;
-                    Ok(())
-                }
+                Ok(())
             })
             .map_err(|error| {
                 Failure::one(
@@ -560,6 +634,35 @@ impl<D: Domain> Moment<D> {
             .filter_map(|id| Some((ItemId::from_raw(*id), self.now.units.get(id)?)))
     }
 
+    /// The cycle of `unit` at `at`, which is not before the last record: `None` while it
+    /// is not worked on, as before its cycle and between its end and its next move.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_run::{Moment, UnitNow};
+    /// use taktsim_units::SimTime;
+    ///
+    /// fn progress(moment: &Moment<Flow>, unit: &UnitNow, at: SimTime) -> Option<f64> {
+    ///     let cycle = moment.cycle(unit, at)?;
+    ///     Some(cycle.done.as_secs_f64() / cycle.work?.as_secs_f64())
+    /// }
+    /// ```
+    #[must_use]
+    pub fn cycle(&self, unit: &UnitNow, at: SimTime) -> Option<CycleNow> {
+        let Cycle {
+            started,
+            work,
+            before,
+        } = unit.cycle?;
+        let worked = self.component(unit.component)?.worked(at);
+        let done = worked.as_nanos().saturating_sub(before.as_nanos());
+        Some(CycleNow {
+            started,
+            work,
+            done: SimDuration::from_nanos(done),
+        })
+    }
+
     /// The class of `unit` in `dimension`, such as `variant` or `material`; `None` if it
     /// has none there, or none is known yet: a part that a Source still holds has its
     /// classes from its first move on.
@@ -656,6 +759,28 @@ impl Now {
             .join(item, group, |change| joined(units, change));
     }
 
+    /// A cycle of `item` begins at `place`, which must hold it.
+    fn start(
+        &mut self,
+        place: u32,
+        item: u64,
+        work: Option<SimDuration>,
+    ) -> Result<(), BridgeError> {
+        let started = self.time;
+        let unknown = self.unknown("unit", item);
+        let before = self.component(place)?.worked(started);
+        let unit = self.unit(item)?;
+        if u32::try_from(unit.component.index()) != Ok(place) {
+            return Err(unknown);
+        }
+        unit.cycle = Some(Cycle {
+            started,
+            work,
+            before,
+        });
+        Ok(())
+    }
+
     fn fact(&mut self, fact: Fact) -> Result<(), BridgeError> {
         self.apply(fact)?;
         let units = &mut self.units;
@@ -678,6 +803,7 @@ impl Now {
                     arrival,
                     groups: Vec::new(),
                     classes: Vec::new(),
+                    cycle: None,
                 };
                 self.units.insert(item, unit);
             }
@@ -694,6 +820,7 @@ impl Now {
                 unit.component = component;
                 unit.arrived = time;
                 unit.arrival = arrival;
+                unit.cycle = None;
             }
             Fact::Delivered { item, by, .. } => {
                 self.end(item, by)?;
@@ -735,8 +862,9 @@ impl Now {
                 unit.classes = classes;
                 unit.classify(dimension, class);
             }
-            // What they decide or end shows in the states and the units.
-            Fact::Outcome { .. } | Fact::Finished { .. } | Fact::HeldUp { .. } => {}
+            Fact::Finished { item, .. } => self.unit(item)?.cycle = None,
+            // What they decide shows in the states and the units.
+            Fact::Outcome { .. } | Fact::HeldUp { .. } => {}
         }
         Ok(())
     }

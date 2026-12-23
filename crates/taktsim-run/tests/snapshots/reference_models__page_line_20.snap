@@ -6,13 +6,13 @@ expression: page.to_text()
   "filter": "kind == 'item_disposed' and age >= 0s",
   "format": "taktsim-trace-page/1",
   "limit": 5,
-  "next_cursor": "1.834.7705228d325946a2",
+  "next_cursor": "1.908.0cb86715643055dc",
   "records": [
     {
       "age": "367.017726485s",
       "component": "sink",
       "how": "delivered",
-      "index": 350,
+      "index": 382,
       "item": 0,
       "kind": "item_disposed",
       "time": "387.749582673s"
@@ -21,7 +21,7 @@ expression: page.to_text()
       "age": "378.974979403s",
       "component": "sink",
       "how": "delivered",
-      "index": 487,
+      "index": 531,
       "item": 1,
       "kind": "item_disposed",
       "time": "462.033049979s"
@@ -30,7 +30,7 @@ expression: page.to_text()
       "age": "418.895991947s",
       "component": "sink",
       "how": "delivered",
-      "index": 582,
+      "index": 634,
       "item": 2,
       "kind": "item_disposed",
       "time": "517.781708287s"
@@ -39,7 +39,7 @@ expression: page.to_text()
       "age": "415.87497145s",
       "component": "sink",
       "how": "delivered",
-      "index": 745,
+      "index": 811,
       "item": 3,
       "kind": "item_disposed",
       "time": "621.486540852s"
@@ -48,16 +48,16 @@ expression: page.to_text()
       "age": "439.452551863s",
       "component": "sink",
       "how": "delivered",
-      "index": 833,
+      "index": 907,
       "item": 4,
       "kind": "item_disposed",
       "time": "670.195817666s"
     }
   ],
-  "run_id": "taktsim-core-0deb2b27c43b6a193067e949ee63be6d3d2e293257173af4977c877b5f19257c",
+  "run_id": "taktsim-core-baa9a0b6a08b23a054ae05f1d6db49ddd33929bf10d705289af00f185cb0ff86",
   "scanned": {
     "from": 0,
-    "to": 834
+    "to": 908
   },
-  "trace_records": 55001
+  "trace_records": 60046
 }
