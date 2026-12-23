@@ -29,6 +29,14 @@ const CLOCK_STOPS: &str = "format: \"1.0\"\nmodel: {name: line, seed: 1}\n\
 /// Longer than any answer takes, so that a test that would hang fails.
 const PATIENCE: Duration = Duration::from_secs(60);
 
+/// Writes a file as an editor that is careful does: whole or not at all, however slow
+/// the machine is.
+#[allow(clippy::unwrap_used)] // test helper
+fn save(dir: &Dir, name: &str, text: &str) {
+    dir.write("being-written", text);
+    std::fs::rename(dir.path().join("being-written"), dir.path().join(name)).unwrap();
+}
+
 fn dir() -> Dir {
     let dir = Dir::new();
     dir.write("line.yaml", LINE);
@@ -207,14 +215,14 @@ fn a_page_follows_the_model_while_it_is_edited() {
     assert_eq!(end["complete"], true);
 
     // An included file, then the orders: each a new recording on the same connection.
-    dir.write("cut.yaml", &CUT.replace("1min", "2min"));
+    save(&dir, "cut.yaml", &CUT.replace("1min", "2min"));
     let (header, _) = page.recording();
     assert_eq!(header["run"], Json::from(2));
-    dir.write("orders.csv", &ORDERS.replace("4 parts", "5 parts"));
+    save(&dir, "orders.csv", &ORDERS.replace("4 parts", "5 parts"));
     let (header, _) = page.recording();
     assert_eq!(header["run"], Json::from(3));
 
-    dir.write("line.yaml", &LINE.replace("type: Sink", "type: Sinc"));
+    save(&dir, "line.yaml", &LINE.replace("type: Sink", "type: Sinc"));
     assert_eq!(page.errors(), ["model.unknown_value"]);
     assert_eq!(view.says(), "model.unknown_value");
     // A page opened now gets the last recording and what is wrong since.
@@ -222,9 +230,13 @@ fn a_page_follows_the_model_while_it_is_edited() {
     assert_eq!(late.recording().0["run"], Json::from(3));
     assert_eq!(late.errors(), ["model.unknown_value"]);
 
-    dir.write("line.yaml", LINE);
+    save(&dir, "line.yaml", LINE);
     assert_eq!(page.errors(), [""; 0]);
-    dir.write("line.yaml", &LINE.replace("horizon: 1h", "horizon: 2h"));
+    save(
+        &dir,
+        "line.yaml",
+        &LINE.replace("horizon: 1h", "horizon: 2h"),
+    );
     assert_eq!(page.recording().0["run"], Json::from(4));
 }
 
@@ -237,7 +249,7 @@ fn a_model_that_does_not_load_yet_is_waited_for() {
     assert_eq!(before, ["model.io"]);
     let mut page = view.page();
     assert_eq!(page.errors(), ["model.io"]);
-    dir.write("cut.yaml", CUT);
+    save(&dir, "cut.yaml", CUT);
     assert_eq!(page.recording().0["run"], Json::from(1));
 }
 
@@ -248,7 +260,7 @@ fn a_value_that_is_set_stays_set() {
     let (view, _) = View::start_with(&dir, &["experiment.horizon=3h"]);
     let mut page = view.page();
     assert_eq!(page.recording().0["doc"]["experiment"]["horizon"], "3h");
-    dir.write("cut.yaml", &CUT.replace("1min", "2min"));
+    save(&dir, "cut.yaml", &CUT.replace("1min", "2min"));
     let (header, _) = page.recording();
     assert_eq!(header["doc"]["experiment"]["horizon"], "3h");
 }
@@ -259,7 +271,7 @@ fn a_value_that_is_set_stays_set() {
 #[test]
 fn a_run_that_stops_says_why_after_its_end() {
     let dir = Dir::new();
-    dir.write("line.yaml", CLOCK_STOPS);
+    save(&dir, "line.yaml", CLOCK_STOPS);
     let (view, _) = View::start(&dir);
     for mut page in [view.page(), view.page()] {
         let (_, end) = page.recording();
@@ -275,20 +287,20 @@ fn a_run_that_stops_says_why_after_its_end() {
 fn a_model_that_cannot_be_run_leaves_the_last_one() {
     let dir = dir();
     let random = "cycle_time: {dist: exponential, mean: 1min}";
-    dir.write("cut.yaml", &CUT.replace("cycle_time: 1min", random));
+    save(&dir, "cut.yaml", &CUT.replace("cycle_time: 1min", random));
     let (view, _) = View::start(&dir);
     let mut page = view.page();
     let (first, _) = page.recording();
-    dir.write("line.yaml", &LINE.replace(", seed: 7", ""));
+    save(&dir, "line.yaml", &LINE.replace(", seed: 7", ""));
     assert_eq!(page.errors(), ["run.no_seed"]);
-    dir.write("line.yaml", "format: [");
+    save(&dir, "line.yaml", "format: [");
     assert_eq!(page.errors().len(), 1);
-    dir.write("line.yaml", &LINE.replace(", seed: 7", ""));
+    save(&dir, "line.yaml", &LINE.replace(", seed: 7", ""));
     assert_eq!(page.errors(), ["run.no_seed"]);
     let mut late = view.page();
     assert_eq!(late.recording().0, first);
     assert_eq!(late.errors(), ["run.no_seed"]);
-    dir.write("line.yaml", LINE);
+    save(&dir, "line.yaml", LINE);
     page.recording();
 }
 
@@ -383,4 +395,87 @@ fn it_ends_with_0_when_a_signal_comes() {
     let sent = Command::new("kill").args(["-INT", &pid]).status().unwrap();
     assert!(sent.success());
     assert_eq!(view.process.wait().unwrap().code(), Some(0));
+}
+
+/// An edit that cannot be run leaves the run that is shown going, not only what it has
+/// recorded so far.
+#[test]
+fn an_edit_that_cannot_be_run_does_not_cut_the_run_shown() {
+    let dir = Dir::new();
+    let model = "format: \"1.0\"\nmodel: {name: line, seed: 7}\n\
+        experiment: {type: terminating, horizon: 9000d}\ncomponents:\n\
+        \x20 - {id: source, type: Source, interarrival: {dist: exponential, mean: 2min}}\n\
+        \x20 - {id: cut, type: Machine, cycle_time: 1min}\n\
+        \x20 - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n";
+    dir.write("line.yaml", model);
+    let (view, _) = View::start(&dir);
+    let mut page = view.page();
+    assert_eq!(page.next().0, 0);
+    assert_eq!(page.next().0, 1);
+    save(&dir, "line.yaml", &model.replace(", seed: 7", ""));
+    let refused = loop {
+        let (kind, payload) = page.next();
+        if kind != 1 {
+            break (kind, payload);
+        }
+    };
+    assert_eq!(refused.0, 3);
+    assert!(
+        String::from_utf8(refused.1)
+            .unwrap()
+            .contains("run.no_seed")
+    );
+    assert_eq!(page.next().0, 1, "the run goes on");
+    // Another edit during that run: now it is replaced.
+    save(&dir, "line.yaml", &model.replace("9000d", "1h"));
+    let header = loop {
+        let (kind, payload) = page.next();
+        assert!(kind < 2, "the old run is cut without an end");
+        if kind == 0 {
+            break json(&payload);
+        }
+    };
+    assert_eq!(header["run"], Json::from(3));
+}
+
+/// Ctrl+C reaches every program of the terminal's group. The browser is not one of them.
+#[cfg(unix)]
+#[test]
+fn ending_it_leaves_the_browser_open() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::CommandExt;
+
+    let dir = dir();
+    let stand_in = dir.path().join("xdg-open");
+    dir.write(
+        "xdg-open",
+        "#!/bin/sh\necho \"$$ $1\" > opening\nmv opening opened\nexec sleep 60\n",
+    );
+    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", dir.path().display());
+    let mut process = Command::new(env!("CARGO_BIN_EXE_taktsim"))
+        .args(["view", "line.yaml"])
+        .current_dir(dir.path())
+        .env("PATH", path)
+        .env("DISPLAY", ":0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let since = std::time::Instant::now();
+    let opened = loop {
+        if let Ok(text) = std::fs::read_to_string(dir.path().join("opened")) {
+            break text;
+        }
+        assert!(since.elapsed() < PATIENCE, "no browser was opened");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let (browser, url) = opened.trim().split_once(' ').unwrap();
+    assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+    let kill = |args: &[&str]| Command::new("kill").args(args).status().unwrap().success();
+    assert!(kill(&["-INT", "--", &format!("-{}", process.id())]));
+    assert_eq!(process.wait().unwrap().code(), Some(0));
+    assert!(kill(&["-0", browser]), "the browser ended with it");
+    assert!(kill(&[browser]));
 }

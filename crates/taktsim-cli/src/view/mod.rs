@@ -7,6 +7,7 @@
 
 mod http;
 mod page;
+mod say;
 mod server;
 mod shown;
 mod watch;
@@ -25,16 +26,18 @@ use taktsim_run::{
     read_model, run_unstored,
 };
 
+use self::say::Voice;
 use self::shown::{Kind, Shown};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
-use crate::{INTERNAL, fail, print, registry, render, signal, warn, write_stderr};
+use crate::{INTERNAL, fail, print, registry, signal};
 
 /// How often the files are looked at. A change is read after two looks alike, so within
 /// 0.2 s of the 1 s that the page has to show it (D3).
 const LOOK: Duration = Duration::from_millis(100);
 /// The largest recording kept in memory. Six weeks of the brick line take 104 MB.
-const MAX_RECORDING: usize = 512 * 1024 * 1024;
+const MAX_RECORDING: usize = 512 * MIB;
+const MIB: usize = 1024 * 1024;
 
 /// Shows the model until a signal comes. A model with errors is shown as its errors; only
 /// one that cannot be read at all ends the command.
@@ -59,6 +62,7 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
         Ok(listening) => listening,
         Err(error) => return fail(&no_port(args.port, &error), format),
     };
+    let voice = Voice::new(std::io::stderr(), format);
     let stop = match signal::install() {
         Ok(flag) => Some(flag),
         Err(error) => {
@@ -66,7 +70,7 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
                 "run.no_signal_handler",
                 format!("a signal will stop the process at once: {error}"),
             );
-            warn(&[line], format);
+            voice.say(&[line]);
             None
         }
     };
@@ -77,14 +81,16 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
         registry,
         file: file_name(&args.model),
         shown,
-        format,
-        running: None,
+        voice,
+        limit: MAX_RECORDING,
+        newest: None,
+        threads: Vec::new(),
         number: 0,
         broken: false,
     };
     follower.take(&mut watch, opened, began);
     let url = format!("http://127.0.0.1:{port}/");
-    let said = say_where(&follower.file, &url, format);
+    let said = say_where(&follower.file, &url, &follower.voice, format);
     if said != 0 {
         return said;
     }
@@ -99,9 +105,11 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
             follower.take(&mut watch, opened, began);
         }
         if follower.has_panicked() {
+            follower.voice.finish();
             return INTERNAL;
         }
     }
+    follower.voice.finish();
     0
 }
 
@@ -124,18 +132,18 @@ fn no_port(port: Option<u16>, error: &std::io::Error) -> Failure {
         .at("--port")
         .found(error.kind().to_string())
         .allowed("a free port of this machine, or no `--port` for any");
-    if port.is_some() {
-        line = line.example("8300");
+    if let Some(port) = port {
+        line = line.example(if port == 8301 { "8302" } else { "8301" });
     }
     Failure::new(FailureClass::Io, vec![line])
 }
 
 /// Says where the page is: on stdout for a person, as a progress line for a program.
-fn say_where(file: &str, url: &str, format: Format) -> u8 {
+fn say_where(file: &str, url: &str, voice: &Voice, format: Format) -> u8 {
     if format.is_json() {
         let mut line = Diagnostic::progress("view.ready", format!("{file} is shown at {url}"));
         line.url = Some(url.to_owned());
-        write_stderr(&render::line(&line, format));
+        voice.say(&[line]);
         return 0;
     }
     print(
@@ -158,12 +166,19 @@ fn open_browser(url: &str) {
         }
         Command::new("xdg-open")
     };
-    let _ = command
+    // Ctrl+C in a terminal reaches the whole group of the program: the person's browser is
+    // not to end with this one.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let started = command
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();
+    if let Ok(mut browser) = started {
+        std::thread::spawn(move || browser.wait());
+    }
 }
 
 /// Turns each version of the model into what the pages show.
@@ -171,22 +186,23 @@ struct Follower {
     registry: Arc<Registry<Flow>>,
     file: String,
     shown: Arc<Shown>,
-    format: Format,
-    running: Option<Running>,
+    voice: Voice,
+    /// The largest recording kept in memory.
+    limit: usize,
+    newest: Option<Newest>,
+    /// The runs that may still go on.
+    threads: Vec<JoinHandle<()>>,
     /// The number of the newest recording.
     number: u32,
     /// Whether the last version did not load.
     broken: bool,
 }
 
-/// The newest run.
-struct Running {
+/// The last version that loaded.
+struct Newest {
     model: ModelHash,
-    cancel: Arc<AtomicBool>,
-    /// Whether the model turned out to be one that cannot be run.
+    /// Whether it turned out to be one that cannot be run.
     refused: Arc<AtomicBool>,
-    /// Until it is over.
-    thread: Option<JoinHandle<()>>,
 }
 
 impl Follower {
@@ -197,11 +213,10 @@ impl Follower {
         match opened.model {
             Ok(model) => {
                 // One that cannot be run says so again: nothing of it is shown.
-                let same = self.running.as_ref().is_some_and(|run| {
-                    run.model == model.hash() && !run.refused.load(Ordering::Relaxed)
+                let same = self.newest.as_ref().is_some_and(|newest| {
+                    newest.model == model.hash() && !newest.refused.load(Ordering::Relaxed)
                 });
                 if !same {
-                    self.shown.loaded();
                     self.record(model);
                 } else if self.broken {
                     self.shown.mended(&errors(&self.file, &[]));
@@ -209,18 +224,16 @@ impl Follower {
                 self.broken = false;
             }
             Err(failure) => {
-                warn(&failure.diagnostics, self.format);
+                self.voice.say(&failure.diagnostics);
                 self.shown.broken(&errors(&self.file, &failure.diagnostics));
                 self.broken = true;
             }
         }
     }
 
-    /// Cuts the run under way and starts one of `model`, on a thread of its own.
+    /// Starts a run of `model`, on a thread of its own. The one that is shown is cut once
+    /// the new recording begins.
     fn record(&mut self, model: Model) {
-        if let Some(run) = &self.running {
-            run.cancel.store(true, Ordering::Relaxed);
-        }
         self.number += 1;
         let cancel = Arc::new(AtomicBool::new(false));
         let refused = Arc::new(AtomicBool::new(false));
@@ -231,22 +244,23 @@ impl Follower {
             shown: Arc::clone(&self.shown),
             cancel: Arc::clone(&cancel),
             refused: Arc::clone(&refused),
-            format: self.format,
+            voice: self.voice.clone(),
+            limit: self.limit,
         };
-        self.running = Some(Running {
+        self.shown.loaded(self.number, cancel);
+        self.newest = Some(Newest {
             model: model.hash(),
-            cancel,
             refused,
-            thread: Some(std::thread::spawn(move || recording.make(&model))),
         });
+        self.threads
+            .push(std::thread::spawn(move || recording.make(&model)));
     }
 
-    /// Whether the run hit a bug: its thread ended by the invariant-violation path
+    /// Whether a run hit a bug: its thread ended by the invariant-violation path
     /// (ADR-0007).
     fn has_panicked(&mut self) -> bool {
-        let run = self.running.as_mut();
-        run.and_then(|run| run.thread.take_if(|thread| thread.is_finished()))
-            .is_some_and(|thread| thread.join().is_err())
+        let over = self.threads.extract_if(.., |thread| thread.is_finished());
+        over.map(JoinHandle::join).any(|end| end.is_err())
     }
 }
 
@@ -277,7 +291,8 @@ struct Recording {
     shown: Arc<Shown>,
     cancel: Arc<AtomicBool>,
     refused: Arc<AtomicBool>,
-    format: Format,
+    voice: Voice,
+    limit: usize,
 }
 
 impl Recording {
@@ -296,7 +311,7 @@ impl Recording {
         let give = Box::new(|block: Vec<u8>| {
             first.call_once(begin);
             let size = self.shown.add(self.number, Kind::Block, &block);
-            if size.is_some_and(|size| size > MAX_RECORDING) {
+            if size.is_some_and(|size| size > self.limit) {
                 too_long.store(true, Ordering::Relaxed);
                 self.cancel.store(true, Ordering::Relaxed);
             }
@@ -323,16 +338,16 @@ impl Recording {
             && failure.class == FailureClass::Invalid
         {
             self.refused.store(true, Ordering::Relaxed);
-            warn(&failure.diagnostics, self.format);
+            self.voice.say(&failure.diagnostics);
             self.shown
-                .refused(&errors(&self.file, &failure.diagnostics));
+                .refused(self.number, &errors(&self.file, &failure.diagnostics));
             return;
         }
         let end = recorder.finish(outcome.as_ref());
         first.call_once(begin);
         self.shown.add(self.number, Kind::End, &end);
         if let Err(failure) = &outcome {
-            warn(&failure.diagnostics, self.format);
+            self.voice.say(&failure.diagnostics);
             self.shown
                 .failed(self.number, &errors(&self.file, &failure.diagnostics));
         }
@@ -347,4 +362,47 @@ fn recording_too_long() -> Failure {
     .at("experiment.horizon")
     .allowed("a run whose recording fits, such as one with a shorter horizon");
     Failure::new(FailureClass::RunFailed, vec![line])
+}
+
+#[cfg(test)]
+mod tests {
+    use taktsim_model::Loader;
+
+    use super::shown::Place;
+    use super::*;
+
+    /// A recording that reaches the limit is cut there and says so, after its end.
+    #[test]
+    fn a_recording_that_grows_too_long_is_cut() {
+        let registry = Arc::new(taktsim_components::standard().unwrap());
+        let text = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 9000d}\n\
+            components: [{id: in, type: Source}, {id: cut, type: Machine, cycle_time: 1min}, {id: out, type: Sink}]\n\
+            flow: [[in, cut, out]]\n";
+        let model = Loader::new(registry.catalog())
+            .load_str(text, taktsim_model::Format::Yaml)
+            .unwrap();
+        let shown = Arc::new(Shown::default());
+        let recording = Recording {
+            registry,
+            number: 1,
+            file: "line.yaml".to_owned(),
+            shown: Arc::clone(&shown),
+            cancel: Arc::new(AtomicBool::new(false)),
+            refused: Arc::new(AtomicBool::new(false)),
+            voice: Voice::new(std::io::sink(), Format::Text),
+            limit: MIB,
+        };
+        recording.make(&model);
+        let mut place = Place::default();
+        let frames: Vec<_> =
+            std::iter::from_fn(|| shown.next(&mut place, Duration::ZERO)).collect();
+        let size: usize = frames.iter().map(|frame| frame.len()).sum();
+        assert!((MIB..2 * MIB).contains(&size), "{size}");
+        let [.., end, errors] = frames.as_slice() else {
+            panic!("{} frames", frames.len())
+        };
+        assert_eq!((end[4], errors[4]), (2, 3));
+        let said = String::from_utf8(errors[5..].to_vec()).unwrap();
+        assert!(said.contains("view.recording_too_long"), "{said}");
+    }
 }
