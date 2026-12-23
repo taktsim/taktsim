@@ -760,11 +760,13 @@ fn the_reasons_of_drawn_plants_say_what_comes_next() {
 struct Entrance {
     moment: Moment<Flow>,
     one: ComponentId,
+    two: ComponentId,
     line: ComponentId,
     /// Why `one` waited before this instant.
     waited: Option<Waiting>,
     /// What happened in this instant: the Line moved on, `one` began a unit, and something
-    /// before it became ready, for which it could not know.
+    /// that sends it units, a supplier or the Inspection, finished one, made one or was
+    /// repaired, for which it could not know.
     moved_on: bool,
     began: bool,
     news: bool,
@@ -774,6 +776,11 @@ struct Entrance {
 }
 
 impl Entrance {
+    /// Whether `at` is no station of the Line: what ends there is no news of a unit to come.
+    fn is_outside(&self, at: ComponentId) -> bool {
+        at != self.one && at != self.two
+    }
+
     fn end_instant(&mut self) {
         if let Some(waiting) = self.waited.as_ref().filter(|_| self.moved_on) {
             let agrees = match waiting.reason {
@@ -813,15 +820,19 @@ impl TraceSink<FlowMessage> for Entrance {
                 self.moved_on |= matches!(message, FlowMessage::TaktStarted) && *by == self.line;
                 self.began |=
                     matches!(message, FlowMessage::CycleStarted { .. }) && *by == self.one;
-                self.news |= matches!(message, FlowMessage::CycleDone { .. });
+                self.news |=
+                    matches!(message, FlowMessage::CycleDone { .. }) && self.is_outside(*by);
             }
-            TraceRecord::Event { message, .. } => {
-                self.news |= matches!(
-                    message,
-                    FlowMessage::CycleDone { .. }
-                        | FlowMessage::Repaired
-                        | FlowMessage::NextArrival
-                );
+            TraceRecord::Event {
+                message, target, ..
+            } => {
+                self.news |= self.is_outside(*target)
+                    && matches!(
+                        message,
+                        FlowMessage::CycleDone { .. }
+                            | FlowMessage::Repaired
+                            | FlowMessage::NextArrival
+                    );
             }
             TraceRecord::ItemCreated { .. }
             | TraceRecord::ItemDisposed { .. }
@@ -843,6 +854,7 @@ fn the_advance_brings_what_the_first_station_says() {
         let mut look = Entrance {
             moment: Moment::new(&standard().unwrap(), model.document()),
             one: position(&model, "one"),
+            two: position(&model, "two"),
             line: position(&model, "line"),
             waited: None,
             moved_on: false,

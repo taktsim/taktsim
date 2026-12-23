@@ -28,6 +28,10 @@ pub enum WaitReason {
     /// The next advance of its Line: its unit, or the one it is to get, moves on only with
     /// those of the other stations. It waits on the Line alone, and what keeps that is in
     /// the Line's own state and reason.
+    ///
+    /// The first station can say this and get nothing, where units also have another way past
+    /// the Line: the machine with its unit is down or out of working time, and what another
+    /// has finished is meant for the other way.
     Advance,
     /// A Line: one of its stations. Either it is not done though the takt is over, or it is
     /// the first, down or out of working time, so that nothing can come into an empty Line.
