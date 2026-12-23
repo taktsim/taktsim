@@ -5,8 +5,9 @@ use taktsim_units::UnitError;
 use super::ast::{
     CmpOp, KEYWORDS, Quantity, is_ident_char, is_ident_start, is_keyword_in_any_case,
 };
-use super::error::{ErrorKind, ExprError, Hint, suggest};
+use super::error::{ErrorKind, ExprError, Hint};
 use super::span::Span;
+use crate::error::closest;
 
 /// A reserved word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -445,7 +446,7 @@ impl Lexer<'_> {
                     .iter()
                     .copied()
                     .find(|u| u.eq_ignore_ascii_case(unit))
-                    .or_else(|| suggest(unit, known.iter().copied()));
+                    .or_else(|| closest(unit, known.iter().copied()));
                 Err(self.error(
                     ErrorKind::UnknownUnit {
                         unit: unit.to_owned(),

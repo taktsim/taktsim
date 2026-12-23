@@ -10,6 +10,8 @@
 
 use taktsim_units::{Ratio, SimDuration};
 
+use crate::result::{Accuracy, AccuracyKind, SamplingInterval};
+
 /// Nanoseconds in a second, a minute and an hour.
 const SECOND: u64 = 1_000_000_000;
 const MINUTE: u64 = 60 * SECOND;
@@ -18,6 +20,39 @@ const HOUR: u64 = 60 * MINUTE;
 pub(crate) const MAX_DECIMALS: i32 = 12;
 /// The most significant digits a value without its error bar keeps.
 const PLAIN_DIGITS: i32 = 3;
+
+/// The interval a statement gives, if it has a width above zero to print as a `±`.
+pub(super) fn error_bar(statement: &Accuracy) -> Option<&SamplingInterval> {
+    match &statement.kind {
+        AccuracyKind::Sampling(interval)
+            if interval.half_width > 0.0 && interval.half_width.is_finite() =>
+        {
+            Some(interval)
+        }
+        AccuracyKind::Sampling(_)
+        | AccuracyKind::None { .. }
+        | AccuracyKind::Binomial { .. }
+        | AccuracyKind::Censored { .. }
+        | AccuracyKind::PartlyUndefined { .. }
+        | AccuracyKind::IdealTimeNotStated { .. }
+        | AccuracyKind::Unknown { .. } => None,
+    }
+}
+
+/// The half-width of a value's interval, if it has one above zero.
+pub(super) fn half_width(accuracy: &[Accuracy]) -> Option<f64> {
+    accuracy.iter().find_map(error_bar).map(|i| i.half_width)
+}
+
+/// What a value in `unit` is multiplied by to print it: a share as percent, a rate per
+/// hour.
+pub(super) fn scale(unit: &str) -> f64 {
+    match unit {
+        "share" => 100.0,
+        unit if unit.ends_with("/s") => 3600.0,
+        _ => 1.0,
+    }
+}
 
 /// The decimal places that show `half_width` to one significant digit, two if that
 /// digit would be a 1: `0.96` → 1 (`1.0`), `14.05` → 0 (`14`), `61.8` → -1 (`60`).

@@ -14,7 +14,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use super::ast::{BinOp, Call, CmpOp, Expr, ExprKind, List, Path, Quantity};
-use super::error::{ErrorKind, ExprError, Operator, suggest};
+use super::error::{ErrorKind, ExprError, Operator};
 use super::eval::{Condition, Input};
 use super::ir::{
     BoolIr, CountD, EqOp, ExactIr, FloatIr, IntD, NumberD, OrdOp, RateD, RatioD, TextIr, TimeD,
@@ -22,6 +22,7 @@ use super::ir::{
 use super::parser::parse;
 use super::span::Span;
 use super::types::{Arity, Dimension, Enumeration, Expected, Type, TypeEnv};
+use crate::error::closest;
 
 /// The largest magnitude an exact intermediate result may have:
 /// `i128::MAX`.
@@ -922,7 +923,7 @@ impl Checker<'_> {
         let Some(ty) = env.path_type(path) else {
             let name = path.to_string();
             let known = env.path_names();
-            let suggestion = suggest(&name, known.iter().map(String::as_str)).map(str::to_owned);
+            let suggestion = closest(&name, known.iter().map(String::as_str)).map(str::to_owned);
             return Err(ExprError::new(
                 ErrorKind::UnknownName {
                     name,
@@ -943,7 +944,7 @@ impl Checker<'_> {
             let known = env.function_names();
             let suggestion = env
                 .renamed(function)
-                .or_else(|| suggest(function.as_str(), known.iter().map(String::as_str)))
+                .or_else(|| closest(function.as_str(), known.iter().map(String::as_str)))
                 .map(str::to_owned);
             return Err(ExprError::new(
                 ErrorKind::UnknownFunction {
@@ -972,7 +973,7 @@ impl Checker<'_> {
             let error = |kind| Err(ExprError::new(kind, arg.span));
             let Some(kind) = env.component_kind(id) else {
                 let suggestion =
-                    suggest(id.as_str(), accepted.iter().map(String::as_str)).map(str::to_owned);
+                    closest(id.as_str(), accepted.iter().map(String::as_str)).map(str::to_owned);
                 return error(ErrorKind::UnknownComponent {
                     function: name(),
                     id: id.as_str().to_owned(),
@@ -1011,7 +1012,7 @@ fn fits(ty: &TextTy, value: &str, span: Span) -> Result<(), ExprError> {
     if values.contains(value) {
         return Ok(());
     }
-    let suggestion = suggest(value, values.iter().map(String::as_str)).map(str::to_owned);
+    let suggestion = closest(value, values.iter().map(String::as_str)).map(str::to_owned);
     Err(ExprError::new(
         ErrorKind::UnknownEnumValue {
             enumeration: enumeration.name.clone(),

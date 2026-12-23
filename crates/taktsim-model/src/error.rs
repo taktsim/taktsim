@@ -1722,27 +1722,69 @@ impl std::error::Error for LoadErrors {}
 
 /// The closest of `candidates` to `word`, if one is close enough to be a
 /// likely typo: at most a third of the word's length (at least 1) edits
-/// away. Ties go to the candidate that comes first: the "did you mean" of
-/// [`LoadErrorKind::UnknownValue`], for a check across a document too.
+/// away, and with a character of the word left. Ties go to the candidate that
+/// comes first: the one "did you mean" of the model, its expressions and the
+/// names a command takes.
 ///
 /// ```
 /// assert_eq!(taktsim_model::suggest("premum", ["basic", "premium"]), Some("premium".to_owned()));
 /// assert_eq!(taktsim_model::suggest("xyz", ["basic"]), None);
+/// // Every other one-letter name is one edit away, so none is likely.
+/// assert_eq!(taktsim_model::suggest("m", ["a", "b"]), None);
 /// ```
 #[must_use]
 pub fn suggest<'a, I>(word: &str, candidates: I) -> Option<String>
 where
     I: IntoIterator<Item = &'a str>,
 {
+    closest(word, candidates).map(str::to_owned)
+}
+
+/// As [`suggest`], for a word that may be only a part of a name: at most a third of
+/// the longer of the two, and one more, edits away.
+///
+/// ```
+/// let metrics = ["created(source)", "throughput(sink)"];
+/// assert_eq!(taktsim_model::suggest_part("throughput", metrics), Some("throughput(sink)".to_owned()));
+/// assert_eq!(taktsim_model::suggest("throughput", metrics), None);
+/// assert_eq!(taktsim_model::suggest_part("cost", metrics), None);
+/// ```
+#[must_use]
+pub fn suggest_part<'a, I>(word: &str, candidates: I) -> Option<String>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let limit = |candidate: &str| word.chars().count().max(candidate.chars().count()) / 3 + 1;
+    nearest(word, candidates, limit).map(str::to_owned)
+}
+
+/// As [`suggest`], the candidate itself.
+pub(crate) fn closest<'a, I>(word: &str, candidates: I) -> Option<&'a str>
+where
+    I: IntoIterator<Item = &'a str>,
+{
     let limit = (word.chars().count() / 3).max(1);
+    nearest(word, candidates, |_| limit)
+}
+
+/// The first of the `candidates` with the fewest edits from `word`, of those within
+/// their `limit` and with a character of `word` left.
+fn nearest<'a, I>(word: &str, candidates: I, limit: impl Fn(&str) -> usize) -> Option<&'a str>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let length = word.chars().count();
     let mut best: Option<(usize, &str)> = None;
     for candidate in candidates {
         let distance = edit_distance(word, candidate);
-        if distance <= limit && best.is_none_or(|(d, _)| distance < d) {
+        if distance <= limit(candidate)
+            && distance < length
+            && best.is_none_or(|(d, _)| distance < d)
+        {
             best = Some((distance, candidate));
         }
     }
-    best.map(|(_, c)| c.to_owned())
+    best.map(|(_, c)| c)
 }
 
 /// Levenshtein distance over characters.
@@ -2059,6 +2101,8 @@ mod tests {
         assert_eq!(edit_distance("sed", "seed"), 1);
         assert_eq!(edit_distance("kitten", "sitting"), 3);
         assert_eq!(edit_distance("abc", ""), 3);
+        assert_eq!(edit_distance("", "abc"), 3);
+        assert_eq!(edit_distance("ä", "a"), 1);
     }
 
     #[test]
@@ -2080,10 +2124,33 @@ mod tests {
 
     #[test]
     fn suggestions_are_close_and_deterministic() {
+        let names = ["basic", "deluxe", "premium"];
+        assert_eq!(suggest("premum", names), Some("premium".to_owned()));
+        // Short words allow one edit; ties go to the first candidate.
+        assert_eq!(suggest("mn", ["min", "ms"]), Some("min".to_owned()));
+        assert_eq!(suggest("mn", ["ms", "min"]), Some("ms".to_owned()));
+        // A one-letter word would match every one-letter candidate.
+        assert_eq!(suggest("m", ["d", "h", "min"]), None);
+        assert_eq!(suggest("", ["a"]), None);
         assert_eq!(suggest("sed", ["seed", "name"]), Some("seed".to_owned()));
         assert_eq!(suggest("xyz", ["seed", "name"]), None);
         // Ties: the first candidate wins.
         assert_eq!(suggest("ab", ["aa", "bb"]), Some("aa".to_owned()));
+    }
+
+    #[test]
+    fn a_part_of_a_name_suggests_the_name() {
+        assert_eq!(suggest("prem", ["basic", "premium"]), None);
+        assert_eq!(
+            suggest_part("prem", ["basic", "premium"]),
+            Some("premium".to_owned())
+        );
+        assert_eq!(suggest_part("wip", ["wip()"]), Some("wip()".to_owned()));
+        assert_eq!(suggest_part("x", ["a", "b"]), None);
+        assert_eq!(
+            suggest_part("nonsense", ["wip()", "throughput(sink)"]),
+            None
+        );
     }
 
     #[test]

@@ -904,69 +904,9 @@ fn floor_boundary(s: &str, i: usize) -> usize {
     i
 }
 
-/// The candidate closest to `word` by edit distance, if it is within a
-/// third of the word's length (at least one edit) and keeps at least one
-/// character of it. Ties go to the first candidate, so the result is
-/// deterministic for ordered candidates.
-pub(crate) fn suggest<'a, I>(word: &str, candidates: I) -> Option<&'a str>
-where
-    I: IntoIterator<Item = &'a str>,
-{
-    let len = word.chars().count();
-    let limit = (len / 3).max(1);
-    candidates
-        .into_iter()
-        .map(|c| (edit_distance(word, c), c))
-        .filter(|&(d, _)| d <= limit && d < len)
-        .min_by_key(|&(d, _)| d)
-        .map(|(_, c)| c)
-}
-
-/// Levenshtein distance over characters.
-fn edit_distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut row = Vec::with_capacity(b.len() + 1);
-    for (i, ca) in a.chars().enumerate() {
-        row.clear();
-        row.push(i + 1);
-        for (j, &cb) in b.iter().enumerate() {
-            let substitute = prev[j] + usize::from(ca != cb);
-            let delete = prev[j + 1] + 1;
-            let insert = row[j] + 1;
-            row.push(substitute.min(delete).min(insert));
-        }
-        std::mem::swap(&mut prev, &mut row);
-    }
-    prev[b.len()]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn edit_distances() {
-        assert_eq!(edit_distance("", ""), 0);
-        assert_eq!(edit_distance("premum", "premium"), 1);
-        assert_eq!(edit_distance("kitten", "sitting"), 3);
-        assert_eq!(edit_distance("abc", ""), 3);
-        assert_eq!(edit_distance("", "abc"), 3);
-        assert_eq!(edit_distance("ä", "a"), 1);
-    }
-
-    #[test]
-    fn suggestions_are_close_and_deterministic() {
-        let names = ["basic", "deluxe", "premium"];
-        assert_eq!(suggest("premum", names), Some("premium"));
-        assert_eq!(suggest("xyz", names), None);
-        // Short words allow one edit; ties go to the first candidate.
-        assert_eq!(suggest("mn", ["min", "ms"]), Some("min"));
-        assert_eq!(suggest("mn", ["ms", "min"]), Some("ms"));
-        // A one-letter word would match every one-letter candidate.
-        assert_eq!(suggest("m", ["d", "h", "min"]), None);
-        assert_eq!(suggest("", ["a"]), None);
-    }
 
     #[test]
     fn render_lines_up_tabs_and_drops_carriage_returns() {

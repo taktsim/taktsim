@@ -18,8 +18,8 @@ use taktsim_units::{Ratio, SimDuration};
 
 use super::Detail;
 use super::numbers::{
-    duration, duration_plain, duration_rounded, number, number_plain, percent, percent_rounded,
-    rounded, trimmed,
+    duration, duration_plain, duration_rounded, error_bar, half_width, number, number_plain,
+    percent, percent_rounded, rounded, trimmed,
 };
 use super::orders::Orders;
 use super::words;
@@ -567,20 +567,7 @@ fn how_sure(
     more_seeds: &str,
 ) -> Option<String> {
     let statements = || values.iter().flat_map(|v| &v.accuracy);
-    let sampling = statements().find_map(|statement| match &statement.kind {
-        AccuracyKind::Sampling(interval)
-            if interval.half_width > 0.0 && interval.half_width.is_finite() =>
-        {
-            Some(interval)
-        }
-        AccuracyKind::Sampling(_)
-        | AccuracyKind::None { .. }
-        | AccuracyKind::Binomial { .. }
-        | AccuracyKind::Censored { .. }
-        | AccuracyKind::PartlyUndefined { .. }
-        | AccuracyKind::IdealTimeNotStated { .. }
-        | AccuracyKind::Unknown { .. } => None,
-    });
+    let sampling = statements().find_map(error_bar);
     if let Some(interval) = sampling {
         let level = trimmed(interval.level * 100.0, 6);
         let about = if interval.stopping.is_some() {
@@ -1321,7 +1308,7 @@ const UNREACHABLE: [&str; 3] = ["off", "stopped", "planned_stop"];
 
 /// Whether a value is anything but a plain zero.
 fn nonzero(value: &MetricValue) -> bool {
-    value.value.as_f64().is_none_or(|x| x != 0.0) || half_width(value).is_some()
+    value.value.as_f64().is_none_or(|x| x != 0.0) || half_width(&value.accuracy).is_some()
 }
 
 /// The stations of the Lines, whose finished units wait until all can move on.
@@ -1634,7 +1621,7 @@ fn share_text(value: &MetricValue, style: Style) -> String {
         Some((x, Ok(_))) if style == Style::Plain => percent_rounded(x),
         Some((_, Ok(share))) => percent(
             share,
-            half_width(value).and_then(|h| Ratio::from_percent(h * 100.0).ok()),
+            half_width(&value.accuracy).and_then(|h| Ratio::from_percent(h * 100.0).ok()),
         ),
         Some((_, Err(_))) | None => scalar_text(value),
     }
@@ -2004,27 +1991,6 @@ fn id_line(result: &ResultDocument) -> String {
     .unwrap_or_default()
 }
 
-/// The half-width of a value's interval, if it has one above zero.
-pub(super) fn half_width(value: &MetricValue) -> Option<f64> {
-    value
-        .accuracy
-        .iter()
-        .find_map(|statement| match &statement.kind {
-            AccuracyKind::Sampling(interval)
-                if interval.half_width > 0.0 && interval.half_width.is_finite() =>
-            {
-                Some(interval.half_width)
-            }
-            AccuracyKind::Sampling(_)
-            | AccuracyKind::None { .. }
-            | AccuracyKind::Binomial { .. }
-            | AccuracyKind::Censored { .. }
-            | AccuracyKind::PartlyUndefined { .. }
-            | AccuracyKind::IdealTimeNotStated { .. }
-            | AccuracyKind::Unknown { .. } => None,
-        })
-}
-
 /// A value with its unit, rounded for a person: a share in percent, a time in the
 /// largest sensible unit, a rate per hour. With its error bar in the answer and the
 /// details; in the plain view, without it and to the digits that matter (ADR-0049 §3),
@@ -2034,7 +2000,7 @@ pub(super) fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> 
     let Some(x) = value.value.as_f64() else {
         return scalar_text(value);
     };
-    let hw = half_width(value);
+    let hw = half_width(&value.accuracy);
     if unit == "share" {
         return share_text(value, style);
     }

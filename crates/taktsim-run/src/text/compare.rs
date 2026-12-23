@@ -11,7 +11,7 @@ use taktsim_units::SimDuration;
 use super::Detail;
 use super::numbers::{
     MAX_DECIMALS, duration_places, duration_plain, duration_rounded, first_digit,
-    fixed as to_places, percent_places, percent_rounded, rounded,
+    fixed as to_places, half_width, percent_places, percent_rounded, rounded, scale,
 };
 use super::words::{self, Verdict, count, without_references};
 use crate::compare::{
@@ -600,34 +600,6 @@ fn apart(entry: &CheckEntry) -> (String, String) {
         .unwrap_or(plain)
 }
 
-/// What a value in `unit` is multiplied by to print it: a share as percent, a rate
-/// per hour.
-fn scale(unit: &str) -> f64 {
-    match unit {
-        "share" => 100.0,
-        unit if unit.ends_with("/s") => 3600.0,
-        _ => 1.0,
-    }
-}
-
-/// The half-width of a side's interval, if it has one above zero.
-fn half_width(side: &SideEntry) -> Option<f64> {
-    side.accuracy.iter().find_map(|a| match &a.kind {
-        AccuracyKind::Sampling(interval)
-            if interval.half_width > 0.0 && interval.half_width.is_finite() =>
-        {
-            Some(interval.half_width)
-        }
-        AccuracyKind::Sampling(_)
-        | AccuracyKind::None { .. }
-        | AccuracyKind::Binomial { .. }
-        | AccuracyKind::Censored { .. }
-        | AccuracyKind::PartlyUndefined { .. }
-        | AccuracyKind::IdealTimeNotStated { .. }
-        | AccuracyKind::Unknown { .. } => None,
-    })
-}
-
 /// A side's value in the units people use, rounded to the digits its interval allows
 /// (ADR-0049 §3): a share in percent, a time in minutes and seconds, a rate per hour.
 /// With `places`, to that many decimal places of the unit printed instead.
@@ -635,7 +607,7 @@ fn value(unit: &str, side: &SideEntry, places: Option<i32>) -> String {
     let Some(x) = side.value else {
         return NONE.to_owned();
     };
-    let hw = half_width(side);
+    let hw = half_width(&side.accuracy);
     let number =
         |x: f64, hw: Option<f64>| places.map_or_else(|| rounded(x, hw), |p| to_places(x, p));
     match unit {
