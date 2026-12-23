@@ -159,7 +159,7 @@ impl Record for Motion {
     const EXAMPLE: &'static str = "{slide: {up: 0.1}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Motion");
     const DESCRIPTION: Option<&'static str> = Some(
-        "What the parts that name it do in each cycle: `slide`, `turn` or `grow`, from where they are described. Without a unit in work they are as at the start of a cycle. In a station that works on several units at once, a cycle goes from one that is ready to the next.",
+        "What the parts that name it do in each cycle: `slide`, `turn` or `grow`, from where they are described. Every place is given with all motions at their start, also `around` of a joint that hangs on another. Without a unit in work they are as at the start of a cycle. In a station that works on several units at once, a cycle goes from one that is ready to the next.",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
@@ -169,7 +169,7 @@ impl Record for Motion {
         let grow = fields.optional::<Growth>("grow");
         fields.describe_key(
             "grow",
-            "From a part of its size to the size described, such as sparks or a bar on a screen.",
+            "From a part of its size to the size described, alike in all directions, such as sparks, or a bar on a screen that fills up with `course: round`.",
         );
         let course = fields.optional::<Course>("course");
         fields.describe_key(
@@ -179,7 +179,7 @@ impl Record for Motion {
         let steps = fields.optional::<Steps>("steps");
         fields.describe_key(
             "steps",
-            "In place of `course`, exactly when it is where: 2 to 16 steps `[when, how far]`, both from 0 to 1. `when` is the share of the cycle; `how far` is 0 where the part is described and 1 at the end of the way. It glides from step to step, and stays before the first and after the last. A press that waits, strikes and lifts: `[[0.5, 0], [0.55, 1], [0.7, 1], [0.9, 0]]`.",
+            "In place of `course`, exactly when it is where: 2 to 16 steps `[when, how far]`, both from 0 to 1. `when` is the share of the cycle; `how far` is 0 at the start of the way, where the part is described, and 1 at its end; for `grow`, 0 is the size `from` and 1 the size described. From step to step it sets off slowly and arrives slowly, and it stays before the first and after the last. A press that waits, strikes and lifts: `[[0.5, 0], [0.55, 1], [0.7, 1], [0.9, 0]]`.",
         );
         let one = exactly_one(fields, &["slide", "turn", "grow"], Self::EXAMPLE);
         let one_way = not_both(
@@ -233,42 +233,71 @@ impl Motion {
     }
 }
 
-/// How many moments of a cycle are looked at.
-const MOMENTS: u32 = 256;
+/// The most moments of a cycle that are looked at.
+const MOST_MOMENTS: f64 = 8192.0;
 /// The end of each axis.
 const AXES: [Point; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-/// Where `points` are in the course of a cycle when they follow one motion after the other. Each
-/// motion alone goes farther than all together do, so the whole cycle is gone through.
-pub(super) fn on_the_way(motions: &[&Motion], points: &[Point]) -> Vec<Point> {
-    let even = (0..=MOMENTS).map(|at| f64::from(at) / f64::from(MOMENTS));
-    let marks = motions.iter().flat_map(|motion| motion.when.marks());
-    let mut moments: Vec<f64> = even.chain(marks).collect();
-    moments.sort_by(f64::total_cmp);
-    let between: Vec<f64> = moments
-        .array_windows()
-        .map(|[a, b]| (a + b) / 2.0)
+/// Where all that follows some motions is at one moment. Slides, turns and growth keep straight
+/// lines straight: where the axes go, all goes.
+pub(super) struct Placed {
+    middle: Point,
+    axes: [Point; 3],
+}
+
+impl Placed {
+    pub(super) fn point(&self, point: Point) -> Point {
+        let ways = self.axes.iter().zip(point);
+        ways.fold(self.middle, |sum, (axis, far)| add(sum, scaled(*axis, far)))
+    }
+}
+
+/// The course of a cycle for what follows one motion after the other, moment by moment. Each
+/// motion alone goes farther than all together do, so the whole cycle is gone through: between
+/// two marks at least 32 moments, and one for each degree that is turned.
+pub(super) fn on_the_way(motions: &[&Motion]) -> impl Iterator<Item = Placed> {
+    let mut marks: Vec<f64> = motions
+        .iter()
+        .flat_map(|motion| motion.when.marks())
+        .chain([0.0, 0.5, 1.0])
         .collect();
-    moments.extend(between);
-    let mut all = Vec::with_capacity(moments.len() * points.len());
-    for share in moments {
-        let outs: Vec<f64> = motions
-            .iter()
-            .map(|motion| motion.when.out(share))
-            .collect();
+    marks.sort_by(f64::total_cmp);
+    marks.dedup();
+    let moments = |[from, to]: [f64; 2]| {
+        let turned = motions.iter().map(|motion| match &motion.way {
+            Way::Turn(Turn { degrees, .. }) => {
+                (degrees * (motion.when.out(to) - motion.when.out(from))).abs()
+            }
+            Way::Slide(_) | Way::Grow(_) => 0.0,
+        });
+        turned.sum::<f64>().max(32.0)
+    };
+    let stretches: Vec<([f64; 2], f64)> = marks
+        .array_windows()
+        .map(|stretch| (*stretch, moments(*stretch)))
+        .collect();
+    let all: f64 = stretches.iter().map(|(_, moments)| moments).sum();
+    let share = (MOST_MOMENTS / all).min(1.0);
+    let shares: Vec<f64> = stretches
+        .into_iter()
+        .flat_map(|([from, to], moments)| {
+            let moments = (moments * share).ceil();
+            let parts = (0_u32..).map(f64::from).take_while(move |at| *at < moments);
+            parts.map(move |at| from + (to - from) * at / moments)
+        })
+        .chain([1.0])
+        .collect();
+    shares.into_iter().map(|share| {
         let at = |point: Point| {
-            let steps = motions.iter().zip(&outs);
-            steps.fold(point, |point, (motion, out)| motion.at(point, *out))
+            let each = motions.iter();
+            each.fold(point, |point, motion| {
+                motion.at(point, motion.when.out(share))
+            })
         };
-        // Slides, turns and growth keep straight lines straight: where the axes go, all goes.
         let middle = at([0.0; 3]);
         let axes = AXES.map(|axis| sub(at(axis), middle));
-        all.extend(points.iter().map(|point| {
-            let ways = axes.iter().zip(point);
-            ways.fold(middle, |sum, (axis, far)| add(sum, scaled(*axis, *far)))
-        }));
-    }
-    all
+        Placed { middle, axes }
+    })
 }
 
 impl Encode for Motion {

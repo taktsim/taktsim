@@ -259,6 +259,22 @@ impl<T: ByName> Decode for Named<T> {
     }
 }
 
+/// The entries at `key`, unless there are too many: it takes long to look at each.
+fn few<T: ByName>(fields: &mut Fields<'_, '_>, key: &'static str) -> Option<Named<T>> {
+    let read = fields.optional_with::<Named<T>, _>(key, |node, cx| {
+        if let Value::Map(entries) = node.value()
+            && entries.len() > MOST_SHAPES
+        {
+            let found = entries.len();
+            let allowed = format!("at most {MOST_SHAPES} {key}");
+            cx.not_allowed(node, format!("{found} {key}"), allowed, T::NAMED);
+            return None;
+        }
+        Named::decode(node, cx)
+    });
+    read.map(Option::unwrap_or_default)
+}
+
 /// Whether the entries at `key` are at most `most`; `None` with the error if not.
 fn at_most<T: ByName>(
     fields: &mut Fields<'_, '_>,
@@ -300,7 +316,7 @@ impl Record for Shape {
         let work = fields.required::<At>("work");
         fields.describe_key(
             "work",
-            "Where a unit lies while it is worked on: the middle of its underside.",
+            "Where a unit lies while it is worked on: the middle of its underside. It stays there until its cycle is over: no part can carry it.",
         );
         let motions = fields.optional::<Named<Motion>>("motions");
         fields.describe_key(
@@ -432,9 +448,23 @@ impl Reach {
             low: [f64::INFINITY; 3],
             high: [f64::NEG_INFINITY; 3],
         };
-        points.into_iter().fold(nowhere, |reach, point| Self {
+        nowhere.with(points)
+    }
+
+    /// The least and the greatest of these and of more points.
+    fn with(self, points: impl IntoIterator<Item = Point>) -> Self {
+        points.into_iter().fold(self, |reach, point| Self {
             low: std::array::from_fn(|axis| reach.low[axis].min(point[axis])),
             high: std::array::from_fn(|axis| reach.high[axis].max(point[axis])),
+        })
+    }
+
+    fn corners(&self) -> impl Iterator<Item = Point> {
+        let sides = |axis: usize| [self.low[axis], self.high[axis]];
+        let [right, front, up] = [0, 1, 2].map(sides);
+        right.into_iter().flat_map(move |right| {
+            let plane = front.into_iter().map(move |front| (right, front));
+            plane.flat_map(move |(right, front)| up.map(|up| [right, front, up]))
         })
     }
 
@@ -501,19 +531,18 @@ impl Shape {
         let named = |name: &String| self.motions.0.iter().find(|(known, _)| known == name);
         let motions = part.moves.iter().filter_map(named);
         let motions: Vec<&Motion> = motions.map(|(_, motion)| motion).collect();
-        let moving: Vec<Point> = match motions.as_slice() {
-            [] => Vec::new(),
-            [only] => points
-                .iter()
-                .flat_map(|point| only.farthest(*point))
-                .collect(),
-            joints => on_the_way(joints, &points),
-        };
-        let rest = Reach::of(points);
-        let on_the_way = if moving.is_empty() {
-            rest
-        } else {
-            Reach::of(moving)
+        let rest = Reach::of(points.iter().copied());
+        let on_the_way = match motions.as_slice() {
+            [] => rest,
+            [only] => Reach::of(points.iter().flat_map(|point| only.farthest(*point))),
+            joints => on_the_way(joints).fold(rest, |reach, placed| {
+                // Mostly a box around all of it goes no farther than some have been.
+                let mut around = rest.corners().map(|corner| placed.point(corner));
+                if around.all(|corner| reach.with([corner]) == reach) {
+                    return reach;
+                }
+                reach.with(points.iter().map(|point| placed.point(*point)))
+            }),
         };
         (rest, on_the_way)
     }
@@ -677,7 +706,7 @@ impl Record for Shapes {
             fields.skip_rest();
             return None;
         }
-        let shapes = fields.optional::<Named<Shape>>("shapes");
+        let shapes = few::<Shape>(fields, "shapes");
         fields.describe_key(
             "shapes",
             "The shapes of stations, by a name of your own; at most 64.",
@@ -687,7 +716,7 @@ impl Record for Shapes {
             "stations",
             "Which component has which shape: the `id` of the component, and the name of the shape. A Machine, an Assembly, a Split and an Inspection can have one; the others keep their symbols.",
         );
-        let units = fields.optional::<Named<Unit>>("units");
+        let units = few::<Unit>(fields, "units");
         fields.describe_key(
             "units",
             "The shape of a unit of each material or product, by its `id`; at most 64.",
@@ -697,14 +726,7 @@ impl Record for Shapes {
             "other_units",
             "The shape of every unit that `units` does not name, such as all units of a model without materials.",
         );
-        let shapes = shapes.map(Option::unwrap_or_default);
         let stations = stations.map(Option::unwrap_or_default);
-        let units = units.map(Option::unwrap_or_default);
-        // Names are compared only once there are few of them.
-        let count = shapes.as_ref().map_or(0, |shapes| shapes.0.len());
-        at_most::<Shape>(fields, "shapes", count, MOST_SHAPES, "shapes")?;
-        let count = units.as_ref().map_or(0, |units| units.0.len());
-        at_most::<Unit>(fields, "units", count, MOST_SHAPES, "units")?;
         let named = match (&shapes, &stations) {
             (Some(shapes), Some(stations)) => all_described(fields, stations, &shapes.names()),
             _ => false,

@@ -307,6 +307,21 @@ fn a_part_on_several_joints_stays_within_the_size() {
     assert!(message.contains("as it moves"), "{message}");
 }
 
+/// It is out for a moment only, between two steps that are close to each other.
+#[test]
+fn a_part_on_several_joints_cannot_slip_out_between_two_moments() {
+    let motions = "    motions: {round: {turn: {axis: up, degrees: 360}, steps: [[0.5005, 0], [0.503, 1]]}, still: {slide: {}}}\n";
+    let hand =
+        "hand: {box: {width: 0.1, depth: 0.1, height: 0.1}, at: {right: 0.7, front: 0.7}, moves: ";
+    let alone = with(&format!("{hand}round}}"), motions);
+    let joined = with(&format!("{hand}[round, still]}}"), motions);
+    for text in [alone, joined] {
+        let (path, message) = wrong(&text).remove(0);
+        assert_eq!(path, "shapes.s.parts.hand");
+        assert!(message.contains("as it moves"), "{message}");
+    }
+}
+
 /// The joint named first is the nearest: the farther ones carry it along.
 #[test]
 fn joints_follow_one_after_the_other() {
@@ -702,6 +717,19 @@ fn names_are_not_compared_when_there_are_too_many() {
         paths(&with(&many(1, "p", &moving), &motions)),
         ["shapes.s.motions"]
     );
+}
+
+/// It takes long to see whether each shape stays in its room, so they are counted first.
+#[test]
+fn too_many_shapes_are_not_looked_at() {
+    let many = |key: &str, count: u32| {
+        let all: Vec<String> = (0..count).map(|n| format!("s{n}: {{size: 1}}")).collect();
+        format!("format: \"0.1\"\n{key}: {{{}}}\n", all.join(", "))
+    };
+    for key in ["shapes", "units"] {
+        assert_eq!(paths(&many(key, 65)), [key]);
+        assert!(paths(&many(key, 64)).len() > 64);
+    }
 }
 
 #[test]
