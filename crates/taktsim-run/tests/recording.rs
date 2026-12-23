@@ -673,7 +673,7 @@ fn joined(name: &str, recorded: &Recorded) -> Vec<Block> {
     played
 }
 
-/// For every reference model, up to 100,000 events: after each event the blocks say what a
+/// For every reference model, to the end of its run: after each event the blocks say what a
 /// moment of the run says. 17 of the models give more than one block, and theirs join.
 #[test]
 fn the_blocks_of_every_reference_model_say_what_happens() {
@@ -692,11 +692,11 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
                 scope.spawn(move || {
                     let name = path.display().to_string();
                     let model = load(&std::fs::read_to_string(path).unwrap());
-                    let recorded = record(&model, 5, Some(100_000));
+                    let recorded = record(&model, 5, None);
                     let mut follow = Follow::new(&name, &model, &recorded);
                     let request = UnstoredRequest {
                         seed: Some(5),
-                        max_events: Some(100_000),
+                        max_events: None,
                         cancel: None,
                     };
                     run_unstored(&standard().unwrap(), &model, &request, &mut follow).unwrap();

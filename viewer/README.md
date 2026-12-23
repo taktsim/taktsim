@@ -9,7 +9,7 @@ Needs Node 22.18 or later.
 npm ci --ignore-scripts
 npm run check    # types, Oxlint, Oxfmt, and that src/generated is fresh
 npm test         # Vitest
-npm run compare  # what the page reads of every reference model against the engine; needs cargo
+npm run compare  # what the page reads of every reference model against the engine; needs cargo; `-- --whole` takes about 40 min
 npm run build    # writes the page into crates/taktsim-cli/viewer, which is committed
 npm run types    # writes src/generated/model.ts again after a change of schemas/model
 ```

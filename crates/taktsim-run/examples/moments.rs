@@ -1,55 +1,66 @@
-//! What the page of `taktsim view` must read (ADR-0061 §4, D4): runs each model given and
-//! writes its recording, as the page gets it, and beside it what [`Moment`] says between
+//! What the page of `taktsim view` must read (ADR-0061 §4, D4): runs a model and writes, to
+//! the standard output, its recording as the page gets it and what [`Moment`] says between
 //! any two instants. `npm run compare` in `viewer/` reads the first with the page's own
-//! code and compares it with the second.
+//! code and compares it with the second. Both come while the run goes on, so that a run of
+//! any length needs little memory.
 //!
 //! ```text
-//! cargo run --release -p taktsim-run --example moments -- <directory> <model>...
+//! cargo run --release -p taktsim-run --example moments -- <model> [<most events>]
 //! ```
 //!
-//! `<name>.rec` has frames: the length of what follows (`u32`, little-endian), a kind (0 the
-//! header, 1 a block), and the bytes. `<name>.jsonl` has a moment per line.
+//! The output has frames: the length of what follows (`u32`, little-endian), a kind, and the
+//! bytes. The kinds are 0 the header, 1 a block, 2 a moment and, last, 3 the counts. A moment
+//! is JSON: its time; `put`, what holds from then on at the components where that is not what
+//! the moment before said; `times`, the time in each state of each component; `done`, how
+//! much of each open cycle is done; and `gone`, the visits that ended since the moment
+//! before, each with its component, its time, how it ended and where the unit went.
 
 use std::error::Error;
-use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::fmt::Write as _;
+use std::io::{BufWriter, Stdout, Write};
 use std::path::Path;
+use std::sync::mpsc::Receiver;
 
 use taktsim_components::{Flow, FlowMessage, standard};
-use taktsim_core::{ComponentId, ItemId, TraceRecord, TraceSink};
-use taktsim_model::{Format, Json, Loader};
+use taktsim_core::{ComponentId, Disposal, TraceRecord, TraceSink};
+use taktsim_model::{Format, Loader};
 use taktsim_run::{
     Moment, Recorder, RecordingRequest, UnitNow, UnstoredRequest, WaitReason, run_unstored,
 };
 use taktsim_units::SimTime;
 
-/// The events of a run that are compared: most models fill more than one block with them.
-const EVENTS: u64 = 20_000;
-
 /// Two instants nearer than this many nanoseconds leave no moment between them that a page,
 /// which counts in seconds, can tell from both.
 const NEAR: u64 = 20_000;
 
+type Failed = Box<dyn Error + Send + Sync>;
+
+/// The kinds of frames.
+#[derive(Clone, Copy)]
+enum Kind {
+    Header,
+    Block,
+    Moment,
+    Counts,
+}
+
 /// Records a run and writes what holds between its instants.
 struct Both<'a> {
     recorder: Recorder<'a, Flow>,
+    blocks: Receiver<Vec<u8>>,
     moment: Moment<Flow>,
-    components: usize,
-    out: BufWriter<File>,
-    failed: Option<Box<dyn Error + Send + Sync>>,
-}
-
-fn seconds(time: SimTime) -> Json {
-    Json::from(time.as_secs_f64())
-}
-
-fn whole(number: usize) -> Json {
-    Json::from(u64::try_from(number).unwrap_or(u64::MAX))
-}
-
-/// A class or an order as the recording counts it, from 1; 0 for none.
-fn from_one(number: Option<u32>) -> Json {
-    Json::from(number.map_or(0, |number| u64::from(number) + 1))
+    /// What was last said of each component.
+    said: Vec<String>,
+    /// The visits that ended since the last moment.
+    gone: String,
+    events: u64,
+    moments: u64,
+    /// The time of the last event.
+    last: SimTime,
+    /// Pairs of instants too near each other for a moment between them.
+    skipped: u64,
+    out: BufWriter<Stdout>,
+    failed: Option<Failed>,
 }
 
 /// The page's name of a reason.
@@ -64,93 +75,211 @@ const fn name_of(reason: WaitReason) -> &'static str {
     }
 }
 
-impl Both<'_> {
-    /// Writes the moment half way to `next`.
-    fn write(&mut self, next: SimTime) -> Result<(), Box<dyn Error + Send + Sync>> {
-        let now = self.moment.time().as_nanos();
-        let gap = next.as_nanos() - now;
-        if gap < NEAR {
-            return Ok(());
+/// The page's name of how a visit ended.
+const fn end_of(how: Disposal) -> &'static str {
+    match how {
+        Disposal::Delivered => "delivered",
+        Disposal::Scrapped => "scrapped",
+        Disposal::Consumed => "consumed",
+    }
+}
+
+/// Adds one entry to a list whose first entry has no comma before it.
+fn list<T>(
+    text: &mut String,
+    entries: impl IntoIterator<Item = T>,
+    mut entry: impl FnMut(&mut String, T) -> std::fmt::Result,
+) -> std::fmt::Result {
+    text.push('[');
+    for (nth, value) in entries.into_iter().enumerate() {
+        if nth > 0 {
+            text.push(',');
         }
-        let at = SimTime::from_nanos(now + gap / 2);
-        let components = (0..self.components).map(|index| self.component(index, at));
-        let line = Json::object([])
-            .with("time", &seconds(at))
-            .with("components", &Json::Array(components.collect()));
-        writeln!(self.out, "{line}")?;
+        entry(text, value)?;
+    }
+    text.push(']');
+    Ok(())
+}
+
+fn frame(out: &mut impl Write, kind: Kind, bytes: &[u8]) -> Result<(), Failed> {
+    out.write_all(&u32::try_from(bytes.len() + 1)?.to_le_bytes())?;
+    out.write_all(&[kind as u8])?;
+    out.write_all(bytes)?;
+    Ok(())
+}
+
+impl Both<'_> {
+    /// Writes the blocks that are finished.
+    fn pass_on(&mut self) -> Result<(), Failed> {
+        while let Ok(block) = self.blocks.try_recv() {
+            frame(&mut self.out, Kind::Block, &block)?;
+        }
         Ok(())
     }
 
-    fn component(&self, index: usize, at: SimTime) -> Json {
-        let id = ComponentId::from_index(index);
-        let Some(now) = self.moment.component(id) else {
-            return Json::Null;
-        };
-        let state = now.state().map_or(Json::Null, |state| {
-            Json::object([])
-                .with("name", &Json::from(state.name))
-                .with("since", &seconds(state.since))
-                .with("working", &Json::from(state.in_progress > 0))
-        });
-        let times = now.times(at).fold(Json::object([]), |times, (name, time)| {
-            times.with(name, &Json::from(time.as_secs_f64()))
-        });
-        let wait = self.moment.waiting(id).map_or(Json::Null, |waiting| {
-            let on = waiting
-                .on
-                .iter()
-                .map(|other| whole(other.component.index()));
-            Json::object([])
-                .with("reason", &Json::from(name_of(waiting.reason)))
-                .with("on", &Json::Array(on.collect()))
-        });
-        let units = self.moment.units_at(id);
-        Json::object([])
-            .with("state", &state)
-            .with("times", &times)
-            .with("wait", &wait)
-            .with("delivered", &Json::from(now.delivered()))
-            .with("scrapped", &Json::from(now.scrapped()))
-            .with("takt", &now.takt_started().map_or(Json::Null, seconds))
-            .with(
-                "units",
-                &Json::Array(units.map(|unit| self.unit(unit, at)).collect()),
-            )
-    }
-
-    fn unit(&self, (_, unit): (ItemId, &UnitNow), at: SimTime) -> Json {
-        let class = |dimension| from_one(self.moment.class(unit, dimension).map(u32::from));
-        let orders = unit.groups().iter().map(|order| from_one(Some(*order)));
-        let cycle = self.moment.cycle(unit, at).map_or(Json::Null, |cycle| {
-            let work = cycle
-                .work
-                .map_or(Json::Null, |w| Json::from(w.as_secs_f64()));
-            Json::object([])
-                .with("started", &seconds(cycle.started))
-                .with("work", &work)
-                .with("done", &Json::from(cycle.done.as_secs_f64()))
-        });
-        Json::object([])
-            .with("arrived", &seconds(unit.arrived()))
-            .with(
-                "from",
-                &unit.before().map_or(Json::Null, |id| whole(id.index())),
-            )
-            .with("material", &class("material"))
-            .with("variant", &class("variant"))
-            .with("orders", &Json::Array(orders.collect()))
-            .with("cycle", &cycle)
-    }
-
-    fn follow(
-        &mut self,
-        record: &TraceRecord<'_, FlowMessage>,
-    ) -> Result<(), Box<dyn Error + Send + Sync>> {
-        if let TraceRecord::Event { time, .. } = record
-            && *time > self.moment.time()
-        {
-            self.write(*time)?;
+    /// Writes the moment half way to `next`.
+    fn write(&mut self, next: SimTime) -> Result<(), Failed> {
+        let now = self.moment.time().as_nanos();
+        let gap = next.as_nanos().saturating_sub(now);
+        if gap < NEAR {
+            self.skipped += u64::from(gap > 0);
+            return Ok(());
         }
+        let at = SimTime::from_nanos(now + gap / 2);
+        let mut text = format!("{{\"time\":{},\"put\":", at.as_secs_f64());
+        let mut put = Vec::new();
+        for index in 0..self.said.len() {
+            let mut says = String::new();
+            self.component(index, at, &mut says)?;
+            if self.said[index] != says {
+                self.said[index] = says;
+                put.push(index);
+            }
+        }
+        list(&mut text, put, |text, index| {
+            write!(text, "[{index},{}]", self.said[index])
+        })?;
+        text.push_str(",\"times\":");
+        let components = (0..self.said.len()).map(ComponentId::from_index);
+        let times = components
+            .clone()
+            .filter_map(|id| self.moment.component(id))
+            .flat_map(|component| component.times(at));
+        list(&mut text, times, |text, (_, time)| {
+            write!(text, "{}", time.as_secs_f64())
+        })?;
+        text.push_str(",\"done\":");
+        let units = components.flat_map(|id| self.moment.units_at(id));
+        let cycles = units.filter_map(|(_, unit)| self.moment.cycle(unit, at));
+        list(&mut text, cycles, |text, cycle| {
+            write!(text, "{}", cycle.done.as_secs_f64())
+        })?;
+        write!(text, ",\"gone\":[{}]}}", self.gone.trim_end_matches(','))?;
+        self.gone.clear();
+        self.moments += 1;
+        frame(&mut self.out, Kind::Moment, text.as_bytes())
+    }
+
+    /// What holds at a component until something happens there.
+    fn component(&self, index: usize, at: SimTime, text: &mut String) -> Result<(), Failed> {
+        let id = ComponentId::from_index(index);
+        let now = self.moment.component(id).ok_or("a component is missing")?;
+        text.push_str("{\"state\":");
+        match now.state() {
+            Some(state) => write!(
+                text,
+                "{{\"name\":\"{}\",\"since\":{},\"working\":{}}}",
+                state.name,
+                state.since.as_secs_f64(),
+                state.in_progress > 0
+            )?,
+            None => text.push_str("null"),
+        }
+        text.push_str(",\"wait\":");
+        match self.moment.waiting(id) {
+            Some(waiting) => {
+                write!(text, "{{\"reason\":\"{}\",\"on\":", name_of(waiting.reason))?;
+                list(text, &waiting.on, |text, other| {
+                    write!(text, "{}", other.component.index())
+                })?;
+                text.push('}');
+            }
+            None => text.push_str("null"),
+        }
+        write!(
+            text,
+            ",\"delivered\":{},\"scrapped\":{},\"takt\":",
+            now.delivered(),
+            now.scrapped()
+        )?;
+        match now.takt_started() {
+            Some(began) => write!(text, "{}", began.as_secs_f64())?,
+            None => text.push_str("null"),
+        }
+        text.push_str(",\"units\":");
+        list(text, self.moment.units_at(id), |text, (_, unit)| {
+            self.unit(unit, at, text)
+        })?;
+        text.push('}');
+        Ok(())
+    }
+
+    /// Classes and orders are counted as in the recording, from 1; 0 for none.
+    fn unit(&self, unit: &UnitNow, at: SimTime, text: &mut String) -> std::fmt::Result {
+        let class = |dimension| {
+            let class = self.moment.class(unit, dimension);
+            class.map_or(0, |number| u32::from(number) + 1)
+        };
+        write!(
+            text,
+            "{{\"arrived\":{},\"material\":{},\"variant\":{},\"from\":",
+            unit.arrived().as_secs_f64(),
+            class("material"),
+            class("variant")
+        )?;
+        match unit.before() {
+            Some(id) => write!(text, "{}", id.index())?,
+            None => text.push_str("null"),
+        }
+        text.push_str(",\"orders\":");
+        list(text, unit.groups(), |text, order| {
+            write!(text, "{}", u64::from(*order) + 1)
+        })?;
+        text.push_str(",\"cycle\":");
+        match self.moment.cycle(unit, at) {
+            Some(cycle) => {
+                write!(
+                    text,
+                    "{{\"started\":{},\"work\":",
+                    cycle.started.as_secs_f64()
+                )?;
+                match cycle.work {
+                    Some(work) => write!(text, "{}", work.as_secs_f64())?,
+                    None => text.push_str("null"),
+                }
+                text.push('}');
+            }
+            None => text.push_str("null"),
+        }
+        text.push('}');
+        Ok(())
+    }
+
+    /// Notes the visits that end with a record: read from the trace itself, not from
+    /// [`Moment`].
+    fn note_end(&mut self, record: &TraceRecord<'_, FlowMessage>) -> std::fmt::Result {
+        match record {
+            TraceRecord::Event {
+                time,
+                target,
+                from,
+                item: Some(_),
+                ..
+            } if from != target => {
+                let (time, to) = (time.as_secs_f64(), target.index());
+                write!(self.gone, "[{},{time},\"moved\",{to}],", from.index())
+            }
+            TraceRecord::ItemDisposed { time, by, how, .. } => {
+                let (time, how) = (time.as_secs_f64(), end_of(*how));
+                write!(self.gone, "[{},{time},\"{how}\",-1],", by.index())
+            }
+            TraceRecord::Event { .. }
+            | TraceRecord::ItemCreated { .. }
+            | TraceRecord::Note { .. }
+            | TraceRecord::Decision { .. } => Ok(()),
+        }
+    }
+
+    fn follow(&mut self, record: &TraceRecord<'_, FlowMessage>) -> Result<(), Failed> {
+        if let TraceRecord::Event { time, .. } = record {
+            self.events += 1;
+            self.last = *time;
+            if *time > self.moment.time() {
+                self.write(*time)?;
+            }
+        }
+        self.pass_on()?;
+        self.note_end(record)?;
         self.moment
             .push(record)
             .map_err(|failure| format!("{failure:?}").into())
@@ -166,66 +295,76 @@ impl TraceSink<FlowMessage> for Both<'_> {
     }
 }
 
-fn frame(kind: u8, bytes: &[u8], out: &mut Vec<u8>) {
-    let length = u32::try_from(bytes.len() + 1).unwrap_or(u32::MAX);
-    out.extend(length.to_le_bytes());
-    out.push(kind);
-    out.extend(bytes);
-}
-
-fn write(directory: &Path, path: &Path) -> Result<(), Box<dyn Error + Send + Sync>> {
+fn write(path: &Path, max_events: Option<u64>) -> Result<(), Failed> {
     let registry = standard()?;
     let text = std::fs::read_to_string(path)?;
     let model = Loader::new(registry.catalog()).load_str(&text, Format::Yaml)?;
-    let name = path.file_stem().ok_or("a model file has a name")?;
-    let file = |extension| directory.join(name).with_extension(extension);
-
-    let (blocks, given) = std::sync::mpsc::channel();
+    let (give, blocks) = std::sync::mpsc::channel();
     // The receiver is there until the end, so no block is lost.
-    let give = Box::new(move |block: Vec<u8>| drop(blocks.send(block)));
+    let give = Box::new(move |block: Vec<u8>| drop(give.send(block)));
     let recorder = Recorder::new(&registry, &model, &RecordingRequest::default(), give);
-    let mut frames = Vec::new();
-    frame(0, recorder.header(), &mut frames);
+    let header = recorder.header().to_vec();
     let mut both = Both {
         recorder,
+        blocks,
         moment: Moment::new(&registry, model.document()),
-        components: model.document().components().len(),
-        out: BufWriter::new(File::create(file("jsonl"))?),
+        said: vec![String::new(); model.document().components().len()],
+        gone: String::new(),
+        events: 0,
+        moments: 0,
+        last: SimTime::from_nanos(0),
+        skipped: 0,
+        out: BufWriter::new(std::io::stdout()),
         failed: None,
     };
+    frame(&mut both.out, Kind::Header, &header)?;
     let request = UnstoredRequest {
         // Not every model has a seed of its own.
         seed: Some(1),
-        max_events: Some(EVENTS),
+        max_events,
         cancel: None,
     };
     let outcome = run_unstored(&registry, &model, &request, &mut both);
-    let Both {
-        recorder,
-        mut out,
-        failed,
-        ..
-    } = both;
-    if let Some(error) = failed {
+    if let Some(error) = both.failed.take() {
         return Err(error);
     }
-    out.flush()?;
+    let outcome = outcome.map_err(|failure| format!("{failure:?}"))?;
+    let run = outcome.runs.first().ok_or("a run has a result")?;
+    // From the last event to the end of the run.
+    both.write(SimTime::from_nanos(run.end_time.as_nanos()))?;
+    let counts = format!(
+        "{{\"events\":{},\"moments\":{},\"skipped\":{},\"last\":{},\"end\":{},\"stopped\":\"{}\"}}",
+        both.events,
+        both.moments,
+        both.skipped,
+        both.last.as_secs_f64(),
+        run.end_time.as_secs_f64(),
+        run.stop_reason
+    );
+    let Both {
+        recorder,
+        blocks,
+        mut out,
+        ..
+    } = both;
     // It gives the last block; what else ends a recording is not compared.
-    drop(recorder.finish(outcome.as_ref()));
-    outcome.map_err(|failure| format!("{failure:?}"))?;
-    for block in given {
-        frame(1, &block, &mut frames);
+    drop(recorder.finish(Ok(&outcome)));
+    for block in blocks {
+        frame(&mut out, Kind::Block, &block)?;
     }
-    std::fs::write(file("rec"), frames)?;
+    frame(&mut out, Kind::Counts, counts.as_bytes())?;
+    out.flush()?;
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
+fn main() -> Result<(), Failed> {
     let mut arguments = std::env::args_os().skip(1);
-    let directory = arguments.next().ok_or("give a directory and the models")?;
-    for path in arguments {
-        write(Path::new(&directory), Path::new(&path))
-            .map_err(|error| format!("{}: {error}", Path::new(&path).display()))?;
-    }
+    let path = arguments.next().ok_or("give a model")?;
+    let most = arguments.next();
+    let most = most
+        .map(|events| events.to_string_lossy().parse())
+        .transpose()?;
+    write(Path::new(&path), most)
+        .map_err(|error| format!("{}: {error}", Path::new(&path).display()))?;
     Ok(())
 }
