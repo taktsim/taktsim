@@ -15,15 +15,15 @@
 # architectures (ADR-0059), and sends it nowhere.
 # Everything lands in the run's artifacts; on a pushed tag, the report, the
 # changelog, the three archives and their SHA256SUMS also go on a *draft* GitHub
-# release, which only people with write access see until someone publishes it
-# by hand.
+# release, which only people with write access see until publish.yml publishes
+# it.
 #
 # There is no crates.io token, no `cargo publish` without `--dry-run`, no
 # PyPI upload and no release that is not a draft: ci/release-guard.sh, the
 # first job, fails if any of them appears in a workflow or a CI script. The
 # one exception is publish.yml, which the owner starts and approves, and
 # which the guard allows only under the conditions of ADR-0032. The same holds
-# for the container image: ci/image-guard.sh allows only publish-image.yml to
+# for the container image: ci/image-guard.sh allows only a job of publish.yml to
 # publish it (ADR-0059).
 # Changing this file needs the `gate-change` label (ci/check-gates.sh).
 name: release
@@ -55,7 +55,6 @@ on:
       - ci/release-binary-check.sh
       - ci/release-binary-check-test.sh
       - packaging/image/**
-      - .github/workflows/publish-image.yml
       - ci/image-build.sh
       - ci/image-check.sh
       - ci/image-guard.sh
@@ -403,7 +402,7 @@ jobs:
           if-no-files-found: error
 
   # The container image (ADR-0059), built from the two Linux archives above and
-  # sent nowhere: publish-image.yml publishes it, once the version is released.
+  # sent nowhere: publish.yml builds it again and publishes it.
   image:
     name: image (build, from the Linux downloads)
     needs: binary

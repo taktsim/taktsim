@@ -1,10 +1,11 @@
 # Releasing
 
 How a version of taktsim reaches crates.io and the releases page (ADR-0031 §4,
-ADR-0032, ADR-0048). No token
-and no publishing touch your machine: apart from pushing the tag with `git`,
-every step is in a browser (or with `gh` signed in as you, if you prefer). The crates are published by the workflow `publish.yml`
-on GitHub, and only after you approve it.
+ADR-0032, ADR-0048), and its container image GitHub's registry (ADR-0059). No
+token and no publishing touch your machine: apart from pushing the tag with
+`git`, every step is in a browser (or with `gh` signed in as you, if you
+prefer). One workflow on GitHub, `publish.yml`, publishes all three, and only
+after you approve it, once.
 
 Each release publishes the nine crates `taktsim-units`, `-core`, `-stats`,
 `-model`, `-trace`, `-components`, `-adapters`, `-run` and `-cli` at the tag's
@@ -129,7 +130,8 @@ With it, a tag `v*` can only come from you.
 3. **Wait for the release rehearsal.** The tag starts the workflow `release`
    (**Actions → release**). When it is green, a draft release with the
    changelog, the benchmark report and, from 0.2.0, the downloads of the
-   program and `SHA256SUMS` appears under **Releases**. Check it:
+   program and `SHA256SUMS` appears under **Releases**. **Check it now**: the
+   approval in step 5 also makes it public.
    [What to check on the draft](#what-to-check-on-the-draft).
 4. **Start the publishing workflow, yourself, in your browser.** First check
    the environment's rule: `gh api repos/taktsim/taktsim/environments/crates-io`
@@ -148,8 +150,10 @@ With it, a tag `v*` can only come from you.
    page names `taktsim-bot` instead of you. If that happens, cancel the run
    (**Cancel workflow** on its page) and start it again in your browser. Before
    you approve, that costs nothing.
-5. **Approve it, if it is yours.** The job `verify` runs first, without any
-   token: it checks that the tag is on `main` and matches every crate's version,
+5. **Approve it, if it is yours.** First, without any token, the `image` jobs
+   build the container image from the Linux programs that the release run tested
+   and run every reference model in it on x86-64 and ARM64. Then the job
+   `verify` checks that the tag is on `main` and matches every crate's version,
    that the guard passes, with **trusted** that every crate already exists, and
    builds every package. Then the job `publish` waits: the run's page shows
    **Waiting for review** and a **Review deployments** button. If instead the
@@ -158,11 +162,14 @@ With it, a tag `v*` can only come from you.
    environment](#1-the-github-environment-crates-io)). The crates it published
    before you cancelled stay on crates.io; crates.io cannot take a version
    back, only yank it.
-   Before you approve, check on the run's page:
+
+   **This one approval publishes everything**: the crates, then the draft
+   release, then the container image. Before you approve, check on the run's page:
    - you started this run yourself, just now: the page names you as the one
      who triggered it, not `taktsim-bot` or anyone else;
    - it runs on the tag you pushed (`v0.3.1`), and its commit is the one you
-     tagged on `main`.
+     tagged on `main`;
+   - you have checked the draft (step 3).
 
    If so, click **Review deployments**, tick **crates-io**, then **Approve and
    deploy**. If anything differs, or you did not start it, click **Reject**
@@ -178,21 +185,24 @@ With it, a tag `v*` can only come from you.
    skips what is already on crates.io. With **trusted**, the token lasts 30
    minutes, so a run that waits long on crates.io's limits can fail on
    authentication; that is safe, run it again.
-7. **Publish the draft release.** **Releases → the draft → Edit → Publish
-   release.** From then on anyone can download its files.
-
-8. **Publish the container image** (from 0.3.0): [The container
-   image](#the-container-image). It can wait: the release is complete without it.
+7. **Let it finish.** After the crates, the job `release` makes the draft
+   public if its files are still the ones the release run tested, `image`
+   copies the checked image to `ghcr.io/taktsim/taktsim:<version>`, and
+   `confirm` checks that anyone can get both. If one of these three fails, the
+   crates are out and stay out. Fix the cause and click **Re-run failed jobs**
+   on the run's page, within 30 days; it does not publish anything twice. Do not
+   start a new run once the image is out: it stops at the first job and says so.
 
 ### What to check on the draft
 
-Only you and others with write access see a draft. Before you publish it (step
-7), on **Releases →** the draft:
+Only you and others with write access see a draft. Before you start the
+publishing workflow (step 4), on **Releases →** the draft:
 
 1. **The title and the notes:** `taktsim v0.3.1`, with the changelog of this
    version as the notes: one heading `## 0.3.1`, and no earlier version below it.
    (A final release after a pre-release tag, such as `v1.0.0` after
    `v1.0.0-rc.1`, lists only the commits since the pre-release.)
+   For a pre-release tag, tick **Set as a pre-release** on the draft.
 2. **The files** (under **Assets**): exactly these five (0.2.0 and 0.2.1
    have a sixth, for macOS), with the tag's version in each archive's name (ADR-0048):
    - `benchmark-report.md`
@@ -226,10 +236,10 @@ between: the tag takes everything on `main` up to its commit, and
 
 ## The container image
 
-The workflow `publish-image.yml` publishes the image `ghcr.io/taktsim/taktsim:<version>`,
-for Linux on x86-64 and ARM64, from the Linux programs of a release (ADR-0059). You
-start it, it publishes nothing before you approve it, and no token or password is stored
-anywhere.
+`publish.yml` publishes the image `ghcr.io/taktsim/taktsim:<version>`, for Linux
+on x86-64 and ARM64, from the Linux programs of the release (ADR-0059), as part of
+[each release](#each-release). There is nothing to start or approve for it alone, and
+no token or password is stored anywhere.
 
 **This protects less than the crates' approval.** GitHub's registry takes an image from any
 workflow of this repository, so whoever can push a branch, the agents and the bot
@@ -240,42 +250,15 @@ page](https://github.com/orgs/taktsim/packages) with the one in the summary of t
 approved. If it differs, or a version appears that you did not approve, delete it there and
 find out who pushed it.
 
-### Once: the environment `ghcr`
+To try it on a Mac, follow [Install, with Docker](install.md#with-docker) once: no
+machine of ours checks that part.
 
-On GitHub, **Settings → Environments → New environment**, named `ghcr`:
-
-1. **Required reviewers**: you. Leave **Prevent self-review** unticked.
-2. Untick **Allow administrators to bypass configured protection rules**.
-3. **Deployment branches and tags → Selected branches and tags → Add rule**: **Ref type:
-   Branch**, name `main`. No tag.
-4. Click **Save protection rules**, open the page again, and check all three. Without them
-   the publishing job runs without asking you.
-
-### For each version
-
-It works for any version from 0.3.0 whose release is published, also later, as long as
-GitHub keeps the files of its release run: 90 days.
-
-1. Look at **Settings → Environments → ghcr** again: you are the required reviewer, admins
-   cannot bypass it, and only the branch `main` is allowed.
-2. **Actions → publish-image → Run workflow**, in your browser. **Use workflow from**:
-   **Branch: main**, not the tag. **version**: `0.3.1`, without `v`.
-3. The jobs `verify` and `check` build the image from the programs that the tag's
-   release run tested, and run every reference model in it on both architectures. Then
-   `publish` waits.
-4. Before you approve, check on the run's page that you started it, just now, and that it
-   runs on `main`. Then **Review deployments → ghcr → Approve and deploy**. If anything
-   differs, or `publish` did not wait for you, click **Reject** or **Cancel workflow**.
-5. **The first time only:** if the job `confirm` fails and says that nobody can pull
-   the image, open the [package's page](https://github.com/orgs/taktsim/packages), **Package
-   settings → Change visibility → Public**, and then **Re-run failed jobs** on the run's
-   page. If GitHub does not offer **Public**, allow it first in the organization's
-   **Settings → Packages**. A public package cannot be made private again.
-6. When the job `confirm` is green, anyone can use it. On a Mac, follow [Install, with
-   Docker](install.md#with-docker) once: no machine of ours checks that part.
-
-This workflow never replaces a version: it refuses one that has an image.
+The workflow never replaces a version: it refuses one that has an image.
 If an image is bad, delete that version on the package's page, and publish the fix as the next version.
+
+The images of 0.3.0 and 0.3.1 came from a workflow of their own, `publish-image.yml`, with
+its own environment `ghcr`. Nothing uses that environment any more; you can delete it
+(**Settings → Environments**).
 
 ## Once, after 0.1.0: trusted publishing, then no token
 
@@ -337,7 +320,7 @@ again. If you start 0.2.0 with **trusted** by mistake, nothing is published:
    environment secret.** Name: `CRATES_IO_TOKEN`. Value: the token. Not as a
    repository secret.
 
-**The run:** steps 4 to 7 of [Each release](#each-release), on the tag
+**The run:** as in [Each release](#each-release), on the tag
 `v0.2.0`, with **auth: token**, started in your browser (or with
 `gh workflow run publish.yml --ref v0.2.0 -f auth=token` in a terminal where
 `gh` is signed in as you, not in an agent's session). Before you are asked,

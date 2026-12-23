@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-06, PR #98); question 1 by the owner, explicitly, the rest by review;
   condensed 2026-12-21
-- Amended 2026-12-23: after the crates, `publish.yml` may also publish the GitHub release and the
-  container image, under the same approval (owner, PR #244); §2
+- Amended 2026-12-23: after the crates, `publish.yml` also publishes the GitHub release and the
+  container image, under the same approval (owner, PRs #244 and #245); §1, §2, §7
 - Changed since by ADR-0036 (nine crates, with `taktsim-adapters`); the text below is what holds
   now
 - Full text, with the guard's every condition:
@@ -28,9 +28,16 @@ token.
 1. **verify**, without any token: the run is on a tag `v*` whose commit is on `main`; the version
    is that of every crate; the crates are exactly those marked to publish; with `trusted`, each
    already exists on crates.io; the guard and the dry run pass.
+   Before it, two jobs build the container image and check it (ADR-0059 §4), and stop if the
+   environment `crates-io` has no required reviewer or lets administrators bypass it.
 2. **publish**, in the environment `crates-io`, which waits for the owner. One crate at a time in
    dependency order, skipping versions already there, so a failed run is simply run again. On
    HTTP 429 it waits as told, up to 60 minutes in all.
+3. **release**, only after it: makes the draft release public if its files are the ones that the
+   tag's release run tested. Then **image** and **confirm** (ADR-0059 §4).
+
+**The approval of publish covers 3 as well.** These jobs have no environment, since each job in one
+asks again. If one fails, re-running the failed jobs goes on from there.
 
 **The publish job runs as little as possible**, because any step in it could reach the token: the
 checkout, the auth action, `cargo metadata --no-deps`, `cargo publish --locked --no-verify`,
@@ -50,13 +57,11 @@ and there it requires:
 - only the steps of §1, every action pinned by commit SHA, and no secret but `CRATES_IO_TOKEN`;
 - a form it can read: a structure it does not recognise fails.
 
-After the crates, `publish.yml` may also make the draft release public and publish the container
-image (ADR-0059), only in two jobs, `release` and `image`, that are word for word the text in
-`ci/publish-jobs.sh`. That text needs the job `publish`, so **one approval covers all three**, and
-neither job has the crates' token. With them, the job `publish` must start with the fixed keys
-there, its environment among them. A comment that GitHub or YAML could read as more than a comment
-fails, anywhere in the file. No other job may write anything, and the workflow's own environment
-variables are limited to the five it uses.
+The jobs `release` and `image` write to GitHub after the crates are out. They must be word for
+word the text in `ci/publish-jobs.sh`, and the job `publish` they need must start with the fixed
+keys there, its environment among them; neither has the crates' token. No other job may write
+anything, and the workflow's own environment variables are limited to the five it uses. A comment
+that GitHub or YAML could read as more than a comment fails, anywhere in the file.
 
 It matches text, so it is a second line of defence. **It does not catch another program that a
 step starts**, such as `curl … | sh`. Review does: every change to `publish.yml` is a
@@ -90,7 +95,8 @@ crate that gathers the others will be its first real version.
 
 The release pull request merges; the owner pushes the tag on its merge commit; the release
 workflow rehearses again and drafts the release; the owner checks the draft, starts `publish.yml`
-on the tag, approves it, and publishes the draft when the crates are out.
+on the tag and approves it, which publishes the crates, the draft and the image, in that order:
+what cannot be taken back goes first, so a failure there publishes nothing else.
 
 ## Security
 
