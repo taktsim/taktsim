@@ -149,6 +149,11 @@ export class App implements Listener {
     new ResizeObserver(() => {
       this.#resize();
     }).observe(this.#stage);
+    // The strip has what the names and the clock beside it leave. When those get wider the browser would only squeeze it.
+    new ResizeObserver(() => {
+      this.#shown?.strip.change(this.#selected);
+      this.#wake();
+    }).observe(this.#slider);
     requestAnimationFrame((now) => {
       this.#tick(now);
     });
