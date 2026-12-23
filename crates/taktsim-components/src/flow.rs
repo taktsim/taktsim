@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use taktsim_core::ItemId;
 use taktsim_model::expr::{Arity, Condition, Dimension, EnvError, Signature, Type, TypeEnv};
 use taktsim_model::{
     CatalogError, ChoiceRule, Component as Entry, ComponentRef, DispatchRule, Document, Edge,
@@ -2370,7 +2371,8 @@ impl Domain for Flow {
     /// `Arrive` and `Return` carry an item's variant, the notes a state or a
     /// variant's name, an inspection's decision its outcome (ADR-0035 §8), and
     /// everything else nothing (ADR-0025 §1). M6's status,
-    /// offers, decisions and condition texts move no unit and state no state.
+    /// offers, decisions and condition texts move no unit and state no state; an offer and
+    /// a routing decision name the one they are about.
     fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
         match message {
             FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => read_classes(attrs, facts),
@@ -2412,6 +2414,8 @@ impl Domain for Flow {
             }),
             FlowMessage::SourceState(note) => facts(resting(note.state.as_str())),
             FlowMessage::VariantName { id, name } => facts(class_name(VARIANT, id.get(), name)),
+            FlowMessage::RouteDecision(record) => facts(about(record.item)),
+            FlowMessage::OfferOf(unit) => unit.item.into_iter().for_each(|item| facts(about(item))),
             FlowMessage::InspectionDecision(record) => facts(MessageFact::Outcome {
                 name: record.outcome.as_str(),
                 item: record.item.as_u64(),
@@ -2447,8 +2451,6 @@ impl Domain for Flow {
             | FlowMessage::Offer
             | FlowMessage::Withdraw
             | FlowMessage::Status(_)
-            | FlowMessage::OfferOf(_)
-            | FlowMessage::RouteDecision(_)
             | FlowMessage::DispatchDecision(_)
             | FlowMessage::EdgeCondition { .. }
             | FlowMessage::Pick
@@ -2819,6 +2821,13 @@ fn status_subscribers(
 }
 
 /// The variant and the material of a unit that arrives.
+/// A message about `item` that changes nothing of it.
+const fn about(item: ItemId) -> MessageFact<'static> {
+    MessageFact::About {
+        item: item.as_u64(),
+    }
+}
+
 fn read_classes(attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
     facts(MessageFact::Class {
         dimension: VARIANT,

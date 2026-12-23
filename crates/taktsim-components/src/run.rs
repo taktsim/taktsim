@@ -497,6 +497,12 @@ pub enum MessageFact<'a> {
         /// The item.
         item: u64,
     },
+    /// The message is about this one item and changes nothing of it, such as a decision
+    /// where it goes or an offer of it.
+    About {
+        /// The item.
+        item: u64,
+    },
     /// The resource begins a change of what it is set up for, in `dimension`, from one
     /// class to another (ADR-0039 §7).
     Change {

@@ -195,8 +195,6 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 // M6's status, offers, decisions and condition texts move no unit
                 // and state no state.
                 | FlowMessage::Status(_)
-                | FlowMessage::OfferOf(_)
-                | FlowMessage::RouteDecision(_)
                 | FlowMessage::DispatchDecision(_)
                 | FlowMessage::EdgeCondition { .. }
                 | FlowMessage::Pick
@@ -232,6 +230,9 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 FlowMessage::LineStop { .. } => {
                     vec!["HeldUp { by: 2, begins: true }".to_owned()]
                 }
+                // An offer and a routing decision name their unit (ADR-0033 §2).
+                FlowMessage::OfferOf(_) => vec!["About { item: 2 }".to_owned()],
+                FlowMessage::RouteDecision(_) => vec!["About { item: 3 }".to_owned()],
                 FlowMessage::CalendarState(_) => {
                     vec![
                         "State { name: \"break\", in_progress: 0 }".to_owned(),

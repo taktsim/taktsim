@@ -346,16 +346,20 @@ impl fmt::Display for Listing<'_> {
     }
 }
 
-/// A comma-separated list of at most ten items, or `none`.
-struct Capped<'a>(&'a [String]);
+/// The most values of an enum that an error lists: a model can have thousands of orders, and
+/// the closest one is suggested anyway.
+const VALUES: usize = 20;
+
+/// A comma-separated list of at most so many items, or `none`.
+struct Capped<'a>(&'a [String], char, usize);
 
 impl fmt::Display for Capped<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const SHOWN: usize = 10;
-        let shown = self.0.get(..SHOWN).unwrap_or(self.0);
-        Listing(shown, '`').fmt(f)?;
-        if self.0.len() > SHOWN {
-            write!(f, " and {} more", self.0.len() - SHOWN)?;
+        let Self(all, quote, most) = *self;
+        let shown = all.get(..most).unwrap_or(all);
+        Listing(shown, quote).fmt(f)?;
+        if all.len() > most {
+            write!(f, " and {} more", all.len() - most)?;
         }
         Ok(())
     }
@@ -585,7 +589,7 @@ pub enum ErrorKind {
     /// A call argument that is not a component of the model.
     #[error(
         "`{function}` refers to `{id}`, which is not a component of the model; it takes: {}{}",
-        Capped(known),
+        Capped(known, '`', 10),
         DidYouMean(suggestion, '`')
     )]
     UnknownComponent {
@@ -668,7 +672,7 @@ pub enum ErrorKind {
     /// A string literal that is not a value of the enum it is compared with.
     #[error(
         "'{value}' is not a value of enum `{enumeration}`; allowed: {}{}",
-        Listing(allowed, '\''),
+        Capped(allowed, '\'', VALUES),
         DidYouMean(suggestion, '\'')
     )]
     UnknownEnumValue {

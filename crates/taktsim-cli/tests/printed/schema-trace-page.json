@@ -89,7 +89,7 @@
           "type": "integer"
         },
         "item": {
-          "description": "The unit it is about, by number: the one an event moves, or the one its message names, such as `cycle_started`. An `offer`, an `accept` and a route decision have none.",
+          "description": "The unit it is about, by number: the one an event moves, or the one its message names, such as `cycle_started` or `route_decision`. A message that names several has none: `dispatch_decision`, and `pieces` unless it is one piece. Nor has an `offer` or an `accept`.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -103,7 +103,7 @@
           "type": "string"
         },
         "order": {
-          "description": "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it.",
+          "description": "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it. And in the `order_name` notes at the start, which list all.",
           "type": "string"
         },
         "seq": {
@@ -121,7 +121,7 @@
           "description": "The simulation time, from the run's start."
         },
         "variant": {
-          "description": "The variant the record states: of the unit that arrives or, for a `changeover`, the one it changes to. Only in a model with variants.",
+          "description": "The variant the record states: of the unit that arrives or, for a `changeover`, the one it changes to. And in the `variant_name` notes at the start, which list all. `offer_of`, `setup_wanted`, `setup_together` and `machine_state` name variants too, which are not given here. Only in a model with variants.",
           "type": "string"
         }
       },

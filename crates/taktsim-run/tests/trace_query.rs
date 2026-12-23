@@ -16,7 +16,7 @@ use proptest::test_runner::{Config, TestRunner};
 use support::TempDir;
 use taktsim_components::{Flow, FlowMessage, Registry, standard};
 use taktsim_core::Disposal;
-use taktsim_model::Format;
+use taktsim_model::{Encode, Format, decode_str};
 use taktsim_run::{
     Failure, FailureClass, ModelSource, PageRecord, RunId, RunRequest, Store, TracePage,
     TraceQuery, query_trace, run,
@@ -614,6 +614,8 @@ fn a_record_says_its_order_variant_and_unit() {
                 | FlowMessage::CycleDone { item: named }
                 | FlowMessage::Assembled { item: named, .. },
             ) => item = Some(*named),
+            Some(FlowMessage::RouteDecision(decision)) => item = Some(decision.item),
+            Some(FlowMessage::OfferOf(unit)) => item = item.or(unit.item),
             _ => {}
         }
         expected.push((item.map(taktsim_core::ItemId::as_u64), variant, order));
@@ -648,6 +650,94 @@ fn a_record_says_its_order_variant_and_unit() {
     assert_eq!(type_of(&failure), "trace.filter");
 }
 
+/// A record that names one unit is found by it, whatever it says of it: an inspection's
+/// result and the route decision after it. What names several units has no `item`.
+#[test]
+fn a_unit_is_found_wherever_a_record_names_it_alone() {
+    let stored = Stored::new(INSPECTED);
+    let of = |filter: &str| records(&stored.walk(Some(filter), &[10_000]));
+    let judged = of("message == 'inspection_decision'");
+    assert_ne!(judged, [] as [PageRecord; 0]);
+    assert!(judged.iter().all(|r| r.item.is_some()));
+    let unit = judged[3].item.unwrap();
+    assert!(of(&format!("item == {unit}")).contains(&judged[3]));
+
+    // A Split says each time which pieces it made: three, or one.
+    let split = |qty: u32| {
+        let model = format!(
+            "format: \"1.0\"\nmodel: {{name: cut, seed: 1}}\n\
+             experiment: {{type: terminating, horizon: 10min}}\n\
+             materials: [{{id: panel, unit: parts}}, {{id: board, unit: parts}}]\n\
+             components:\n\
+             - {{id: panels, type: Source, material: panel}}\n\
+             - {{id: cut, type: Split, takes: panel, gives: [{{material: board, qty: {qty} parts}}], cycle_time: 20s}}\n\
+             - {{id: left, type: Sink}}\n\
+             - {{id: right, type: Sink}}\n\
+             flow: [[panels, cut], {{from: cut, to: [left, right], choose: shortest_queue}}]\n"
+        );
+        let stored = Stored::new(&model);
+        let of = |filter: &str| records(&stored.walk(Some(filter), &[10_000]));
+        (of("message == 'pieces'"), of("message == 'route_decision'"))
+    };
+    let (several, routed) = split(3);
+    assert_ne!(several, [] as [PageRecord; 0]);
+    assert!(several.iter().all(|r| r.item.is_none()));
+    assert_ne!(routed, [] as [PageRecord; 0]);
+    assert!(routed.iter().all(|r| r.item.is_some()));
+    let (one, _) = split(1);
+    assert_ne!(one, [] as [PageRecord; 0]);
+    assert!(one.iter().all(|r| r.item.is_some()));
+}
+
+/// A variant the model calls `default`, beside another, is a variant like any other.
+#[test]
+fn a_variant_called_default_beside_another_is_named() {
+    let model = ORDERED.replace("still", "default");
+    let stored = Stored::new(&model);
+    for variant in ["default", "sparkling"] {
+        let filter = format!("message == 'arrive' and variant == '{variant}'");
+        assert_ne!(
+            records(&stored.walk(Some(&filter), &[500])),
+            [] as [PageRecord; 0],
+            "{variant}"
+        );
+    }
+}
+
+/// A page read back from its JSON is the same page, with its variants and orders.
+#[test]
+fn a_page_with_variants_and_orders_reads_back_the_same() {
+    let page = Stored::new(ORDERED).page(None, 200, None).unwrap();
+    assert!(page.records.iter().any(|r| r.variant.is_some()));
+    assert!(page.records.iter().any(|r| r.order.is_some()));
+    let read: TracePage = decode_str(&page.encode().to_string(), Format::Json).unwrap();
+    assert_eq!(read, page);
+}
+
+/// A misspelt order among thousands is refused with the closest one, and not all of them.
+#[test]
+fn a_misspelt_order_does_not_list_them_all() {
+    let orders: Vec<String> = (0..3_000)
+        .map(|n| {
+            format!(
+                "- {{id: A-{n}, product: carton, variant: still, quantity: 1 parts, \
+                 release: \"2026-03-02\", due: \"2026-03-03\"}}"
+            )
+        })
+        .collect();
+    let orders = orders.join("\n");
+    let (before, rest) = ORDERED.split_once("- {id: A-1,").unwrap();
+    let (_, after) = rest.split_once("components:").unwrap();
+    let model = format!("{}\n{orders}\ncomponents:{after}", before.trim_end());
+    let failure = Stored::new(&model)
+        .page(Some("order == 'A-12x'"), 5, None)
+        .unwrap_err();
+    let said = failure.diagnostics[0].encode().to_string();
+    assert!(said.contains("A-12"), "{said}");
+    assert!(said.contains("and 2980 more"), "{said}");
+    assert!(said.len() < 2_000, "{} bytes", said.len());
+}
+
 /// A model without variants or orders has neither field: no record repeats `default`,
 /// and a filter that names one is refused before the trace is opened.
 #[test]
@@ -658,6 +748,16 @@ fn a_model_without_variants_or_orders_has_no_such_field() {
     for filter in ["variant == 'default'", "order == 'A-1'"] {
         let failure = stored.page(Some(filter), 5, None).unwrap_err();
         assert_eq!(type_of(&failure), "trace.filter", "{filter}");
+        // Nor is it offered.
+        let allowed = failure.diagnostics[0].allowed.clone().unwrap();
+        assert!(
+            allowed.contains("item, age, how, message, state"),
+            "{allowed}"
+        );
+        assert!(
+            !allowed.contains("variant") && !allowed.contains("order"),
+            "{allowed}"
+        );
     }
 }
 
