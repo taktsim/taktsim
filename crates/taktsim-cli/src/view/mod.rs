@@ -5,6 +5,8 @@
 //! Three kinds of thread: this one looks at the files and loads the model, one runs it,
 //! and one answers each connection. They meet in [`Shown`].
 
+mod focus;
+mod focused;
 mod http;
 mod page;
 mod say;
@@ -27,10 +29,14 @@ use taktsim_run::{
 };
 
 use self::say::Voice;
-use self::shown::{Kind, Shown};
+use self::shown::{Contents, Kind, Shown};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
 use crate::{INTERNAL, fail, print, registry, signal};
+
+pub(crate) use self::focus::focus;
+pub(crate) use self::focused::{VIEW_FOCUS_FORMAT, view_focus_schema};
+pub(crate) use self::server::USUAL_PORT;
 
 /// How often the files are looked at. A change is read after two looks alike, so within
 /// 0.2 s of the 1 s that the page has to show it (D3).
@@ -41,7 +47,7 @@ const MIB: usize = 1024 * 1024;
 
 /// Shows the model until a signal comes. A model with errors is shown as its errors; only
 /// one that cannot be read at all ends the command.
-pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
+pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     let registry = match registry(format) {
         Ok(registry) => Arc::new(registry),
         Err(code) => return code,
@@ -52,9 +58,9 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
     };
     let mut watch = Watch::default();
     let began = watch.before_reading();
-    let opened = read_model(&registry, &args.model, &overrides);
+    let opened = read_model(&registry, model, &overrides);
     if let Err(failure) = &opened.model
-        && !can_load_later(&args.model)
+        && !can_load_later(model)
     {
         return fail(failure, format);
     }
@@ -74,12 +80,12 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
             None
         }
     };
-    let shown = Arc::new(Shown::new(&errors(&file_name(&args.model), &[])));
+    let shown = Arc::new(Shown::new(&errors(&file_name(model), &[])));
     let pages = Arc::clone(&shown);
     std::thread::spawn(move || server::serve(&listener, port, &pages));
     let mut follower = Follower {
         registry,
-        file: file_name(&args.model),
+        file: file_name(model),
         shown,
         voice,
         limit: MAX_RECORDING,
@@ -103,7 +109,7 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
         std::thread::sleep(LOOK);
         if watch.changed() {
             let began = watch.before_reading();
-            let opened = read_model(&follower.registry, &args.model, &overrides);
+            let opened = read_model(&follower.registry, model, &overrides);
             follower.take(&mut watch, opened, began);
         }
         if follower.has_panicked() {
@@ -312,7 +318,14 @@ impl Recording {
         let header = OnceLock::<Vec<u8>>::new();
         let begin = || {
             if let Some(header) = header.get() {
-                self.shown.begin(self.number, header);
+                let document = model.document();
+                let ids = document.components().iter().map(|c| c.id().to_owned());
+                let contents = Contents {
+                    components: ids.collect(),
+                    lasts: document.experiment().horizon().as_secs_f64(),
+                    name: self.file.clone(),
+                };
+                self.shown.begin(self.number, header, contents);
             }
         };
         let first = Once::new();
@@ -353,7 +366,9 @@ impl Recording {
         }
         let end = recorder.finish(outcome.as_ref());
         first.call_once(begin);
-        self.shown.add(self.number, Kind::End, &end);
+        let said = std::str::from_utf8(&end).ok().and_then(focus::json);
+        let lasted = said.and_then(|end| end["time"].as_f64());
+        self.shown.end(self.number, &end, lasted.unwrap_or(0.0));
         if let Err(failure) = &outcome {
             self.voice.say(&failure.diagnostics);
             self.shown
@@ -376,7 +391,6 @@ fn recording_too_long() -> Failure {
 mod tests {
     use taktsim_model::Loader;
 
-    use super::shown::Place;
     use super::*;
 
     /// A recording that reaches the limit is cut there and says so, after its end.
@@ -402,9 +416,8 @@ mod tests {
         };
         shown.loaded(1, Arc::clone(&recording.cancel));
         recording.make(&model);
-        let mut place = Place::default();
-        let frames: Vec<_> =
-            std::iter::from_fn(|| shown.next(&mut place, Duration::ZERO)).collect();
+        let mut page = shown.open();
+        let frames: Vec<_> = std::iter::from_fn(|| page.next(Duration::ZERO)).collect();
         let size: usize = frames.iter().map(|frame| frame.len()).sum();
         assert!((MIB..2 * MIB).contains(&size), "{size}");
         let [.., end, errors] = frames.as_slice() else {

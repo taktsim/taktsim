@@ -2,6 +2,7 @@
 //! errors of the last edit, as the frames of ADR-0063 §2. One thread writes, and each
 //! page reads at its own pace.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -20,6 +21,8 @@ pub(super) enum Kind {
     Errors = 3,
     /// Nothing: whoever writes notices that the page is gone.
     Alive = 4,
+    /// Where the page is to go: a component, a moment, or both.
+    Focus = 6,
 }
 
 /// A frame: the length of what follows as a little-endian `u32`, the kind, the payload.
@@ -31,6 +34,48 @@ pub(super) fn frame(kind: Kind, payload: &[u8]) -> Arc<[u8]> {
     bytes.push(kind as u8);
     bytes.extend_from_slice(payload);
     bytes.into()
+}
+
+/// What `view focus` may name of the recording shown.
+#[derive(Debug, Default)]
+pub(super) struct Contents {
+    /// What is shown, for a person: the name of the file.
+    pub(super) name: String,
+    /// The ids of the components.
+    pub(super) components: Vec<String>,
+    /// How long the run lasts, in seconds: up to its horizon, until it ends earlier.
+    pub(super) lasts: f64,
+}
+
+impl Contents {
+    fn has(&self, component: &str) -> bool {
+        self.components.iter().any(|known| known == component)
+    }
+
+    fn holds(&self, component: &str, time: Option<f64>) -> bool {
+        self.has(component) && time.is_none_or(|time| time <= self.lasts)
+    }
+}
+
+/// Where the pages were sent.
+#[derive(Debug)]
+struct Goal {
+    component: String,
+    time: Option<f64>,
+    frame: Arc<[u8]>,
+}
+
+/// What came of a wish to go somewhere.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Moved {
+    /// This many pages of what is named go there; with none open, the next one does.
+    Pages(u64, String),
+    /// No recording is shown yet.
+    Nothing,
+    /// The model has no such component, but these.
+    Unknown(Vec<String>),
+    /// The run lasts so many seconds.
+    Beyond(f64),
 }
 
 #[derive(Debug, Default)]
@@ -53,6 +98,15 @@ struct State {
     newest: u32,
     /// The flag that cuts each run which may still go on, by the number of its recording.
     runs: Vec<(u32, Arc<AtomicBool>)>,
+    contents: Contents,
+    /// The pages that are open, by number, and how many there ever were.
+    pages: BTreeSet<u64>,
+    opened: u64,
+    /// Where the pages were last sent, and how often they were sent anywhere.
+    focus: Option<Goal>,
+    focuses: u32,
+    /// No page was there to go: the next one does.
+    waits: bool,
 }
 
 impl State {
@@ -83,6 +137,34 @@ pub(super) struct Place {
     recording: u32,
     frames: usize,
     edits: u32,
+    /// The page's number; `None` in a test without one.
+    page: Option<u64>,
+    focuses: u32,
+}
+
+/// An open page.
+pub(super) struct Page<'a> {
+    shown: &'a Shown,
+    id: u64,
+    place: Place,
+}
+
+impl Page<'_> {
+    /// Its next frame; `None` if there is none within `patience`.
+    pub(super) fn next(&mut self, patience: Duration) -> Option<Arc<[u8]>> {
+        self.shown.next(&mut self.place, patience)
+    }
+
+    /// Its number, for [`Shown::close`].
+    pub(super) const fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Drop for Page<'_> {
+    fn drop(&mut self) {
+        self.shown.close(self.id);
+    }
 }
 
 impl Shown {
@@ -103,7 +185,7 @@ impl Shown {
     /// Begins the recording of a version that was [`loaded`](Self::loaded), unless its run is
     /// cut already: what was shown before is gone, and its run is cut. The errors of an edit
     /// made since this one loaded stay.
-    pub(super) fn begin(&self, recording: u32, header: &[u8]) {
+    pub(super) fn begin(&self, recording: u32, header: &[u8], contents: Contents) {
         let header = frame(Kind::Header, header);
         let mut state = self.lock();
         if !state.runs.iter().any(|(number, _)| *number == recording) {
@@ -113,6 +195,9 @@ impl Shown {
         // A page keeps the errors it was told until it hears of new ones, or of none.
         let errors = state.errors.take().filter(|_| state.broken);
         let broken = errors.is_some();
+        // The next page is not sent to what is gone.
+        let fits = |goal: &Goal| contents.holds(&goal.component, goal.time);
+        let focus = state.focus.take().filter(fits);
         *state = State {
             recording,
             bytes: header.len(),
@@ -123,6 +208,12 @@ impl Shown {
             failed: None,
             newest: state.newest,
             runs: std::mem::take(&mut state.runs),
+            contents,
+            pages: std::mem::take(&mut state.pages),
+            opened: state.opened,
+            waits: state.waits && focus.is_some(),
+            focus,
+            focuses: state.focuses,
         };
         drop(state);
         self.changed.notify_all();
@@ -194,6 +285,81 @@ impl Shown {
         }
     }
 
+    /// Ends `recording` with its last frame: the run lasted so many seconds.
+    pub(super) fn end(&self, recording: u32, payload: &[u8], lasts: f64) {
+        let mut state = self.lock();
+        if state.recording == recording {
+            state.contents.lasts = lasts;
+        }
+        drop(state);
+        self.add(recording, Kind::End, payload);
+    }
+
+    /// A page opens. It gets everything from its start, and goes where one was sent when
+    /// none was open.
+    pub(super) fn open(&self) -> Page<'_> {
+        let mut state = self.lock();
+        state.opened += 1;
+        let id = state.opened;
+        state.pages.insert(id);
+        let focuses = state.focuses - u32::from(state.waits);
+        state.waits = false;
+        Page {
+            shown: self,
+            id,
+            place: Place {
+                focuses,
+                page: Some(id),
+                ..Place::default()
+            },
+        }
+    }
+
+    /// The page with this number is gone: it wakes, and is not counted any more.
+    pub(super) fn close(&self, page: u64) {
+        self.lock().pages.remove(&page);
+        self.changed.notify_all();
+    }
+
+    /// Sends the pages to `component` at `time`, in seconds of the run, with `payload`. An
+    /// edit that brings the component or a longer run may still be on its way: that is
+    /// waited for, for as long as `patience`.
+    pub(super) fn focus(
+        &self,
+        component: &str,
+        time: Option<f64>,
+        payload: &[u8],
+        patience: Duration,
+    ) -> Moved {
+        let not_there =
+            |state: &mut State| state.recording == 0 || !state.contents.holds(component, time);
+        let (mut state, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), patience, not_there)
+            .unwrap_or_else(PoisonError::into_inner);
+        if state.recording == 0 {
+            return Moved::Nothing;
+        }
+        if !state.contents.has(component) {
+            return Moved::Unknown(state.contents.components.clone());
+        }
+        if !state.contents.holds(component, time) {
+            return Moved::Beyond(state.contents.lasts);
+        }
+        state.focuses += 1;
+        state.focus = Some(Goal {
+            component: component.to_owned(),
+            time,
+            frame: frame(Kind::Focus, payload),
+        });
+        state.waits = state.pages.is_empty();
+        let pages = u64::try_from(state.pages.len()).unwrap_or(u64::MAX);
+        let name = state.contents.name.clone();
+        drop(state);
+        self.changed.notify_all();
+        Moved::Pages(pages, name)
+    }
+
     fn say(&self, mut state: MutexGuard<'_, State>, errors: Arc<[u8]>) {
         state.edits += 1;
         state.errors = Some(errors);
@@ -205,12 +371,15 @@ impl Shown {
     /// within `patience`. Right after the header comes what is wrong with the last edit, an
     /// empty list if nothing is: a page that comes back need not wait for a long recording
     /// to know it. Why the run failed comes after its end, and no empty list before it: a
-    /// page that comes back keeps the reason it knows.
-    pub(super) fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
+    /// page that comes back keeps the reason it knows. Where to go comes with the errors, as
+    /// the page waits for the moment by itself.
+    fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
         let nothing_new = |state: &mut State| {
-            state.recording == place.recording
+            place.page.is_none_or(|page| state.pages.contains(&page))
+                && state.recording == place.recording
                 && state.frames.len() == place.frames
                 && state.edits == place.edits
+                && (state.focuses == place.focuses || state.recording == 0)
         };
         let (state, _) = self
             .changed
@@ -219,6 +388,8 @@ impl Shown {
         if state.recording != place.recording {
             *place = Place {
                 recording: state.recording,
+                focuses: place.focuses,
+                page: place.page,
                 ..Place::default()
             };
         }
@@ -226,6 +397,12 @@ impl Shown {
         if place.frames > 0 && state.edits != place.edits && !of_the_run {
             place.edits = state.edits;
             return state.errors.clone();
+        }
+        if place.frames > 0 && state.focuses != place.focuses {
+            place.focuses = state.focuses;
+            if let Some(goal) = &state.focus {
+                return Some(Arc::clone(&goal.frame));
+            }
         }
         if let Some(frame) = state.frames.get(place.frames) {
             place.frames += 1;
@@ -256,6 +433,103 @@ mod tests {
             .collect()
     }
 
+    fn line() -> Contents {
+        Contents {
+            components: vec!["cut".to_owned(), "weld".to_owned()],
+            lasts: 60.0,
+            name: "line.yaml".to_owned(),
+        }
+    }
+
+    fn to(pages: u64) -> Moved {
+        Moved::Pages(pages, "line.yaml".to_owned())
+    }
+
+    /// Where to go comes right after the header, once to each page, and to the next one if
+    /// none is open.
+    #[test]
+    fn every_open_page_goes_there_once() {
+        let shown = Shown::new(b"well");
+        let go = |id: &str, time| shown.focus(id, time, id.as_bytes(), NOW);
+        assert_eq!(go("cut", None), Moved::Nothing);
+        begin(&shown, 1, b"h");
+        shown.add(1, Kind::Block, b"b").unwrap();
+        assert_eq!(go("cut", None), to(0));
+        assert_eq!(go("weld", Some(60.0)), to(0));
+        let all = |page: &mut Page<'_>| read(&shown, &mut page.place);
+        let mut first = shown.open();
+        assert_eq!(
+            all(&mut first),
+            text(&[(0, "h"), (3, "well"), (6, "weld"), (1, "b")])
+        );
+        let mut second = shown.open();
+        assert_eq!(all(&mut second), text(&[(0, "h"), (3, "well"), (1, "b")]));
+        assert_eq!(go("cut", None), to(2));
+        for page in [&mut first, &mut second] {
+            assert_eq!(all(page), text(&[(6, "cut")]));
+        }
+        begin(&shown, 2, b"h2");
+        assert_eq!(all(&mut first), text(&[(0, "h2"), (3, "well")]));
+        drop((first, second));
+        assert_eq!(go("cut", None), to(0));
+        assert_eq!(go("drill", None), Moved::Unknown(line().components));
+        assert_eq!(go("cut", Some(60.5)), Moved::Beyond(60.0));
+        // It stopped early.
+        shown.end(2, b"e", 10.0);
+        assert_eq!(go("cut", Some(10.5)), Moved::Beyond(10.0));
+    }
+
+    /// What waits for a page is dropped when an edit takes the station or the moment away.
+    #[test]
+    fn nobody_is_sent_to_what_is_gone() {
+        let shown = Shown::new(b"well");
+        begin(&shown, 1, b"h");
+        for (id, time) in [("cut", None), ("weld", Some(60.0))] {
+            assert_eq!(shown.focus(id, time, b"f", NOW), to(0));
+            load(&shown, 2);
+            let shorter = Contents {
+                components: vec!["weld".to_owned()],
+                lasts: 30.0,
+                ..line()
+            };
+            shown.begin(2, b"h2", shorter);
+            let mut page = shown.open();
+            let whole = text(&[(0, "h2"), (3, "well")]);
+            assert_eq!(read(&shown, &mut page.place), whole);
+            drop(page);
+            begin(&shown, 3, b"h");
+        }
+    }
+
+    /// One that is gone wakes, so that its connection ends, and is not counted.
+    #[test]
+    fn a_page_that_is_gone_is_not_waited_for() {
+        let shown = Shown::new(b"well");
+        begin(&shown, 1, b"h");
+        let mut page = shown.open();
+        read(&shown, &mut page.place);
+        let id = page.id();
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| page.next(Duration::from_mins(1)));
+            shown.close(id);
+            assert_eq!(waiting.join().unwrap(), None);
+        });
+        assert_eq!(shown.focus("cut", None, b"f", NOW), to(0));
+    }
+
+    /// An agent adds a station and points to it at once.
+    #[test]
+    fn a_component_of_the_last_edit_is_waited_for() {
+        let shown = Shown::new(b"well");
+        load(&shown, 1);
+        shown.begin(1, b"h", Contents::default());
+        std::thread::scope(|scope| {
+            let moved = scope.spawn(|| shown.focus("cut", None, b"f", Duration::from_mins(1)));
+            begin(&shown, 2, b"h2");
+            assert_eq!(moved.join().unwrap(), to(0));
+        });
+    }
+
     /// A version loads: the flag that cuts its run.
     fn load(shown: &Shown, recording: u32) -> Arc<AtomicBool> {
         let cancel = Arc::new(AtomicBool::new(false));
@@ -266,7 +540,7 @@ mod tests {
     /// A version loads, and its recording begins.
     fn begin(shown: &Shown, recording: u32, header: &[u8]) {
         load(shown, recording);
-        shown.begin(recording, header);
+        shown.begin(recording, header, line());
     }
 
     fn text(frames: &[(u8, &str)]) -> Vec<(u8, String)> {
@@ -316,7 +590,7 @@ mod tests {
         shown.broken(b"not yet");
         assert_eq!(read(&shown, &mut first), text(&[(3, "not yet")]));
         load(&shown, 1);
-        shown.begin(1, b"h");
+        shown.begin(1, b"h", line());
         assert_eq!(read(&shown, &mut first), text(&[(0, "h"), (3, "well")]));
         shown.broken(b"broken");
         assert_eq!(read(&shown, &mut first), text(&[(3, "broken")]));
@@ -337,9 +611,9 @@ mod tests {
         let mut place = Place::default();
         load(&shown, 2);
         shown.broken(b"broken");
-        shown.begin(2, b"h2");
+        shown.begin(2, b"h2", line());
         assert_eq!(read(&shown, &mut place), text(&[(0, "h2"), (3, "broken")]));
-        shown.begin(1, b"h1");
+        shown.begin(1, b"h1", line());
         assert_eq!(read(&shown, &mut place), []);
     }
 
@@ -367,17 +641,17 @@ mod tests {
         let shown = Shown::new(b"well");
         let is_cut = |run: &Arc<AtomicBool>| run.load(Ordering::Relaxed);
         let first = load(&shown, 1);
-        shown.begin(1, b"h1");
+        shown.begin(1, b"h1", line());
         let second = load(&shown, 2);
         shown.refused(2, b"no seed");
         assert!(!is_cut(&first));
         let third = load(&shown, 3);
         assert_eq!([&first, &second, &third].map(is_cut), [false, true, false]);
         // Its first block was on the way already.
-        shown.begin(2, b"h2");
+        shown.begin(2, b"h2", line());
         assert!(!is_cut(&first));
         assert_eq!(shown.add(1, Kind::Block, b"b"), Some(6 + 6 + 1));
-        shown.begin(3, b"h3");
+        shown.begin(3, b"h3", line());
         assert_eq!([&first, &third].map(is_cut), [true, false]);
     }
 

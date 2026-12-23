@@ -48,7 +48,7 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe", "all"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 12);
+    assert_eq!(commands.len(), 13);
     // A run id and an experiment id are known only after the run: the examples'
     // stand for these.
     let ran = dir
@@ -95,8 +95,9 @@ fn every_example_in_describe_runs() {
         .json();
     let second = second["experiment_id"].as_str().unwrap().to_owned();
     let second_placeholder = format!("exp-{}", "1".repeat(64));
-    // `view` goes on until it is ended: `view.rs` runs it.
-    for command in commands.iter().filter(|c| c["name"] != "view") {
+    // `view` goes on until it is ended, and `view focus` needs it: `view.rs` runs them.
+    let of_view = |name: &Json| *name == "view" || *name == "view focus";
+    for command in commands.iter().filter(|c| !of_view(&c["name"])) {
         let example = command["example"].as_str().unwrap();
         // `store remove` may come before `compare`: each has its own experiment.
         let stands_for = if example.starts_with("taktsim compare") {

@@ -2108,6 +2108,13 @@ const COMMAND_TABLE: &[CommandRow] = &[
         long_running: true,
     },
     CommandRow {
+        name: "view focus",
+        flags: &["<component>", "--at", "--port", "--format"],
+        codes: &[0, 1, 7, 101],
+        writes: false,
+        long_running: false,
+    },
+    CommandRow {
         name: "trace query",
         flags: &[
             "<run-id>", "--filter", "--limit", "--cursor", "--store", "--format",
@@ -2325,8 +2332,8 @@ fn describe_states_the_table_of_commands() {
         let example = example_here(&dir, entry["example"].as_str().unwrap());
         let words = shell_words(&example);
         assert_eq!(words[0], "taktsim", "{name}");
-        if *name == "view" {
-            // It would not end: `view.rs` runs it.
+        if ["view", "view focus"].contains(name) {
+            // One would not end, the other needs it: `view.rs` runs them.
             continue;
         }
         let words: Vec<&str> = words.iter().map(String::as_str).collect();

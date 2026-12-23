@@ -17,7 +17,8 @@ use taktsim_run::{
     diagnostic_schema, metric_kinds, schema_names,
 };
 
-use crate::args::{Cli, Command, StoreCommand, TraceCommand};
+use crate::args::{Cli, Command, StoreCommand, TraceCommand, ViewArgs, ViewCommand};
+use crate::view::VIEW_FOCUS_FORMAT;
 
 /// The format of the document, whichever of its three forms it takes.
 pub(crate) const DESCRIBE_FORMAT: &str = "taktsim-describe/2";
@@ -113,9 +114,14 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
             allowed: "a model hash, as `taktsim store list --format json` or `taktsim validate --format json` gives it: 64 lowercase hex digits",
             example: "0000000000000000000000000000000000000000000000000000000000000000",
         }),
+        b"COMPONENT" => Some(ValueType {
+            word: "string",
+            allowed: "the `id` of a component in the model",
+            example: "weld",
+        }),
         b"PORT" => Some(ValueType {
             word: "integer",
-            allowed: "a whole number from 1 to 65535: a free port of this machine",
+            allowed: "a whole number from 1 to 65535: a port of this machine, for `view` a free one",
             example: "8300",
         }),
         b"LIMIT" => Some(ValueType {
@@ -145,7 +151,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`",
+            allowed: "`all`, `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -386,6 +392,22 @@ const VIEW_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `view focus`, with the error types of each.
+const VIEW_FOCUS_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &[
+            "args.*",
+            "view.nothing_shown",
+            "view.past_the_end",
+            "view.unknown_component",
+        ],
+    ),
+    (7, &["io.stdout", "view.not_running"]),
+    INTERNAL,
+];
+
 /// The exit codes of `trace query`, with the error types of each.
 const TRACE_QUERY_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -486,16 +508,7 @@ fn facts(command: &Command) -> Facts {
             example: "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
         },
         Command::Store { command } => store_facts(command),
-        Command::View(_) => Facts {
-            writes: "nothing",
-            long_running: true,
-            budget: None,
-            needs_person: false,
-            input_schemas: &[("<model>", "taktsim schema model")],
-            results: Vec::new(),
-            exits: VIEW_EXITS,
-            example: "taktsim view line.yaml",
-        },
+        Command::View(args) => view_facts(args),
         Command::Compare(_) => compare_facts(),
         Command::WhatIf(_) => what_if_facts(),
         Command::Describe { .. } => Facts {
@@ -545,6 +558,32 @@ fn facts(command: &Command) -> Facts {
             ],
             exits: RUN_EXITS,
             example: "taktsim run line.yaml --seed 1..10 --format json-summary",
+        },
+    }
+}
+
+/// The facts of `view` and of its command (ADR-0063 §6, ADR-0064).
+fn view_facts(args: &ViewArgs) -> Facts {
+    match &args.command {
+        None => Facts {
+            writes: "nothing",
+            long_running: true,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[("<model>", "taktsim schema model")],
+            results: Vec::new(),
+            exits: VIEW_EXITS,
+            example: "taktsim view line.yaml",
+        },
+        Some(ViewCommand::Focus(_)) => Facts {
+            writes: "nothing",
+            long_running: false,
+            budget: None,
+            needs_person: false,
+            input_schemas: &[],
+            results: vec![json(VIEW_FOCUS_FORMAT, "taktsim schema view-focus")],
+            exits: VIEW_FOCUS_EXITS,
+            example: "taktsim view focus weld --at 2h",
         },
     }
 }
@@ -633,7 +672,9 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.seed_unused",
             "run.no_signal_handler",
         ],
-        Command::View(_) => &["run.no_signal_handler", "view.lines_left_out"],
+        Command::View(ViewArgs { command: None, .. }) => {
+            &["run.no_signal_handler", "view.lines_left_out"]
+        }
         Command::WhatIf(_) => &[
             "what_if.not_judged",
             "what_if.windows_differ",
@@ -649,7 +690,11 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             command: StoreCommand::Show(_),
         } => &["store.traces_missing"],
         Command::Validate { .. } => &["model.unused_calendar"],
-        Command::Render { .. }
+        Command::View(ViewArgs {
+            command: Some(ViewCommand::Focus(_)),
+            ..
+        })
+        | Command::Render { .. }
         | Command::Trace { .. }
         | Command::Describe { .. }
         | Command::Schema { .. } => &[],
@@ -744,13 +789,21 @@ pub(crate) fn every_command() -> Vec<Command> {
             model: std::path::PathBuf::new(),
             set: Vec::new(),
         },
-        Command::View(crate::args::ViewArgs {
-            model: std::path::PathBuf::new(),
+    ];
+    let focus = ViewCommand::Focus(crate::args::ViewFocusArgs {
+        component: String::new(),
+        at: None,
+        port: 1,
+    });
+    for command in [None, Some(focus)] {
+        commands.push(Command::View(ViewArgs {
+            command,
+            model: None,
             set: Vec::new(),
             port: None,
             no_open: false,
-        }),
-    ];
+        }));
+    }
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
         commands.push(Command::Compare(crate::args::CompareArgs {
             id,
@@ -815,7 +868,11 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::Validate { .. } => "validate",
         Command::Run(_) => "run",
         Command::Render { .. } => "render",
-        Command::View(_) => "view",
+        Command::View(ViewArgs { command: None, .. }) => "view",
+        Command::View(ViewArgs {
+            command: Some(ViewCommand::Focus(_)),
+            ..
+        }) => "view focus",
         Command::Compare(_) => "compare",
         Command::WhatIf(_) => "what-if",
         Command::Trace {
@@ -833,17 +890,16 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
     }
 }
 
-/// Every command the parser holds, by its full name, groups left out: a group has
-/// no facts and is not a command (ADR-0033 §1).
+/// Every command the parser holds, by its full name. A group that does nothing by itself
+/// has no facts and is not a command (ADR-0033 §1); `view` is both.
 pub(crate) fn leaves(parser: &clap::Command) -> Vec<(String, &clap::Command)> {
     let mut leaves = Vec::new();
     for sub in parser.get_subcommands() {
-        if sub.has_subcommands() {
-            for leaf in sub.get_subcommands() {
-                leaves.push((format!("{} {}", sub.get_name(), leaf.get_name()), leaf));
-            }
-        } else {
+        if !sub.is_subcommand_required_set() {
             leaves.push((sub.get_name().to_owned(), sub));
+        }
+        for leaf in sub.get_subcommands() {
+            leaves.push((format!("{} {}", sub.get_name(), leaf.get_name()), leaf));
         }
     }
     leaves
@@ -1185,9 +1241,15 @@ impl Topic {
         let group = format!("{name} ");
         let asked: Vec<String> = names
             .iter()
-            .filter(|known| **known == name || (!name.is_empty() && known.starts_with(&group)))
+            .filter(|known| !name.is_empty() && known.starts_with(&group))
             .cloned()
             .collect();
+        // `view` is a command itself: its name asks for that one alone.
+        let asked = if names.contains(&name) {
+            vec![name.clone()]
+        } else {
+            asked
+        };
         if asked.is_empty() {
             let line = Diagnostic::error("args.unknown_command", format!("no command `{name}`"))
                 .at("<command>")
@@ -1406,7 +1468,10 @@ fn exit_code_help(codes: impl Iterator<Item = (u8, &'static str)>) -> String {
 /// from here too, so the two cannot drift apart.
 pub(crate) fn schema_type_names(model: &Json) -> Vec<&str> {
     let mut names = schema_names(model);
-    names.insert(SCHEMA_NAMES.len(), "describe");
+    names.splice(
+        SCHEMA_NAMES.len()..SCHEMA_NAMES.len(),
+        ["view-focus", "describe"],
+    );
     names
 }
 

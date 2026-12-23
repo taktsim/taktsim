@@ -519,3 +519,195 @@ fn ending_it_leaves_the_browser_open() {
     assert!(kill(&["-0", browser]), "the browser ended with it");
     assert!(kill(&[browser]));
 }
+
+/// The frame that says where a page is to go, once it comes.
+#[allow(clippy::unwrap_used)] // test helper
+fn sent(page: &mut Page) -> (String, Option<f64>) {
+    loop {
+        let (kind, payload) = page.next();
+        if kind == 6 {
+            let there = json(&payload);
+            let component = there["component"].as_str().unwrap().to_owned();
+            break (component, there["time"].as_f64());
+        }
+    }
+}
+
+/// An agent points to a station: an open page goes there, or the next one opens there.
+#[test]
+fn a_page_goes_where_it_is_sent() {
+    let dir = dir();
+    let (view, _) = View::start(&dir);
+    let port = view.port.to_string();
+    let focus = |args: &[&str]| {
+        let said = dir.taktsim(&[&["view", "focus"], args, &["--port", &port]].concat());
+        (said.code, said.stdout, said.stderr)
+    };
+    // The run is there once a page has it.
+    view.page().recording();
+    let (code, text, _) = focus(&["cut", "--at", "30min"]);
+    let waits = "No page of line.yaml is open: the next one opens at `cut` at 30min.\n";
+    assert_eq!((code, text.as_str()), (0, waits));
+    let mut page = view.page();
+    assert_eq!(sent(&mut page), ("cut".to_owned(), Some(1800.0)));
+
+    let (code, text, _) = focus(&["sink"]);
+    let goes = "The page of line.yaml goes to `sink`.\n";
+    assert_eq!((code, text.as_str()), (0, goes));
+    assert_eq!(sent(&mut page), ("sink".to_owned(), None));
+
+    // Just added, and pointed to before the page can show it. A slow machine may take
+    // longer over the edit than the program waits.
+    save(&dir, "cut.yaml", &CUT.replace("cut", "drill"));
+    let line = LINE.replace("source, cut", "source, drill");
+    save(&dir, "line.yaml", &line);
+    let since = std::time::Instant::now();
+    let (text, said) = loop {
+        let (code, text, said) = focus(&["drill", "--at", "15min", "--format", "json"]);
+        if code == 0 {
+            break (text, said);
+        }
+        assert!(since.elapsed() < PATIENCE, "{said}");
+    };
+    assert_eq!(said, "");
+    let document = json(text.as_bytes());
+    assert_eq!(document["format"], "taktsim-view-focus/1");
+    assert_eq!(document["shown"], "line.yaml");
+    assert_eq!(document["component"], "drill");
+    assert_eq!(document["at"], "15min");
+    assert_eq!(document["pages"], Json::from(1));
+    assert_eq!(sent(&mut page), ("drill".to_owned(), Some(900.0)));
+
+    for (args, kind, found) in [
+        (vec!["weld"], "view.unknown_component", "weld"),
+        (vec!["drill", "--at", "2h"], "view.past_the_end", "2h"),
+    ] {
+        let (code, _, said) = focus(&[args, vec!["--format", "json"]].concat());
+        let error = json(said.as_bytes());
+        assert_eq!((code, error["type"].as_str()), (1, Some(kind)));
+        assert_eq!(error["found"], found);
+    }
+}
+
+/// A page that was just closed, or let go as nobody sees it, does not count: whoever looks
+/// next goes there.
+#[test]
+fn a_page_that_is_closed_is_not_sent_anywhere() {
+    let dir = dir();
+    let (view, _) = View::start(&dir);
+    let port = view.port.to_string();
+    for _ in 0..3 {
+        let mut page = view.page();
+        page.recording();
+        drop(page);
+        let args = ["view", "focus", "sink", "--port", &port, "--format", "json"];
+        let said = dir.taktsim(&args);
+        assert_eq!(said.code, 0, "{}", said.stderr);
+        assert_eq!(said.json()["pages"], Json::from(0));
+        assert_eq!(sent(&mut view.page()), ("sink".to_owned(), None));
+    }
+}
+
+/// A run that stopped has no moment after that.
+#[test]
+fn a_run_that_stopped_ends_there() {
+    let dir = Dir::new();
+    save(&dir, "line.yaml", CLOCK_STOPS);
+    let (view, _) = View::start(&dir);
+    view.page().recording();
+    let port = view.port.to_string();
+    let args = ["view", "focus", "cut", "--at", "30min", "--port", &port];
+    let said = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    let error = json(said.stderr.as_bytes());
+    assert_eq!(
+        (said.code, error["type"].as_str()),
+        (1, Some("view.past_the_end"))
+    );
+}
+
+/// With nothing on the port, or something else, there is no page to move.
+#[test]
+fn focus_needs_a_running_view() {
+    let dir = dir();
+    let other = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = other.local_addr().unwrap().port().to_string();
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
+    let answers = [
+        format!("{head}{{\"pages\": 12, \"shown\": \"line.yaml\"}}"),
+        "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".to_owned(),
+        String::new(),
+    ];
+    let answering = std::thread::spawn(move || {
+        for answer in answers {
+            let (mut stream, _) = other.accept().unwrap();
+            // All of the request, or closing would cut the answer off.
+            let mut request = Vec::new();
+            while !request.ends_with(b"}") {
+                let mut some = [0; 1024];
+                let count = stream.read(&mut some).unwrap();
+                request.extend_from_slice(&some[..count]);
+            }
+            stream.write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    for found in [
+        "another program",
+        "another program",
+        "no answer",
+        "connection refused",
+    ] {
+        let args = ["view", "focus", "cut", "--port", &port, "--format", "json"];
+        let said = dir.taktsim(&args);
+        let error = json(said.stderr.as_bytes());
+        assert_eq!(
+            (said.code, error["type"].as_str()),
+            (7, Some("view.not_running"))
+        );
+        assert_eq!(error["found"], found);
+    }
+    answering.join().unwrap();
+}
+
+/// `focus` is a command of `view`, not the name of a model.
+#[test]
+fn view_and_its_command_are_told_apart() {
+    let dir = dir();
+    for (args, kind, at) in [
+        (vec!["view"], "args.missing_argument", "<model>"),
+        (
+            vec!["view", "focus"],
+            "args.missing_argument",
+            "<component>",
+        ),
+        (
+            vec!["view", "focus", "cut", "--at", "soon"],
+            "args.invalid_value",
+            "--at",
+        ),
+        (
+            vec!["view", "focus", "cut", "--set", "x=1"],
+            "args.unknown_argument",
+            "--set",
+        ),
+    ] {
+        let said = dir.taktsim(&[args.clone(), vec!["--format", "json"]].concat());
+        let error = json(said.stderr.as_bytes());
+        assert_eq!(said.code, 1, "{args:?}");
+        assert_eq!(
+            (error["type"].as_str(), error["path"].as_str()),
+            (Some(kind), Some(at)),
+            "{args:?}"
+        );
+    }
+    let said = dir.taktsim(&["view", "line.yaml", "focus", "cut", "--format", "json"]);
+    let error = json(said.stderr.as_bytes());
+    assert_eq!(
+        (said.code, error["type"].as_str()),
+        (1, Some("args.unknown_argument"))
+    );
+    assert_eq!(error["found"], "focus");
+    // `--format` stands before a command, as with every group.
+    let said = dir.taktsim(&["view", "--format", "json", "focus", "cut", "--port", "1"]);
+    let error = json(said.stderr.as_bytes());
+    assert_eq!(error["type"], "view.not_running");
+}

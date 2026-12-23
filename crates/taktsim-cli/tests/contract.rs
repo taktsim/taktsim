@@ -356,6 +356,7 @@ fn describe_carries_its_format_version_and_schema() {
             "trace query",
             "validate",
             "view",
+            "view focus",
             "what-if"
         ])
     );

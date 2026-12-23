@@ -2,14 +2,15 @@
 //! server's own page the page's files and the recording. A thread for each connection.
 
 use std::io;
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use super::http::{self, Refusal};
+use super::focus;
+use super::http::{self, Asked, Refusal};
 use super::page;
-use super::shown::{Kind, Place, Shown, frame};
+use super::shown::{Kind, Page, Shown, frame};
 
 /// How long a connection may take to say what it wants, from its first byte to its last.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -24,7 +25,7 @@ const CONNECTIONS: usize = 64;
 
 /// The port to try first, so that the address stays the same from one start to the next: a
 /// browser keeps what a page stores per address, port included.
-const USUAL_PORT: u16 = 8300;
+pub(crate) const USUAL_PORT: u16 = 8300;
 
 /// Listens on `port` of this machine, or else on the usual one, or on any free one if
 /// that is taken.
@@ -73,20 +74,24 @@ pub(super) fn serve(listener: &TcpListener, port: u16, shown: &Arc<Shown>) {
 
 fn answer(mut stream: TcpStream, port: u16, shown: &Shown) -> io::Result<()> {
     stream.set_write_timeout(Some(STUCK))?;
-    let request = http::read_head(&mut Hurried {
+    let request = http::read_request(&mut http::Hurried {
         stream: &stream,
         until: Instant::now() + PATIENCE,
     });
-    let path = request
+    let asked = request
         .as_ref()
         .ok_or(Refusal::Malformed)
         .and_then(|request| request.allowed(port));
-    match path {
-        Ok("/recording") => {
+    match asked {
+        Ok(Asked::Recording) => {
             http::begin_stream(&mut stream)?;
-            send_recordings(&mut stream, shown)
+            show(&stream, shown)
         }
-        Ok(path) => match page::file(path) {
+        Ok(Asked::Focus(body)) => match focus::answer(body, shown) {
+            Some(answer) => http::send(&mut stream, "application/json", answer.as_bytes()),
+            None => http::refuse(&mut stream, Refusal::Malformed),
+        },
+        Ok(Asked::File(path)) => match page::file(path) {
             Some((kind, bytes)) => http::send(&mut stream, kind, bytes),
             None => http::refuse(&mut stream, Refusal::NotFound),
         },
@@ -94,29 +99,29 @@ fn answer(mut stream: TcpStream, port: u16, shown: &Shown) -> io::Result<()> {
     }
 }
 
-/// Reads until a moment, however slowly the bytes come.
-struct Hurried<'a> {
-    stream: &'a TcpStream,
-    until: Instant,
+/// Sends what is shown, and all that follows, until the page is gone. A thread of its own
+/// notices that at once: a page says no more after its request, so there is nothing to
+/// read but the end. Writing alone would notice it only seconds later.
+fn show(stream: &TcpStream, shown: &Shown) -> io::Result<()> {
+    let mut page = shown.open();
+    let id = page.id();
+    stream.set_read_timeout(None)?;
+    std::thread::scope(|scope| {
+        std::thread::Builder::new().spawn_scoped(scope, || {
+            let _ = io::copy(&mut &*stream, &mut io::sink());
+            shown.close(id);
+            let _ = stream.shutdown(Shutdown::Both);
+        })?;
+        let sent = send_recordings(&mut &*stream, &mut page);
+        let _ = stream.shutdown(Shutdown::Both);
+        sent
+    })
 }
 
-impl io::Read for Hurried<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        self.stream.set_read_timeout(Some(left))?;
-        self.stream.read(buffer)
-    }
-}
-
-/// Sends what is shown, and all that follows, until the page is gone.
-fn send_recordings(stream: &mut impl io::Write, shown: &Shown) -> io::Result<()> {
+fn send_recordings(stream: &mut impl io::Write, page: &mut Page<'_>) -> io::Result<()> {
     let alive = frame(Kind::Alive, &[]);
-    let mut place = Place::default();
     loop {
-        let next = shown.next(&mut place, ALIVE);
+        let next = page.next(ALIVE);
         stream.write_all(next.as_ref().unwrap_or(&alive))?;
     }
 }
@@ -133,11 +138,11 @@ mod tests {
         let (stream, _) = listener.accept().unwrap();
         let read = |until| {
             let stream = &stream;
-            io::Read::read(&mut Hurried { stream, until }, &mut [0]).unwrap_err()
+            io::Read::read(&mut http::Hurried { stream, until }, &mut [0]).unwrap_err()
         };
         assert_eq!(read(Instant::now()).kind(), io::ErrorKind::TimedOut);
-        // How a system calls it while it waits differs.
-        read(Instant::now() + Duration::from_millis(20));
+        let soon = Instant::now() + Duration::from_millis(20);
+        assert_eq!(read(soon).kind(), io::ErrorKind::TimedOut);
     }
 
     #[test]

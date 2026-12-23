@@ -78,6 +78,7 @@ measurements.
 | [0061](0061-where-the-viewer-calculates.md) | taktsim calculates, the viewer plays a recording | accepted | M29 |
 | [0062](0062-what-draws-the-viewer.md) | What draws the viewer | accepted | M28 |
 | [0063](0063-the-local-server-of-taktsim-view.md) | `taktsim view` serves one page, to this machine only | accepted | M30b |
+| [0064](0064-view-focus.md) | `taktsim view focus` moves the page of a running `taktsim view` | proposed | M32 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,

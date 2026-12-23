@@ -10,6 +10,7 @@
             "run",
             "render",
             "view",
+            "view focus",
             "compare",
             "what-if",
             "trace",
@@ -104,6 +105,7 @@
             "result-summary",
             "comparison-summary",
             "what-if-summary",
+            "view-focus",
             "describe",
             "Assembly",
             "Buffer",
@@ -168,7 +170,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -722,6 +724,99 @@
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The `id` of a component in the model that is shown",
+          "name": "<component>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "string"
+        },
+        {
+          "allowed": [],
+          "help": "The moment, as the time since the start of the run; the page stops there. Without it, the page stays at the moment it shows",
+          "name": "--at",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "duration"
+        },
+        {
+          "allowed": [],
+          "default": "8300",
+          "help": "The port that `taktsim view` said, if it is not 8300",
+          "name": "--port",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim view focus weld --at 2h",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "view.nothing_shown",
+            "view.past_the_end",
+            "view.unknown_component"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "view.not_running"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": false,
+      "name": "view focus",
+      "needs_person": false,
+      "purpose": "Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine",
+      "result_schemas": [
+        {
+          "document": "taktsim-view-focus/1",
+          "format": "json",
+          "schema_command": "taktsim schema view-focus"
+        }
+      ],
+      "warning_types": [],
       "writes": "nothing"
     },
     {

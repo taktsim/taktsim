@@ -201,6 +201,8 @@ fn example_for(command: Option<&clap::Command>) -> String {
             "taktsim compare {} measured.csv --checks line.checks.yaml",
             <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
         ),
+        "view" => "taktsim view line.yaml".to_owned(),
+        "focus" => "taktsim view focus weld --at 2h".to_owned(),
         "what-if" => format!(
             "taktsim what-if {} --target \"throughput(sink) >= 50 parts/h\"",
             <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
@@ -258,6 +260,20 @@ fn command_error(
         .found(found)
         .allowed(commands())
         .example("taktsim describe")
+}
+
+/// A command that stands beside arguments, given with them: `view <model>` or `view focus`.
+pub(crate) fn stands_apart(name: &str, example: &str) -> Diagnostic {
+    Diagnostic::error(
+        "args.unknown_argument",
+        format!(
+            "`{name}` is a command of its own, and what stands before it is an argument of another"
+        ),
+    )
+    .at("<command>")
+    .found(name)
+    .allowed("the arguments of one command")
+    .example(example)
 }
 
 /// The typed line of a parse error.
