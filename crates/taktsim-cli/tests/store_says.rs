@@ -78,6 +78,39 @@ fn an_unused_calendar_of_an_included_file_is_found_there() {
     assert_eq!(warning["line"], Json::from(2));
 }
 
+/// A Source with `releases: orders` that releases none (issue #292): `validate` and `run`
+/// name it, in the file it is in, and both still succeed.
+#[test]
+fn a_source_without_orders_is_a_warning_and_no_error() {
+    let dir = dir();
+    let name = "model.source_without_orders";
+    let parts = "components:\n\
+        - {id: bottles, type: Source, material: bottle, releases: orders}\n\
+        - id: lids\n  type: Source\n  material: lid\n  releases: orders\n";
+    dir.write("parts.yaml", parts);
+    let model = "format: \"1.0\"\nmodel: {name: cartons}\n\
+        experiment: {type: terminating, horizon: 1h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+        materials: [{id: bottle, unit: parts}, {id: lid, unit: parts}]\n\
+        products:\n\
+        - {id: carton, bom: [{material: bottle, qty: 4 parts}, {material: lid, qty: 1 parts}]}\n\
+        orders:\n\
+        - {id: a, product: carton, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02\"}\n\
+        components:\n\
+        - {id: pack, type: Assembly, produces: carton, cycle_time: 1min}\n\
+        - {id: sink, type: Sink}\n\
+        flow: [[bottles, pack, sink], [lids, pack]]\n\
+        include: [parts.yaml]\n";
+    dir.write("cartons.yaml", model);
+    let valid = json(&dir, &["validate", "cartons.yaml"], 0);
+    assert_eq!(valid.json()["valid"], Json::from(true));
+    let warning = said(&valid, name).unwrap();
+    assert_eq!(warning["path"], "components[1].releases");
+    assert!(warning["file"].as_str().unwrap().ends_with("parts.yaml"));
+    assert_eq!(warning["line"], Json::from(6));
+    let run = json(&dir, &["run", "cartons.yaml", "--seed", "1"], 0);
+    assert_eq!(said(&run, name), Some(warning));
+}
+
 /// `run.store` counts the runs reused and kept, and says that nothing is kept of a run a
 /// limit cut short.
 #[test]

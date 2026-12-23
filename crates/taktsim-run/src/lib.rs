@@ -464,9 +464,48 @@ pub fn validate_with<D: Domain>(
     }
 }
 
-/// What a valid model says and may not mean: a calendar that no entry of `shifts` names,
-/// so nothing stops for it (issue #181, finding 22).
+/// What a valid model says and may not mean: a calendar that stops nothing, and a Source
+/// with `releases: orders` that no order reaches.
 fn model_warnings(document: &Document) -> Vec<Diagnostic> {
+    let mut warnings = unused_calendars(document);
+    warnings.extend(sources_without_orders(document));
+    warnings
+}
+
+/// `line` at `place`: its file, line and column.
+fn placed(mut line: Diagnostic, place: &taktsim_model::Place) -> Diagnostic {
+    line.file = place.file().map(str::to_owned);
+    line.line = u64::try_from(place.location().line()).ok();
+    line.column = u64::try_from(place.location().column()).ok();
+    line
+}
+
+/// The Sources with `releases: orders` whose material no order needs as its main part
+/// (issue #292).
+fn sources_without_orders(document: &Document) -> Vec<Diagnostic> {
+    taktsim_components::sources_without_orders(document)
+        .into_iter()
+        .map(|(source, place)| {
+            let id = source.id();
+            let line = Diagnostic::warning(
+                "model.source_without_orders",
+                format!(
+                    "the Source `{id}` releases no order of the list, so with `releases: orders` it makes nothing"
+                ),
+            )
+            .at(format!("{}.releases", source.path()))
+            .found("orders")
+            .allowed(
+                "an order for its material, or for a product that has it as the main part, the first line of `bom`, if no other such Source gives that product or a part on the way. If this list has nothing for it, nothing needs to change. For a part that is not the main one, leave `releases` out, and `release_rule` and a list of `variants` with it: the Source then makes one whenever the next component takes one",
+            );
+            placed(line, &place)
+        })
+        .collect()
+}
+
+/// The calendars that no entry of `shifts` names, so nothing stops for them (issue #181,
+/// finding 22).
+fn unused_calendars(document: &Document) -> Vec<Diagnostic> {
     let unused = taktsim_components::unused_calendars(document);
     let entries = document.components().iter().enumerate();
     entries
@@ -479,7 +518,7 @@ fn model_warnings(document: &Document) -> Vec<Diagnostic> {
                 .iter()
                 .filter(|c| c.place().file() == place.file())
                 .count();
-            let mut line = Diagnostic::warning(
+            let line = Diagnostic::warning(
                 "model.unused_calendar",
                 format!(
                     "no component follows the calendar `{id}`: no entry of `shifts` names it, so it stops nothing and only gives shifts to report by"
@@ -490,10 +529,7 @@ fn model_warnings(document: &Document) -> Vec<Diagnostic> {
             .allowed(format!(
                 "a calendar that an entry of `shifts` names with the components that follow it, as in `shifts: [{{calendar: {id}, applies_to: […]}}]`"
             ));
-            line.file = place.file().map(str::to_owned);
-            line.line = u64::try_from(place.location().line()).ok();
-            line.column = u64::try_from(place.location().column()).ok();
-            line
+            placed(line, place)
         })
         .collect()
 }

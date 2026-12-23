@@ -275,7 +275,8 @@
         }
       ],
       "warning_types": [
-        "model.unused_calendar"
+        "model.unused_calendar",
+        "model.source_without_orders"
       ],
       "writes": "nothing"
     },
@@ -542,6 +543,7 @@
       ],
       "warning_types": [
         "model.unused_calendar",
+        "model.source_without_orders",
         "run.flag_unused",
         "run.large_traces",
         "run.seed_unused",

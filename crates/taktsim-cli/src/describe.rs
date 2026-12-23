@@ -697,6 +697,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         ],
         Command::Run(_) => &[
             "model.unused_calendar",
+            "model.source_without_orders",
             "run.flag_unused",
             "run.large_traces",
             "run.seed_unused",
@@ -719,7 +720,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         Command::Store {
             command: StoreCommand::Show(_),
         } => &["store.traces_missing"],
-        Command::Validate { .. } => &["model.unused_calendar"],
+        Command::Validate { .. } => &["model.unused_calendar", "model.source_without_orders"],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
             ..

@@ -82,7 +82,7 @@ pub use buffer::{Buffer, Discipline};
 pub use calendar::ShiftCalendar;
 pub use flow::{
     Flow, FlowShared, IdealTime, MeanTimes, RENAMED_KPIS, SetupMeans, StationFacts, StatusFact,
-    standard, standard_schema,
+    sources_without_orders, standard, standard_schema,
 };
 pub use inspection::Inspection;
 pub use line::Line;

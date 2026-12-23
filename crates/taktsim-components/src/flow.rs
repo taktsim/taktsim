@@ -29,6 +29,7 @@ use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
 
+pub use self::orders::sources_without_orders;
 pub(crate) use self::orders::{Plan, plans};
 
 mod fixes;
