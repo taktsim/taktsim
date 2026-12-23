@@ -46,7 +46,7 @@ export function* findEvent(
 ): Generator<undefined, number | null> {
   let at = time;
   for (;;) {
-    const tracks = recording.at(at);
+    const tracks = recording.peek(at);
     if (tracks === null) return null;
     const found = nearest(tracks, time, direction, part);
     // What lies before the window is known only in part.

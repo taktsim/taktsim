@@ -37,6 +37,9 @@ type Child = Node | string;
 
 /** More than a high screen shows. */
 const ROWS_AT_ONCE = 32;
+/** Rows out of view that are brought up to date together, and the milliseconds to the next ones. */
+const ROWS_AFTER = 8;
+const AFTER = 20;
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -157,7 +160,8 @@ export class Panel {
       list.append(row);
       observer.observe(row);
     };
-    // Only the rows in view are kept up to date, and those near it. Others are when they come there.
+    // The rows in view, and those near it, are always up to date. The others follow a few at a time, for a search in the
+    // page or a screen reader.
     const inView = new Set<Element>();
     const observer = new IntersectionObserver(
       (changes) => {
@@ -173,6 +177,18 @@ export class Panel {
     const fill = (): void => {
       for (const part of stations.slice(rows.size, rows.size + ROWS_AT_ONCE)) add(part);
       if (rows.size < stations.length) setTimeout(fill);
+      else followAll();
+    };
+    let next = 0;
+    let left = 0;
+    const follow = (): void => {
+      const all = [...rows.values()];
+      for (let i = 0; i < ROWS_AFTER && left > 0; i++, left--) all[next++ % all.length]!();
+      if (left > 0) setTimeout(follow, AFTER);
+    };
+    const followAll = (): void => {
+      if (left === 0) setTimeout(follow, AFTER);
+      left = stations.length;
     };
     fill();
     const node = element(
@@ -201,6 +217,7 @@ export class Panel {
       put(down, String(broken));
       last = { tracks, time };
       for (const row of inView) rows.get(row)!();
+      followAll();
     };
     return { node, update };
   }

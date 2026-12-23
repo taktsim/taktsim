@@ -10,6 +10,7 @@ import { english } from '../src/words.ts';
 
 interface Given {
   id: string;
+  type?: string;
   station?: StationState;
   line?: LineState;
   /** Of how many places are taken. */
@@ -25,9 +26,10 @@ function say(words: Words, ...given: Given[]): string {
   const states = <T>(state: T | undefined) =>
     state === undefined ? null : { at: [30], state: [state], since: [30], working: [true] };
   const parts = given.map(
-    ({ id, on = -1, capacity = 1 }, index) =>
+    ({ id, type, on = -1, capacity = 1 }, index) =>
       ({
         id,
+        type,
         index,
         line: on,
         capacity,
@@ -105,15 +107,21 @@ test('a station that waits for the line to move names what holds the Line up', (
 });
 
 test('an empty Line with a part in front of it waits only for its takt', () => {
-  const empty = (words: Words, feed: Given): string =>
+  const empty = (words: Words, feed: Given, first = 'Machine'): string =>
     say(words, { id: 'final', line: 'empty', wait: { reason: 'unit', on: [1] } }, feed, {
       id: 'body',
+      type: first,
       station: 'starved',
       on: 0,
     });
   const stuck: Given = { id: 'panels', station: 'blocked', wait: { reason: 'room', on: [2] } };
   assert.equal(empty(english, stuck), 'Empty, for 1 min 0 s. The next part enters with the next takt.');
   assert.equal(empty(german, stuck), 'Leer, seit 1 min 0 s. Das nächste Teil kommt mit dem nächsten Takt.');
+  // So does one that lies in a Buffer; but an Assembly may need more of it.
+  const buffer = { id: 'rack', type: 'Buffer', units: 1, capacity: 3 };
+  assert.match(empty(english, buffer), /The next part enters with the next takt\.$/);
+  assert.match(empty(english, buffer, 'Assembly'), /rack holds 1 of 3\.$/);
+  assert.match(empty(english, { ...buffer, units: 0 }), /rack is empty\.$/);
   assert.match(empty(english, { id: 'panels', station: 'busy' }), /panels is still working\.$/);
 });
 

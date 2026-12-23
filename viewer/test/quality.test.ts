@@ -55,6 +55,15 @@ test('a chip that does not tell is relieved after about a second of late picture
   assert.deepEqual(draw(quality, 3, pixels(20), false), ['2']);
 });
 
+test('pictures that are late for the script do not get worse', () => {
+  const quality = new Quality(ALL);
+  for (let i = 0; i < 600; i++)
+    assert.equal(quality.drawn({ passed: i % 3 === 0 ? 16.7 : 33.3, chip: null, work: 14 }), false);
+  // The same without so much work: it is the drawing.
+  let pictures = 0;
+  while (!quality.drawn({ passed: pictures % 3 === 0 ? 16.7 : 33.3, chip: null, work: 2 })) assert.ok(++pictures < 200);
+});
+
 test('a very slow machine does not wait a minute for it', () => {
   assert.deepEqual(draw(new Quality(ALL), 9, pixels(200), false), ['2', '1.5', '1.25', '1']);
 });

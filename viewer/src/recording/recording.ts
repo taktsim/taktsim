@@ -50,6 +50,18 @@ interface Building extends Tracks {
   more: Generator<undefined, void> | null;
 }
 
+/** Tracks around a moment, and new ones on their way that are to take their place. */
+interface Window {
+  tracks: Building | null;
+  fresh: {
+    readonly steps: Generator<undefined, Building>;
+    readonly first: number;
+    readonly last: number;
+    /** The moment they were begun for. */
+    readonly time: number;
+  } | null;
+}
+
 export class BlockRecording implements Recording {
   readonly run: number;
   readonly seed: number | null;
@@ -65,15 +77,11 @@ export class BlockRecording implements Recording {
   #surveyed = 0;
   /** How many blocks have come since the header came last. */
   #came = 0;
-  #tracks: Building | null = null;
-  /** New tracks on their way, and the moment they are for. */
-  #fresh: {
-    readonly steps: Generator<undefined, Building>;
-    readonly first: number;
-    readonly last: number;
-    readonly time: number;
-  } | null = null;
-  /** The last moment that was ready. */
+  /** What is drawn. */
+  #window: Window = { tracks: null, fresh: null };
+  /** What a search looks through, so that the drawing keeps its own meanwhile. */
+  #aside: Window = { tracks: null, fresh: null };
+  /** The last moment that was ready. The tracks that are drawn hold it. */
   #ready = 0;
   /** Per component whether it moves with its Line. */
   readonly #moves: readonly boolean[];
@@ -119,12 +127,18 @@ export class BlockRecording implements Recording {
 
   at(time: number): Tracks | null {
     if (this.#packed.length === 0 || time > this.end) return null;
-    if (!this.#holds(time)) {
-      this.#only(time);
-      while (!this.#holds(time)) this.#toward(time);
-    }
+    this.#adopt(time);
+    this.#read(this.#window, time);
     this.#ready = time;
-    return this.#tracks;
+    return this.#window.tracks;
+  }
+
+  /** The tracks around a moment for somebody who only looks for something: what `moment` tells stays as it was. */
+  peek(time: number): Tracks | null {
+    if (this.#packed.length === 0 || time > this.end) return null;
+    if (this.#holds(this.#window, time)) return this.#window.tracks;
+    this.#read(this.#aside, time);
+    return this.#aside.tracks;
   }
 
   /**
@@ -132,20 +146,38 @@ export class BlockRecording implements Recording {
    * last one that was ready. When `time` is, it reads the block after it, so that playing on needs no pause either.
    */
   moment(time: number): number {
-    if (this.#tracks === null || time > this.end) return time;
+    const window = this.#window;
+    if (window.tracks === null || time > this.end) return time;
+    this.#adopt(time);
     const from = performance.now();
     for (;;) {
-      const there = this.#holds(time);
+      const there = this.#holds(window, time);
       if (there) {
         this.#ready = time;
-        this.#only(time);
-        const ahead = this.#starts[this.#tracks.last + 1];
-        if (ahead === undefined || lastAt(this.#starts, time) < this.#tracks.last) break;
-        this.#toward(ahead, time);
-      } else this.#toward(time);
+        this.#only(window, time);
+        const ahead = this.#starts[window.tracks.last + 1];
+        if (ahead === undefined || lastAt(this.#starts, time) < window.tracks.last) break;
+        this.#toward(window, ahead, time);
+      } else this.#toward(window, time);
       if (performance.now() - from >= (there ? AHEAD : JUMP)) break;
     }
+    if (this.#holds(window, time)) this.#ready = time;
     return this.#ready;
+  }
+
+  /** What a search has found is often where the clock goes next. */
+  #adopt(time: number): void {
+    if (this.#holds(this.#window, time) || !this.#holds(this.#aside, time)) return;
+    this.#window.tracks = this.#aside.tracks;
+    this.#window.fresh = null;
+    this.#aside.tracks = null;
+  }
+
+  /** All at once, until the window holds the moment. */
+  #read(window: Window, time: number): void {
+    if (this.#holds(window, time)) return;
+    this.#only(window, time);
+    while (!this.#holds(window, time)) this.#toward(window, time);
   }
 
   /** The blocks for a moment: the one it lies in, and how far back the tracks must reach. */
@@ -155,22 +187,21 @@ export class BlockRecording implements Recording {
   }
 
   /** Gives up new tracks on their way that would not hold this moment. */
-  #only(time: number): void {
+  #only(window: Window, time: number): void {
     const { last, back } = this.#blocksFor(time);
-    if (this.#fresh !== null && (this.#fresh.first > back || this.#fresh.last < last)) this.#fresh = null;
+    if (window.fresh !== null && (window.fresh.first > back || window.fresh.last < last)) window.fresh = null;
   }
 
-  #holds(time: number): boolean {
+  #holds({ tracks }: Window, time: number): boolean {
     const { last, back } = this.#blocksFor(time);
-    const tracks = this.#tracks;
     return tracks !== null && tracks.first <= back && last <= tracks.last;
   }
 
   /** One piece of work so that the tracks come to hold a moment, and with `also` still hold another. */
-  #toward(time: number, also = time): void {
+  #toward(window: Window, time: number, also = time): void {
     const { last } = this.#blocksFor(time);
     const { back } = this.#blocksFor(also);
-    const tracks = this.#tracks;
+    const { tracks } = window;
     // Playing on adds a block; a jump, or too many blocks, start again.
     if (tracks !== null && tracks.first <= back && last === tracks.last + 1 && last - tracks.first < MOST_BLOCKS) {
       tracks.more ??= this.#append(tracks);
@@ -178,12 +209,14 @@ export class BlockRecording implements Recording {
       return;
     }
     // One that has begun is finished also when the clock has moved on: a hand on the time bar would never see any.
-    this.#fresh ??= { steps: this.#begin(back, last), first: back, last, time: also };
-    const { done, value } = this.#fresh.steps.next();
+    window.fresh ??= { steps: this.#begin(back, last), first: back, last, time: also };
+    const { done, value } = window.fresh.steps.next();
     if (done !== true) return;
-    this.#tracks = value;
-    this.#ready = this.#fresh.time;
-    this.#fresh = null;
+    // A hand that has moved on sees the moment for which it was begun; but a clock that has played on does not go back.
+    const { time: begun } = window.fresh;
+    window.tracks = value;
+    if (window === this.#window && !this.#holds(window, this.#ready)) this.#ready = begun;
+    window.fresh = null;
   }
 
   /** New tracks from one block to another. */
