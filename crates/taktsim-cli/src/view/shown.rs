@@ -83,8 +83,6 @@ pub(super) struct Place {
     recording: u32,
     frames: usize,
     edits: u32,
-    /// It has heard of errors, or of none, since the header.
-    told: bool,
 }
 
 impl Shown {
@@ -206,7 +204,8 @@ impl Shown {
     /// The next frame for a page that has read up to `place`; `None` if there is none
     /// within `patience`. Right after the header comes what is wrong with the last edit, an
     /// empty list if nothing is: a page that comes back need not wait for a long recording
-    /// to know it. Why the run failed comes after its end.
+    /// to know it. Why the run failed comes after its end, and no empty list before it: a
+    /// page that comes back keeps the reason it knows.
     pub(super) fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
         let nothing_new = |state: &mut State| {
             state.recording == place.recording
@@ -225,13 +224,8 @@ impl Shown {
         }
         let of_the_run = state.failed.is_some() && state.errors == state.failed;
         if place.frames > 0 && state.edits != place.edits && !of_the_run {
-            place.told = true;
             place.edits = state.edits;
             return state.errors.clone();
-        }
-        if place.frames > 0 && !place.told {
-            place.told = true;
-            return Some(Arc::clone(&self.well));
         }
         if let Some(frame) = state.frames.get(place.frames) {
             place.frames += 1;
@@ -397,7 +391,7 @@ mod tests {
         shown.add(1, Kind::End, b"e").unwrap();
         shown.failed(1, b"stalled");
         // The page tells a failed run from a broken file by the end that came before.
-        let whole = text(&[(0, "h"), (3, "well"), (2, "e"), (3, "stalled")]);
+        let whole = text(&[(0, "h"), (2, "e"), (3, "stalled")]);
         assert_eq!(read(&shown, &mut place), whole);
         assert_eq!(read(&shown, &mut Place::default()), whole);
         shown.broken(b"broken");

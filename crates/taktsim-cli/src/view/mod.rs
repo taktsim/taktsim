@@ -198,7 +198,7 @@ struct Follower {
     number: u32,
     /// Whether the last version did not load.
     broken: bool,
-    /// The errors of the last version that did not load.
+    /// The errors of the last version, if it did not load.
     said: Vec<Diagnostic>,
 }
 
@@ -226,6 +226,7 @@ impl Follower {
                     self.shown.mended();
                 }
                 self.broken = false;
+                self.said.clear();
             }
             Err(failure) => {
                 if !watch.repeats() || failure.diagnostics != self.said {

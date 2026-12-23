@@ -37,11 +37,12 @@ endian, of what follows), a kind (one byte), and the payload.
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
 heading in the viewer's language (owner, 2026-12-23). A page that connects late gets the current
-recording from its start. Right after each header it hears of the errors, or that there are none, so
-a page that comes back to a long recording does not wait for that. A recording begins with its first
-block. So an edit that does not load, or cannot be run (no seed, say), leaves the last one in place;
-one that changes nothing in the model, such as a comment, starts no new one. Like the recording,
-this is internal: page and program ship together, and it may change in any release.
+recording from its start. Right after each header it hears of the errors of the last edit, or that
+there are none, so a page that comes back to a long recording does not wait for that; why a run
+failed comes only after its end. A recording begins with its first block. So an edit that does not
+load, or cannot be run (no seed, say), leaves the last one in place; one that changes nothing in the
+model, such as a comment, starts no new one. Like the recording, this is internal: page and program
+ship together, and it may change in any release.
 
 A browser allows about six open answers per address. So a hidden page lets go of its own and asks
 again once it is seen: forgotten tabs keep no new one from loading. Six windows in sight at once
