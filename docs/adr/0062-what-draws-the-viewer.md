@@ -1,6 +1,6 @@
 # ADR-0062: What draws the viewer
 
-- Status: accepted (2026-12-23, PR #246)
+- Status: accepted (2026-12-23, PR #246); §6 says how CI copes with noise since M30
 - Changes: spec §10 (the last CI step), §14 (layout, labels, what CI watches, when the load on the
   graphics chip is measured) and §15 (viewer rendering stack)
 
@@ -73,8 +73,14 @@ per pass. More than 10 % above the committed numbers fails.
 
 The script is work for the processor, which CI does have. Script time per picture, long tasks and
 the time of a jump are compared with the base commit, both run in turn on the same machine; more
-than 10 % slower fails, as the spec has it; how it copes with noise is settled in M30. CI also
-takes the visual regression pictures.
+than 10 % slower fails, as the spec has it. The two pages take turns five times and the quickest
+round counts, with nothing drawn, since what else the machine does only makes a round slower. A
+difference below 0.1 ms per picture, 1 ms per jump or 100 ms of long tasks passes whatever its
+share: it is noise, and nobody notices it. For a small model, whose picture takes 0.15 ms, that is
+the limit that counts, not the 10 %. The check is not a required one, because it measures time.
+
+CI also takes the visual regression pictures and compares them with the committed ones. Those are
+of Linux; on Windows CI compares only the counts, because letters are drawn differently there.
 
 The price: a shader that costs more for the same pixels passes CI and is found only on the
 laptop.
@@ -109,7 +115,7 @@ The owner watched both lines play on this laptop: the look holds, and the fan st
 - **The other targets of spec §14:** long tasks, input response, scrubbing and live reload were not
   measured.
 - **A large window.** The drawing area was small; a full screen has several times the pixels.
-- **Windows, Intel graphics, a slower processor, 8 GB of memory.** What stands in: the pictures and
+- **Windows, Intel graphics, a slower processor, 8 GB of memory.** What stands in: the
   counts on CI's Windows machine, and the processor slowed four times in Chrome's developer
   tools in the check before a release. Nothing stands in for Intel graphics; the release says so.
 

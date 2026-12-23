@@ -350,6 +350,112 @@ jobs:
       - run: npx --no-install vitest run --config vite.config.ts
       - run: ../ci/check-viewer.sh
 
+  viewer-pictures:
+    name: viewer pictures (every reference model, reading against the engine)
+    # The page as the real program shows it, in a browser without a graphics
+    # card (spec §14, ADR-0062 §6): every reference model and 500 stations
+    # against the committed pictures, and what drawing them costs. Then what
+    # the page reads in a recording against the engine (ADR-0061 §4).
+    needs: [changes, viewer]
+    if: needs.changes.outputs.rust == 'true'
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No package may run code of its own while it is installed.
+      - run: npm ci --ignore-scripts
+        working-directory: viewer
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+        working-directory: viewer
+      - run: cargo build -p taktsim-cli --locked
+      # For the job viewer-pace.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: taktsim-for-the-viewer
+          path: target/debug/taktsim
+          if-no-files-found: error
+          retention-days: 1
+      - run: node viewer/scripts/pictures.ts --to "$RUNNER_TEMP/pictures"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-that-differ
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+      - if: ${{ !cancelled() }}
+        run: node viewer/scripts/compare.ts
+      # An edit shows within 1 s, and the view and the moment stay (spec §11).
+      - if: ${{ !cancelled() }}
+        run: node viewer/scripts/follow.ts
+
+  viewer-windows:
+    name: viewer on Windows (what drawing costs)
+    # With the tests of Windows: on main, or with the label all-targets. Only
+    # the counts: letters look a little different there.
+    needs: [changes, viewer]
+    if: contains(needs.changes.outputs.run, 'windows')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No package may run code of its own while it is installed.
+      - run: npm ci --ignore-scripts
+        working-directory: viewer
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+        working-directory: viewer
+      - run: cargo build -p taktsim-cli --locked
+      - run: node viewer/scripts/pictures.ts --work
+
+  viewer-pace:
+    name: viewer pace (script time against the base)
+    # Not a required check, as with the benchmarks: it measures time, on a
+    # machine that others use too (ADR-0062 §6).
+    needs: [changes, viewer-pictures]
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      # No package may run code of its own while it is installed.
+      - run: npm ci --ignore-scripts
+        working-directory: viewer
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+        working-directory: viewer
+      # Built once, by the job viewer-pictures.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: taktsim-for-the-viewer
+          path: program
+      - run: chmod +x program/taktsim
+      - name: the page of the base, built and committed there
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE" crates/taktsim-cli/viewer | tar -x -C "$RUNNER_TEMP/base"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+      - run: node viewer/scripts/pace.ts "$RUNNER_TEMP/base/crates/taktsim-cli/viewer"
+        env:
+          TAKTSIM: ${{ github.workspace }}/program/taktsim
+
   docs:
     name: docs (every public item documented, with an example)
     needs: lint

@@ -1,0 +1,273 @@
+// Pictures of the page, compared with those in pictures/ (spec §14, ADR-0062 §6): every reference model as the real
+// program shows it, and the page's other faces. With them, what drawing each one costs, which is the same on every
+// machine. The clock is held, so that the same page gives the same picture.
+//
+//   node scripts/pictures.ts [--update] [--to <folder>] [--work] [<name>...]
+//
+// `--update` takes what is there now as right. `--to` puts the pictures that differ into a folder.
+// `--work` compares only what drawing costs: on Windows the letters look a little different.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Browser, Page } from 'playwright';
+import { browse, load, moment, PICTURES, referenceModels, view } from './program.ts';
+import type { Shown } from './program.ts';
+
+interface Picture {
+  readonly name: string;
+  readonly model: Shown;
+  /** The part of the run at which it is taken; none for a model without a run. */
+  readonly at: number | null;
+  readonly width?: number;
+  readonly height?: number;
+  /** What the person chose before. */
+  readonly settings?: Readonly<Record<string, string>>;
+  /** What the person does then. */
+  readonly does?: (page: Page) => Promise<void>;
+}
+
+const LINE = 'three_level_assembly';
+const press = (selector: string) => (page: Page) => page.click(selector);
+
+const ALL: readonly Picture[] = [
+  ...referenceModels().map((model) => ({ name: model, model, at: 0.4 })),
+  { name: 'reference_load', model: { text: load() }, at: 0.9 },
+  { name: 'light', model: LINE, at: 0.4, settings: { theme: 'light' } },
+  { name: 'station', model: 'chain_failures', at: 0.24, settings: { language: 'de' }, does: press('.station') },
+  { name: 'presentation', model: 'paced_line', at: 0.4, does: press('#present') },
+  { name: 'phone', model: 'paced_line', at: 0.4, width: 390, height: 780 },
+  { name: 'keys', model: 'mm1', at: 0.4, does: press('#help') },
+  {
+    name: 'broken',
+    model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },
+    at: null,
+  },
+];
+
+/**
+ * What a picture may differ by before it counts as another: a channel of a pixel, and the part of the pixels. That is 29
+ * of them; the sign of one station's state has about 55.
+ */
+const CHANNEL = 32;
+const PART = 0.00005;
+/** What drawing may cost more, as a part. */
+const MORE = 0.1;
+
+interface Taken {
+  readonly webp: string;
+  readonly work: string;
+}
+
+interface Work {
+  readonly whole: boolean;
+  readonly size: { readonly width: number; readonly height: number };
+  readonly calls: number;
+  readonly boxes: number;
+  readonly bytes: number;
+  readonly pixels: readonly number[];
+}
+
+const sleep = async (milliseconds: number): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, milliseconds));
+};
+
+async function take(browser: Browser, picture: Picture): Promise<Taken> {
+  const { width = 960, height = 600, settings = {} } = picture;
+  const { at } = picture;
+  const use = async (url: string): Promise<Taken> => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      locale: 'en',
+      reducedMotion: 'no-preference',
+    });
+    const page = await context.newPage();
+    const wrong: string[] = [];
+    page.on('pageerror', (error) => wrong.push(String(error)));
+    page.on('console', (message) => {
+      if (message.type() === 'error') wrong.push(message.text());
+    });
+    page.on('request', (request) => {
+      if (!request.url().startsWith(url) && !request.url().startsWith('data:')) wrong.push(`asks ${request.url()}`);
+    });
+    await page.addInitScript((kept) => {
+      for (const [name, value] of Object.entries(kept)) localStorage.setItem(`taktsim.${name}`, value);
+    }, settings);
+    await page.clock.install({ time: 0 });
+    await page.clock.pauseAt(1000);
+    await page.goto(`${url}?measure`);
+    const measured = page.locator('#measured');
+    const drawn = async (): Promise<Work | null> => {
+      const said = await measured.getAttribute('data-work');
+      return said === null ? null : (JSON.parse(said) as Work);
+    };
+    // Until the whole run is there, or what is wrong with the model.
+    let work = await drawn();
+    for (let turn = 0; at === null ? await page.locator('#notice').isHidden() : work?.whole !== true; turn++) {
+      if (turn > 3000) throw new Error(`${picture.name}: nothing arrives`);
+      await page.clock.runFor(17);
+      work = await drawn();
+      await sleep(10);
+    }
+    await picture.does?.(page);
+    // Until it stands still, at its size: the browser tells the page of a new one when it has drawn it, however long that
+    // takes, and the view glides there.
+    const stage = page.locator('#stage');
+    const fits = async (): Promise<boolean> => {
+      const [size, box] = [(await drawn())?.size, await stage.boundingBox()];
+      return at === null || (Math.abs(size!.width - box!.width) < 1 && Math.abs(size!.height - box!.height) < 1);
+    };
+    await measured.evaluate((element: HTMLElement) => {
+      element.style.visibility = 'hidden';
+    });
+    let png: Buffer = Buffer.alloc(0);
+    for (let turn = 0, still = false; !still; turn++) {
+      if (turn > 50) throw new Error(`${picture.name}: the page does not come to rest`);
+      await sleep(50);
+      await page.clock.runFor(1500);
+      const next = await page.screenshot({ caret: 'hide' });
+      still = next.equals(png) && (await fits());
+      png = next;
+    }
+    work = await drawn();
+    if (wrong.length > 0) throw new Error(`${picture.name}: ${wrong.join('; ')}`);
+    await context.close();
+    const cost = work === null ? '' : [work.calls, work.boxes, work.bytes, ...work.pixels].join(' ');
+    return { webp: await smaller(browser, png), work: cost };
+  };
+  return at === null ? view(picture.model, use) : view(picture.model, use, moment(picture.model, at));
+}
+
+/** The picture as the repository keeps it: a tenth of the size, and the same for the same picture. */
+async function smaller(browser: Browser, png: Buffer): Promise<string> {
+  return onPage(browser, async (page) =>
+    page.evaluate(
+      async (url) => {
+        const image = await createImageBitmap(await (await fetch(url)).blob());
+        const canvas = document.createElement('canvas');
+        [canvas.width, canvas.height] = [image.width, image.height];
+        canvas.getContext('2d')!.drawImage(image, 0, 0);
+        return canvas.toDataURL('image/webp', 0.8);
+      },
+      `data:image/png;base64,${png.toString('base64')}`,
+    ),
+  );
+}
+
+/** The part of the pixels that differ. */
+async function difference(browser: Browser, one: string, other: string): Promise<number> {
+  return onPage(browser, async (page) =>
+    page.evaluate(
+      async ([urls, channel]) => {
+        const [a, b] = await Promise.all(
+          urls.map(async (url) => {
+            const image = await createImageBitmap(await (await fetch(url)).blob());
+            const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, image.width, image.height);
+          }),
+        );
+        if (a!.width !== b!.width || a!.height !== b!.height) return 1;
+        let differ = 0;
+        for (let i = 0; i < a!.data.length; i += 4)
+          if ([0, 1, 2].some((c) => Math.abs(a!.data[i + c]! - b!.data[i + c]!) > channel)) differ++;
+        return (differ * 4) / a!.data.length;
+      },
+      [[one, other], CHANNEL] as const,
+    ),
+  );
+}
+
+async function onPage<T>(browser: Browser, use: (page: Page) => Promise<T>): Promise<T> {
+  const page = await browser.newPage();
+  try {
+    return await use(page);
+  } finally {
+    await page.close();
+  }
+}
+
+const DATA = 'data:image/webp;base64,';
+const COSTS = join(PICTURES, 'work.txt');
+
+function costs(): Map<string, string> {
+  try {
+    const lines = readFileSync(COSTS, 'utf8').split('\n').slice(1);
+    return new Map(
+      lines.filter((line) => line !== '').map((line) => [line.split(' ')[0]!, line.replace(/^\S+ */, '')]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+/** What costs more than it may, or is not told, in words. */
+function dearer(before: string, now: string): string[] {
+  const [a, b] = [before, now].map((one) => (one === '' ? [] : one.split(' ').map(Number))) as [number[], number[]];
+  const name = (i: number): string => ['calls', 'boxes', 'bytes'][i] ?? `pixels of pass ${String(i - 2)}`;
+  // One that is missing, or none where there were some: the page no longer tells it.
+  const wrong = (value: number, known: number): boolean => !(value <= known * (1 + MORE)) || (value === 0 && known > 0);
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i).flatMap((i) => {
+    const [known, value] = [a[i] ?? 0, b[i] ?? NaN];
+    return wrong(value, known) ? [`${name(i)} ${String(known)} to ${String(value)}`] : [];
+  });
+}
+
+const words = process.argv.slice(2);
+const update = words.includes('--update');
+const onlyWork = words.includes('--work');
+const to = words.includes('--to') ? words[words.indexOf('--to') + 1]! : null;
+const names = words.filter((word, i) => !word.startsWith('--') && words[i - 1] !== '--to');
+const chosen = ALL.filter(({ name }) => names.length === 0 || names.includes(name));
+const known = costs();
+const failures: string[] = [];
+const unknown = names.filter((name) => !ALL.some((picture) => picture.name === name));
+if (unknown.length > 0) {
+  console.error(`no such picture: ${unknown.join(', ')}`);
+  process.exit(2);
+}
+// A picture that nobody takes any more checks nothing.
+const kept = [...known.keys(), ...readdirSync(PICTURES).filter((file) => file.endsWith('.webp'))];
+const stale = kept.filter((name) => !ALL.some((picture) => picture.name === name.replace(/\.webp$/, '')));
+if (!update && stale.length > 0) failures.push(`no longer taken, yet kept: ${stale.join(', ')}`);
+const browser = await browse();
+const queue = [...chosen];
+await Promise.all(
+  Array.from({ length: 4 }, async () => {
+    for (let picture = queue.shift(); picture !== undefined; picture = queue.shift()) {
+      const { name } = picture;
+      const { webp, work } = await take(browser, picture);
+      const file = join(PICTURES, `${name}.webp`);
+      const bytes = Buffer.from(webp.slice(DATA.length), 'base64');
+      let before: string | null = null;
+      try {
+        before = DATA + readFileSync(file, 'base64');
+      } catch {
+        // A new picture.
+      }
+      const part = onlyWork || before === webp ? 0 : before === null ? 1 : await difference(browser, before, webp);
+      const more = dearer(known.get(name) ?? '', work);
+      const said = `${name}: ${(part * 100).toFixed(3)} % of the pixels differ`;
+      if (update) {
+        // One that looks the same stays, so that a commit holds only what has changed.
+        if (part > PART) writeFileSync(file, bytes);
+        known.set(name, work);
+      } else if (part > PART || more.length > 0) {
+        failures.push(before === null ? `${name}: a new picture` : [said, ...more].join('; '));
+        if (to !== null) {
+          mkdirSync(to, { recursive: true });
+          writeFileSync(join(to, `${name}.webp`), bytes);
+        }
+      }
+      console.log(said);
+    }
+  }),
+);
+await browser.close();
+
+if (update) {
+  const lines = ALL.map(({ name }) => `${name} ${known.get(name) ?? ''}`.trimEnd());
+  writeFileSync(COSTS, ['# picture, draw calls, boxes, bytes sent, pixels of each pass', ...lines, ''].join('\n'));
+} else if (failures.length > 0) {
+  console.error(`\nNot as in viewer/pictures:\n  ${failures.join('\n  ')}`);
+  console.error('If that is meant: npm run pictures -- --update, look at each picture, and commit them.');
+  process.exitCode = 1;
+}

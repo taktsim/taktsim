@@ -12,6 +12,11 @@ gate_paths=(
   # tests run. ci/check-viewer-settings.sh allows no others.
   viewer/.oxlintrc.json viewer/.oxfmtrc.json viewer/tsconfig.json
   viewer/vite.config.ts viewer/.gitignore
+  # Which models its pictures show, and what they, its time and its reading may
+  # differ by. A picture that changes, and what it costs (viewer/pictures/), is
+  # no gate change.
+  viewer/scripts/program.ts viewer/scripts/pictures.ts
+  viewer/scripts/pace.ts viewer/scripts/compare.ts viewer/scripts/follow.ts
   # What the nightly fuzzing checks (nightly.yml).
   fuzz/src/ fuzz/fuzz_targets/ fuzz/Cargo.toml
   # The benchmarks the instruction-count gate measures (ADR-0016).

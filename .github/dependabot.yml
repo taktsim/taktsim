@@ -50,7 +50,9 @@ updates:
   - package-ecosystem: npm
     # The page of `taktsim view`. An update of three.js or Vite changes the
     # built page: run `npm run build` in viewer/ and commit it, or the check
-    # of the built page fails.
+    # of the built page fails. One of Playwright brings another browser, which
+    # can draw every picture in viewer/pictures/ a little differently: take
+    # them again (viewer/README.md) and look at them.
     directory: /viewer
     schedule:
       interval: monthly

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { movesWithLine, seconds } from '../src/model.ts';
-import { read } from './models.ts';
+import type { ComponentType } from '../src/model.ts';
+import { read, referenceModels } from './models.ts';
 
 test('durations are read in every unit of the format', () => {
   assert.deepEqual(['500ms', '42s', '1.5min', '8h', '2d'].map(seconds), [0.5, 42, 90, 28800, 172800]);
@@ -86,4 +87,22 @@ model: {name: x}
   };
   assert.deepEqual(waits('takt: 60s'), [false, true, false, false, false]);
   assert.deepEqual(waits('setup: 5min'), [false, false, false, false, false]);
+});
+
+/** All of them: one more in the schema does not compile here. */
+const TYPES: Readonly<Record<ComponentType, true>> = {
+  Assembly: true,
+  Buffer: true,
+  Inspection: true,
+  Line: true,
+  Machine: true,
+  ShiftCalendar: true,
+  Sink: true,
+  Source: true,
+  Split: true,
+};
+
+test('the reference models have every type of component, so that the pictures of the page show each', () => {
+  const seen = new Set([...referenceModels.values()].flatMap((model) => model.parts.map((part) => part.type)));
+  assert.deepEqual([...seen].sort(), Object.keys(TYPES).sort());
 });

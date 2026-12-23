@@ -21,6 +21,11 @@
 /viewer/tsconfig.json    @ossScharom
 /viewer/vite.config.ts   @ossScharom
 /viewer/.gitignore       @ossScharom
+/viewer/scripts/pictures.ts @ossScharom
+/viewer/scripts/pace.ts  @ossScharom
+/viewer/scripts/program.ts @ossScharom
+/viewer/scripts/compare.ts @ossScharom
+/viewer/scripts/follow.ts @ossScharom
 # What the instruction-count gate measures (ADR-0016).
 /crates/taktsim-bench/   @ossScharom
 # The placeholder crate published under the project's name (ADR-0032 §6).

@@ -76,6 +76,9 @@ CI runs these gates; all must be green:
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas`, `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, `cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json` and `cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json`, and commit them with the types) |
 | coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
 | viewer | the page of `taktsim view`: TypeScript strict, Oxlint, Oxfmt, its tests with Vitest; fresh generated types; the built page in `crates/taktsim-cli/viewer/` is what `viewer/` builds; licences of its npm packages (`ci/npm-licenses.sh`) and known vulnerabilities in what ships |
+| viewer pictures | the page with every reference model, 500 stations, light, German and on a phone against `viewer/pictures/`, drawn without a graphics card; draw calls, boxes, bytes and pixels of each, where a rise above 10 % fails; what the page reads in a recording against the engine; an edit of each model shows within 1 s, and the view and the moment stay |
+| viewer on Windows | the same counts there, on `main` or with the label `all-targets`; not required |
+| viewer pace | the time of the page's script against the base branch's page. Fails where it is over 10 % slower and by more than anybody notices: 0.1 ms per picture, 1 ms per jump, 100 ms of long tasks (ADR-0062 §6). On a small model only the second counts. Not required, as it measures time |
 | docs | rustdoc without warnings; a code example on every public item; `compile_fail` examples fail with the stated error code |
 | site | the documentation site builds with mdBook, every formula renders, and no link or anchor between its pages is broken (see "Working on the docs") |
 | commits | Conventional Commits, DCO, core changes come with tests |
@@ -85,8 +88,8 @@ CI runs these gates; all must be green:
 
 A pull request that changes only files no build or test reads (`docs/`,
 `website/`, the top-level Markdown files, licences, the site and PR
-workflows) skips lint, test, statistics, msrv, coverage, docs, viewer,
-mutants and benchmarks; the `changes` job says why, and the skipped checks
+workflows) skips lint, test, statistics, msrv, coverage, docs, the viewer's
+jobs, mutants and benchmarks; the `changes` job says why, and the skipped checks
 count as passed. Any other file runs them all, as do the documents that tests
 read and the colours and fonts in `website/theme/`, which the viewer's page is
 built from. The list is in `ci/changes.sh`, its tests in `ci/changes-test.sh`.
@@ -137,6 +140,7 @@ cargo +nightly-2026-10-24 test --workspace --all-features --doc
 npm ci --ignore-scripts
 npm run check && npm test
 npm run build                # commit crates/taktsim-cli/viewer if it changed
+npm run pictures             # after cargo build -p taktsim-cli; viewer/README.md says how to accept a change
 ../ci/npm-licenses.sh
 ```
 
