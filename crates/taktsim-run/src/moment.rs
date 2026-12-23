@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
 use taktsim_components::{Domain, Registry};
-use taktsim_core::{ComponentId, ItemId, TraceRecord};
+use taktsim_core::{ComponentId, Disposal, ItemId, TraceRecord};
 use taktsim_model::Document;
 use taktsim_stats::{Fact, GroupChange, ItemGroups};
 use taktsim_units::{SimDuration, SimTime};
@@ -79,6 +79,8 @@ struct Now {
     arrivals: u64,
     /// Which groups each unit is of, by the rule the KPIs of the orders take.
     groups: ItemGroups,
+    /// The groups that units joined with the record under way.
+    joined: Vec<Changed>,
 }
 
 /// One component at a moment.
@@ -180,6 +182,29 @@ pub struct CycleNow {
     pub work: Option<SimDuration>,
     /// How much of that is done.
     pub done: SimDuration,
+}
+
+/// What a record changed: the rest is in the state after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Changed {
+    /// The state of a component, its units in work or what it changes over to.
+    State(u32),
+    /// The shift of a calendar.
+    Shift(u32),
+    /// A component began a takt.
+    Takt(u32),
+    /// A unit was made, or came to another component.
+    Place(u64),
+    /// The variant, the material or the first order of a unit.
+    Classes(u64),
+    /// A unit is of one more order.
+    Order(u64, u32),
+    /// A unit's cycle began.
+    Started(u64),
+    /// A unit's cycle ended.
+    Finished(u64),
+    /// A unit left the model.
+    Left(u64, Disposal),
 }
 
 impl ComponentNow {
@@ -324,6 +349,13 @@ impl ComponentNow {
             .filter(|state| state.name == *changing)
             .and(self.last_change)
     }
+
+    /// The position of its state in what its type declares, 0 for a type without states.
+    pub(crate) fn state_position(&self) -> usize {
+        self.state
+            .and_then(|state| self.names.iter().position(|name| *name == state.name))
+            .unwrap_or(0)
+    }
 }
 
 impl UnitNow {
@@ -438,6 +470,7 @@ impl<D: Domain> Moment<D> {
                 here: vec![BTreeMap::new(); places.len()],
                 arrivals: 0,
                 groups: ItemGroups::new(),
+                joined: Vec::new(),
             },
             reading: Reading::new(&places),
             places,
@@ -478,6 +511,16 @@ impl<D: Domain> Moment<D> {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn push(&mut self, record: &TraceRecord<'_, D::Message>) -> Result<(), Failure> {
+        self.step(record, &mut |_| {})
+    }
+
+    /// [`push`](Self::push), which also tells `changed` what the record changed, in its
+    /// order.
+    pub(crate) fn step(
+        &mut self,
+        record: &TraceRecord<'_, D::Message>,
+        changed: &mut dyn FnMut(Changed),
+    ) -> Result<(), Failure> {
         let Self {
             places,
             reading,
@@ -494,6 +537,7 @@ impl<D: Domain> Moment<D> {
         };
         reading
             .record::<D>(places, record, &mut |stated| {
+                let change = now.change(&stated);
                 match stated {
                     Stated::Fact(fact) => now.fact(fact)?,
                     Stated::ClassName {
@@ -518,6 +562,10 @@ impl<D: Domain> Moment<D> {
                     }
                     Stated::Shift { calendar, number } => now.component(calendar)?.shift = number,
                 }
+                if let Some(change) = change {
+                    changed(change);
+                }
+                now.joined.drain(..).for_each(&mut *changed);
                 Ok(())
             })
             .map_err(|error| {
@@ -663,6 +711,29 @@ impl<D: Domain> Moment<D> {
         })
     }
 
+    /// The components of the run, in the model's order.
+    pub(crate) fn components(&self) -> &[ComponentNow] {
+        &self.now.components
+    }
+
+    /// The states that the component at `index` can be in.
+    pub(crate) fn states(&self, index: usize) -> &[&'static str] {
+        self.places.states(index)
+    }
+
+    /// The names the model gives the classes of `dimension`, and its groups.
+    pub(crate) fn names_of(&self, dimension: &str) -> Vec<String> {
+        (0..=u16::MAX)
+            .map_while(|class| self.places.class_name(dimension, class))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The names of the groups, such as orders, in the model's order.
+    pub(crate) fn groups(&self) -> impl Iterator<Item = &str> {
+        self.places.orders()
+    }
+
     /// The class of `unit` in `dimension`, such as `variant` or `material`; `None` if it
     /// has none there, or none is known yet: a part that a Source still holds has its
     /// classes from its first move on.
@@ -707,12 +778,74 @@ impl<D: Domain> Moment<D> {
 }
 
 impl Now {
+    /// What `stated`, not yet applied, changes; `None` if nothing, as when a unit's class
+    /// is stated again.
+    fn change(&self, stated: &Stated<'_>) -> Option<Changed> {
+        Some(match *stated {
+            Stated::Fact(fact) => match fact {
+                Fact::Created { item, .. } | Fact::Moved { item, .. } => Changed::Place(item),
+                Fact::Delivered { item, .. } => Changed::Left(item, Disposal::Delivered),
+                Fact::Removed { item, .. } => Changed::Left(item, Disposal::Scrapped),
+                Fact::Consumed { item, .. } => Changed::Left(item, Disposal::Consumed),
+                Fact::State {
+                    resource,
+                    state,
+                    in_progress,
+                    ..
+                } => {
+                    let known = self.known(resource)?;
+                    let same = known.state.is_some_and(|now| {
+                        known.names.get(usize::from(state)) == Some(&now.name)
+                            && now.in_progress == in_progress
+                    });
+                    if same {
+                        return None;
+                    }
+                    Changed::State(resource)
+                }
+                // Before its changeover, whose state then says it.
+                Fact::Change { resource, .. } => {
+                    let known = self.known(resource)?;
+                    let changeover = known.changeover?;
+                    let changes = known.state.is_some() && known.state_position() == changeover;
+                    if !changes {
+                        return None;
+                    }
+                    Changed::State(resource)
+                }
+                Fact::Class {
+                    item,
+                    dimension,
+                    class,
+                } => {
+                    let known = self.units.get(&item)?;
+                    if known.classes.contains(&(dimension, class)) {
+                        return None;
+                    }
+                    Changed::Classes(item)
+                }
+                Fact::Assembled { item, .. } => Changed::Classes(item),
+                Fact::Finished { item, .. } => Changed::Finished(item),
+                Fact::Outcome { .. } | Fact::HeldUp { .. } => return None,
+            },
+            // Where units join groups says what changes.
+            Stated::ClassName { .. } | Stated::Grouped { .. } => return None,
+            Stated::Started { item, .. } => Changed::Started(item),
+            Stated::TaktStarted { resource } => Changed::Takt(resource),
+            Stated::Shift { calendar, .. } => Changed::Shift(calendar),
+        })
+    }
+
     fn unknown(&self, what: &'static str, number: u64) -> BridgeError {
         BridgeError::Unknown {
             what,
             number,
             time: self.time,
         }
+    }
+
+    fn known(&self, place: u32) -> Option<&ComponentNow> {
+        self.components.get(usize::try_from(place).ok()?)
     }
 
     fn component(&mut self, place: u32) -> Result<&mut ComponentNow, BridgeError> {
@@ -754,9 +887,9 @@ impl Now {
 
     /// `item`, just made, was released for `group`.
     fn join(&mut self, item: u64, group: u32) {
-        let units = &mut self.units;
+        let (units, out) = (&mut self.units, &mut self.joined);
         self.groups
-            .join(item, group, |change| joined(units, change));
+            .join(item, group, |change| joined(units, change, out));
     }
 
     /// A cycle of `item` begins at `place`, which must hold it.
@@ -783,8 +916,8 @@ impl Now {
 
     fn fact(&mut self, fact: Fact) -> Result<(), BridgeError> {
         self.apply(fact)?;
-        let units = &mut self.units;
-        self.groups.push(&fact, |change| joined(units, change));
+        let (units, out) = (&mut self.units, &mut self.joined);
+        self.groups.push(&fact, |change| joined(units, change, out));
         Ok(())
     }
 
@@ -878,10 +1011,15 @@ impl Now {
 }
 
 /// Writes to a unit the group it joined. One that left a group has left the model.
-fn joined(units: &mut BTreeMap<u64, UnitNow>, change: GroupChange) {
+fn joined(units: &mut BTreeMap<u64, UnitNow>, change: GroupChange, out: &mut Vec<Changed>) {
     match change {
         GroupChange::Joined { item, group } => {
             if let Some(unit) = units.get_mut(&item) {
+                out.push(if unit.groups.is_empty() {
+                    Changed::Classes(item)
+                } else {
+                    Changed::Order(item, group)
+                });
                 unit.groups.push(group);
             }
         }

@@ -57,6 +57,7 @@ mod metrics;
 mod moment;
 mod order_metrics;
 mod query;
+mod recording;
 mod result;
 mod schemas;
 mod seeds;
@@ -110,6 +111,7 @@ pub use query::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, PageRecord, Scanned, TRACE_FIELDS, TRACE_PAGE_FORMAT,
     TracePage, TraceQuery, query_trace, trace_page_schema,
 };
+pub use recording::{Recorder, RecordingRequest};
 pub use result::{
     Accuracy, AccuracyKind, AccuracyPlan, AccuracyTarget, Metric, MetricValue, Mser5Report, Over,
     PerReplication, Provenance, RESULT_FORMAT, Replicated, ResultDocument, RunEntry,

@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
   (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23.
-  §7 settled by a trial, 2026-12-23
+  §7 settled by a trial, 2026-12-23; the recorder made §2 (the number) and §7 (a block's end)
+  exact, 2026-12-23
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
@@ -30,7 +31,7 @@ starts before the run has ended. The page plays, pauses and jumps by itself; a j
 holds asks nobody.
 
 When the file changes, the run is cancelled once the new version loads, and a new recording
-starts. Each recording has a number, so that the page never mixes two.
+starts. Each recording has a number in its header, and the stream keeps two apart.
 
 ### 3. A block can be read on its own
 
@@ -94,10 +95,9 @@ says so.
 
 ### 7. What the trial settled
 
-- **Blocks.** They arrived in a page while it played without a late frame, and each ends
-  exactly as the next begins. A block ends between two events, once it has as many changes
-  as its state at the start has entries, and at least 16,384. So the states together never weigh
-  more than the changes.
+- **Blocks.** They arrived in a page while it played without a late frame. A block ends between
+  two events, once it has at least 16,384 changes and as many as its first state has entries (one
+  per unit, four per component), or after eight times as many events where little changes.
 - **The trace notes the start of a cycle**, with the working time it takes, and the start of a
   Line's takt. §3 needs both: without the first, a cycle's planned time is known only once it has
   ended. How much is done follows from the notes of the station's state, which say when work
