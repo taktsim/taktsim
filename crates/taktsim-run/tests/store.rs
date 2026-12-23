@@ -58,7 +58,7 @@ fn store_layout_is_pinned() {
         trace.bytes,
         std::fs::metadata(run_dir.join("trace.takt")).unwrap().len()
     );
-    assert_eq!(trace.trace_format, 3);
+    assert_eq!(trace.trace_format, 4);
     assert_eq!(trace.record_format, "taktsim-core/3");
     assert_eq!(trace.message_format, "taktsim-components/4");
     // The document printed and the document stored are the same bytes.

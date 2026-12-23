@@ -151,8 +151,8 @@ explain why; the PR template asks.
 
 ## Fuzzing
 
-`nightly.yml` feeds random input to the three targets in `fuzz/`: `loader`,
-`expression` and `engine`. A failure opens an issue, and the run keeps the
+`nightly.yml` feeds random input to the four targets in `fuzz/`: `loader`,
+`expression`, `engine` and `trace`. A failure opens an issue, and the run keeps the
 input as an artifact. To run it again (Linux, with a C++ compiler):
 
 ```sh

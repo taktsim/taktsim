@@ -61,8 +61,8 @@ taktsim run heavy_clay.yaml --seed 1..30 --no-traces
 taktsim compare <experiment id> test-weeks.csv --checks heavy_clay.checks.yaml
 ```
 
-`--no-traces` matters here: the line makes about 33,000 pieces a day, and the
-trace of one replication over six weeks takes about 670 MB. The comparison
+`--no-traces` saves 1.3 GB here: the line makes about 33,000 pieces a day, and
+the trace of one replication over six weeks takes about 45 MB. The comparison
 exits with code 5: the report says why.
 
 To rebuild the observations from the authors' files, put them in a folder of

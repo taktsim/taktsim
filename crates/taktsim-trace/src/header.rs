@@ -20,9 +20,9 @@ pub const MAGIC: [u8; 8] = *b"TAKT\r\n\x1a\n";
 /// every other version (ADR-0021).
 ///
 /// ```
-/// assert_eq!(taktsim_trace::FORMAT_VERSION, 3);
+/// assert_eq!(taktsim_trace::FORMAT_VERSION, 4);
 /// ```
-pub const FORMAT_VERSION: u16 = 3;
+pub const FORMAT_VERSION: u16 = 4;
 
 /// The name and version of the record layout this build writes and reads:
 /// the kinds of records and their fields after the common prefix (kind,
@@ -36,8 +36,9 @@ pub const FORMAT_VERSION: u16 = 3;
 /// ```
 pub const RECORD_FORMAT: &str = "taktsim-core/3";
 
-/// The most record bytes in one chunk: 64 KiB (ADR-0004). A writer holds at
-/// most one chunk in memory, and a reader too.
+/// The most record bytes in one chunk, before it is packed: 64 KiB
+/// (ADR-0004, ADR-0060). A writer holds at most one chunk in memory, packed
+/// and unpacked, and a reader too.
 ///
 /// ```
 /// assert_eq!(taktsim_trace::CHUNK_CAPACITY, 65_536);
@@ -48,9 +49,10 @@ pub const CHUNK_CAPACITY: usize = 64 * 1024;
 pub(crate) const CHUNK_TAG: u8 = b'C';
 /// Starts the end marker.
 pub(crate) const END_TAG: u8 = b'E';
-/// A chunk's header after its tag: payload length u32, records u32, index
-/// of the first record u64, time of the first record u64 (ns), CRC32 u32.
-pub(crate) const CHUNK_HEADER: usize = 4 + 4 + 8 + 8 + 4;
+/// A chunk's header after its tag: length of the packed records u32, length
+/// of their differences before LZ4 u32, records u32, index of the first
+/// record u64, time of the first record u64 (ns), CRC32 u32.
+pub(crate) const CHUNK_HEADER: usize = 4 + 4 + 4 + 8 + 8 + 4;
 /// The bytes of a chunk's header, tag included, that its CRC32 covers.
 pub(crate) const CHUNK_CRC_OVER: usize = 1 + CHUNK_HEADER - 4;
 /// The end marker after its tag: records u64, events u64, chunks u64, the

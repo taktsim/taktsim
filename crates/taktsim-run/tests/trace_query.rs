@@ -576,7 +576,11 @@ fn a_page_without_age_skips_chunks() {
     let (plain_cursor, aged_cursor) = (skip(plain), skip(aged));
     let path = stored.trace_path();
     let mut bytes = std::fs::read(&path).unwrap();
-    assert!(bytes.len() > 2 * 64 * 1024, "{} bytes", bytes.len());
+    let mut reader =
+        TraceReader::<_, taktsim_components::FlowMessage>::new(bytes.as_slice()).unwrap();
+    while reader.next_record().unwrap().is_some() {}
+    let chunks = reader.summary().unwrap().chunks;
+    assert!(chunks > 2, "{chunks} chunks");
     // Well inside the first chunk's records, after a header of a few hundred bytes.
     bytes[2_000] ^= 0xff;
     std::fs::write(&path, &bytes).unwrap();
@@ -587,6 +591,26 @@ fn a_page_without_age_skips_chunks() {
     assert_eq!(failure.class, FailureClass::Io);
     let failure = stored.page(plain, 200, None).unwrap_err();
     assert_eq!(type_of(&failure), "trace.read", "from the start it is read");
+}
+
+/// A trace an older release stored is another format, not damage (ADR-0060 §6): its
+/// version comes first, so nothing else of it is read.
+#[test]
+fn a_trace_of_an_older_format_is_not_called_damaged() {
+    let stored = Stored::new(LINE);
+    let path = stored.trace_path();
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[8..10].copy_from_slice(&3_u16.to_le_bytes());
+    std::fs::write(&path, &bytes).unwrap();
+    let failure = stored.page(None, 10, None).unwrap_err();
+    assert_eq!(type_of(&failure), "trace.format");
+    assert_eq!(failure.class, FailureClass::Io);
+    let line = &failure.diagnostics[0];
+    assert!(
+        line.message
+            .contains("trace format version 3 is not supported: this build reads version 4 only"),
+        "{line:?}"
+    );
 }
 
 /// An id with no run is `store.unknown_id`; an experiment's id says to query one of

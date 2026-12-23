@@ -12,7 +12,8 @@
 //! - [`TraceWriter`] is the engine's trace sink. It writes a [`Header`]
 //!   (format version, engine version, record and message formats, model
 //!   and system hashes, seed, component ids), then the records in chunks
-//!   of at most [`CHUNK_CAPACITY`] bytes with a CRC32 each, then an end
+//!   of at most [`CHUNK_CAPACITY`] bytes, each packed on its own (ADR-0060)
+//!   and with a CRC32, then an end
 //!   marker with the record counts, the SHA-256 of the record stream
 //!   ([`TraceHash`]) and how the run ended ([`RunEnd`]).
 //! - [`TraceReader`] reads it back record by record and detects damaged,
@@ -20,9 +21,10 @@
 //! - [`replay`] re-executes a run and checks it against its trace at every
 //!   event (spec §7 Layer 3).
 //!
-//! Every field has a fixed width and is little-endian, floats are written
-//! as their bits, and nothing depends on the platform, so the same run
-//! gives the same bytes everywhere. The engine never looks inside messages;
+//! In a record, every field has a fixed width and is little-endian, floats
+//! are written as their bits, and nothing depends on the platform; packing
+//! gives the same bytes on every supported one. So the same run gives the
+//! same file everywhere. The engine never looks inside messages;
 //! a message type becomes storable by implementing [`TraceMessage`].
 //!
 //! ```
@@ -104,6 +106,7 @@ mod codec;
 #[cfg(feature = "golden")]
 pub mod golden;
 mod header;
+mod pack;
 mod read;
 mod record;
 mod replay;

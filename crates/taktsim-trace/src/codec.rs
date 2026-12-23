@@ -620,6 +620,41 @@ impl<'a> Decoder<'a> {
         self.take().map(i64::from_le_bytes)
     }
 
+    /// Reads a variable-length number of a packed chunk (LEB128, ADR-0060).
+    #[inline]
+    pub(crate) fn varint(&mut self) -> Result<u64, DecodeError> {
+        // Most differences take one byte.
+        match self.bytes.get(self.offset) {
+            Some(&byte) if byte < 0x80 => {
+                self.offset += 1;
+                Ok(byte.into())
+            }
+            _ => self.long_varint(),
+        }
+    }
+
+    /// [`varint`](Self::varint) for any length.
+    fn long_varint(&mut self) -> Result<u64, DecodeError> {
+        let mut value = 0;
+        for shift in (0..u64::BITS).step_by(7) {
+            let byte = self.u8()?;
+            let bits = u64::from(byte & 0x7f);
+            if shift == 63 && byte > 1 {
+                break;
+            }
+            value |= bits << shift;
+            if byte < 0x80 {
+                return Ok(value);
+            }
+        }
+        let last = self.bytes[self.offset - 1];
+        Err(self.invalid(
+            "last byte of a variable-length number",
+            last.into(),
+            "0 or 1 as the tenth: the number has 64 bits",
+        ))
+    }
+
     /// Reads a `bool`: 0 or 1.
     ///
     /// # Errors

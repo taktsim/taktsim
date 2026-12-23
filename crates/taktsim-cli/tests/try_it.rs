@@ -607,7 +607,7 @@ fn stored_kib(listing: &str, id: &str) -> u64 {
     kib.trim_end_matches(" KiB").parse().unwrap()
 }
 
-/// Explore more, step 11: the listing shown; without traces, more than ten times less
+/// Explore more, step 11: the listing shown; without traces, less than half the
 /// space; `trace query` on such a run is refused with a command that brings its trace
 /// back, which works; one run of an experiment cannot be removed; the experiment can.
 #[test]
@@ -619,7 +619,7 @@ fn more_11_see_what_is_stored_and_free_the_space() {
     assert_eq!(walk.experiments.len(), 3);
     assert_eq!(&walk.experiments[2], bare);
     assert!(
-        stored_kib(listing, bare) * 10 < stored_kib(listing, traced),
+        stored_kib(listing, bare) * 2 < stored_kib(listing, traced),
         "{listing}"
     );
     // The one run outside both experiments is what `--loose` names and then removes.

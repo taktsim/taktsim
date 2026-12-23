@@ -4,12 +4,13 @@
 # read from the committed JSON Schema. Both are read from the repository each
 # time, so a new model section reaches the fuzzer with its first example.
 # The expressions come from the model files too: every quoted text of one.
+# A trace starts from one small record of each kind, packed by hand (ADR-0060).
 #
-# Usage: ci/fuzz-seeds.sh loader|expression|engine
+# Usage: ci/fuzz-seeds.sh loader|expression|engine|trace
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-target=${1:?usage: ci/fuzz-seeds.sh loader|expression|engine}
+target=${1:?usage: ci/fuzz-seeds.sh loader|expression|engine|trace}
 corpus=fuzz/corpus/$target
 mkdir -p "$corpus"
 
@@ -37,8 +38,22 @@ case "$target" in
     done < <(models | xargs -0 cat | grep -oE "\"[^\"]+\"|(when|if): *[^,}\"]+|[a-z_]+\([^)]*\)" |
       sed -E 's/^(when|if): *//; s/^"(.*)"$/\1/' | LC_ALL=C sort -u)
     ;;
+  trace)
+    # The first byte is where the target puts the rest: 3, the differences of a
+    # chunk; 2, their length (u16) and an LZ4 block of literals. Then kind, time,
+    # length and fields: an event with and without an item, an item created and
+    # disposed of, a note and a decision, each with a message of one byte.
+    for record in '\x01\x00\x06\x00\x02\x01\x01\x02\x00' '\x01\x00\x05\x00\x02\x01\x00\x00' \
+      '\x02\x00\x02\x02\x00' '\x03\x00\x03\x02\x00\x00' '\x04\x00\x02\x02\x00' '\x05\x00\x02\x02\x00'; do
+      length=$((${#record} / 4))
+      n=$((n + 1))
+      printf '%b' "\\x03$record" >"$corpus/seed-$n"
+      n=$((n + 1))
+      printf '%b' "\\x02\\x0$length\\x00\\x${length}0$record" >"$corpus/seed-$n"
+    done
+    ;;
   *)
-    echo "error: no fuzz target \`$target\`; use loader, expression or engine" >&2
+    echo "error: no fuzz target \`$target\`; use loader, expression, engine or trace" >&2
     exit 2
     ;;
 esac
