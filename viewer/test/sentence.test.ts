@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { lastStops } from '../src/events.ts';
 import type { Part } from '../src/model.ts';
 import type { ComponentTrack, LineState, StationState, Tracks, Wait } from '../src/run.ts';
 import { sentence } from '../src/sentence.ts';
@@ -44,7 +45,7 @@ function say(words: Words, ...given: Given[]): string {
       visits: { arrived: inside, left, leftMax: left, unit: inside, from: inside, end: [] },
     } as unknown as ComponentTrack;
   });
-  return sentence(words, parts, parts[0]!, { components } as Tracks, 90).replaceAll('\u00a0', ' ');
+  return sentence(words, parts, parts[0]!, { components, from: 0 } as unknown as Tracks, 90).replaceAll('\u00a0', ' ');
 }
 
 test('a station says what it waits for, and what those do that it waits on', () => {
@@ -101,6 +102,65 @@ test('a station that waits for the line to move names what holds the Line up', (
   assert.equal(held({ line: 'down' }, 'down'), '... glass is broken down.');
   assert.equal(held({ line: 'off' }, 'off'), '... final is off, as planned.');
   assert.equal(held({ line: 'running' }, 'busy'), '...');
+});
+
+test('a Line that is down names the station that stops it', () => {
+  const said = say(
+    english,
+    { id: 'final', line: 'down' },
+    { id: 'body', station: 'held', on: 0 },
+    { id: 'glass', station: 'down', on: 0 },
+  );
+  assert.match(said, /^Broken down, for 1 min 0 s\. glass is broken down\.$/);
+});
+
+test('nobody holds the Line up who waits for it in turn', () => {
+  const said = say(
+    english,
+    { id: 'a', station: 'starved', on: 1, wait: { reason: 'advance', on: [1] } },
+    { id: 'line', line: 'empty', wait: { reason: 'unit', on: [2] } },
+    { id: 'panels', station: 'waiting', wait: { reason: 'room', on: [0] } },
+  );
+  assert.equal(said, 'Waiting for the line to move, for 1 min 0 s.');
+});
+
+/** A station of a Line that has been without work since 30 s, for the reasons given, at 90 s; and its stops and waits. */
+function onLine(from: number, waits: ComponentTrack['waits']): { said: string; since: number[] } {
+  const parts = [
+    { id: 'fluids', index: 0, line: 1, stations: [] },
+    { id: 'final', index: 1, line: -1, stations: [0] },
+  ] as unknown as Part[];
+  const none = { at: [], wait: [] };
+  const state = (name: string) => ({ at: [30], state: [name], since: [30], working: [true] });
+  const components = [
+    { station: state('starved'), line: null, calendar: null, waits },
+    { station: null, line: state('running'), calendar: null, waits: none },
+  ] as unknown as ComponentTrack[];
+  const said = sentence(english, parts, parts[0]!, { components, from } as unknown as Tracks, 90);
+  return {
+    said: said.replaceAll('\u00a0', ' '),
+    since: lastStops(components[0]!, 90, 8).map(({ time }) => time),
+  };
+}
+const FOR_PARTS: Wait = { reason: 'unit', on: [] };
+const FOR_THE_LINE: Wait = { reason: 'advance', on: [1] };
+
+test('the time counts from when the reason began, not the state, and so does the list of stops and waits', () => {
+  // The others it waits on may change; the reason stays.
+  const wait = [FOR_PARTS, FOR_THE_LINE, { ...FOR_THE_LINE }];
+  assert.deepEqual(onLine(0, { at: [30, 80, 85], wait }), {
+    said: 'Waiting for the line to move, for 10 s.',
+    since: [80, 30],
+  });
+  assert.deepEqual(onLine(0, { at: [30, 80], wait: [FOR_THE_LINE, FOR_PARTS] }), {
+    said: 'Waiting for parts, for 10 s.',
+    since: [80, 30],
+  });
+});
+
+test('a reason that is older than what was read of the recording has lasted longer', () => {
+  assert.equal(onLine(50, { at: [50], wait: [FOR_THE_LINE] }).said, 'Waiting for the line to move, for over 40 s.');
+  assert.equal(onLine(20, { at: [20], wait: [FOR_PARTS] }).said, 'Waiting for parts, for 1 min 0 s.');
 });
 
 test('an empty Line whose first station is down names it, and calls nothing late', () => {

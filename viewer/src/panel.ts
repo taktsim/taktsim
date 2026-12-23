@@ -7,7 +7,7 @@ import { isBuffer } from './layout.ts';
 import type { Part } from './model.ts';
 import { STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
-import { doingAt, sentence } from './sentence.ts';
+import { doingAt, lasted, sentence } from './sentence.ts';
 import {
   countInside,
   cycleProgress,
@@ -165,7 +165,7 @@ export class Panel {
         if (now === null) continue;
         setSign(sign, now.sign);
         button.classList.toggle('down', now.sign === 'down');
-        put(state, now.quiet ? now.words : words.since(now.words, duration(time - now.since)));
+        put(state, now.quiet ? now.words : words.since(now.words, lasted(words, now, time)));
         if (track.station !== null) put(share, words.working(percent(sharesSoFar(tracks, track, time).busy)));
       }
     };

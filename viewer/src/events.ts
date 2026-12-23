@@ -79,6 +79,28 @@ export interface Happening {
 
 const RUNS: readonly string[] = ['busy', 'running', 'working'];
 
+/** Where a station of a Line went on waiting from one moment to before another, but for something else; latest first. */
+function changes(
+  { station, waits }: ComponentTrack,
+  from: number,
+  till: number,
+  time: number,
+  state: string,
+): Happening[] {
+  if (station === null) return [];
+  const found: Happening[] = [];
+  let i = lastAt(waits.at, from);
+  let reason = waits.wait[i]?.reason;
+  for (i++; i < waits.at.length && waits.at[i]! < till && waits.at[i]! <= time; i++) {
+    const next = waits.wait[i]?.reason;
+    if (next === undefined || next === reason) continue;
+    if (reason !== undefined && waits.at[i]! < (waits.at[i + 1] ?? Infinity))
+      found.unshift({ time: waits.at[i]!, state });
+    reason = next;
+  }
+  return found;
+}
+
 /** The last stops and waits of a component, latest first. */
 export function lastStops(component: ComponentTrack, time: number, most: number): Happening[] {
   const found: Happening[] = [];
@@ -88,7 +110,8 @@ export function lastStops(component: ComponentTrack, time: number, most: number)
     const state = track.state[i]!;
     // An entry can repeat its state, when only the work in it changed. One that another follows at once never held.
     if (RUNS.includes(state) || state === track.state[i - 1] || track.at[i + 1] === track.at[i]) continue;
+    found.push(...changes(component, track.at[i]!, track.at[i + 1] ?? Infinity, time, state));
     found.push({ time: track.since[i]!, state });
   }
-  return found;
+  return found.slice(0, most);
 }
