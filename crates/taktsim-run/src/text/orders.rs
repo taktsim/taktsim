@@ -9,8 +9,8 @@ use std::fmt::Write as _;
 use taktsim_components::Kpi;
 use taktsim_units::SimDuration;
 
-use super::numbers::{duration, duration_plain, number_plain, percent_places};
-use super::run::{Style, columns, half_width, label, value_text, whole};
+use super::numbers::{duration, duration_plain, half_width, number_plain, percent_places};
+use super::run::{Style, columns, label, value_text, whole};
 use super::words;
 use crate::ending::STANDSTILL;
 use crate::metrics::ORDER;
@@ -499,7 +499,7 @@ fn signed(metric: &Metric, value: &MetricValue) -> String {
     let early = value.value.as_f64().filter(|x| *x < 0.0);
     match early.and_then(|x| SimDuration::from_secs_f64(-x).ok()) {
         Some(time) => {
-            let half = half_width(value).and_then(|h| SimDuration::from_secs_f64(h).ok());
+            let half = half_width(&value.accuracy).and_then(|h| SimDuration::from_secs_f64(h).ok());
             format!("-{}", duration(time, half))
         }
         None => value_text(metric, value, Style::Technical),

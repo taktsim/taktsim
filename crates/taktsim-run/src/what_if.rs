@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{Domain, Kpi, Registry};
-use taktsim_model::{ChangeKind, ExperimentKind, Json, changes};
+use taktsim_model::{ChangeKind, ExperimentKind, Json, changes, suggest_part};
 use taktsim_stats::{
     ConfidenceLevel, Difference, DifferenceMethod, DifferenceVerdict, NoInterval, Probability,
     Side, clopper_pearson, paired_difference, verdict, welch_difference,
@@ -1721,7 +1721,7 @@ fn unknown_metric(
         line.file = Some(run.reader.argument.to_owned());
         return line;
     }
-    let (allowed, example) = if names.contains(&selector.name()) {
+    let (allowed, example, close) = if names.contains(&selector.name()) {
         label_fix(selector, rows)
     } else if let Some(new) = renamed(selector.name()).filter(|new| names.contains(&new.as_str())) {
         // As asked, under the name it has now.
@@ -1729,21 +1729,26 @@ fn unknown_metric(
             .text()
             .find('[')
             .map_or("", |at| &selector.text()[at..]);
-        (names.join(", "), format!("{new}{labels}"))
+        (names.join(", "), format!("{new}{labels}"), true)
     } else {
-        let example = closest(selector.name(), &names).unwrap_or_else(|| {
-            names
-                .first()
-                .copied()
-                .unwrap_or("throughput(sink)")
-                .to_owned()
-        });
-        (names.join(", "), example)
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        let nearest = suggest_part(selector.name(), sorted);
+        let close = nearest.is_some();
+        let first = || names.first().copied().unwrap_or("throughput(sink)");
+        let example = nearest.unwrap_or_else(|| first().to_owned());
+        (names.join(", "), example, close)
+    };
+    // Only for a name close to the one asked: any other is an example of what is allowed.
+    let hint = if close {
+        format!("; did you mean `{example}`?")
+    } else {
+        String::new()
     };
     let mut line = Diagnostic::error(
         "what_if.unknown_metric",
         format!(
-            "`{}` matches no row of the {side} result {}; did you mean `{example}`?",
+            "`{}` matches no row of the {side} result {}{hint}",
             selector.text(),
             run.id
         ),
@@ -1757,8 +1762,9 @@ fn unknown_metric(
 }
 
 /// For a metric that exists with labels no row holds: the labels its rows hold, those
-/// of the label asked first, and the selector with the closest value of it.
-fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String) {
+/// of the label asked first, and the selector with the closest value of it. With whether
+/// that value is close, not only an example.
+fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bool) {
     let of_metric: Vec<&Row<'_>> = rows
         .iter()
         .filter(|r| r.metric.name == selector.name())
@@ -1775,7 +1781,7 @@ fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String) {
             .first()
             .cloned()
             .unwrap_or_else(|| selector.name().to_owned());
-        return (pairs.join(", "), example);
+        return (pairs.join(", "), example, false);
     };
     let values: BTreeSet<&str> = of_metric
         .iter()
@@ -1790,16 +1796,18 @@ fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String) {
         let example = of_metric
             .first()
             .map_or_else(|| selector.name().to_owned(), |r| row_name(r));
-        return (format!("the labels {}", labels.join(", ")), example);
+        return (format!("the labels {}", labels.join(", ")), example, false);
     }
     let values: Vec<&str> = values.into_iter().collect();
-    let closest = closest(value, &values).unwrap_or_else(|| values[0].to_owned());
+    let nearest = suggest_part(value, values.iter().copied());
+    let close = nearest.is_some();
+    let nearest = nearest.unwrap_or_else(|| values[0].to_owned());
     let fixed: Vec<String> = selector
         .labels()
         .iter()
         .map(|(l, v)| {
             if l == label {
-                format!("{l}={closest}")
+                format!("{l}={nearest}")
             } else {
                 format!("{l}={v}")
             }
@@ -1812,33 +1820,8 @@ fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String) {
             .collect::<Vec<_>>()
             .join(", "),
         format!("{}[{}]", selector.name(), fixed.join(",")),
+        close,
     )
-}
-
-/// The closest of `names` to `word` by edit distance, if close.
-fn closest(word: &str, names: &[&str]) -> Option<String> {
-    let distance = |a: &str, b: &str| -> usize {
-        let b: Vec<char> = b.chars().collect();
-        let mut row: Vec<usize> = (0..=b.len()).collect();
-        for (i, ca) in a.chars().enumerate() {
-            let mut previous = row[0];
-            row[0] = i + 1;
-            for (j, cb) in b.iter().enumerate() {
-                let current = row[j + 1];
-                row[j + 1] = (previous + usize::from(ca != *cb))
-                    .min(row[j] + 1)
-                    .min(current + 1);
-                previous = current;
-            }
-        }
-        row[b.len()]
-    };
-    names
-        .iter()
-        .map(|n| (distance(word, n), *n))
-        .filter(|(d, n)| *d <= n.len().max(word.len()) / 3 + 1)
-        .min()
-        .map(|(_, n)| n.to_owned())
 }
 
 /// A target's entry, or `None` with its errors pushed.

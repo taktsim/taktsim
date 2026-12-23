@@ -1450,7 +1450,8 @@ mod tests {
                     LoadErrorKind::UnknownField {
                         field: "c".into(),
                         allowed: vec!["a".into(), "b".into()],
-                        suggestion: Some("a".into())
+                        // One letter for another is no typo of it.
+                        suggestion: None,
                     }
                 ),
                 (

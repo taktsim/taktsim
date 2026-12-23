@@ -435,6 +435,37 @@ fn selectors_name_rows_or_are_refused() {
         failure.diagnostics[0].example.as_deref(),
         Some("throughput(sink)")
     );
+    // A part of a name is enough, and "did you mean" is only said of a close one.
+    let hint = |selector: &str| {
+        let failure = ask(&store, &base, Some(&other), &[selector], &[]).unwrap_err();
+        let line = &failure.diagnostics[0];
+        let example = line.example.clone().unwrap();
+        (
+            line.message.contains(&format!("did you mean `{example}`?")),
+            example,
+        )
+    };
+    for (asked, meant) in [
+        ("throughput", "throughput(sink)"),
+        ("tput(sink)", "throughput(sink)"),
+        ("output(sink)", "throughput(sink)"),
+        ("lead_time", "lead_time(sink)"),
+        ("lead(sink)", "lead_time(sink)"),
+        ("delivered", "delivered(sink)"),
+        ("wip", "wip()"),
+        (
+            "state_shares(weld)[state=block]",
+            "state_shares(weld)[state=blocked]",
+        ),
+        (
+            "state_shares(weld)[state=star]",
+            "state_shares(weld)[state=starved]",
+        ),
+    ] {
+        assert_eq!(hint(asked), (true, meant.to_owned()), "{asked}");
+    }
+    assert!(!hint("cost").0);
+    assert!(!hint("state_shares(weld)[state=x]").0);
     let failure = ask(
         &store,
         &base,

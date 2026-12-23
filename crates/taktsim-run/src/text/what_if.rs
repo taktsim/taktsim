@@ -13,13 +13,13 @@ use taktsim_units::SimDuration;
 use super::Detail;
 use super::numbers::{
     MAX_DECIMALS, decimals_for, duration, duration_places, duration_plain, duration_rounded,
-    first_digit, fixed, number, number_plain, percent_places, percent_rounded, plain_places,
-    rounded, trimmed,
+    first_digit, fixed, half_width, number, number_plain, percent_places, percent_rounded,
+    plain_places, rounded, scale, trimmed,
 };
 use super::words::{self, count, without_references};
 use crate::diagnostic::Diagnostic;
 use crate::metrics::ORDER;
-use crate::result::{Accuracy, AccuracyKind};
+use crate::result::Accuracy;
 use crate::what_if::{SHARE_OF_ORDERS, WhatIfResponse};
 use crate::what_if_document::{
     ChangeEntry, LabelMap, Pairing, TargetSide, ValueEntry, WhatIfDocument, WhatIfRun,
@@ -498,34 +498,6 @@ fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
     }
 }
 
-/// What a value in `unit` is multiplied by to print it: a share as percent, a rate per
-/// hour.
-fn scale(unit: &str) -> f64 {
-    match unit {
-        "share" => 100.0,
-        unit if unit.ends_with("/s") => 3600.0,
-        _ => 1.0,
-    }
-}
-
-/// The half-width of a side's interval, if it has one above zero.
-fn side_half_width(accuracy: &[Accuracy]) -> Option<f64> {
-    accuracy.iter().find_map(|a| match &a.kind {
-        AccuracyKind::Sampling(interval)
-            if interval.half_width > 0.0 && interval.half_width.is_finite() =>
-        {
-            Some(interval.half_width)
-        }
-        AccuracyKind::Sampling(_)
-        | AccuracyKind::None { .. }
-        | AccuracyKind::Binomial { .. }
-        | AccuracyKind::Censored { .. }
-        | AccuracyKind::PartlyUndefined { .. }
-        | AccuracyKind::IdealTimeNotStated { .. }
-        | AccuracyKind::Unknown { .. } => None,
-    })
-}
-
 /// The half-width of the difference's own 95 % interval, if it has one above zero.
 fn difference_half_width(value: &ValueEntry) -> Option<f64> {
     value
@@ -579,8 +551,8 @@ fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Optio
 fn sides_text(value: &ValueEntry) -> String {
     let unit = value.unit.as_str();
     let (base_hw, other_hw) = (
-        side_half_width(&value.base.accuracy),
-        side_half_width(&value.other.accuracy),
+        half_width(&value.base.accuracy),
+        half_width(&value.other.accuracy),
     );
     let print = |places| {
         (
@@ -1429,7 +1401,7 @@ fn values_table(values: &[ValueEntry]) -> String {
                 value.map_or_else(
                     || "undefined".to_owned(),
                     |x| {
-                        let hw = side_half_width(accuracy).map(|h| h * factor);
+                        let hw = half_width(accuracy).map(|h| h * factor);
                         format!("{} {unit}", number(x * factor, hw))
                     },
                 )
