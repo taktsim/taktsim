@@ -16,7 +16,7 @@ release and download the archive for your computer, and `SHA256SUMS`:
 | Linux, 64-bit Intel or AMD | `taktsim-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, 64-bit ARM | `taktsim-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 
-`<version>` is the release's version, such as `0.3.0`. Each archive holds one
+`<version>` is the release's version, such as `0.3.1`. Each archive holds one
 folder of the same name, with the program (`taktsim`, or `taktsim.exe` on Windows),
 its two licence texts and a short `README.txt`.
 

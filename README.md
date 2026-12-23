@@ -13,7 +13,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.3.0.** taktsim runs factory models from the command line
+> **Version 0.3.1.** taktsim runs factory models from the command line
 > and from Rust, installed with cargo or downloaded ready to run. See [where it stands](#where-it-stands)
 > and the [roadmap](docs/roadmap.md).
 
@@ -124,8 +124,8 @@ may change in any release before 1.0. Add the two crates:
 
 ```toml
 [dependencies]
-taktsim-components = "0.3.0"
-taktsim-run = "0.3.0"
+taktsim-components = "0.3.1"
+taktsim-run = "0.3.1"
 ```
 
 put this in `src/main.rs`, `line-a.yaml` beside `Cargo.toml`, and
@@ -225,7 +225,7 @@ approach.
 
 ## Where it stands
 
-**Works today** (v0.3.0)
+**Works today** (v0.3.1)
 
 - Lines of Sources, Machines, Buffers, Inspections, Assemblies, Splits and Sinks; machines that
   break down, set up between variants, or take several parts at once; a

@@ -20,7 +20,8 @@ done.
 
 **Next**, in this order:
 
-1. **the release of 0.3.1**, fixes only; the fixes are merged;
+1. **the release of 0.3.1**, fixes only: its pull request #242 is merged, and
+   what is left are the owner's steps ([`docs/releasing.md`](releasing.md));
 2. **v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
 
 The review of the architecture is done: no rebuild is needed before v0.4, and
