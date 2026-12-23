@@ -3,6 +3,9 @@
 
 use taktsim_model::{Encode, Json};
 
+use super::Reach;
+use super::motion::Placed;
+
 /// How far to the right, to the front and up.
 pub(super) type Point = [f64; 3];
 
@@ -248,6 +251,30 @@ impl Solid {
                 up: turn.way(*up),
                 taper: *taper,
             },
+        }
+    }
+
+    /// How far it reaches at most where it is moved to: a round end as a full round.
+    pub(super) fn around(&self, placed: &Placed) -> Reach {
+        match self {
+            Self::Block(corners) => Reach::of(corners.iter().map(|corner| placed.point(*corner))),
+            Self::Round {
+                from,
+                to,
+                across,
+                up,
+                taper,
+            } => {
+                let [across, up] = [across, up].map(|way| placed.way(*way));
+                let far: Point = std::array::from_fn(|axis| {
+                    (across[axis] * across[axis] + up[axis] * up[axis]).sqrt()
+                });
+                let ends = [(from, far), (to, scaled(far, *taper))];
+                Reach::of(ends.into_iter().flat_map(|(middle, far)| {
+                    let middle = placed.point(*middle);
+                    [sub(middle, far), add(middle, far)]
+                }))
+            }
         }
     }
 

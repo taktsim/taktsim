@@ -302,7 +302,7 @@ impl Decode for Lit {
 }
 
 /// How many motions a part follows at most: a hand, an arm and what that stands on.
-const MOST_JOINTS: usize = 3;
+pub(super) const MOST_JOINTS: usize = 3;
 
 /// The motions that a part follows, one after the other.
 pub(super) struct Moves(pub(super) Vec<String>);

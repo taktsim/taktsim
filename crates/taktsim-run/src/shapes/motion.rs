@@ -3,7 +3,7 @@
 use taktsim_model::{Encode, Fields, Json, Record};
 
 use super::solid::{Along, Point, Turn, add, numbers, rounded, scaled, sub};
-use super::values::{At, Degrees, Share, Step, Steps, words};
+use super::values::{At, Degrees, MOST_JOINTS, Share, Step, Steps, words};
 use super::{exactly_one, not_both};
 
 /// What a motion does within a cycle.
@@ -233,29 +233,52 @@ impl Motion {
     }
 }
 
-/// The most moments of a cycle that are looked at.
-const MOST_MOMENTS: f64 = 8192.0;
 /// The end of each axis.
-const AXES: [Point; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+pub(super) const AXES: [Point; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// Where all that follows some motions is at one moment. Slides, turns and growth keep straight
 /// lines straight: where the axes go, all goes.
+#[derive(Debug, Clone, Copy)]
 pub(super) struct Placed {
     middle: Point,
     axes: [Point; 3],
 }
 
 impl Placed {
+    fn by(motion: &Motion, share: f64) -> Self {
+        let out = motion.when.out(share);
+        let middle = motion.at([0.0; 3], out);
+        let axes = AXES.map(|axis| sub(motion.at(axis, out), middle));
+        Self { middle, axes }
+    }
+
+    /// First this, and then what `next` does.
+    pub(super) fn then(&self, next: &Self) -> Self {
+        Self {
+            middle: next.point(self.middle),
+            axes: self.axes.map(|axis| next.way(axis)),
+        }
+    }
+
+    /// Where a way from one place to another leads.
+    pub(super) fn way(&self, [right, front, up]: Point) -> Point {
+        let [first, second, third] = &self.axes;
+        std::array::from_fn(|axis| first[axis] * right + second[axis] * front + third[axis] * up)
+    }
+
     pub(super) fn point(&self, point: Point) -> Point {
-        let ways = self.axes.iter().zip(point);
-        ways.fold(self.middle, |sum, (axis, far)| add(sum, scaled(*axis, far)))
+        add(self.middle, self.way(point))
     }
 }
 
-/// The course of a cycle for what follows one motion after the other, moment by moment. Each
-/// motion alone goes farther than all together do, so the whole cycle is gone through: between
-/// two marks at least 32 moments, and one for each degree that is turned.
-pub(super) fn on_the_way(motions: &[&Motion]) -> impl Iterator<Item = Placed> {
+/// The most moments of a cycle that are looked at.
+const MOST_MOMENTS: f64 = 8192.0;
+
+/// The course of a cycle for a shape with parts on several joints: where each of its motions is,
+/// moment by moment, the same moments for all. Each motion alone goes farther than all together
+/// do, so the whole cycle is gone through: between two steps of any motion at least 32 moments,
+/// and one for each degree that a part turns, thinned out alike where that makes too many.
+pub(super) fn on_the_way(motions: &[&Motion]) -> Vec<Vec<Placed>> {
     let mut marks: Vec<f64> = motions
         .iter()
         .flat_map(|motion| motion.when.marks())
@@ -270,7 +293,9 @@ pub(super) fn on_the_way(motions: &[&Motion]) -> impl Iterator<Item = Placed> {
             }
             Way::Slide(_) | Way::Grow(_) => 0.0,
         });
-        turned.sum::<f64>().max(32.0)
+        let mut turned: Vec<f64> = turned.collect();
+        turned.sort_by(|one, other| other.total_cmp(one));
+        turned.iter().take(MOST_JOINTS).sum::<f64>().max(32.0)
     };
     let stretches: Vec<([f64; 2], f64)> = marks
         .array_windows()
@@ -287,17 +312,13 @@ pub(super) fn on_the_way(motions: &[&Motion]) -> impl Iterator<Item = Placed> {
         })
         .chain([1.0])
         .collect();
-    shares.into_iter().map(|share| {
-        let at = |point: Point| {
-            let each = motions.iter();
-            each.fold(point, |point, motion| {
-                motion.at(point, motion.when.out(share))
-            })
-        };
-        let middle = at([0.0; 3]);
-        let axes = AXES.map(|axis| sub(at(axis), middle));
-        Placed { middle, axes }
-    })
+    let course = |motion: &&Motion| {
+        shares
+            .iter()
+            .map(|share| Placed::by(motion, *share))
+            .collect()
+    };
+    motions.iter().map(course).collect()
 }
 
 impl Encode for Motion {

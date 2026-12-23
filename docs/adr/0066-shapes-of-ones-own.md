@@ -85,7 +85,8 @@ real lines with it.
 An unknown key is an error. So is a name that is used and nowhere described, and a part that leaves
 `size` by more than 0.001, at rest or in motion, as it would stand in its neighbour. Several joints
 are followed through the cycle by samples: between two steps at least 32, and one for each degree
-that is turned. Limits, which only rise within a version:
+that is turned, at most 8,192 in a cycle and spread evenly where that is too few. Limits, which only
+rise within a version:
 
 | | At most |
 | --- | --- |
