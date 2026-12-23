@@ -604,10 +604,10 @@ In this order:
 | The domain framework in a crate of its own | when the first component package that is not a production line comes, not before v0.4 |
 | Which other internals the crates export, and a rule for `#[non_exhaustive]` | before v1.0 |
 
-Not before v0.4: the narrower interval for `compare` over shifts (issue #143),
-which stays open without a version. The additions that issue #181 asks for,
-such as one section of the model's schema at a time and what each metric
-means, fit beside any milestone.
+The narrower interval for `compare` over shifts (issue #143) was measured and
+rejected (2026-12-23, PR #285). What issue #181 still asked for is done or
+dropped (2026-12-23); one item, a table of error names, is in the list "Left by
+the review of the architecture".
 
 ### v0.4 acceptance criteria → where they are proven
 
@@ -942,18 +942,18 @@ What stays of issue #162. None of it changes what a user gets today.
   `heavy_clay.yaml`.
 - **When `compare` is next changed:** its own times and conversions replaced by
   the shared ones.
-- **With what issue #181 still asks for,** each an addition: one table of error
-  names; `5 items` accepted on input; the defaults of `--max-memory-mib`,
-  `--threads` and `--store` as fields; one helper for "did you mean".
 - **With M31's reasons:** the text view stops keeping its own list of states that a
   station may never reach.
-- **In the docs:** one sentence on the two meanings of `package_version`.
-- **Before v1.0:** which internals the crates export, and a rule for
-  `#[non_exhaustive]`.
+- **Before v1.0:** which internals the crates export, a rule for
+  `#[non_exhaustive]`, and one table of error names, from which `describe` lists
+  them, with the keys that each error always has (`found`, `allowed`, `example`).
 - **With a second domain:** the domain framework in a crate of its own. Until
   then new code there does not import from the production components.
 - **Closed without work:** splitting the big files for its own sake, `--set` with
-  positions in a list, and bare numbers for shares in private signatures.
+  positions in a list, bare numbers for shares in signatures, `5 items` as
+  a second word for `5 parts` (the error offers the right one), and the defaults of
+  `--max-memory-mib`, `--threads` and `--store` as fields (the last two depend on the
+  machine and the folder; the help states all three).
 
 ### Known gaps, in no plan (2026-12-20)
 
