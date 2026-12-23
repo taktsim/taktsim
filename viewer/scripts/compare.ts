@@ -84,6 +84,7 @@ function compareState(
   tracks: Tracks,
   track: ComponentTrack,
   engine: Component,
+  movesOn: boolean,
   times: Map<string, number>,
   time: number,
   say: Say,
@@ -94,12 +95,10 @@ function compareState(
     return;
   }
   const i = stateIndex(states, time);
-  // The page has a name of its own for a finished station that waits for its Line to move; the last station of a Line
-  // that cannot hand on has it too.
+  // The page has a name of its own for a blocked station of a Line with a takt, and for no other.
   const held = states.state[i] === 'held';
-  const reason = engine.wait?.reason;
-  if (held ? reason !== 'advance' && reason !== 'room' : states.state[i] === 'blocked' && reason === 'advance')
-    say('held', states.state[i], reason);
+  const says = engine.state.name === 'blocked' && movesOn;
+  if (held !== says) say('held', states.state[i], says);
   const name = held ? 'blocked' : states.state[i];
   if (name !== engine.state.name) say('state', name, engine.state.name);
   if (!near(states.since[i]!, engine.state.since)) say('state since', states.since[i], engine.state.since);
@@ -160,8 +159,20 @@ function compareUnits(
   });
 }
 
+/** What the header says: the names of the states of each component, and the stations of Lines with a takt. */
+interface Stated {
+  states: string[][];
+  movesOn: ReadonlySet<string>;
+}
+
 /** Everything the page reads of each component at a moment, and how the visits that are over ended. */
-function compareAll(recording: BlockRecording, states: string[][], now: Now, ends: Ends | null, tell: Tell): void {
+function compareAll(
+  recording: BlockRecording,
+  { states, movesOn }: Stated,
+  now: Now,
+  ends: Ends | null,
+  tell: Tell,
+): void {
   const { time } = now;
   const tracks = recording.at(time);
   if (tracks === null) throw new Error(`the page has nothing at ${String(time)} s`);
@@ -170,12 +181,12 @@ function compareAll(recording: BlockRecording, states: string[][], now: Now, end
   const done = (): number => now.done[cycle++]!;
   now.components.forEach((engine, i) => {
     const track = tracks.components[i]!;
-    const { type } = recording.model.parts[i]!;
+    const { id, type } = recording.model.parts[i]!;
     const say: Say = (what, page, says) => {
-      tell(recording.model.parts[i]!.id, time, what, page, says);
+      tell(id, time, what, page, says);
     };
     const times = new Map(states[i]!.map((name) => [name, now.times[state++]!]));
-    compareState(tracks, track, engine, times, time, say);
+    compareState(tracks, track, engine, movesOn.has(id), times, time, say);
     compareUnits(tracks, track, engine, type === 'Source', done, time, say);
     compareCounts(track, type === 'Sink', engine, time, say);
   });
@@ -250,7 +261,7 @@ const MOMENT = 2;
 
 /** Compares the moments of one run with the recording, both as they come. */
 class Comparison {
-  readonly #states: string[][];
+  readonly #stated: Stated;
   readonly #header: Header;
   /** The page that plays from the start. */
   readonly #played: BlockRecording;
@@ -275,7 +286,10 @@ class Comparison {
 
   constructor(header: Header) {
     this.#header = header;
-    this.#states = header.states;
+    const lines = (header.doc.components ?? []).flatMap((part) =>
+      part.type === 'Line' && part.takt !== undefined ? [part] : [],
+    );
+    this.#stated = { states: header.states, movesOn: new Set(lines.flatMap((line) => [...line.stations])) };
     this.#played = new BlockRecording(header);
     this.#jumped = new BlockRecording(header);
   }
@@ -325,7 +339,7 @@ class Comparison {
     const now: Now = { time, components: this.#components, times, done };
     const pages = { played: this.#played, jumped: this.#jumped };
     for (const [how, recording] of Object.entries(pages))
-      compareAll(recording, this.#states, now, isLast ? this.#ends : null, (where, when, what, page, engine) => {
+      compareAll(recording, this.#stated, now, isLast ? this.#ends : null, (where, when, what, page, engine) => {
         this.differences++;
         const key = `${how}: ${what}`;
         const says = `${where} at ${String(when)} s: page ${JSON.stringify(page)}, engine ${JSON.stringify(engine)}`;
