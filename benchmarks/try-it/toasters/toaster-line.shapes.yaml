@@ -1,0 +1,276 @@
+# The machines of the toaster line, and what they make. Checked with: taktsim shapes toaster-line.yaml
+format: "0.1"
+
+shapes:
+  # An eccentric press, open to the front: a flywheel at its right side, and the ram strikes the sheet.
+  press:
+    size: {width: 2.6, depth: 2.4, height: 3.1}
+    work: {up: 0.6}
+    motions:
+      strike: {slide: {up: -0.5}}
+      wheel: {turn: {axis: right, degrees: 360, around: {front: -0.48, up: 2.3}}, course: round}
+    parts:
+      bed: {box: {width: 2.2, depth: 2.2, height: 0.5}, tone: soft}
+      die: {box: {width: 1.1, depth: 0.8, height: 0.1}, at: {up: 0.5}, tone: strong}
+      column: {box: {width: 1.4, depth: 0.7, height: 1.6}, at: {front: -0.75, up: 0.5}}
+      head: {box: {width: 1.4, depth: 1.5, height: 0.8}, at: {front: -0.35, up: 2.1}, tone: soft}
+      motor: {cylinder: {width: 0.7, depth: 0.7, height: 0.2}, at: {right: -0.1, front: -0.5, up: 2.9}}
+      wheel: {cylinder: {width: 0.25, depth: 1.4, height: 1.4, axis: right}, at: {right: 1, front: -0.48, up: 1.6}, tone: soft, moves: wheel}
+      spokes:
+        box: {width: 0.04, depth: 0.14, height: 0.6}
+        at: {right: 1.14, front: -0.48, up: 2.35}
+        ring: {count: 3, axis: right, around: {front: -0.48, up: 2.3}}
+        tone: strong
+        moves: wheel
+      # The slide reaches up into the head, so that it stays there at the lower end of its way.
+      slide: {box: {width: 0.5, depth: 0.5, height: 0.8}, at: {front: 0.05, up: 1.85}, tone: strong, moves: strike}
+      ram: {box: {width: 0.8, depth: 0.7, height: 0.35}, at: {front: 0.05, up: 1.5}, lit: true, moves: strike}
+
+  # A powder-coating oven, cut open at the front: the housings hang on a chain and pass the heaters.
+  oven:
+    size: {width: 5.6, depth: 2.4, height: 3.4}
+    work: {up: 0.85}
+    motions:
+      chain: {slide: {right: 0.55}, course: round}
+    parts:
+      base: {box: {width: 3.4, depth: 1.3, height: 0.5}, tone: soft}
+      back: {box: {width: 3.4, depth: 0.15, height: 1.3}, at: {front: -0.575, up: 0.5}, lit: true}
+      heaters:
+        box: {width: 3, depth: 0.14, height: 0.1}
+        at: {front: -0.25, up: 0.5}
+        row: {count: 3, step: {front: 0.3}}
+        lit: true
+      posts:
+        box: {width: 0.14, depth: 0.14, height: 1.3}
+        at: {right: -1.63, front: 0.45, up: 0.5}
+        row: {count: 2, step: {right: 3.26}}
+        tone: soft
+      roof: {box: {width: 3.4, depth: 1.17, height: 0.45}, at: {front: -0.065, up: 1.8}, tone: soft}
+      hood: {box: {width: 0.9, depth: 0.8, height: 0.3, taper: 0.6}, at: {right: 0.6, front: -0.05, up: 2.25}, tone: strong}
+      chimney: {cylinder: {width: 0.45, depth: 0.45, height: 0.75}, at: {right: 0.6, front: -0.05, up: 2.55}, tone: soft}
+      cap: {cylinder: {width: 0.65, depth: 0.65, height: 0.1}, at: {right: 0.6, front: -0.05, up: 3.3}, tone: strong}
+      stands:
+        box: {width: 0.12, depth: 0.12, height: 1.75}
+        at: {right: -2.7, front: -0.95}
+        row: {count: 2, step: {right: 5.4}}
+      # The chain goes through the oven and back behind it.
+      ways:
+        bar: {from: {right: -2.75, up: 1.65}, to: {right: 2.75, up: 1.65}, thick: 0.08}
+        row: {count: 2, step: {front: -0.95}}
+        tone: strong
+      bends:
+        bar: {from: {right: -2.7, front: -0.95, up: 1.65}, to: {right: -2.7, up: 1.65}, thick: 0.08}
+        row: {count: 2, step: {right: 5.4}}
+        tone: strong
+      hooks:
+        bar: {from: {right: -2.45, up: 1.65}, to: {right: -2.45, up: 1.4}, thick: 0.05}
+        row: {count: 9, step: {right: 0.55}}
+        tone: strong
+        moves: chain
+
+  # A winder on a small bench: a spool of wire turns, and a guide lays the wire along the element.
+  winder:
+    size: {width: 2, depth: 1.8, height: 2.2}
+    work: {up: 0.6}
+    motions:
+      lay: {slide: {right: 0.5}}
+      spool: {turn: {axis: right, degrees: 360, around: {front: -0.3, up: 1.62}}, course: round}
+    parts:
+      bench: {box: {width: 2, depth: 1.7, height: 0.6}, tone: soft}
+      stands:
+        box: {width: 0.1, depth: 0.2, height: 1.05}
+        at: {right: -0.58, front: -0.3, up: 0.6}
+        row: {count: 2, step: {right: 1.16}}
+      axle: {cylinder: {width: 1.4, depth: 0.12, height: 0.12, axis: right}, at: {front: -0.3, up: 1.56}, tone: strong}
+      flanges:
+        cylinder: {width: 0.08, depth: 1, height: 1, axis: right}
+        at: {right: -0.42, front: -0.3, up: 1.12}
+        row: {count: 2, step: {right: 0.84}}
+        tone: soft
+        moves: spool
+      marks:
+        box: {width: 0.02, depth: 0.1, height: 0.42}
+        at: {right: 0.47, front: -0.3, up: 1.66}
+        ring: {count: 3, axis: right, around: {front: -0.3, up: 1.62}}
+        tone: strong
+        moves: spool
+      wire: {cylinder: {width: 0.76, depth: 0.76, height: 0.76, axis: right}, at: {front: -0.3, up: 1.24}, lit: true}
+      posts:
+        box: {width: 0.1, depth: 0.1, height: 0.6}
+        at: {right: -0.85, front: 0.4, up: 0.6}
+        row: {count: 2, step: {right: 1.7}}
+      rail: {bar: {from: {right: -0.9, front: 0.4, up: 1.16}, to: {right: 0.9, front: 0.4, up: 1.16}, thick: 0.06}, tone: strong}
+      guide: {box: {width: 0.14, depth: 0.3, height: 0.16}, at: {right: -0.25, front: 0.3, up: 1.06}, lit: true, moves: lay}
+      thread: {bar: {from: {right: -0.25, front: 0.17, up: 1.12}, to: {right: -0.25, front: 0.05, up: 0.8}, thick: 0.04}, tone: strong, moves: lay}
+
+  # A workbench with a robot that drives the screws; bowls with screws beside it, tools on a rail above.
+  bench:
+    size: {width: 2.8, depth: 2.4, height: 2.8}
+    work: {up: 0.75}
+    motions:
+      screw: {slide: {up: -0.3}, course: hold}
+    parts:
+      top: {box: {width: 2.8, depth: 2.2, height: 0.15}, at: {up: 0.6}, tone: soft}
+      legs:
+        box: {width: 0.16, depth: 0.16, height: 0.6}
+        at: {right: 1.28, front: 0.98}
+        ring: {count: 2}
+      legs_too:
+        box: {width: 0.16, depth: 0.16, height: 0.6}
+        at: {right: -1.28, front: 0.98}
+        ring: {count: 2}
+      foot: {cylinder: {width: 0.6, depth: 0.6, height: 0.3, taper: 0.75}, at: {right: -0.1, front: -0.65, up: 0.75}, tone: strong}
+      shoulder: {cylinder: {width: 0.34, depth: 0.36, height: 0.34, axis: front}, at: {right: -0.1, front: -0.65, up: 1}, tone: soft}
+      upper_arm: {bar: {from: {right: -0.1, front: -0.65, up: 1.17}, to: {right: -0.2, front: -0.7, up: 2.2}, thick: 0.2}, lit: true}
+      elbow: {cylinder: {width: 0.32, depth: 0.34, height: 0.32, axis: front}, at: {right: -0.2, front: -0.7, up: 2.04}, tone: strong}
+      forearm: {bar: {from: {right: -0.2, front: -0.7, up: 2.2}, to: {up: 1.8}, thick: 0.16}, lit: true}
+      wrist: {cylinder: {width: 0.28, depth: 0.28, height: 0.28}, at: {up: 1.66}, tone: strong}
+      driver: {cylinder: {width: 0.14, depth: 0.14, height: 0.65}, at: {up: 1.5}, tone: strong, moves: screw}
+      chuck: {box: {width: 0.36, depth: 0.26, height: 0.08}, at: {up: 1.46}, lit: true, moves: screw}
+      posts:
+        box: {width: 0.1, depth: 0.1, height: 1.95}
+        at: {right: -1.3, front: -1.03, up: 0.75}
+        row: {count: 2, step: {right: 2.6}}
+      rail: {bar: {from: {right: -1.35, front: -1, up: 2.65}, to: {right: 1.35, front: -1, up: 2.65}, thick: 0.12}, tone: soft}
+      tools:
+        cylinder: {width: 0.14, depth: 0.14, height: 0.45}
+        at: {front: -1, up: 2.15}
+        row: {count: 3, step: {right: 0.4}}
+        tone: strong
+      bowl_posts:
+        box: {width: 0.16, depth: 0.16, height: 0.4}
+        at: {right: 0.55, front: -0.65, up: 0.75}
+        row: {count: 2, step: {right: 0.55}}
+      bowls:
+        cylinder: {width: 0.25, depth: 0.25, height: 0.4, taper: 1.9}
+        at: {right: 0.55, front: -0.65, up: 1.15}
+        row: {count: 2, step: {right: 0.55}}
+        tone: soft
+      bin: {wedge: {width: 0.6, depth: 0.35, height: 0.2, low: front}, at: {right: -0.8, front: 0.75, up: 0.75}, tone: strong}
+
+  # The test: two slices of bread go down into the toaster, stay, and come up again, under a hood.
+  toast-test:
+    size: {width: 3, depth: 2.2, height: 3.5}
+    work: {up: 0.7}
+    motions:
+      dip: {slide: {up: -0.36}, course: hold}
+      heat: {turn: {axis: front, degrees: 200, around: {right: 1.1, up: 1.55}}, course: hold}
+    parts:
+      table: {box: {width: 3, depth: 1.4, height: 0.7}, at: {front: 0.1}, tone: soft}
+      bread:
+        box: {width: 0.44, depth: 0.09, height: 0.36}
+        at: {front: -0.11, up: 1.2}
+        row: {count: 2, step: {front: 0.22}}
+        lit: true
+        moves: dip
+      crust:
+        cylinder: {width: 0.52, depth: 0.09, height: 0.24, axis: front}
+        at: {front: -0.11, up: 1.46}
+        row: {count: 2, step: {front: 0.22}}
+        lit: true
+        moves: dip
+      # The rods reach up into the hood, so that they still hang from it when the bread is down.
+      rods:
+        bar: {from: {front: -0.11, up: 1.68}, to: {front: -0.11, up: 2.85}, thick: 0.04}
+        row: {count: 2, step: {front: 0.22}}
+        tone: strong
+        moves: dip
+      posts:
+        box: {width: 0.12, depth: 0.12, height: 1.75}
+        at: {right: -0.6, front: -0.48, up: 0.7}
+        row: {count: 2, step: {right: 1.1}}
+      rim: {box: {width: 1.6, depth: 1.3, height: 0.1}, at: {up: 2.4}, tone: strong}
+      hood: {box: {width: 1.6, depth: 1.3, height: 0.5, taper: 0.3}, at: {up: 2.5}, tone: soft}
+      duct: {cylinder: {width: 0.36, depth: 0.36, height: 0.5}, at: {up: 3}, tone: strong}
+      panel: {box: {width: 0.7, depth: 0.4, height: 1.9}, at: {right: 1.1, front: -0.85}}
+      gauge: {cylinder: {width: 0.5, depth: 0.06, height: 0.5, axis: front}, at: {right: 1.1, front: -0.62, up: 1.3}, lit: true}
+      needle: {bar: {from: {right: 1.1, front: -0.57, up: 1.55}, to: {right: 0.96, front: -0.57, up: 1.41}, thick: 0.05}, moves: heat}
+      buttons:
+        cylinder: {width: 0.12, depth: 0.06, height: 0.12, axis: front}
+        at: {right: 0.92, front: -0.62, up: 1.08}
+        row: {count: 3, step: {right: 0.18}}
+        tone: strong
+
+  # The packing station: a head presses the toaster into an open carton; tape, and packed cartons at the right.
+  packer:
+    size: {width: 3.6, depth: 2.4, height: 2.6}
+    work: {right: -0.4, up: 0.6}
+    motions:
+      press: {slide: {up: -0.45}, course: hold}
+      tape: {turn: {axis: front, degrees: 120, around: {right: 0.6, up: 1.72}}, course: round}
+    parts:
+      belt: {box: {width: 3.6, depth: 1.1, height: 0.45}, at: {front: 0.05}}
+      carton: {box: {width: 0.9, depth: 0.66, height: 0.14}, at: {right: -0.4, up: 0.45}, tone: strong}
+      walls:
+        box: {width: 0.9, depth: 0.04, height: 0.24}
+        at: {right: -0.4, front: -0.31, up: 0.59}
+        row: {count: 2, step: {front: 0.62}}
+        tone: strong
+      flaps:
+        box: {width: 0.22, depth: 0.66, height: 0.03}
+        at: {right: -0.96, up: 0.56}
+        row: {count: 2, step: {right: 1.12}}
+        tone: strong
+      posts:
+        box: {width: 0.14, depth: 0.14, height: 2.3}
+        at: {right: -1.1, front: -0.65}
+        row: {count: 2, step: {right: 1.7}}
+        tone: soft
+      arms:
+        bar: {from: {right: -1.1, front: -0.65, up: 2.2}, to: {right: -1.1, front: 0.07, up: 2.2}, thick: 0.14}
+        row: {count: 2, step: {right: 1.7}}
+        tone: soft
+      beam: {bar: {from: {right: -1.17, up: 2.2}, to: {right: 0.67, up: 2.2}, thick: 0.16}, tone: soft}
+      rod: {bar: {from: {right: -0.4, up: 1.6}, to: {right: -0.4, up: 2.48}, thick: 0.1}, tone: strong, moves: press}
+      head: {box: {width: 0.56, depth: 0.36, height: 0.14}, at: {right: -0.4, up: 1.48}, lit: true, moves: press}
+      hanger: {bar: {from: {right: 0.6, up: 2.15}, to: {right: 0.6, up: 1.72}, thick: 0.08}}
+      tape: {cylinder: {width: 0.56, depth: 0.2, height: 0.56, axis: front}, at: {right: 0.6, front: 0.06, up: 1.44}, lit: true, moves: tape}
+      core:
+        box: {width: 0.08, depth: 0.04, height: 0.14}
+        at: {right: 0.6, front: 0.18, up: 1.76}
+        ring: {count: 3, axis: front, around: {right: 0.6, up: 1.72}}
+        moves: tape
+      packed:
+        box: {width: 0.8, depth: 0.6, height: 0.7}
+        at: {right: 1.35, front: -0.85}
+        row: {count: 2, step: {up: 0.7}}
+        tone: soft
+      strips:
+        box: {width: 0.14, depth: 0.02, height: 0.25}
+        at: {right: 1.35, front: -0.54, up: 0.45}
+        row: {count: 2, step: {up: 0.7}}
+        tone: strong
+      strip: {box: {width: 0.14, depth: 0.6, height: 0.02}, at: {right: 1.35, front: -0.85, up: 1.4}, tone: strong}
+
+stations:
+  press: press
+  coat: oven
+  wind: winder
+  assemble: bench
+  test: toast-test
+  pack: packer
+
+units:
+  # A bent sheet: two sides and the bottom of a toaster.
+  housing:
+    parts:
+      bottom: {box: {width: 0.6, depth: 0.36, height: 0.06}}
+      sides: {box: {width: 0.6, depth: 0.05, height: 0.34}, at: {front: -0.155}, row: {count: 2, step: {front: 0.31}}}
+  # Wire around a thin card.
+  element:
+    parts:
+      card: {box: {width: 0.34, depth: 0.05, height: 0.26}}
+      wire: {box: {width: 0.03, depth: 0.08, height: 0.22}, at: {right: -0.1, up: 0.02}, row: {count: 3, step: {right: 0.1}}, tone: strong}
+  toaster:
+    parts:
+      body: {box: {width: 0.6, depth: 0.4, height: 0.36, taper: 0.92}}
+      slots: {box: {width: 0.42, depth: 0.07, height: 0.01}, at: {front: -0.09, up: 0.36}, row: {count: 2, step: {front: 0.18}}, tone: strong}
+      lever: {box: {width: 0.06, depth: 0.12, height: 0.06}, at: {right: 0.32, up: 0.22}, tone: soft}
+  # Flat, until it is folded.
+  carton:
+    parts:
+      sheets: {box: {width: 0.64, depth: 0.44, height: 0.03}, row: {count: 2, step: {up: 0.05}}}
+  boxed_toaster:
+    parts:
+      box: {box: {width: 0.66, depth: 0.48, height: 0.44}}
+      tape: {box: {width: 0.66, depth: 0.08, height: 0.01}, at: {up: 0.44}, tone: soft}

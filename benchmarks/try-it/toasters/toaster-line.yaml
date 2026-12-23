@@ -1,0 +1,38 @@
+# A toaster line, invented: every time in it is a guess. Sheet steel is pressed into housings and powder-coated;
+# heating elements are wound beside it, two for each toaster; every toaster is tested before it is packed.
+format: "1.0"
+model: {name: toaster-line, seed: 7}
+experiment: {type: terminating, horizon: 8h}
+materials:
+  - {id: housing, unit: parts}
+  - {id: element, unit: parts}
+  - {id: carton, unit: parts}
+products:
+  - id: toaster
+    bom:
+      - {material: housing, qty: 1 parts}
+      - {material: element, qty: 2 parts}
+  - id: boxed_toaster
+    bom:
+      - {material: toaster, qty: 1 parts}
+      - {material: carton, qty: 1 parts}
+components:
+  - {id: steel, type: Source, material: housing}
+  - {id: press, type: Machine, cycle_time: 15s, mtbf: {dist: exponential, mean: 2h}, mttr: 8min}
+  - {id: blanks, type: Buffer, capacity: 6 parts}
+  - {id: coat, type: Machine, cycle_time: 100s, capacity: 6 parts}
+  - {id: housings, type: Buffer, capacity: 8 parts}
+  - {id: wire, type: Source, material: element}
+  - {id: wind, type: Machine, cycle_time: {dist: triangular, min: 7s, mode: 8s, max: 11s}, mtbf: {dist: exponential, mean: 50min}, mttr: {dist: exponential, mean: 6min}}
+  - {id: elements, type: Buffer, capacity: 10 parts}
+  - {id: assemble, type: Assembly, produces: toaster, cycle_time: {dist: triangular, min: 15s, mode: 17s, max: 24s}}
+  - {id: ready, type: Buffer, capacity: 6 parts}
+  - {id: test, type: Inspection, inspection_time: 14s, scrap_rate: 1%, rework_rate: 4%, rework_to: assemble, mtbf: {dist: exponential, mean: 90min}, mttr: 5min}
+  - {id: tested, type: Buffer, capacity: 6 parts}
+  - {id: cartons, type: Source, material: carton}
+  - {id: pack, type: Assembly, produces: boxed_toaster, cycle_time: 16s, mtbf: {dist: exponential, mean: 60min}, mttr: 4min}
+  - {id: truck, type: Sink}
+flow:
+  - [steel, press, blanks, coat, housings, assemble, ready, test, tested, pack, truck]
+  - [wire, wind, elements, assemble]
+  - [cartons, pack]

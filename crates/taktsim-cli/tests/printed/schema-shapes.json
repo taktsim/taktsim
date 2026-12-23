@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The shapes of the stations and units of `line.yaml` in the viewer: the file `line.shapes.yaml` beside it. No run reads it. The format is a trial: any version of taktsim may change it.",
+  "description": "The shapes of the stations and units of `line.yaml` in the viewer: the file `line.shapes.yaml` beside it. No run reads it. To draw a machine, begin with what people know it by, such as its outline and its tool, and give stations alike one shape. `taktsim shapes line.yaml` checks the file, and `taktsim view line.yaml` shows it and follows each change. The format is a trial: any version of taktsim may change it.",
   "properties": {
     "format": {
       "const": "0.1"
@@ -262,7 +262,7 @@
           "$ref": "#/$defs/Cylinder"
         },
         "lit": {
-          "description": "Whether the part shines while the station works. No, if left out.",
+          "description": "Whether the part shines while the station works, such as its tool or what is hot in it. No, if left out.",
           "type": "boolean"
         },
         "moves": {
@@ -359,7 +359,7 @@
     },
     "Shape": {
       "additionalProperties": false,
-      "description": "The shape of a station. Its front faces the viewer. The viewer adds the name, the units, and in front of it a plate that shows the state.",
+      "description": "The shape of a station, as it is seen from above, from its front right corner: only what is on top, at the front and at the right shows. The units come from the left at `front` 0, lie at `work`, and leave to the right; one is about 0.6 wide, 0.4 deep and 0.4 high, and what stands in front of it hides it. The viewer adds the name, the units, and in front of the station a plate that shows the state.",
       "properties": {
         "motions": {
           "additionalProperties": {

@@ -14,7 +14,8 @@ id that the run just before it printed on its last line. Take the steps in any o
 
 **To describe a line of your own,** start with the step that looks most like it: a repair
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
-together (16), or a line that changes over as one (17).
+together (16), or a line that changes over as one (17). In step 18 its machines get their
+own look.
 
 ## 1. Run until the answer is precise enough
 
@@ -1311,3 +1312,49 @@ runs empty half as often. But the other board then waits twice as long for its t
 
 **Look for:** Does your line run empty before a changeover, as this one does, or do its first
 stations change over while the last ones still work?
+
+## 18. Machines that look like yours
+
+You'll see a line in the browser whose machines and products look like what they are, and
+give a machine of your own a shape. The file format for this is a trial: a later version
+of taktsim may change it.
+
+A line makes toasters: housings are pressed and coated, heating elements are wound, and
+every toaster is tested with bread before it is packed. The line is invented, and every
+time in it is a guess. Its two files are too long to show here. Download both into a new,
+empty folder, as in step 12, and keep their names:
+[`toaster-line.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/toasters/toaster-line.yaml),
+the model, and
+[`toaster-line.shapes.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/toasters/toaster-line.shapes.yaml),
+what its machines and products look like. Or copy
+`benchmarks/try-it/toasters/toaster-line.yaml` and
+`benchmarks/try-it/toasters/toaster-line.shapes.yaml` from a copy of the repository.
+
+taktsim finds the shapes by the name of the file, beside the model. No run reads them, so
+they never change a result. Check them:
+
+```sh
+taktsim shapes toaster-line.yaml
+```
+
+```text
+toaster-line.shapes.yaml: valid; a trial format, which any version may change
+stations with a shape: press, coat (oven), wind (winder), assemble (bench), test (toast-test), pack (packer)
+units with a shape: carton, element, housing, boxed_toaster, toaster
+```
+
+Then run `taktsim view toaster-line.yaml`, which opens the line in your browser. Zoom in
+on a machine: it moves with its cycle, and the plate in front of it shows its state, as
+the light on the usual symbols does. Leave the page open and change a number in the file
+of shapes, such as the `width` of the oven's `roof`. The page follows when you save. If
+the file has a mistake, the page names the line, and keeps the last shapes that loaded.
+
+For a line of your own, let an AI agent write the file. Describe each machine as you would
+to a new colleague, for example:
+
+> Read `taktsim schema shapes`. Then write `line.shapes.yaml` for my `line.yaml`. The saw
+> is a long table with a blade that comes up from below. The oven is a tunnel, open at both
+> ends, with a chimney. Check it with `taktsim shapes line.yaml`.
+
+**Look for:** Do you recognise each machine without its name? Does a colleague recognise
+the machine that the agent drew for you?
