@@ -1,8 +1,9 @@
 //! What `view` says on stderr while it goes on. Whoever started it may never read that:
-//! then lines are lost, and the page still follows the file.
+//! then lines are left out, and the page still follows the file.
 
+use std::collections::VecDeque;
 use std::io::Write;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use taktsim_run::Diagnostic;
@@ -15,50 +16,118 @@ const WAITING: usize = 256;
 /// How long the last lines get to be written as the command ends.
 const LAST: Duration = Duration::from_millis(500);
 
-enum Said {
-    Line(String),
-    /// Everything before it is written.
-    All(SyncSender<()>),
+/// The lines that wait to be written.
+#[derive(Default)]
+struct Queue {
+    lines: VecDeque<String>,
+    /// How many were left out after them.
+    left_out: usize,
+    /// A line is being written.
+    writing: bool,
+}
+
+impl Queue {
+    /// Puts a line behind the others, and before it how many are missing there.
+    fn push(&mut self, line: String, format: Format) {
+        let gap = self.gap(format);
+        self.lines.extend(gap);
+        self.lines.push_back(line);
+    }
+
+    /// How many lines were left out, as a line; `None` if none were.
+    fn gap(&mut self, format: Format) -> Option<String> {
+        let count = std::mem::take(&mut self.left_out);
+        (count > 0).then(|| {
+            let line = Diagnostic::warning(
+                "view.lines_left_out",
+                format!("lines left out here, as nobody read them in time: {count}"),
+            );
+            render::line(&line, format)
+        })
+    }
+}
+
+#[derive(Default)]
+struct Shared {
+    queue: Mutex<Queue>,
+    changed: Condvar,
+}
+
+impl Shared {
+    /// The queue. No code panics while it holds the lock, so a poisoned one is whole.
+    fn lock(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The next line to write, once there is one.
+    fn next(&self, format: Format) -> String {
+        let mut queue = self.lock();
+        queue.writing = false;
+        loop {
+            let line = queue.lines.pop_front().or_else(|| queue.gap(format));
+            if let Some(line) = line {
+                queue.writing = true;
+                return line;
+            }
+            self.changed.notify_all();
+            queue = self
+                .changed
+                .wait(queue)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
 }
 
 /// A thread that writes, so that no other one waits for a reader.
 #[derive(Clone)]
 pub(super) struct Voice {
-    lines: SyncSender<Said>,
+    shared: Arc<Shared>,
     format: Format,
 }
 
 impl Voice {
     /// Writes to `out`, which is stderr but in a test.
     pub(super) fn new(mut out: impl Write + Send + 'static, format: Format) -> Self {
-        let (lines, said) = sync_channel(WAITING);
+        let shared = Arc::new(Shared::default());
+        let said = Arc::clone(&shared);
         std::thread::spawn(move || {
-            for line in said {
-                match line {
-                    // If it cannot be written there is nowhere to say so.
-                    Said::Line(line) => drop(out.write_all(line.as_bytes())),
-                    Said::All(done) => drop(done.send(())),
-                }
+            loop {
+                // If it cannot be written there is nowhere to say so.
+                let _ = out.write_all(said.next(format).as_bytes());
             }
         });
-        Self { lines, format }
+        Self { shared, format }
     }
 
-    /// Says each line, or drops it if too many wait already.
+    /// Says each line, or leaves it out if too many wait already.
     pub(super) fn say(&self, lines: &[Diagnostic]) {
+        let mut queue = self.shared.lock();
         for line in lines {
-            let _ = self
-                .lines
-                .try_send(Said::Line(render::line(line, self.format)));
+            if queue.lines.len() < WAITING {
+                queue.push(render::line(line, self.format), self.format);
+            } else {
+                queue.left_out += 1;
+            }
         }
+        drop(queue);
+        self.shared.changed.notify_all();
+    }
+
+    /// Says a line that somebody waits for, however many wait already.
+    pub(super) fn say_surely(&self, line: &Diagnostic) {
+        let line = render::line(line, self.format);
+        self.shared.lock().push(line, self.format);
+        self.shared.changed.notify_all();
     }
 
     /// Waits until all is written that was said, but not for long.
     pub(super) fn finish(&self) {
-        let (done, wait) = sync_channel(1);
-        if self.lines.try_send(Said::All(done)).is_ok() {
-            let _ = wait.recv_timeout(LAST);
-        }
+        let _ = self
+            .shared
+            .changed
+            .wait_timeout_while(self.shared.lock(), LAST, |queue| {
+                queue.writing || queue.left_out > 0 || !queue.lines.is_empty()
+            });
     }
 }
 
@@ -98,7 +167,7 @@ mod tests {
 
     /// A pipe that is full and that nobody reads.
     #[test]
-    fn a_reader_that_does_not_read_stops_nobody() {
+    fn a_reader_that_does_not_read_stops_nobody_and_loses_a_part() {
         let kept = Kept::default();
         let full = kept.0.lock().unwrap();
         let voice = Voice::new(kept.clone(), Format::Text);
@@ -106,7 +175,20 @@ mod tests {
         for _ in 0..3 * WAITING {
             voice.say(std::slice::from_ref(&line));
         }
+        voice.say_surely(&Diagnostic::progress("a.c", "last"));
         voice.finish();
         drop(full);
+        voice.finish();
+        voice.say(&[Diagnostic::error("a.b", "two")]);
+        voice.finish();
+        let text = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
+        let count = |what: &str| text.matches(what).count();
+        // One more may have been on its way out.
+        let kept = count("one");
+        assert!((WAITING..=WAITING + 1).contains(&kept), "{kept}");
+        let gap = format!("in time: {}", 3 * WAITING - kept);
+        let place = |what: &str| text.find(what).unwrap();
+        assert!(place(&gap) < place("last"), "{text}");
+        assert!(place("last") < place("two"), "{text}");
     }
 }

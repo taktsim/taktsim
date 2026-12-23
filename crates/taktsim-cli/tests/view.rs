@@ -61,6 +61,11 @@ impl View {
     }
 
     fn start_with(dir: &Dir, sets: &[&str]) -> (Self, Vec<String>) {
+        Self::start_late(dir, sets, Duration::ZERO)
+    }
+
+    /// Reads what it says only after `late`.
+    fn start_late(dir: &Dir, sets: &[&str], late: Duration) -> (Self, Vec<String>) {
         let mut process = Command::new(env!("CARGO_BIN_EXE_taktsim"))
             .args(["view", "line.yaml", "--no-open", "--format", "json"])
             .args(sets.iter().flat_map(|set| ["--set", set]))
@@ -70,6 +75,7 @@ impl View {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        std::thread::sleep(late);
         let said = BufReader::new(process.stderr.take().unwrap());
         let mut view = Self {
             process,
@@ -135,7 +141,10 @@ impl View {
             line.clear();
             stream.read_line(&mut line).unwrap();
         }
-        Page(stream)
+        Page {
+            answer: stream,
+            at_first: Vec::new(),
+        }
     }
 }
 
@@ -146,7 +155,11 @@ impl Drop for View {
     }
 }
 
-struct Page(BufReader<TcpStream>);
+struct Page {
+    answer: BufReader<TcpStream>,
+    /// The errors it was told of right after the last header.
+    at_first: Vec<String>,
+}
 
 #[allow(clippy::unwrap_used)] // test helper
 impl Page {
@@ -154,9 +167,9 @@ impl Page {
     fn next(&mut self) -> (u8, Vec<u8>) {
         loop {
             let mut length = [0; 4];
-            self.0.read_exact(&mut length).unwrap();
+            self.answer.read_exact(&mut length).unwrap();
             let mut frame = vec![0; u32::from_le_bytes(length) as usize];
-            self.0.read_exact(&mut frame).unwrap();
+            self.answer.read_exact(&mut frame).unwrap();
             let payload = frame.split_off(1);
             if frame != [4] {
                 return (frame[0], payload);
@@ -164,10 +177,12 @@ impl Page {
         }
     }
 
-    /// A whole recording that starts here: its header and its end.
+    /// A whole recording that starts here: its header and its end. What is wrong with the
+    /// last edit comes between them, an empty list if nothing is.
     fn recording(&mut self) -> (Json, Json) {
         let (kind, header) = self.next();
         assert_eq!(kind, 0);
+        self.at_first = self.errors();
         let mut blocks = 0;
         let end = loop {
             let (kind, payload) = self.next();
@@ -228,7 +243,7 @@ fn a_page_follows_the_model_while_it_is_edited() {
     // A page opened now gets the last recording and what is wrong since.
     let mut late = view.page();
     assert_eq!(late.recording().0["run"], Json::from(3));
-    assert_eq!(late.errors(), ["model.unknown_value"]);
+    assert_eq!(late.at_first, ["model.unknown_value"]);
 
     save(&dir, "line.yaml", LINE);
     assert_eq!(page.errors(), [""; 0]);
@@ -251,6 +266,22 @@ fn a_model_that_does_not_load_yet_is_waited_for() {
     assert_eq!(page.errors(), ["model.io"]);
     save(&dir, "cut.yaml", CUT);
     assert_eq!(page.recording().0["run"], Json::from(1));
+}
+
+/// A program that waits for the address gets it, however many errors come before it and
+/// however late it reads.
+#[test]
+fn the_address_is_said_after_a_thousand_errors() {
+    let dir = Dir::new();
+    let wrong = (0..1000).map(|n| format!("  - {{id: c{n}, type: Sinc}}\n"));
+    let wrong = wrong.collect::<Vec<_>>().concat();
+    let head = LINE.split_once("components:\n").unwrap().0;
+    let flow = "flow: [[c0, c1]]\n";
+    dir.write("line.yaml", &format!("{head}components:\n{wrong}{flow}"));
+    let (_view, before) = View::start_late(&dir, &[], Duration::from_secs(1));
+    let count = |what: &str| before.iter().filter(|said| *said == what).count();
+    assert!(count("model.unknown_value") >= 256, "{}", before.len());
+    assert_eq!(count("view.lines_left_out"), 1, "{}", before.len());
 }
 
 /// A value set on the command line holds for each version of the file.
@@ -299,7 +330,7 @@ fn a_model_that_cannot_be_run_leaves_the_last_one() {
     assert_eq!(page.errors(), ["run.no_seed"]);
     let mut late = view.page();
     assert_eq!(late.recording().0, first);
-    assert_eq!(late.errors(), ["run.no_seed"]);
+    assert_eq!(late.at_first, ["run.no_seed"]);
     save(&dir, "line.yaml", LINE);
     page.recording();
 }
@@ -410,8 +441,7 @@ fn an_edit_that_cannot_be_run_does_not_cut_the_run_shown() {
     dir.write("line.yaml", model);
     let (view, _) = View::start(&dir);
     let mut page = view.page();
-    assert_eq!(page.next().0, 0);
-    assert_eq!(page.next().0, 1);
+    assert_eq!([(); 3].map(|()| page.next().0), [0, 3, 1]);
     save(&dir, "line.yaml", &model.replace(", seed: 7", ""));
     let refused = loop {
         let (kind, payload) = page.next();
@@ -430,7 +460,7 @@ fn an_edit_that_cannot_be_run_does_not_cut_the_run_shown() {
     save(&dir, "line.yaml", &model.replace("9000d", "1h"));
     let header = loop {
         let (kind, payload) = page.next();
-        assert!(kind < 2, "the old run is cut without an end");
+        assert_ne!(kind, 2, "the old run is cut without an end");
         if kind == 0 {
             break json(&payload);
         }

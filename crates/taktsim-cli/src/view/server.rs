@@ -13,7 +13,9 @@ use super::shown::{Kind, Place, Shown, frame};
 
 /// How long a connection may take to say what it wants, from its first byte to its last.
 const PATIENCE: Duration = Duration::from_secs(5);
-/// How long it may take none of an answer: long enough for a page that is busy drawing.
+/// How long one write may wait for a page that takes nothing: long enough for one that is
+/// busy drawing. A write that got a part through is tried once more, so an answer that
+/// nobody takes ends within about two minutes.
 const STUCK: Duration = Duration::from_mins(1);
 /// How often a page hears from the program when there is nothing new.
 const ALIVE: Duration = Duration::from_secs(5);
