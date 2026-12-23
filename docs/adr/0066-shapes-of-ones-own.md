@@ -26,15 +26,15 @@ format: "0.1"
 shapes:
   toast-test:
     size: {width: 2.4, depth: 1.6, height: 2.2}
-    work: {z: 0.7}
+    work: {up: 0.7}
     motions:
-      dip: {slide: {z: -0.3}, course: hold}
+      dip: {slide: {up: -0.3}, course: hold}
     parts:
       table: {box: {width: 2.4, depth: 1.2, height: 0.7}, tone: soft}
       bread:
         box: {width: 0.4, depth: 0.06, height: 0.35}
-        at: {y: -0.09, z: 1.2}
-        row: {count: 2, step: {y: 0.18}}
+        at: {front: -0.09, up: 1.2}
+        row: {count: 2, step: {front: 0.18}}
         lit: true
         moves: dip
 stations: {test: toast-test}
@@ -44,32 +44,32 @@ units:
       body: {box: {width: 0.6, depth: 0.4, height: 0.36}}
       slots:
         box: {width: 0.44, depth: 0.07, height: 0.01}
-        at: {y: -0.09, z: 0.36}
-        row: {count: 2, step: {y: 0.18}}
+        at: {front: -0.09, up: 0.36}
+        row: {count: 2, step: {front: 0.18}}
         tone: strong
 ```
 
 - **`shapes`** are named, so that three equal ovens are described once. **`stations`** says which
   component has which. **`units`** describes a unit of a material or product, by `id`;
   **`other_units`** one of all the rest, such as every unit of a model without materials.
-- **Axes** are those of the layout file: `x` to the right, `y` to the front, `z` up; what is left
-  out is 0. A station's 0 is its middle, on the floor; a unit's is the middle of its underside. The
-  measure is the viewer's: a station without a shape is about 2.4 wide and deep.
+- **A place** says how far to the `right`, to the `front` and `up` it is, a number below 0 the other
+  way; what is left out is 0. A station's 0 is its middle, on the floor; a unit's is the middle of its
+  underside. The measure is the viewer's: a station without a shape is about 2.4 wide and deep.
 - **`size`** is the room of the station. **`work`** is where the middle of the unit's underside lies,
   inside `size`; both have to be there.
 - **A part** is one solid. `box`, `cylinder` and `wedge` (a box whose top falls to one side) say how
   wide, deep and high they are, and `at` is the middle of their underside. A cylinder fills the box of
-  that size, and stands, or lies along `x` or `y`. A `bar` goes straight from one point of the station
-  to another and has no `at`.
-- **`row`** repeats a part at equal steps; **`ring`** around an axis through a named point: `at` is
+  that size, and stands, or lies to the `right` or to the `front`. A `bar` goes straight from one
+  place in the station to another and has no `at`.
+- **`row`** repeats a part at equal steps; **`ring`** around an axis through a named place: `at` is
   the first copy, and each next one is turned with the ring.
 - **`tone`** says how far a part stands out: `plain`, `soft` or `strong`. There are no colours.
 - **`motions`** are named, so that all parts that say `moves: dip` move together; a part has at most
-  one. A motion is a `slide`, or a `turn` around an axis through a named point, with one of three
+  one. A motion is a `slide`, or a `turn` around an axis through a named place, with one of three
   courses over a cycle: `swing` (out and back), `hold` (out, stays, back) and `round` (steadily on,
   then from the start).
-- **Angles** are degrees, clockwise as seen from the right, the front or above, for the axes `x`, `y`
-  and `z`.
+- **An axis** is `right`, `front` or `up`. Angles are degrees, clockwise as seen from there, looking
+  back at the station.
 - A unit's parts neither shine nor move. The mark of its variant stays on it.
 
 It is data: nothing in it is calculated, read from the run, or fetched, and the page shows text from
@@ -144,6 +144,7 @@ prints the format.
 | §1 a file of its own | a key in the model | it would be in format 1.0 for good and change every run id |
 | §1 a file of its own | a key in the layout file | that is no trial, and the page writes it whole |
 | §1 solids with coordinates | a dozen built-in symbols | fail on the unusual machine, the one people want to see |
+| §1 `right`, `front`, `up` | `x`, `y`, `z` as in the layout file | some YAML parsers read `y` as yes, so taktsim refuses it unquoted (ADR-0020); and `y` to the front with `z` up is easily mixed up |
 | §1 solids with coordinates | imported 3D models | heavy, often confidential, and another look than the viewer's |
 | §1 `row` and `ring` | parameters and expressions | the file would become a program |
 | §1 `motions` | conditions on the state | a file could contradict the state |
