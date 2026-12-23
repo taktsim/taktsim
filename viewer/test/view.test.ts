@@ -9,6 +9,7 @@ import { THEMES } from '../src/theme.ts';
 import type { Frame } from '../src/scene.ts';
 import type { ComponentTrack, Tracks, Visits } from '../src/run.ts';
 import { noTime } from '../src/tracks.ts';
+import { english } from '../src/words.ts';
 import { read, referenceModels } from './models.ts';
 
 const near = (a: number, b: number): void => {
@@ -43,8 +44,8 @@ test('times and parameters are written for people', () => {
     '8 d 2 h',
   ]);
   assert.deepEqual([0, 0.001, 0.256].map(percent), ['0 %', '<1 %', '26 %']);
-  assert.equal(parameter({ dist: 'exponential', mean: '5h' }), '5h on average');
-  assert.equal(parameter({ per_variant: '30s' }), '30s');
+  assert.equal(parameter({ dist: 'exponential', mean: '5h' }, english), '5h on average');
+  assert.equal(parameter({ per_variant: '30s' }, english), '30s');
 });
 
 const FRAME: Omit<Frame, 'born'> = {

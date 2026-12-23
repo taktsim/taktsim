@@ -27,12 +27,12 @@ function describe(words: Words, model: string, error: LoadError): string[] {
     time === undefined ? '' : words.atTime(time),
   ].filter((part) => part !== '');
   if (more.length > 0) lines.push(more.join(' '));
-  if (fix !== undefined && fix.length > 0) lines.push(words.fix(fix.map(step)));
+  if (fix !== undefined && fix.length > 0) lines.push(words.fix(fix.map((one) => step(words, one))));
   return lines;
 }
 
-const step = ({ action, path, value }: FixStep): string =>
-  value === undefined ? `${action} ${path}` : `${action} ${path} to ${JSON.stringify(value)}`;
+const step = (words: Words, { path, value }: FixStep): string =>
+  value === undefined ? words.remove(path) : words.set(path, JSON.stringify(value));
 
 export function noticeLines<R extends Playable>(words: Words, playback: Playback<R>): string[] {
   const { problem, remark, shown, stale } = playback;

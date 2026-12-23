@@ -141,7 +141,7 @@ export class Panel {
       if (tracks === null) return;
       const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
       put(total, String(count));
-      put(rate, time > 600 ? words.perHour(((count / time) * 3600).toFixed(1)) : '');
+      put(rate, time > 600 ? words.perHour(words.number((count / time) * 3600, 1)) : '');
       let units = 0;
       let broken = 0;
       for (const part of parts) {
@@ -347,7 +347,7 @@ export class Panel {
     for (const [key, name] of Object.entries(this.#words.parameters)) {
       const value = document[key];
       if (value === undefined || (key === 'capacity' && isBuffer(part))) continue;
-      rows.push([name, parameter(value)]);
+      rows.push([name, parameter(value, this.#words)]);
     }
     if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
     return rows;

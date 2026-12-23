@@ -1,4 +1,5 @@
-// Numbers and times as people read them.
+// Numbers and times as people read them, the same in every language of the page.
+import type { Words } from './words.ts';
 
 const two = (x: number): string => String(x).padStart(2, '0');
 
@@ -33,21 +34,21 @@ export const percent = (share: number): string =>
   `${share > 0 && share < 0.005 ? '<1' : String(Math.round(share * 100))} %`;
 
 /** A parameter of the model in short, such as `42s` or `5h on average`. */
-export function parameter(value: unknown): string {
+export function parameter(value: unknown, words: Words): string {
   if (typeof value !== 'object' || value === null) return String(value);
   const v = value as Record<string, unknown>;
   const text = (key: string): string => String(v[key]);
-  if ('per_variant' in v) return parameter(v['per_variant']);
+  if ('per_variant' in v) return parameter(v['per_variant'], words);
   switch (v['dist']) {
     case 'triangular':
-      return `${text('min')} to ${text('max')}, mostly ${text('mode')}`;
+      return words.rangeMostly(text('min'), text('max'), text('mode'));
     case 'uniform':
-      return `${text('min')} to ${text('max')}`;
+      return words.range(text('min'), text('max'));
     case 'normal':
       return `${text('mean')} ± ${text('sd')}`;
     case undefined:
       return '…';
     default:
-      return 'mean' in v ? `${text('mean')} on average` : text('dist');
+      return 'mean' in v ? words.average(text('mean')) : text('dist');
   }
 }

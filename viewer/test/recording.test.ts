@@ -74,3 +74,13 @@ test('a block out of order is refused', () => {
     recording.add(block(5, 60, 61, [{}, {}, {}], []));
   }, /block 5/);
 });
+
+test('a run that does very much in one instant is read a little at a time', () => {
+  // 200 blocks of the same moment, of which a jump there unpacks the last few only.
+  const recording = run();
+  const machine = { state: 3, times: [0, 0, 0, 0, 0, 0] };
+  for (let i = 0; i < 200; i++) recording.add(block(2 + i, 60, 60, [{ times: [0, 0] }, machine, {}], []));
+  const tracks = recording.at(recording.end)!;
+  assert.equal(tracks.from, recording.end);
+  assert.equal((tracks as unknown as { first: number }).first, 196);
+});
