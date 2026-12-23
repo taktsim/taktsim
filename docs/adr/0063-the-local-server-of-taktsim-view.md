@@ -103,7 +103,7 @@ or no model file, ends it. Lines on stderr that nobody reads in time are left ou
 budget: it ends when the person is done.
 
 Without `--port` it takes 8300, and any free port when that one is taken. So the address stays the
-same from one start to the next, and with it what a browser keeps per address, as the page will for
+same from one start to the next, and with it what a browser keeps per address, as the page does for
 its language and theme.
 
 ## Rejected

@@ -268,20 +268,30 @@ fn a_model_that_does_not_load_yet_is_waited_for() {
     assert_eq!(page.recording().0["run"], Json::from(1));
 }
 
-/// A program that waits for the address gets it, however many errors come before it and
-/// however late it reads.
-#[test]
-fn the_address_is_said_after_a_thousand_errors() {
-    let dir = Dir::new();
-    let wrong = (0..1000).map(|n| format!("  - {{id: c{n}, type: Sinc}}\n"));
-    let wrong = wrong.collect::<Vec<_>>().concat();
+/// A model with `count` components of a type there is not.
+#[allow(clippy::unwrap_used)] // test helper
+fn wrong(count: usize) -> String {
     let head = LINE.split_once("components:\n").unwrap().0;
-    let flow = "flow: [[c0, c1]]\n";
-    dir.write("line.yaml", &format!("{head}components:\n{wrong}{flow}"));
-    let (_view, before) = View::start_late(&dir, &[], Duration::from_secs(1));
-    let count = |what: &str| before.iter().filter(|said| *said == what).count();
-    assert!(count("model.unknown_value") >= 256, "{}", before.len());
-    assert_eq!(count("view.lines_left_out"), 1, "{}", before.len());
+    let wrong = (0..count).map(|n| format!("  - {{id: c{n}, type: Sinc}}\n"));
+    let wrong = wrong.collect::<Vec<_>>().concat();
+    format!("{head}components:\n{wrong}flow: [[c0, c1]]\n")
+}
+
+/// Every error is said, however many there are, once although the file was read twice as it
+/// was just written, and then the address, also to a program that reads late.
+#[test]
+fn a_thousand_errors_are_said_and_the_address() {
+    for late in [Duration::ZERO, Duration::from_secs(1)] {
+        let dir = dir();
+        dir.write("line.yaml", &wrong(1000));
+        let (mut view, before) = View::start_late(&dir, &[], late);
+        // Not the whole list if it fails.
+        assert_eq!(before.len(), 1000);
+        assert!(before.iter().all(|said| said == "model.unknown_value"));
+        std::thread::sleep(Duration::from_millis(500));
+        save(&dir, "line.yaml", "format: [");
+        assert_eq!(view.says(), "model.yaml");
+    }
 }
 
 /// A value set on the command line holds for each version of the file.

@@ -248,12 +248,12 @@ Input schemas:
 
 Exit codes:
 
-- **0**: success. Errors: `model.*`, `run.*`, `set.*`, `view.lines_left_out`, `view.recording_too_long`.
+- **0**: success. Errors: `model.*`, `run.*`, `set.*`, `view.recording_too_long`.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `run.no_signal_handler`.
+Warnings: `run.no_signal_handler`, `view.lines_left_out`.
 
 ```sh
 taktsim view line.yaml
