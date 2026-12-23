@@ -1,7 +1,8 @@
 # ADR-0062: What draws the viewer
 
-- Status: proposed (accepted by review when its pull request merges)
-- Changes: spec §10 (the last CI step), §14 (layout, labels, what CI watches) and §15 (viewer rendering stack)
+- Status: accepted (2026-12-23, PR #246)
+- Changes: spec §10 (the last CI step), §14 (layout, labels, what CI watches, when the load on the
+  graphics chip is measured) and §15 (viewer rendering stack)
 
 ## Context
 
@@ -25,7 +26,7 @@ Speed does not decide. On the owner's laptop both held the target for the time b
 
 | | three.js | PixiJS |
 | --- | --- | --- |
-| Packages in the page, itself included | 1 | 10 |
+| Packages needed at run time, itself included | 1 | 10 |
 | Packages installed, with TypeScript types | 8 | 12 |
 | Download, what the prototype uses (minified, gzip) | 138 KB | 118 KB |
 | Depth, which an isometric drawing needs | its normal case | possible, set by hand |
@@ -44,8 +45,8 @@ Firefox does not switch WebGPU on by default on Linux (the WebGPU group's status
 
 The longest way through the flow is a straight row; what only feeds a station stands behind it;
 what leaves the row and returns, such as a repair bench or rework, runs in front. The prototype's
-version, about 2 KB (gzip, like the sizes below), drew all 25 models of `benchmarks/models` and the plant with no station over
-another and no path through one. The spec's default, ELK, is not needed. If a flow comes that this
+version, about 2 KB (gzip, like the sizes below), drew all 25 models of `benchmarks/models` and
+the plant with no station over another and no path through one. The spec's default, ELK, is not needed. If a flow comes that this
 cannot draw well, `@dagrejs/dagre` (MIT, 17 KB) is next.
 
 ### 4. The light is cheap by construction
@@ -75,7 +76,10 @@ the time of a jump are compared with the base commit, both run in turn on the sa
 than 10 % slower fails, as the spec has it; how it copes with noise is settled in M30. CI also
 takes the visual regression pictures.
 
-The price: a shader that costs more for the same pixels passes CI and is found only on the laptop. Frame times are measured on the laptop ADR-0010 names, before each release.
+The price: a shader that costs more for the same pixels passes CI and is found only on the
+laptop.
+
+Frame times are measured on the laptop ADR-0010 names, before each release.
 
 ## Results
 
@@ -119,7 +123,7 @@ release (M33).
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| §1 three.js | PixiJS | 20 KB smaller and as smooth, but ten packages in the page instead of one, and a dead end for 3D |
+| §1 three.js | PixiJS | 20 KB smaller and as smooth, but ten packages at run time instead of one, and a dead end for 3D |
 | §1 a library | WebGL2 by hand | saves the download, costs the upkeep of what a library does well |
 | §3 our own layout | ELK | EPL-2.0 is not on the project's list, and 479 KB |
 | §5 page elements | drawn text (signed distance fields) | a font to build and a second way to reach every label |

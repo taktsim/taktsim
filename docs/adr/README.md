@@ -74,12 +74,12 @@ measurements.
 | [0057](0057-a-paced-line.md) | A paced line | accepted | M25a |
 | [0058](0058-a-changeover-a-line-makes-together.md) | A changeover a line makes together | accepted | M25b |
 | [0059](0059-a-container-image.md) | A container image, published to GitHub's registry | accepted | after 0.3.0 |
+| [0062](0062-what-draws-the-viewer.md) | What draws the viewer | accepted | M28 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the viewer,
 v0.4, or the network adapters; roadmap, "Later tiers"),
-viewer rendering stack (with the viewer, v0.4), optimizers (v0.5), benchmark
-data (v0.5), parameter library
+optimizers (v0.5), benchmark data (v0.5), parameter library
 (v0.5). (The three numbers amended by ADR-0050: Calibrate, v0.3 until
 2026-12-20 and v0.4 until 2026-12-22, is v0.5.)
 

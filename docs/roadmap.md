@@ -649,6 +649,10 @@ to stored results with the old names.
 
 ### M28 — How it looks, and what draws it
 
+Status: decided, PR #246 (ADR-0062): three.js on WebGL2, a layout of our own. The
+owner watched both lines on 2026-12-23: the look holds, and the fan stays quiet.
+The load on the graphics chip is known only as an upper limit; M31 measures it.
+
 **Goal:** the look agreed on 2026-12-22 holds on more than one small line, and
 the drawing library is chosen by measurement.
 **Scope:** a throwaway prototype: the reference models `paced_line` and
@@ -706,7 +710,9 @@ reads the trace a second way. In it, `mermaid_escape` and
   station level (queue, order and variant, setup, state); a symbol for every
   component type; automatic layout, adjustable by hand and kept in a
   `*.layout.json`; pan and zoom; both themes; every text translatable. Checks
-  for TypeScript, visual regression tests and the time per frame join CI.
+  for TypeScript, visual regression tests, a licence check for npm packages and
+  the work per picture join CI, with a way to compare script time that copes
+  with noise (ADR-0062).
 - **M30b, `taktsim view model.yaml`:** a small local server, which opens the
   browser, watches the file and redraws on a change; a model that does not load
   shows its error with the path. For that the loader says which files it read,
@@ -734,6 +740,9 @@ station and watch it appear.
   to the next event, and open a stored run at a moment. Long runs: spec §14's target covers 8 hours; for
   weeks the milestone measures and states what a jump costs, in time and
   memory.
+
+While a line plays on the owner's laptop, it also measures the load on the
+graphics chip, beside the time per frame (ADR-0062).
 
 With them, from the public Rust API: the reason a station waits, in the shape
 M29's ADR gives it, and in `trace query` what a record says (its order, unit,
