@@ -11,7 +11,7 @@ use taktsim_units::SimDuration;
 
 use super::focused::Focused;
 use super::http::Hurried;
-use super::shown::{Moved, Shown};
+use super::shown::{Moved, Shown, Source};
 use crate::args::{Format, ViewFocusArgs};
 use crate::{fail, print};
 
@@ -44,9 +44,9 @@ pub(crate) fn focus(args: &ViewFocusArgs, format: Format) -> u8 {
         }
     };
     match moved {
-        Moved::Pages(pages, file) => {
+        Moved::Pages(pages, source) => {
             let focused = Focused {
-                file,
+                source,
                 component: args.component.clone(),
                 at: args.at,
                 pages,
@@ -180,9 +180,10 @@ const ANSWER: &str = "taktsim-view";
 fn write_answer(moved: &Moved) -> String {
     let answer = Json::object([("answer", Json::from(ANSWER))]);
     match moved {
-        Moved::Pages(pages, file) => answer
+        Moved::Pages(pages, source) => answer
             .with("pages", pages)
-            .with("file", &file.as_deref().map_or(Json::Null, Json::from)),
+            .with_optional("file", source.file.as_ref())
+            .with_optional("run", source.run.as_ref()),
         Moved::Nothing => answer.with("nothing", &true),
         Moved::Unknown(ids) => answer.with("components", ids),
         Moved::Beyond(lasts) => answer.with("lasts", &Json::from(*lasts)),
@@ -202,8 +203,15 @@ fn read_answer(text: &str) -> Option<Moved> {
         let Json::Integer(pages) = pages else {
             return None;
         };
-        let file = answer.get("file")?.as_str().map(str::to_owned);
-        return Some(Moved::Pages(u64::try_from(*pages).ok()?, file));
+        let named = |key| answer.get(key).and_then(Json::as_str).map(str::to_owned);
+        let source = Source {
+            file: named("file"),
+            run: named("run"),
+        };
+        if source == Source::default() {
+            return None;
+        }
+        return Some(Moved::Pages(u64::try_from(*pages).ok()?, source));
     }
     if let Some(ids) = answer.get("components") {
         let ids = ids.as_array()?.iter();
@@ -223,8 +231,20 @@ mod tests {
     #[test]
     fn an_answer_is_read_as_it_was_written() {
         for moved in [
-            Moved::Pages(0, None),
-            Moved::Pages(12, Some("line.yaml".to_owned())),
+            Moved::Pages(
+                0,
+                Source {
+                    file: None,
+                    run: Some("core-1".to_owned()),
+                },
+            ),
+            Moved::Pages(
+                12,
+                Source {
+                    file: Some("line.yaml".to_owned()),
+                    run: None,
+                },
+            ),
             Moved::Nothing,
             Moved::Unknown(vec!["cut".to_owned(), "weld \"2\"".to_owned()]),
             Moved::Beyond(28_800.5),

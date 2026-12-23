@@ -149,6 +149,33 @@ fn a_trace_of_another_version_says_to_run_the_model_again() {
     assert!(example.contains(" --seed 42 --store "), "{example}");
 }
 
+/// The second replication of an experiment, and a model that draws nothing.
+#[test]
+fn a_replication_and_a_run_without_a_seed_are_shown() {
+    let stored = Stored::new();
+    let request = RunRequest {
+        seeds: &[1, 2],
+        ..RunRequest::new()
+    };
+    let source = ModelSource::Text(LINE, Format::Yaml);
+    let ran = run(&stored.registry, source, &request, &stored.store).unwrap();
+    let second = ran.result.runs[1].run_id.clone().unwrap();
+    let (header, _, end) = stored.recording(&second).unwrap();
+    assert_eq!(
+        (&header["seed"], &end["complete"]),
+        (&Json::from(2), &Json::from(true))
+    );
+
+    let fixed = "format: \"1.0\"\nmodel: {name: line}\nexperiment: {type: terminating, horizon: 1h}\n\
+        components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min}, {id: sink, type: Sink}]\n\
+        flow: [[source, cut, sink]]\n";
+    let (header, _, end) = stored.recording(&stored.run(fixed)).unwrap();
+    assert_eq!(
+        (&header["seed"], &end["complete"]),
+        (&Json::Null, &Json::from(true))
+    );
+}
+
 /// Damage further on is found when the reader gets there: what was before it is shown.
 #[test]
 fn a_trace_damaged_further_on_is_shown_up_to_there() {

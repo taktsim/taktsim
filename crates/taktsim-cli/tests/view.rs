@@ -9,6 +9,7 @@ use std::process::{Child, ChildStderr, Command, Stdio};
 use std::time::Duration;
 
 use support::Dir;
+use support::pages::shell_words;
 use taktsim_model::{Format, Json, parse};
 
 const LINE: &str = "format: \"1.0\"\nmodel: {name: line, seed: 7}\n\
@@ -790,4 +791,77 @@ fn a_model_opens_at_a_moment() {
         (said.code, &error["type"]),
         (1, &Json::from("view.past_the_end"))
     );
+}
+
+/// The command that an error offers runs as it is pasted, also where a path has a space.
+#[test]
+fn a_command_that_is_offered_runs_in_a_folder_with_a_space() {
+    let dir = dir();
+    let store = "old stores/it";
+    let ran = dir.taktsim(&["run", "line.yaml", "--store", store, "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["runs"][0]["run_id"].clone();
+    let id = id.as_str().unwrap();
+    let trace = dir
+        .path()
+        .join(store)
+        .join("runs")
+        .join(id)
+        .join("trace.takt");
+    let whole = std::fs::read(&trace).unwrap();
+    let offered = |kind: &str| {
+        let said = dir.taktsim(&["view", "--run", id, "--store", store, "--format", "json"]);
+        let error = json(said.stderr.as_bytes());
+        assert_eq!(
+            (&error["type"], &error["path"]),
+            (&Json::from(kind), &Json::from("--run"))
+        );
+        let words = shell_words(error["example"].as_str().unwrap());
+        assert_eq!(words[0], "taktsim");
+        let words: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+        let again = dir.taktsim(&words);
+        assert_eq!(again.code, 0, "{words:?}: {}", again.stderr);
+    };
+    let mut old = whole.clone();
+    old[8..10].copy_from_slice(&3_u16.to_le_bytes());
+    std::fs::write(&trace, old).unwrap();
+    offered("trace.format");
+    std::fs::remove_file(&trace).unwrap();
+    offered("trace.not_kept");
+    assert_eq!(std::fs::read(&trace).unwrap(), whole);
+}
+
+/// Damage that is found while it plays is said at `--run` too, and `view focus` says which
+/// run it moved.
+#[test]
+fn a_stored_run_is_named_in_its_errors_and_by_focus() {
+    let dir = dir();
+    let ran = dir.taktsim(&["run", "line.yaml", "--store", "runs", "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["runs"][0]["run_id"].clone();
+    let args = ["--run", id.as_str().unwrap(), "--store", "runs"];
+    let (view, _) = View::showing(&dir, &args, Duration::ZERO);
+    let port = view.port.to_string();
+    let moved = dir.taktsim(&["view", "focus", "cut", "--port", &port, "--format", "json"]);
+    let moved = json(moved.stdout.as_bytes());
+    assert_eq!((&moved["run"], &moved["file"]), (&id, &Json::Null));
+
+    let trace = dir
+        .path()
+        .join("runs/runs")
+        .join(args[1])
+        .join("trace.takt");
+    let mut bytes = std::fs::read(&trace).unwrap();
+    let place = bytes.len() * 2 / 3;
+    bytes[place] ^= 0xff;
+    std::fs::write(&trace, bytes).unwrap();
+    let (mut view, before) = View::showing(&dir, &args, Duration::ZERO);
+    // It plays on a thread of its own, so the damage may be said before the address is.
+    if before.is_empty() {
+        let line = view.line();
+        assert_eq!(
+            (&line["type"], &line["path"]),
+            (&Json::from("trace.read"), &Json::from("--run"))
+        );
+    } else {
+        assert_eq!(before, ["trace.read"]);
+    }
 }

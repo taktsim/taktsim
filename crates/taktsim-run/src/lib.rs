@@ -61,6 +61,7 @@ mod recording;
 mod result;
 mod schemas;
 mod seeds;
+mod shell;
 mod store;
 mod stored;
 mod summary;

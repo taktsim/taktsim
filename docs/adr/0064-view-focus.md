@@ -24,10 +24,10 @@ shows one.
 
 ### 2. What it says
 
-With `--format json` it prints `taktsim-view-focus/1`: the name of the model's file (`file`), the
-component, the moment (`at`), and how many open pages go there (`pages`). `at` is absent if no time
-was given, and `file` for a stored run. As text that is a sentence. It names the file, as
-another `taktsim view` than the one that was meant may hold the port.
+With `--format json` it prints `taktsim-view-focus/1`: the name of the model's file (`file`) or the
+id of the stored run (`run`), the component, the moment (`at`, absent if no time was given), and how
+many open pages go there (`pages`). As text that is a sentence. It names what is shown, as another
+`taktsim view` than the one that was meant may hold the port.
 
 | What came of it | How it is said | Exit |
 | --- | --- | --- |
@@ -68,8 +68,9 @@ older format (ADR-0060) is refused before a page opens (`trace.format`), and the
 command that runs its stored model again.
 
 With `--at`, also beside a model, the first page opens at that moment (§1); one past the end of the
-run is refused. `--run` does not go with a model or `--set`, nor `--store` with a model:
-`args.conflict`.
+run is refused. If the model does not load yet, its length is not known: should the first version
+that loads be shorter, the page opens at its start. `--run` does not go with a model or `--set`, nor
+`--store` with a model: `args.conflict`.
 
 ## Rejected
 

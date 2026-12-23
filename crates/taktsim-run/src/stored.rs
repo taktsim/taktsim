@@ -16,6 +16,7 @@ use crate::diagnostic::Failure;
 use crate::id::RunId;
 use crate::query::{all_read, not_kept, read_failure, stored_run};
 use crate::result::ResultDocument;
+use crate::shell;
 use crate::store::{MODEL_FILE, Store, TRACE_FILE, io_failure};
 
 /// A run of the store whose trace can be read: its model, its result and its records.
@@ -92,11 +93,11 @@ fn with_a_way_out(mut failure: Failure, store: &Store, id: &RunId, seed: Option<
     let model = store.run_file(id, MODEL_FILE);
     for line in &mut failure.diagnostics {
         if line.type_name == "trace.format" {
-            line.message += "; or run its stored model again, which gives a new run";
+            line.message += "; or run its stored model again, which gives a new run with a later version of taktsim than the one that ran it";
             line.example = Some(format!(
                 "taktsim run {}{seed} --store {}",
-                model.display(),
-                store.root().display()
+                shell::word(&model),
+                shell::word(store.root())
             ));
         }
     }

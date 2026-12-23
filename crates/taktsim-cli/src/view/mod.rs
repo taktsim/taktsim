@@ -31,7 +31,7 @@ use taktsim_units::SimDuration;
 
 use self::focus::past_the_end;
 use self::say::Voice;
-use self::shown::{Contents, Kind, Shown};
+use self::shown::{Contents, Kind, Shown, Source};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
 use crate::{INTERNAL, fail, open_store, print, registry, signal};
@@ -431,7 +431,8 @@ impl Recording {
     fn play(&self, run: StoredRun<Flow>) {
         let (model, about) = (run.model().clone(), (None, run.seed(), run.lasted()));
         self.record(&model, about, |recorder| {
-            run.play(recorder, Some(&self.cancel))
+            let played = run.play(recorder, Some(&self.cancel));
+            played.map_err(at_run)
         });
     }
 
@@ -455,7 +456,10 @@ impl Recording {
                 let contents = Contents {
                     components: ids.collect(),
                     lasts: lasts.as_secs_f64(),
-                    file: file.map(str::to_owned),
+                    source: Source {
+                        file: file.map(str::to_owned),
+                        run: file.is_none().then(|| self.name.clone()),
+                    },
                 };
                 self.shown.begin(self.number, header, contents);
             }
