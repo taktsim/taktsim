@@ -45,7 +45,7 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -76,6 +76,12 @@ pub(crate) enum Command {
         /// component's `id` and `type`, cannot be set: edit the file.
         #[arg(long = "set", value_name = "OVERRIDE")]
         set: Vec<String>,
+    },
+    /// Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change.
+    Shapes {
+        /// The model file, `.yaml`, `.yml` or `.json`.
+        #[arg(value_name = "MODEL")]
+        model: PathBuf,
     },
     /// Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C.
     View(ViewArgs),

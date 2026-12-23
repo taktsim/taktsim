@@ -54,10 +54,11 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 ## Commands
 
 - [`describe`](#taktsim-describe): Print the list of commands and the exit codes, or all about one command, as one JSON document
-- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
+- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
 - [`validate`](#taktsim-validate): Check a model without running it; with `--set`, return the new version
 - [`run`](#taktsim-run): Run a model and keep the run in the run store
 - [`render`](#taktsim-render): Draw a model's flow as a Mermaid diagram, for a person to check that it is their line
+- [`shapes`](#taktsim-shapes): Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change
 - [`view`](#taktsim-view): Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C
 - [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
@@ -77,7 +78,7 @@ Print the list of commands and the exit codes, or all about one command, as one 
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `view`, `view focus`, `compare`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
+| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `compare`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -95,7 +96,7 @@ taktsim describe run
 
 ## `taktsim schema`
 
-Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
 
 - Writes: nothing.
 - Long-running: no.
@@ -103,7 +104,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -228,6 +229,37 @@ Warnings: none.
 
 ```sh
 taktsim render line.yaml --format json
+```
+
+## `taktsim shapes`
+
+Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change.
+
+- Writes: nothing.
+- Long-running: no.
+- With `--format json`: `taktsim-shapes-check/0` (`taktsim schema shapes-check`).
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+
+Input schemas:
+
+- `<model>`: `taktsim schema model`
+- `the file beside it`: `taktsim schema shapes`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `shapes.no_file`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+
+Warnings: `shapes.keeps_symbol`, `shapes.unknown_station`, `shapes.unknown_unit`, `shapes.unused`.
+
+```sh
+taktsim shapes line.yaml --format json
 ```
 
 ## `taktsim view`

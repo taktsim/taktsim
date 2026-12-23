@@ -48,7 +48,7 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe", "all"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 13);
+    assert_eq!(commands.len(), 14);
     // A run id and an experiment id are known only after the run: the examples'
     // stand for these.
     let ran = dir

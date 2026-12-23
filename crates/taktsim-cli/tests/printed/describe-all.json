@@ -9,6 +9,7 @@
             "validate",
             "run",
             "render",
+            "shapes",
             "view",
             "view focus",
             "compare",
@@ -101,6 +102,8 @@
             "checks",
             "observations",
             "layout",
+            "shapes",
+            "shapes-check",
             "comparison",
             "what-if",
             "result-summary",
@@ -181,7 +184,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -635,6 +638,91 @@
         }
       ],
       "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim shapes line.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "shapes.no_file"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        },
+        {
+          "argument": "the file beside it",
+          "schema_command": "taktsim schema shapes"
+        }
+      ],
+      "long_running": false,
+      "name": "shapes",
+      "needs_person": false,
+      "purpose": "Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change",
+      "result_schemas": [
+        {
+          "document": "taktsim-shapes-check/0",
+          "format": "json",
+          "schema_command": "taktsim schema shapes-check"
+        }
+      ],
+      "warning_types": [
+        "shapes.keeps_symbol",
+        "shapes.unknown_station",
+        "shapes.unknown_unit",
+        "shapes.unused"
+      ],
       "writes": "nothing"
     },
     {

@@ -12,9 +12,9 @@ use taktsim_model::{
 };
 use taktsim_run::{
     COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DIAGRAM_FORMAT, Diagnostic, MetricKind,
-    REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, STORE_LISTING_FORMAT,
-    TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT,
-    diagnostic_schema, metric_kinds, schema_names,
+    REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, SHAPES_CHECK_FORMAT,
+    STORE_LISTING_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT,
+    WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand, ViewArgs, ViewCommand};
@@ -151,7 +151,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -525,6 +525,7 @@ fn facts(command: &Command) -> Facts {
             ],
             example: "taktsim render line.yaml --format json",
         },
+        Command::Shapes { .. } => shapes_facts(),
         Command::Trace {
             command: TraceCommand::Query(_),
         } => Facts {
@@ -589,6 +590,28 @@ fn facts(command: &Command) -> Facts {
             exits: RUN_EXITS,
             example: "taktsim run line.yaml --seed 1..10 --format json-summary",
         },
+    }
+}
+
+/// The facts of `shapes`, which is a trial (ADR-0066 §2, §6).
+fn shapes_facts() -> Facts {
+    Facts {
+        writes: "nothing",
+        long_running: false,
+        budget: None,
+        needs_person: false,
+        input_schemas: &[
+            ("<model>", "taktsim schema model"),
+            ("the file beside it", "taktsim schema shapes"),
+        ],
+        results: vec![json(SHAPES_CHECK_FORMAT, "taktsim schema shapes-check")],
+        exits: &[
+            (0, &[]),
+            (1, &["args.*", "model.*"]),
+            (7, &["io.stdout", "model.io", "shapes.no_file"]),
+            INTERNAL,
+        ],
+        example: "taktsim shapes line.yaml --format json",
     }
 }
 
@@ -677,6 +700,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         Command::Validate { .. }
         | Command::Run(_)
         | Command::Render { .. }
+        | Command::Shapes { .. }
         | Command::View(_)
         | Command::Compare(_)
         | Command::WhatIf(_)
@@ -721,6 +745,12 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             command: StoreCommand::Show(_),
         } => &["store.traces_missing"],
         Command::Validate { .. } => &["model.unused_calendar", "model.source_without_orders"],
+        Command::Shapes { .. } => &[
+            "shapes.keeps_symbol",
+            "shapes.unknown_station",
+            "shapes.unknown_unit",
+            "shapes.unused",
+        ],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
             ..
@@ -751,6 +781,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
         | Command::WhatIf(_)
         | Command::Store { .. }
         | Command::Validate { .. }
+        | Command::Shapes { .. }
         | Command::Render { .. }
         | Command::Trace { .. }
         | Command::Describe { .. }
@@ -846,6 +877,9 @@ pub(crate) fn every_command() -> Vec<Command> {
             model: std::path::PathBuf::new(),
             set: Vec::new(),
         },
+        Command::Shapes {
+            model: std::path::PathBuf::new(),
+        },
     ];
     let focus = ViewCommand::Focus(crate::args::ViewFocusArgs {
         component: String::new(),
@@ -895,9 +929,15 @@ pub(crate) fn every_command() -> Vec<Command> {
             }),
         });
     }
-    commands.push(Command::Store {
+    commands.extend(every_store_command());
+    commands
+}
+
+/// One value of each command of `store`.
+fn every_store_command() -> Vec<Command> {
+    let mut commands = vec![Command::Store {
         command: StoreCommand::List(crate::args::StoreListArgs { store: None }),
-    });
+    }];
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse::<taktsim_run::StoredId>()
     {
         commands.push(Command::Store {
@@ -928,6 +968,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::Validate { .. } => "validate",
         Command::Run(_) => "run",
         Command::Render { .. } => "render",
+        Command::Shapes { .. } => "shapes",
         Command::View(ViewArgs { command: None, .. }) => "view",
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
@@ -1557,6 +1598,7 @@ const fn takes_metrics(command: &Command) -> bool {
         | Command::Validate { .. }
         | Command::Run(_)
         | Command::Render { .. }
+        | Command::Shapes { .. }
         | Command::View(_)
         | Command::Trace { .. }
         | Command::Store { .. } => false,

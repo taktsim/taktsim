@@ -1,0 +1,464 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What is wrong with the file of shapes beside a model, or which stations and units have a shape. A trial: any version of taktsim may change it. Readers ignore unknown keys.",
+  "properties": {
+    "errors": {
+      "description": "Every problem found, those of the model first.",
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "type": "array"
+    },
+    "file": {
+      "description": "The name of the file, without its directory.",
+      "type": "string"
+    },
+    "format": {
+      "const": "taktsim-shapes-check/0"
+    },
+    "other_units": {
+      "description": "Whether the file describes a unit of all that it does not name: in a model without materials, every one.",
+      "type": "boolean"
+    },
+    "stations": {
+      "description": "The stations that can have a shape, in the order of the model; none if either file does not load.",
+      "items": {
+        "$ref": "#/$defs/StationShape"
+      },
+      "type": "array"
+    },
+    "units": {
+      "description": "The materials and products of the model, in its order.",
+      "items": {
+        "$ref": "#/$defs/UnitShape"
+      },
+      "type": "array"
+    },
+    "valid": {
+      "description": "Whether the model and the file load.",
+      "type": "boolean"
+    },
+    "warnings": {
+      "description": "What the file says and may not mean, such as a station that the model does not have.",
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "file",
+    "valid",
+    "errors",
+    "warnings",
+    "stations",
+    "units",
+    "other_units"
+  ],
+  "title": "taktsim-shapes-check/0",
+  "type": "object",
+  "$defs": {
+    "Diagnostic": {
+      "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
+      "properties": {
+        "allowed": {
+          "description": "What may stand there.",
+          "type": "string"
+        },
+        "check": {
+          "description": "For a warning of `compare` about one value: its check, its row and its data.",
+          "properties": {
+            "data": {
+              "description": "Its data, as in the comparison's `checks`.",
+              "properties": {
+                "entity": {
+                  "description": "The entity, as in the data.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                  "type": "string"
+                },
+                "signal": {
+                  "description": "The signal, as in the data.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entity",
+                "signal",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "index": {
+              "description": "The place of its check in the checks file's checks, from 0.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "metric": {
+              "description": "Its metric, as in the comparison's `checks`.",
+              "type": "string"
+            },
+            "row": {
+              "description": "Its row, as in the comparison's `checks`; without keys when the warning is about every row of the check.",
+              "properties": {
+                "code": {
+                  "description": "A state code: the lowest, when several stand for the same states.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "codes": {
+                  "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                  "items": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "factor": {
+                  "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                  "type": "string"
+                },
+                "states": {
+                  "description": "The states the code stands for.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "statistic": {
+                  "description": "A lead time's statistic.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "index",
+            "metric",
+            "row",
+            "data"
+          ],
+          "type": "object"
+        },
+        "column": {
+          "description": "The column in that file, from 1.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coverage": {
+          "description": "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
+          "properties": {
+            "after_last": {
+              "description": "Seconds of compared time after the last reading.",
+              "type": "number"
+            },
+            "before_first": {
+              "description": "Seconds of compared time before the first reading.",
+              "type": "number"
+            },
+            "checks_affected": {
+              "description": "The checks whose compared time reaches before the first or after the last reading, in the order of the checks file.",
+              "items": {
+                "properties": {
+                  "data": {
+                    "description": "The data it reads: entity, signal and kind.",
+                    "properties": {
+                      "entity": {
+                        "description": "The entity, as in the data.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                        "type": "string"
+                      },
+                      "signal": {
+                        "description": "The signal, as in the data.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "entity",
+                      "signal",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "index": {
+                    "description": "Its place in the checks file's checks, from 0.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "metric": {
+                    "description": "Its metric, as the checks file names it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "metric",
+                  "data"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "first": {
+              "description": "The instant of the first reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "last": {
+              "description": "The instant of the last reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "longest_between": {
+              "description": "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
+              "type": "number"
+            },
+            "periods_compared": {
+              "description": "How many periods (or shifts) are compared: the length of the comparison's periods.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periods_left_out": {
+              "description": "The numbers of the periods (or shifts) left out of the checks of events and held values, because `before_first` or `after_last` is more than twice `longest_between` and lies in them (`readings_fall_short`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "periods_without_readings": {
+              "description": "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "readings": {
+              "description": "How many rows were read: rows with a plausible value of an entity and signal that some check names, wherever they lie in time.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "time_compared": {
+              "description": "Seconds of compared time: the windows of the checks whose data are events or held values, in the periods where their values are defined, each moment counted once.",
+              "type": "number"
+            },
+            "wanted": {
+              "description": "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
+              "properties": {
+                "from": {
+                  "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                },
+                "to": {
+                  "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "readings",
+            "first",
+            "last",
+            "time_compared",
+            "before_first",
+            "after_last",
+            "longest_between",
+            "periods_compared",
+            "periods_without_readings",
+            "periods_left_out",
+            "checks_affected",
+            "wanted"
+          ],
+          "type": "object"
+        },
+        "example": {
+          "description": "For a model's errors, a value in YAML, as in a model file (in a JSON file, text such as 42s needs quotes): written at `path`, it removes the error and causes no new one, though errors that could not be checked before may come to light.",
+          "type": "string"
+        },
+        "file": {
+          "description": "The file it is in; `--set[0]` for the first `--set`. `path` is then the place in the model, by position; `--set` itself names a component by its id.",
+          "type": "string"
+        },
+        "fix": {
+          "description": "Steps that remove the error, in order, where no value at `path` does. An error with neither `example` nor `fix` says in `allowed` what is needed.",
+          "items": {
+            "$ref": "#/$defs/FixLine"
+          },
+          "type": "array"
+        },
+        "found": {
+          "description": "What stands there.",
+          "type": "string"
+        },
+        "items_alive": {
+          "description": "For some runs that failed, such as one that stalled: the units in the line at that time.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`error`, `warning` or `progress`.",
+          "enum": [
+            "error",
+            "warning",
+            "progress"
+          ]
+        },
+        "line": {
+          "description": "The line in that file, from 1.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "description": "One sentence for a person; its words may change in any release.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Where it is: a path in the model, the checks file or the data file, or the argument it is about.",
+          "type": "string"
+        },
+        "recent": {
+          "description": "For a run that failed: the last events, oldest first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reused": {
+          "description": "For run.store: whether every run counted came from the store. The runs that find a warm-up may still have been computed.",
+          "type": "boolean"
+        },
+        "runs_kept": {
+          "description": "For run.store: how many of the runs counted the store now holds.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runs_reused": {
+          "description": "For run.store: how many of the runs counted came from the store.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "store": {
+          "description": "Where the run store is.",
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/$defs/Duration",
+          "description": "For a run that failed: the simulation time."
+        },
+        "type": {
+          "description": "The stable word for this kind of line, such as `model.missing_field`; `taktsim describe <command>` lists those a command can print.",
+          "type": "string"
+        },
+        "url": {
+          "description": "For view.ready: the address of the page, on this machine only.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "type",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "FixLine": {
+      "description": "One step of a fix. `set` writes `value` at `path`: over the value there, as a new key of its mapping, or as the next item of its list. `remove` takes the key or item at `path` out; later items move up.",
+      "properties": {
+        "action": {
+          "description": "`set`: write `value` at `path`, over what is there, as a new key or as the next item of a list. `remove`: take out what is there.",
+          "enum": [
+            "set",
+            "remove"
+          ]
+        },
+        "path": {
+          "description": "Where, in the model.",
+          "type": "string"
+        },
+        "value": {
+          "description": "What to write; absent with `remove`."
+        }
+      },
+      "required": [
+        "action",
+        "path"
+      ],
+      "type": "object"
+    },
+    "StationShape": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shape": {
+          "description": "The name of its shape; without one it keeps its symbol.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "UnitShape": {
+      "properties": {
+        "has_shape": {
+          "description": "Whether the file describes them, by this `id` or as `other_units`.",
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "has_shape"
+      ],
+      "type": "object"
+    }
+  }
+}

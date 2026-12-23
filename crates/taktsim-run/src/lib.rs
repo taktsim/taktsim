@@ -63,6 +63,7 @@ mod recording;
 mod result;
 mod schemas;
 mod seeds;
+mod shapes;
 mod shell;
 mod store;
 mod stored;
@@ -126,6 +127,10 @@ pub use result::{
 };
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
+pub use shapes::{
+    MAX_SHAPES_FILE, SHAPES_CHECK_FORMAT, SHAPES_FORMAT, Shapes, ShapesCheck, StationShape,
+    UnitShape, check_shapes, shapes_check_schema, shapes_file,
+};
 pub use store::Store;
 pub use stored::{StoredRun, open_stored_run};
 pub use summary::{

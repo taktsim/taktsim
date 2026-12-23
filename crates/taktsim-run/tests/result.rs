@@ -633,6 +633,8 @@ fn every_listed_schema_name_gives_a_schema() {
             "checks",
             "observations",
             "layout",
+            "shapes",
+            "shapes-check",
             "comparison",
             "what-if",
             "result-summary",
