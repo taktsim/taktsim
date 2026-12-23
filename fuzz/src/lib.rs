@@ -1,7 +1,8 @@
 //! What the fuzz targets check (spec §7 Layer 2): random model files never
 //! crash the loader or the engine; they are rejected at load, or their run
-//! ends or aborts with a report. Nor do random bytes crash the trace reader. A panic here is a finding, and so is an
-//! input that exceeds libFuzzer's limits on time or memory.
+//! ends or aborts with a report. Nor do random bytes crash the trace reader.
+//! A panic here is a finding, and so is an input that exceeds libFuzzer's
+//! limits on time or memory.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

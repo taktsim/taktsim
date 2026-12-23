@@ -1,6 +1,6 @@
 # ADR-0060: Packed traces
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-23, PR #265)
 - Changes: ADR-0021 (chunks, versions, what a trace's size means)
 
 ## Context
