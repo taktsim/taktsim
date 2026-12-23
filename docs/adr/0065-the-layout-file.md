@@ -1,6 +1,6 @@
 # ADR-0065: Stations moved by hand are kept in a layout file beside the model
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-23, PR #284)
 - Changes: ADR-0063 §2 and §3; spec §14 (the layout file); the roadmap (M30a)
 
 ## Context
