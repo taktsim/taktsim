@@ -788,6 +788,41 @@ impl Catalog {
         Ok(self)
     }
 
+    /// Notes that an observable was once called `old`: a model that still says so gets the
+    /// error of an unknown function, which suggests `new`.
+    ///
+    /// ```
+    /// use taktsim_model::expr::{Arity, Signature, Type};
+    /// use taktsim_model::{Catalog, ComponentParams, Encode, Fields, Format, Json, Loader};
+    ///
+    /// #[derive(Debug)]
+    /// struct Station {}
+    /// impl Encode for Station {
+    ///     fn encode(&self) -> Json { Json::object([]) }
+    /// }
+    /// impl ComponentParams for Station {
+    ///     const TYPE: &'static str = "Station";
+    ///     const EXAMPLE: &'static str = "{id: a, type: Station}";
+    ///     fn decode(_: &mut Fields<'_, '_>) -> Option<Self> { Some(Self {}) }
+    /// }
+    ///
+    /// let catalog = Catalog::new()
+    ///     .with::<Station>()?
+    ///     .with_observable("order_on_time", Signature::new(Arity::Exactly(0), Type::Number))?
+    ///     .with_renamed_observable("on_time", "order_on_time");
+    /// let yaml = "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///             components: [{id: a, type: Station}, {id: b, type: Station}]\n\
+    ///             flow: [[a, b]]\nobserve: [\"on_time()\"]\n";
+    /// let errors = Loader::new(&catalog).load_str(yaml, Format::Yaml).unwrap_err();
+    /// assert!(errors.to_string().contains("did you mean `order_on_time`?"), "{errors}");
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn with_renamed_observable(mut self, old: &str, new: &str) -> Self {
+        self.env.rename_function(old, new);
+        self
+    }
+
     /// Adds what the domain checks across a whole document, e.g. the shape
     /// of the flow, so it fails at load time with a field path, and
     /// `validate` sees it (ADR-0022 §2). The loader runs it after its own

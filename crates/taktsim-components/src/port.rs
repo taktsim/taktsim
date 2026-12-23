@@ -286,6 +286,16 @@ impl Routed {
             .collect()
     }
 
+    /// A part with `route` is no longer here: the index of its edge.
+    fn forget(&mut self, route: Route) -> usize {
+        let index = usize::try_from(route.edge).unwrap_or(usize::MAX);
+        match route.target.and_then(|t| usize::try_from(t).ok()) {
+            Some(target) => self.meant[target] = self.meant[target].saturating_sub(1),
+            None => self.on_edge[index] = self.on_edge[index].saturating_sub(1),
+        }
+        index
+    }
+
     /// Places or moves the standing offers (ADR-0023 §5). It moves when a target
     /// with room outranks the one where the offer stands, and only after a room flag
     /// changed or a repair. While the `Accept` of the target where the offer stands is
@@ -502,6 +512,14 @@ impl Outlet {
             target: target.and_then(|t| u32::try_from(t).ok()),
             draw,
         })
+    }
+
+    /// Takes back the route of a part that will not come after all: an on-demand Source
+    /// drew it ahead, and another goes before it (ADR-0056 §2).
+    pub(crate) fn unroute(&mut self, route: Route) {
+        if let Some(routed) = self.routed.as_deref_mut() {
+            routed.forget(route);
+        }
     }
 
     /// The target a part with `route` goes to straight, if it is coming back into a
@@ -725,11 +743,7 @@ impl Outlet {
             }
             return;
         };
-        let index = usize::try_from(route.edge).unwrap_or(usize::MAX);
-        match route.target.and_then(|t| usize::try_from(t).ok()) {
-            Some(target) => routed.meant[target] = routed.meant[target].saturating_sub(1),
-            None => routed.on_edge[index] = routed.on_edge[index].saturating_sub(1),
-        }
+        let index = routed.forget(route);
         if routed.table.has_when {
             ctx.decide(&when_record(route, index, item));
         }

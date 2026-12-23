@@ -167,6 +167,7 @@ const fn section_of(word: Word) -> Section {
         Word::Kpi(
             Kpi::GroupStatuses
             | Kpi::GroupsOnTime
+            | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
             | Kpi::GroupCompletion
             | Kpi::GroupLeadTime

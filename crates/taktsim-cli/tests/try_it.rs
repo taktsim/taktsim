@@ -723,7 +723,10 @@ fn more_15_a_week_of_orders() {
     let on_time = |id: &str| {
         let shown = walk.ok(&["store", "show", id, "--format", "json"]).json();
         let metrics = shown["metrics"].as_array().unwrap();
-        let metric = metrics.iter().find(|m| m["name"] == "on_time()").unwrap();
+        let metric = metrics
+            .iter()
+            .find(|m| m["name"] == "order_on_time()")
+            .unwrap();
         let values = metric["values"].as_array().unwrap();
         let rows = values.iter().filter_map(|v| {
             let order = v["labels"]["order"].as_str()?;
@@ -737,8 +740,12 @@ fn more_15_a_week_of_orders() {
     let two_welders = on_time(&walk.experiments[1]);
     assert_eq!(two_welders.len(), 10);
     assert!(two_welders.values().all(|share| *share >= 1.0));
+    // By priority the urgent order is always on time, and the one it passes is not.
+    let by_priority = on_time(&walk.experiments[2]);
+    assert!(by_priority["W10-02"] >= 1.0, "{by_priority:?}");
+    assert!(by_priority["W10-01"] < 0.5, "{by_priority:?}");
     let ids = [walk.experiments[0].as_str(), walk.experiments[1].as_str()];
-    let metric = "lateness()[order=W10-02]";
+    let metric = "order_lateness()[order=W10-02]";
     let one = walk.ok(&["what-if", ids[0], ids[1], "--metric", metric]);
     assert!(one.stdout.contains("order W10-02"), "{}", one.stdout);
     let details = walk.ok(&["run", "line.yaml", "--seed", "1..20", "--details"]);

@@ -259,7 +259,8 @@ failure. [Page 8](08-unreliable-machines.md).
 ### On-time delivery
 
 The share of orders finished by their due date, of all the orders that were due. An order
-that was due and is not finished counts as not on time.
+that was due and is not finished counts as not on time. On time and in full counts only those
+that lost no part to scrap either.
 [Page 10](10-takt-pull.md#orders-with-due-dates).
 
 ### Order

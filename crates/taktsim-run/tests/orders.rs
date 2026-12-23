@@ -123,12 +123,12 @@ fn every_metric_of_the_orders_by_hand() {
         ])
     );
     assert_eq!(
-        rows(m, "on_time()"),
+        rows(m, "order_on_time()"),
         named(&[("", 2.0 / 3.0), ("a", 0.0), ("b", 1.0), ("c", 1.0)])
     );
     // (600 − 600 − 57,000) / 3.
     assert_eq!(
-        rows(m, "lateness()"),
+        rows(m, "order_lateness()"),
         named(&[
             ("mean", -19_000.0),
             ("max", 600.0),
@@ -138,7 +138,7 @@ fn every_metric_of_the_orders_by_hand() {
         ])
     );
     assert_eq!(
-        rows(m, "completion()"),
+        rows(m, "order_completion()"),
         named(&[
             ("max", 11_400.0),
             ("a", 1_800.0),
@@ -160,7 +160,11 @@ fn every_metric_of_the_orders_by_hand() {
         ])
     );
     assert_eq!(rows(m, "order_scrapped()"), named(&[("", 0.0)]));
-    for name in ["lateness()", "order_lead_time()", "completion()"] {
+    for name in [
+        "order_lateness()",
+        "order_lead_time()",
+        "order_completion()",
+    ] {
         assert_eq!(
             left(&m.iter().find(|x| x.name == name).unwrap().values[0]),
             None
@@ -178,7 +182,7 @@ fn an_order_on_its_due_date_is_on_time_and_one_due_at_the_end_is_judged() {
     ];
     let result = result(&model("1h", &orders, LINE), &[]);
     assert_eq!(
-        rows(&result.metrics, "on_time()"),
+        rows(&result.metrics, "order_on_time()"),
         named(&[("", 1.0), ("a", 1.0), ("b", 1.0)])
     );
     assert_eq!(
@@ -209,7 +213,7 @@ fn an_open_order_is_late_up_to_the_end_and_says_what_is_left() {
         ])
     );
     assert_eq!(
-        rows(m, "lateness()"),
+        rows(m, "order_lateness()"),
         named(&[
             ("mean", 900.0),
             ("max", 1_500.0),
@@ -217,15 +221,15 @@ fn an_open_order_is_late_up_to_the_end_and_says_what_is_left() {
             ("b", 300.0)
         ])
     );
-    let units = |word: &str| left(row(m, "lateness()", word));
+    let units = |word: &str| left(row(m, "order_lateness()", word));
     assert_eq!(
         (units("a"), units("b"), units("mean"), units("max")),
         (Some(5.0), Some(2.0), Some(7.0), Some(7.0))
     );
     // On time is exactly 0, whatever comes after the end.
-    assert_eq!(left(row(m, "on_time()", "a")), None);
+    assert_eq!(left(row(m, "order_on_time()", "a")), None);
     // Nothing is complete, so these two have no rows.
-    assert_eq!(rows(m, "completion()"), []);
+    assert_eq!(rows(m, "order_completion()"), []);
     assert_eq!(rows(m, "order_lead_time()"), []);
 
     let registry = standard().unwrap();
@@ -271,9 +275,9 @@ fn a_run_before_every_due_date_judges_none() {
     let dir = TempDir::new();
     let response = response(&model("1h", &orders, LINE), &[], &dir.store());
     let m = &response.result.metrics;
-    assert_eq!(rows(m, "on_time()"), []);
-    assert_eq!(rows(m, "lateness()"), []);
-    assert_eq!(rows(m, "completion()").len(), 2);
+    assert_eq!(rows(m, "order_on_time()"), []);
+    assert_eq!(rows(m, "order_lateness()"), []);
+    assert_eq!(rows(m, "order_completion()").len(), 2);
     let text = text::run(&response, &standard().unwrap(), Detail::Plain);
     assert!(text.contains("none is due before the end"), "{text}");
 }
@@ -305,7 +309,7 @@ fn a_unit_of_two_orders_belongs_to_both() {
     let response = response(&model("1h", &orders, PACK), &[], &dir.store());
     let m = &response.result.metrics;
     assert_eq!(
-        rows(m, "completion()"),
+        rows(m, "order_completion()"),
         named(&[("max", 1_800.0), ("a", 1_200.0), ("b", 1_800.0)])
     );
     // A fourth carton has its lid and no bottles: the line is at rest, and that is a
@@ -330,8 +334,131 @@ fn a_carton_that_never_fills_leaves_its_order_open() {
     assert_eq!(result.runs[0].stop_reason, "standstill");
     let m = &result.metrics;
     assert_eq!(rows(m, "order_status()")[2], ("open".to_owned(), 1.0));
-    assert_eq!(rows(m, "lateness()")[2], ("a".to_owned(), 5_400.0));
-    assert_eq!(left(row(m, "lateness()", "a")), Some(3.0));
+    assert_eq!(rows(m, "order_lateness()")[2], ("a".to_owned(), 5_400.0));
+    assert_eq!(left(row(m, "order_lateness()", "a")), Some(3.0));
+}
+
+/// D8: both orders are finished at 06:55 and 07:45, before they are due, but one part of
+/// `a` was scrapped (the seed was chosen for that): on time, and not in full.
+#[test]
+fn an_order_delivered_short_is_on_time_and_not_in_full() {
+    let orders = [
+        "id: a, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02T08:00\"",
+        "id: b, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02T08:00\"",
+        "id: c, quantity: 1 parts, release: \"2026-03-02T09:00\", due: \"2026-03-04\"",
+    ];
+    let rest = LINE.replace(
+        "flow: [[source, weld, sink]]",
+        "  - {id: check, type: Inspection, inspection_time: 5min, scrap_rate: 10%}\nflow: [[source, weld, check, sink]]",
+    );
+    let dir = TempDir::new();
+    let response = response(&model("24h", &orders, &rest), &[SHORT], &dir.store());
+    let m = &response.result.metrics;
+    assert_eq!(rows(m, "order_scrapped()"), named(&[("", 1.0), ("a", 1.0)]));
+    assert_eq!(
+        rows(m, "order_on_time()"),
+        named(&[("", 1.0), ("a", 1.0), ("b", 1.0)])
+    );
+    assert_eq!(
+        rows(m, "order_on_time_in_full()"),
+        named(&[("", 0.5), ("a", 0.0), ("b", 1.0)])
+    );
+    let plain = text::run(&response, &standard().unwrap(), Detail::Plain);
+    assert!(plain.contains("2 of the 2 due (100 %)"), "{plain}");
+    let line = plain
+        .lines()
+        .find(|line| line.starts_with("On time and in full"))
+        .unwrap();
+    assert!(line.ends_with("1 of the 2 due (50 %)"), "{line}");
+    let full = text::run(&response, &standard().unwrap(), Detail::Full);
+    let row = |id: &str| -> Vec<&str> {
+        let row = full.lines().find(|line| line.starts_with(id)).unwrap();
+        row.split_whitespace().take(3).collect()
+    };
+    assert_eq!(row("a  "), ["a", "yes", "no"], "{full}");
+    assert_eq!(row("b  "), ["b", "yes", "yes"], "{full}");
+    assert_eq!(row("c  "), ["c", "not", "due"], "{full}");
+}
+
+/// A seed with which the inspection above scraps one part of `a` and none of `b`.
+const SHORT: u64 = 5;
+
+/// A result that 0.3 stored has the old names: it is read under the new ones, compares
+/// with a new one and stays as it is on disk.
+#[test]
+fn a_result_stored_under_the_old_names_reads_as_a_new_one() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let base = stored(&drawing("16min"), &seeds(5), &store);
+    let faster = stored(&drawing("8min"), &seeds(5), &store);
+    let metrics = ["order_on_time()", "order_completion()[order=o1]"];
+    let targets = ["order_lateness()[order=o3] <= 0s"];
+    let new = ask(&store, [&base, &faster], &metrics, &targets).result;
+
+    let StoredId::Experiment(id) = &base else {
+        unreachable!("an experiment")
+    };
+    let mut files = Vec::new();
+    find(store.root(), "result.json", &mut files);
+    let path = files
+        .into_iter()
+        .find(|path| path.to_string_lossy().contains(&id.to_string()))
+        .unwrap();
+    let mut old = std::fs::read_to_string(&path).unwrap();
+    for (before, now) in taktsim_components::RENAMED_KPIS {
+        assert!(old.contains(&format!("\"{now}()\"")));
+        old = old.replace(&format!("\"{now}()\""), &format!("\"{before}()\""));
+    }
+    std::fs::write(&path, &old).unwrap();
+    assert_eq!(
+        ask(&store, [&base, &faster], &metrics, &targets).result,
+        new
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+}
+
+/// The files called `name` below `dir`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn find(dir: &std::path::Path, name: &str, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            find(&path, name, found);
+        } else if path.ends_with(name) {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn a_what_if_asked_for_an_old_name_says_the_new_one() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let run = stored(&drawing("16min"), &seeds(3), &store);
+    let (metrics, targets) = parse_what_if_args(
+        &["lateness()[order=o3]", "completion()"],
+        &["on_time() >= 95%"],
+    )
+    .unwrap();
+    let request = WhatIfRequest {
+        base: &run,
+        other: Some(&run),
+        metrics: &metrics,
+        targets: &targets,
+    };
+    let failure = what_if(&standard().unwrap(), &store, &request).unwrap_err();
+    let examples: Vec<Option<&str>> = failure
+        .diagnostics
+        .iter()
+        .map(|line| line.example.as_deref())
+        .collect();
+    for new in [
+        "order_lateness()[order=o3]",
+        "order_completion()",
+        "order_on_time()",
+    ] {
+        assert!(examples.contains(&Some(new)), "{examples:?}");
+    }
 }
 
 #[test]
@@ -339,7 +466,12 @@ fn a_model_without_orders_has_no_row_of_them() {
     let text = "format: \"1.0\"\nmodel: {name: plain}\nexperiment: {type: terminating, horizon: 1h}\n\
         components:\n  - {id: source, type: Source, interarrival: 10min}\n  - {id: sink, type: Sink}\n\
         flow: [[source, sink]]\n";
-    let names = ["order_status()", "on_time()", "lateness()", "completion()"];
+    let names = [
+        "order_status()",
+        "order_on_time()",
+        "order_lateness()",
+        "order_completion()",
+    ];
     let result = result(text, &[]);
     assert!(
         result
@@ -405,8 +537,9 @@ fn an_experiment_gives_the_share_of_runs_with_its_interval() {
     };
     for name in [
         "order_status()",
-        "on_time()",
-        "lateness()",
+        "order_on_time()",
+        "order_on_time_in_full()",
+        "order_lateness()",
         "order_lead_time()",
     ] {
         for (word, value) in rows(&all.metrics, name) {
@@ -420,7 +553,7 @@ fn an_experiment_gives_the_share_of_runs_with_its_interval() {
     // Per order the share has the interval of a share; over the list, of a mean.
     let mut between = 0;
     for i in 0..12 {
-        let value = row(&all.metrics, "on_time()", &format!("o{i}"));
+        let value = row(&all.metrics, "order_on_time()", &format!("o{i}"));
         let share = value.value.as_f64().unwrap();
         assert_eq!(value.accuracy.len(), 1);
         let AccuracyKind::Binomial { interval, stopping } = &value.accuracy[0].kind else {
@@ -432,7 +565,7 @@ fn an_experiment_gives_the_share_of_runs_with_its_interval() {
     }
     assert!(between > 3, "the runs differ on {between} orders");
     assert!(matches!(
-        row(&all.metrics, "on_time()", "").accuracy[0].kind,
+        row(&all.metrics, "order_on_time()", "").accuracy[0].kind,
         AccuracyKind::Sampling(_)
     ));
     // The units left are the mean over the runs, 0 where the orders were complete.
@@ -440,13 +573,13 @@ fn an_experiment_gives_the_share_of_runs_with_its_interval() {
     for word in ["mean", "o10", "o11"] {
         let units: Vec<Option<f64>> = single
             .iter()
-            .map(|r| left(row(&r.metrics, "lateness()", word)))
+            .map(|r| left(row(&r.metrics, "order_lateness()", word)))
             .collect();
         let expected = units
             .iter()
             .any(Option::is_some)
             .then(|| units.iter().flatten().sum::<f64>() / runs as f64);
-        let found = left(row(&all.metrics, "lateness()", word));
+        let found = left(row(&all.metrics, "order_lateness()", word));
         assert_eq!(found.is_some(), expected.is_some(), "{word}");
         if let (Some(found), Some(expected)) = (found, expected) {
             assert!((found - expected).abs() < 1e-12, "{word}");
@@ -458,7 +591,7 @@ fn an_experiment_gives_the_share_of_runs_with_its_interval() {
         shifts
             .iter()
             .flat_map(|s| &s.metrics)
-            .all(|m| m.name != "on_time()")
+            .all(|m| m.name != "order_on_time()")
     );
 }
 
@@ -514,11 +647,11 @@ fn a_what_if_judges_the_share_on_time_only_where_the_runs_are_paired() {
     let base = stored(&drawing("16min"), &seeds(20), &store);
     let faster = stored(&drawing("8min"), &seeds(20), &store);
     let asked = [
-        "on_time()",
-        "lateness()[statistic=mean]",
-        "on_time()[order=o11]",
+        "order_on_time()",
+        "order_lateness()[statistic=mean]",
+        "order_on_time()[order=o11]",
     ];
-    let targets = ["on_time() >= 95%", "lateness()[order=o3] <= 0s"];
+    let targets = ["order_on_time() >= 95%", "order_lateness()[order=o3] <= 0s"];
     let paired = ask(&store, [&base, &faster], &asked, &targets);
     let document = &paired.result;
     // Without an order's name, the share over the list and no row per order.
@@ -570,7 +703,7 @@ fn a_what_if_judges_the_share_on_time_only_where_the_runs_are_paired() {
     let elsewhere = stored(&drawing("8min"), &others, &store);
     let unpaired = ask(&store, [&base, &elsewhere], &asked, &[]);
     for value in &unpaired.result.values {
-        let judged = value.metric != "on_time()";
+        let judged = value.metric != "order_on_time()";
         assert_eq!(value.verdict != "not_judged", judged, "{}", value.metric);
     }
     let view = text::what_if(&unpaired, Detail::Plain);
@@ -674,6 +807,7 @@ proptest! {
         #[allow(clippy::cast_precision_loss)]
         let minutes = |m: u64| (m * 60) as f64;
         let mut counts = [0.0; 4];
+        let mut in_full = 0.0;
         for (i, ((quantity, release, slack), order)) in list.iter().zip(&orders).enumerate() {
             let due = release + slack;
             let gone = order.scrapped + order.delivered;
@@ -681,14 +815,15 @@ proptest! {
             let done = (gone == *quantity && order.delivered > 0).then_some(order.last);
             let took = done.map(|at| seconds(at - release * 60_000_000_000));
             let done = done.map(seconds);
-            prop_assert_eq!(row("completion()", i), done);
+            prop_assert_eq!(row("order_completion()", i), done);
             prop_assert_eq!(row("order_lead_time()", i), took);
             #[allow(clippy::cast_precision_loss)]
             let scrapped = (order.scrapped > 0).then_some(order.scrapped as f64);
             prop_assert_eq!(row("order_scrapped()", i), scrapped);
             let status = if due > horizon {
-                prop_assert_eq!(row("on_time()", i), None);
-                prop_assert_eq!(row("lateness()", i), None);
+                prop_assert_eq!(row("order_on_time()", i), None);
+                prop_assert_eq!(row("order_on_time_in_full()", i), None);
+                prop_assert_eq!(row("order_lateness()", i), None);
                 3
             } else {
                 let status = match done {
@@ -696,9 +831,13 @@ proptest! {
                     Some(_) => 1,
                     None => 2,
                 };
-                prop_assert_eq!(row("on_time()", i), Some(if status == 0 { 1.0 } else { 0.0 }));
+                prop_assert_eq!(row("order_on_time()", i), Some(if status == 0 { 1.0 } else { 0.0 }));
+                let full = status == 0 && order.delivered == *quantity;
+                in_full += f64::from(u8::from(full));
+                let found = row("order_on_time_in_full()", i);
+                prop_assert_eq!(found, Some(if full { 1.0 } else { 0.0 }));
                 let late = done.unwrap_or(minutes(horizon)) - minutes(due);
-                let found = row("lateness()", i).unwrap();
+                let found = row("order_lateness()", i).unwrap();
                 prop_assert!((found - late).abs() < 1e-6, "{} is not {}", found, late);
                 status
             };
@@ -707,10 +846,12 @@ proptest! {
         let statuses: Vec<f64> = rows(m, "order_status()").into_iter().map(|(_, v)| v).collect();
         prop_assert_eq!(statuses, counts);
         let judged: f64 = counts[..3].iter().sum();
-        let share = rows(m, "on_time()").first().map(|(_, v)| *v);
+        let share = rows(m, "order_on_time()").first().map(|(_, v)| *v);
         prop_assert_eq!(share, (judged > 0.0).then(|| counts[0] / judged));
+        let share = rows(m, "order_on_time_in_full()").first().map(|(_, v)| *v);
+        prop_assert_eq!(share, (judged > 0.0).then(|| in_full / judged));
         // Every row names an order of the list, once.
-        let names: Vec<String> = rows(m, "lateness()").into_iter().skip(2).map(|(w, _)| w).collect();
+        let names: Vec<String> = rows(m, "order_lateness()").into_iter().skip(2).map(|(w, _)| w).collect();
         prop_assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
     }
 }
@@ -775,7 +916,7 @@ fn the_share_on_time_of_an_mm1_queue_is_the_theory(#[case] rho: f64, #[case] all
                 flow: [[source, queue, serve, sink]]\n";
             let result = result(&model("400d", &lines, queue), &[seed]);
             assert_eq!(rows(&result.metrics, "order_status()")[3].1, 0.0);
-            rows(&result.metrics, "on_time()")[0].1
+            rows(&result.metrics, "order_on_time()")[0].1
         })
         .collect();
     #[allow(clippy::cast_precision_loss)]

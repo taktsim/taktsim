@@ -541,7 +541,7 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: planned. It starts once "Before v0.4" below is done. The milestones
+Status: M27 is done; the others are planned. The milestones
 continue v0.3's numbers and come one at a time, but for M29, which can run
 beside M28. Each ends with a step on the Try it page; M29
 is tried with M30. Each ADR is written when its milestone starts, from the
@@ -627,7 +627,7 @@ means, fit beside any milestone.
 
 ### M27 — Which order goes first, and what counts as delivered
 
-Proposed, like playback. It has nothing to do with the viewer, and is here
+Status: done (2026-12-23, PR #PRNUM), designed in ADR-0056 §2 and §5. It has nothing to do with the viewer, and is here
 because it adds a key and a result, which a patch may not (ADR-0031 §7).
 
 **Goal:** an order list does what a planner expects of it. The review of what
@@ -637,7 +637,7 @@ delivered short because of scrap counts as on time.
 **Scope:** a release rule for the order list, as a new key; and the share of
 orders on time and in full, as a new result beside `on_time()`. What 0.3.0
 writes keeps its meaning. And one pattern for the names of the order results
-(proposed: `order_on_time`, `order_lateness`, `order_completion`): an old name
+(`order_on_time`, `order_lateness`, `order_completion`): an old name
 in a model is an error that names the new one, and the ADR says what happens
 to stored results with the old names.
 **Depends on:** "Before v0.4". **ADR:** amends 0056.

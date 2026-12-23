@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Read;
 
-use taktsim_components::{Domain, Kpi, Ports, Registry, Roles};
+use taktsim_components::{Domain, Kpi, Ports, RENAMED_KPIS, Registry, Roles};
 use taktsim_core::{Disposal, ItemCounts};
 use taktsim_model::Document;
 use taktsim_model::expr::ExprKind;
@@ -55,8 +55,17 @@ const ORDERS: &str = "orders";
 /// The label of an order's row.
 pub(crate) const ORDER: &str = "order";
 /// The metrics that say whether an order was on time and how late it was.
-pub(crate) const ON_TIME: &str = "on_time()";
-pub(crate) const LATENESS: &str = "lateness()";
+pub(crate) const ON_TIME: &str = "order_on_time()";
+pub(crate) const LATENESS: &str = "order_lateness()";
+
+/// The name a metric of the orders called `name` before taktsim 0.4 has now, `None` for
+/// any other name (ADR-0056 §5).
+pub(crate) fn renamed(name: &str) -> Option<String> {
+    let kpi = name.strip_suffix("()")?;
+    let (_, new) = RENAMED_KPIS.into_iter().find(|(old, _)| *old == kpi)?;
+    Some(format!("{new}()"))
+}
+
 /// The label of a status of orders.
 pub(crate) const STATUS: &str = "status";
 /// The statuses of orders, in the order of their rows.
@@ -75,7 +84,8 @@ pub(crate) const fn kpi_unit(kpi: Kpi) -> &'static str {
         | Kpi::Oee
         | Kpi::ChangeoverShare
         | Kpi::HeldUpShare
-        | Kpi::GroupsOnTime => SHARE,
+        | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull => SHARE,
         Kpi::Transit | Kpi::GroupLateness | Kpi::GroupCompletion | Kpi::GroupLeadTime => SECONDS,
         Kpi::GroupStatuses => ORDERS,
         Kpi::Outcomes => OUTCOMES,
@@ -768,6 +778,7 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
         // Rows of the orders state what is left of them, so they are made apart.
         Kpi::GroupStatuses
         | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
@@ -780,6 +791,7 @@ pub(crate) const fn is_of_orders(kpi: Kpi) -> bool {
     match kpi {
         Kpi::GroupStatuses
         | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
@@ -1123,6 +1135,7 @@ impl KpiSpec {
             // The loader refuses a precision for the orders (ADR-0056 §5).
             | Kpi::GroupStatuses
             | Kpi::GroupsOnTime
+            | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
             | Kpi::GroupCompletion
             | Kpi::GroupLeadTime
@@ -1147,7 +1160,9 @@ impl KpiSpec {
                 .iter()
                 .map(|status| Some(single_label(STATUS, status)))
                 .collect(),
-            Kpi::GroupsOnTime => std::iter::once(None).chain(self.order_labels()).collect(),
+            Kpi::GroupsOnTime | Kpi::GroupsOnTimeInFull => {
+                std::iter::once(None).chain(self.order_labels()).collect()
+            }
             Kpi::GroupLateness | Kpi::GroupLeadTime => [MEAN, MAX]
                 .into_iter()
                 .map(|word| Some(single_label(STATISTIC, word)))
@@ -1226,6 +1241,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
             | Kpi::AwaitingRelease
             | Kpi::GroupStatuses
             | Kpi::GroupsOnTime
+            | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
             | Kpi::GroupCompletion
             | Kpi::GroupLeadTime
@@ -1662,6 +1678,7 @@ mod tests {
                 | Kpi::HeldUpShare
                 | Kpi::GroupStatuses
                 | Kpi::GroupsOnTime
+                | Kpi::GroupsOnTimeInFull
                 | Kpi::GroupLateness
                 | Kpi::GroupCompletion
                 | Kpi::GroupLeadTime

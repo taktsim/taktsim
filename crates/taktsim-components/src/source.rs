@@ -1,5 +1,6 @@
 //! Source: where parts come from (spec §4, ADR-0022 §7).
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_core::random::{DurationDistribution, Stream};
@@ -13,7 +14,7 @@ use taktsim_model::{
 use taktsim_units::{Count, Ratio, SimTime};
 
 use crate::clock::{self, Timer};
-use crate::flow::{Flow, FlowShared, Release, StationFacts, variant_id};
+use crate::flow::{Flow, FlowShared, Plan, StationFacts, variant_id};
 use crate::kept::KeptQueue;
 use crate::message::{FlowMessage, ItemAttrs, MaterialId, OfferedUnit, SourceStateNote, VariantId};
 use crate::params::{
@@ -308,8 +309,8 @@ impl Decode for Releases {
                 "description",
                 Json::from(
                     "Take its parts from the section `orders`: exactly as many as are ordered, by \
-                     release date, then in the order of the list, each order in full before the \
-                     next and none before its release date. They carry their order's variant, \
+                     release date, then in the order of the list (or by `release_rule`), each \
+                     order in full before the next and none before its release date. They carry their order's variant, \
                      priority and due date, so `interarrival`, `batch`, `sequence`, `priority`, \
                      `priority_mix` and `due_in` do not go with it.",
                 ),
@@ -321,6 +322,73 @@ impl Decode for Releases {
 impl Encode for Releases {
     fn encode(&self) -> Json {
         Json::from("orders")
+    }
+}
+
+/// `release_rule`: which order a Source with `releases: orders` starts next, of those
+/// whose release date has come (ADR-0056 §2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ReleaseRule {
+    /// The earliest release date, then the order of the list.
+    #[default]
+    ReleaseDate,
+    /// The highest priority, then as [`ReleaseDate`](Self::ReleaseDate).
+    Priority,
+}
+
+impl ReleaseRule {
+    const ALL: [Self; 2] = [Self::ReleaseDate, Self::Priority];
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::ReleaseDate => "release_date",
+            Self::Priority => "priority",
+        }
+    }
+}
+
+impl Decode for ReleaseRule {
+    const EXPECTED: &'static str = "release_date or priority";
+    const EXAMPLE: &'static str = "priority";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let text = crate::params::text(node, cx, Self::EXAMPLE)?;
+        if let Some(rule) = Self::ALL.into_iter().find(|rule| rule.as_str() == text) {
+            return Some(rule);
+        }
+        let words = Self::ALL.map(Self::as_str);
+        let kind = LoadErrorKind::UnknownValue {
+            what: "release rule",
+            suggestion: taktsim_model::suggest(&text, words),
+            found: text,
+            allowed: words.map(str::to_owned).to_vec(),
+        };
+        cx.error(node.start(), kind);
+        None
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([
+            (
+                "enum",
+                Json::Array(Self::ALL.map(|rule| Json::from(rule.as_str())).to_vec()),
+            ),
+            (
+                "description",
+                Json::from(
+                    "Which order starts next, of those whose release date has come: the earliest \
+                     release date, or the highest `priority`, then the earliest release date; \
+                     then the order of the list. An order that has started is given out in full \
+                     first. Needs `releases: orders`. Default release_date.",
+                ),
+            ),
+        ])
+    }
+}
+
+impl Encode for ReleaseRule {
+    fn encode(&self) -> Json {
+        self.as_str().into()
     }
 }
 
@@ -487,7 +555,8 @@ impl Encode for DueIn {
 /// repeating from the first entry, with nothing drawn (ADR-0034). `material` says what
 /// its parts are, in a model with `materials` or `products` (ADR-0054 §1).
 /// `releases: orders` takes its parts from the section `orders` instead, with
-/// `variants` a plain list if there is one (ADR-0056 §2).
+/// `variants` a plain list if there is one, and `release_rule` which order starts next
+/// (ADR-0056 §2).
 ///
 /// ```
 /// use taktsim_components::Source;
@@ -531,6 +600,7 @@ pub struct Source {
     due_in: Option<DueIn>,
     material: Option<ComponentRef>,
     releases: Option<Releases>,
+    release_rule: Option<ReleaseRule>,
 }
 
 impl Source {
@@ -542,6 +612,11 @@ impl Source {
     /// Where it says that it takes its parts from the section `orders`, if it does.
     pub(crate) fn releases_orders(&self) -> Option<Location> {
         self.releases.map(|releases| releases.at)
+    }
+
+    /// Which of its orders starts next.
+    pub(crate) fn release_rule(&self) -> ReleaseRule {
+        self.release_rule.unwrap_or_default()
     }
 
     /// The variants its orders may name, where it says so.
@@ -631,6 +706,7 @@ impl Encode for Source {
             .with_optional("due_in", self.due_in.as_ref())
             .with_optional("material", self.material.as_ref())
             .with_optional("releases", self.releases.as_ref())
+            .with_optional("release_rule", self.release_rule.as_ref())
     }
 }
 
@@ -649,8 +725,10 @@ impl ComponentParams for Source {
         let due_in = fields.optional("due_in");
         let material = fields.optional::<MaterialRef>("material");
         let releases = fields.optional::<Releases>("releases");
+        let release_rule = fields.optional::<ReleaseRule>("release_rule");
         fields.needs("batch", &["interarrival"]);
         fields.needs("due_in", &["interarrival"]);
+        fields.needs("release_rule", &["releases"]);
         if !releases_alone(fields) {
             return None;
         }
@@ -737,6 +815,7 @@ impl ComponentParams for Source {
             due_in: due_in?,
             material: material?.map(|m| m.0),
             releases: releases?,
+            release_rule: release_rule?,
         })
     }
 }
@@ -755,6 +834,15 @@ fn releases_alone(fields: &mut Fields<'_, '_>) -> bool {
     };
     let listed = is_list(fields);
     if fields.entry("releases").is_none() {
+        if fields.entry("release_rule").is_some() {
+            fields.decoder().not_allowed(
+                node,
+                "`release_rule` on a Source without `releases: orders`",
+                "`release_rule` together with `releases: orders`: it says which order starts next",
+                "{id: source, type: Source, releases: orders, release_rule: priority}",
+            );
+            return false;
+        }
         if listed == Some(true)
             && let Some(entry) = fields.entry("variants")
         {
@@ -855,6 +943,7 @@ impl ComponentType<Flow> for Source {
             material: _,
             // A list of orders neither.
             releases: _,
+            release_rule: _,
         } = self;
         let shares = match variants {
             Some(Variants::Mix(mix)) => mix.shares.len(),
@@ -892,10 +981,12 @@ impl ComponentType<Flow> for Source {
         let mut sequence = None;
         let mut orders = None;
         if self.releases.is_some() {
-            let plan = shared.releases(wiring.id());
+            let none = Plan::default();
+            let plan = shared.releases(wiring.id()).unwrap_or(&none);
             // The names it may give, whether an order of this list has them or not.
-            let given: BTreeSet<&str> = plan.iter().map(|order| order.variant.as_str()).collect();
-            let given = self.variant_names().map_or(given, Iterator::collect);
+            let given: BTreeSet<&str> = self
+                .variant_names()
+                .map_or_else(|| plan.variants(), Iterator::collect);
             for name in given {
                 names.push((variant_id(shared, name, wiring.path())?, name.to_owned()));
             }
@@ -981,10 +1072,15 @@ impl ComponentType<Flow> for Source {
 
 /// The orders a Source gives out, one after the other (ADR-0056 §2).
 struct OrderBook {
-    /// By release date, then by place in the model's list.
-    orders: Vec<(Release, VariantId)>,
-    /// The one being given out: every order before it is.
-    at: usize,
+    plan: Plan,
+    /// The variant of each order of the plan.
+    variants: Vec<VariantId>,
+    /// The first order whose release date had not come when it last looked.
+    waiting: usize,
+    /// The orders before it that have not started, by rank.
+    ready: BTreeSet<(Reverse<u8>, usize)>,
+    /// The one being given out.
+    current: Option<usize>,
     /// How many of its units are.
     given: u64,
     /// The wait for the next release date. The Source's calendar does not stop it: dates
@@ -994,44 +1090,65 @@ struct OrderBook {
 
 impl OrderBook {
     fn new(
-        plan: &[Release],
+        plan: &Plan,
         variant: impl Fn(&str) -> Result<VariantId, BuildError>,
     ) -> Result<Self, BuildError> {
-        let orders = plan
+        let variants = plan
+            .orders
             .iter()
-            .map(|order| Ok((order.clone(), variant(&order.variant)?)))
+            .map(|order| variant(&order.variant))
             .collect::<Result<_, BuildError>>()?;
         Ok(Self {
-            orders,
-            at: 0,
+            plan: plan.clone(),
+            variants,
+            waiting: 0,
+            ready: BTreeSet::new(),
+            current: None,
             given: 0,
             wait: Timer::Never,
         })
     }
 
-    /// Whether the order whose unit is next is released. At the very instant of its date
-    /// it is so from the event that ends the wait.
-    fn released(&self, now: SimTime) -> bool {
-        !self.wait.is_running()
-            && self
-                .orders
-                .get(self.at)
-                .is_some_and(|(order, _)| order.from <= now)
+    /// The order whose unit is next: the one being given out, or the first of those whose
+    /// date has come.
+    fn next(&self) -> Option<usize> {
+        self.current
+            .or_else(|| self.ready.first().map(|(_, at)| *at))
     }
 
-    /// Counts one unit of the current order, and returns the order's number.
-    fn give(&mut self) -> Option<u32> {
-        let (order, _) = self.orders.get(self.at)?;
+    /// Takes in the orders whose release date has come by `now`.
+    fn admit(&mut self, now: SimTime) {
+        while self
+            .plan
+            .orders
+            .get(self.waiting)
+            .is_some_and(|order| order.from <= now)
+        {
+            self.ready.insert(self.plan.rank(self.waiting));
+            self.waiting += 1;
+        }
+    }
+
+    /// Counts one unit of the next order, and returns the order's number.
+    fn give(&mut self, now: SimTime) -> Option<u32> {
+        let at = self.next()?;
+        if self.current.is_none() {
+            self.ready.pop_first();
+            self.current = Some(at);
+            self.given = 0;
+        }
+        let order = self.plan.orders.get(at)?;
         let number = order.number;
         self.given += 1;
         if self.given >= order.units {
-            self.at += 1;
-            self.given = 0;
+            self.current = None;
+            self.admit(now);
         }
         Some(number)
     }
 
-    /// Starts the wait for the next release date, if there is one to wait for.
+    /// Starts the wait for the next release date, if there is one to wait for: with
+    /// orders in hand only where a later one may go before them.
     fn wait(
         &mut self,
         clock_end: &ClockEnd,
@@ -1041,9 +1158,12 @@ impl OrderBook {
         if self.wait.is_running() {
             return Ok(());
         }
-        if let Some((order, _)) = self.orders.get(self.at)
-            && order.from > now
-        {
+        self.admit(now);
+        let waits = match self.plan.rule {
+            ReleaseRule::ReleaseDate => self.next().is_none(),
+            ReleaseRule::Priority => true,
+        };
+        if waits && let Some(order) = self.plan.orders.get(self.waiting) {
             let after = order.from.checked_duration_since(now)?;
             self.wait = Timer::start(Some(after), FlowMessage::NextArrival, clock_end, ctx)?;
         }
@@ -1059,6 +1179,8 @@ struct NextPart {
     route: Route,
     since: SimTime,
     number: u64,
+    /// Of which order it is, by its place in the book.
+    order: Option<usize>,
 }
 
 impl NextPart {
@@ -1158,10 +1280,13 @@ impl SourceBehaviour {
     fn next_attrs(&mut self) -> Result<ItemAttrs, ComponentError> {
         let material = self.material.as_ref().map(|(id, _)| *id);
         if let Some(book) = &self.orders {
-            // Asked only while an order is current (`gives`).
+            // Asked only while there is an order to give out (`gives`).
+            let next = book.next();
+            let variant = next.and_then(|at| book.variants.get(at));
+            let order = next.and_then(|at| book.plan.orders.get(at));
             let (order, variant) =
-                book.orders
-                    .get(book.at)
+                order
+                    .zip(variant)
                     .ok_or_else(|| ComponentError::Unexpected {
                         state: "a source whose orders are all given out",
                         event: "a part".to_owned(),
@@ -1203,8 +1328,12 @@ impl SourceBehaviour {
 
     /// Whether it makes a part when one is taken: without `interarrival` always, but
     /// with orders only while one is released and has units left.
-    fn gives(&self, now: SimTime) -> bool {
-        self.interarrival.is_none() && self.orders.as_ref().is_none_or(|book| book.released(now))
+    fn gives(&self) -> bool {
+        self.interarrival.is_none()
+            && self
+                .orders
+                .as_ref()
+                .is_none_or(|book| book.next().is_some())
     }
 
     /// Creates the part an `Accept` takes at an on-demand Source, and says which order
@@ -1213,7 +1342,7 @@ impl SourceBehaviour {
         let item = ctx.create_item();
         self.created += 1;
         self.emitted += 1;
-        if let Some(order) = self.orders.as_mut().and_then(OrderBook::give) {
+        if let Some(order) = self.orders.as_mut().and_then(|book| book.give(ctx.now())) {
             ctx.note(&FlowMessage::Released { item, order });
         }
         item
@@ -1236,7 +1365,7 @@ impl SourceBehaviour {
     /// Draws the next part of an on-demand Source with routes: its variant and
     /// priority, and its route, which is decided when it is about to be offered.
     fn draw_next(&mut self, now: SimTime) -> Result<(), ComponentError> {
-        if !self.gives(now) {
+        if !self.gives() {
             self.next = None;
             return Ok(());
         }
@@ -1247,6 +1376,7 @@ impl SourceBehaviour {
             route,
             since: now,
             number: self.drawn,
+            order: self.orders.as_ref().and_then(OrderBook::next),
         });
         self.drawn += 1;
         Ok(())
@@ -1271,7 +1401,7 @@ impl SourceBehaviour {
     /// Offers while it has something to give; writes a note if anything
     /// changed.
     fn settle(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        let gives = self.gives(ctx.now());
+        let gives = self.gives();
         self.giving = gives;
         if self.outside {
             // Off: it offers nothing (ADR-0037 §5).
@@ -1414,7 +1544,7 @@ impl Component<FlowMessage> for SourceBehaviour {
             });
         }
         if let Some(book) = &mut self.orders {
-            for (order, _) in &book.orders {
+            for order in &book.plan.orders {
                 ctx.note(&FlowMessage::OrderName {
                     order: order.number,
                     id: order.id.clone(),
@@ -1437,10 +1567,17 @@ impl Component<FlowMessage> for SourceBehaviour {
         match d.message {
             FlowMessage::NextArrival if self.orders.is_some() => {
                 // A release date has come.
+                let mut first = None;
                 if let Some(book) = &mut self.orders {
                     book.wait = Timer::Never;
+                    book.wait(&self.clock_end, ctx)?;
+                    first = book.next();
                 }
-                if self.outlet.is_routed() && self.next.is_none() {
+                if self.outlet.is_routed() && self.next.is_none_or(|next| next.order != first) {
+                    // None was offered, or one of an order that now goes later.
+                    if let Some(late) = self.next.take() {
+                        self.outlet.unroute(late.route);
+                    }
                     self.draw_next(ctx.now())?;
                 }
             }
@@ -1465,7 +1602,7 @@ impl Component<FlowMessage> for SourceBehaviour {
             }
             FlowMessage::Accept => {
                 let position = self.outlet.accepted(d.from, ctx)?;
-                if self.interarrival.is_none() && (self.outside || !self.gives(ctx.now())) {
+                if self.interarrival.is_none() && (self.outside || !self.gives()) {
                     // Off, or its last order was given out while this was on its way: on
                     // demand it creates nothing.
                     ctx.send(d.from, FlowMessage::Decline)?;

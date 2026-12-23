@@ -400,6 +400,7 @@ pub(super) fn needs_key(line: &Line, kpi: Kpi) -> Option<&'static str> {
         | Kpi::Oee
         | Kpi::GroupStatuses
         | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime

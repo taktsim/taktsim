@@ -1,7 +1,9 @@
 # ADR-0056: Order lists, lateness and on-time delivery
 
 - Status: accepted (2026-12-22, PR #217), by review; §5 amended when it was built (which rows are
-  `censored`, `share_interval`, the rule of `json-summary`, how a row of one order is selected)
+  `censored`, `share_interval`, the rule of `json-summary`, how a row of one order is selected);
+  §2, §5 and §6 amended by M27 (`release_rule`, on time and in full, three metrics renamed;
+  accepted 2026-12-23, PR #PRNUM)
 - Blocks: M24
 - Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0024 §3; ADR-0025 §2, §5;
   ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
@@ -60,8 +62,11 @@ section, and the section needs one.
 - **How many:** the quantity times the main part's quantity of each list passed, for the order's
   variant. 40 cartons of 12 are 480 bottles. At most 4,294,967,295 per order.
 - **When:** no unit before its order's release date. From then the Source offers one unit at a time,
-  created when the next station takes it, off only by its calendar. Orders go by release date, then
-  by their place in the list, each given out in full before the next begins.
+  created when the next station takes it, off only by its calendar.
+- **Which order starts next:** `release_rule` of the Source says, of the orders whose release date
+  has come. `release_date`, the default: the earliest date, then the place in the list. `priority`:
+  the highest `priority`, then as before. An order starts when a station takes its first unit, and
+  is then given out in full, whatever comes. One released at that very instant takes part.
 - Each unit, and the offer of it, carries its order's variant, priority and due date. A station reads
   a due date before the start of the run as the start; the results use the dates as written. Nothing
   is drawn.
@@ -94,30 +99,36 @@ An order scrapped entirely is never complete.
 | Metric | Unit | Rows |
 | --- | --- | --- |
 | `order_status()` | `orders` | the number of orders `{status: on_time}`, `late` (complete after the due date), `open` (due by the end, not complete) and `not_due` (due later) |
-| `on_time()` | `share` | on time ÷ the orders due by the end; then a row per such order, `{order: W10-1}`: 1 or 0 in one run, the share of runs over several |
-| `lateness()` | `s` | completion − due, negative if early: `{statistic: mean}` and `{statistic: max}` over the orders due by the end, then per such order |
-| `completion()` | `s` | from the start of the run: `{statistic: max}`, when the whole list is done, undefined while one is not complete; then per complete order |
+| `order_on_time()` | `share` | on time ÷ the orders due by the end; then a row per such order, `{order: W10-1}`: 1 or 0 in one run, the share of runs over several |
+| `order_on_time_in_full()` | `share` | the same, counting an order only if none of its units was scrapped either |
+| `order_lateness()` | `s` | completion − due, negative if early: `{statistic: mean}` and `{statistic: max}` over the orders due by the end, then per such order |
+| `order_completion()` | `s` | from the start of the run: `{statistic: max}`, when the whole list is done, undefined while one is not complete; then per complete order |
 | `order_lead_time()` | `s` | release date to completion: `{statistic: mean}`, `{statistic: max}` over complete orders, then per complete order |
 | `order_scrapped()` | `items` | units of orders that were scrapped, then per order that lost any (a unit of two orders counts for each) |
 
 - **An order due after the end is not judged**, complete or not: counting only the complete ones
   would flatter the share.
-- **The status of one order** follows from its rows: none in `on_time()` is `not_due`; 1 is on time; 0
-  is late with a row in `completion()`, open without.
+- **The status of one order** follows from its rows: none in `order_on_time()` is `not_due`; 1 is on time; 0
+  is late with a row in `order_completion()`, open without.
 - **An `open` order counts as not on time, and its lateness up to the end.** So its row of
-  `lateness()`, and the mean and maximum there, say `censored`, since the truth is larger, with its
+  `order_lateness()`, and the mean and maximum there, say `censored`, since the truth is larger, with its
   units in the line and not yet released in `units_inside`. The mean and maximum of
   `order_lead_time()` say so too while an order whose release date has come is not complete.
-- **A new accuracy kind, `binomial`**, on the rows of `on_time()` per order over two runs or more: the
+- **A new accuracy kind, `binomial`**, on the rows per order of the two
+  shares over two runs or more: the
   Clopper–Pearson interval in `share_interval`, in the words of `what-if` (ADR-0038 §9).
 - **`json-summary` names only the 20 worst of the orders not on time in every run**, with their rows
-  of `on_time()` and `lateness()`: not on time in the most runs, then the latest on average, then in
+  of `order_on_time()` and `order_lateness()`: not on time in the most runs, then the latest on average, then in
   the order of the list. `more_late_orders` counts the others, and is absent if there are none (amends
   ADR-0052 §1). It named all of them until 2026-12-22: 19 MB for 65,535 orders, mostly late (#219).
-- All are observables, and `what-if` takes them with `--metric` and as targets: `on_time()` is the
-  share over the list, and an order's row is asked for by name, `on_time()[order=W10-1]`. **`on_time()` and
-  `order_status()` are outside the 5 % claim** of ADR-0038 §5: `nominal` where the
+- All are observables, and `what-if` takes them with `--metric` and as targets: `order_on_time()` is the
+  share over the list, and an order's row is asked for by name, `order_on_time()[order=W10-1]`. **The two
+  shares and `order_status()` are outside the 5 % claim** of ADR-0038 §5: `nominal` where the
   runs are paired, `not_judged` where not, since wrong calls then reached 27 %.
+- **Three were `on_time`, `lateness` and `completion` in 0.3.** A model or a `--metric` with an old
+  name is an error that names the new one. A result stored by 0.3 keeps its bytes and is read under
+  the new names, so `what-if` works across the versions; it has no `order_on_time_in_full()`. The
+  format stays `taktsim-result/1`: no key changed.
 - They take no precision, are not in the blocks per shift, and `compare` refuses them for now.
 
 ### 6. Trace and checks
@@ -128,8 +139,9 @@ An order scrapped entirely is never complete.
 | 39 | `Released`, a note after each unit is created | item u64, order u32 |
 
 The format stays `taktsim-components/3`. The run layer checks after every event, unless checks are
-off: no order has more units released than asked for, none is released before its date, and each
-unit released by such a Source has an order.
+off: no order has more units released than asked for, none is released before its date, each unit
+released by such a Source has an order, and the orders start in the turn of `release_rule`, each
+given out in full.
 
 ## Rejected
 
@@ -137,13 +149,18 @@ unit released by such a Source has an order.
 | --- | --- | --- |
 | §1 not in the system hash | in it, as `control` is | a calibrated line would lose its certificate every Monday |
 | §2 deriving the units to release | `quantity` counts what the Source gives | an order for 40 cartons would have to say 480 bottles |
+| §2 `release_rule` on the Source | a key of `orders`, or `control.release` | `--set` does not reach `orders`; `control.release` says when units enter (CONWIP), not which |
+| §2 the started order goes on | the urgent one interrupts it | each interruption costs two changeovers; can be a rule of its own |
 | §3 a unit of several orders | the order of the oldest main part, as for the variant | an order whose last bottles went into another's carton would stay open for ever |
+| §5 a second share | `order_on_time()` counts only orders in full | the numbers of 0.3 would change under the same words |
+| §5 old names are errors | both names accepted | two ways to write one thing (ADR-0047 §2) |
 | §4 short orders complete | releasing a replacement for a scrapped unit | "exactly the units of the list"; reordering is a policy of its own, and can be a key |
 
 ## Hard to reverse
 
 | Decision | Reversing costs |
 | --- | --- |
+| `release_rule`, its two words and what they mean | a model format migration, and every result that uses it |
 | `orders`, its keys, `from`, the CSV header, `releases: orders`; a day as a due date is its end | a model format migration |
 | Not in the system hash | every calibration certificate, from v0.5 |
 | The release sequence; units per order; what "complete" means | every result with orders |

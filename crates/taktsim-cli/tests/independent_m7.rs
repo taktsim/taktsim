@@ -2489,6 +2489,7 @@ fn schema_of_a_type_stands_alone() {
                 // ADR-0054 §1.
                 "material",
                 // ADR-0056 §2.
+                "release_rule",
                 "releases",
             ],
             r#"{"id":"s","type":"Source","interarrival":"40s"}"#,

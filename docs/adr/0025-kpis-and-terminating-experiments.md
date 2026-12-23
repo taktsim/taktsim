@@ -56,7 +56,8 @@ and message exhaustively, so a new message does not compile until it answers.
 | `utilization(<id>)` | `share` | Machine, Inspection | time-weighted units in a cycle ÷ `places` |
 
 `inspected` and `outcome_shares` are in ADR-0035 §8; `oee`, `setup_share` and `setups` in
-ADR-0039; `order_status`, `on_time`, `lateness`, `completion`, `order_lead_time` and `order_scrapped`, for a model
+ADR-0039; `order_status`, `order_on_time`, `order_on_time_in_full`, `order_lateness`,
+`order_completion`, `order_lead_time` and `order_scrapped`, for a model
 with orders, in ADR-0056 §5. What accepts a Machine accepts an Assembly and a Split, and in a model with materials
 some metrics have a row per material (ADR-0054 §7, ADR-0055 §6).
 

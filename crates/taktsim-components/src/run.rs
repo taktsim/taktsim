@@ -552,6 +552,8 @@ pub enum Kpi {
     /// The share of the groups due by the end that were complete in time; then each one,
     /// 1 or 0.
     GroupsOnTime,
+    /// The same of those complete in time with none of their items lost, such as scrapped.
+    GroupsOnTimeInFull,
     /// Completion less due date, negative if early, of the groups due by the end.
     GroupLateness,
     /// When the groups were complete, from the start of the run.
@@ -1515,6 +1517,21 @@ impl<D: Domain> Registry<D> {
         Ok(self)
     }
 
+    /// Notes that a KPI was once called `old`: a model that still says so gets an error
+    /// that names `new` ([`Catalog::with_renamed_observable`]).
+    ///
+    /// ```
+    /// use taktsim_components::{Flow, Registry};
+    ///
+    /// let registry = Registry::<Flow>::new().with_renamed_kpi("on_time", "order_on_time");
+    /// assert!(registry.catalog().observables().next().is_none());
+    /// ```
+    #[must_use]
+    pub fn with_renamed_kpi(mut self, old: &str, new: &str) -> Self {
+        self.catalog = self.catalog.with_renamed_observable(old, new);
+        self
+    }
+
     /// The registered KPIs, sorted by name.
     ///
     /// ```
@@ -1525,10 +1542,10 @@ impl<D: Domain> Registry<D> {
     /// assert_eq!(
     ///     names,
     ///     [
-    ///         "completion", "held", "inspected", "lateness", "lead_time", "oee", "on_time",
-    ///         "order_lead_time", "order_scrapped", "order_status", "outcome_shares",
-    ///         "setup_share", "setups", "state_shares", "stop_share", "throughput",
-    ///         "utilization", "wip",
+    ///         "held", "inspected", "lead_time", "oee", "order_completion", "order_lateness",
+    ///         "order_lead_time", "order_on_time", "order_on_time_in_full", "order_scrapped",
+    ///         "order_status", "outcome_shares", "setup_share", "setups", "state_shares",
+    ///         "stop_share", "throughput", "utilization", "wip",
     ///     ]
     /// );
     /// assert!(registry.kpis().any(|(_, _, kpi)| kpi == Kpi::Transit));

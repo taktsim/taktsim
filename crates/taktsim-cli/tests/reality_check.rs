@@ -266,7 +266,7 @@ fn the_model_factory_is_compared_with_each_of_its_runs() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|m| m["name"].as_str() == Some("completion()"))
+            .find(|m| m["name"].as_str() == Some("order_completion()"))
             .unwrap()["values"]
             .as_array()
             .unwrap();

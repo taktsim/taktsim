@@ -10,6 +10,7 @@ use taktsim_model::{Fields, Format, Record, Value, decode_str, parse};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, RunId, StoredId};
+use crate::metrics::renamed;
 use crate::result::ResultDocument;
 
 /// The stored run an experiment id over that one run names, or does not name
@@ -735,6 +736,17 @@ fn lacks_per_replication(document: &ResultDocument) -> bool {
         .any(|v| v.per_replication.is_none())
 }
 
+/// A result of a build before 0.4 under the names its metrics have now, so that it reads
+/// and compares like a new one (ADR-0056 §5). Its text stays as it is stored.
+fn with_current_names(mut document: ResultDocument) -> ResultDocument {
+    for metric in &mut document.metrics {
+        if let Some(name) = renamed(&metric.name) {
+            metric.name = name;
+        }
+    }
+    document
+}
+
 /// The result document at `path`, if there is one.
 fn read_document(path: &Path) -> Result<Option<StoredResult>, Failure> {
     let text = match fs::read_to_string(path) {
@@ -756,7 +768,10 @@ fn read_document(path: &Path) -> Result<Option<StoredResult>, Failure> {
         Err(e) => return Err(io_failure("store.read", path, &e)),
     };
     match decode_str(&text, Format::Json) {
-        Ok(document) => Ok(Some(StoredResult { document, text })),
+        Ok(document) => Ok(Some(StoredResult {
+            document: with_current_names(document),
+            text,
+        })),
         Err(errors) => {
             let mut line = Diagnostic::error(
                 "store.result",

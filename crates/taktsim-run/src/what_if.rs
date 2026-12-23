@@ -21,8 +21,7 @@ use crate::comparison::{LEVEL, per_value};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::RowPlan;
 use crate::id::StoredId;
-use crate::metrics::ORDER;
-use crate::metrics::kpi_specs;
+use crate::metrics::{ORDER, kpi_specs, renamed};
 use crate::result::{AccuracyKind, Metric, MetricValue, Scalar};
 use crate::store::{Store, TRACE_FILE};
 use crate::what_if_document::{
@@ -185,7 +184,7 @@ impl MetricSelector {
     }
 
     /// Whether it selects `row`: one with its name and every label it states. The row of
-    /// one order only if it names the order, so `on_time()` is the share over the list and
+    /// one order only if it names the order, so `order_on_time()` is the share over the list and
     /// not a row for each of its orders (ADR-0056 §5).
     fn matches(&self, row: &Row<'_>) -> bool {
         row.metric.name == self.name
@@ -644,6 +643,7 @@ impl<'a> Run<'a> {
             // Asked for with `--metric` (ADR-0056 §5).
             | Kpi::GroupStatuses
             | Kpi::GroupsOnTime
+            | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
             | Kpi::GroupCompletion
             | Kpi::GroupLeadTime
@@ -1451,7 +1451,10 @@ pub(crate) const SHARE_OF_ORDERS: &str = "share_of_orders";
 /// Whether a KPI counts orders by whether they were on time: a few yes-or-no answers per
 /// run, for which a t interval misses more often than it says (ADR-0056 §5).
 fn is_share_of_orders(kpi: Option<Kpi>) -> bool {
-    matches!(kpi, Some(Kpi::GroupsOnTime | Kpi::GroupStatuses))
+    matches!(
+        kpi,
+        Some(Kpi::GroupsOnTime | Kpi::GroupsOnTimeInFull | Kpi::GroupStatuses)
+    )
 }
 
 /// Whether the claim covers a value, or holds at a nominal level only, and why
@@ -1717,6 +1720,13 @@ fn unknown_metric(
     };
     let (allowed, example) = if names.contains(&selector.name()) {
         label_fix(selector, rows)
+    } else if let Some(new) = renamed(selector.name()).filter(|new| names.contains(&new.as_str())) {
+        // As asked, under the name it has now.
+        let labels = selector
+            .text()
+            .find('[')
+            .map_or("", |at| &selector.text()[at..]);
+        (names.join(", "), format!("{new}{labels}"))
     } else {
         let example = closest(selector.name(), &names).unwrap_or_else(|| {
             names

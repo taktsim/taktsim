@@ -485,6 +485,7 @@ impl RowPlan {
                 | Kpi::ChangeoverShare
                 | Kpi::HeldUpShare
                 | Kpi::GroupsOnTime
+                | Kpi::GroupsOnTimeInFull
                 | Kpi::GroupLateness
                 | Kpi::GroupCompletion
                 | Kpi::GroupLeadTime => RowKind::Undefined,
@@ -751,7 +752,7 @@ fn share_of_runs(
     let of_an_order = metric
         .spec
         .as_ref()
-        .is_some_and(|spec| spec.kpi == Kpi::GroupsOnTime)
+        .is_some_and(|spec| matches!(spec.kpi, Kpi::GroupsOnTime | Kpi::GroupsOnTimeInFull))
         && labels.is_some();
     let defined: Vec<f64> = column.iter().flatten().copied().collect();
     if !of_an_order || defined.len() < 2 {

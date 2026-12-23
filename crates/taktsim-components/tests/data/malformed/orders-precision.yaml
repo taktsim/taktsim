@@ -1,6 +1,6 @@
 format: "1.0"
 model: {name: bad}
-experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 24h, precision: {"on_time()": 2%}}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 24h, precision: {"order_on_time()": 2%}}
 orders:
   - {id: A, quantity: 2 parts, release: "2026-03-02", due: "2026-03-03"}
 components:
@@ -9,4 +9,4 @@ components:
   - {id: sink, type: Sink}
 flow:
   - [source, weld, sink]
-# expect: experiment.precision["on_time()"] @ 3:95 NotAllowed
+# expect: experiment.precision["order_on_time()"] @ 3:95 NotAllowed

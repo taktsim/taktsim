@@ -182,6 +182,106 @@ fn a_unit_and_its_offer_carry_the_order_s_variant_priority_and_due_date() {
     assert_eq!(delivered(&r), [(t("20min"), 0)]);
 }
 
+/// `LINE` with the highest priority first.
+fn by_priority() -> String {
+    LINE.replace(
+        "releases: orders",
+        "releases: orders, release_rule: priority",
+    )
+}
+
+/// D8: by hand, on one machine of 10 min from 06:00. `big` starts at 0, since `rush` is
+/// not out before 06:15 and `small` has no higher priority; it is finished before `rush`,
+/// which goes before `small`; `old` ties with `rush` and is out earlier.
+#[test]
+fn of_the_orders_that_are_out_the_highest_priority_starts_first() {
+    let orders = [
+        "id: small, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-03\"",
+        "id: big, quantity: 3 parts, release: \"2026-03-02\", due: \"2026-03-03\", priority: 1",
+        "id: rush, quantity: 2 parts, release: \"2026-03-02T06:15\", due: \"2026-03-03\", priority: 9",
+        "id: old, quantity: 1 parts, release: \"2026-03-02T06:05\", due: \"2026-03-03\", priority: 9",
+        "id: last, quantity: 1 parts, release: \"2026-03-02T09:00\", due: \"2026-03-03\", priority: 200",
+    ];
+    let at = |minutes: u64| t(&format!("{minutes}min"));
+    let r = run(&model("24h", &orders, &by_priority()), 1);
+    assert_eq!(
+        released(&r),
+        [
+            (at(0), 1),
+            (at(10), 1),
+            (at(20), 1),
+            (at(30), 3),
+            (at(40), 2),
+            (at(50), 2),
+            (at(60), 0),
+            (at(180), 4),
+        ]
+    );
+    // Without the rule: by release date, then the list.
+    let r = run(&model("24h", &orders, LINE), 1);
+    let turn: Vec<u32> = released(&r).iter().map(|(_, order)| *order).collect();
+    assert_eq!(turn, [0, 1, 1, 1, 3, 2, 2, 4]);
+}
+
+#[test]
+fn an_order_released_at_the_instant_a_station_is_free_takes_part_in_the_choice() {
+    let orders = [
+        "id: first, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-03\"",
+        "id: later, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-03\"",
+        "id: rush, quantity: 1 parts, release: \"2026-03-02T06:10\", due: \"2026-03-03\", priority: 1",
+    ];
+    let r = run(&model("24h", &orders, &by_priority()), 1);
+    assert_eq!(
+        released(&r),
+        [(t("0s"), 0), (t("10min"), 2), (t("20min"), 1)]
+    );
+}
+
+/// A Source with routes draws its next part ahead. While `slow` waits for the busy
+/// machine, `rush` comes out: its part takes the place of the one drawn, and goes where
+/// its own variant goes.
+#[test]
+fn a_part_drawn_ahead_gives_way_to_an_order_of_higher_priority() {
+    let rest = "components:\n\
+        \x20 - {id: source, type: Source, releases: orders, release_rule: priority}\n\
+        \x20 - {id: a, type: Machine, cycle_time: 1h}\n\
+        \x20 - {id: b, type: Machine, cycle_time: 1h}\n\
+        \x20 - {id: sink, type: Sink}\n\
+        flow:\n\
+        \x20 - {from: source, to: b, when: \"variant == 'other'\"}\n\
+        \x20 - {from: source, to: a}\n\
+        \x20 - {from: [a, b], to: sink}\n";
+    let orders = [
+        "id: slow, variant: one, quantity: 2 parts, release: \"2026-03-02\", due: \"2026-03-03\"",
+        "id: next, variant: one, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-03\"",
+        "id: rush, variant: other, quantity: 1 parts, release: \"2026-03-02T07:30\", due: \"2026-03-03\", priority: 1",
+    ];
+    let r = run(&model("24h", &orders, rest), 1);
+    assert_eq!(
+        released(&r),
+        [(t("0s"), 0), (t("1h"), 0), (t("90min"), 2), (t("2h"), 1),]
+    );
+    assert_eq!(
+        delivered(&r),
+        [(t("1h"), 0), (t("2h"), 0), (t("150min"), 2), (t("3h"), 1),]
+    );
+}
+
+#[test]
+fn an_old_name_of_a_result_is_an_error_that_names_the_new_one() {
+    for (old, new) in taktsim_components::RENAMED_KPIS {
+        let text = model(
+            "24h",
+            &["id: x, quantity: 1 parts, release: \"2026-03-02\", due: \"2026-03-03\""],
+            LINE,
+        );
+        let observed = |name: &str| format!("{text}observe: [\"{name}()\"]\n");
+        assert!(try_load(&observed(new)).is_ok(), "{new}");
+        let error = try_load(&observed(old)).unwrap_err().to_string();
+        assert!(error.contains(&format!("did you mean `{new}`?")), "{error}");
+    }
+}
+
 /// 3 cartons of 4 and a crate of 2 cartons: 12 + 8 bottles, and the lids are of no order.
 const PACK: &str = "materials:\n\
     \x20 - {id: bottle, unit: parts}\n\
@@ -344,5 +444,76 @@ proptest! {
             prop_assert!(at.as_nanos() >= release * 60_000_000_000);
         }
         prop_assert_eq!(delivered(&r).len(), given.len());
+    }
+
+    /// With `release_rule: priority`, whatever the list, the line and the route: each order
+    /// starts when it ranks first among those out and not started, by a second account
+    /// from the times of the trace alone, and is given out in full. Where all priorities
+    /// are equal, the rule changes nothing.
+    #[test]
+    fn the_highest_priority_that_is_out_starts_first(
+        list in proptest::collection::vec((1_u64..6, 0_u64..60, 0_u8..4), 1..14),
+        way in 0_usize..4,
+        seed in 0_u64..1000,
+    ) {
+        let lines = |priorities: bool| -> Vec<String> {
+            list.iter()
+                .enumerate()
+                .map(|(i, (quantity, release, priority))| {
+                    // Steps of 5 min, so dates often meet a station that gets free.
+                    let release = clock(release * 5);
+                    let priority = if priorities { *priority } else { 3 };
+                    let variant = ["small", "large"][i % 2];
+                    format!(
+                        "id: \"{i}\", variant: {variant}, quantity: {quantity} parts, \
+                         release: \"{release}\", due: \"2026-03-09\", priority: {priority}"
+                    )
+                })
+                .collect()
+        };
+        let line = |rule: &str| {
+            let source = format!(
+                "components:\n  - {{id: source, type: Source, releases: orders, \
+                 release_rule: {rule}, variants: [small, large]}}\n"
+            );
+            let machines = "  - {id: a, type: Machine, cycle_time: 5min}\n  \
+                - {id: b, type: Machine, cycle_time: {dist: exponential, mean: 9min}}\n  \
+                - {id: sink, type: Sink}\n";
+            let flow = [
+                "flow:\n  - [source, a, b, sink]\n",
+                "flow:\n  - {from: source, to: [a, b], choose: shortest_queue}\n  \
+                 - {from: [a, b], to: sink}\n",
+                "flow:\n  - {from: source, to: a, when: \"variant == 'small'\"}\n  \
+                 - {from: source, to: b}\n  - {from: [a, b], to: sink}\n",
+                "flow:\n  - {from: source, split: {a: 30%, b: 70%}}\n  \
+                 - {from: [a, b], to: sink}\ncontrol:\n  dispatch: {a: earliest_due_date}\n",
+            ][way];
+            format!("{source}{machines}{flow}")
+        };
+        let text = |rule: &str, priorities: bool| {
+            let lines = lines(priorities);
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            model("96h", &lines, &line(rule))
+        };
+        let r = run(&text("priority", true), seed);
+        let given = released(&r);
+        let mut left: Vec<u64> = list.iter().map(|(quantity, ..)| *quantity).collect();
+        let mut current: Option<usize> = None;
+        for (at, order) in &given {
+            let order = *order as usize;
+            let first = current.or_else(|| {
+                (0..list.len())
+                    .filter(|i| left[*i] > 0 && t(&format!("{}min", list[*i].1 * 5)) <= *at)
+                    .min_by_key(|i| (std::cmp::Reverse(list[*i].2), list[*i].1, *i))
+            });
+            prop_assert_eq!(first, Some(order), "at {}", at);
+            left[order] -= 1;
+            current = (left[order] > 0).then_some(order);
+        }
+        prop_assert!(left.iter().all(|left| *left == 0));
+        prop_assert_eq!(delivered(&r).len(), given.len());
+
+        let equal = released(&run(&text("priority", false), seed));
+        prop_assert_eq!(equal, released(&run(&text("release_date", false), seed)));
     }
 }

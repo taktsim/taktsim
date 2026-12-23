@@ -188,7 +188,7 @@ Across the whole model the engine checks conservation at every event, per materi
 - Order lists are imported from CSV or Parquet first and through ERP and MES adapters later; they are validated against the products and BOMs in the model.
 - Every unit released for the list belongs to an order, so results report completion time, lateness and status per order.
 
-*Amended by ADR-0050:* order lists, and with them lateness and on-time delivery, come in v0.3. *Amended by ADR-0056:* an order list is written in the model or read from a CSV file (Parquet, ERP and MES adapters are not placed in a version). A Source releases exactly the ordered units; scrap is not replaced. What an Assembly makes belongs to the orders of all the parts it took; units of a Source without orders, such as bolts, belong to none.
+*Amended by ADR-0050:* order lists, and with them lateness and on-time delivery, come in v0.3. *Amended by ADR-0056:* an order list is written in the model or read from a CSV file (Parquet, ERP and MES adapters are not placed in a version). A Source releases exactly the ordered units; scrap is not replaced. Its `release_rule` says which order starts next, of those whose release date has come: by release date, or by priority. What an Assembly makes belongs to the orders of all the parts it took; units of a Source without orders, such as bolts, belong to none.
 
 Example (v0.1, from milestone M6: conditions, choice rules and dispatching):
 
@@ -230,7 +230,7 @@ KPI definitions follow ISO 22400 where it defines them, so results are comparabl
 | State shares | share of time busy, idle, blocked, starved, down, in setup, and off (planned time off, for a resource on a calendar; amended by ADR-0037), and stopped (a planned stop that counts as a loss; amended by ADR-0041) | per resource; also per shift (ADR-0037 §8); from v0.5, the time down by kind of stop (amended by ADR-0050) |
 | OEE | availability × performance × quality, reported beside its three factors | per machine and inspection; planned time is the time the resource is not off, from its ShiftCalendar, overtime included, so a planned stop that counts as a loss is inside it; quality from the Inspection's outcomes (amended by ADR-0039, ADR-0041) |
 | Lead time | release to completion, per order when an order list exists, otherwise per unit | reported as a distribution, not only a mean |
-| On-time delivery | share of orders completed by due date; mean and maximum lateness | requires an order list (v0.3; amended by ADR-0050); over the orders due by the end of the run (amended by ADR-0056) |
+| On-time delivery | share of orders completed by due date, and of those also in full; mean and maximum lateness | requires an order list (v0.3; amended by ADR-0050); over the orders due by the end of the run (amended by ADR-0056) |
 | Stop share | share of a paced line's planned time in which each of its stations kept it from advancing, and in which at least one did | per Line and station; where two hold it at once, both count (added by ADR-0057) |
 | Setup share | share of available time spent in setup; number of setups | per resource and per variant change; available time is planned time, as for OEE (amended by ADR-0039); of a Line too, where a changeover made together counts once (amended by ADR-0058) |
 | WIP | units in the system and per buffer over time | time-weighted |

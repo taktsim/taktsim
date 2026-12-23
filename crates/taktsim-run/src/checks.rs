@@ -952,6 +952,7 @@ impl Check {
             | Kpi::HeldUpShare
             | Kpi::GroupStatuses
             | Kpi::GroupsOnTime
+            | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
             | Kpi::GroupCompletion
             | Kpi::GroupLeadTime
@@ -1058,6 +1059,7 @@ pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
         | Kpi::HeldUpShare
         | Kpi::GroupStatuses
         | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
@@ -1080,6 +1082,7 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
         | Kpi::HeldUpShare
         | Kpi::GroupStatuses
         | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
@@ -1999,6 +2002,7 @@ fn resolve_check<D: Domain>(
         | Kpi::HeldUpShare
         | Kpi::GroupStatuses
         | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
@@ -2188,6 +2192,7 @@ fn resolve_threshold(
                 | Kpi::HeldUpShare
                 | Kpi::GroupStatuses
                 | Kpi::GroupsOnTime
+                | Kpi::GroupsOnTimeInFull
                 | Kpi::GroupLateness
                 | Kpi::GroupCompletion
                 | Kpi::GroupLeadTime
