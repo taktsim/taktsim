@@ -2,8 +2,8 @@
 import { movesWithLine, readModel } from '../model.ts';
 import type { Model } from '../model.ts';
 import type { ModelDocument } from '../generated/model.ts';
-import { pathKey } from '../run.ts';
-import type { ComponentTrack, Recording, StateTrack, StationState, Tracks, VisitEnd } from '../run.ts';
+import { pathKey, WAIT_REASONS } from '../run.ts';
+import type { ComponentTrack, Recording, StateTrack, StationState, Tracks, VisitEnd, Wait } from '../run.ts';
 import { lastAt, noTime } from '../tracks.ts';
 import * as blocks from './blocks.ts';
 import { Overview } from './overview.ts';
@@ -127,13 +127,14 @@ export class BlockRecording implements Recording {
       first: index,
       last: index,
       components: [],
-      units: { material: [], variant: [], order: [] },
+      units: { material: [], variant: [], orders: [] },
       passes: new Map(this.model.flows.map((flow) => [pathKey(flow.from, flow.to), []])),
       living: new Map(),
     };
     let time = 0;
     let row = 0;
     let cycle = 0;
+    let wait = 0;
     this.model.parts.forEach((part, i) => {
       const states = this.#states[i]!;
       const since = moment(-column('since')[i]!);
@@ -157,12 +158,14 @@ export class BlockRecording implements Recording {
         line: part.type === 'Line' ? begin() : null,
         calendar: part.type === 'ShiftCalendar' ? begin() : null,
         before,
+        waits: { at: [block.start], wait: [readWait(block.waits, wait)] },
         visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] },
         cycles: { start: [], work: [], done: [], end: [], unit: [] },
         deliveredBefore: column('delivered')[i]!,
         scrappedBefore: column('scrapped')[i]!,
         advances: advance > 0 ? [moment(1 - advance)] : [],
       };
+      wait += 2 + block.waits[wait + 1]!;
       if (state !== undefined && component.line === null && component.calendar === null)
         component.station = { at: [since], state: [this.#station(i, state)], since: [since], working: [working] };
       tracks.components.push(component);
@@ -170,7 +173,8 @@ export class BlockRecording implements Recording {
         const unit = tracks.units.material.length;
         tracks.units.material.push(column('material')[row]!);
         tracks.units.variant.push(column('variant')[row]!);
-        tracks.units.order.push(column('order')[row]!);
+        const order = column('order')[row]!;
+        tracks.units.orders.push(order > 0 ? [order] : []);
         const living: Living = { component: i, visit: component.visits.arrived.length, unit, cycle: -1 };
         tracks.living.set(column('unit')[row]!, living);
         arrive(component, moment(-column('arrived')[row]!), unit, column('from')[row]! - 1);
@@ -182,6 +186,8 @@ export class BlockRecording implements Recording {
         }
       }
     });
+    for (let i = 0; i < block.orders.length; i += 2)
+      tracks.units.orders[tracks.living.get(block.orders[i]!)!.unit]!.push(block.orders[i + 1]!);
     this.#apply(tracks, block);
     return tracks;
   }
@@ -229,7 +235,7 @@ export class BlockRecording implements Recording {
             living.set(first, unit);
             units.material.push(0);
             units.variant.push(0);
-            units.order.push(0);
+            units.orders.push([]);
           } else {
             from = unit.component;
             leave(unit, time, 'moved');
@@ -244,7 +250,18 @@ export class BlockRecording implements Recording {
           const { unit } = living.get(first)!;
           units.variant[unit] = columns[2]![row]!;
           units.material[unit] = columns[3]![row]!;
-          units.order[unit] = columns[4]![row]!;
+          const order = columns[4]![row]!;
+          units.orders[unit] = order > 0 ? [order, ...units.orders[unit]!.slice(1)] : [];
+          break;
+        }
+        case blocks.FURTHER_ORDER:
+          units.orders[living.get(first)!.unit]!.push(columns[2]![row]!);
+          break;
+        case blocks.WAIT: {
+          const { waits } = components[first]!;
+          waits.at.push(time);
+          const from = row > 0 ? columns[3]![row - 1]! : 0;
+          waits.wait.push(asWait(columns[2]![row]!, columns[4]!.subarray(from, columns[3]![row])));
           break;
         }
         case blocks.CYCLE_START: {
@@ -283,6 +300,18 @@ export class BlockRecording implements Recording {
     const part = this.model.parts[component]!;
     return state === 'blocked' && movesWithLine(this.model, part) ? 'held' : (state as StationState);
   }
+}
+
+/** The wait of the component whose numbers begin at `from`. */
+function readWait(waits: Float64Array, from: number): Wait | null {
+  return asWait(waits[from]!, waits.subarray(from + 2, from + 2 + waits[from + 1]!));
+}
+
+function asWait(reason: number, on: Float64Array): Wait | null {
+  if (reason === 0) return null;
+  const name = WAIT_REASONS[reason - 1];
+  if (name === undefined) throw new Error(`reason ${String(reason)}`);
+  return { reason: name, on: [...on] };
 }
 
 const ENDS: readonly VisitEnd[] = ['consumed', 'delivered', 'scrapped'];

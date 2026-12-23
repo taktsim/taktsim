@@ -6,7 +6,8 @@ export interface Unit {
   from: number;
   variant?: number;
   material?: number;
-  order?: number;
+  /** All its orders, the first of which stands with the unit. */
+  orders?: number[];
   cycle?: [start: number, work: number, done: number];
 }
 
@@ -19,13 +20,16 @@ export interface Component {
   /** Seconds in each state so far, one for each state it can have. */
   times?: number[];
   units?: Unit[];
+  /** The number of the reason it waits for, then those it waits on. */
+  wait?: [reason: number, ...on: number[]];
 }
 
-/** A change: the time, the table, and the columns after the event, with units not yet as differences. */
+/** A change: the time, the table, and the columns after the event, with units not yet as differences and lists at the end of a row. */
 export type Change = [time: number, table: number, ...columns: number[]];
 
 const NANO = 1e9;
-const COLUMNS = [5, 3, 5, 3, 2, 3, 2];
+const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5];
+const OF_COMPONENTS = [0, 6, 7, 9];
 const zigzag = (v: number): number => (v < 0 ? -v * 2 - 1 : v * 2);
 
 class Bytes {
@@ -78,7 +82,7 @@ export function block(
         u.from + 1,
         u.variant ?? 0,
         u.material ?? 0,
-        u.order ?? 0,
+        u.orders?.[0] ?? 0,
         u.cycle === undefined ? 0 : 1,
       ];
       fields.forEach((value, i) => {
@@ -108,8 +112,8 @@ export function block(
     to.event = event;
     to.rows++;
     values.forEach((value, i) => {
-      const unit = i === 0 && table !== 0 && table !== 6;
-      to.columns[i + 1]!.varint(unit ? zigzag(value - to.unit) : value);
+      const unit = i === 0 && !OF_COMPONENTS.includes(table);
+      to.columns[Math.min(i + 1, to.columns.length - 1)]!.varint(unit ? zigzag(value - to.unit) : value);
       if (unit) to.unit = value;
     });
   }
@@ -126,7 +130,21 @@ export function block(
   out.u32(times.bytes.length);
   out.u32(numbers.bytes.length);
   out.bytes.push(...times.bytes, ...numbers.bytes);
-  for (const table of tables) {
+  // What holds at the start, before the last three tables: shifts, further orders, reasons.
+  const atStart = make(3);
+  for (const c of components) {
+    atStart[0]!.varint(0);
+    for (const u of c.units ?? [])
+      for (const order of u.orders?.slice(1) ?? []) for (const value of [u.id, order]) atStart[1]!.varint(value);
+    const [reason, ...on] = c.wait ?? [0];
+    for (const value of [reason, on.length, ...on]) atStart[2]!.varint(value);
+  }
+  for (const [i, table] of tables.entries()) {
+    const first = atStart[i - 7];
+    if (first !== undefined) {
+      out.u32(first.bytes.length);
+      out.bytes.push(...first.bytes);
+    }
     out.u32(table.rows);
     out.columns(table.columns);
   }

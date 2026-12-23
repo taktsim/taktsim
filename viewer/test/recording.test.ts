@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { BlockRecording } from '../src/recording/recording.ts';
 import { countInside, cycleProgress, delivered, openCycle, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
+import { waitAt } from '../src/waits.ts';
 import { block } from './block.ts';
+import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE } from '../src/recording/blocks.ts';
 import { BLOCKS, run } from './run.ts';
 
 /** Everything the page reads about the machine and the sink at a moment. */
@@ -102,4 +104,46 @@ test('a run that does very much in one instant is read a little at a time', () =
   const tracks = recording.at(recording.end)!;
   assert.equal(tracks.from, recording.end);
   assert.equal((tracks as unknown as { first: number }).first, 196);
+});
+
+test('a unit has every order it is of, and a component the reason it waits', () => {
+  const quiet = { times: [0, 0] };
+  // Unit 9 is of orders 3, 1 and 2 at 60 s; unit 11, made at 65 s, of 2 and 3. `cut` waits for `source`, from 65 s on for
+  // room at `sink`, and from 66 s on not at all; `source` waits for room there with a list of two from 65 s on.
+  const machine = {
+    state: 3,
+    times: [0, 0, 0, 0, 0, 0],
+    units: [
+      { id: 9, arrived: 50, from: 0, orders: [3, 1, 2] },
+      { id: 4, arrived: 50, from: 0 },
+    ],
+    wait: [1, 0] as [number, number],
+  };
+  const recording = run([
+    block(
+      0,
+      60,
+      70,
+      [quiet, machine, {}],
+      [
+        [65, MOVE, 11, 1],
+        [65, ATTRIBUTES, 11, 0, 0, 2],
+        [65, FURTHER_ORDER, 11, 3],
+        [65, WAIT, 0, 2, 2, 1, 2],
+        [65, WAIT, 1, 2, 1, 2],
+        [66, WAIT, 1, 0, 0],
+      ],
+    ),
+  ]);
+  const tracks = recording.at(70)!;
+  const [source, cut, sink] = tracks.components;
+  assert.deepEqual(
+    cut!.visits.unit.map((unit) => tracks.units.orders[unit]),
+    [[3, 1, 2], [], [2, 3]],
+  );
+  assert.deepEqual(waitAt(cut!, 64), { reason: 'unit', on: [0] });
+  assert.deepEqual(waitAt(cut!, 65), { reason: 'room', on: [2] });
+  assert.equal(waitAt(cut!, 66), null);
+  assert.deepEqual([waitAt(source!, 64), waitAt(source!, 66)], [null, { reason: 'room', on: [1, 2] }]);
+  assert.equal(waitAt(sink!, 66), null);
 });
