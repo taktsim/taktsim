@@ -10,6 +10,8 @@
     "check": "tsc -p . && oxlint && oxfmt --check && node scripts/types.ts --check",
     "test": "vitest run",
     "compare": "node scripts/compare.ts",
+    "pictures": "node scripts/pictures.ts",
+    "pace": "node scripts/pace.ts",
     "measure": "node scripts/measure.ts",
     "follow": "node scripts/follow.ts",
     "build": "vite build",

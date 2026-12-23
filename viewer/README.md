@@ -10,6 +10,7 @@ npm ci --ignore-scripts
 npm run check    # types, Oxlint, Oxfmt, and that src/generated is fresh
 npm test         # Vitest
 npm run compare  # what the page reads of every reference model against the engine; needs cargo; `-- --whole` takes about 40 min
+npm run pictures # the page of every reference model against pictures/; needs cargo build -p taktsim-cli
 npm run build    # writes the page into crates/taktsim-cli/viewer, which is committed
 npm run types    # writes src/generated/model.ts again after a change of schemas/model
 ```
@@ -38,6 +39,23 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/app.ts`                       | the page itself: pictures, hands, and what the parts above say                                |
 
 Colours and fonts come from `website/theme`.
+
+## Pictures
+
+`pictures/` holds the page with every reference model, 500 stations, the light theme, German, a phone and the
+presentation, and in `work.txt` what drawing each one costs. CI takes them again, with the browser that Playwright brings
+and without a graphics card. A picture that looks different fails, as does one that costs over 10 % more. If a change
+means it:
+
+```sh
+npx playwright install chromium   # once
+cargo build -p taktsim-cli        # after npm run build: the page is inside the program
+npm run pictures -- --update      # writes only those that look different; look at each before you commit it
+```
+
+`npm run pace -- <folder>` compares the time of the page's script with another build of the page, such as that of `main`:
+for a picture while a line plays, for a jump, and in long tasks while the run arrives. It fails where the page is over 10 %
+slower and by more than anybody notices (`scripts/pace.ts` has the limits).
 
 ## What drawing costs on a machine
 

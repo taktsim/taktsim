@@ -2,9 +2,8 @@
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
 import type { Browser, Page } from 'playwright';
-import { MODELS, referenceModels, view } from './program.ts';
+import { browse, MODELS, referenceModels, view } from './program.ts';
 
 /** From saving the file to the new drawing, in milliseconds. */
 const LIMIT = 1000;
@@ -98,7 +97,7 @@ async function follow(browser: Browser, name: string): Promise<{ took: number; w
   });
 }
 
-const browser = await chromium.launch();
+const browser = await browse();
 // All of them, or those named on the command line.
 const queue = process.argv.length > 2 ? process.argv.slice(2) : referenceModels();
 const failed: string[] = [];
