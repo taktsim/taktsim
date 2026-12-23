@@ -210,23 +210,24 @@ class Paint {
   readonly #colour: (name: string) => string;
   readonly #hatch: CanvasPattern;
   readonly #dots: CanvasPattern;
+  readonly #crosses: CanvasPattern;
 
   constructor(g: CanvasRenderingContext2D, colour: (name: string) => string, point: number) {
     this.#g = g;
     this.#colour = colour;
     this.point = point;
-    const tile = (size: number, draw: (to: CanvasRenderingContext2D) => void): CanvasPattern => {
+    const tile = (size: number, name: string, draw: (to: CanvasRenderingContext2D) => void): CanvasPattern => {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = size / point;
       const to = canvas.getContext('2d')!;
       to.scale(1 / point, 1 / point);
-      to.strokeStyle = to.fillStyle = colour('ink-muted');
+      to.strokeStyle = to.fillStyle = colour(name);
       draw(to);
       const pattern = g.createPattern(canvas, 'repeat')!;
       pattern.setTransform(new DOMMatrix().scale(point));
       return pattern;
     };
-    this.#hatch = tile(6, (to) => {
+    this.#hatch = tile(6, 'ink-muted', (to) => {
       to.lineWidth = 1.8;
       for (const at of [-6, 0, 6]) {
         to.beginPath();
@@ -235,8 +236,17 @@ class Paint {
         to.stroke();
       }
     });
-    this.#dots = tile(4, (to) => {
+    this.#dots = tile(4, 'ink-muted', (to) => {
       to.fillRect(0, 0, 2, 2);
+    });
+    this.#crosses = tile(8, 'ground', (to) => {
+      to.lineWidth = 1.6;
+      to.beginPath();
+      to.moveTo(-1, -1);
+      to.lineTo(9, 9);
+      to.moveTo(9, -1);
+      to.lineTo(-1, 9);
+      to.stroke();
     });
   }
 
@@ -266,7 +276,9 @@ class Paint {
       case 'lit':
         return;
       case 'down':
+        // Crossed out as in the drawing: without its colour it would look like a station that always worked.
         this.#fill(this.#colour('signal'), 1, x, y, Math.max(1, width), height);
+        this.#fill(this.#crosses, 1, x, y, width, height);
         return;
       case 'blocked':
         this.#fill(this.#hatch, 1, x, y, width, height);
